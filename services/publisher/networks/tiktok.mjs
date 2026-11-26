@@ -5,6 +5,7 @@
 import { chunkPlan, postInfoFor, tiktok as call } from "../../tiktok/handler.mjs";
 
 import { PublishError } from "../errors.mjs";
+import { tiktokWords } from "../network-words.mjs";
 import { captionOf } from "./text.mjs";
 
 const PROCESSING_MS = 2 * 60 * 60_000;
@@ -32,7 +33,7 @@ async function statusOf(accessToken, publishId) {
 
 async function status(accessToken, publishId) {
   const data = await statusOf(accessToken, publishId);
-  if (data.status === "FAILED") throw new PublishError(data.fail_reason ? `TikTok rejected the post: ${data.fail_reason}.` : "TikTok rejected the post.");
+  if (data.status === "FAILED") throw tiktokWords(data.fail_reason) ?? new PublishError(data.fail_reason ? `TikTok rejected the post: ${data.fail_reason}.` : "TikTok rejected the post.");
   return data.status ?? "";
 }
 

@@ -1,6 +1,7 @@
 import { clip, explain, failureText, startUpload } from "../../youtube/handler.mjs";
 
 import { PublishError } from "../errors.mjs";
+import { youtubeWords } from "../network-words.mjs";
 import { captionOf } from "./text.mjs";
 
 const CHUNK = 8 * 1024 * 1024;
@@ -99,7 +100,7 @@ export const youtube = {
         short,
       });
       // Only a start: nothing is on YouTube yet, so a busy answer is safe to try again.
-      if (started.error) throw new PublishError(started.error, { retry: !!started.busy });
+      if (started.error) throw (!started.busy && youtubeWords(started.reason)) || new PublishError(started.error, { retry: !!started.busy });
       uploadUrl = started.uploadUrl;
       await progress(`upload:${uploadUrl}`);
     }
@@ -123,7 +124,7 @@ export const youtube = {
         continue;
       }
       const payload = await response.json().catch(() => null);
-      if (response.status !== 200 && response.status !== 201) throw new PublishError(explain(payload), { retry: response.status >= 500 });
+      if (response.status !== 200 && response.status !== 201) throw (response.status < 500 && youtubeWords(payload?.error?.errors?.[0]?.reason)) || new PublishError(explain(payload), { retry: response.status >= 500 });
       return finished(payload, short, wanted);
     }
     const state = await uploadState(uploadUrl, file.size);

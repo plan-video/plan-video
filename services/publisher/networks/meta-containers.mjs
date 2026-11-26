@@ -4,6 +4,7 @@
 
 import { PublishError } from "../errors.mjs";
 import { META_NAMES, metaFetch, publishError } from "../meta.mjs";
+import { containerWords } from "../network-words.mjs";
 
 /** A carousel's holder is made once its items are ready, and is quick: publish waits this long for it. */
 const HOLDER_WAIT_MS = 60_000;
@@ -34,7 +35,7 @@ export function containers(config) {
     let working = false;
     for (const id of ids) {
       const { state, why } = await stateOf(session, id);
-      if (state === "failed") throw new PublishError(`${name} couldn't use one of the post's files${why ? `: ${why}` : "."} Check its format and length, then post it again.`);
+      if (state === "failed") throw containerWords(config.network, why) ?? new PublishError(`${name} couldn't use one of the post's files${why ? `: ${why}` : "."} Check its format and length, then post it again.`);
       if (state === "expired") throw new PublishError(`${name} let the post's files expire before it went out. Post it again.`);
       if (state === "working") working = true;
     }

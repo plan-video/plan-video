@@ -49,5 +49,5 @@ test("starting an upload is tried again when YouTube is busy, and not when it tu
     await assert.rejects(starting(), (error) => error instanceof PublishError && error.retry === true, `after ${status}`);
   }
   t.mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "Too long", errors: [{ reason: "invalidTitle" }] } }, { status: 400 }), { times: 1 });
-  await assert.rejects(starting(), (error) => error instanceof PublishError && error.retry === false);
+  await assert.rejects(starting(), (error) => error instanceof PublishError && error.retry === false && /^YouTube didn't take the title\. It can be 100 characters/.test(error.message));
 });

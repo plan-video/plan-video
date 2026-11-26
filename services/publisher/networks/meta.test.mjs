@@ -107,10 +107,22 @@ test("Instagram: a Story goes without a caption, and a post with no files isn't 
 
 test("Instagram: a file it can't use fails the post with why, and the day's limit waits instead of failing", async (t) => {
   fakeGraph(t, { statuses: { c1: "ERROR" } });
-  await assert.rejects(instagram.check({ session: IG, delivery: delivery("one:c1") }), /couldn't use one of the post's files: 2207026/);
+  await assert.rejects(instagram.check({ session: IG, delivery: delivery("one:c1") }), (error) => /^Instagram can't use this video\. It takes MP4 or MOV/.test(error.message) && !error.retry);
   t.mock.restoreAll();
   fakeGraph(t, { published: () => new Response(JSON.stringify({ error: { message: "limit", code: 9, error_subcode: 2207042 } }), { status: 400 }) });
   await assert.rejects(instagram.publish({ post: {}, session: IG, delivery: delivery("one:c1") }), (error) => error.until > Date.now() && error.retry === true);
+});
+
+test("Instagram: a refusal it has a code for is said in plain words, and one it hasn't keeps Instagram's", async (t) => {
+  const refused = (error) => () => new Response(JSON.stringify({ error }), { status: 400 });
+  fakeGraph(t, { published: refused({ message: "The aspect ratio is not supported.", code: 36003, error_subcode: 2207009 }) });
+  await assert.rejects(instagram.publish({ post: {}, session: IG, delivery: delivery("one:c1") }), (error) => error.message === "Instagram needs a picture between 4:5 and 1.91:1. Crop it to fit, then post it again." && !error.retry);
+  t.mock.restoreAll();
+  fakeGraph(t, { published: refused({ message: "Application does not have permission for this action", code: 10 }) });
+  await assert.rejects(instagram.publish({ post: {}, session: IG, delivery: delivery("one:c1") }), /Connect it again in Connections\.$/);
+  t.mock.restoreAll();
+  fakeGraph(t, { published: refused({ message: "Something new", code: 100, error_subcode: 1 }) });
+  await assert.rejects(instagram.publish({ post: {}, session: IG, delivery: delivery("one:c1") }), /Instagram didn't publish the post: Something new$/);
 });
 
 test("Instagram: when publishing gets no answer, the post isn't made again on its own", async (t) => {
@@ -149,7 +161,7 @@ test("Threads: pictures and videos go as a carousel of up to 20 with the words o
 
 test("Threads: a video Threads can't use fails with its reason", async (t) => {
   fakeGraph(t, { statuses: { c1: "ERROR" } });
-  await assert.rejects(threads.check({ session: TH, delivery: delivery("one:c1") }), /invalid duration/);
+  await assert.rejects(threads.check({ session: TH, delivery: delivery("one:c1") }), /Threads takes videos up to 5 minutes\. Trim the video/);
 });
 
 test("Facebook: words alone go to the Page's feed with the post's link, and the post's address comes back", async (t) => {
@@ -185,6 +197,11 @@ test("Facebook: a picture Story is posted from an unpublished picture", async (t
   const result = await facebook.send({ post: { story: true }, session: FB, files: [image("a")], delivery: delivery() });
   assert.equal(result.publishId, "st1");
   assert.deepEqual(asked[1].form, { photo_id: "ph1" });
+});
+
+test("Facebook: a post it already has is said in plain words", async (t) => {
+  fakeGraph(t, { extra: [["/feed", { error: { message: "Duplicate status message", code: 506 } }]] });
+  await assert.rejects(facebook.send({ post: { description: "Hi" }, session: FB, files: [], delivery: delivery() }), (error) => error.message === "Facebook already has this post. Change the words, then post it again." && !error.retry);
 });
 
 test("Facebook: a lost answer isn't tried again on its own", async (t) => {

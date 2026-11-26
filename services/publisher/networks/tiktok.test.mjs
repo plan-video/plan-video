@@ -120,6 +120,18 @@ test("a post TikTok turned down goes again as a new one", async () => {
   }
 });
 
+test("a post TikTok turned down while checking says why in plain words, or in TikTok's when it's new", async () => {
+  const check = (reason) => {
+    const tiktok = fakeTikTok({ "/v2/post/publish/status/fetch/": { status: "FAILED", fail_reason: reason } });
+    return createTikTok()
+      .check({ post: post(), session: { accessToken: "a" }, delivery: { user_id: "u1", publish_id: "v_pub_1", updated_at: new Date().toISOString() } })
+      .finally(tiktok.restore);
+  };
+  await assert.rejects(check("frame_rate_check_failed"), (error) => error.message === "TikTok takes videos at 23 to 60 frames a second. Export it again at 30, then post it again." && !error.retry);
+  await assert.rejects(check("auth_removed"), /Connect the account again in Connections\.$/);
+  await assert.rejects(check("something_new"), /TikTok rejected the post: something_new\./);
+});
+
 test("a photo post whose start went unanswered isn't made again", async () => {
   const tiktok = fakeTikTok({ "/v2/post/publish/content/init/": "drop" });
   try {

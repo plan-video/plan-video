@@ -2,6 +2,7 @@
 // their own host, and the same Graph API shape: JSON, or `{ error: { message, code, error_subcode } }`.
 
 import { PublishError } from "./errors.mjs";
+import { metaWords } from "./network-words.mjs";
 
 /** Facebook's Graph API version. Instagram's login uses the same numbers; Threads has its own v1.0. */
 export const GRAPH_VERSION = "v26.0";
@@ -108,6 +109,8 @@ export function publishError(network, error, what) {
   if (error?.lost) return new PublishError(`Couldn't reach ${name}. Trying again soon.`, { retry: true });
   if (loginGone(error)) return new PublishError(`${name} login expired. Connect the account again in Connections.`, { expired: true });
   if (tooBusy(error)) return new PublishError(`${name} is busy. Trying again soon.`, { retry: true });
+  const plain = metaWords(network, error);
+  if (plain) return plain;
   const said = error?.message ? `: ${error.message}` : ".";
   return new PublishError(`${name} didn't ${what}${said}`);
 }
