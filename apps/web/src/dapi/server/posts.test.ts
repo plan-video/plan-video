@@ -466,7 +466,7 @@ describe("what's read", () => {
     rows.set("p2", { ...existing("p2", { day: "2026-12-01" }), deliveries: { bluesky: { state: "failed", error: "Too long" } } });
     const listed = await ok(tools.run("list_posts", {}));
     expect(listed.posts.map((post: { id: string }) => post.id)).toEqual(["p2", "p1"]);
-    expect(listed.posts[0].deliveries).toEqual([{ platform: "bluesky", state: "failed", error: "Too long" }]);
+    expect(listed.posts[0].deliveries).toEqual([{ platform: "bluesky", state: "failed", error: "Too long", fix: "retry" }]);
     expect(listed.posts[1].deliveries).toEqual([{ platform: "bluesky", state: "sending" }]);
   });
 

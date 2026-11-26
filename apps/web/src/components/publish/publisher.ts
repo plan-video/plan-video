@@ -17,6 +17,7 @@ import { flushTeamSync } from "@/lib/team-sync";
 import { activeScope } from "@/lib/workspaces";
 
 import { PUBLISHING_PLATFORMS } from "@/lib/social";
+import { failureFix, type FailureFix } from "@/lib/failure-fix";
 
 export { PUBLISHING_PLATFORMS };
 
@@ -50,13 +51,19 @@ export function heldBack(post: Pick<StoredEvent, "id" | "status">): HeldBack | n
   return null;
 }
 
-// Word for word OVER_MONTH in services/publisher/plans.mjs (plans.test.mjs checks), so it shows translated.
-export const OVER_PLAN = msg(
-  "On the Free plan, plan.video sends 10 posts a month across your accounts, and this month's are used, so this one wasn't sent. Upgrade for unlimited posts.",
-);
-export const overPlan = (delivery: Delivery) => delivery.state === "failed" && delivery.error === OVER_PLAN;
-
 export const retryLabel = (delivery: Delivery) => (delivery.publishId ? t("Check again") : t("Retry"));
+
+export { OVER_PLAN, overPlan, failureFix, type FailureFix } from "@/lib/failure-fix";
+
+const FIX_ORDER: FailureFix[] = ["reconnect", "edit", "retry"];
+
+/** The failed delivery to act on first: one only a reconnect or a change can fix comes before a plain retry. */
+export function failedDelivery(post: StoredEvent): Delivery | undefined {
+  const failed = deliveriesOf(post).flatMap(({ delivery }) => (delivery.state === "failed" ? [delivery] : []));
+  return failed.sort((a, b) => FIX_ORDER.indexOf(failureFix(a)) - FIX_ORDER.indexOf(failureFix(b)))[0];
+}
+
+export const fixLabel = (delivery: Delivery) => ({ reconnect: t("Reconnect"), edit: t("Fix & retry"), retry: retryLabel(delivery) })[failureFix(delivery)];
 
 export type SendResult = "sent" | "failed" | "needs-media" | "busy";
 

@@ -68,7 +68,11 @@ const PostAccount = z.object({
 const PostDelivery = z.object({
   platform: PlatformId,
   state: z.enum(["sending", "sent", "failed"]),
-  error: z.string().optional().describe("What the platform said, when the send failed."),
+  error: z.string().optional().describe("Why the send failed, in plain words for the user."),
+  fix: z
+    .enum(["reconnect", "edit", "retry"])
+    .optional()
+    .describe("When the send failed: reconnect means the user connects the account again in Connections; edit means change the post as error says, then publish_post; retry means publish_post as it is."),
 });
 
 const PostApproval = z

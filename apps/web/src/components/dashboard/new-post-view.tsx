@@ -82,7 +82,7 @@ import { MediaPicker } from "@/components/publish/media-picker";
 import { GoogleDriveLogo } from "@/components/publish/google-drive-logo";
 import { PictureEditor } from "@/components/publish/picture-editor";
 import { VideoEditor } from "@/components/publish/video-editor";
-import { PUBLISHING_PLATFORMS, sendPost } from "@/components/publish/publisher";
+import { PUBLISHING_PLATFORMS, hasFailed, sendPost } from "@/components/publish/publisher";
 import { RepeatEndField, RepeatField } from "@/components/publish/repeat-field";
 import { PlatformSettingsFields, platformsWithSettings, tiktokLimitIssues } from "@/components/publish/platform-settings";
 import { WhenOptions } from "@/components/publish/when-fields";
@@ -892,9 +892,18 @@ export function DashboardNewPostView() {
     return nextQueueTimes(1)[0] ?? null;
   });
 
+  const lastFailures = (): PostIssue[] => {
+    const saved = replacing();
+    if (!saved || !hasFailed(saved)) return [];
+    return post.platforms.flatMap((id): PostIssue[] => {
+      const delivery = saved.deliveries?.[id];
+      return delivery?.state === "failed" && delivery.error ? [{ platform: id, level: "warning", message: t("Didn't go out: {reason}", { reason: t(delivery.error) }) }] : [];
+    });
+  };
   const issues = createMemo<PostIssue[]>(() => {
     const media = mediaSummary("tiktok");
     return [
+      ...lastFailures(),
       ...checkPost({
         kind: post.kind,
         platforms: post.platforms,

@@ -8,25 +8,29 @@ Sometimes a network turns a post down, or can't be reached. Here's what plan.vid
 
 ## Find failed posts
 
-Open the **Calendar**, switch to **List** and choose **Failed**, which shows while any post has failed. Each post says why it failed and what to do, like *Connect X in Connections, then post it.*
+Open the **Calendar**, switch to **List** and choose **Failed**, which shows while any post has failed. Each post says why it failed in plain words and what to do, like *Instagram needs a picture between 4:5 and 1.91:1. Crop it to fit, then post it again.*
 
 Failed posts also show in **Inbox**, and you get an email, unless it was a **Post now** that failed in front of you on its first try.
 
 ## Send it again
 
-Fix what the message says, then click **Retry**. When the network might already have the upload, the button says **Check again** instead, so the post isn't sent twice.
+The button on a failed post does what its message asks:
+
+- **Fix & retry** opens the post in **New post** when something in it has to change, like the caption, a picture or the video. Each network's reason shows under the preview. Change it, then click **Post now**.
+- **Reconnect** opens **Connections** when the account's login has to be renewed. Connect it again, then click **Retry** on the post.
+- **Retry** sends it again as it is, when the network had a problem of its own. When the network might already have the upload, the button says **Check again** instead, so the post isn't sent twice.
 
 ## Common reasons
 
 <AccordionGroup>
   <Accordion title="The account needs to be reconnected">
-    The network ended plan.video's login. Sign in to the account again in **Settings** → **Connections**, then retry. See [Connect accounts](/docs/connect-accounts#reconnect-an-account).
+    The network ended plan.video's login. Click **Reconnect** and sign in to the account again, then retry. See [Connect accounts](/docs/connect-accounts#reconnect-an-account).
   </Accordion>
   <Accordion title="The video doesn't fit the network">
-    Check its length, size and shape against [the network's limits](/docs/networks).
+    The message says what the network takes. Click **Fix & retry**, and check the video's length, size and shape against [the network's limits](/docs/networks).
   </Accordion>
   <Accordion title="The caption is too long">
-    Shorten the caption for that network, then retry.
+    Click **Fix & retry**, shorten the caption for that network, then click **Post now**.
   </Accordion>
   <Accordion title="X's limit was reached">
     Each plan posts to X up to a set number of times in any 30 days, and fewer of those with a link. A post past that isn't sent, and its error says when there's room again. See [X](/docs/x). Past 50 posts in a day, a post isn't a failure: it waits and goes out on its own.

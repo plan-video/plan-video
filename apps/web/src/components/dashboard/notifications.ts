@@ -8,7 +8,7 @@ import { allPosts, loaded, setEventStatus, uploadProblem } from "@/components/ca
 import type { StoredEvent } from "@/components/calendar/types";
 import { dateFromKey, localDateKey, platformName, shiftDay } from "@/components/calendar/utils";
 import { usePostActions } from "@/components/publish/post-actions";
-import { PUBLISHING_PLATFORMS, canPublish, deliveriesOf, hasFailed, isGoingOut, overPlan, retryLabel } from "@/components/publish/publisher";
+import { PUBLISHING_PLATFORMS, canPublish, deliveriesOf, fixLabel, hasFailed, isGoingOut, overPlan, retryLabel } from "@/components/publish/publisher";
 import { atLocal } from "@/components/publish/save";
 import { showUpgradeDialog } from "@/components/upgrade-dialog";
 import { useAuth } from "@/context/auth";
@@ -130,7 +130,7 @@ type Billing = {
 /** Make one per dashboard. */
 export function createNotifications(open: (view: DashboardView) => void) {
   const auth = useAuth();
-  const { edit, send, openCalendar, upgrade } = usePostActions();
+  const { edit, send, fix, openCalendar, upgrade } = usePostActions();
 
   const [now, setNow] = createSignal(Date.now());
   const [storage, setStorage] = createSignal<StorageEstimate>();
@@ -242,7 +242,7 @@ export function createNotifications(open: (view: DashboardView) => void) {
             at,
             actions: overPlan(delivery)
               ? [{ label: t("Upgrade"), run: upgrade }, { label: retryLabel(delivery), run: () => void send(post) }]
-              : [{ label: retryLabel(delivery), run: () => void send(post) }, reopen],
+              : [{ label: fixLabel(delivery), run: () => fix(post, delivery) }, reopen],
           });
         } else if (delivery.state === "sent" && time - at < SENT_KEPT_MS) {
           list.push({

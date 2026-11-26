@@ -36,7 +36,7 @@ import { PlatformLogos } from "@/components/publish/controls";
 import { findProject } from "@/components/publish/project-picker";
 import { loadProjectCover } from "@/projects";
 import { usePostActions } from "@/components/publish/post-actions";
-import { canPublish, deliveriesOf, hasFailed, heldBack, isGoingOut, overPlan, retryLabel } from "@/components/publish/publisher";
+import { canPublish, deliveriesOf, failedDelivery, fixLabel, hasFailed, heldBack, isGoingOut, overPlan } from "@/components/publish/publisher";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -382,7 +382,7 @@ export function CalendarPostList(props: {
   const sectionsByKey = createMemo(() => new Map(sections().map((section) => [section.key, section])));
   const rowsByKey = createMemo(() => new Map(sections().flatMap((section) => section.rows.map((row) => [row.key, row]))));
 
-  const { edit, send, openCalendar, upgrade } = usePostActions();
+  const { edit, send, fix, openCalendar, upgrade } = usePostActions();
 
   const remove = (post: StoredEvent) => {
     const failure = deleteEvent({ sourceId: post.id });
@@ -498,6 +498,7 @@ export function CalendarPostList(props: {
                               pastDue={isPastDue(row().post, now())}
                               onOpen={(event) => open(row().post, event)}
                               onSend={() => void send(row().post)}
+                              onFix={() => fix(row().post)}
                               onUpgrade={upgrade}
                               onEdit={(replace) => edit(row().post, replace)}
                               onStatus={(status) => changeStatus(row().post, status)}
@@ -565,7 +566,7 @@ export function DashboardPostsView(props: { tab: PostsTab }) {
   const groups = createMemo(() => groupPosts(shown(), props.tab, now()));
   const openTab = (tab: Tab) => setParams({ dashboard: tab.view, date: undefined, view: undefined }, { replace: true });
 
-  const { edit, send, openCalendar, upgrade } = usePostActions();
+  const { edit, send, fix, openCalendar, upgrade } = usePostActions();
 
   const remove = (post: StoredEvent) => {
     const failure = deleteEvent({ sourceId: post.id });
@@ -732,6 +733,7 @@ export function DashboardPostsView(props: { tab: PostsTab }) {
                             pastDue={isPastDue(post, now())}
                             onOpen={(event) => open(post, event)}
                             onSend={() => void send(post)}
+                            onFix={() => fix(post)}
                             onUpgrade={upgrade}
                             onEdit={(replace) => edit(post, replace)}
                             onStatus={(status) => changeStatus(post, status)}
@@ -856,6 +858,7 @@ function PostRow(props: {
   pastDue: boolean;
   onOpen(event: MouseEvent): void;
   onSend(): void;
+  onFix(): void;
   onUpgrade(): void;
   onEdit(replace: boolean): void;
   onStatus(status: PostStatus): void;
@@ -873,8 +876,7 @@ function PostRow(props: {
     deliveriesOf(props.post)
       .filter(({ platform, delivery }) => delivery.state === "sending" && PLATFORM_SET.has(platform))
       .map(({ platform }) => platform as PlatformId);
-  const failure = () =>
-    sending() || !hasFailed(props.post) ? undefined : deliveriesOf(props.post).find(({ delivery }) => delivery.state === "failed")?.delivery;
+  const failure = () => (sending() || !hasFailed(props.post) ? undefined : failedDelivery(props.post));
   const sent = () => deliveriesOf(props.post).some(({ delivery }) => delivery.state === "sent");
   const inInbox = () => !!props.post.tiktok?.inbox && sent() && props.post.status !== "posted" && !sending() && !failure();
   const sendable = () => canPublish(props.post) && !props.post.recurrence && props.post.status !== "posted" && !sent() && !sending() && !awaitingApproval(props.post);
@@ -997,8 +999,8 @@ function PostRow(props: {
                   {t("Upgrade")}
                 </Button>
               </Show>
-              <Button variant="secondary" class="pointer-events-auto relative shrink-0 px-2.5" onClick={() => props.onSend()}>
-                {t(retryLabel(delivery()))}
+              <Button variant="secondary" class="pointer-events-auto relative shrink-0 px-2.5" onClick={() => props.onFix()}>
+                {fixLabel(delivery())}
               </Button>
             </>
           )}
@@ -1034,8 +1036,8 @@ function PostRow(props: {
         <DropdownMenuPortal>
           <DropdownMenuContent class="w-44">
             <Show when={sendable()}>
-              <DropdownMenuItem tone="neutral" onSelect={() => props.onSend()}>
-                {failure() ? t(retryLabel(failure()!)) : t("Post now")}
+              <DropdownMenuItem tone="neutral" onSelect={() => (failure() ? props.onFix() : props.onSend())}>
+                {failure() ? fixLabel(failure()!) : t("Post now")}
               </DropdownMenuItem>
             </Show>
             <DropdownMenuItem tone="neutral" onSelect={() => props.onEdit(!copies())}>

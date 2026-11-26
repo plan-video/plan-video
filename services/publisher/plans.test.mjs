@@ -365,7 +365,7 @@ test("two connects at once can't both take the last place", async () => {
 });
 
 // The dashboard knows a run held back by the plan by these words, to show them translated and offer Upgrade.
-const DASHBOARD = new URL("../../apps/web/src/components/publish/publisher.ts", import.meta.url);
+const DASHBOARD = new URL("../../apps/web/src/lib/failure-fix.ts", import.meta.url);
 test("the dashboard has the over-the-limit message word for word", { skip: !existsSync(DASHBOARD) && "no web app here" }, () => {
   const [, text] = readFileSync(DASHBOARD, "utf8").match(/export const OVER_PLAN = msg\(\s*("(?:[^"\\]|\\.)*")/) ?? [];
   assert.equal(text && JSON.parse(text), OVER_MONTH);

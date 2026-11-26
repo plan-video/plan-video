@@ -44,7 +44,7 @@ const { allPosts, createEvent, hydrateCalendar } = await import("@/components/ca
 const { localDateKey } = await import("@/components/calendar/utils");
 const { timeOf } = await import("./save");
 const { rememberRows } = await import("./deliveries");
-const { sendPost } = await import("./publisher");
+const { OVER_PLAN, failureFix, sendPost } = await import("./publisher");
 
 const statusOf = (id: string) => allPosts().find((post) => post.id === id)?.status;
 
@@ -111,4 +111,29 @@ describe("Post now that never reached the publisher", () => {
     await sendPost("known", "user-1");
     expect(statusOf("known")).toBe("scheduled");
   });
+});
+
+describe("what fixes a failed post", () => {
+  const failed = (error: string) => ({ state: "failed" as const, error, attempts: 4, at: new Date().toISOString() });
+  // Each is the publisher's own words, from services/publisher.
+  const cases: [string, ReturnType<typeof failureFix>][] = [
+    ["Instagram needs a picture between 4:5 and 1.91:1. Crop it to fit, then post it again.", "edit"],
+    ["Bluesky posts can be 300 characters. Shorten the caption for Bluesky.", "edit"],
+    ["That video is too large for LinkedIn. It can be 200 MB.", "edit"],
+    ["Pick who can watch on TikTok in the post.", "edit"],
+    ["Pick which X account it goes out from, then post it.", "edit"],
+    ["TikTok photo posts aren't switched on for plan.video yet. Post a video, or leave TikTok off this post.", "edit"],
+    ["Threads takes videos up to 5 minutes. Trim the video, then post it again.", "edit"],
+    ["Instagram couldn't use one of the post's files: bad. Check its format and length, then post it again.", "edit"],
+    ["Instagram login expired. Connect the account again in Connections.", "reconnect"],
+    ["Connect X in Connections, then post it.", "reconnect"],
+    ["YouTube login expired. Connect the account again.", "reconnect"],
+    ["Instagram didn't let plan.video post for this account. Connect it again in Connections.", "reconnect"],
+    ["Instagram couldn't fetch the post's file in time. Retry it in a few minutes.", "retry"],
+    ["X didn't confirm the post. Check your X profile, and post it again if it isn't there.", "retry"],
+    ["This TikTok account has too many drafts waiting in its inbox. Post or delete some in TikTok, then retry.", "retry"],
+    ["Set the TikTok account to private, then post again. A sandbox app can only post to a private account, as Only me.", "retry"],
+    [OVER_PLAN, "retry"],
+  ];
+  test.each(cases)("%s → %s", (error, fix) => expect(failureFix(failed(error))).toBe(fix));
 });

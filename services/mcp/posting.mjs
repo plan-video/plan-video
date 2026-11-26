@@ -50,7 +50,8 @@ var PostAccount = z.object({
 var PostDelivery = z.object({
   platform: PlatformId,
   state: z.enum(["sending", "sent", "failed"]),
-  error: z.string().optional().describe("What the platform said, when the send failed.")
+  error: z.string().optional().describe("Why the send failed, in plain words for the user."),
+  fix: z.enum(["reconnect", "edit", "retry"]).optional().describe("When the send failed: reconnect means the user connects the account again in Connections; edit means change the post as error says, then publish_post; retry means publish_post as it is.")
 });
 var PostApproval = z.object({
   state: z.enum(["pending", "changes", "approved"]).describe("pending: waiting to be approved. changes: sent back with a note. approved: it goes out at its time."),
@@ -1023,6 +1024,19 @@ var PLANS = [
   }
 ];
 
+// apps/web/src/lib/failure-fix.ts
+var OVER_PLAN = msg(
+  "On the Free plan, plan.video sends 10 posts a month across your accounts, and this month's are used, so this one wasn't sent. Upgrade for unlimited posts."
+);
+var overPlan = (delivery) => delivery.state === "failed" && delivery.error === OVER_PLAN;
+var RECONNECT = /\bConnections\b|\bconnect (it|the account|the channel|the Page) again\b/i;
+var CHANGE = /\b(too (large|long|short|small)|can be [\d,]+|characters|Shorten|Attach|Add an? |Write something|Pick (who|which|a cover|another)|Crop|Trim|Export (it|the)|Change (the|it)|Remove some|isn't right|has nothing|needs? (a|pictures)|Check its format|leave \w+ off|Use (a smaller|pictures))/;
+function failureFix(delivery) {
+  const words = delivery.state === "failed" && !overPlan(delivery) ? delivery.error ?? "" : "";
+  if (RECONNECT.test(words)) return "reconnect";
+  return CHANGE.test(words) ? "edit" : "retry";
+}
+
 // apps/web/src/lib/social.ts
 var POST_KINDS = [
   { id: "text", name: msg("Text"), plural: "text posts" },
@@ -1610,7 +1624,7 @@ function postViewOf(post, scope, warnings = []) {
   }
   const deliveries = Object.entries(post.deliveries ?? {}).flatMap(([id, delivery]) => {
     if (!delivery || !isPlatform(id)) return [];
-    return [{ platform: id, state: delivery.state, ...delivery.error ? { error: delivery.error } : {} }];
+    return [{ platform: id, state: delivery.state, ...delivery.error ? { error: delivery.error } : {}, ...delivery.state === "failed" ? { fix: failureFix(delivery) } : {} }];
   });
   const approval = approvalOf(post);
   return {

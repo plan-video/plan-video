@@ -9,7 +9,7 @@ import { moveEvent } from "@/components/calendar/store";
 import type { StoredEvent } from "@/components/calendar/types";
 import { localDateKey } from "@/components/calendar/utils";
 import { handOffPost } from "@/components/publish/handoff";
-import { hasFailed, sendPost } from "@/components/publish/publisher";
+import { failedDelivery, failureFix, hasFailed, sendPost } from "@/components/publish/publisher";
 import { atLocal, timeOf } from "@/components/publish/save";
 import { useAuth } from "@/context/auth";
 import { askForAccount } from "@/lib/guest";
@@ -43,9 +43,17 @@ export function usePostActions() {
     });
   };
 
+  /** A login problem opens Connections; a problem with the post opens it in New post, where Post now sends it again. */
+  const fix = (post: StoredEvent, failed = failedDelivery(post)) => {
+    const kind = failed ? failureFix(failed) : "retry";
+    if (kind === "reconnect") setParams({ dashboard: "connections", date: undefined, view: undefined });
+    else if (kind === "edit") edit(post, true);
+    else void send(post);
+  };
+
   const openCalendar = (post: StoredEvent) => setParams({ dashboard: "calendar", date: post.day, view: undefined });
 
   const upgrade = () => setParams({ dashboard: "billing", date: undefined, view: undefined });
 
-  return { edit, send, openCalendar, upgrade };
+  return { edit, send, fix, openCalendar, upgrade };
 }

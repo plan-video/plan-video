@@ -14,7 +14,7 @@ import { DatePicker } from "@/components/publish/date-time-picker";
 import { YOUTUBE_PRIVATE, deliveryRows, latestRun, type DeliveryRow } from "@/components/publish/deliveries";
 import { usePostActions } from "@/components/publish/post-actions";
 import { useProjectName } from "@/components/publish/project-picker";
-import { canPublish, deliveriesOf, heldBack, isGoingOut, overPlan, retryLabel } from "@/components/publish/publisher";
+import { canPublish, deliveriesOf, failedDelivery, fixLabel, heldBack, isGoingOut, overPlan } from "@/components/publish/publisher";
 import { formatWhen } from "@/components/publish/save";
 import { threadStatus, watchThread, type ThreadStatus } from "@/components/publish/thread-status";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -76,7 +76,7 @@ export function EventPopover(props: { onClose(): void; selected: SelectedEvent }
   };
   const failure = () => {
     const post = stored();
-    return event().delivery === "failed" && post ? deliveriesOf(post).find(({ delivery }) => delivery.state === "failed")?.delivery : undefined;
+    return event().delivery === "failed" && post ? failedDelivery(post) : undefined;
   };
   const platformNames = () => event().platforms.map(platformName).join(", ");
   const onGrid = () => (params.dashboard ?? "calendar") === "calendar" && params.view !== "list";
@@ -188,6 +188,12 @@ export function EventPopover(props: { onClose(): void; selected: SelectedEvent }
   const send = () => {
     const post = stored();
     if (post) void actions.send(post);
+    props.onClose();
+  };
+
+  const fix = () => {
+    const post = stored();
+    if (post) actions.fix(post);
     props.onClose();
   };
 
@@ -368,7 +374,7 @@ export function EventPopover(props: { onClose(): void; selected: SelectedEvent }
                 {t("Post again")}
               </Button>
             </Show>
-            <Show when={failure()}>{(delivery) => <Button onClick={send}>{retryLabel(delivery())}</Button>}</Show>
+            <Show when={failure()}>{(delivery) => <Button onClick={fix}>{fixLabel(delivery())}</Button>}</Show>
             <Show when={sendable()}>
               <Button onClick={send}>{t("Post now")}</Button>
             </Show>

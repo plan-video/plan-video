@@ -7,6 +7,7 @@
 
 import { chooseAccounts, DapiError, promotionFlags, PROMOTION_QUESTION, tiktokConsent, type TikTokPromotion } from "@plan.video/dapi";
 import { everyRecurrence, isDateKey, newId, parseRecurrence, resolveRepeatEnd } from "@/components/calendar/utils";
+import { failureFix } from "@/lib/failure-fix";
 import { inEnglish, msg } from "@/lib/i18n";
 import {
   PLATFORM_IDS,
@@ -353,7 +354,7 @@ export function postViewOf(post: StoredEvent, scope: { connections: readonly Acc
   }
   const deliveries = Object.entries(post.deliveries ?? {}).flatMap(([id, delivery]) => {
     if (!delivery || !isPlatform(id)) return [];
-    return [{ platform: id, state: delivery.state, ...(delivery.error ? { error: delivery.error } : {}) }];
+    return [{ platform: id, state: delivery.state, ...(delivery.error ? { error: delivery.error } : {}), ...(delivery.state === "failed" ? { fix: failureFix(delivery) } : {}) }];
   });
   const approval = approvalOf(post);
   return {
