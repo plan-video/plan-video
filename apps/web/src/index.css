@@ -1000,6 +1000,10 @@ html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [rol
   background-repeat: no-repeat;
 }
 
+html.dashboard-theme[data-dashboard-theme="light"] .no-depth {
+  border-color: var(--plane-border-strong-1);
+}
+
 html.dashboard-theme [data-popper-positioner] > [role="tooltip"] {
   box-shadow: var(--depth-tooltip);
 }
