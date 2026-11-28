@@ -3975,5 +3975,8 @@
   "This post isn't saved yet. Wait a moment and try again.": "Cette publication n'est pas encore enregistrée. Patientez un instant et réessayez.",
   "None of this post's networks can publish from plan.video.": "Aucun des réseaux de cette publication ne peut publier depuis plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "La vidéo du projet n'a pas été exportée, la publication n'a donc pas de vidéo. Ouvrez-la, relancez l'export ou joignez une vidéo, puis republiez.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la.",
+  "Forward": "Suivant",
+  "Recently viewed": "Consultés récemment",
+  "Pages and projects you open show up here.": "Les pages et projets que vous ouvrez apparaissent ici."
 }

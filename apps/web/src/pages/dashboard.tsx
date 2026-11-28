@@ -49,6 +49,7 @@ import {
   DashboardSidebarUser,
 } from "@/components/dashboard/sidebar";
 import { DashboardSidebarSearch } from "@/components/dashboard/sidebar-search";
+import { DashboardPageHistory, type RecentProject } from "@/components/dashboard/page-history";
 import { DashboardSidebarFolders } from "@/components/dashboard/sidebar-folders";
 import { loadProjectFolders, moveProjectsToFolder, projectFolder } from "@/lib/project-folders";
 import { PageSkeleton, skeletonFor } from "@/components/dashboard/page-skeleton";
@@ -167,6 +168,9 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "admin",
 ];
 
+/** Pages that need an account; guest mode sends them to Preferences. */
+const GUEST_HIDDEN: readonly DashboardView[] = ["account", "billing", "usage", "admin"];
+
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
   return DASHBOARD_VIEWS.find((v) => v === raw) ?? "calendar";
@@ -227,6 +231,20 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   admin: { label: msg("Admin"), icon: "analytics" },
   search: { label: msg("Search"), icon: "search" },
 };
+
+/** Names that stand on their own, for lists without the section around them. */
+const PAGE_TITLES: Partial<Record<DashboardView, string>> = {
+  analytics: msg("Analytics"),
+  "analytics-posts": msg("Post analytics"),
+  "analytics-platforms": msg("Platform analytics"),
+  "analytics-times": msg("Best times to post"),
+  workspace: msg("Workspace"),
+};
+
+function pageTitled(view: DashboardView) {
+  const page = pageOf(view);
+  return { ...page, label: PAGE_TITLES[view] ?? page.label };
+}
 
 function pageOf(view: DashboardView) {
   if (POST_LISTS[view]) return PAGES.calendar!;
@@ -377,7 +395,7 @@ export function DashboardPage() {
   onMount(() => void hydrateCalendar());
 
   createEffect(() => {
-    if (auth.isGuest() && (view() === "account" || view() === "billing" || view() === "usage" || view() === "admin")) setView("settings", { replace: true });
+    if (auth.isGuest() && GUEST_HIDDEN.includes(view())) setView("settings", { replace: true });
   });
 
   useDeliveries(() => auth.user()?.id);
@@ -483,6 +501,15 @@ export function DashboardPage() {
       .sort((a, b) => parseTimestamp(b.lastOpenedAt) - parseTimestamp(a.lastOpenedAt))
       .slice(0, 6);
 
+  const recentProjects = (): RecentProject[] =>
+    sidebarProjects().map((project) => ({
+      key: projectKey(project),
+      label: project.displayName,
+      openedAt: parseTimestamp(project.lastOpenedAt),
+      mark: () => <ProjectMark name={project.displayName} dir={project.dir} cover={project.cover} />,
+      open: () => openListedProject(project),
+    }));
+
   let creatingProject = false;
   const openListedProject = (project: ProjectInfo) => {
     track("project_opened");
@@ -537,8 +564,20 @@ export function DashboardPage() {
             {workspaceSwitcher()}
           </div>
         </div>
-        <div class="shrink-0">
+        {/* The spacer mirrors the history buttons, so the search stays centred on the page. */}
+        <div class="flex shrink-0 items-center gap-2">
+          <div class="contents max-md:hidden">
+            <DashboardPageHistory
+              current={view()}
+              guest={auth.isGuest()}
+              projects={recentProjects()}
+              hidden={(page) => !DASHBOARD_VIEWS.includes(page) || !!POST_LISTS[page] || (page === "admin" && !admin()) || (auth.isGuest() && GUEST_HIDDEN.includes(page))}
+              pageOf={pageTitled}
+              onOpen={setView}
+            />
+          </div>
           <DashboardSidebarSearch placeholder={t("Search")} onNavigate={setView} />
+          <div aria-hidden="true" class="w-22 max-md:hidden" />
         </div>
         <div class="flex shrink-0 items-center justify-end gap-1 md:flex-1">
           <div class="contents max-md:hidden">

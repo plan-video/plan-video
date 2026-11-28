@@ -3975,5 +3975,8 @@
   "This post isn't saved yet. Wait a moment and try again.": "この投稿はまだ保存されていません。少し待ってからもう一度お試しください。",
   "None of this post's networks can publish from plan.video.": "この投稿のネットワークはどれもplan.videoから投稿できません。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "プロジェクトの動画が書き出されなかったため、投稿に動画がありません。投稿を開いて書き出しをやり直すか動画を添付してから、もう一度投稿してください。",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。"
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。",
+  "Forward": "進む",
+  "Recently viewed": "最近表示したページ",
+  "Pages and projects you open show up here.": "開いたページやプロジェクトがここに表示されます。"
 }
