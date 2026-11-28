@@ -6,7 +6,7 @@ import { useSearchParams } from "@solidjs/router";
 import Heart from "lucide-solid/icons/heart";
 import MessageCircle from "lucide-solid/icons/message-circle";
 import Repeat2 from "lucide-solid/icons/repeat-2";
-import { For, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, untrack } from "solid-js";
 import { createStore } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -16,9 +16,10 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlugsArt } from "@/components/dashboard/empty-art";
 import { SeePlansButton } from "@/components/dashboard/paid-lock";
 import { PostThumbnail } from "@/components/dashboard/posts-view";
+import { DashboardSurfaceCard, DashboardTitledSection } from "@/components/dashboard/shared";
 import { dashboardNavItemClass } from "@/components/dashboard/sidebar";
 import { AccountAvatar } from "@/components/publish/account-avatar";
-import { fieldControl, fieldControlBase } from "@/components/publish/controls";
+import { fieldControlBase } from "@/components/publish/controls";
 import { accountRows, type DeliveryRow } from "@/components/publish/deliveries";
 import { Button } from "@/components/ui/button";
 import { Switch, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
@@ -37,6 +38,7 @@ import {
   plugFor,
   plugProblems,
   plugSettings,
+  replyRoom,
   savePlug,
   setPlugActivated,
   type PlugDraft,
@@ -45,7 +47,7 @@ import {
 } from "@/lib/plugs";
 import { socialPlatform, type PlatformId } from "@/lib/social";
 import { accountsFor, loadSocialConnections, socialConnections, type SocialConnection } from "@/lib/social-connections";
-import { timeZone } from "@/lib/time-zone";
+import { momentOf, timeZone } from "@/lib/time-zone";
 
 const HOUR_MS = 3_600_000;
 const RECENT = 10;
@@ -151,84 +153,119 @@ export function DashboardPlugsView() {
 
 const draftOf = (plug: PlugSetting | undefined): PlugDraft => ({ likes: plug ? String(plug.likes) : "", message: plug?.message ?? "" });
 
-/** Made again for another channel, so the fields start from its plugs. */
+type Pending = { draft: PlugDraft; opening: boolean };
+// Outside the page, so a half-written plug is still there after visiting another channel.
+const [pending, setPending] = createStore<Record<string, Pending>>({});
+const pendingKey = (accountId: string, kind: PlugKind) => `${accountId}:${kind}`;
+
+function pendingFor(accountId: string, kind: PlugKind): Pending {
+  const key = pendingKey(accountId, kind);
+  if (!pending[key]) setPending(key, { draft: draftOf(plugFor(accountId, kind)), opening: false });
+  return pending[key];
+}
+
+/** The fields of a plug that's on or being set up; nothing for one that's off. */
+function liveDraft(accountId: string, kind: PlugKind): PlugDraft | undefined {
+  const entry = pending[pendingKey(accountId, kind)];
+  return plugFor(accountId, kind)?.activated || entry?.opening ? entry?.draft : undefined;
+}
+
 function ChannelPlugs(props: { account: SocialConnection }) {
   const kinds = () => PLUGS_BY_PLATFORM[props.account.platform] ?? [];
-  const [drafts, setDrafts] = createStore<Partial<Record<PlugKind, PlugDraft>>>(
-    Object.fromEntries(kinds().map((kind) => [kind, draftOf(plugFor(props.account.id, kind))])),
-  );
   const [now, setNow] = createSignal(Date.now());
   const timer = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(timer));
   const sent = () => sentFrom(props.account);
+  const example = () => sent()[0]?.post ?? nextPost(props.account);
+  untrack(() => kinds().forEach((kind) => pendingFor(props.account.id, kind)));
 
   return (
-    <div class="flex w-full max-w-[1400px] flex-col gap-6 px-6 pt-6 pb-16">
-      <div class="flex items-center gap-3">
-        <AccountAvatar account={props.account} class="size-9" />
-        <div class="flex min-w-0 flex-col">
-          <h2 class="truncate text-sm font-medium text-foreground">@{props.account.handle}</h2>
-          <p class="text-xs text-muted-foreground">
-            {socialPlatform(props.account.platform as PlatformId).name} · {t("Each post is checked every {hours, plural, one {# hour} other {# hours}}, {checks, plural, one {# time} other {# times}} after it goes out", { hours: PLUG_CHECK_HOURS, checks: PLUG_CHECKS })}
-            <Show when={props.account.platform === "x"}> · {t("Reposts and replies count toward your plan's X posts")}</Show>
-          </p>
-        </div>
+    <div class="mx-auto grid w-full max-w-6xl items-start gap-x-8 gap-y-6 px-6 pt-8 pb-12 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <DashboardSurfaceCard class="flex min-w-0 flex-col divide-y divide-(--plane-border-subtle) p-0 lg:col-start-1">
+        <For each={kinds()}>
+          {(kind) => (
+            <PlugSection
+              account={props.account}
+              kind={kind}
+              pending={pending[pendingKey(props.account.id, kind)]}
+              onDraft={(draft) => setPending(pendingKey(props.account.id, kind), "draft", draft)}
+              onOpening={(opening) => setPending(pendingKey(props.account.id, kind), "opening", opening)}
+            />
+          )}
+        </For>
+      </DashboardSurfaceCard>
+
+      <div class="min-w-0 lg:sticky lg:top-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <PlugPreview account={props.account} post={example()} />
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div class="depth-card flex min-w-0 flex-col divide-y divide-border-strong rounded-xl border border-border-strong bg-accent/30">
-          <For each={kinds()}>
-            {(kind) => (
-              <PlugSection
-                account={props.account}
-                kind={kind}
-                draft={drafts[kind] ?? draftOf(undefined)}
-                onDraft={(draft) => setDrafts(kind, draft)}
-              />
-            )}
-          </For>
-        </div>
-        <PlugPreview account={props.account} drafts={drafts} latest={sent()[0]?.post} />
-      </div>
-
-      <RecentPosts account={props.account} sent={sent()} now={now()} />
+      <Show when={sent().length}>
+        <RecentPosts account={props.account} sent={sent()} now={now()} />
+      </Show>
     </div>
   );
 }
 
-function PlugSection(props: { account: SocialConnection; kind: PlugKind; draft: PlugDraft; onDraft(draft: PlugDraft): void }) {
+function PlugSection(props: {
+  account: SocialConnection;
+  kind: PlugKind;
+  pending: Pending;
+  onDraft(draft: PlugDraft): void;
+  onOpening(opening: boolean): void;
+}) {
   const plug = () => PLUGS[props.kind];
+  const draft = () => props.pending.draft;
+  const opening = () => props.pending.opening;
+  const setOpening = (value: boolean) => props.onOpening(value);
   const saved = () => plugFor(props.account.id, props.kind);
   const [tried, setTried] = createSignal(false);
-  const problems = () => (tried() ? plugProblems(props.kind, props.draft, props.account.platform) : {});
+  const problems = () => (tried() ? plugProblems(props.kind, draft(), props.account.platform) : {});
   // The saved plug can arrive or change after the fields were filled, from the
   // account or another tab: the fields follow it unless they were being edited.
   let base = draftOf(saved());
   createEffect(
     on(saved, (current) => {
       const next = draftOf(current);
-      if (props.draft.likes === base.likes && props.draft.message === base.message) props.onDraft(next);
+      if (draft().likes === base.likes && draft().message === base.message) props.onDraft(next);
       base = next;
     }),
   );
+  // Shown only near the network's limit, as the characters left.
+  const room = () => {
+    const left = replyRoom(props.account.platform, draft().message.trim());
+    return left !== undefined && left <= 40 ? left : undefined;
+  };
   const changed = () => {
     const current = saved();
     if (!current) return true;
-    return String(current.likes) !== props.draft.likes.trim() || (plug().message && current.message !== props.draft.message.trim());
+    return String(current.likes) !== draft().likes.trim() || (plug().message && current.message !== draft().message.trim());
   };
 
   const save = () => {
     setTried(true);
     const before = saved();
-    const error = savePlug(props.account.id, props.account.platform, props.kind, props.draft);
+    const error = savePlug(props.account.id, props.account.platform, props.kind, draft());
     if (error) return;
     setTried(false);
+    setOpening(false);
     props.onDraft(draftOf(saved()));
     toast.success(before ? t("Plug updated") : t("Plug activated"), { description: t("{plug} on @{handle}", { plug: t(plug().title), handle: props.account.handle }) });
   };
   const reset = () => {
     setTried(false);
     props.onDraft(draftOf(saved()));
+  };
+  // A new plug opens its fields first and turns on when they're saved.
+  const open = () => (saved()?.activated ?? false) || opening();
+  const toggle = (on: boolean) => {
+    const current = saved();
+    setOpening(on && !current);
+    if (current) setPlugActivated(current.id, on);
+    if (!on) reset();
+  };
+  const cancel = () => {
+    setOpening(false);
+    reset();
   };
   const saveOnShortcut = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || (!event.metaKey && !event.ctrlKey && event.currentTarget instanceof HTMLTextAreaElement)) return;
@@ -237,84 +274,79 @@ function PlugSection(props: { account: SocialConnection; kind: PlugKind; draft: 
   };
 
   return (
-    <section class="grid gap-x-10 gap-y-4 p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div class="flex min-w-0 flex-col gap-1">
-        <div class="flex min-h-5 items-center justify-between gap-3">
-          <h3 class="text-sm font-medium text-foreground">{t(plug().title)}</h3>
-          <Switch
-            checked={saved()?.activated ?? false}
-            onChange={(on: boolean) => {
-              const current = saved();
-              if (current) setPlugActivated(current.id, on);
-              else if (on) save();
-            }}
-          >
-            <SwitchInput aria-label={t("{plug} on", { plug: t(plug().title) })} />
-            <SwitchControl variant="compact">
-              <SwitchThumb variant="compact" />
-            </SwitchControl>
-          </Switch>
+    <section class="flex min-w-0 flex-col gap-4 p-4">
+      <div class="flex items-start gap-4">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 class="text-xs leading-4 text-foreground">{t(plug().title)}</h3>
+          <p class="text-xs text-muted-foreground">{t(plug().description)}</p>
         </div>
-        <p class="text-xs leading-5 text-muted-foreground">{t(plug().description)}</p>
+        <Switch class="shrink-0 pt-px" checked={open()} onChange={toggle}>
+          <SwitchInput aria-label={t("{plug} on", { plug: t(plug().title) })} />
+          <SwitchControl variant="compact">
+            <SwitchThumb variant="compact" />
+          </SwitchControl>
+        </Switch>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-3">
-        <label class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">{t("Likes it takes")}</span>
-          <input
-            class={cx(fieldControl, "tabular-nums")}
-            inputMode="numeric"
-            placeholder={t("Amount of likes")}
-            value={props.draft.likes}
-            onInput={(event) => props.onDraft({ ...props.draft, likes: event.currentTarget.value })}
-            onKeyDown={saveOnShortcut}
-          />
-          <Show when={problems().likes}>
-            <span class="text-xs text-destructive">{problems().likes}</span>
-          </Show>
-        </label>
-        <Show when={plug().message}>
-          <label class="flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">{t("Reply")}</span>
+      <Show when={open()}>
+        <div class="flex min-w-0 flex-col gap-2">
+          <Show when={plug().message}>
             <textarea
+              aria-label={t("Reply")}
               class={cx(fieldControlBase, "min-h-20 resize-y py-2 leading-relaxed")}
               placeholder={t("The post to plug, like a link to your newsletter or what you're launching.")}
-              value={props.draft.message}
-              onInput={(event) => props.onDraft({ ...props.draft, message: event.currentTarget.value })}
+              value={draft().message}
+              onInput={(event) => props.onDraft({ ...draft(), message: event.currentTarget.value })}
               onKeyDown={saveOnShortcut}
             />
-            <Show when={problems().message}>
-              <span class="text-xs text-destructive">{problems().message}</span>
-            </Show>
-          </label>
-        </Show>
-        <Show when={saved() && changed()}>
-          <div class="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={reset}>
-              {t("Cancel")}
-            </Button>
-            <Button class="px-3" onClick={save}>
-              {t("Save")}
-            </Button>
+          </Show>
+          <div class="flex items-center gap-2">
+            <label title={t("Likes it takes")} class={cx(fieldControlBase, "flex h-7 w-28 cursor-text items-center gap-1.5 focus-within:border-primary")}>
+              <Heart class="size-3.5 shrink-0 text-muted-foreground" stroke-width={2} />
+              <input
+                aria-label={t("Likes it takes")}
+                class="min-w-0 flex-1 bg-transparent tabular-nums outline-none placeholder:text-muted-foreground"
+                inputMode="numeric"
+                placeholder="100"
+                ref={(input) => opening() && queueMicrotask(() => input.focus())}
+                value={draft().likes}
+                onInput={(event) => props.onDraft({ ...draft(), likes: event.currentTarget.value })}
+                onKeyDown={saveOnShortcut}
+              />
+            </label>
+            <div class="ml-auto flex items-center gap-2">
+              <Show when={room() !== undefined}>
+                <span aria-live="polite" class="px-1 text-xs tabular-nums" classList={{ "text-destructive": room()! < 0, "text-muted-foreground": room()! >= 0 }}>
+                  {room()!.toLocaleString(intlLocale())}
+                </span>
+              </Show>
+              <Show when={opening() || changed()}>
+                <Button variant="secondary" onClick={cancel}>
+                  {t("Cancel")}
+                </Button>
+                <Button class="px-3" onClick={save}>
+                  {t("Save")}
+                </Button>
+              </Show>
+            </div>
           </div>
-        </Show>
-      </div>
+          <For each={[problems().message, problems().likes].filter(Boolean)}>{(problem) => <p class="text-xs text-destructive">{problem}</p>}</For>
+        </div>
+      </Show>
     </section>
   );
 }
 
 const wordsOn = (post: StoredEvent, platform: string) => post.captions?.[platform]?.trim() || post.description?.trim() || post.title;
 
-function PlugPreview(props: { account: SocialConnection; drafts: Partial<Record<PlugKind, PlugDraft>>; latest?: StoredEvent }) {
+function PlugPreview(props: { account: SocialConnection; post?: StoredEvent }) {
   const likesFor = (kind: PlugKind) => {
-    const saved = plugFor(props.account.id, kind);
-    if (saved && !saved.activated) return 0;
-    const likes = Number(props.drafts[kind]?.likes.trim());
+    const likes = Number(liveDraft(props.account.id, kind)?.likes.trim());
     return Number.isInteger(likes) && likes > 0 ? likes : 0;
   };
   const reposted = () => likesFor("auto-repost") > 0;
   const replied = () => likesFor("auto-plug") > 0;
-  const reply = () => props.drafts["auto-plug"]?.message.trim() ?? "";
+  const reply = () => liveDraft(props.account.id, "auto-plug")?.message.trim() ?? "";
   const likes = () => Math.max(likesFor("auto-repost"), likesFor("auto-plug"));
   const name = () => props.account.handle.split(".")[0];
   const count = (value: number) => value.toLocaleString(intlLocale());
@@ -334,37 +366,35 @@ function PlugPreview(props: { account: SocialConnection; drafts: Partial<Record<
   );
 
   return (
-    <aside aria-label={t("What your followers see")} class="flex min-w-0 flex-col rounded-xl border border-border-strong bg-background p-4">
+    <aside aria-label={t("What your followers see")} class="depth-panel flex min-w-0 flex-col rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4">
       <Show when={reposted()}>
         <p class="flex items-center gap-1.5 pb-2 pl-5 text-xs text-muted-foreground">
           <Repeat2 class="size-3.5" stroke-width={2} />
           {t("Reposted by you")}
         </p>
       </Show>
-      <article class="flex min-h-0 flex-1 gap-2.5">
+      <article class="flex gap-2.5">
         <div class="flex flex-col items-center">
           <Avatar />
           <Show when={replied()}>
             <span class="mt-1 w-0.5 flex-1 rounded-full bg-border-strong" />
           </Show>
         </div>
-        <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 pb-4">
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5" classList={{ "pb-4": replied() }}>
           <Byline />
-          <Show when={props.latest} fallback={<p class="text-xs leading-5 text-muted-foreground">{t("Your post")}</p>}>
+          <Show when={props.post} fallback={<p class="text-xs leading-5 text-muted-foreground">{t("Your post")}</p>}>
             {(post) => (
               <>
                 <p class="line-clamp-4 text-xs leading-5 whitespace-pre-line break-words text-foreground">{wordsOn(post(), props.account.platform)}</p>
                 <Show when={post().thumbnail}>
                   {(src) => (
-                    <div class="relative min-h-40 flex-1 overflow-hidden rounded-lg border border-border xl:min-h-16">
-                      <img src={src()} alt="" class="absolute inset-0 size-full object-cover" draggable={false} />
-                    </div>
+                    <img src={src()} alt="" class="aspect-video w-full rounded-lg border border-border object-cover" draggable={false} />
                   )}
                 </Show>
               </>
             )}
           </Show>
-          <div class="mt-auto flex items-center gap-5 pt-1 text-xs text-muted-foreground tabular-nums">
+          <div class="flex items-center gap-5 pt-1 text-xs text-muted-foreground tabular-nums">
             <span class="flex items-center gap-1">
               <MessageCircle class="size-3.5" stroke-width={2} />
               {replied() ? 1 : 0}
@@ -395,6 +425,15 @@ function PlugPreview(props: { account: SocialConnection; drafts: Partial<Record<
   );
 }
 
+/** The account's next scheduled post, to show in the preview before anything has gone out. */
+function nextPost(account: SocialConnection): StoredEvent | undefined {
+  const now = Date.now();
+  const at = (post: StoredEvent) => momentOf(post.day, post.start, post.timeZone ?? timeZone())?.getTime() ?? 0;
+  return allPosts()
+    .filter((post) => post.status === "scheduled" && post.platforms.includes(account.platform) && at(post) >= now && accountsFor(account.platform, post.accounts).some((item) => item.id === account.id))
+    .sort((a, b) => at(a) - at(b))[0];
+}
+
 type SentPost = { post: StoredEvent; at: number; row?: DeliveryRow };
 
 function sentFrom(account: SocialConnection): SentPost[] {
@@ -414,11 +453,12 @@ function sentFrom(account: SocialConnection): SentPost[] {
 const when = (ms: number) =>
   new Intl.DateTimeFormat(intlLocale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timeZone() }).format(ms);
 
+/** Nothing when no plug was on for the post. */
 function outcome(sent: SentPost, accountId: string, now: number): string {
   const done = sent.row?.plugs_done ?? [];
   if (done.length) return done.map((kind) => (kind === "auto-repost" ? t("Reposted") : t("Plug posted"))).join(" · ");
   const set = plugSettings().filter((plug) => plug.accountId === accountId && plug.activated && Date.parse(plug.createdAt) <= sent.at);
-  if (!set.length) return t("No plugs were on");
+  if (!set.length) return "";
   const step = PLUG_CHECK_HOURS * HOUR_MS;
   const checks = sent.row?.plug_checks ?? Math.min(PLUG_CHECKS, Math.max(0, Math.floor((now - sent.at) / step)));
   if (checks < PLUG_CHECKS) return t("Next check {time}", { time: when(sent.at + (checks + 1) * step) });
@@ -426,41 +466,38 @@ function outcome(sent: SentPost, accountId: string, now: number): string {
 }
 
 function RecentPosts(props: { account: SocialConnection; sent: SentPost[]; now: number }) {
+  const links = () => props.sent.some((sent) => sent.row?.url);
   return (
-    <section class="flex flex-col gap-2">
-      <h3 class="text-sm font-medium text-foreground">{t("Recent posts")}</h3>
-      <Show
-        when={props.sent.length}
-        fallback={<p class="pt-1 text-xs text-muted-foreground">{t("Posts that go out from @{handle} show up here, with what their plugs did.", { handle: props.account.handle })}</p>}
-      >
-        <div class="flex flex-col divide-y divide-border-strong overflow-hidden rounded-xl border border-border-strong bg-accent/30">
-          <For each={props.sent}>
-            {(sent) => (
-              <div class="flex h-14 items-center gap-3 px-4">
-                <PostThumbnail post={sent.post} />
-                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="truncate text-sm font-medium text-foreground">{sent.post.title}</span>
-                  <span class="text-xs text-muted-foreground tabular-nums">{when(sent.at)}</span>
-                </div>
-                <span class="shrink-0 text-xs text-muted-foreground">{outcome(sent, props.account.id, props.now)}</span>
-                <Show when={sent.row?.url} fallback={<span class="size-7 shrink-0" />}>
-                  {(url) => (
-                    <a
-                      href={url()}
-                      target="_blank"
-                      rel="noopener"
-                      class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-ring"
-                      aria-label={t("Open on {network}", { network: socialPlatform(props.account.platform as PlatformId).name })}
-                    >
-                      <Icon name="external-link" class="size-4" />
-                    </a>
-                  )}
-                </Show>
+    <DashboardTitledSection title={t("Recent posts")} class="min-w-0 lg:col-start-1">
+      <DashboardSurfaceCard class="flex flex-col divide-y divide-(--plane-border-subtle) overflow-hidden p-0">
+        <For each={props.sent}>
+          {(sent) => (
+            <div class="flex h-14 items-center gap-3 px-4">
+              <PostThumbnail post={sent.post} />
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span class="truncate text-sm font-medium text-foreground">{sent.post.title}</span>
+                <span class="text-xs text-muted-foreground tabular-nums">{when(sent.at)}</span>
               </div>
-            )}
-          </For>
-        </div>
-      </Show>
-    </section>
+              <span class="shrink-0 text-xs" classList={{ "text-foreground": !!sent.row?.plugs_done?.length, "text-muted-foreground": !sent.row?.plugs_done?.length }}>
+                {outcome(sent, props.account.id, props.now)}
+              </span>
+              <Show when={sent.row?.url} fallback={<Show when={links()}><span class="size-7 shrink-0" /></Show>}>
+                {(url) => (
+                  <a
+                    href={url()}
+                    target="_blank"
+                    rel="noopener"
+                    class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-ring"
+                    aria-label={t("Open on {network}", { network: socialPlatform(props.account.platform as PlatformId).name })}
+                  >
+                    <Icon name="external-link" class="size-4" />
+                  </a>
+                )}
+              </Show>
+            </div>
+          )}
+        </For>
+      </DashboardSurfaceCard>
+    </DashboardTitledSection>
   );
 }
