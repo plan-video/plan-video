@@ -2,6 +2,7 @@
 // flush, the limits networks reported, the sending's health, and the caps and prices the page measures
 // against. Only people in public.admins get it; anyone else is told the route doesn't exist.
 
+import { readMachine } from "./machine.mjs";
 import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, X_POSTS_PER_DAY, YOUTUBE_UPLOADS_BY_LEVEL } from "./plans.mjs";
 
 /** What each X post costs plan.video, in US dollars (developer console pricing, pay per use). */
@@ -34,12 +35,17 @@ export function withPending(rows, pending) {
   return [...merged.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)));
 }
 
-export function createAdmin({ db, usage, networks, health, passes, publishing, youtubeDailyUnits, youtubeDailyUploads, xCaps, youtubeShares, costs = [], now = () => Date.now() }) {
+export function createAdmin({ db, usage, networks, health, passes, publishing, youtubeDailyUnits, youtubeDailyUploads, xCaps, youtubeShares, costs = [], machine = readMachine, hetzner = null, now = () => Date.now() }) {
   const allowed = async (userId) => !!(await db.selectOne("admins", { user_id: userId }, "user_id").catch(() => null));
 
   async function report() {
     // Meta's own count can be slow or refused; the page goes on without it.
-    const [counted, live] = await Promise.all([db.rpc("admin_usage_report"), publishing ? publishing.read().catch(() => null) : null]);
+    const [counted, live, box, cloud] = await Promise.all([
+      db.rpc("admin_usage_report"),
+      publishing ? publishing.read().catch(() => null) : null,
+      machine().catch(() => null),
+      hetzner ? hetzner.read() : null,
+    ]);
     return {
       ...(counted ?? {}),
       publishing: live,
@@ -58,6 +64,7 @@ export function createAdmin({ db, usage, networks, health, passes, publishing, y
       },
       prices: { xPost: X_POST_USD, xLinkPost: X_LINK_POST_USD, captionHour: CAPTION_HOUR_USD },
       costs,
+      server: { machine: box, hetzner: cloud },
     };
   }
 

@@ -34,11 +34,42 @@ export type AdminReport = {
   caps: { youtubeDailyUnits: number; youtubeDailyUploads?: number; xPostsByLevel: Record<string, number>; xLinksByLevel: Record<string, number>; xPostsPerDay: number };
   prices: { xPost: number; xLinkPost: number; captionHour: number };
   costs: { name: string; usd: number }[];
+  /** Missing from a publisher older than the Server section. */
+  server?: { machine: Machine | null; hetzner: HetznerServer | null };
   /** Instagram's and Threads' own count, for the fullest account asked about; null when Meta wasn't asked or didn't answer. */
   publishing?: Record<string, { checked: number; failed: number; posts: Quota | null }> | null;
 };
 
 type Quota = { used: number; total: number };
+
+/** The box the publisher runs on, as it reports itself (services/publisher/machine.mjs). Sizes in bytes, uptime in seconds. */
+export type Machine = {
+  host: string;
+  cores: number;
+  load: number[];
+  memory: { total: number; free: number };
+  disk: { total: number; free: number } | null;
+  uptime: number;
+  services: { name: string; memory: number; max: number | null }[];
+};
+
+/** The server as Hetzner Cloud reports it; prices in `price.currency`, traffic in bytes, CPU in percent of the whole server. */
+export type HetznerServer =
+  | {
+      problem?: undefined;
+      name: string;
+      status: string;
+      type: string | null;
+      cores: number | null;
+      memoryGb: number | null;
+      diskGb: number | null;
+      location: string | null;
+      traffic: { out: number | null; in: number | null; included: number | null };
+      cpu: { average: number; peak: number } | null;
+      backups: { window: string | null; count: number | null; latest: string | null; sizeGb: number };
+      price: { currency: string; server: number; backups: number; ipv4: number; traffic: number; total: number } | null;
+    }
+  | { problem: "not-found" | "refused" | "limited" | "no-answer" };
 
 export type AgentUsage = { model: string; usdPerMillion: number; spent: number; budget: number; freeSpent: number; resetsAt: string | null };
 
@@ -47,7 +78,7 @@ export type ElevenLabsPlan =
   | { problem?: undefined; tier: string | null; status: string | null; used: number | null; limit: number | null; resetsAt: string | null }
   | { problem: "no-key" | "no-answer" | "no-permission" | "refused"; status?: number };
 
-export type Meter = { label: string; used: number; limit: number; unit: "count" | "percent"; resetAt?: string | null };
+export type Meter = { label: string; used: number; limit: number; unit: "count" | "percent" | "bytes"; resetAt?: string | null };
 
 export type NetworkSummary = {
   id: string;
@@ -127,6 +158,14 @@ export function networkSummaries(report: AdminReport): NetworkSummary[] {
   });
 }
 
+/** Load over the last 5 minutes against the cores, memory and disk in use. */
+export function machineMeters(machine: Machine): Meter[] {
+  const meters: Meter[] = [{ label: msg("Load, last 5 minutes"), used: ((machine.load[1] ?? 0) / (machine.cores || 1)) * 100, limit: 100, unit: "percent" }];
+  meters.push({ label: msg("Memory in use"), used: machine.memory.total - machine.memory.free, limit: machine.memory.total, unit: "bytes" });
+  if (machine.disk) meters.push({ label: msg("Disk in use"), used: machine.disk.total - machine.disk.free, limit: machine.disk.total, unit: "bytes" });
+  return meters;
+}
+
 /** X bills a post with a link at its own price, not on top of a plain post's. Every X post has an "x" row; one with a link also has an "xlink" row. */
 export function xSpend(report: Pick<AdminReport, "x_posts_month" | "x_links_month" | "prices">): number {
   const links = Math.min(report.x_links_month, report.x_posts_month);
@@ -165,6 +204,21 @@ export function attention(report: AdminReport, networks: NetworkSummary[], agent
   }
   if (elevenLabs && !elevenLabs.problem && elevenLabs.used !== null && elevenLabs.limit && elevenLabs.used / elevenLabs.limit >= NEAR) {
     found.push({ weight: 2 + elevenLabs.used / elevenLabs.limit, text: t("ElevenLabs: {percent} of this period's credits used", { percent: percent(elevenLabs.used / elevenLabs.limit) }) });
+  }
+  const machine = report.server?.machine;
+  if (machine) {
+    for (const meter of machineMeters(machine)) {
+      if (share(meter) >= NEAR) found.push({ weight: 2 + share(meter), text: t("Server: {label} at {percent}", { label: t(meter.label), percent: percent(share(meter)) }) });
+    }
+    for (const service of machine.services) {
+      if (service.max && service.memory / service.max >= NEAR) {
+        found.push({ weight: 2, text: t("Server: {service} is using {percent} of its memory cap", { service: service.name, percent: percent(service.memory / service.max) }) });
+      }
+    }
+  }
+  const hetzner = report.server?.hetzner;
+  if (hetzner && !hetzner.problem && hetzner.traffic.out !== null && hetzner.traffic.included && hetzner.traffic.out / hetzner.traffic.included >= NEAR) {
+    found.push({ weight: 1, text: t("Hetzner: {percent} of this month's included traffic used", { percent: percent(hetzner.traffic.out / hetzner.traffic.included) }) });
   }
   if (agent && agent.budget && agent.spent / agent.budget >= NEAR) found.push({ weight: 2, text: t("Assistant: {percent} of today's spending cap used", { percent: percent(agent.spent / agent.budget) }) });
   return found.sort((a, b) => b.weight - a.weight).map((item) => item.text);

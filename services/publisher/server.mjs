@@ -11,6 +11,7 @@ import { createPublishingLimits } from "./publishing-limits.mjs";
 import { createApi, createUsers, json, readBody, revoke } from "./api.mjs";
 import { createAccountLimits } from "./accounts.mjs";
 import { createApiUsage } from "./api-usage.mjs";
+import { createHetzner } from "./machine.mjs";
 import { createConnectLinks } from "./connect-links.mjs";
 import { SENDER_PORT, onlyFromGateway } from "./gateway-link.mjs";
 import { createDb } from "./db.mjs";
@@ -200,7 +201,8 @@ const api = createApi({
   db,
   ...logins,
   // YOUTUBE_DAILY_UNITS and YOUTUBE_DAILY_UPLOADS: the project's quotas if Google raised them. ADMIN_MONTHLY_COSTS: fixed costs for the page.
-  admin: createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS) }),
+  // HETZNER_API_TOKEN (read-only) shows the Hetzner Cloud server; HETZNER_SERVER_ID picks it when the project has several not named like this host.
+  admin: createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS), hetzner: own.HETZNER_API_TOKEN ? createHetzner({ token: own.HETZNER_API_TOKEN, serverId: own.HETZNER_SERVER_ID }) : null }),
   links: createConnectLinks({ db, key: own.TOKEN_KEY, vault, limits: accountLimits, env: networkEnv, bluesky: blueskyOAuth, ...logins }),
   mailer: createInviteMailer({ supabaseUrl, serviceKey, publicUrl, db }),
   users: createUsers({ supabaseUrl, anonKey: shared.SUPABASE_ANON_KEY || own.SUPABASE_ANON_KEY, requireInvite: (own.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false" }),

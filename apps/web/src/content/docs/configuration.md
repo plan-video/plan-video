@@ -93,6 +93,8 @@ Read by every service except `mcp`, `monitor` and `photos`.
 | `YOUTUBE_DAILY_UNITS` | | Your Google project's daily YouTube quota units, if Google raised them, for the [admin page](/docs/self-hosting#the-admin-page). Default `10000`. |
 | `YOUTUBE_DAILY_UPLOADS` | | Uploads a day your Google project may start, for all owners together (a separate bucket from the units), if Google raised it. For the admin page. Default `100`. |
 | `ADMIN_MONTHLY_COSTS` | | Fixed monthly costs in US dollars for the admin page, as `name=amount` pairs: `Server=8,Database=25`. |
+| `HETZNER_API_TOKEN` | | A read-only Hetzner Cloud API token, if your server is on Hetzner Cloud. The admin page then shows the server's plan, traffic, backups and monthly price. Make one in the Hetzner Cloud Console under Security → API tokens, with Read permission. |
+| `HETZNER_SERVER_ID` | | Which server in that project is this one. Only needed when the project has several servers and none is named like this machine's hostname. |
 
 ## gateway.env
 
