@@ -153,7 +153,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
             role="dialog"
             aria-modal="true"
             aria-label={t("Search")}
-            class="fixed top-1 left-1/2 z-[201] flex w-[min(100%-2rem,574px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-surface-1) text-(--plane-text-primary) shadow-(--plane-shadow-overlay-200) outline-none animate-in fade-in-0 zoom-in-[0.98]"
+            class="fixed top-1 left-1/2 z-[201] flex w-[min(100%-2rem,574px)] -translate-x-1/2 flex-col overflow-hidden no-depth rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-surface-1) text-(--plane-text-primary) outline-none animate-in fade-in-0 zoom-in-[0.98]"
             onKeyDown={(event) => {
               if (event.key === "Escape") setOpen(false);
             }}

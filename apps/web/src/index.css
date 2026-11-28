@@ -992,7 +992,7 @@ html.dashboard-theme :is(button, a[href], summary, [role="button"], [role="tab"]
   outline-offset: -1px;
 }
 
-html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [role="dialog"]) {
+html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [role="dialog"]):not(.no-depth) {
   box-shadow: var(--depth-overlay);
   background-image: linear-gradient(90deg, transparent, var(--depth-edge) 12%, var(--depth-edge) 88%, transparent);
   background-size: 100% 1px;
