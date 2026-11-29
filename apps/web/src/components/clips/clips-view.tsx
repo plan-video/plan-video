@@ -31,13 +31,13 @@ import { fetchLiveClips, twitchChannel, unseenLiveClips } from "@/lib/twitch-liv
 import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
 import { ClipEditor, type ClipActions } from "./clip-editor";
-import { ClipWords } from "./clip-words";
+import { ChatClips, VoiceWords } from "./clip-words";
 import { fetchAhead } from "./clip-media";
 import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
 import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, sourceUrl } from "./sources";
-import { TwitchBotPanel, useTwitchLoginReturn } from "./twitch-bot";
+import { useTwitchLoginReturn } from "./twitch-bot";
 
 type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
 
@@ -320,7 +320,7 @@ export function DashboardClipsView() {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <DashboardPageHeader crumbs={crumbs()} noPhoneCrumbs={!!selected()}>
-        <Show when={open.stream} fallback={<TwitchBotPanel />}>
+        <Show when={open.stream}>
           {(stream) => (
             <>
               <Show when={!isViewerClip(stream().video.id) && stream().video.id} keyed>
@@ -710,7 +710,8 @@ function Start(props: {
               autocomplete="off"
               autofocus
             />
-            <ClipWords />
+            <VoiceWords />
+            <ChatClips />
             <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-2) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
               <Icon name="arrow-top" class="size-4" />
             </Button>

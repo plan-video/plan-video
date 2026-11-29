@@ -28,8 +28,10 @@ import {
   type ClipWord,
 } from "@/lib/clip-words";
 import { cx } from "@/lib/cva";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 import { loadTwitch, saveTwitchSettings, setTwitchChannel, twitchChannel } from "@/lib/twitch-live";
+
+import { TwitchBotBlock } from "./twitch-bot";
 
 
 /** The live bot answers the same commands a scan looks for; only a change made here is sent, never a default. */
@@ -43,37 +45,25 @@ function pushCommands() {
   );
 }
 
-/** The words a streamer says on stream to ask for a clip, whether a scan listens for them, and the commands chat can type. */
-export function ClipWords() {
+/** The button for what the streamer says on stream, not a voiceover. */
+const VOICE = msg({ message: "Voice", context: "said on stream" });
+
+const triggerClass = "button-type mr-1 h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground hover:bg-(--plane-layer-2) hover:text-foreground";
+
+/** Voice: the words a streamer says on stream to ask for a clip, and whether a scan listens for them. */
+export function VoiceWords() {
   const auth = useAuth();
   createEffect(() => loadClipWords(auth.user()?.id));
-  createEffect(() => void loadTwitch(auth.user()?.id));
   const [draft, setDraft] = createSignal("");
   const add = () => {
     if (addClipWord(draft())) setDraft("");
   };
-  const [command, setCommand] = createSignal("");
-  const addCommand = () => {
-    if (!addChatCommand(command())) return;
-    setCommand("");
-    pushCommands();
-  };
-  const dropCommand = (id: string) => {
-    removeChatCommand(id);
-    pushCommands();
-  };
 
   return (
     <Popover placement="bottom-end">
-      <PopoverTrigger
-        as={Button}
-        type="button"
-        variant="ghost"
-        class={cx("button-type mr-1 h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground hover:bg-(--plane-layer-2) hover:text-foreground", listeningForClipWords() && "text-primary hover:text-primary")}
-        aria-label={t("Clip words")}
-      >
+      <PopoverTrigger as={Button} type="button" variant="ghost" class={cx(triggerClass, listeningForClipWords() && "text-primary hover:text-primary")} aria-label={t(VOICE)}>
         <Icon name="mic" class="size-4" />
-        <span class="max-sm:hidden">{t("Clip words")}</span>
+        <span class="max-sm:hidden">{t(VOICE)}</span>
       </PopoverTrigger>
       <PopoverPortal>
         <PopoverContent class="z-[10000] flex w-80 flex-col gap-3 rounded-xl p-3">
@@ -90,21 +80,50 @@ export function ClipWords() {
             <AddField value={draft()} onInput={setDraft} onAdd={add} maxLength={MOST_CLIP_WORD_LETTERS} label={t("Add a word or phrase")} />
           </Show>
           <p class="text-xs text-muted-foreground">{t("To hear them, plan.video listens to the whole stream, so longer streams count for more.")}</p>
-          <div class="flex flex-col gap-3 border-t border-(--plane-border-subtle) pt-3">
-            <p class="text-sm font-medium text-foreground">{t("Chat commands")}</p>
-            <p class="-mt-1.5 text-xs text-muted-foreground">{t("When anyone types one in your chat while you stream, plan.video clips that moment, even with listening off.")}</p>
-            <Chips list={chatCommands()} onRemove={chatCommands().length > 1 ? dropCommand : undefined} />
-            <Show when={chatCommands().length < MOST_CHAT_COMMANDS}>
-              <AddField
-                value={command()}
-                onInput={(value) => setCommand(value.replace(/\s/g, ""))}
-                onAdd={addCommand}
-                maxLength={MOST_CHAT_COMMAND_LETTERS}
-                label={t("Add a command")}
-                placeholder="!clipit"
-              />
-            </Show>
-          </div>
+        </PopoverContent>
+      </PopoverPortal>
+    </Popover>
+  );
+}
+
+/** Chat: the commands chat types to ask for a clip, and the Twitch bot that clips them live. */
+export function ChatClips() {
+  const auth = useAuth();
+  createEffect(() => loadClipWords(auth.user()?.id));
+  createEffect(() => void loadTwitch(auth.user()?.id));
+  const [command, setCommand] = createSignal("");
+  const addCommand = () => {
+    if (!addChatCommand(command())) return;
+    setCommand("");
+    pushCommands();
+  };
+  const dropCommand = (id: string) => {
+    removeChatCommand(id);
+    pushCommands();
+  };
+
+  return (
+    <Popover placement="bottom-end">
+      <PopoverTrigger as={Button} type="button" variant="ghost" class={triggerClass} aria-label={t("Chat")}>
+        <Icon name="ask-chat" class="size-4" />
+        <span class="max-sm:hidden">{t("Chat")}</span>
+      </PopoverTrigger>
+      <PopoverPortal>
+        <PopoverContent class="z-[10000] flex max-h-[min(640px,calc(var(--kb-popper-content-available-height)-8px))] w-[380px] max-w-[calc(100vw-32px)] flex-col gap-3 overflow-y-auto rounded-xl p-3">
+          <p class="text-sm font-medium text-foreground">{t("Chat commands")}</p>
+          <p class="-mt-1.5 text-xs text-muted-foreground">{t("When anyone types one in your chat while you stream, plan.video clips that moment, even with listening off.")}</p>
+          <Chips list={chatCommands()} onRemove={chatCommands().length > 1 ? dropCommand : undefined} />
+          <Show when={chatCommands().length < MOST_CHAT_COMMANDS}>
+            <AddField
+              value={command()}
+              onInput={(value) => setCommand(value.replace(/\s/g, ""))}
+              onAdd={addCommand}
+              maxLength={MOST_CHAT_COMMAND_LETTERS}
+              label={t("Add a command")}
+              placeholder="!clipit"
+            />
+          </Show>
+          <TwitchBotBlock />
         </PopoverContent>
       </PopoverPortal>
     </Popover>

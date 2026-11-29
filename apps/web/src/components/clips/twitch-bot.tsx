@@ -5,11 +5,12 @@
 import { Show, createEffect, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
+import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
+import { cx } from "@/lib/cva";
 import { chatCommands, loadClipWords } from "@/lib/clip-words";
 import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
@@ -80,6 +81,19 @@ function useConnection() {
   return { busy, connect, disconnect };
 }
 
+/** Saves a change at once, showing it meanwhile; a refusal puts the old choice back. */
+async function change(changes: Partial<TwitchBotSettings>) {
+  const before = twitchChannel();
+  if (!before) return;
+  setTwitchChannel({ ...before, settings: { ...before.settings, ...changes } });
+  try {
+    setTwitchChannel(await saveTwitchSettings(changes));
+  } catch (error) {
+    setTwitchChannel(before);
+    toast.error(error instanceof ClipsRefused ? error.message : t("That setting wasn't saved. Try again."));
+  }
+}
+
 function ChannelPicture(props: { channel: TwitchChannel | null | undefined }) {
   return (
     <Show when={props.channel?.picture} fallback={<SourceMark id="twitch" class="size-8" />}>
@@ -90,10 +104,10 @@ function ChannelPicture(props: { channel: TwitchChannel | null | undefined }) {
 
 type Choice<T> = { value: T; name: string };
 
-function ChoiceSelect<T extends string | number>(props: { label: string; value: T; choices: Choice<T>[]; onChange: (value: T) => void }) {
+function ChoiceSelect<T extends string | number>(props: { label: string; value: T; choices: Choice<T>[]; onChange: (value: T) => void; class?: string }) {
   return (
     <Select<Choice<T>>
-      class="w-40 shrink-0"
+      class={cx("shrink-0", props.class ?? "w-40")}
       options={props.choices}
       value={props.choices.find((choice) => choice.value === props.value)}
       onChange={(choice) => choice && choice.value !== props.value && props.onChange(choice.value)}
@@ -112,138 +126,187 @@ function ChoiceSelect<T extends string | number>(props: { label: string; value: 
   );
 }
 
-function Row(props: { title: string; description: string; children: JSX.Element }) {
+const seconds = (count: number) => (count < 60 ? t("{count, plural, one {# second} other {# seconds}}", { count }) : t("{count, plural, one {# minute} other {# minutes}}", { count: count / 60 }));
+
+/** The bot's settings, each as `row` lays it out: a popover's compact one or Settings' own. */
+function SettingRows(props: {
+  settings: TwitchBotSettings;
+  row: (title: string, description: string, control: JSX.Element) => JSX.Element;
+  toggle: (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => JSX.Element;
+  selectClass?: string;
+}) {
   return (
-    <div class="flex items-center gap-3 py-2.5">
-      <div class="min-w-0 flex-1">
-        <p class="text-xs text-foreground">{props.title}</p>
-        <p class="mt-0.5 text-xxs text-muted-foreground">{props.description}</p>
-      </div>
-      {props.children}
-    </div>
+    <>
+      {props.toggle(t("Pause the bot"), t("Chat commands do nothing until you turn this off. Your channel stays connected."), props.settings.paused, (paused) => void change({ paused }))}
+      {props.row(
+        t("Who can clip"),
+        t("You can always clip in your own chat."),
+        <ChoiceSelect
+          class={props.selectClass}
+          label={t("Who can clip")}
+          value={props.settings.who}
+          choices={[
+            { value: "everyone", name: t("Everyone") },
+            { value: "members", name: t("Subscribers, VIPs and mods") },
+            { value: "mods", name: t("Mods only") },
+          ]}
+          onChange={(who) => void change({ who })}
+        />,
+      )}
+      {props.row(
+        t("Time between clips"),
+        t("Asking again within this time doesn't make another clip."),
+        <ChoiceSelect
+          class={props.selectClass}
+          label={t("Time between clips")}
+          value={props.settings.cooldown}
+          choices={([15, 30, 60, 120] as const).map((value) => ({ value, name: seconds(value) }))}
+          onChange={(cooldown) => void change({ cooldown })}
+        />,
+      )}
+      {props.row(
+        t("Clip length"),
+        t("How far back each clip reaches."),
+        <ChoiceSelect
+          class={props.selectClass}
+          label={t("Clip length")}
+          value={props.settings.clipSeconds}
+          choices={([15, 30, 60] as const).map((value) => ({ value, name: seconds(value) }))}
+          onChange={(clipSeconds) => void change({ clipSeconds })}
+        />,
+      )}
+      {props.toggle(
+        t("Reply in chat"),
+        t("The bot answers with the clip's link. Off, clips are still made and show up in Stream Clipper."),
+        props.settings.replies,
+        (replies) => void change({ replies }),
+      )}
+    </>
   );
 }
 
-function SwitchRow(props: { title: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <Toggle checked={props.checked} onChange={props.onChange} class="flex items-center gap-3 py-2.5">
+const describe = (channel: TwitchChannel | null | undefined) =>
+  channel
+    ? t("When chat types {commands} while you're live, plan.video clips it on Twitch and replies with the link.", { commands: channel.commands.join(", ") })
+    : t("Clips the moment a command is typed and replies in chat with the link.");
+
+/** The Twitch bot inside Stream Clipper's Chat popover: connect the channel, then its settings. */
+export function TwitchBotBlock() {
+  const { busy, connect, disconnect } = useConnection();
+  const toggle = (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => (
+    <Toggle checked={checked} onChange={onChange} class="flex items-center gap-3 py-2.5">
       <SwitchLabel class="min-w-0 flex-1 cursor-pointer text-xs font-normal">
-        <span class="block text-foreground">{props.title}</span>
-        <span class="mt-0.5 block text-xxs text-muted-foreground">{props.description}</span>
+        <span class="block text-foreground">{title}</span>
+        <span class="mt-0.5 block text-xxs text-muted-foreground">{description}</span>
       </SwitchLabel>
-      <SwitchInput aria-label={props.title} />
+      <SwitchInput aria-label={title} />
       <SwitchControl variant="compact">
         <SwitchThumb variant="compact" />
       </SwitchControl>
     </Toggle>
   );
-}
-
-const seconds = (count: number) => (count < 60 ? t("{count, plural, one {# second} other {# seconds}}", { count }) : t("{count, plural, one {# minute} other {# minutes}}", { count: count / 60 }));
-
-/** Stream Clipper's "Twitch bot" button: connect the channel, and how the bot behaves in its chat. */
-export function TwitchBotPanel() {
-  useTwitchLoginReturn();
-  const { busy, connect, disconnect } = useConnection();
-
-  const change = async (changes: Partial<TwitchBotSettings>) => {
-    const before = twitchChannel();
-    if (!before) return;
-    setTwitchChannel({ ...before, settings: { ...before.settings, ...changes } });
-    try {
-      setTwitchChannel(await saveTwitchSettings(changes));
-    } catch (error) {
-      setTwitchChannel(before);
-      toast.error(error instanceof ClipsRefused ? error.message : t("That setting wasn't saved. Try again."));
-    }
-  };
+  const row = (title: string, description: string, control: JSX.Element) => (
+    <div class="flex items-center gap-3 py-2.5">
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-foreground">{title}</p>
+        <p class="mt-0.5 text-xxs text-muted-foreground">{description}</p>
+      </div>
+      {control}
+    </div>
+  );
 
   return (
     <Show when={!inGuestMode() && twitchAvailable() && twitchChannel() !== undefined}>
-      <Popover placement="bottom-end">
-        <PopoverTrigger as={Button} type="button" variant="ghost" class="gap-1.5 px-2.5">
-          <SourceMark id="twitch" class="size-4 rounded-[4px]" />
-          {t("Twitch bot")}
-          <Show when={twitchChannel()?.settings.paused}>
-            <span class="text-muted-foreground">· {t("Paused")}</span>
+      <div class="flex flex-col gap-2 border-t border-(--plane-border-subtle) pt-3">
+        <p class="text-sm font-medium text-foreground">{t("Twitch bot")}</p>
+        <div class="flex items-center gap-2.5">
+          <ChannelPicture channel={twitchChannel()} />
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p class="truncate text-xs font-medium text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
+            <p class="text-xxs text-muted-foreground">{describe(twitchChannel())}</p>
+          </div>
+          <Show
+            when={twitchChannel()}
+            fallback={
+              <Button type="button" variant="secondary" disabled={busy()} onClick={() => void connect()}>
+                {t("Connect")}
+              </Button>
+            }
+          >
+            <Button type="button" variant="ghost" disabled={busy()} onClick={() => void disconnect()}>
+              {t("Disconnect")}
+            </Button>
           </Show>
-        </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent class="z-[10000] flex w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl p-0">
-            <div class="flex items-center gap-2.5 p-3">
-              <ChannelPicture channel={twitchChannel()} />
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p class="truncate text-sm font-medium text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
-                <p class="text-xxs text-muted-foreground">
-                  {twitchChannel()
-                    ? t("When chat types {commands} while you're live, plan.video clips it. Change the commands under Clip words.", {
-                        commands: (twitchChannel()?.commands ?? []).join(", "),
-                      })
-                    : t("Clips the moment a command is typed and replies in chat with the link.")}
-                </p>
-              </div>
-              <Show
-                when={twitchChannel()}
-                fallback={
-                  <Button type="button" variant="secondary" disabled={busy()} onClick={() => void connect()}>
-                    {t("Connect")}
-                  </Button>
-                }
-              >
-                <Button type="button" variant="ghost" disabled={busy()} onClick={() => void disconnect()}>
-                  {t("Disconnect")}
-                </Button>
-              </Show>
+        </div>
+        <Show when={twitchChannel()?.settings}>
+          {(settings) => (
+            <div class="flex flex-col divide-y divide-(--plane-border-subtle) border-t border-(--plane-border-subtle)">
+              <SettingRows settings={settings()} row={row} toggle={toggle} />
             </div>
-            <Show when={twitchChannel()?.settings}>
-              {(settings) => (
-                <div class="flex flex-col divide-y divide-(--plane-border-subtle) border-t border-(--plane-border-subtle) px-3">
-                  <SwitchRow
-                    title={t("Pause the bot")}
-                    description={t("Chat commands do nothing until you turn this off. Your channel stays connected.")}
-                    checked={settings().paused}
-                    onChange={(paused) => void change({ paused })}
-                  />
-                  <Row title={t("Who can clip")} description={t("You can always clip in your own chat.")}>
-                    <ChoiceSelect
-                      label={t("Who can clip")}
-                      value={settings().who}
-                      choices={[
-                        { value: "everyone", name: t("Everyone") },
-                        { value: "members", name: t("Subscribers, VIPs and mods") },
-                        { value: "mods", name: t("Mods only") },
-                      ]}
-                      onChange={(who) => void change({ who })}
-                    />
-                  </Row>
-                  <Row title={t("Time between clips")} description={t("Asking again within this time doesn't make another clip.")}>
-                    <ChoiceSelect
-                      label={t("Time between clips")}
-                      value={settings().cooldown}
-                      choices={([15, 30, 60, 120] as const).map((value) => ({ value, name: seconds(value) }))}
-                      onChange={(cooldown) => void change({ cooldown })}
-                    />
-                  </Row>
-                  <Row title={t("Clip length")} description={t("How far back each clip reaches.")}>
-                    <ChoiceSelect
-                      label={t("Clip length")}
-                      value={settings().clipSeconds}
-                      choices={([15, 30, 60] as const).map((value) => ({ value, name: seconds(value) }))}
-                      onChange={(clipSeconds) => void change({ clipSeconds })}
-                    />
-                  </Row>
-                  <SwitchRow
-                    title={t("Reply in chat")}
-                    description={t("The bot answers with the clip's link. Off, clips are still made and show up in Stream Clipper.")}
-                    checked={settings().replies}
-                    onChange={(replies) => void change({ replies })}
-                  />
-                </div>
-              )}
-            </Show>
-          </PopoverContent>
-        </PopoverPortal>
-      </Popover>
+          )}
+        </Show>
+      </div>
     </Show>
+  );
+}
+
+/** Settings → Twitch bot: the same channel and settings as Stream Clipper's Chat popover. */
+export function TwitchBotSettingsView() {
+  useTwitchLoginReturn();
+  const { busy, connect, disconnect } = useConnection();
+  const toggle = (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => (
+    <Toggle checked={checked} onChange={onChange} class="flex items-center gap-4">
+      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
+        <span class="block text-foreground">{title}</span>
+        <span class="mt-1 block text-muted-foreground">{description}</span>
+      </SwitchLabel>
+      <SwitchInput aria-label={title} />
+      <SwitchControl variant="compact">
+        <SwitchThumb variant="compact" />
+      </SwitchControl>
+    </Toggle>
+  );
+  const row = (title: string, description: string, control: JSX.Element) => <DashboardInfoActionRow title={title} description={description} action={control} />;
+
+  return (
+    <DashboardScrollView>
+      <Show
+        when={twitchAvailable()}
+        fallback={
+          <DashboardSurfaceSection title={t("Twitch bot")}>
+            <p class="text-xs text-muted-foreground">{t("Live clipping isn't set up on this server.")}</p>
+          </DashboardSurfaceSection>
+        }
+      >
+        <DashboardSurfaceSection title={t("Twitch bot")}>
+          <DashboardDividedStack>
+            <DashboardInfoActionRow
+              title={twitchChannel()?.name ?? t("Clip live on Twitch")}
+              leading={<ChannelPicture channel={twitchChannel()} />}
+              description={
+                <>
+                  {describe(twitchChannel())} {twitchChannel() ? t("Change the commands under Chat in Stream Clipper.") : ""}
+                </>
+              }
+              action={
+                <Show
+                  when={twitchChannel()}
+                  fallback={
+                    <Button type="button" variant="secondary" disabled={busy() || twitchChannel() === undefined} onClick={() => void connect()}>
+                      {t("Connect")}
+                    </Button>
+                  }
+                >
+                  <Button type="button" variant="secondary" disabled={busy()} onClick={() => void disconnect()}>
+                    {t("Disconnect")}
+                  </Button>
+                </Show>
+              }
+            />
+            <Show when={twitchChannel()?.settings}>{(settings) => <SettingRows settings={settings()} row={row} toggle={toggle} selectClass="w-52" />}</Show>
+          </DashboardDividedStack>
+        </DashboardSurfaceSection>
+      </Show>
+    </DashboardScrollView>
   );
 }

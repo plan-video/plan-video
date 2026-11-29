@@ -50,7 +50,7 @@ To try it from the dev server, put the same keys in `apps/web/server.env`, with 
 
 ## Limits
 
-- Each channel gets one clip every 30 seconds by default; typing a command again inside that time doesn't make another or reply again. Each streamer can change this, the clip length, who can clip and whether the bot replies under **Twitch bot** at the top of Stream Clipper.
+- Each channel gets one clip every 30 seconds by default; typing a command again inside that time doesn't make another or reply again. Each streamer can change this, the clip length, who can clip and whether the bot replies under **Chat** in Stream Clipper or in **Settings → Twitch bot**.
 - The bot replies at most 18 times in 30 seconds across every channel, under Twitch's limit for bots that aren't moderators.
 - There's no cap on how many channels connect. The bot listens through one EventSub conduit with the app's token, and channels whose streamer allowed `channel:bot` don't count toward Twitch's 100-channel limit. Twitch keeps the conduit for 72 hours while the service is down; after that the service makes a new one when it starts.
 - A Twitch clip is the last 15, 30 or 60 seconds of the stream, and only while it's live.

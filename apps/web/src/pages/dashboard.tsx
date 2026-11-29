@@ -33,6 +33,7 @@ const DashboardTrashView = lazy(() => import("@/components/dashboard/trash-view"
 const DashboardSettingsView = lazy(() => import("@/components/dashboard/settings-view").then((module) => ({ default: module.DashboardSettingsView })));
 const DashboardAdminView = lazy(() => import("@/components/dashboard/admin-view").then((module) => ({ default: module.DashboardAdminView })));
 const DashboardUsageView = lazy(() => import("@/components/dashboard/usage-view").then((module) => ({ default: module.DashboardUsageView })));
+const TwitchBotSettingsView = lazy(() => import("@/components/clips/twitch-bot").then((module) => ({ default: module.TwitchBotSettingsView })));
 const DashboardStorageView = lazy(() => import("@/components/dashboard/storage-view").then((module) => ({ default: module.DashboardStorageView })));
 const DashboardWorkspaceView = lazy(() => import("@/components/dashboard/workspace-view").then((module) => ({ default: module.DashboardWorkspaceView })));
 const DashboardNotificationsView = lazy(() => import("@/components/dashboard/notifications-view").then((module) => ({ default: module.DashboardNotificationsView })));
@@ -97,6 +98,7 @@ import type { DashboardView, PostsTab } from "@/components/dashboard/types";
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
   "clips",
+  "twitch-bot",
   "trash",
   "templates",
   "billing",
@@ -160,6 +162,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "account",
   "workspace",
   "connections",
+  "twitch-bot",
   "settings",
   "storage",
   "usage",
@@ -223,6 +226,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   account: { label: msg("Profile"), icon: "user-circle" },
   settings: { label: msg("Preferences"), icon: "preferences" },
   connections: { label: msg("Connections"), icon: "link" },
+  "twitch-bot": { label: msg("Twitch bot"), icon: "clips" },
   workspace: { label: msg("General"), icon: "workspace" },
   storage: { label: msg("Storage"), icon: "archive" },
   usage: { label: msg("Usage"), icon: "gauge" },
@@ -384,7 +388,7 @@ export function DashboardPage() {
   onMount(() => void hydrateCalendar());
 
   createEffect(() => {
-    if (auth.isGuest() && (view() === "account" || view() === "billing" || view() === "usage" || view() === "admin")) setView("settings", { replace: true });
+    if (auth.isGuest() && (view() === "account" || view() === "billing" || view() === "usage" || view() === "admin" || view() === "twitch-bot")) setView("settings", { replace: true });
   });
 
   useDeliveries(() => auth.user()?.id);
@@ -758,6 +762,9 @@ export function DashboardPage() {
                     </Show>
                     <PageLink view="settings" />
                     <PageLink view="connections" />
+                    <Show when={!auth.isGuest()}>
+                      <PageLink view="twitch-bot" />
+                    </Show>
                   </DashboardSidebarSection>
                   <DashboardSidebarSection title={t("Workspace")}>
                     <PageLink view="workspace" />
@@ -871,6 +878,9 @@ export function DashboardPage() {
                       </Match>
                       <Match when={view() === "usage"}>
                         <DashboardUsageView />
+                      </Match>
+                      <Match when={view() === "twitch-bot"}>
+                        <TwitchBotSettingsView />
                       </Match>
                       <Match when={view() === "mcp"}>
                         <DashboardMcpView />

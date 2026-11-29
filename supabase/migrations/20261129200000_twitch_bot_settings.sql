@@ -1,4 +1,4 @@
--- The live chat bot's settings for each connected channel (Stream Clipper → Twitch bot). The defaults are how it
+-- The live chat bot's settings for each connected channel (Stream Clipper → Chat, and Settings → Twitch bot). The defaults are how it
 -- behaved before they existed.
 --
 --   who           who can clip: 'everyone', 'members' (subscribers, VIPs and mods) or 'mods'; the

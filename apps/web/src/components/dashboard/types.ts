@@ -7,6 +7,7 @@ import type { PostStatusFilter } from "@/components/calendar/types";
 export type DashboardView =
   | "projects"
   | "clips"
+  | "twitch-bot"
   | "trash"
   | "templates"
   | "billing"
