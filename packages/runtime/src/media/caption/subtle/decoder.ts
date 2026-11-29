@@ -73,6 +73,7 @@ export class SubtleCaptionDecoder implements CaptionDecoder {
 					startMs: word.start * 1000,
 					endMs: word.end * 1000,
 					...(color !== undefined ? { color: colorToHex(color), forced: true } : {}),
+					...(word.hold !== undefined ? { holdMs: word.hold * 1000 } : {}),
 				});
 			}
 			if (group.length) this.groups.push(group);
@@ -124,6 +125,12 @@ export class SubtleCaptionDecoder implements CaptionDecoder {
 
 	public applyStyles(world: World, entity: Entity): boolean {
 		return this.reposition(world, entity);
+	}
+
+	public shownSpans(world: World, entity: Entity): Array<[number, number]> {
+		const frame = this.frameOf(world, entity);
+		if (!frame || !this.ready) return [];
+		return this.pages(frame.W > frame.H).map((page) => [page.startMs / 1000, page.endMs / 1000]);
 	}
 
 	public seekTo(_world: World, _entity: Entity, relativeTime: number): void {

@@ -21,6 +21,7 @@ export type SWord = {
 	emphasis: boolean;
 	/** The word's own colour from the caption's word styles; a style may use it for its highlight. */
 	color?: string;
+	holdMs?: number;
 };
 export type SPage = { startMs: number; endMs: number; words: SWord[] };
 

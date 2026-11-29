@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { findShownWords, replaceWords } from "@/lib/caption-edit";
+import { dragWordTimes, findShownWords, replaceWords } from "@/lib/caption-edit";
 import { soundRanges, speechEnvelope } from "@/lib/speech-timing";
 import { pauseRanges } from "@/lib/transcript-cuts";
 
@@ -93,5 +93,35 @@ describe("editing the words a caption shows", () => {
 
   it("takes the words out when the text is cleared", () => {
     expect(texts(replaceWords(said, 1, 3, " "))).toEqual(["so", "nothing.", "it", "was"]);
+  });
+});
+
+describe("dragWordTimes", () => {
+  const spoken = [{ start: 0, end: 1 }, { start: 1, end: 2 }, { start: 2, end: 3 }, { start: 5, end: 6 }];
+  const times = (list: ReadonlyArray<{ start: number; end: number }>) => list.map(({ start, end }) => [+start.toFixed(3), +end.toFixed(3)]);
+
+  it("moves a word into its neighbour by shortening the neighbour", () => {
+    expect(times(dragWordTimes(spoken, [1], "move", 0.5))).toEqual([[0, 1], [1.5, 2.5], [2.5, 3], [5, 6]]);
+  });
+
+  it("pushes a neighbour along once it is as short as it can be, and leaves words it never reaches", () => {
+    expect(times(dragWordTimes(spoken, [1], "move", 1.5))).toEqual([[0, 1], [2.5, 3.5], [3.5, 3.55], [5, 6]]);
+  });
+
+  it("squeezes the words before when moving left, and stops where they all still fit", () => {
+    expect(times(dragWordTimes(spoken, [2], "move", -5))).toEqual([[0, 0.05], [0.05, 0.1], [0.1, 1.1], [5, 6]]);
+  });
+
+  it("moves picked words together", () => {
+    expect(times(dragWordTimes(spoken, [0, 1], "move", 0.25))).toEqual([[0.25, 1.25], [1.25, 2.25], [2.25, 3], [5, 6]]);
+  });
+
+  it("stretches an edge over the next word", () => {
+    expect(times(dragWordTimes(spoken, [0], "out", 0.4))).toEqual([[0, 1.4], [1.4, 2], [2, 3], [5, 6]]);
+  });
+
+  it("never trims a word shorter than it can be shown", () => {
+    expect(times(dragWordTimes(spoken, [1], "in", 3))).toEqual([[0, 1], [1.95, 2], [2, 3], [5, 6]]);
+    expect(times(dragWordTimes(spoken, [1], "out", -3))).toEqual([[0, 1], [1, 1.05], [2, 3], [5, 6]]);
   });
 });

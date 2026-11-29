@@ -57,6 +57,8 @@ export type TranscriptWord = {
 	speaker?: string;
 	/** The recognizer wasn't sure it heard this word right. */
 	unsure?: boolean;
+	/** Seconds the caption stays up after this word when it is the last one shown; unset, the look's own. */
+	hold?: number;
 };
 
 export type WordGroup = TranscriptWord[];

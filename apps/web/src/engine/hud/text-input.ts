@@ -52,6 +52,8 @@ type Editing = {
 /** Text that isn't the node's own, such as the words a caption shows: what to edit and where each change goes. */
 export type TextSource = {
 	value: string;
+	/** Picked when the editor opens without a point. */
+	selection?: [number, number];
 	apply: (text: string) => void;
 	done?: () => void;
 };
@@ -138,9 +140,10 @@ export function mountTextInput(world: World, entity: Entity, point?: Point, sour
 	input.focus({ preventScroll: true });
 
 	const index = point ? indexAt(world, entity, point) : null;
-	if (index === null) input.select();
-	else input.setSelectionRange(index, index);
-	editing.anchor = index ?? 0;
+	if (index !== null) input.setSelectionRange(index, index);
+	else if (source?.selection) input.setSelectionRange(...source.selection);
+	else input.select();
+	editing.anchor = index ?? source?.selection?.[0] ?? 0;
 }
 
 export function unmountTextInput(): void {

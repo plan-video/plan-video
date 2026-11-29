@@ -6,7 +6,7 @@
 
 import type { PageRules, SPage, SWord } from './engine';
 
-export type TimedWord = { text: string; startMs: number; endMs: number; color?: string; forced?: boolean };
+export type TimedWord = { text: string; startMs: number; endMs: number; color?: string; forced?: boolean; holdMs?: number };
 
 const SENTENCE_END = /[.!?…]['")\]]*$/;
 const CLAUSE_END = /[,;:–—]['")\]]*$/;
@@ -171,6 +171,7 @@ export function groupPages(list: readonly TimedWord[], rules: PageRules, wide: b
 				line: lines[i]!,
 				emphasis: w.forced === true,
 				...(w.color ? { color: w.color } : {}),
+				...(w.holdMs !== undefined ? { holdMs: w.holdMs } : {}),
 			})),
 		};
 	});
@@ -182,8 +183,14 @@ export function groupPages(list: readonly TimedWord[], rules: PageRules, wide: b
 /** A page ends when the next starts, or a hold after its last word; one too short to read stays a while. */
 function setPageEnds(pages: SPage[], minMs: number, holdMs?: number): void {
 	pages.forEach((page, i) => {
-		const last = page.words[page.words.length - 1]!.endMs;
+		const lastWord = page.words[page.words.length - 1]!;
+		const last = lastWord.endMs;
 		const next = pages[i + 1]?.startMs;
+		// A hold set on the word itself is what the author chose, even below the time a page needs to be read.
+		if (lastWord.holdMs !== undefined) {
+			page.endMs = next === undefined ? last + lastWord.holdMs : Math.max(Math.min(last + lastWord.holdMs, next), Math.min(last, next));
+			return;
+		}
 		const hold = holdMs ?? (page.words.some((w) => w.emphasis) ? EMPHASIS_HOLD_MS : HOLD_MS);
 		let end = last + hold;
 		if (next !== undefined) end = Math.min(end, next);

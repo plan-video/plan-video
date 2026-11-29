@@ -7,7 +7,7 @@ import { CaptionAlign, CaptionType, PaintType, FontStyle, TextAlign, TextBaselin
 import { Paint, Color, Caption, ItemIndex, TextRange, TextStyle } from '../../traits';
 import { renderText } from '../../utils/text';
 import { loadWebFont } from '../../fonts/utils';
-import { applyWordStyles, paceGroups, findActiveGroup, splitSequence, clearTextRanges, resolveTranscript, retainWordStyles, setChars } from './utils';
+import { applyWordStyles, groupSpans, paceGroups, findActiveGroup, splitSequence, clearTextRanges, resolveTranscript, retainWordStyles, setChars } from './utils';
 import type { CaptionPacing } from './utils';
 import { placeCaption } from './position';
 import { createEntity } from '../../actions/entities';
@@ -87,6 +87,10 @@ export class GuineaCaptionDecoder implements CaptionDecoder {
 
 		loadWebFont(world, GUINEA_TEXT_STYLE.fontFamily);
 		return true;
+	}
+
+	public shownSpans(): Array<[number, number]> {
+		return groupSpans(this.groups, this.pacing.linger);
 	}
 
 	public seekTo(world: World, entity: Entity, relativeTime: number): void {

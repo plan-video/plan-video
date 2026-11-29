@@ -4,7 +4,7 @@ Add captions to your video in the editor, style them, and make them your own.
 
 Open **Captions** on the editor's rail, pick a style, and click **Generate captions**. You can also select a video clip or the scene and click **Auto-Captions** at the bottom of the canvas. plan.video writes captions from the speech, and only the audio is sent to be transcribed.
 
-To move the captions, drag any word along the timeline and the rest come with it. Drag a word's edge to change when that word starts or ends.
+Drag a word along the timeline to move just that word. Words in the way get shorter to make room, then move along. Shift-click several words to move them together, or click the faint band around the words (it shows when the captions are on screen) to pick them all. Drag a word's edge to change when that word starts or ends, and drag the end of the faint band to change how long the words stay on screen after they're said.
 
 Once a scene has captions, picking another style in the **Captions** tab changes them straight away. **Redo captions** writes them again from the speech, and **Remove captions** takes them out.
 
@@ -50,7 +50,7 @@ Find these under **Caption tools** in the inspector when captions are selected. 
 
 ## Fix a word
 
-Double-click the captions on the canvas to type over the words showing there. Or select the captions and open **Words** in the inspector: you can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
+Double-click the captions on the canvas to type over the words showing there, or double-click a word on the timeline to start typing over that word. Or select the captions and open **Words** in the inspector: you can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
 
 Words that might have been misheard are underlined in **Words**, and **to check** beside the title takes you to each in turn. When you correct a word there, plan.video remembers it on this device and listens for it the next time it writes captions in the same workspace.
 

@@ -5,7 +5,7 @@
 import { CaptionAlign, CaptionType, FontStyle, TextAlign, TextBaseline, TextCase } from '../../constants';
 import { renderText } from '../../utils/text';
 import { loadWebFont } from '../../fonts/utils';
-import { applyWordStyles, clearTextRanges, paceGroups, findActiveGroup, resolveTranscript, retainWordStyles, setChars } from './utils';
+import { applyWordStyles, groupSpans, clearTextRanges, paceGroups, findActiveGroup, resolveTranscript, retainWordStyles, setChars } from './utils';
 import type { CaptionPacing } from './utils';
 import { placeCaption } from './position';
 
@@ -74,6 +74,10 @@ export class CascadeCaptionDecoder implements CaptionDecoder {
 
 		loadWebFont(world, CASCADE_TEXT_STYLE.fontFamily);
 		return true;
+	}
+
+	public shownSpans(): Array<[number, number]> {
+		return groupSpans(this.groups, this.pacing.linger);
 	}
 
 	public seekTo(world: World, entity: Entity, relativeTime: number): void {

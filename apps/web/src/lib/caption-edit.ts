@@ -15,6 +15,7 @@ export interface ListedWord {
   end: number;
   speaker?: string;
   unsure?: boolean;
+  hold?: number;
   /** Seconds. */
   length: number;
   /** Longest it can run without speaking over the next word. */
@@ -45,6 +46,7 @@ export function listWords(transcript: Transcript): ListedWord[] {
       ...(word.style ? { style: word.style } : {}),
       ...(word.speaker ? { speaker: word.speaker } : {}),
       ...(word.unsure ? { unsure: true } : {}),
+      ...(word.hold !== undefined ? { hold: word.hold } : {}),
       text: word.text,
       start: word.start,
       end: word.end,
@@ -226,7 +228,11 @@ export function replaceWords(transcript: Transcript, from: number, to: number, t
   let at = start;
   const fresh: TranscriptWord[] = texts.map((word, i) => {
     const kept = old[Math.min(i, old.length - 1)]!;
-    const style = { ...(kept.style ? { style: { ...kept.style } } : {}), ...(kept.speaker ? { speaker: kept.speaker } : {}) };
+    const style = {
+      ...(kept.style ? { style: { ...kept.style } } : {}),
+      ...(kept.speaker ? { speaker: kept.speaker } : {}),
+      ...(i === texts.length - 1 && old.at(-1)!.hold !== undefined ? { hold: old.at(-1)!.hold } : {}),
+    };
     if (texts.length === old.length) return { text: word, start: kept.start, end: kept.end, ...style };
 
     const wordStart = at;
@@ -247,6 +253,58 @@ export function replaceWords(transcript: Transcript, from: number, to: number, t
     const kept = { text: segment.text, words };
     retitle(kept);
     next.push(kept);
+  }
+  return next;
+}
+
+export type WordTime = { start: number; end: number };
+
+/**
+ * Word times after dragging words `moving` (in order, by position) by `delta` seconds: their middle (`move`) or one edge.
+ * Words in the way are shortened to make room, then pushed once they are as short as a word can be; order never changes.
+ */
+export function dragWordTimes(
+  times: readonly WordTime[],
+  moving: readonly number[],
+  mode: "in" | "out" | "move",
+  delta: number,
+): WordTime[] {
+  const next = times.map(({ start, end }) => ({ start, end }));
+  const picked = [...moving].filter((at) => times[at]).sort((a, b) => a - b);
+  if (picked.length === 0) return next;
+  const first = picked[0]!;
+  const last = picked[picked.length - 1]!;
+
+  let min = mode === "out" ? Number.NEGATIVE_INFINITY : first * MIN_LENGTH - times[first]!.start;
+  let max = Number.POSITIVE_INFINITY;
+  for (const at of picked) {
+    const { start, end } = times[at]!;
+    if (mode === "in") max = Math.min(max, end - MIN_LENGTH - start);
+    if (mode === "out") min = Math.max(min, start + MIN_LENGTH - end);
+  }
+  const shift = Math.min(Math.max(delta, min), max);
+
+  for (const at of picked) {
+    if (mode !== "out") next[at]!.start += shift;
+    if (mode !== "in") next[at]!.end += shift;
+  }
+
+  let limit = next[first]!.start;
+  for (let at = first - 1; at >= 0; at--) {
+    const word = next[at]!;
+    if (word.end <= limit) break;
+    word.end = limit;
+    if (word.end - word.start < MIN_LENGTH) word.start = word.end - MIN_LENGTH;
+    limit = word.start;
+  }
+
+  limit = next[last]!.end;
+  for (let at = last + 1; at < next.length; at++) {
+    const word = next[at]!;
+    if (word.start >= limit) break;
+    word.start = limit;
+    if (word.end - word.start < MIN_LENGTH) word.end = word.start + MIN_LENGTH;
+    limit = word.end;
   }
   return next;
 }
