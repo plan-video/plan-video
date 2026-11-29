@@ -8,8 +8,8 @@ import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, X_POSTS_PER_DAY, YOUTUBE_UPLOA
 /** What each X post costs plan.video, in US dollars (developer console pricing, pay per use). */
 export const X_POST_USD = 0.015;
 export const X_LINK_POST_USD = 0.2;
-/** ElevenLabs Scribe, per hour of audio Auto-Captions sends. */
-export const CAPTION_HOUR_USD = 0.22;
+/** ElevenLabs Scribe batch, per hour of audio Auto-Captions sends. */
+export const CAPTION_HOUR_USD = 0.2;
 /** Google's default daily quota for a project's YouTube Data API: units for most calls, and a bucket of its own for starting uploads. */
 export const YOUTUBE_DAILY_UNITS = 10_000;
 export const YOUTUBE_DAILY_UPLOADS = 100;

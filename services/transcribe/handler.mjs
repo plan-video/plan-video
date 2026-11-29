@@ -373,7 +373,7 @@ async function transcribe(req, res, env, user) {
     });
 
     const form = new FormData();
-    form.set("model_id", "scribe_v2");
+    form.set("model_id", "scribe_v3");
     form.set("file", await openAsBlob(file, { type: "audio/wav" }), "audio");
     form.set("timestamps_granularity", "word");
     // Captions show what was said. "(gunshots)" is not a word.
