@@ -84,6 +84,34 @@ test("links have their own, much smaller limit", async () => {
   await limits.xAllowed("u1", false);
 });
 
+test("a free trial posts to X up to 25 times, 5 with links, whatever the plan, until it ends", async () => {
+  const { limits, made, users, advance } = setup(4);
+  users[0].trial_until = new Date(T0 + 2 * DAY).toISOString();
+  made(4, HOUR, true);
+  await limits.xAllowed("u1", true);
+  made(1, HOUR, true);
+  assert.match((await refusal(limits.xAllowed("u1", true))).message, /free trial posts up to 5 X posts with a link/);
+  made(20, HOUR);
+  const error = await refusal(limits.xAllowed("u1", false));
+  assert.equal(error.retry, false);
+  assert.match(error.message, /free trial posts to X up to 25 times/);
+  assert.deepEqual((await limits.usage("u1")).x.posts.most, 25);
+
+  advance(2 * DAY + HOUR);
+  await limits.xAllowed("u1", true);
+  assert.deepEqual((await limits.usage("u1")).x.posts.most, 800);
+});
+
+test("a trial that can't be read leaves the plan's X posts as they are", async () => {
+  const { db, made } = setup(2);
+  const limits = createPlanLimits({ db, now: () => T0, log: { error() {} } });
+  db.selectOne = async () => {
+    throw new Error("column user_data.trial_until does not exist");
+  };
+  made(30, HOUR);
+  await limits.xAllowed("u1", false);
+});
+
 test("each plan gets more, and the numbers can be set in publisher.env", async () => {
   assert.deepEqual(X_POSTS_BY_LEVEL, { 1: 0, 2: 150, 3: 400, 4: 800 });
   assert.deepEqual(X_LINK_POSTS_BY_LEVEL, { 1: 0, 2: 10, 3: 25, 4: 40 });

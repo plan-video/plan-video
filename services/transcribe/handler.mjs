@@ -17,7 +17,9 @@ const PAUSE_SECONDS = 0.45;
 const HOUR = 3600;
 /** Hours of audio a month, by user_data.access_level; captionHours in apps/web/src/lib/plans.ts must match. A clip longer than what's left is refused. */
 const MONTHLY_HOURS = { 1: 0.25, 2: 10, 3: 20, 4: 40 };
-const allowanceFor = (level) => (MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR;
+/** During a paid plan's free trial (user_data.trial_until), whatever the plan; TRIAL_CAPTION_HOURS in apps/web/src/lib/plans.ts must match. */
+const TRIAL_HOURS = 1;
+const allowanceFor = (level, trial = false) => Math.min((MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR, trial ? TRIAL_HOURS * HOUR : Infinity);
 
 // Per person and server-wide. Each holds up to 100 MB of audio on disk while ElevenLabs
 // works on it: 1.2 GB at most.
@@ -146,7 +148,8 @@ async function userFor(req, env) {
     if (!access.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
   }
 
-  const known = { id: user.id, token, level: await levelOf(env, user.id, token) };
+  const [level, trial] = await Promise.all([levelOf(env, user.id, token), inTrial(env, user.id, token)]);
+  const known = { id: user.id, token, level, trial };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -193,6 +196,14 @@ async function levelOf(env, userId, token) {
   if (!res?.ok) return 1;
   const [row] = await res.json().catch(() => []);
   return Number(row?.access_level) || 1;
+}
+
+// Read apart from the level, so a database without trial_until still gives the plan's hours.
+async function inTrial(env, userId, token) {
+  const res = await supabaseCall(env, `/rest/v1/user_data?select=trial_until&id=eq.${userId}`, token).catch(() => null);
+  if (!res?.ok) return false;
+  const [row] = await res.json().catch(() => []);
+  return Date.parse(row?.trial_until ?? "") > Date.now();
 }
 
 /** UTC, as caption_usage keys it. */
@@ -320,8 +331,9 @@ export async function handleTranscribe(req, res, env) {
 }
 
 async function transcribe(req, res, env, user) {
-  const allowance = allowanceFor(user.level);
+  const allowance = allowanceFor(user.level, user.trial);
   const refuseSpent = () => {
+    if (user.trial) throw new Refused(402, `You've used the free trial's ${hours(allowance)} of captions. Your plan's full hours start when the trial ends.`);
     throw new Refused(402, `You've used this month's ${hours(allowance)} of captions. They come back on ${resetDay()}.`);
   };
   // Checked before the audio is read, so a spent allowance doesn't take an upload.

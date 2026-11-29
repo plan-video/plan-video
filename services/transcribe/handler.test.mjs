@@ -37,7 +37,7 @@ const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url")
 
 // The usage count adds and answers in one step, as add_caption_seconds does. ElevenLabs reads
 // the whole upload as a stream, waits for `state.hold` when a test sets one, and answers `status`.
-function fakes({ level = 1, status = () => 200, admins = [], subscription = () => Response.json({}) } = {}) {
+function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}) } = {}) {
   const usage = new Map();
   const state = { usage, heard: 0, running: 0, mostRunning: 0, uploaded: [], hold: null };
   const real = globalThis.fetch;
@@ -46,7 +46,7 @@ function fakes({ level = 1, status = () => 200, admins = [], subscription = () =
     if (url.startsWith("http://127.0.0.1")) return real(input, init);
     const token = (init.headers?.Authorization ?? "").replace("Bearer ", "");
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(token) });
-    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level }]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
@@ -333,6 +333,26 @@ test("a clip longer than what's left is refused whole, says what's left, and cou
     assert.equal((await send(run.url, token, 300)).status, 200);
   } finally {
     await run.close();
+  }
+});
+
+test("a free trial gives an hour of captions whatever the plan, and the plan's hours once it's over", async () => {
+  const trial = await setup({ level: 4, trialUntil: new Date(Date.now() + 86_400_000).toISOString() });
+  try {
+    trial.fake.usage.set("trial", 3600);
+    const refused = await send(trial.url, tokenFor("trial"), 10);
+    assert.equal(refused.status, 402);
+    assert.match(refused.body.error, /free trial's 1 hour of captions/);
+    assert.equal(trial.fake.heard, 0);
+  } finally {
+    await trial.close();
+  }
+  const over = await setup({ level: 4, trialUntil: new Date(Date.now() - 1000).toISOString() });
+  try {
+    over.fake.usage.set("over", 3600);
+    assert.equal((await send(over.url, tokenFor("over"), 10)).status, 200);
+  } finally {
+    await over.close();
   }
 });
 
