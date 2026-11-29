@@ -49,9 +49,16 @@ type Editing = {
 	close: () => void;
 };
 
+/** Text that isn't the node's own, such as the words a caption shows: what to edit and where each change goes. */
+export type TextSource = {
+	value: string;
+	apply: (text: string) => void;
+	done?: () => void;
+};
+
 let editing: Editing | null = null;
 
-// A caption's words come from its transcript, so it is not editable here.
+// A caption's words come from its transcript, so it is edited through a `TextSource` instead.
 export function isEditableText(entity: Entity): boolean {
 	return entity.isAlive() && isText(entity) && !isCaption(entity);
 }
@@ -60,8 +67,8 @@ export function getEditingText(): Entity | null {
 	return editing?.entity ?? null;
 }
 
-export function mountTextInput(world: World, entity: Entity, point?: Point): void {
-	if (!isEditableText(entity)) return;
+export function mountTextInput(world: World, entity: Entity, point?: Point, source?: TextSource): void {
+	if (!entity.isAlive() || (!source && !isEditableText(entity))) return;
 	const canvas = world.get(RenderSurface)?.canvas;
 	if (!(canvas instanceof HTMLCanvasElement) || !canvas.parentElement) return;
 	const container = canvas.parentElement;
@@ -70,7 +77,7 @@ export function mountTextInput(world: World, entity: Entity, point?: Point): voi
 
 	const editor = getDocumentEditor(world);
 	const input = document.createElement('textarea');
-	input.value = entity.get(Chars)?.value ?? '';
+	input.value = source ? source.value : entity.get(Chars)?.value ?? '';
 	input.spellcheck = false;
 	input.setAttribute('autocomplete', 'off');
 	input.setAttribute('aria-label', t('Text'));
@@ -82,7 +89,8 @@ export function mountTextInput(world: World, entity: Entity, point?: Point): voi
 
 	input.addEventListener('input', () => {
 		if (!entity.isAlive()) return;
-		editor.editText(entity, input.value);
+		if (source) source.apply(input.value);
+		else editor.editText(entity, input.value);
 		restart();
 	});
 
@@ -112,9 +120,13 @@ export function mountTextInput(world: World, entity: Entity, point?: Point): voi
 	};
 	canvas.addEventListener('mousedown', keepFocus);
 
+	let closed = false;
 	const close = () => {
+		if (closed) return;
+		closed = true;
 		canvas.removeEventListener('mousedown', keepFocus);
 		input.remove();
+		source?.done?.();
 		if (editing?.input === input) {
 			editing = null;
 			updateCursor(world, getToolCursor(world));
@@ -231,7 +243,7 @@ function handleTextInputInteraction(world: World, event: DispatchedPointerEvent)
 export function drawTextInput(world: World, ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, resolution: number): void {
 	if (!editing || editing.world !== world) return;
 	const { entity, input } = editing;
-	if (!isEditableText(entity)) {
+	if (!entity.isAlive() || !isText(entity)) {
 		unmountTextInput();
 		return;
 	}

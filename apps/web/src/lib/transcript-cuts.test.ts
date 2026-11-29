@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { findShownWords, replaceWords } from "@/lib/caption-edit";
 import { soundRanges, speechEnvelope } from "@/lib/speech-timing";
 import { pauseRanges } from "@/lib/transcript-cuts";
 
@@ -53,5 +54,44 @@ describe("soundRanges", () => {
 
   it("hears nothing in a silent track", () => {
     expect(soundRanges(track([[3, 0]]))).toEqual([]);
+  });
+});
+
+describe("editing the words a caption shows", () => {
+  const said: Transcript = [
+    { text: "so it was", words: [{ text: "so", start: 0, end: 0.5 }, { text: "it", start: 0.5, end: 1 }, { text: "was", start: 1, end: 1.5 }] },
+    { text: "nothing. it was", words: [{ text: "nothing.", start: 2, end: 3, style: { color: 0xff0000 } }, { text: "it", start: 3, end: 3.5 }, { text: "was", start: 3.5, end: 4 }] },
+  ];
+  const texts = (transcript: Transcript) => transcript.flatMap((segment) => segment.words.map((word) => word.text));
+
+  it("finds the run on screen, whatever its case, and the one being said when it repeats", () => {
+    expect(findShownWords(said, 2.5, "NOTHING.")).toEqual([3, 4]);
+    expect(findShownWords(said, 0.7, "it was")).toEqual([1, 3]);
+    expect(findShownWords(said, 3.6, "it  was")).toEqual([4, 6]);
+    expect(findShownWords(said, 2.5, "")).toBeNull();
+  });
+
+  it("keeps timing and style when a word is retyped", () => {
+    const next = replaceWords(said, 3, 4, "everything.");
+    expect(next[1]!.words[0]).toEqual({ text: "everything.", start: 2, end: 3, style: { color: 0xff0000 } });
+    expect(next[1]!.text).toBe("everything. it was");
+  });
+
+  it("keeps each word's own timing when the count stays the same", () => {
+    const next = replaceWords(said, 1, 3, "that is");
+    expect(next[0]!.words.slice(1)).toEqual([{ text: "that", start: 0.5, end: 1 }, { text: "is", start: 1, end: 1.5 }]);
+  });
+
+  it("shares the time out when the number of words changes", () => {
+    const next = replaceWords(said, 3, 4, "not a thing");
+    expect(texts(next)).toEqual(["so", "it", "was", "not", "a", "thing", "it", "was"]);
+    const added = next[1]!.words.slice(0, 3);
+    expect(added[0]!.start).toBe(2);
+    expect(added[2]!.end).toBe(3);
+    expect(added.every((word, i) => i === 0 || word.start === added[i - 1]!.end)).toBe(true);
+  });
+
+  it("takes the words out when the text is cleared", () => {
+    expect(texts(replaceWords(said, 1, 3, " "))).toEqual(["so", "nothing.", "it", "was"]);
   });
 });

@@ -48,4 +48,4 @@ Find these under **Caption tools** in the inspector when captions are selected. 
 
 ## Fix a word
 
-Select the captions and open **Words** in the inspector. You can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
+Double-click the captions on the canvas to type over the words showing there. Or select the captions and open **Words** in the inspector: you can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).

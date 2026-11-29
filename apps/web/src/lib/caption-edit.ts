@@ -169,6 +169,83 @@ export function wordsText(transcript: Transcript, positions: ReadonlySet<number>
   return picked.join(" ");
 }
 
+const normal = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The words a caption shows at `time` (transcript seconds), as positions `[from, to)`. Every look
+ * shows a run of words joined by spaces, so the run is found from the text on screen; when it
+ * appears more than once, the one being said at `time` wins.
+ */
+export function findShownWords(transcript: Transcript, time: number, shown: string): [from: number, to: number] | null {
+  const target = normal(shown);
+  if (!target) return null;
+
+  const words = listWords(transcript);
+  let best: [number, number] | null = null;
+  let bestDistance = Infinity;
+
+  for (let from = 0; from < words.length; from++) {
+    let joined = "";
+    for (let to = from; to < words.length; to++) {
+      joined = normal(joined ? `${joined} ${words[to]!.text}` : words[to]!.text);
+      if (joined.length > target.length) break;
+      if (joined !== target) continue;
+
+      const start = words[from]!.start;
+      const end = words[to]!.end;
+      const distance = time < start ? start - time : time > end ? time - end : 0;
+      if (distance < bestDistance) {
+        best = [from, to + 1];
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Puts `text`'s words in place of words `[from, to)`, over the same stretch of time. The same
+ * number of words keeps each one's timing and style; otherwise the time is shared out by length.
+ */
+export function replaceWords(transcript: Transcript, from: number, to: number, text: string): Transcript {
+  const listed = listWords(transcript);
+  const old = listed.slice(from, to);
+  if (old.length === 0) return transcript;
+
+  const texts = text.split(/\s+/).filter(Boolean);
+  const start = old[0]!.start;
+  const end = old[old.length - 1]!.end;
+  const weights = texts.map((word) => word.length + 1);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+
+  let at = start;
+  const fresh: TranscriptWord[] = texts.map((word, i) => {
+    const kept = old[Math.min(i, old.length - 1)]!;
+    const style = kept.style ? { style: { ...kept.style } } : {};
+    if (texts.length === old.length) return { text: word, start: kept.start, end: kept.end, ...style };
+
+    const wordStart = at;
+    at = i === texts.length - 1 ? end : at + ((end - start) * weights[i]!) / total;
+    return { text: word, start: round(wordStart), end: round(at), ...style };
+  });
+
+  const next: Transcript = [];
+  let position = 0;
+  for (const segment of transcript) {
+    const words: TranscriptWord[] = [];
+    for (const word of segment.words) {
+      if (position === from) words.push(...fresh);
+      if (position < from || position >= to) words.push({ ...word });
+      position++;
+    }
+    if (words.length === 0) continue;
+    const kept = { text: segment.text, words };
+    retitle(kept);
+    next.push(kept);
+  }
+  return next;
+}
+
 /** `[from, to)`. */
 export type TimeRange = readonly [from: number, to: number];
 

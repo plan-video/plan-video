@@ -12,7 +12,7 @@ import {
 	computeGroupBounds, computeLocalMatrix, decompose2D, entityAnchor,
 	entityOffset, entityQuad, entityWorldMat, enterEntity, selectionSubject,
 	findKeyframeTrackEntity, getParentEntity, getParentNode, getSceneAncestor,
-	getSelection, getSelectionMask, identity2D, invert2D, isPointerInEntity,
+	getSelection, getSelectionMask, identity2D, invert2D, isCaption, isPointerInEntity,
 	multiply2D, pointInQuad, quadCenter, rectToQuad,
 	rotate2D, scale2D,
 	sortByItemIndex, store, syncInteractiveState, togglePlayback, transformPoint, translate2D,
@@ -21,6 +21,7 @@ import { Not, Or } from 'koota';
 
 import { getDocumentEditor } from '../editor';
 import { syncKeyframe } from '../keyframes';
+import { editShownCaptionWords } from '@/lib/caption-canvas-edit';
 import { beginCaptionWordMove, dragCaptionWords, endCaptionWordMove, isCaptionWordMove } from '@/lib/caption-word-move';
 import { Hud, Keys, Pointer, SnapLines } from '../traits';
 import { getToolCursor, updateCursor, type CursorType } from './cursor';
@@ -135,6 +136,12 @@ function doubleClick(world: World, editor: DocumentEditor, entity: Entity, point
 	if (isEditableText(entity)) {
 		editor.select(entity);
 		mountTextInput(world, entity, point);
+		return;
+	}
+
+	if (isCaption(entity)) {
+		editor.select(entity);
+		void editShownCaptionWords(world, entity, point);
 		return;
 	}
 
