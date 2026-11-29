@@ -328,7 +328,14 @@ test("the usage route answers only about the person signed in, whoever the body 
   const { db, limits, made, users } = setup(2);
   users.push({ id: "u2", access_level: 4 });
   made(4, HOUR);
-  const api = createApi({ env: {}, vault: {}, worker: {}, kick: () => undefined, users: { from: async (req) => ({ id: req.headers.authorization.slice(7) }) }, limits: {}, planLimits: limits, db });
+  const api = createApi({ env: {}, vault: {}, worker: {}, kick: () => undefined, users: {
+      from: async (req) => ({ id: req.headers.authorization.slice(7) }),
+      agent: async (req) => (req.headers.authorization.startsWith("Bearer agent:") ? { user: { id: req.headers.authorization.slice(13) } } : null),
+    },
+    limits: {},
+    planLimits: limits,
+    db,
+  });
   const ask = async (person, body) => {
     const req = Object.assign(new Readable({ read() {} }), { method: "POST", headers: { authorization: `Bearer ${person}` } });
     req.push(JSON.stringify(body));
@@ -342,4 +349,6 @@ test("the usage route answers only about the person signed in, whoever the body 
   const other = await ask("u2", { userId: "u1", team: { owner: "u1", workspace: "default" } });
   assert.equal(other.level, 4);
   assert.equal(other.x.posts.used, 0);
+  // An agent asks for the person it speaks for, so it can tell whether a post still fits the plan.
+  assert.equal((await ask("agent:u2", {})).level, 4);
 });

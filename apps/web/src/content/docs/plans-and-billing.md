@@ -8,7 +8,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Yearly, per month | €0 | €15 | €31 | €63 |
 | Social accounts | 3 | 15 | 40 | 100, then €1 each |
 | Storage | 5 GB | 50 GB | 150 GB | 250 GB |
-| Scheduled posts | 10 per account | Unlimited | Unlimited | Unlimited |
+| Posts | 10 a month | Unlimited | Unlimited | Unlimited |
 | Export | 1080p | 4K | 4K | 4K |
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
@@ -34,7 +34,7 @@ Every plan has the [Assistant](/docs/assistant), with a daily limit that grows w
 
 ## See what's left
 
-Open **Settings** → **Usage** to see how much of your plan you've used: the scheduled posts waiting on each account, your YouTube uploads and posts to X, your social accounts, storage and this month's auto-captions.
+Open **Settings** → **Usage** to see how much of your plan you've used: your posts this month on Free, your YouTube uploads and posts to X, your social accounts, storage and this month's auto-captions.
 
 ## Upgrade
 
@@ -46,7 +46,7 @@ Your first paid plan starts with 7 days free. Click **Start free trial** on any 
 
 - **Everything in the plan, with two limits:** up to 25 posts to X (5 with a link) and 1 hour of auto-captions. They lift when the trial ends.
 - **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.
-- **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free, and posts waiting for X don't go out.
+- **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free: posts waiting for X don't go out, and past 10 posts a month the rest don't either.
 
 The trial is for people who haven't had a paid plan before.
 
@@ -60,7 +60,7 @@ Agency includes 100 social accounts, and each one more is €1 a month. Set how 
 - **Cancel:** choose **Downgrade to Free**. You keep your plan until the end of the period you paid for.
 - **Card and invoices:** update your card from **Billing**, and find past invoices under **Invoices**.
 
-If you move to Free, nothing you made goes away. Your templates and Vault items stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again.
+If you move to Free, nothing you made goes away. Your templates and Vault items stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again. Scheduled posts still go out up to Free's 10 a month, and any past that fail with a note to upgrade.
 
 <Info>
 Questions about a charge? Email [hello@plan.video](mailto:hello@plan.video).

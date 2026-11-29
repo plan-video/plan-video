@@ -159,8 +159,12 @@ export function fakeDb({ posts = [], users = [], recipients = {}, accounts = {},
     async uploadsSince(userId, platform, since, limit) {
       return tables.publisher_uploads.filter((row) => row.user_id === userId && row.platform === platform && row.at >= since).sort((a, b) => a.at.localeCompare(b.at)).slice(0, limit).map(copy);
     },
-    async postNowSince(userId, since, limit) {
-      return tables.post_deliveries.filter((row) => row.user_id === userId && row.requested && row.state !== "failed" && row.created_at >= since).slice(0, limit).map(copy);
+    async postsSince(userId, since, limit) {
+      return tables.post_deliveries
+        .filter((row) => row.user_id === userId && row.state !== "failed" && (row.state !== "queued" || row.publish_id) && row.due_at >= since)
+        .sort((a, b) => a.due_at.localeCompare(b.due_at) || a.id.localeCompare(b.id))
+        .slice(0, limit)
+        .map(copy);
     },
     async pruneUploads(before, platforms) {
       tables.publisher_uploads = tables.publisher_uploads.filter((row) => row.at >= before || !platforms.includes(row.platform));

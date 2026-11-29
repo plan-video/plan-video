@@ -6,7 +6,6 @@
 import { connectWithin } from "./accounts.mjs";
 import { PublishError, finalWords } from "./errors.mjs";
 import { fileIdsOf } from "./media.mjs";
-import { OVER_SCHEDULED, isWaiting, startOf, waitingUntil } from "./plans.mjs";
 import { createMemoryGate, createPool } from "./pool.mjs";
 import { createReplies, threadOf } from "./replies.mjs";
 import { SETTLE_WAITS_MS, pause, withRetries } from "./retry.mjs";
@@ -138,35 +137,11 @@ export function createWorker({
         for (const connectionId of accounts) {
           if (late) {
             rows.push({ ...base, connection_id: connectionId, state: "failed", error: LATE, next_at: iso(run.dueAt) });
-          } else if (!requested && planLimits?.over(userId, workspaceId, post.id, connectionId)) {
-            // Only scheduled runs are held to the plan; Post now always goes.
-            rows.push({ ...base, connection_id: connectionId, state: "failed", error: OVER_SCHEDULED, next_at: iso(run.dueAt) });
           } else rows.push({ ...base, connection_id: connectionId, state: "queued", next_at: iso(now()) });
         }
       }
     }
     return rows;
-  }
-
-  function waitingEntries(found, at, skipped) {
-    const entries = [];
-    for (const item of found) {
-      const post = item?.post;
-      if (!isPost(post) || typeof item.workspace_id !== "string" || !item.workspace_id || item.workspace_id.length > 100) continue;
-      try {
-        const accounts = new Set();
-        for (const platform of new Set(post.platforms ?? [])) {
-          if (networks[platform]) for (const id of accountsFor(post, platform, item.connections ?? [])) accounts.add(id);
-        }
-        const waiting = isWaiting(post, item.time_zone, at);
-        const start = startOf(post, item.time_zone);
-        const until = waitingUntil(post, item.time_zone);
-        for (const connectionId of accounts) entries.push({ user_id: item.user_id, workspace_id: item.workspace_id, post_id: post.id, connection_id: connectionId, waiting, until, start });
-      } catch (error) {
-        skipped.add(item.user_id, error);
-      }
-    }
-    return entries;
   }
 
   // Logs unreadable posts once a person a pass: anyone can save anything in their own account state.
@@ -250,7 +225,6 @@ export function createWorker({
     const from = Math.max(at - GRACE_MS, sendFrom);
     const looked = new Set();
     let made = 0;
-    for (const owner of (await planLimits?.upgraded?.()) ?? []) await db.rpc("publisher_look_again", { owner });
     for (let pages = 0; pages < MAX_DUE_PAGES; pages++) {
       const due = (await db.rpc("publisher_due", { before: iso(at), size: DUE_PAGE })) ?? [];
       // A post changed while this pass ran is due again: it waits for the next pass rather than looping this one.
@@ -269,15 +243,11 @@ export function createWorker({
   async function planPosts(due, at, from) {
     const skipped = skipList();
     const items = [];
-    const entries = [];
     for (const row of due) {
       const item = { user_id: row.user_id, workspace_id: row.workspace_id, time_zone: row.time_zone, connections: row.connections, post: row.post };
       const look = { user_id: row.user_id, post_id: row.post_id, version: row.version, next_run_at: null, planned_through: iso(at) };
       items.push({ row, item, look });
-      if (row.post && isPost(row.post) && sendable(row.post)) entries.push(...waitingEntries([item], at, skipped));
     }
-    // Only these posts were looked at: everyone else's waiting posts count as they were.
-    await planLimits?.review(entries, { posts: new Set(due.map((row) => `${row.user_id}|${row.workspace_id}|${row.post_id}`)) });
 
     const byUser = new Map();
     const failing = new Map();
@@ -331,13 +301,12 @@ export function createWorker({
     return made;
   }
 
-  // Hourly: recounts Free's waiting posts and fixes any next look later than its next run (a lost write).
-  // Runs beside planning: skips waiting posts kept after `readAt`, fixes a look only over the version it read.
+  // Hourly: fixes any next look later than its next run (a lost write). Runs beside planning, and fixes a
+  // look only over the version it read.
   // A post can be a quarter of a megabyte and anyone can save thousands, so only these small notes outlive a page.
   async function sweep() {
     const at = now();
     const skipped = skipList();
-    const entries = [];
     const wrong = [];
     const after = (row) => {
       const id = row.post?.id;
@@ -346,7 +315,6 @@ export function createWorker({
       return { after_user: row.user_id, after_workspace: row.workspace_id, after_post: id ?? "" };
     };
     await eachPage("publisher_posts_after", "publisher_posts", after, (found) => {
-      for (const entry of waitingEntries(found, at, skipped)) entries.push(entry);
       for (const item of found) {
         if (!isPost(item?.post) || !sendable(item.post)) continue;
         try {
@@ -358,7 +326,6 @@ export function createWorker({
         }
       }
     });
-    await planLimits?.review(entries, { readAt: at });
     skipped.report();
     if (wrong.length) {
       log.error("[publisher] posts whose next look came after their next run, looked at again", wrong.length);
@@ -442,9 +409,9 @@ export function createWorker({
     const occurrence = post.recurrence ? ((await failedRun(userId, postId)) ?? dayAt(now(), zone)) : "once";
     const rows = rowsFor(userId, found.workspace_id, found.connections ?? [], post, [{ occurrence, dueAt: now() }], { requested: true });
     if (!rows.length) throw new PublishError("None of this post's networks can publish from plan.video.");
-    // Only what's new counts: trying a failed post again can't send anything more.
-    const known = await db.select("post_deliveries", { user_id: userId, post_id: postId, occurrence }, "platform,connection_id");
-    if (rows.some((row) => row.state === "queued" && !known.some((item) => item.platform === row.platform && item.connection_id === row.connection_id))) await planLimits?.postNowAllowed(userId);
+    // Anything that goes out now counts against the Free plan's month, a failed post tried again too.
+    const known = await db.select("post_deliveries", { user_id: userId, post_id: postId, occurrence }, "platform,connection_id,state");
+    if (rows.some((row) => row.state === "queued" && !known.some((item) => item.platform === row.platform && item.connection_id === row.connection_id && item.state === "sent"))) await planLimits?.postNowAllowed(userId);
     await db.insertNew("post_deliveries", rows, "user_id,post_id,occurrence,platform,connection_id");
     // Anything that failed or is waiting goes now, with its tries counted afresh; anything sent stays sent.
     const existing = await db.select("post_deliveries", { user_id: userId, post_id: postId, occurrence }, "id,state,platform,connection_id");
@@ -544,6 +511,14 @@ export function createWorker({
   };
 
   async function sendOne(row) {
+    try {
+      await sendClaimed(row);
+    } finally {
+      planLimits?.postDone(row.id);
+    }
+  }
+
+  async function sendClaimed(row) {
     // Claimed by matching its state and time, so no other loop takes it too.
     const [claimed] = await db.update("post_deliveries", { id: row.id, state: row.state, next_at: row.next_at }, {
       state: "sending",
@@ -610,6 +585,7 @@ export function createWorker({
         });
         return;
       }
+      await planLimits?.postAllowed(claimed);
       // A new upload needs one of the owner's for the day left; one an earlier try started already has its own.
       const counts = row.platform === "youtube" && !claimed.publish_id && planLimits;
       if (counts) {

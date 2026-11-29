@@ -23,8 +23,9 @@ import { inGuestMode } from "@/lib/guest";
 import { msg, t } from "@/lib/i18n";
 import { accountGroups, groupAccounts, type AccountGroup } from "@/lib/account-groups";
 import { accountsFor, accountsForPlatforms, readChoices, socialConnections, type AccountChoices, type SocialConnection } from "@/lib/social-connections";
+import { MONTH_MS, overMonth, runTimes, sentPosts, within } from "@/lib/monthly-posts";
 import { scheduledLimit } from "@/lib/plans";
-import { convertWallClock, dayKeyAt, deviceTimeZone, momentOf, timeZone } from "@/lib/time-zone";
+import { convertWallClock, deviceTimeZone, momentOf, timeZone } from "@/lib/time-zone";
 import { activeScope, activeWorkspaceId, isActiveWorkspace, onWorkspaceChange, scopeOf, workspaceDatabase, workspaceDatabaseFor, workspaceOwner, type TeamScope } from "@/lib/workspaces";
 import {
   daysBetween,
@@ -819,43 +820,31 @@ function hasPassed(day: string, start: string, allDay: boolean) {
   return (momentOf(day, allDay ? "00:00" : start)?.getTime() ?? 0) < Date.now() - NOW_GRACE_MS;
 }
 
-/** Posts due sooner than this skip the Free plan's limit, so "Post now" always works. */
-const GOING_OUT_MS = 5 * 60_000;
-
-const SCHEDULED_LIMIT = msg("On the Free plan, each account can have 10 scheduled posts waiting at a time. Upgrade for unlimited posts.");
-
-/** Must match isDayKey in services/publisher/schedule.mjs. */
-const isDayKey = (value: unknown): value is string =>
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(`${value}T00:00:00Z`).getTime());
-
-function waitingFrom(post: StoredEvent): string[] {
-  if (post.status !== "scheduled" || post.paused) return [];
-  const over = post.recurrence
-    ? isDayKey(post.recurrenceEnd) && post.recurrenceEnd < dayKeyAt(Date.now())
-    : (momentOf(post.day, post.allDay ? "00:00" : post.start)?.getTime() ?? 0) < Date.now() + GOING_OUT_MS;
-  if (over) return [];
-  return [...new Set(post.platforms.flatMap((platform) => accountsFor(platform, post.accounts).map((account) => account.id)))];
-}
+const SCHEDULED_LIMIT = msg("On the Free plan, plan.video sends 10 posts a month across your accounts, and this one would go past that. Upgrade for unlimited posts.");
 
 /** Undefined when nothing limits it here. A shared workspace is on its owner's plan, and a team comes with plans that schedule without a limit. */
 export const scheduledLimitHere = () => (activeScope() ? undefined : scheduledLimit());
 
-/** Scheduled posts waiting on each account of this workspace, as the Free plan's limit counts them. */
-export function waitingByAccount(): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const post of storedEvents()) for (const id of waitingFrom(post)) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return counts;
+/** When a post goes out from `after` on, once for each account it goes to, as the Free plan's month counts it. */
+function sendsOf(post: StoredEvent, after: number): number[] {
+  const accounts = new Set(post.platforms.flatMap((platform) => accountsFor(platform, post.accounts).map((account) => account.id))).size;
+  return runTimes(post, timeZone(), after).flatMap((at) => Array<number>(accounts).fill(at));
 }
 
-/** Only accounts it newly waits on count, so a post already waiting can still be changed. */
+/** What's gone out lately and what this workspace has scheduled, as the Free plan's month counts them. */
+export function monthlySends(events: readonly StoredEvent[] = storedEvents(), except?: string): number[] {
+  const now = Date.now();
+  return [...sentPosts().filter((at) => at > now - MONTH_MS), ...events.filter((post) => post.id !== except).flatMap((post) => sendsOf(post, now))];
+}
+
+/** A post may keep the sends it had, so one already scheduled can still be changed. */
 function overScheduledLimit(next: StoredEvent, before?: StoredEvent, events: readonly StoredEvent[] = storedEvents()): string | undefined {
   const limit = scheduledLimitHere();
   if (limit === undefined) return;
-  const had = before ? waitingFrom(before) : [];
-  const added = waitingFrom(next).filter((id) => !had.includes(id));
-  if (!added.length) return;
-  const others = events.filter((post) => post.id !== next.id).map(waitingFrom);
-  if (added.some((id) => others.filter((ids) => ids.includes(id)).length >= limit)) return SCHEDULED_LIMIT;
+  const now = Date.now();
+  const added = sendsOf(next, now);
+  if (!added.length || (before && within(added, sendsOf(before, now)))) return;
+  if (overMonth(monthlySends(events, next.id), added, limit)) return SCHEDULED_LIMIT;
 }
 
 function retimed(before: StoredEvent, next: StoredEvent) {

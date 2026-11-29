@@ -348,7 +348,7 @@ test("an agent's token sends a post and reads TikTok only in a workspace its per
   assert.equal((await ask(agent, "send", { postId: "p-shared" })).status, 400);
   assert.equal((await ask(agent, "tiktok/videos", { team: team(), connectionId: "c-private" })).status, 403);
 
-  for (const route of ["logins", "login/forget", "tiktok/exchange", "usage", "team/invite"]) {
+  for (const route of ["logins", "login/forget", "tiktok/exchange", "team/invite"]) {
     assert.equal((await ask(agent, route, { team: team(), connectionId: "c-shared" })).status, 401, route);
   }
   assert.ok(supabase.every((path) => path === "/rest/v1/rpc/connector_identity" || path === "/rest/v1/rpc/agent_context"));

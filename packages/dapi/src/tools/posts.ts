@@ -135,7 +135,7 @@ export const socialAccounts = defineTool({
       handle: z.string(),
       publishes: z.boolean().describe("True when plan.video can send to this platform."),
       ready: z.boolean().describe("A login is stored for a platform plan.video sends to, so posts to it can go out. False for a name saved without that login, and for a platform plan.video doesn't send to yet."),
-      scheduledRoom: z.number().int().nullable().describe("How many more scheduled posts this account can have waiting, on the Free plan's limit. Null when the plan has no limit."),
+      scheduledRoom: z.number().int().nullable().describe("How many more posts the Free plan can send this month, across all accounts: each account a post goes to counts once. Null when the plan has no limit."),
     })),
   }),
 });

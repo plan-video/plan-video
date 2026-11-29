@@ -9,6 +9,7 @@ import { nextRunAfter } from "../../../../../services/publisher/schedule.mjs";
 import { createPostingTools, type AgentContext, type DeliveryRow, type FileCopy, type PostData, type PostFilter, type PostingStore, type PostRow } from "./posts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
+const DAY = 24 * 60 * 60_000;
 
 function context(overrides: Partial<AgentContext> = {}): AgentContext {
   return {
@@ -46,6 +47,7 @@ function memoryStore(
   const rows = new Map<string, PostRow>();
   const copies: FileCopy[] = [];
   const sent: string[] = [];
+  const counted: number[] = [];
   const asked: { route: string; body: object }[] = [];
   const approvals: { id: string; base: number; snapshot: Record<string, unknown> }[] = [];
   const store: PostingStore = {
@@ -90,6 +92,9 @@ function memoryStore(
       if (refuse) throw new Error(refuse);
       return row.data.platforms.map((platform): DeliveryRow => ({ platform, connection_id: "c", state: "queued", error: null }));
     },
+    async sentPosts() {
+      return counted;
+    },
     async network<T>(_scope: AgentContext, route: string, body: object) {
       asked.push({ route, body });
       if (!(route in reads)) throw new Error(`no ${route} here`);
@@ -107,7 +112,7 @@ function memoryStore(
       if (Object.values(deliveries).every((delivery) => delivery.state === "sent")) row.data = { ...row.data, status: "posted" };
     }
   };
-  return { store, rows, copies, sent, asked, approvals, tools: createPostingTools(store, { now: () => NOW, sleep, site: "https://plan.example" }) };
+  return { store, rows, copies, sent, counted, asked, approvals, tools: createPostingTools(store, { now: () => NOW, sleep, site: "https://plan.example" }) };
 }
 
 async function ok(outcome: Promise<unknown>) {
@@ -236,14 +241,22 @@ describe("schedule_post without a tab", () => {
     expect(rows.size + copies.length).toBe(0);
   });
 
-  test("keeps the Free plan's waiting posts per account, but not in a shared workspace", async () => {
-    const free = memoryStore(context({ level: 1 }));
-    for (let day = 1; day <= 10; day++) {
-      await ok(free.tools.run("schedule_post", { caption: `Post ${day}`, platforms: ["bluesky"], day: `2026-12-${String(day).padStart(2, "0")}`, time: "10:00" }));
+  test("holds the Free plan to 10 posts a month across accounts, counting what went out, but not in a shared workspace", async () => {
+    const threads = { id: "th", platform: "threads", handle: "me", ready: true, scope: "", page: false };
+    const free = memoryStore(context({ level: 1, connections: [...context().connections, threads] }));
+    // Two went out last week, from any workspace.
+    free.counted.push(NOW - 7 * DAY, NOW - 6 * DAY);
+    for (let day = 1; day <= 4; day++) {
+      await ok(free.tools.run("schedule_post", { caption: `Post ${day}`, platforms: ["bluesky", "threads"], day: `2026-12-${String(day).padStart(2, "0")}`, time: "10:00" }));
     }
-    expect(await free.tools.run("schedule_post", { caption: "Eleventh", platforms: ["bluesky"], day: "2026-12-20", time: "10:00" })).toMatchObject({ error: true, text: expect.stringContaining("Free plan") });
     expect(JSON.parse(((await free.tools.run("social_accounts", {})) as { text: string }).text).accounts[0].scheduledRoom).toBe(0);
+    expect(await free.tools.run("schedule_post", { caption: "One more", platforms: ["bluesky"], day: "2026-12-10", time: "10:00" })).toMatchObject({ error: true, text: expect.stringContaining("10 posts a month") });
+    // A month on, the first ones no longer count.
+    await ok(free.tools.run("schedule_post", { caption: "Next month", platforms: ["bluesky"], day: "2027-01-02", time: "10:00" }));
     await ok(free.tools.run("schedule_post", { caption: "A draft", platforms: ["bluesky"], draft: true }));
+    // A post already counted can still be changed.
+    const [first] = [...free.rows.values()];
+    await ok(free.tools.run("update_post", { id: first!.id, caption: "New words" }));
 
     const shared = memoryStore(context({ level: 1, role: "member", owner: "someone-else" }));
     for (let day = 1; day <= 11; day++) {

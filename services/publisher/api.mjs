@@ -46,6 +46,7 @@ const AGENT_ROUTES = new Set([
   "/api/publisher/instagram/analytics",
   "/api/publisher/facebook/analytics",
   "/api/publisher/threads/analytics",
+  "/api/publisher/usage",
 ]);
 
 export function json(res, status, body) {

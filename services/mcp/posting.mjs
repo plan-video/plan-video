@@ -103,7 +103,7 @@ var socialAccounts = defineTool({
       handle: z.string(),
       publishes: z.boolean().describe("True when plan.video can send to this platform."),
       ready: z.boolean().describe("A login is stored for a platform plan.video sends to, so posts to it can go out. False for a name saved without that login, and for a platform plan.video doesn't send to yet."),
-      scheduledRoom: z.number().int().nullable().describe("How many more scheduled posts this account can have waiting, on the Free plan's limit. Null when the plan has no limit.")
+      scheduledRoom: z.number().int().nullable().describe("How many more posts the Free plan can send this month, across all accounts: each account a post goes to counts once. Null when the plan has no limit.")
     }))
   })
 });
@@ -939,8 +939,56 @@ function newId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// apps/web/src/lib/monthly-posts.ts
+var MONTH_MS = 30 * 24 * 60 * 6e4;
+var AHEAD_DAYS = 400;
+var [sent, setSent] = createSignal([]);
+function runTimes(post, zone, after) {
+  if (post.status !== "scheduled" || post.paused || !isDateKey(post.day)) return [];
+  const time = post.allDay ? "00:00" : post.start;
+  const here = post.timeZone || zone;
+  if (!post.recurrence) {
+    const at = momentOf(post.day, time, here)?.getTime();
+    return at !== void 0 && at >= after ? [at] : [];
+  }
+  const end = isDateKey(post.recurrenceEnd) ? post.recurrenceEnd : null;
+  const skipped = new Set(post.recurrenceExceptions ?? []);
+  const yesterday = dayKeyAt(after - 24 * 60 * 6e4, here);
+  const times = [];
+  let day = post.day > yesterday ? post.day : yesterday;
+  for (let step = 0; step < AHEAD_DAYS && !(end && day > end); step++, day = shiftDay(day, 1)) {
+    if (skipped.has(day) || !matchesRecurrence(post.recurrence, day, post.day)) continue;
+    const at = momentOf(day, time, here)?.getTime();
+    if (at !== void 0 && at >= after) times.push(at);
+  }
+  return times;
+}
+function overMonth(counted, added, most) {
+  if (!added.length) return false;
+  const all = [...counted, ...added].sort((a, b) => a - b);
+  let from = 0;
+  for (let to = 0; to < all.length; to++) {
+    const end = all[to];
+    while (all[from] < end - MONTH_MS) from++;
+    if (to - from + 1 > most && added.some((at) => at >= end - MONTH_MS && at <= end)) return true;
+  }
+  return false;
+}
+function within(next, before) {
+  const left = [...before];
+  for (const at of next) {
+    const index = left.indexOf(at);
+    if (index < 0) return false;
+    left.splice(index, 1);
+  }
+  return true;
+}
+function roomNow(counted, at, most) {
+  return Math.max(0, most - counted.filter((time) => time > at - MONTH_MS && time < at + MONTH_MS).length);
+}
+
 // apps/web/src/lib/plans.ts
-var FREE_SCHEDULED_PER_ACCOUNT = 10;
+var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
 var YEARLY_SAVING = msg("(-20% off)");
@@ -955,7 +1003,7 @@ var PLANS = [
     features: [
       msg("3 social accounts"),
       msg("5 GB storage"),
-      msg("10 scheduled posts per account"),
+      msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
       msg("Built-in video editor, 1080p export"),
@@ -2127,8 +2175,7 @@ async function readAnalytics(reads, scope, args, now) {
 }
 
 // apps/web/src/dapi/server/posts.ts
-var GOING_OUT_MS = 5 * 6e4;
-var SCHEDULED_LIMIT = "On the Free plan, each account can have 10 scheduled posts waiting at a time. Upgrade for unlimited posts.";
+var SCHEDULED_LIMIT = "On the Free plan, plan.video sends 10 posts a month across your accounts, and this one would go past that. Upgrade for unlimited posts.";
 var CONFLICT = "The post changed in plan.video while this was saved, so nothing was changed. Read it again with list_posts and try again.";
 var SEND_WAIT_MS = 12e4;
 var SEND_LOOK_MS = 3e3;
@@ -2184,30 +2231,21 @@ function accountsFor(scope, platform, choices) {
   if (chosen.length) return list.filter((account) => chosen.includes(account.id));
   return list.length === 1 ? list : [];
 }
-var scheduledLimit2 = (scope) => scope.role === "owner" && scope.level <= 1 ? FREE_SCHEDULED_PER_ACCOUNT : void 0;
-function waitingFrom(session, post) {
-  if (post.status !== "scheduled" || post.paused) return [];
-  const zone = post.timeZone || session.scope.timeZone;
-  const over = post.recurrence ? isDateKey(post.recurrenceEnd) && post.recurrenceEnd < dayKeyAt(session.now, zone) : (momentOf(post.day, post.allDay ? "00:00" : post.start, zone)?.getTime() ?? 0) < session.now + GOING_OUT_MS;
-  if (over) return [];
-  return [...new Set(post.platforms.flatMap((platform) => accountsFor(session.scope, platform, post.accounts).map((account) => account.id)))];
+var scheduledLimit2 = (scope) => scope.role === "owner" && scope.level <= 1 ? FREE_POSTS_PER_MONTH : void 0;
+function sendsOf(session, post) {
+  const accounts = new Set(post.platforms.flatMap((platform) => accountsFor(session.scope, platform, post.accounts).map((account) => account.id))).size;
+  return runTimes(post, session.scope.timeZone, session.now).flatMap((at) => Array(accounts).fill(at));
 }
-async function waitingByAccount(session, except) {
-  const counts = /* @__PURE__ */ new Map();
-  for (const row of await session.store.posts(session.scope, { status: "scheduled" })) {
-    if (row.id === except) continue;
-    for (const id of waitingFrom(session, row.data)) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  return counts;
+async function monthlySends(session, except) {
+  const [sent2, rows] = await Promise.all([session.store.sentPosts(session.scope), session.store.posts(session.scope, { status: "scheduled" })]);
+  return [...sent2.filter((at) => at > session.now - MONTH_MS), ...rows.filter((row) => row.id !== except).flatMap((row) => sendsOf(session, row.data))];
 }
 async function refuseOverLimit(session, next, before) {
   const limit = scheduledLimit2(session.scope);
   if (limit === void 0) return;
-  const had = before ? waitingFrom(session, before) : [];
-  const added = waitingFrom(session, next).filter((id) => !had.includes(id));
-  if (!added.length) return;
-  const waiting = await waitingByAccount(session, next.id);
-  if (added.some((id) => (waiting.get(id) ?? 0) >= limit)) throw new DapiError("invalid-input", SCHEDULED_LIMIT);
+  const added = sendsOf(session, next);
+  if (!added.length || before && within(added, sendsOf(session, before))) return;
+  if (overMonth(await monthlySends(session, next.id), added, limit)) throw new DapiError("invalid-input", SCHEDULED_LIMIT);
 }
 function deliveriesOf(row) {
   const out = {};
@@ -2412,12 +2450,11 @@ async function saveNew(session, args, shared, own, youtubeBefore) {
 async function socialAccounts2(session) {
   const { scope } = session;
   const limit = scheduledLimit2(scope);
-  const waiting = limit === void 0 ? /* @__PURE__ */ new Map() : await waitingByAccount(session);
+  const scheduledRoom = limit === void 0 ? null : roomNow(await monthlySends(session), session.now, limit);
   return {
     timeZone: scope.timeZone,
     accounts: connected(scope).map((account) => {
       const publishes = PUBLISHES.has(account.platform);
-      const scheduledRoom = limit === void 0 ? null : Math.max(0, limit - (waiting.get(account.id) ?? 0));
       return { id: account.id, platform: account.platform, handle: account.handle, publishes, ready: publishes && account.ready, scheduledRoom };
     })
   };
