@@ -31,12 +31,11 @@ import { fetchLiveClips, twitchChannel, unseenLiveClips } from "@/lib/twitch-liv
 import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
 import { ClipEditor, type ClipActions } from "./clip-editor";
-import { ChatClips, VoiceWords } from "./clip-words";
 import { fetchAhead } from "./clip-media";
 import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
-import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
-import { SOURCE_NAMES, sourceUrl } from "./sources";
+import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
+import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 
 type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
@@ -629,6 +628,9 @@ function CaptionsLeft() {
   );
 }
 
+const GLYPH_INK: Record<Platform, string> = { twitch: "text-[#9146FF]", kick: "text-[#53FC18]", youtube: "text-[#FF0000]" };
+const GLYPH_HOVER: Record<Platform, string> = { twitch: "group-hover:text-[#9146FF]", kick: "group-hover:text-[#53FC18]", youtube: "group-hover:text-[#FF0000]" };
+
 function Start(props: {
   link: string;
   onLink(value: string): void;
@@ -682,9 +684,12 @@ function Start(props: {
     }
   });
 
+  const linked = createMemo(() => linkSource(props.link));
+  const alone = () => !props.streams.length && !streamChannels().length;
+
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div class="flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10">
+      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-28 max-md:pb-20")}>
         <LogoMark class="size-10 text-foreground max-md:size-8" />
         <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
           {t("Turn a stream into clips")}
@@ -692,7 +697,7 @@ function Start(props: {
 
         <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
           <form
-            class="flex h-13 items-center gap-1 rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) pr-2 pl-4 focus-within:border-(--plane-border-strong)"
+            class="flex h-14 items-center gap-2 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) pr-3 pl-6 transition-colors focus-within:border-(--plane-border-strong)"
             onSubmit={(event) => {
               event.preventDefault();
               if (props.link.trim()) props.onFind();
@@ -710,20 +715,35 @@ function Start(props: {
               autocomplete="off"
               autofocus
             />
-            <VoiceWords />
-            <ChatClips />
-            <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-2) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
+            <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
               <Icon name="arrow-top" class="size-4" />
             </Button>
           </form>
-          <div class="mx-4 flex items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-4 py-2.5 text-xs">
+          <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5 text-xs">
             <Show when={props.error} fallback={<CaptionsLeft />}>
               <span class="text-destructive" role="alert">
                 {props.error}
               </span>
             </Show>
-            <span class="ml-auto flex shrink-0 gap-1.5">
-              <For each={PLATFORMS}>{(id) => <SourceMark id={id} class="size-4.5 rounded-[5px]" />}</For>
+            <span class="ml-auto flex shrink-0 items-center gap-2.5">
+              <For each={PLATFORMS}>
+                {(id) => (
+                  <Tooltip placement="top" openDelay={120}>
+                    <TooltipTrigger as="span" class="group -m-1 flex p-1" aria-label={SOURCE_NAMES[id]}>
+                      <SourceGlyph
+                        id={id}
+                        plain
+                        class={cx(
+                          "size-3.5 transition-[color,opacity] duration-150 group-hover:opacity-100",
+                          GLYPH_HOVER[id],
+                          linked() === id ? cx("opacity-100", GLYPH_INK[id]) : cx("text-muted-foreground", linked() ? "opacity-25" : "opacity-60"),
+                        )}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>{SOURCE_NAMES[id]}</TooltipContent>
+                  </Tooltip>
+                )}
+              </For>
             </span>
           </div>
         </div>

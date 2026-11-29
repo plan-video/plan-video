@@ -262,93 +262,93 @@ function ClipsSkeleton() {
   const list = storedValue("plan.clips-view") === "list";
   const channels = Number(storedValue(CLIPS_CHANNELS_KEY)) || 0;
   const onChannel = channels > 0 && (storedValue(CLIPS_TAB_KEY) ?? "recent") !== "recent";
+  const alone = shown === null && !channels;
   return (
-    <div class="flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10">
-      <Bar class="size-12 rounded-xl max-md:size-9" />
-      <p class="mt-6 text-center text-[52px] leading-[1.08] font-normal tracking-[-0.035em] text-balance max-md:mt-4 max-md:text-[34px]">
-        <Words>{t("Turn a stream into clips")}</Words>
-      </p>
-      <div class="mt-10 w-full max-w-[680px] max-md:mt-8">
-        <div class="flex min-h-36 flex-col justify-between gap-4 rounded-2xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4">
-          <p class="h-[49px] px-1 text-[17px]">
-            <Words>{t("Paste a Twitch, Kick or YouTube link")}</Words>
-          </p>
-          <div class="flex items-center gap-2">
-            <span class="flex-1" />
-            <Bar class="size-9 rounded-full" />
+    <div class="flex h-full flex-col">
+      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone && "my-auto pb-28 max-md:pb-20")}>
+        <Bar class="size-10 rounded-xl max-md:size-8" />
+        <p class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance max-md:mt-4 max-md:text-[28px]">
+          <Words>{t("Turn a stream into clips")}</Words>
+        </p>
+        <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
+          <div class="flex h-14 items-center gap-2 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) pr-3 pl-6">
+            <p class="min-w-0 flex-1 truncate text-[15px]">
+              <Words>{t("Paste a Twitch, Kick or YouTube link")}</Words>
+            </p>
+            <Bar class="size-8 shrink-0 rounded-full" />
           </div>
-        </div>
-        <div class="mx-4 flex items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-4 py-2.5">
-          <p class="min-w-0 text-xs">
-            <Words>{t("Long or short, every stream counts as one.")}</Words>
-          </p>
-          <span class="ml-auto flex shrink-0 gap-1.5">
-            <For each={times(3)}>{() => <Bar class="size-4.5 rounded-[5px]" />}</For>
-          </span>
-        </div>
-      </div>
-      {channels ? null : (
-        <div class="mt-5 flex justify-center">
-          <span class="flex h-7 items-center gap-1 pl-1.5 text-xs font-450">
-            <Bar class="size-5" />
-            <Words>{t("Add your channel")}</Words>
-          </span>
-        </div>
-      )}
-      {shown !== null || channels ? (
-        <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
-            {channels ? (
-              <div class="flex flex-wrap gap-0.5">
-                {shown !== null && !onChannel ? <Bar class="h-7 w-18" /> : null}
-                <For each={times(Math.min(channels, 10))}>{() => <Bar class="h-7 w-24" />}</For>
-                <Bar class="size-7" />
-              </div>
-            ) : (
-              <p class="text-base font-medium max-sm:w-full">
-                <Words>{t("Recent")}</Words>
-              </p>
-            )}
-            <span class="ml-auto flex gap-2">
-              <Bar class={onChannel ? "h-7 w-32" : "h-7 w-30"} />
-              <Bar class="h-7 w-30" />
-              <Bar class="h-7 w-16" />
+          <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5">
+            <p class="min-w-0 text-xs">
+              <Words>{t("Long or short, every stream counts as one.")}</Words>
+            </p>
+            <span class="ml-auto flex shrink-0 gap-2.5">
+              <For each={times(3)}>{() => <Bar class="size-3.5 rounded-[3px]" />}</For>
             </span>
           </div>
-          {list ? (
-            <div class="flex flex-col gap-0.5">
-              <For each={times(count)}>
-                {() => (
-                  <div class="flex items-center gap-4 rounded-xl px-2 py-2">
-                    <Bar class="aspect-video w-28 shrink-0" />
-                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <Line text="text-sm" bar="h-3 w-1/2" />
-                      <Line text="text-xs" bar="h-2.5 w-20" />
-                    </div>
-                    <Line text="w-28 shrink-0 text-xs max-md:hidden" bar="h-2.5 w-16" />
-                    <Line text="w-20 shrink-0 text-xs max-sm:hidden" bar="h-2.5 w-12" />
-                    <Line text="w-20 shrink-0 justify-end pr-2 text-xs max-sm:hidden" bar="h-2.5 w-12" />
-                  </div>
-                )}
-              </For>
+        </div>
+        {channels ? null : (
+          <div class="mt-5 flex justify-center">
+            <span class="flex h-7 items-center gap-1 pl-1.5 text-xs font-450">
+              <Bar class="size-5" />
+              <Words>{t("Add your channel")}</Words>
+            </span>
+          </div>
+        )}
+        {shown !== null || channels ? (
+          <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
+              {channels ? (
+                <div class="flex flex-wrap gap-0.5">
+                  {shown !== null && !onChannel ? <Bar class="h-7 w-18" /> : null}
+                  <For each={times(Math.min(channels, 10))}>{() => <Bar class="h-7 w-24" />}</For>
+                  <Bar class="size-7" />
+                </div>
+              ) : (
+                <p class="text-base font-medium max-sm:w-full">
+                  <Words>{t("Recent")}</Words>
+                </p>
+              )}
+              <span class="ml-auto flex gap-2">
+                <Bar class={onChannel ? "h-7 w-32" : "h-7 w-30"} />
+                <Bar class="h-7 w-30" />
+                <Bar class="h-7 w-16" />
+              </span>
             </div>
-          ) : (
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1">
-              <For each={times(count)}>
-                {() => (
-                  <div class="flex min-w-0 flex-col gap-3 rounded-xl px-2 pt-2 pb-3">
-                    <Bar class="aspect-video w-full" />
-                    <div class="flex min-w-0 flex-col gap-0.5 px-2">
-                      <Line text="text-sm" bar="h-3 w-2/3" />
-                      <Line text="text-xs" bar="h-2.5 w-1/3" />
+            {list ? (
+              <div class="flex flex-col gap-0.5">
+                <For each={times(count)}>
+                  {() => (
+                    <div class="flex items-center gap-4 rounded-xl px-2 py-2">
+                      <Bar class="aspect-video w-28 shrink-0" />
+                      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <Line text="text-sm" bar="h-3 w-1/2" />
+                        <Line text="text-xs" bar="h-2.5 w-20" />
+                      </div>
+                      <Line text="w-28 shrink-0 text-xs max-md:hidden" bar="h-2.5 w-16" />
+                      <Line text="w-20 shrink-0 text-xs max-sm:hidden" bar="h-2.5 w-12" />
+                      <Line text="w-20 shrink-0 justify-end pr-2 text-xs max-sm:hidden" bar="h-2.5 w-12" />
                     </div>
-                  </div>
-                )}
-              </For>
-            </div>
-          )}
-        </section>
-      ) : null}
+                  )}
+                </For>
+              </div>
+            ) : (
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1">
+                <For each={times(count)}>
+                  {() => (
+                    <div class="flex min-w-0 flex-col gap-3 rounded-xl px-2 pt-2 pb-3">
+                      <Bar class="aspect-video w-full" />
+                      <div class="flex min-w-0 flex-col gap-0.5 px-2">
+                        <Line text="text-sm" bar="h-3 w-2/3" />
+                        <Line text="text-xs" bar="h-2.5 w-1/3" />
+                      </div>
+                    </div>
+                  )}
+                </For>
+              </div>
+            )}
+          </section>
+        ) : null}
+      </div>
     </div>
   );
 }

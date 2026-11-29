@@ -587,7 +587,6 @@
   "Clip live from your Twitch chat": "Twitch チャットからライブでクリップ",
   "While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.": "配信中、チャットの誰でも {command} と入力できます。plan.video がその場面を Twitch でクリップし、ここに表示します。",
   "Connect Twitch": "Twitch を接続",
-  "You choose the command and who can use it after.": "コマンドと使える人は接続後に選べます。",
   "Twitch bot": "Twitchボット",
   "Clip live on Twitch": "Twitchでライブクリップ",
   "Connect": "連携",

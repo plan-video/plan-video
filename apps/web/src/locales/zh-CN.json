@@ -587,7 +587,6 @@
   "Clip live from your Twitch chat": "从 Twitch 聊天实时剪辑",
   "While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.": "直播时，聊天中任何人都可以输入 {command}。plan.video 会在 Twitch 上剪下那一刻，剪辑会显示在这里。",
   "Connect Twitch": "连接 Twitch",
-  "You choose the command and who can use it after.": "连接后可以选择命令和谁能使用。",
   "Twitch bot": "Twitch 机器人",
   "Clip live on Twitch": "在 Twitch 上直播剪辑",
   "Connect": "连接",

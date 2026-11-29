@@ -6,6 +6,15 @@ import type { StreamSource } from "@/lib/stream-clips";
 
 export const SOURCE_NAMES: Record<StreamSource, string> = { twitch: "Twitch", kick: "Kick", youtube: "YouTube" };
 
+/** The platform a pasted link points at, by its host. */
+export function linkSource(link: string): StreamSource | undefined {
+  const host = /^(?:https?:\/\/)?(?:[\w-]+\.)*?([\w-]+\.\w+)(?:[/:?#]|$)/i.exec(link.trim())?.[1]?.toLowerCase();
+  if (host === "twitch.tv") return "twitch";
+  if (host === "kick.com") return "kick";
+  if (host === "youtube.com" || host === "youtu.be") return "youtube";
+  return undefined;
+}
+
 /** Where to watch a broadcast, or a viewer's clip, on its own platform; Kick's clips live under the channel. */
 export function sourceUrl(id: string, source: StreamSource | undefined, login = ""): string {
   if (id.startsWith("twclip:")) return `https://clips.twitch.tv/${id.slice(7)}`;

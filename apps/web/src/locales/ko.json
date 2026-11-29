@@ -587,7 +587,6 @@
   "Clip live from your Twitch chat": "Twitch 채팅으로 라이브 클립",
   "While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.": "방송 중 채팅의 누구나 {command}을(를) 입력할 수 있어요. plan.video가 그 장면을 Twitch에서 클립하고, 클립은 여기에 나타납니다.",
   "Connect Twitch": "Twitch 연결",
-  "You choose the command and who can use it after.": "명령어와 사용할 수 있는 사람은 연결 후에 정해요.",
   "Twitch bot": "Twitch 봇",
   "Clip live on Twitch": "Twitch에서 라이브 클립",
   "Connect": "연결",

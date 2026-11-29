@@ -29,9 +29,9 @@ export const PLATFORMS: Platform[] = ["twitch", "kick", "youtube"];
 const GLYPH_INK: Record<Platform, string> = { twitch: "#9146FF", kick: "#53FC18", youtube: "#FF0000" };
 
 /** Just the platform's mark, in its brand colour. */
-export function SourceGlyph(props: { id: Platform; class?: string }) {
+export function SourceGlyph(props: { id: Platform; class?: string; plain?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" class={cx("shrink-0", props.class)} fill={GLYPH_INK[props.id]} aria-hidden="true">
+    <svg viewBox="0 0 24 24" class={cx("shrink-0", props.class)} fill={props.plain ? "currentColor" : GLYPH_INK[props.id]} aria-hidden="true">
       <path d={MARKS[props.id].path} />
     </svg>
   );

@@ -33,6 +33,7 @@ import {
   type TwitchChannel,
 } from "@/lib/twitch-live";
 
+import { PopoverHeading } from "./channels";
 import { SourceMark } from "./source-mark";
 
 const failed = (error: unknown) => toast.error(error instanceof ClipsRefused ? error.message : t("Twitch isn't available right now."));
@@ -299,8 +300,8 @@ export function LiveBotButton() {
         <PopoverPortal>
           <PopoverContent
             class={cx(
-              "z-[10000] flex max-h-[min(640px,calc(var(--kb-popper-content-available-height)-8px))] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-xl p-3",
-              twitchChannel() ? "w-[380px]" : "w-[300px]",
+              "z-[10000] flex max-h-[min(640px,calc(var(--kb-popper-content-available-height)-8px))] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-xl shadow-none!",
+              twitchChannel() ? "w-[380px] p-3" : "w-80 p-4",
             )}
             onOpenAutoFocus={(event: Event) => event.preventDefault()}
           >
@@ -332,18 +333,14 @@ export function LiveBotButton() {
 /** Before Twitch is connected: what the bot does, and one button to connect. */
 function ConnectIntro(props: { busy: boolean; onConnect: () => void }) {
   return (
-    <div class="flex flex-col gap-3 p-1">
-      <SourceMark id="twitch" class="size-9 rounded-lg" />
-      <div class="flex flex-col gap-1">
-        <p class="text-sm font-medium text-foreground">{t("Clip live from your Twitch chat")}</p>
-        <p class="text-xs text-muted-foreground">
-          {t("While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.", { command: chatCommands()[0]?.text ?? "!clip" })}
-        </p>
-      </div>
+    <div class="flex flex-col gap-4">
+      <PopoverHeading
+        title={t("Clip live from your Twitch chat")}
+        text={t("While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.", { command: chatCommands()[0]?.text ?? "!clip" })}
+      />
       <Button type="button" class="w-full" disabled={props.busy} onClick={props.onConnect}>
         {t("Connect Twitch")}
       </Button>
-      <p class="text-center text-xxs text-muted-foreground">{t("You choose the command and who can use it after.")}</p>
     </div>
   );
 }

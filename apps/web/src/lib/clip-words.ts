@@ -49,9 +49,11 @@ const inOrder = (list: ClipWord[]) => [...list].sort((a, b) => a.createdAt.local
 export const clipWords = () => inOrder(words());
 /** What a scan looks for in chat: "!clip" until the person adds their own. Removing the last brings "!clip" back. */
 export const chatCommands = (): ClipWord[] => (commands().length ? inOrder(commands()) : [{ id: CHAT_COMMAND, text: CHAT_COMMAND, createdAt: "" }]);
+/** Voice is shelved: its button is gone, so scans never listen, whatever was saved. */
+const VOICE_SHELVED = true;
 /** What a scan listens for: nothing unless listening is on. */
-export const listenedFor = () => (listening() ? clipWords().map((word) => word.text) : []);
-export const listeningForClipWords = () => listening() && words().length > 0;
+export const listenedFor = () => (listening() && !VOICE_SHELVED ? clipWords().map((word) => word.text) : []);
+export const listeningForClipWords = () => !VOICE_SHELVED && listening() && words().length > 0;
 
 export function isClipWord(value: unknown): value is ClipWord {
   if (!value || typeof value !== "object") return false;

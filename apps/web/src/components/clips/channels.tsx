@@ -349,6 +349,16 @@ function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: str
   );
 }
 
+/** The title and line every Stream Clipper start-page popover opens with. */
+export function PopoverHeading(props: { title: string; text: string }) {
+  return (
+    <div class="flex flex-col gap-1">
+      <p class="text-sm font-medium text-foreground">{props.title}</p>
+      <p class="text-xs text-muted-foreground">{props.text}</p>
+    </div>
+  );
+}
+
 /** A channel by its name on the platform picked, or by its link on any. */
 export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "icon" }) {
   const [open, setOpen] = createSignal(false);
@@ -405,14 +415,14 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
       </Show>
       <PopoverPortal>
         <PopoverContent
-          class="z-[10000] w-80 rounded-xl p-3"
+          class="z-[10000] w-80 max-w-[calc(100vw-32px)] rounded-xl p-4 shadow-none!"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             field?.focus();
           }}
         >
-          <form class="flex flex-col gap-3" onSubmit={(event) => void add(event)}>
-            <p class="text-xs text-muted-foreground">{t("Its latest streams and clips show up here, ready to clip.")}</p>
+          <form class="flex flex-col gap-4" onSubmit={(event) => void add(event)}>
+            <PopoverHeading title={t("Add your channel")} text={t("Its latest streams and clips show up here, ready to clip.")} />
             <FieldGroup label={t("Platform")}>
               <Segmented options={PLATFORMS.map((id) => ({ id, label: SOURCE_NAMES[id] }))} value={source()} onChange={setSource} />
             </FieldGroup>
@@ -432,7 +442,7 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
                 {error()}
               </p>
             </Show>
-            <Button type="submit" disabled={!name().trim() || busy()}>
+            <Button type="submit" class="w-full" disabled={!name().trim() || busy()}>
               {busy() ? t("Looking for it…") : t("Add channel")}
             </Button>
           </form>
