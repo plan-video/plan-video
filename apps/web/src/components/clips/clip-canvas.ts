@@ -7,25 +7,14 @@
 
 import { WebFonts, getTextLook, type TextLook } from "@plan.video/runtime";
 
-import { captionStyle, clipWords, type ClipEdit } from "@/lib/clip-studio";
-import { captionsPlace, postLayout } from "@/lib/post-builder";
+import { captionStyle, clipWords, hookLookOf, hookMotionOf, type ClipEdit } from "@/lib/clip-studio";
+import { HOOK_OUT_SECONDS, captionsPlace, hookInSeconds, postLayout } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect } from "@/lib/stream-layouts";
 
 import type { TranscriptWord } from "@plan.video/assets";
 
 const LINGER = 0.3;
 const POP_SECONDS = 0.16;
-const HOOK_FADE = 0.3;
-
-const HOOK_LOOK: TextLook = {
-  font: "Luckiest Guy",
-  weight: 400,
-  size: 1,
-  textCase: "upper",
-  fill: "#FFFFFF",
-  strokes: [{ color: "#000000", width: 0.18 }],
-  shadows: [{ color: "#000000", blur: 0.3, opacity: 0.8 }],
-};
 
 /** What a caption style draws in, where it has no look of its own. */
 const PLAIN: TextLook = { font: "Montserrat", weight: 500, size: 1, fill: "#FFFFFF", shadows: [{ color: "#000000", blur: 0.3, opacity: 0.7 }] };
@@ -52,7 +41,7 @@ export const captionLook = (clip: ClipEdit): TextLook => {
   return (style.look && getTextLook(style.look)) || PLAIN;
 };
 
-export const hookLook = (): TextLook => HOOK_LOOK;
+export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookOf(clip.hook)) ?? getTextLook("hook")!;
 
 type Words = { words: TranscriptWord[]; start: number; end: number };
 
@@ -199,23 +188,39 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
   ctx.restore();
 }
 
+/** The runtime's ease for fades and slides. */
+const easeOut = (progress: number) => 1 - (1 - Math.min(1, Math.max(0, progress))) ** 3;
+
 function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number) {
   const { hook } = clip;
-  if (!hook.on || !hook.text.trim() || time >= hook.seconds) return;
-  const size = hook.size * scale;
-  const look = HOOK_LOOK;
+  const text = hook.text.trim();
+  if (!hook.on || !text || time >= hook.seconds) return;
+  const look = hookLook(clip);
+  const motion = hookMotionOf(hook);
+  const comeIn = hookInSeconds(motion, text, hook.seconds);
+  const size = hook.size * look.size * scale;
   setFont(ctx, look, size);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const lines = wrap(ctx, cased(hook.text.trim(), look).split(/\s+/), (LAYOUT_WIDTH - 140) * scale);
+  let words = cased(text, look).split(/\s+/);
+  if (motion === "words" && time < comeIn) words = words.slice(0, Math.floor((time / comeIn) * words.length));
+  const lines = wrap(ctx, words, (LAYOUT_WIDTH - 140) * scale);
   const leading = size * 1.05;
   const middle = hook.y * LAYOUT_HEIGHT * scale;
   ctx.save();
-  ctx.globalAlpha = Math.min(1, Math.max(0, (hook.seconds - time) / HOOK_FADE));
-  ctx.translate((LAYOUT_WIDTH / 2) * scale, middle);
-  const pop = popScale(time);
+  let alpha = Math.min(1, Math.max(0, (hook.seconds - time) / HOOK_OUT_SECONDS));
+  let offset = 0;
+  if (motion === "fade") alpha *= easeOut(time / comeIn);
+  if (motion === "slide") {
+    const eased = easeOut(time / comeIn);
+    alpha *= eased;
+    offset = -100 * (1 - eased) * scale;
+  }
+  ctx.globalAlpha = alpha;
+  ctx.translate((LAYOUT_WIDTH / 2) * scale, middle + offset);
+  const pop = motion === "pop" ? popScale(time) : 1;
   ctx.scale(pop, pop);
-  lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, (row - (lines.length - 1) / 2) * leading, look, size, null));
+  lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, (row - (lines.length - 1) / 2) * leading, look, size, hook.color ?? null));
   ctx.restore();
 }
 
@@ -246,6 +251,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       else ctx.rect(box.x, box.y, box.width, box.height);
       ctx.clip();
       if (slot.blur) ctx.filter = `blur(${Math.max(1, slot.blur * scale)}px)`;
+      else ctx.imageSmoothingQuality = "high";
       ctx.drawImage(source, shown.x, shown.y, shown.width, shown.height, box.x, box.y, box.width, box.height);
       ctx.restore();
     }

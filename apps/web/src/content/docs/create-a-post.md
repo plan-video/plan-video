@@ -19,14 +19,24 @@ Every post starts in **New post** in the dashboard.
 
 ## Clips from a stream
 
-Open **Projects → Stream Clipper** and paste the link to a past stream on Twitch, Kick or YouTube, or a channel's link for its latest one. plan.video reads the stream's chat, how loud it gets, and what viewers clipped or replayed most, writes down what was said in the parts that stand out, and picks up to 30 moments that work on their own. A 2-hour stream takes about a minute; keep the page open while it works.
+Open **Stream Clipper** (the scissors in the left rail) and paste the link to a past stream on Twitch, Kick or YouTube, or a channel's link for its latest one. plan.video reads the stream's chat, how loud it gets, and what viewers clipped or replayed most, writes down what was said in the parts that stand out, and picks up to 30 moments that work on their own. A 2-hour stream takes about a minute; keep the page open while it works.
+
+**Clip words** in the link box lets you mark moments yourself: say "clip that", or any word or phrase you add there, while you stream, and turn on **Listen for clip words**. plan.video then writes down the whole stream, finds every time you said one, and makes a clip of the moment that led up to it, marked with a microphone in the list. Listening uses the stream's full length in captions instead of about 35 minutes, and takes a few minutes. Your clip words follow your account to your other devices.
+
+Your chat can mark moments too: when anyone types **!clip** in your chat while you stream, plan.video makes a clip of what happened just before it, marked with a chat bubble in the list. To use your own command, such as `!clipthis`, add it under **Chat commands** in **Clip words**; you can keep up to five, and removing them all brings back `!clip`.
+
+On Twitch it can happen live, too: press **Connect** beside **Clip live on Twitch** in the same place and allow plan.video on Twitch. From then on, while you're live, typing a chat command makes a Twitch clip of the last 30 seconds right away, and plan.video's bot replies in chat with the link. The clip shows up in Stream Clipper by itself, ready to edit and schedule. One clip is made every 30 seconds at most, so a chat typing it all at once gets one clip. **Disconnect** stops it. It uses the chat replay of the stream, so it works without listening and uses about the same captions as any scan. Kick only lets plan.video read part of a busy chat, so there a few may be missed.
+
+**Find moments**, at the top of an open stream, finds a moment the scan missed. Describe it in your own words, such as "when I finally beat the boss", and press **Find it**: plan.video looks at the whole stream's chat, loudness and viewers' clips, writes down only the few minutes it most likely sits in, and offers the clip. Each search uses a few minutes of captions at most, and nothing for parts already written down. Typing a word or phrase also searches everything written down so far, and each search adds to it.
+
+**Add your channel** under the link box takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Recent** (the streams and clips you opened) with its latest past streams: click one to find clips in it. On Twitch and Kick, **Clips** shows what viewers clipped most in the last month. Click one to make it vertical in the same editor, with nothing to find first and only its own few seconds counted for captions. Your channels follow your account to your other devices.
 
 Each clip opens in its own editor, with a 9:16 preview that plays as the post will look:
 
 - **Trim:** drag the ends of the bar under the preview, or press `[` and `]` to start or end at the playhead. A clip can grow past the moment that was picked.
 - **Layout:** pick a layout, then drag the boxes over the stream to choose what shows where. plan.video finds the facecam for you.
 - **Captions:** choose a style, size, colour, position and how many words show at once, and fix any word that was heard wrong.
-- **Hook:** the big line over the first seconds: its words, size, position and how long it stays.
+- **Hook:** the big line over the first seconds: its words, style, colour, how it comes in, size, position and how long it stays.
 - **Post:** the title and caption the post starts with, and exact start and end times.
 
 When a clip is ready, **Schedule** opens it in New post, **Download** saves the video, and **Open in editor** makes it a project you can change in every way the editor allows. **Add a clip** picks any other stretch of the stream by hand. Your clips and changes are kept on this device.

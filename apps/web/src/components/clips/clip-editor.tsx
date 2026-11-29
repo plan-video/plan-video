@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate } from "@solidjs/router";
-import { Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createResource, createSignal, on, onCleanup, onMount, type Resource } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
+import { Segmented } from "@/components/publish/controls";
 import { handOffWords } from "@/components/publish/handoff";
 import { Button } from "@/components/ui/button";
 import { toast } from "somoto";
@@ -14,7 +15,8 @@ import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route
 import { track } from "@/lib/analytics";
 import { clipWords, clock, trimmed, type ClipEdit } from "@/lib/clip-studio";
 import { findStreamLook, type StreamLook } from "@/lib/facecam-find";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
+import type { Box, CropId } from "@/lib/stream-layouts";
 import { handPostVideo } from "@/projects/post-export";
 import { isInputTarget } from "@/utils";
 
@@ -22,9 +24,22 @@ import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
 import { captionLook, drawClip, hookLook, useFont } from "./clip-canvas";
 import { ClipInspector } from "./clip-inspector";
 import { clipMedia, clipStrip } from "./clip-media";
+import { CropEditor } from "./crop-editor";
 import { TrimBar } from "./trim-bar";
 
 import type { StreamVideo } from "@/lib/stream-clips";
+
+type Busy = { kind: "schedule" | "download" | "open"; progress: number | null };
+
+/** What the page header shows and does for the open clip. */
+export type ClipActions = {
+  busy(): Busy | null;
+  busyText(): string;
+  cancel(): void;
+  schedule(): void;
+  download(): void;
+  openInEditor(): void;
+};
 
 type ClipEditorProps = {
   video: StreamVideo;
@@ -32,13 +47,27 @@ type ClipEditorProps = {
   update(change: (clip: ClipEdit) => void): void;
   /** A look found for the whole stream, for every clip not looked at yet. */
   onStreamLook(look: StreamLook): void;
+  /** `gone` is the editor's own actions, cleared as it closes. */
+  onActions(actions: ClipActions | null, gone?: ClipActions): void;
   onBack(): void;
 };
 
 /** A streamer's camera stays put all stream, so it's looked for once per stream. */
 const streamLooks = new Map<string, Promise<StreamLook>>();
 
-type Busy = { kind: "schedule" | "download" | "open"; progress: number | null };
+type Stage = "preview" | "crop";
+const STAGES: { id: Stage; label: string }[] = [
+  { id: "preview", label: msg("Preview") },
+  { id: "crop", label: msg("Crops") },
+];
+const [stage, setStage] = createSignal<Stage>("preview");
+
+/** The source's width beside the 9:16 result at the same height, both fitting the stage. */
+const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9))";
+
+/** The value once there is one, without suspending or throwing. */
+const settled = <T,>(resource: Resource<T>): T | undefined =>
+  resource.state === "ready" || resource.state === "refreshing" ? resource.latest : undefined;
 
 export function ClipEditor(props: ClipEditorProps) {
   const navigate = useNavigate();
@@ -48,7 +77,6 @@ export function ClipEditor(props: ClipEditorProps) {
   const [time, setTime] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
   const [muted, setMuted] = createSignal(false);
-  const [frame, setFrame] = createSignal(0);
   const [ready, setReady] = createSignal(false);
   const [finding, setFinding] = createSignal(false);
   const [busy, setBusy] = createSignal<Busy | null>(null);
@@ -56,14 +84,18 @@ export function ClipEditor(props: ClipEditorProps) {
   onCleanup(() => work?.abort());
 
   const length = () => props.clip.end - props.clip.start;
-  const [media] = createResource(
+  const [fetched] = createResource(
     () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end }),
     () => clipMedia(props.video, props.clip),
   );
-  const [strip] = createResource(
+  // Never read the resources directly: on a fresh load that suspends the whole page onto the
+  // full-screen loader until the video arrives, and a failed fetch takes the page down.
+  const media = () => settled(fetched);
+  const [fetchedStrip] = createResource(
     () => media() && { id: props.clip.id },
     () => clipStrip(props.video, props.clip).catch(() => []),
   );
+  const strip = () => settled(fetchedStrip);
 
   const draw = () => {
     const ctx = canvas?.getContext("2d");
@@ -86,12 +118,12 @@ export function ClipEditor(props: ClipEditorProps) {
   });
 
   onMount(() => {
-    useFont(hookLook(), draw);
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     onCleanup(() => observer.disconnect());
   });
   createEffect(() => useFont(captionLook(props.clip), draw));
+  createEffect(() => useFont(hookLook(props.clip), draw));
 
   const fileTime = (clipTime: number) => (media() ? media()!.at(props.clip.start) + clipTime : 0);
 
@@ -101,7 +133,6 @@ export function ClipEditor(props: ClipEditorProps) {
     if (media()) player.currentTime = fileTime(next);
   };
 
-  let loop = 0;
   const tick = () => {
     if (!playing()) return;
     const now = player.currentTime - fileTime(0);
@@ -111,8 +142,6 @@ export function ClipEditor(props: ClipEditorProps) {
       return;
     }
     setTime(Math.max(0, now));
-    if (loop % 8 === 0) setFrame((value) => value + 1);
-    loop += 1;
     if ("requestVideoFrameCallback" in player) player.requestVideoFrameCallback(tick);
     else requestAnimationFrame(tick);
   };
@@ -163,7 +192,15 @@ export function ClipEditor(props: ClipEditorProps) {
         }
         look = await pending;
         props.onStreamLook(look);
-      } else look = await find();
+      } else {
+        look = await find();
+        // Asked by hand: say what happened, and keep the layout someone chose when no one is there.
+        if (look.layout === "blurred") {
+          toast(t("No facecam found"), { description: t("Drag the Facecam box onto it instead.") });
+          return;
+        }
+        toast(t("Facecam found"));
+      }
       props.update((clip) => {
         clip.layout = look.layout;
         clip.crops = look.crops;
@@ -171,6 +208,7 @@ export function ClipEditor(props: ClipEditorProps) {
       });
     } catch (error) {
       console.warn("[clips] facecam not found", error);
+      if (!wholeStream) toast.error(t("The facecam couldn't be looked for"), { description: (error as Error).message });
       props.update((clip) => {
         clip.looked = true;
       });
@@ -256,8 +294,18 @@ export function ClipEditor(props: ClipEditorProps) {
     const now = busy();
     if (!now) return "";
     if (now.kind === "download" && now.progress !== null) return t("Rendering {percent}%", { percent: now.progress });
-    return t("Getting the full picture…");
+    return t("Making the clip…");
   };
+
+  const actions: ClipActions = { busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
+  props.onActions(actions);
+  onCleanup(() => props.onActions(null, actions));
+
+  const setCrop = (id: CropId, box: Box) =>
+    props.update((clip) => {
+      clip.crops = { ...clip.crops, [id]: box };
+    });
+  const cropping = () => stage() === "crop";
 
   return (
     <div class="flex min-h-0 min-w-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
@@ -271,33 +319,28 @@ export function ClipEditor(props: ClipEditorProps) {
           >
             <PlaneIcon name="chevron-left" class="size-4" />
           </button>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{props.clip.title || t("Untitled clip")}</span>
-          <Show when={busy()}>
-            <span class="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:hidden">
-              <Icon name="spinner-loader" class="size-4 animate-spin" />
-              {busyText()}
-            </span>
-            <Button variant="ghost" onClick={() => work?.abort()}>
-              {t("Cancel")}
-            </Button>
-          </Show>
-          <Show when={!busy()}>
-            <Button variant="ghost" class="gap-1 pl-1 max-md:w-7 max-md:px-0" onClick={openInEditor} aria-label={t("Open in editor")}>
-              <Icon name="edit-video" class="size-5" />
-              <span class="max-md:sr-only">{t("Open in editor")}</span>
-            </Button>
-            <Button variant="secondary" class="gap-1 pl-1 max-md:w-7 max-md:px-0" onClick={download} aria-label={t("Download")}>
-              <Icon name="download" class="size-5" />
-              <span class="max-md:sr-only">{t("Download")}</span>
-            </Button>
-            <Button class="px-3" onClick={schedule}>
-              {t("Schedule")}
-            </Button>
-          </Show>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
+          <Segmented
+            class="w-48 lg:mx-auto"
+            options={STAGES.map((entry) => ({ id: entry.id, label: t(entry.label) }))}
+            value={stage()}
+            onChange={setStage}
+            label={t("Show")}
+          />
         </div>
 
-        <div class="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-(--plane-surface-2) p-4">
-          <div class="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-lg bg-black shadow-sm">
+        <div class="relative min-h-0 flex-1 overflow-hidden bg-(--plane-surface-2) p-4">
+          <div class="flex size-full items-center justify-center gap-4 [container-type:size]">
+          <Show when={cropping()}>
+            <div class="shrink-0" style={{ width: CROP_WIDTH }}>
+              <CropEditor layout={props.clip.layout} crops={props.clip.crops} source={ready() ? player : null} onChange={setCrop} />
+            </div>
+          </Show>
+          <div
+            class="relative aspect-[9/16] max-h-full max-w-full shrink-0 overflow-hidden rounded-lg bg-black shadow-sm"
+            classList={{ "h-full": !cropping() }}
+            style={cropping() ? { height: `calc(${CROP_WIDTH} * 9 / 16)` } : undefined}
+          >
             <video
               ref={player}
               src={media()?.url}
@@ -309,10 +352,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 setReady(true);
                 seek(time());
               }}
-              onSeeked={() => {
-                setFrame((value) => value + 1);
-                draw();
-              }}
+              onSeeked={draw}
               onPlay={() => {
                 setPlaying(true);
                 tick();
@@ -320,9 +360,9 @@ export function ClipEditor(props: ClipEditorProps) {
               onPause={() => setPlaying(false)}
             />
             <canvas ref={canvas} class="relative size-full" role="img" aria-label={t("Preview of the clip")} onClick={toggle} />
-            <Show when={!media() || media.loading}>
+            <Show when={!media() || fetched.loading}>
               <span class="pointer-events-none absolute inset-0 grid place-items-center">
-                <Show when={!media.error} fallback={<span class="px-4 text-center text-xs text-white/70">{(media.error as Error)?.message || t("The video couldn't be loaded.")}</span>}>
+                <Show when={!fetched.error} fallback={<span class="px-4 text-center text-xs text-white/70">{(fetched.error as Error)?.message || t("The video couldn't be loaded.")}</span>}>
                   <Icon name="spinner-loader" class="size-6 animate-spin text-white/70" />
                 </Show>
               </span>
@@ -336,6 +376,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 </span>
               </span>
             </Show>
+          </div>
           </div>
         </div>
 
@@ -377,9 +418,10 @@ export function ClipEditor(props: ClipEditorProps) {
           clip={props.clip}
           update={props.update}
           source={ready() ? player : null}
-          frame={frame()}
           finding={finding()}
           onFindFacecam={() => void findFacecam()}
+          cropping={cropping()}
+          onCrop={(on) => setStage(on ? "crop" : "preview")}
         />
       </aside>
     </div>

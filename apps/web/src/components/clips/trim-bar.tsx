@@ -148,7 +148,7 @@ export function TrimBar(props: TrimBarProps) {
       <div class="flex items-center justify-between text-xs tabular-nums text-muted-foreground">
         <span>{clock(props.range.start)}</span>
         <span class="text-foreground">
-          {clock(props.start, true)} – {clock(props.end, true)} · {t("{seconds} s", { seconds: (props.end - props.start).toFixed(1) })}
+          {clock(props.start, true)} – {clock(props.end, true)}
         </span>
         <span>{clock(props.range.end)}</span>
       </div>

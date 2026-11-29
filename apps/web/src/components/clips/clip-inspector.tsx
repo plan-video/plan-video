@@ -9,16 +9,27 @@ import { getTextLook, type TextLook } from "@plan.video/runtime";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Field, FieldGroup, Segmented, SwitchRow, fieldControl, fieldControlBase } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { SliderRow } from "@/components/ui/slider-row";
-import { CAPTION_COLORS, CLIP_CAPTION_STYLES, captionStyle, clock, readClock, trimmed, type ClipCaptionStyle, type ClipEdit } from "@/lib/clip-studio";
+import {
+  CAPTION_COLORS,
+  CLIP_CAPTION_STYLES,
+  HOOK_LOOKS,
+  HOOK_MOTIONS,
+  captionStyle,
+  clock,
+  hookLookOf,
+  hookMotionOf,
+  readClock,
+  trimmed,
+  type ClipCaptionStyle,
+  type ClipEdit,
+} from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { captionsPlace, postLayout } from "@/lib/post-builder";
-import { CROP_COLORS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, thumbnailSlots, type Box, type CropId } from "@/lib/stream-layouts";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, thumbnailSlots, type CropId } from "@/lib/stream-layouts";
 
 import { useFont } from "./clip-canvas";
-import { CropEditor } from "./crop-editor";
 import { Virality } from "./virality";
 
 import type { TranscriptWord } from "@plan.video/assets";
@@ -36,9 +47,11 @@ type InspectorProps = {
   clip: ClipEdit;
   update(change: (clip: ClipEdit) => void): void;
   source: HTMLVideoElement | null;
-  frame: number;
   finding: boolean;
   onFindFacecam(): void;
+  /** Whether the crops are being moved on the big picture. */
+  cropping: boolean;
+  onCrop(on: boolean): void;
 };
 
 const [tab, setTab] = createSignal<InspectorTab>("layout");
@@ -46,7 +59,7 @@ const [tab, setTab] = createSignal<InspectorTab>("layout");
 export function ClipInspector(props: InspectorProps) {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="shrink-0 border-b border-(--plane-border-subtle) p-3">
+      <div class="flex h-11 shrink-0 items-center border-b border-(--plane-border-subtle) px-3 *:flex-1">
         <Segmented options={TABS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={tab()} onChange={setTab} label={t("Edit")} />
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20">
@@ -69,11 +82,19 @@ export function ClipInspector(props: InspectorProps) {
   );
 }
 
-/** A small 9:16 drawing of a layout's slots, in each crop's colour. */
+const THUMB_FILLS: Record<CropId, string> = {
+  facecam: "rgb(0 140 255 / 0.8)",
+  facecam2: "rgb(155 107 255 / 0.8)",
+  gameplay: "light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16))",
+  ui: "rgb(245 165 36 / 0.75)",
+};
+const THUMB_BLUR = "light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06))";
+
+/** A small 9:16 drawing of a layout's slots. */
 function LayoutThumb(props: { id: string }) {
   const layout = () => STREAM_LAYOUTS.find((entry) => entry.id === props.id)!;
   return (
-    <svg viewBox={`0 0 ${LAYOUT_WIDTH} ${LAYOUT_HEIGHT}`} class="h-16 w-9 overflow-hidden rounded bg-(--plane-layer-2)" aria-hidden="true">
+    <svg viewBox={`0 0 ${LAYOUT_WIDTH} ${LAYOUT_HEIGHT}`} class="aspect-[9/16] w-11 overflow-hidden rounded-[5px] bg-(--plane-layer-2)" aria-hidden="true">
       <For each={thumbnailSlots(layout())}>
         {(slot) => (
           <rect
@@ -82,10 +103,8 @@ function LayoutThumb(props: { id: string }) {
             width={slot.box.width}
             height={slot.box.height}
             rx={slot.radius ?? 0}
-            fill={CROP_COLORS[slot.crop]}
-            fill-opacity={slot.blur ? 0.18 : 0.55}
-            stroke={slot.blur ? "none" : "rgba(0,0,0,0.35)"}
-            stroke-width={8}
+            style={{ fill: slot.blur ? THUMB_BLUR : THUMB_FILLS[slot.crop], stroke: slot.blur ? "none" : "var(--plane-layer-2)" }}
+            stroke-width={28}
           />
         )}
       </For>
@@ -118,21 +137,16 @@ function CropActions(props: InspectorProps) {
 }
 
 function LayoutTab(props: InspectorProps) {
-  const [large, setLarge] = createSignal(false);
-  const setCrop = (id: CropId, box: Box) =>
-    props.update((clip) => {
-      clip.crops = { ...clip.crops, [id]: box };
-    });
   return (
     <>
       <FieldGroup label={t("Layout")}>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-4 gap-1.5">
           <For each={STREAM_LAYOUTS}>
             {(layout) => (
               <button
                 type="button"
                 aria-pressed={props.clip.layout === layout.id}
-                class="flex flex-col items-center gap-1.5 rounded-lg p-2 text-xs outline-none press focus-ring"
+                class="flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-xxs leading-tight outline-none press focus-ring"
                 classList={{
                   "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.clip.layout === layout.id,
                   "text-muted-foreground hover:bg-(--plane-layer-1) hover:text-foreground": props.clip.layout !== layout.id,
@@ -144,7 +158,7 @@ function LayoutTab(props: InspectorProps) {
                 }
               >
                 <LayoutThumb id={layout.id} />
-                <span class="w-full truncate text-center">{t(layout.label)}</span>
+                <span class="line-clamp-2 w-full text-center break-words">{t(layout.label)}</span>
               </button>
             )}
           </For>
@@ -155,37 +169,13 @@ function LayoutTab(props: InspectorProps) {
         trailing={
           <span class="flex items-center gap-1">
             <CropActions {...props} />
-            <Button variant="ghost" size="icon-square" class="size-6" aria-label={t("Enlarge")} title={t("Enlarge")} onClick={() => setLarge(true)}>
-              <svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9.5 6.5M2.5 13.5l4-4" />
-              </svg>
-            </Button>
           </span>
         }
       >
-        <CropEditor layout={props.clip.layout} crops={props.clip.crops} source={props.source} frame={props.frame} onChange={setCrop} />
+        <Button variant="secondary" class="w-full" aria-pressed={props.cropping} onClick={() => props.onCrop(!props.cropping)}>
+          {props.cropping ? t("Done") : t("Adjust crops")}
+        </Button>
       </FieldGroup>
-      <Dialog open={large()} onOpenChange={setLarge}>
-        <DialogPortal>
-          <DialogContent showCloseButton={false} class="w-[min(1600px,calc(100%-2rem))] gap-4 p-5 sm:max-w-none">
-            <div class="flex items-center gap-1">
-              <DialogTitle class="mr-auto text-[13px] font-medium">{t("Crops")}</DialogTitle>
-              <CropActions {...props} />
-              <Button class="ml-2 px-3 text-xs" onClick={() => setLarge(false)}>
-                {t("Done")}
-              </Button>
-            </div>
-            <CropEditor
-              layout={props.clip.layout}
-              crops={props.clip.crops}
-              source={props.source}
-              frame={props.frame}
-              onChange={setCrop}
-              maxHeight="(100dvh - 11rem)"
-            />
-          </DialogContent>
-        </DialogPortal>
-      </Dialog>
     </>
   );
 }
@@ -199,7 +189,7 @@ function lookOf(style: ClipCaptionStyle): TextLook | null {
 /** The look in CSS, close enough to choose by. */
 function tileStyle(look: TextLook | null): JSX.CSSProperties {
   if (!look) return { "font-family": "Montserrat", "font-weight": "500", color: "#FFFFFF", "font-size": `${STYLE_SIZE - 3}px` };
-  const stroke = look.strokes?.[0];
+  const stroke = look.strokes?.at(-1);
   const shadow = look.shadows?.[0];
   return {
     "font-family": `"${look.font}"`,
@@ -286,6 +276,38 @@ function rewords(old: TranscriptWord[], text: string): TranscriptWord[] {
     at += length;
     return out;
   });
+}
+
+/** "Auto" keeps the style's own colour. */
+function ColorField(props: { value: string | null; onChange(color: string | null): void }) {
+  return (
+    <FieldGroup label={t("Color")}>
+      <div class="grid grid-cols-7 gap-1.5">
+        <button
+          type="button"
+          aria-pressed={props.value === null}
+          class="grid h-7 place-items-center rounded-md text-xs outline-none press focus-ring"
+          classList={{ "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.value === null, "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": props.value !== null }}
+          onClick={() => props.onChange(null)}
+        >
+          {t("Auto")}
+        </button>
+        <For each={CAPTION_COLORS}>
+          {(color) => (
+            <button
+              type="button"
+              aria-label={color}
+              aria-pressed={props.value === color}
+              class="h-7 rounded-md outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring"
+              classList={{ "ring-2 ring-primary": props.value === color }}
+              style={{ "background-color": color, "box-shadow": "inset 0 0 0 1px rgba(0,0,0,0.25)" }}
+              onClick={() => props.onChange(color)}
+            />
+          )}
+        </For>
+      </div>
+    </FieldGroup>
+  );
 }
 
 function CaptionsTab(props: InspectorProps) {
@@ -385,40 +407,14 @@ function CaptionsTab(props: InspectorProps) {
             })
           }
         />
-        <FieldGroup label={t("Color")}>
-          <div class="grid grid-cols-7 gap-1.5">
-            <button
-              type="button"
-              aria-pressed={props.clip.captions.color === null}
-              class="grid h-7 place-items-center rounded-md text-xs outline-none press focus-ring"
-              classList={{ "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.clip.captions.color === null, "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": props.clip.captions.color !== null }}
-              onClick={() =>
-                props.update((clip) => {
-                  clip.captions.color = null;
-                })
-              }
-            >
-              {t("Auto")}
-            </button>
-            <For each={CAPTION_COLORS}>
-              {(color) => (
-                <button
-                  type="button"
-                  aria-label={color}
-                  aria-pressed={props.clip.captions.color === color}
-                  class="h-7 rounded-md outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring"
-                  classList={{ "ring-2 ring-primary": props.clip.captions.color === color }}
-                  style={{ "background-color": color, "box-shadow": "inset 0 0 0 1px rgba(0,0,0,0.25)" }}
-                  onClick={() =>
-                    props.update((clip) => {
-                      clip.captions.color = color;
-                    })
-                  }
-                />
-              )}
-            </For>
-          </div>
-        </FieldGroup>
+        <ColorField
+          value={props.clip.captions.color}
+          onChange={(color) =>
+            props.update((clip) => {
+              clip.captions.color = color;
+            })
+          }
+        />
         <Show when={props.clip.heard}>
           <FieldGroup label={t("Words")} hint={t("Fix a word and its timing stays. Clear a line to drop it.")}>
             <Show when={lines().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is said in this part.")}</p>}>
@@ -453,7 +449,32 @@ function CaptionsTab(props: InspectorProps) {
   );
 }
 
+function HookTile(props: { look: TextLook; label: string; active: boolean; onPick(): void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.active}
+      class="flex flex-col gap-1.5 rounded-lg p-1.5 text-left text-xs outline-none press focus-ring"
+      classList={{ "ring-2 ring-primary": props.active, "hover:bg-(--plane-layer-1)": !props.active }}
+      onClick={props.onPick}
+    >
+      <span class="grid h-14 w-full place-items-center overflow-hidden rounded-md bg-[linear-gradient(160deg,#3b4252,#1c1d1f)]">
+        <span class="leading-none whitespace-nowrap" style={tileStyle(props.look)}>
+          {t("Wait for it")}
+        </span>
+      </span>
+      <span class={cx("px-0.5", props.active ? "text-foreground" : "text-muted-foreground")}>{t(props.label)}</span>
+    </button>
+  );
+}
+
 function HookTab(props: InspectorProps) {
+  onMount(() => {
+    for (const entry of HOOK_LOOKS) {
+      const look = getTextLook(entry.look);
+      if (look) useFont(look, () => {});
+    }
+  });
   return (
     <>
       <SwitchRow
@@ -480,6 +501,43 @@ function HookTab(props: InspectorProps) {
             }}
           />
         </Field>
+        <FieldGroup label={t("Style")}>
+          <div class="grid grid-cols-2 gap-1.5">
+            <For each={HOOK_LOOKS}>
+              {(entry) => (
+                <HookTile
+                  look={getTextLook(entry.look)!}
+                  label={entry.label}
+                  active={hookLookOf(props.clip.hook) === entry.look}
+                  onPick={() =>
+                    props.update((clip) => {
+                      clip.hook.look = entry.look;
+                    })
+                  }
+                />
+              )}
+            </For>
+          </div>
+        </FieldGroup>
+        <ColorField
+          value={props.clip.hook.color ?? null}
+          onChange={(color) =>
+            props.update((clip) => {
+              clip.hook.color = color;
+            })
+          }
+        />
+        <FieldGroup label={t("Comes in")}>
+          <Segmented
+            options={HOOK_MOTIONS}
+            value={hookMotionOf(props.clip.hook)}
+            onChange={(motion) =>
+              props.update((clip) => {
+                clip.hook.motion = motion;
+              })
+            }
+          />
+        </FieldGroup>
         <SliderRow
           label={t("On screen for")}
           value={props.clip.hook.seconds}
@@ -572,13 +630,15 @@ function PostTab(props: InspectorProps) {
           }}
         />
       </Field>
-      <div class="grid grid-cols-2 gap-2">
-        <TimeField label={t("Starts at")} value={props.clip.start} onCommit={(seconds) => trim(seconds, props.clip.end)} />
-        <TimeField label={t("Ends at")} value={props.clip.end} onCommit={(seconds) => trim(props.clip.start, seconds)} />
+      <div class="flex flex-col gap-1.5">
+        <div class="grid grid-cols-2 gap-2">
+          <TimeField label={t("Starts at")} value={props.clip.start} onCommit={(seconds) => trim(seconds, props.clip.end)} />
+          <TimeField label={t("Ends at")} value={props.clip.end} onCommit={(seconds) => trim(props.clip.start, seconds)} />
+        </div>
+        <p class="text-xs text-muted-foreground">
+          {t("Can run from {from} to {to} in the stream.", { from: clock(props.clip.range.start), to: clock(props.clip.range.end) })}
+        </p>
       </div>
-      <p class="text-xs text-muted-foreground">
-        {t("Can run from {from} to {to} in the stream.", { from: clock(props.clip.range.start), to: clock(props.clip.range.end) })}
-      </p>
       <Show when={props.clip.reason || props.clip.score !== null}>
         <Virality clip={props.clip} />
       </Show>

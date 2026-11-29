@@ -18,17 +18,49 @@ type Detector = (image: RawImage, options: object) => Promise<Detection[]>;
 // transformers.js points ONNX Runtime at a CDN our CSP blocks; the build ships the files itself.
 if (import.meta.env.PROD && env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = undefined as never;
 
+const MODEL = "Xenova/yolos-tiny";
 let detector: Promise<Detector> | null = null;
+let onGpu = false;
+let gpuFailed = false;
+
+/** On the graphics card when the browser offers one (about ten times faster), else on the processor. */
+async function load(): Promise<Detector> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  if (!gpuFailed && gpu && (await gpu.requestAdapter().catch(() => null))) {
+    try {
+      const made = (await pipeline("object-detection", MODEL, { device: "webgpu", dtype: "fp16" })) as unknown as Detector;
+      onGpu = true;
+      return made;
+    } catch {
+      gpuFailed = true;
+    }
+  }
+  onGpu = false;
+  return (await pipeline("object-detection", MODEL, { dtype: "q8" })) as unknown as Detector;
+}
+
+async function peopleIn(frames: FacecamFrame[]): Promise<FoundPerson[][]> {
+  detector ??= load();
+  const run = await detector;
+  const people: FoundPerson[][] = [];
+  for (const frame of frames) {
+    const found = await run(new RawImage(frame.data, frame.width, frame.height, 4), { threshold: 0.5, percentage: true });
+    people.push(found.filter((entry) => entry.label === "person").map(({ score, box }) => ({ score, x: box.xmin, y: box.ymin, width: box.xmax - box.xmin, height: box.ymax - box.ymin })));
+  }
+  return people;
+}
 
 self.onmessage = async (event: MessageEvent<FacecamRequest>) => {
   const { id, frames } = event.data;
   try {
-    detector ??= pipeline("object-detection", "Xenova/yolos-tiny", { dtype: "q8" }) as unknown as Promise<Detector>;
-    const run = await detector;
-    const people: FoundPerson[][] = [];
-    for (const frame of frames) {
-      const found = await run(new RawImage(frame.data, frame.width, frame.height, 4), { threshold: 0.5, percentage: true });
-      people.push(found.filter((entry) => entry.label === "person").map(({ score, box }) => ({ score, x: box.xmin, y: box.ymin, width: box.xmax - box.xmin, height: box.ymax - box.ymin })));
+    let people: FoundPerson[][];
+    try {
+      people = await peopleIn(frames);
+    } catch (error) {
+      detector = null;
+      if (!onGpu) throw error;
+      gpuFailed = true;
+      people = await peopleIn(frames);
     }
     self.postMessage({ id, people } satisfies FacecamAnswer);
   } catch (error) {

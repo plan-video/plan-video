@@ -9,9 +9,9 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import { budgetsFor, checkBudgets, clientFor, cost, holdBudgets, json, limit, mostCost, Refused, settleBudgets, userFor } from "./handler.mjs";
 
-const MODEL = "claude-opus-5-5";
+export const MODEL = "claude-opus-5-5";
 /** Spend is counted at Haiku 5.5's input price; Opus 5.5's is 40 times that. */
-const PRICE_VS_HAIKU = 40;
+export const PRICE_VS_HAIKU = 40;
 const MAX_TOKENS = 16000;
 const MAX_BODY_BYTES = 400 * 1024;
 const MAX_WINDOWS = 40;
@@ -24,9 +24,9 @@ const MAX_MOMENTS = 30;
 const LEAD = 0.2;
 const TAIL = 0.6;
 /** A Creator's day in input-token equivalents: about ten streams. */
-const DEFAULT_MOMENTS_BUDGET = 15_000_000;
+export const DEFAULT_MOMENTS_BUDGET = 15_000_000;
 
-const MOMENTS_LIMITS = {
+export const MOMENTS_LIMITS = {
   person: "You've reached today's limit for finding clips. It's back tomorrow.",
   team: "Your team has reached today's limit for finding clips. It's back tomorrow.",
   site: "Finding clips is resting for today. It's back tomorrow.",
@@ -77,6 +77,8 @@ Use the whole scale: 5 is an ordinary moment, 8 is rare, 10 is one of the best c
 
 The reason is one plain sentence, under 20 words, for the streamer: what makes the clip spread, or what holds it back, backed by what happened in it, such as the line said, chat's reaction or viewers clipping it. Never mention the ratings or numbers from this prompt.
 
+Some windows are marked: the streamer said one of their clip words, such as "clip that", or someone in chat typed a chat command such as "!clip", asking for a clip of that moment. Always pick exactly one clip from every marked window, however it rates. It is usually what led up to the ask, so end it just before the words are said or just after the time chat's ask is given, unless the words are part of the moment itself. Words typed after the command may say what the moment was. Rate it as honestly as any other clip.
+
 The title is the hook on screen: a few words that make someone stop scrolling, never clickbait the clip doesn't pay off. The caption is the post's text: one short line and up to three relevant hashtags. Write both in the language the streamer speaks.`;
 
 /** The languages plan.video is shown in, by the code the browser sends. */
@@ -126,10 +128,17 @@ export function readRequest(body) {
       return [{ text: said, start, end }];
     });
     words += spoken.length;
+    const said = (Array.isArray(window.said) ? window.said : []).slice(0, 5).flatMap((entry) => {
+      const phrase = text(entry?.phrase, 60);
+      const at = seconds(entry?.at);
+      if (!phrase || at === null || at < 0 || at > length) return [];
+      return entry.by === "chat" ? [{ phrase, at, by: "chat", count: Math.max(1, Math.trunc(Number(entry.count) || 1)) }] : [{ phrase, at }];
+    });
     return {
       id,
       length,
       words: spoken,
+      said,
       chat: (Array.isArray(window.chat) ? window.chat : []).slice(0, 10).map((line) => text(line, 100)).filter(Boolean),
       chatTotal: Math.max(0, Math.trunc(Number(window.chatTotal) || 0)),
       chatPeak: peak(window.chatPeak, "pace", length),
@@ -173,13 +182,20 @@ function lines(words) {
   return out;
 }
 
-export function promptFor({ stream, windows, count, language }) {
-  const about = [stream.channel && `Channel: ${stream.channel}`, stream.game && `Game: ${stream.game}`, stream.title && `Stream title: ${stream.title}`].filter(Boolean).join("\n");
-  const blocks = windows
+export const aboutStream = (stream) =>
+  [stream.channel && `Channel: ${stream.channel}`, stream.game && `Game: ${stream.game}`, stream.title && `Stream title: ${stream.title}`].filter(Boolean).join("\n");
+
+/** Each window with something said in it, as the model reads it. */
+export function windowBlocks(windows) {
+  return windows
     .filter((window) => window.words.length)
     .map((window) => {
       const parts = [`<window id="${window.id}" seconds="${window.length}">`];
       const at = (time) => `[${time.toFixed(1)}]`;
+      for (const entry of window.said) {
+        if (entry.by === "chat") parts.push(`Marked: chat typed "${entry.phrase}" at ${at(entry.at)}${entry.count > 1 ? `, ${entry.count} times` : ""}, asking for a clip.`);
+        else parts.push(`Marked: the streamer said "${entry.phrase}" at ${at(entry.at)}, asking for a clip.`);
+      }
       if (window.clips.length) {
         const clipped = window.clips.map((clip) => `"${clip.title}" (${clip.views} views${clip.start === undefined ? "" : `, ${at(clip.start)} to ${at(clip.end)}`})`);
         parts.push(`Viewers clipped it as: ${clipped.join(", ")}`);
@@ -191,7 +207,10 @@ export function promptFor({ stream, windows, count, language }) {
       return parts.join("\n");
     })
     .join("\n\n");
-  return `${about}\n\nPick up to ${count} clips, best first. Write each reason in ${language}.\n\n${blocks}`;
+}
+
+export function promptFor({ stream, windows, count, language }) {
+  return `${aboutStream(stream)}\n\nPick up to ${count} clips, best first. Write each reason in ${language}.\n\n${windowBlocks(windows)}`;
 }
 
 /** Snaps a cut to the nearest word edge within `reach` seconds, so no word is cut in half. */
@@ -234,16 +253,19 @@ export function answerFor(output, { windows, count }) {
     }];
   });
   picks.sort((a, b) => b.score - a.score);
+  // Someone asked for these, so each marked window's best pick stays whatever the count.
   const kept = [];
+  for (const pick of picks) if (windows[pick.window].said.length && !kept.some((other) => other.window === pick.window)) kept.push(pick);
   for (const pick of picks) {
     if (kept.length >= count) break;
-    if (kept.some((other) => other.window === pick.window && other.start < pick.end && pick.start < other.end)) continue;
+    if (kept.includes(pick) || kept.some((other) => other.window === pick.window && other.start < pick.end && pick.start < other.end)) continue;
     kept.push(pick);
   }
+  kept.sort((a, b) => b.score - a.score);
   return { moments: kept };
 }
 
-function readBody(req, max) {
+export function readBody(req, max) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -261,7 +283,7 @@ function readBody(req, max) {
   });
 }
 
-function errorText(error) {
+export function errorText(error) {
   if (error instanceof Anthropic.RateLimitError) return "Finding clips is busy. Try again in a moment.";
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     console.error("moments: the Anthropic key was refused:", error.message);

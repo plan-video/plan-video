@@ -13,6 +13,9 @@ export type Storyboard = { images: string[]; width: number; height: number; cols
 
 export type StreamSource = "twitch" | "kick" | "youtube";
 
+/** About what one stream's scan transcribes, whatever its length: the stretches that stood out. */
+export const STREAM_CAPTION_SECONDS = 35 * 60;
+
 /** A past broadcast. `id` is Twitch's number, or "kick:" or "yt:" and the platform's own id. */
 export type StreamVideo = {
   id: string;
@@ -40,13 +43,25 @@ export type StreamMoment = {
   reason: string;
   window?: { start: number; end: number };
   words: TranscriptWord[];
+  /** The clip word the streamer said to ask for this moment. */
+  said?: string;
+  /** How many times chat typed a chat command for it, and which. */
+  typed?: number;
+  command?: string;
   /** A frame of the moment, for platforms with no storyboard. */
   thumb?: string;
 };
 
-export type ScanStep = { step: "listening" } | { step: "transcribing"; done: number; total: number } | { step: "picking" };
+export type ScanStep = { step: "listening" } | { step: "transcribing"; done: number; total: number; whole?: boolean } | { step: "picking" };
 
-export type ScanResult = { video: StreamVideo; moments: StreamMoment[]; note?: string };
+/** How listening for clip words went: how often one was said, and up to which second the stream was heard. */
+export type Listened = { words: string[]; found: number; until: number };
+
+/** What has been transcribed of a broadcast: words as [text, start, end] and the stretches heard, on its timeline. */
+export type Heard = { words: [string, number, number][]; spans: [number, number][] };
+
+/** `chatAsked`: how many moments chat asked for with a chat command. */
+export type ScanResult = { video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; note?: string };
 
 type Line =
   | { type: "video"; video: StreamVideo }
@@ -56,7 +71,7 @@ type Line =
 
 export class ClipsRefused extends Error {}
 
-async function token(): Promise<string> {
+export async function token(): Promise<string> {
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
   if (!session) {
     if (inGuestMode()) askForAccount({ reason: "clips" });
@@ -65,7 +80,7 @@ async function token(): Promise<string> {
   return session.access_token;
 }
 
-async function refusal(response: Response): Promise<ClipsRefused> {
+export async function refusal(response: Response): Promise<ClipsRefused> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }));
 }
@@ -78,14 +93,16 @@ export async function scanStream(
     onStep,
     signal,
     again = false,
-  }: { onVideo?: (video: StreamVideo) => void; onStep?: (step: ScanStep) => void; signal?: AbortSignal; again?: boolean } = {},
+    clipWords = [],
+    chatCommands = [],
+  }: { onVideo?: (video: StreamVideo) => void; onStep?: (step: ScanStep) => void; signal?: AbortSignal; again?: boolean; clipWords?: string[]; chatCommands?: string[] } = {},
 ): Promise<ScanResult> {
   let response: Response;
   try {
     response = await fetch("/api/clips/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ link, language: language(), ...(again ? { again: true } : {}) }),
+      body: JSON.stringify({ link, language: language(), ...(again ? { again: true } : {}), ...(clipWords.length ? { clipWords } : {}), ...(chatCommands.length ? { chatCommands } : {}) }),
       signal,
     });
   } catch (error) {
@@ -109,23 +126,73 @@ export async function scanStream(
       if (line.type === "video") onVideo?.(line.video);
       else if (line.type === "step") onStep?.(line);
       else if (line.type === "error") throw new ClipsRefused(line.error);
-      else if (line.type === "done") return { video: line.video, moments: line.moments, note: line.note };
+      else if (line.type === "done") return { video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, note: line.note };
     }
   }
   throw new ClipsRefused(t("The connection closed before the clips were found. Try again."));
 }
 
+export type FindStep = { step: "looking" } | { step: "listening" } | { step: "transcribing"; done: number; total: number } | { step: "picking" };
+
+/** The clips that match, best match first, and what was newly heard on the way. */
+export type FindResult = { moments: StreamMoment[]; heard: Heard; note?: string };
+
+type FindLine = ({ type: "step" } & FindStep) | ({ type: "done" } & FindResult) | { type: "error"; status: number; error: string };
+
+/**
+ * Looks for the moment `query` describes in the whole broadcast. `heard` is what's been transcribed so far,
+ * so only the parts the moment might be in that haven't been heard yet cost caption time.
+ */
+export async function findMoment(
+  video: StreamVideo,
+  query: string,
+  heard: Heard,
+  { onStep, signal }: { onStep?: (step: FindStep) => void; signal?: AbortSignal } = {},
+): Promise<FindResult> {
+  let response: Response;
+  try {
+    response = await fetch("/api/clips/find", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ vod: video.id, query, language: language(), heard }),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+  }
+  if (!response.ok || !response.body) throw await refusal(response);
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffered += value;
+    let newline: number;
+    while ((newline = buffered.indexOf("\n")) !== -1) {
+      const text = buffered.slice(0, newline);
+      buffered = buffered.slice(newline + 1);
+      if (!text.trim()) continue;
+      const line = JSON.parse(text) as FindLine;
+      if (line.type === "step") onStep?.(line);
+      else if (line.type === "error") throw new ClipsRefused(line.error);
+      else if (line.type === "done") return { moments: line.moments, heard: line.heard, note: line.note };
+    }
+  }
+  throw new ClipsRefused(t("The connection closed before the moment was found. Try again."));
+}
+
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
- * `preview` gets a small picture, for watching and editing before the clip is made.
  */
 export async function fetchStretch(
   video: StreamVideo,
   start: number,
   end: number,
-  { signal, preview = false }: { signal?: AbortSignal; preview?: boolean } = {},
+  { signal }: { signal?: AbortSignal } = {},
 ): Promise<{ file: File; offset: number }> {
-  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { quality: "preview" } : {}) });
+  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end) });
   let response: Response;
   try {
     response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal });
@@ -137,4 +204,30 @@ export async function fetchStretch(
   const offset = Number(response.headers.get("X-Clip-Offset")) || 0;
   const name = `${video.login || "twitch"}-${Math.round(start)}.mp4`;
   return { file: new File([await response.blob()], name, { type: "video/mp4" }), offset };
+}
+
+/** A channel's past broadcast, as listed: not read yet. */
+export type ChannelStream = { id: string; source: StreamSource; title: string; seconds: number; createdAt: string | null; game: string; thumb: string | null };
+
+/** A viewer's clip of the channel: `id` is "twclip:" or "kickclip:" and the clip's own. */
+export type ChannelClip = ChannelStream & { views: number; channel: string; login: string };
+
+export type ChannelListing = {
+  channel: { source: StreamSource; login: string; name: string; picture: string | null };
+  streams: ChannelStream[];
+  clips: ChannelClip[];
+};
+
+/** A channel's latest past broadcasts and its most-viewed clips of the last month; `name` can be its link. */
+export async function fetchChannel(source: StreamSource, name: string, { signal }: { signal?: AbortSignal } = {}): Promise<ChannelListing> {
+  const query = new URLSearchParams({ source, name });
+  let response: Response;
+  try {
+    response = await fetch(`/api/clips/channel?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+  }
+  if (!response.ok) throw await refusal(response);
+  return (await response.json()) as ChannelListing;
 }

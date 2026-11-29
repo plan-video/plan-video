@@ -196,4 +196,86 @@ export async function findKickClips(video, fetchImpl = curlFetch) {
   });
 }
 
+const CLIP_ID = /^clip_[0-9A-Z]{26}$/;
+const CHANNEL_LIST = 36;
+
+const kickThumb = (value) => {
+  const url = typeof value === "string" ? value : typeof value?.src === "string" ? value.src : "";
+  return url.startsWith("https://") ? url : null;
+};
+
+/**
+ * A frame from a broadcast's recording: IVS keeps one a minute beside the HLS, public and stable. Kick's
+ * list only offers the channel's live picture, the same for every broadcast. A few minutes in skips most
+ * "starting soon" screens.
+ */
+const broadcastThumb = (source, seconds) => {
+  const match = /^(https:\/\/stream\.kick\.com\/[\w/.-]+\/media)\/hls\/master\.m3u8$/.exec(String(source ?? ""));
+  return match ? `${match[1]}/thumbnails/thumb${Math.max(1, Math.min(5, Math.floor(seconds / 60)))}.jpg` : null;
+};
+
+/**
+ * A channel's latest past broadcasts, and its most-viewed clips of the last month, each as Stream Clipper
+ * opens it: a clip's id is `kickclip:` and Kick's own.
+ */
+export async function kickChannel(slug, fetchImpl = curlFetch) {
+  const [channel, videos, page] = await Promise.all([
+    kickJson(`/api/v2/channels/${encodeURIComponent(slug)}`, fetchImpl),
+    kickJson(`/api/v2/channels/${encodeURIComponent(slug)}/videos`, fetchImpl).catch(() => null),
+    kickJson(`/api/v2/channels/${encodeURIComponent(slug)}/clips?sort=view&time=month`, fetchImpl).catch(() => null),
+  ]);
+  if (!channel?.slug) throw new StreamError(404, "There's no Kick channel with that name.");
+  const name = channel.user?.username || channel.slug;
+  const streams = (Array.isArray(videos) ? videos : []).flatMap((entry) => {
+    const uuid = String(entry?.video?.uuid ?? "").toLowerCase();
+    if (!UUID.test(uuid) || entry.is_live) return [];
+    const started = toTime(entry.start_time) ?? toTime(entry.created_at);
+    const seconds = Math.round((Number(entry.duration) || 0) / 1000);
+    return [{
+      id: `kick:${uuid}`,
+      source: "kick",
+      title: String(entry.session_title ?? ""),
+      seconds,
+      createdAt: started ? new Date(started).toISOString() : null,
+      game: entry.categories?.[0]?.name || "",
+      thumb: broadcastThumb(entry.source, seconds),
+    }];
+  });
+  const clips = (page?.clips ?? []).flatMap((clip) => {
+    if (!CLIP_ID.test(clip?.id ?? "") || !(Number(clip.duration) > 0)) return [];
+    const made = toTime(clip.created_at);
+    return [{
+      id: `kickclip:${clip.id}`,
+      source: "kick",
+      title: String(clip.title ?? ""),
+      seconds: Number(clip.duration),
+      views: Number(clip.views ?? clip.view_count) || 0,
+      createdAt: made ? new Date(made).toISOString() : null,
+      game: clip.category?.name || "",
+      thumb: kickThumb(clip.thumbnail_url),
+      channel: name,
+      login: channel.slug,
+    }];
+  });
+  return {
+    channel: { source: "kick", login: channel.slug, name, picture: kickThumb(channel.user?.profile_pic) },
+    streams: streams.slice(0, CHANNEL_LIST),
+    clips: clips.slice(0, CHANNEL_LIST),
+  };
+}
+
+/** A viewer's clip's HLS playlist: Kick keeps one picture of each clip. */
+export async function kickClipUrl(id, fetchImpl = curlFetch) {
+  const found = await kickJson(`/api/v2/clips/${encodeURIComponent(id)}`, fetchImpl);
+  const url = String(found?.clip?.clip_url ?? found?.clip?.video_url ?? "");
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    // Left empty: refused below.
+  }
+  if (!url.startsWith("https://") || !/(^|\.)kick\.com$/.test(host)) throw new StreamError(404, "That clip isn't on Kick any more.");
+  return url;
+}
+
 export const kickHeaders = HEADERS;

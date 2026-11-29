@@ -110,6 +110,82 @@ export async function findVideo(link, fetchImpl = fetch) {
   return video;
 }
 
+const CLIP_SLUG = /^[A-Za-z0-9_-]{4,100}$/;
+/** How many of a channel's broadcasts and clips are listed. */
+export const CHANNEL_LIST = 36;
+
+/** Twitch's clip thumbnails come 1920 wide; this size is a card's. */
+const smallThumb = (url) => (typeof url === "string" && url ? url.replace(/-\d+x\d+\.jpg$/, "-480x272.jpg") : null);
+
+/**
+ * A channel's latest past broadcasts, and its most-viewed clips of the last month, each as Stream Clipper
+ * opens it: a clip's id is `twclip:` and its slug.
+ */
+export async function twitchChannel(login, fetchImpl = fetch) {
+  const payload = await gql(
+    {
+      query: `{ user(login: ${JSON.stringify(login)}) { login displayName profileImageURL(width: 70)
+        videos(first: ${CHANNEL_LIST + 1}, type: ARCHIVE, sort: TIME) { edges { node { id title lengthSeconds createdAt status previewThumbnailURL(width: 320, height: 180) game { name } } } }
+        clips(first: ${CHANNEL_LIST}, criteria: { period: LAST_MONTH, sort: VIEWS_DESC }) { edges { node { slug title viewCount durationSeconds createdAt thumbnailURL game { name } } } } } }`,
+    },
+    fetchImpl,
+  );
+  const user = payload.data?.user;
+  if (!user?.login) throw new TwitchError(404, "There's no Twitch channel with that name.");
+  const name = user.displayName || user.login;
+  const streams = (user.videos?.edges ?? []).flatMap(({ node }) => {
+    if (!node?.id || node.status === "RECORDING") return [];
+    return [{
+      id: String(node.id),
+      source: "twitch",
+      title: String(node.title ?? ""),
+      seconds: Number(node.lengthSeconds) || 0,
+      createdAt: node.createdAt || null,
+      game: node.game?.name || "",
+      thumb: typeof node.previewThumbnailURL === "string" && !node.previewThumbnailURL.includes("404_processing") ? node.previewThumbnailURL : null,
+    }];
+  });
+  const clips = (user.clips?.edges ?? []).flatMap(({ node }) => {
+    if (!CLIP_SLUG.test(node?.slug ?? "") || !(Number(node.durationSeconds) > 0)) return [];
+    return [{
+      id: `twclip:${node.slug}`,
+      source: "twitch",
+      title: String(node.title ?? ""),
+      seconds: Number(node.durationSeconds),
+      views: Number(node.viewCount) || 0,
+      createdAt: node.createdAt || null,
+      game: node.game?.name || "",
+      thumb: smallThumb(node.thumbnailURL),
+      channel: name,
+      login: user.login,
+    }];
+  });
+  return {
+    channel: { source: "twitch", login: user.login, name, picture: typeof user.profileImageURL === "string" ? user.profileImageURL : null },
+    streams: streams.slice(0, CHANNEL_LIST),
+    clips,
+  };
+}
+
+/** A viewer's clip as an MP4 address: the sharpest up to `lines` tall, or the smallest above it. */
+export async function twitchClipUrl(slug, lines, fetchImpl = fetch) {
+  const payload = await gql(
+    {
+      query: `{ clip(slug: ${JSON.stringify(slug)}) { videoQualities { quality sourceURL } playbackAccessToken(params: { platform: "web", playerBackend: "mediaplayer", playerType: "site" }) { value signature } } }`,
+    },
+    fetchImpl,
+  );
+  const clip = payload.data?.clip;
+  const token = clip?.playbackAccessToken;
+  const qualities = (clip?.videoQualities ?? [])
+    .map((entry) => ({ lines: Number(entry?.quality) || 0, url: String(entry?.sourceURL ?? "") }))
+    .filter((entry) => entry.lines > 0 && entry.url.startsWith("https://"));
+  if (!token?.value || !qualities.length) throw new TwitchError(404, "That clip isn't on Twitch any more.");
+  const fits = qualities.filter((entry) => entry.lines <= lines).sort((a, b) => b.lines - a.lines);
+  const chosen = fits[0] ?? qualities.sort((a, b) => a.lines - b.lines)[0];
+  return `${chosen.url}?${new URLSearchParams({ sig: token.signature, token: token.value })}`;
+}
+
 /** The broadcast's playlists by name ("audio_only", "1080p60"…), with each's height. */
 export async function findPlaylists(vod, fetchImpl = fetch) {
   const payload = await gql(

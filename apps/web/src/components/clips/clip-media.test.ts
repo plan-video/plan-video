@@ -38,6 +38,18 @@ describe("fetchAhead", () => {
     await done;
   });
 
+  it("fetches only the next two, as each is the full picture", async () => {
+    const done = fetchAhead(video, clip(500), [clip(600), clip(700), clip(800), clip(900)]);
+    for (const start of [500, 600, 700]) {
+      await settle();
+      held.get(start)!();
+    }
+    await settle();
+    expect(asked).toEqual([500, 600, 700]);
+    for (const release of held.values()) release();
+    await done;
+  });
+
   it("stops when another clip is opened", async () => {
     const first = fetchAhead(video, clip(1000), [clip(1100), clip(1200)]);
     await settle();

@@ -36,6 +36,7 @@ import LaptopLucide from "lucide-solid/icons/laptop";
 import LayoutGridLucide from "lucide-solid/icons/layout-grid";
 import ListLucide from "lucide-solid/icons/list";
 import LoaderCircleLucide from "lucide-solid/icons/loader-circle";
+import MicLucide from "lucide-solid/icons/mic";
 import MailLucide from "lucide-solid/icons/mail";
 import MessageCircleLucide from "lucide-solid/icons/message-circle";
 import PauseLucide from "lucide-solid/icons/pause";
@@ -128,6 +129,7 @@ const LUCIDE: Record<string, Glyph> = {
   list: ListLucide,
   loop: RepeatLucide,
   "mac-device": LaptopLucide,
+  mic: MicLucide,
   "more-three-dots-small-horizontal": EllipsisLucide,
   motion: ActivityLucide,
   "navigation.folder": FolderLucide,

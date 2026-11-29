@@ -33,6 +33,11 @@ export const PAID_NETWORKS: ReadonlySet<string> = new Set(["x"]);
 
 export const FREE_SCHEDULED_PER_ACCOUNT = 10;
 
+/** Paid plans' free trial, for anyone who has never had one; services/billing gives it. */
+export const TRIAL_DAYS = 7;
+/** Auto-captions during a trial, whatever the plan. TRIAL_HOURS in services/transcribe/handler.mjs must match. */
+export const TRIAL_CAPTION_HOURS = 1;
+
 const [scheduledLimit, setScheduledLimit] = createSignal<number | undefined>();
 
 /** Undefined means no limit: a paid plan, or a plan not known yet. context/auth.tsx sets it. */

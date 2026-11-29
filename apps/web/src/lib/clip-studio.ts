@@ -7,14 +7,14 @@
 import { openDB, type IDBPDatabase } from "idb";
 
 import { msg } from "@/lib/i18n";
-import { HOOK_SECONDS, HOOK_SIZE, HOOK_Y, type PostCaptions, type PostHook } from "@/lib/post-builder";
+import { HOOK_SECONDS, HOOK_SIZE, HOOK_Y, type HookMotion, type PostCaptions, type PostHook } from "@/lib/post-builder";
 import { segmentWords } from "@/lib/transcript-lines";
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { Crops } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
-import type { StreamMoment, StreamVideo, ViralityMarks } from "@/lib/stream-clips";
+import type { ChannelClip, Heard, Listened, StreamMoment, StreamVideo, ViralityMarks } from "@/lib/stream-clips";
 
 export type ClipCaptionStyle = {
   id: string;
@@ -44,6 +44,31 @@ export const CAPTION_COLORS = ["#FFFFFF", "#FFE14D", "#4ADE80", "#38BDF8", "#F47
 
 export const captionStyle = (id: string): ClipCaptionStyle => CLIP_CAPTION_STYLES.find((style) => style.id === id) ?? CLIP_CAPTION_STYLES[0]!;
 
+/** Two to a row in the Hook tab; looks without a gradient, so the preview draws them as the video does. */
+export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
+  { look: "hook", label: msg("Gaming") },
+  { look: "punch", label: msg("Punch") },
+  { look: "yellow", label: msg("Yellow") },
+  { look: "comic", label: msg("Comic") },
+  { look: "cinema", label: msg("Cinema") },
+  { look: "alert", label: msg("Alert") },
+  { look: "sticker", label: msg("Sticker") },
+  { look: "commentary", label: msg("Clean") },
+];
+
+export const HOOK_MOTIONS: { id: HookMotion; label: string }[] = [
+  { id: "pop", label: msg("Pop") },
+  { id: "slide", label: msg("Slide") },
+  { id: "words", label: msg("Words") },
+  { id: "fade", label: msg("Fade") },
+];
+
+type ClipHook = ClipEdit["hook"];
+
+/** Hooks saved before these settings have none of them. */
+export const hookLookOf = (hook: ClipHook): TextLookName => HOOK_LOOKS.find((entry) => entry.look === hook.look)?.look ?? "hook";
+export const hookMotionOf = (hook: ClipHook): HookMotion => HOOK_MOTIONS.find((entry) => entry.id === hook.motion)?.id ?? "pop";
+
 /** What a clip can be fetched as: the server sends at most two minutes. */
 export const MOST_CLIP_SECONDS = 120;
 export const LEAST_CLIP_SECONDS = 3;
@@ -68,12 +93,17 @@ export type ClipEdit = {
   words: TranscriptWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number };
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number; look?: TextLookName; color?: string | null; motion?: HookMotion };
   title: string;
   caption: string;
   score: number | null;
   marks?: ViralityMarks;
   reason: string;
+  /** The clip word the streamer said to ask for it. */
+  said?: string;
+  /** How many times chat typed a chat command for it, and which. */
+  typed?: number;
+  command?: string;
   /** A frame of it, when the stream has no storyboard. */
   thumb?: string;
   /** The project last made from this clip, what it was made from, and the stream's frame rate. */
@@ -85,6 +115,11 @@ export type ClipEdit = {
 export type ClipStream = {
   video: StreamVideo;
   note?: string;
+  listened?: Listened;
+  /** How many clips chat asked for with a chat command. */
+  chatAsked?: number;
+  /** Everything transcribed of the stream so far, for searching it. Streams found before it was kept have none. */
+  heard?: Heard;
   clips: ClipEdit[];
   createdAt: number;
   updatedAt: number;
@@ -127,6 +162,8 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     score: moment.score,
     ...(moment.marks ? { marks: moment.marks } : {}),
     reason: moment.reason,
+    ...(moment.said ? { said: moment.said } : {}),
+    ...(moment.typed ? { typed: moment.typed, command: moment.command } : {}),
     ...(moment.thumb ? { thumb: moment.thumb } : {}),
   };
 }
@@ -154,6 +191,120 @@ export function addedClip(at: number, length: number, video: StreamVideo, title:
     score: null,
     reason: "",
   };
+}
+
+/** [start, end) inside what's been heard. */
+const covered = (spans: [number, number][], start: number, end: number) => spans.some(([a, b]) => a <= start + 0.5 && b >= end - 0.5);
+
+/** The words the transcript says were said in [start, end), on the broadcast's timeline. */
+const heardWords = (heard: Heard, start: number, end: number): TranscriptWord[] =>
+  heard.words.filter(([, a]) => a >= start && a < end).map(([text, a, b]) => ({ text, start: a, end: b }));
+
+/** What's been heard of a stream: kept with it, or for older streams, gathered from its found clips. */
+export function heardOf(stream: ClipStream): Heard {
+  if (stream.heard) return stream.heard;
+  const words = new Map<string, [string, number, number]>();
+  for (const clip of stream.clips) if (clip.heard) for (const word of clip.words) words.set(`${word.start}:${word.text}`, [word.text, word.start, word.end]);
+  return { words: [...words.values()].sort((a, b) => a[1] - b[1]), spans: [] };
+}
+
+export function mergeHeard(a: Heard, b: Heard): Heard {
+  const words = new Map<string, [string, number, number]>();
+  for (const word of [...a.words, ...b.words]) words.set(`${word[1]}:${word[0]}`, word);
+  const spans: [number, number][] = [];
+  for (const span of [...a.spans, ...b.spans].sort((x, y) => x[0] - y[0])) {
+    const last = spans.at(-1);
+    if (last && span[0] <= last[1] + 0.5) last[1] = Math.max(last[1], span[1]);
+    else spans.push([span[0], span[1]]);
+  }
+  return { words: [...words.values()].sort((x, y) => x[1] - y[1]), spans };
+}
+
+/** Seconds of the stream that have been heard. */
+export const heardSeconds = (heard: Heard) => heard.spans.reduce((sum, [a, b]) => sum + (b - a), 0);
+
+const SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
+/** Lower case, without accents or punctuation, words split by single spaces. */
+const normalize = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** Where a word or phrase was said: the words around it, and the match. Times are the broadcast's. */
+export type HeardHit = { start: number; end: number; before: string; match: string; after: string };
+
+/**
+ * Every place `query` was said, in stream order. The last word may be unfinished, so "insa" finds "insane";
+ * languages written without spaces match on the letters alone.
+ */
+export function searchHeard(heard: Heard, query: string, most = 50): HeardHit[] {
+  const wanted = normalize(query);
+  if (!wanted) return [];
+  const tokens: { token: string; index: number }[] = [];
+  heard.words.forEach(([text], index) => {
+    for (const token of normalize(text).split(" ")) if (token) tokens.push({ token, index });
+  });
+  const runs: [number, number][] = [];
+  if (SPACELESS.test(wanted)) {
+    const letters = wanted.replace(/ /g, "");
+    let joined = "";
+    const owner: number[] = [];
+    for (const { token, index } of tokens) {
+      joined += token;
+      for (let k = 0; k < token.length; k++) owner.push(index);
+    }
+    for (let at = joined.indexOf(letters); at !== -1 && runs.length < most; at = joined.indexOf(letters, at + letters.length)) runs.push([owner[at]!, owner[at + letters.length - 1]!]);
+  } else {
+    const parts = wanted.split(" ");
+    outer: for (let i = 0; i + parts.length <= tokens.length && runs.length < most; i++) {
+      for (let j = 0; j < parts.length; j++) {
+        const token = tokens[i + j]!.token;
+        if (j === parts.length - 1 ? !token.startsWith(parts[j]!) : token !== parts[j]) continue outer;
+      }
+      const run: [number, number] = [tokens[i]!.index, tokens[i + parts.length - 1]!.index];
+      if (runs.at(-1)?.[0] !== run[0]) runs.push(run);
+    }
+  }
+  const words = heard.words;
+  const text = (from: number, to: number) => words.slice(Math.max(0, from), Math.max(0, to)).map(([said]) => said).join(" ");
+  return runs.map(([first, last]) => ({
+    start: words[first]![1],
+    end: words[last]![2],
+    before: text(first - 6, first),
+    match: text(first, last + 1),
+    after: text(last + 1, last + 8),
+  }));
+}
+
+/** A clip around something said: a few seconds of lead-in, the words, and what came after. */
+export function clipAtHit(hit: HeardHit, video: StreamVideo, heard: Heard): ClipEdit {
+  const start = Math.max(0, hit.start - 6);
+  const clip = addedClip(start, Math.max(20, hit.end - start + 12), video, `“${hit.match}”`);
+  return { ...clip, words: heardWords(heard, clip.range.start, clip.range.end), heard: covered(heard.spans, clip.start, clip.end) };
+}
+
+/** A viewer's clip opens as a stream of its own, one clip long, read from the clip's own file. */
+export const isViewerClip = (id: string) => /^(twclip|kickclip):/.test(id);
+
+export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): ClipStream {
+  const video: StreamVideo = {
+    id: clip.id,
+    source: clip.source,
+    title: clip.title,
+    seconds: clip.seconds,
+    channel: clip.channel,
+    login: clip.login,
+    game: clip.game,
+    createdAt: clip.createdAt,
+    storyboard: null,
+  };
+  const edit = addedClip(0, clip.seconds, video, clip.title.trim() || fallbackTitle);
+  const now = Date.now();
+  return { video, clips: [clip.thumb ? { ...edit, thumb: clip.thumb } : edit], createdAt: now, updatedAt: now };
 }
 
 export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false });
@@ -192,7 +343,17 @@ export function postCaptions(clip: ClipEdit): PostCaptions | null {
 }
 
 export function postHook(clip: ClipEdit): PostHook | null {
-  return clip.hook.on && clip.hook.text.trim() ? { text: clip.hook.text.trim(), seconds: clip.hook.seconds, size: clip.hook.size, y: clip.hook.y } : null;
+  const { hook } = clip;
+  if (!hook.on || !hook.text.trim()) return null;
+  return {
+    text: hook.text.trim(),
+    seconds: hook.seconds,
+    size: hook.size,
+    y: hook.y,
+    look: hookLookOf(hook),
+    ...(hook.color ? { fill: hook.color } : {}),
+    motion: hookMotionOf(hook),
+  };
 }
 
 /**

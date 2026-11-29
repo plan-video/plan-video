@@ -178,12 +178,13 @@ function isSettingsView(view: DashboardView): boolean {
   return SETTINGS_VIEWS.includes(view);
 }
 
-type DashboardRail = "work" | "agent" | "projects" | "library" | "analytics" | "plugs" | "settings";
+type DashboardRail = "work" | "agent" | "projects" | "clips" | "library" | "analytics" | "plugs" | "settings";
 
 const RAIL_LABELS: Record<DashboardRail, string> = {
   work: msg({ message: "Schedule", context: "noun" }),
   agent: msg("Assistant"),
   projects: msg("Projects"),
+  clips: "Stream Clipper",
   library: msg("Library"),
   analytics: msg("Analytics"),
   plugs: msg("Plugs"),
@@ -194,6 +195,7 @@ const RAIL_HOME: Record<DashboardRail, DashboardView> = {
   work: "calendar",
   agent: "agent",
   projects: "projects",
+  clips: "clips",
   library: "media",
   analytics: "analytics",
   plugs: "plugs",
@@ -284,7 +286,8 @@ function ProjectMark(props: { name: string; dir: string; cover: Blob | null }) {
 function railFor(view: DashboardView): DashboardRail {
   if (isSettingsView(view)) return "settings";
   if (view === "agent") return "agent";
-  if (view === "projects" || view === "clips" || view === "trash") return "projects";
+  if (view === "projects" || view === "trash") return "projects";
+  if (view === "clips") return "clips";
   if (view === "media" || view === "templates" || view === "vault") return "library";
   if (analyticsSectionOf(view)) return "analytics";
   if (view === "plugs") return "plugs";
@@ -528,7 +531,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class="grid size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden"
+          class={cx("grid size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" && "invisible")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -584,6 +587,7 @@ export function DashboardPage() {
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
+            <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clipper" />
           </div>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
@@ -602,7 +606,11 @@ export function DashboardPage() {
             </Show>
             <aside
               class="flex h-full w-[250px] shrink-0 flex-col overflow-hidden border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-[min(85vw,300px)] max-md:transition-[translate,visibility] max-md:duration-200"
-              classList={{ "max-md:invisible max-md:-translate-x-full": !drawerOpen() }}
+              classList={{
+                "max-md:invisible max-md:-translate-x-full": !drawerOpen(),
+                // Its page lists the channels and streams itself, so it takes the sidebar's room.
+                hidden: rail() === "clips",
+              }}
             >
               <div class="flex h-11 shrink-0 items-center gap-2 px-5">
                 <h2 class="truncate text-[15px] leading-5 font-medium tracking-[-0.01em] text-(--plane-text-primary)">{t(RAIL_LABELS[rail()])}</h2>
@@ -696,7 +704,6 @@ export function DashboardPage() {
                 <Show when={rail() === "projects"}>
                   <DashboardSidebarSection>
                     <PageLink view="projects" />
-                    <PageLink view="clips" />
                     <PageLink view="trash" />
                   </DashboardSidebarSection>
                   <DashboardSidebarFolders
@@ -887,7 +894,7 @@ export function DashboardPage() {
               {/* The Assistant from any page; its own boundary, so the page never waits for it. */}
               <div class="contents max-md:hidden">
                 <Suspense>
-                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent"} onExpand={() => setView("agent")} />
+                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips"} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
               <Show when={onCalendar() || view() === "queue"}>

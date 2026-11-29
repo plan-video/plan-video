@@ -35,7 +35,6 @@ type SearchPage = {
 const PAGES: SearchPage[] = [
   { view: "new-post", name: msg("New post"), section: msg("Create"), icon: "document" },
   { view: "bulk-tools", name: msg("Bulk tools"), section: msg("Create"), icon: "layers" },
-  { view: "clips", name: "Stream Clipper", section: msg("Create"), icon: "scissors", also: msg("Stream clips") },
   { view: "calendar", name: msg("Calendar"), section: msg("Calendar"), icon: "calendar" },
   { view: "queue", name: msg("Auto-schedule"), section: msg("Calendar"), icon: "clock", also: msg("Queue") },
   { view: "posts", name: msg("Post list"), section: msg("Calendar"), icon: "list" },
@@ -45,6 +44,7 @@ const PAGES: SearchPage[] = [
   { view: "failed", name: msg("Failed posts"), section: msg("Calendar"), icon: "alert-warning" },
   { view: "agent", name: msg("Agent"), section: msg("Pages"), icon: "ask-chat" },
   { view: "projects", name: msg("Projects"), section: msg("Pages"), icon: "navigation.folder" },
+  { view: "clips", name: "Stream Clipper", section: msg("Pages"), icon: "scissors", also: msg("Stream clips") },
   { view: "media", name: msg("Media"), section: msg("Pages"), icon: "all-media-types" },
   { view: "templates", name: msg("Templates"), section: msg("Pages"), icon: "document" },
   { view: "vault", name: msg("Vault"), section: msg("Pages"), icon: "vault" },

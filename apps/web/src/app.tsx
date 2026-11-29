@@ -37,6 +37,7 @@ const YouTubeCallbackPage = page(() => import('@/pages/youtube-callback'), (modu
 const BlueskyCallbackPage = page(() => import('@/pages/bluesky-callback'), (module) => module.BlueskyCallbackPage);
 const LinkedInCallbackPage = page(() => import('@/pages/linkedin-callback'), (module) => module.LinkedInCallbackPage);
 const XCallbackPage = page(() => import('@/pages/x-callback'), (module) => module.XCallbackPage);
+const TwitchCallbackPage = page(() => import('@/pages/twitch-callback'), (module) => module.TwitchCallbackPage);
 const InstagramCallbackPage = page(() => import('@/pages/meta-callback'), (module) => module.InstagramCallbackPage);
 const FacebookCallbackPage = page(() => import('@/pages/meta-callback'), (module) => module.FacebookCallbackPage);
 const ThreadsCallbackPage = page(() => import('@/pages/meta-callback'), (module) => module.ThreadsCallbackPage);
@@ -341,6 +342,7 @@ function App() {
       <Route path="/bluesky/callback" component={BlueskyCallbackPage} />
       <Route path="/linkedin/callback" component={LinkedInCallbackPage} />
       <Route path="/x/callback" component={XCallbackPage} />
+      <Route path="/twitch/callback" component={TwitchCallbackPage} />
       <Route path="/instagram/callback" component={InstagramCallbackPage} />
       <Route path="/facebook/callback" component={FacebookCallbackPage} />
       <Route path="/threads/callback" component={ThreadsCallbackPage} />

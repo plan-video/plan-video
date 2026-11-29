@@ -9,8 +9,9 @@ import type { ClipEdit } from "@/lib/clip-studio";
 /** A clip's whole range as a small video; `at(seconds)` turns broadcast time into the file's. */
 export type ClipMedia = { url: string; file: File; offset: number; from: number; at(seconds: number): number };
 
-/** A few stay in memory, so moving between clips doesn't fetch them again. */
-const KEEP = 6;
+/** Each is the full picture, up to ~100 MB: the open clip, the next two and the one just left stay in memory. */
+const KEEP = 4;
+const AHEAD = 2;
 const STRIP_FRAMES = 24;
 /** Twice the trim bar's height, for sharp frames on retina screens. */
 const STRIP_HEIGHT = 112;
@@ -31,7 +32,7 @@ export function clipMedia(video: StreamVideo, clip: ClipEdit): Promise<ClipMedia
     return pending;
   }
   const { start, end } = clip.range;
-  pending = fetchStretch(video, start, end, { preview: true }).then(({ file, offset }) => ({
+  pending = fetchStretch(video, start, end).then(({ file, offset }) => ({
     url: URL.createObjectURL(file),
     file,
     offset,
@@ -57,7 +58,7 @@ let aheadRun = 0;
 export async function fetchAhead(video: StreamVideo, shown: ClipEdit, next: ClipEdit[]): Promise<void> {
   const run = ++aheadRun;
   await clipMedia(video, shown).catch(() => {});
-  for (const clip of next.slice(0, KEEP - 1)) {
+  for (const clip of next.slice(0, AHEAD)) {
     if (run !== aheadRun) return;
     await clipMedia(video, clip).catch(() => {});
   }

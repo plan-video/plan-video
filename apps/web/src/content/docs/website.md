@@ -51,6 +51,9 @@ your-domain.com {
 			flush_interval -1
 		}
 	}
+	handle /api/twitch/* {
+		reverse_proxy 127.0.0.1:8801
+	}
 	handle /api/billing/* {
 		reverse_proxy 127.0.0.1:8799
 	}

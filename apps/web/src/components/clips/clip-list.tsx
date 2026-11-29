@@ -5,6 +5,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { clock, type ClipEdit } from "@/lib/clip-studio";
@@ -35,6 +36,8 @@ export function StoryboardThumb(props: { board: Storyboard | null | undefined; s
 }
 
 export type ClipOrder = "best" | "time";
+
+const orderLabel = (order: ClipOrder) => (order === "best" ? t("Most viral") : t("By time"));
 
 type ClipListProps = {
   clips: ClipEdit[];
@@ -73,31 +76,32 @@ export function ClipList(props: ClipListProps) {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-(--plane-border-subtle) px-3">
+      <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-(--plane-border-subtle) px-3">
         <span class="text-xs text-muted-foreground">{t("{count, plural, one {# clip} other {# clips}}", { count: props.clips.length })}</span>
         <DropdownMenu placement="bottom-end">
           <DropdownMenuTrigger
-            as="button"
-            type="button"
-            class="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring"
+            as={PlaneButton}
+            variant="ghost"
+            size="lg"
+            aria-label={t("Sort clips: {order}", { order: orderLabel(order()) })}
+            class="gap-1 pr-1.5"
           >
-            {order() === "best" ? t("Most viral first") : t("In stream order")}
-            <PlaneIcon name="chevron-down" class="size-3.5" />
+            <PlaneIcon name="preferences" class="size-3.5 text-(--plane-text-placeholder)" />
+            {orderLabel(order())}
+            <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
           </DropdownMenuTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuContent class="w-44">
-              <DropdownMenuItem tone="neutral" onSelect={() => setOrder("best")}>
-                <span class="flex-1">{t("Most viral first")}</span>
-                <Show when={order() === "best"}>
-                  <PlaneIcon name="check" class="size-3.5" />
-                </Show>
-              </DropdownMenuItem>
-              <DropdownMenuItem tone="neutral" onSelect={() => setOrder("time")}>
-                <span class="flex-1">{t("In stream order")}</span>
-                <Show when={order() === "time"}>
-                  <PlaneIcon name="check" class="size-3.5" />
-                </Show>
-              </DropdownMenuItem>
+            <DropdownMenuContent class="w-40">
+              <For each={["best", "time"] as const}>
+                {(option) => (
+                  <DropdownMenuItem tone="neutral" onSelect={() => setOrder(option)}>
+                    <span class="flex-1">{orderLabel(option)}</span>
+                    <Show when={order() === option}>
+                      <PlaneIcon name="check" class="size-3.5" />
+                    </Show>
+                  </DropdownMenuItem>
+                )}
+              </For>
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenu>
@@ -125,6 +129,18 @@ export function ClipList(props: ClipListProps) {
                   <span class="flex items-center gap-1.5 text-xxs text-muted-foreground tabular-nums">
                     <Show when={order() === "best" && clip.score !== null} fallback={clock(clip.start)}>
                       {t("Virality {score}", { score: clip.score ?? 0 })}
+                    </Show>
+                    <Show when={clip.said}>
+                      {(phrase) => (
+                        <span class="flex text-primary" role="img" aria-label={t("You said “{phrase}”", { phrase: phrase() })} title={t("You said “{phrase}”", { phrase: phrase() })}>
+                          <Icon name="mic" class="size-3.5" />
+                        </span>
+                      )}
+                    </Show>
+                    <Show when={clip.typed}>
+                      <span class="flex text-primary" role="img" aria-label={t("Chat typed {command}", { command: clip.command ?? "!clip" })} title={t("Chat typed {command}", { command: clip.command ?? "!clip" })}>
+                        <Icon name="ask-chat" class="size-3.5" />
+                      </span>
                     </Show>
                     <Show when={clip.scheduled}>
                       <Icon name="circle-check" class="size-3.5 text-primary" aria-label={t("Sent to New post")} />

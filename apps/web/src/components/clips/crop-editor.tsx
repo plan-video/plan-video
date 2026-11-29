@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Index, createEffect } from "solid-js";
+import { For, Index, createEffect, onCleanup, onMount } from "solid-js";
 
 import { postLayout } from "@/lib/post-builder";
 import { CROP_COLORS, CROP_LABELS, type Box, type CropId, type Crops } from "@/lib/stream-layouts";
@@ -14,8 +14,6 @@ type CropEditorProps = {
   crops: Crops;
   /** The picture to crop, drawn as it is now. */
   source: HTMLVideoElement | null;
-  /** Bumped to redraw the picture. */
-  frame: number;
   onChange(id: CropId, box: Box): void;
   /** Caps the picture's height, keeping its shape; it fills the width otherwise. */
   maxHeight?: string;
@@ -40,8 +38,7 @@ export function CropEditor(props: CropEditorProps) {
     }));
   };
 
-  createEffect(() => {
-    void props.frame;
+  const paint = () => {
     const source = props.source;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -59,6 +56,26 @@ export function CropEditor(props: CropEditorProps) {
       ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+  };
+
+  // Paints each frame the video shows, playing or seeked, and nothing while it holds still.
+  createEffect(() => {
+    const source = props.source;
+    paint();
+    if (!source) return;
+    let handle = 0;
+    const next = () => {
+      paint();
+      handle = source.requestVideoFrameCallback(next);
+    };
+    handle = source.requestVideoFrameCallback(next);
+    onCleanup(() => source.cancelVideoFrameCallback(handle));
+  });
+
+  onMount(() => {
+    const observer = new ResizeObserver(paint);
+    observer.observe(canvas);
+    onCleanup(() => observer.disconnect());
   });
 
   const size = (box: Box) => box.width * box.height;

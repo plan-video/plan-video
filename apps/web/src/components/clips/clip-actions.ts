@@ -9,10 +9,12 @@ import { getDefaultExportTemplate, type ExportConfig } from "@/components/sideba
 import { clipMade, clipPostOptions, type ClipEdit } from "@/lib/clip-studio";
 import { frameRateOf } from "@/lib/facecam-find";
 import { t } from "@/lib/i18n";
-import { fetchStretch, type StreamVideo } from "@/lib/stream-clips";
+import type { StreamVideo } from "@/lib/stream-clips";
 import { projectKey, type ProjectInfo } from "@/projects";
 import { createPostProject } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
+
+import { clipMedia } from "./clip-media";
 
 export type ClipProject = { project: ProjectInfo; key: string; fps: number | null };
 
@@ -24,8 +26,8 @@ export function clipExportSettings(fps: number | null): ExportConfig | undefined
 }
 
 /**
- * The clip's project: the one made before while the clip hasn't changed since, or a new one cut from
- * the full picture. `remember` keeps which project the clip made.
+ * The clip's project: the one made before while the clip hasn't changed since, or a new one from the
+ * video the editor plays, trimmed to the clip. `remember` keeps which project the clip made.
  */
 export async function clipProject(
   video: StreamVideo,
@@ -38,8 +40,10 @@ export async function clipProject(
     const found = await findProject(clip.project.key);
     if (found) return { project: found, key: clip.project.key, fps: clip.project.fps ?? null };
   }
-  const { file, offset } = await fetchStretch(video, clip.start, clip.end, { signal });
+  const loaded = await clipMedia(video, clip);
   signal?.throwIfAborted();
+  const { file } = loaded;
+  const offset = loaded.at(clip.start);
   const fps = await frameRateOf(file);
   const project = await createPostProject([file], clipPostOptions(clip, offset));
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));

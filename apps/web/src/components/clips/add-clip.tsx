@@ -28,7 +28,7 @@ export function AddClip(props: { video: StreamVideo; onAdd(at: number, length: n
 
   return (
     <Popover placement="bottom-end" open={open()} onOpenChange={setOpen}>
-      <PopoverTrigger as={Button} variant="secondary" class={cx("gap-1 pl-1 max-md:w-7 max-md:px-0", open() && "bg-accent")} aria-label={t("Add a clip")}>
+      <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1 pl-1 max-md:w-7 max-md:px-0", open() && "bg-accent")} aria-label={t("Add a clip")}>
         <Icon name="plus-add" class="size-5" />
         <span class="max-md:sr-only">{t("Add a clip")}</span>
       </PopoverTrigger>

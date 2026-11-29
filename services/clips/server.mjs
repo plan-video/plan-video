@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 
-import { handleScan, handleVideo, json, Refused } from "./handler.mjs";
+import { handleChannel, handleFind, handleScan, handleVideo, json, Refused } from "./handler.mjs";
 import { StreamError } from "./hls.mjs";
 
 const HOST = "127.0.0.1";
@@ -35,6 +35,7 @@ const env = {
   // The transcribe and agent services on this server, asked under the person's own sign-in.
   transcribeUrl: process.env.TRANSCRIBE_URL || "http://127.0.0.1:8792/api/transcribe",
   agentUrl: process.env.AGENT_URL || "http://127.0.0.1:8796/api/agent/moments",
+  findUrl: process.env.AGENT_FIND_URL || "http://127.0.0.1:8796/api/agent/find",
   ffmpeg: process.env.FFMPEG || "ffmpeg",
   ffprobe: process.env.FFPROBE || "ffprobe",
   ytdlp: process.env.YTDLP || "yt-dlp",
@@ -46,7 +47,7 @@ const env = {
 
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : null;
+  const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/find" ? handleFind : null;
   if (!handle) {
     json(res, 404, { error: "Unknown clips route." });
     return;

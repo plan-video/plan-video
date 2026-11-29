@@ -3,34 +3,42 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
 import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
-import { CLIPS_SHOWN_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
+import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
-import { addedClip, clipFromMoment, clock, deleteStream, duplicateClip, loadStreams, saveStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { addedClip, clipFromMoment, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, mergeHeard, saveStream, viewerClipStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { captionTime } from "@/lib/caption-time";
+import { chatCommands, listenedFor, listeningForClipWords, loadClipWords } from "@/lib/clip-words";
+import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import type { StreamLook } from "@/lib/facecam-find";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { ClipsRefused, scanStream, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
+import { ClipsRefused, STREAM_CAPTION_SECONDS, scanStream, type ChannelClip, type ChannelStream, type Heard, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
+import { fetchLiveClips, finishTwitchLogin, loadTwitch, setTwitchChannel, twitchChannel, unseenLiveClips } from "@/lib/twitch-live";
 
 import { AddClip } from "./add-clip";
-import { ClipEditor } from "./clip-editor";
+import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
+import { ClipEditor, type ClipActions } from "./clip-editor";
+import { ClipWords } from "./clip-words";
 import { fetchAhead } from "./clip-media";
+import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
+import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, sourceUrl } from "./sources";
 
-type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null };
+type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -67,6 +75,41 @@ export function DashboardClipsView() {
       }),
     ),
   );
+
+  // Twitch: a login Twitch just sent back, then the clips chat made while live, as they come.
+  createEffect(
+    on(userId, (uid) => {
+      if (!uid) return;
+      loadClipWords(uid);
+      void loadTwitch(uid);
+      void finishTwitchLogin(chatCommands().map((command) => command.text)).then(
+        (channel) => {
+          if (!channel) return;
+          setTwitchChannel(channel);
+          toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command: channel.commands[0] ?? "!clip" }));
+        },
+        (failure: unknown) => toast.error(failure instanceof ClipsRefused ? failure.message : t("Twitch wasn't connected.")),
+      );
+    }),
+  );
+  const pullLiveClips = async () => {
+    const uid = userId();
+    if (!uid || !twitchChannel() || !loaded()) return;
+    const clips = await fetchLiveClips().catch(() => []);
+    const fresh = unseenLiveClips(uid, clips).filter((clip) => !streams().some((stream) => stream.video.id === clip.id));
+    if (!fresh.length) return;
+    const made = fresh.map((clip) => {
+      const stream = viewerClipStream(clip, t("Clip"));
+      stream.clips = stream.clips.map((edit) => ({ ...edit, typed: 1, command: clip.command }));
+      return stream;
+    });
+    for (const stream of made) void saveStream(uid, stream).catch(() => {});
+    setStreams((list) => [...made, ...list]);
+    toast(t("{count, plural, one {# new clip} other {# new clips}} from your Twitch chat", { count: made.length }));
+  };
+  createEffect(on([twitchChannel, loaded], () => void pullLiveClips()));
+  const pulling = setInterval(() => document.visibilityState === "visible" && void pullLiveClips(), 60_000);
+  onCleanup(() => clearInterval(pulling));
 
   const vod = () => (typeof params.vod === "string" ? params.vod : undefined);
   createEffect(
@@ -141,18 +184,26 @@ export function DashboardClipsView() {
     }
     setError("");
     abort = new AbortController();
-    setScan({ link: pasted, video: null, step: null });
+    const clipWords = listenedFor();
+    setScan({ link: pasted, video: null, step: null, whole: clipWords.length > 0 });
     try {
       const result = await scanStream(pasted, {
         again,
+        clipWords,
+        chatCommands: chatCommands().map((command) => command.text),
         signal: abort.signal,
         onVideo: (video) => setScan((now) => now && { ...now, video }),
         onStep: (step) => setScan((now) => now && { ...now, step }),
       });
       const now = Date.now();
+      const before = streams().find((entry) => entry.video.id === result.video.id);
+      const heard = result.heard && before ? mergeHeard(heardOf(before), result.heard) : result.heard;
       const stream: ClipStream = {
         video: result.video,
         ...(result.note ? { note: result.note } : {}),
+        ...(result.listened ? { listened: result.listened } : {}),
+        ...(result.chatAsked ? { chatAsked: result.chatAsked } : {}),
+        ...(heard ? { heard } : {}),
         clips: result.moments.map((moment) => clipFromMoment(moment, result.video)),
         createdAt: now,
         updatedAt: now,
@@ -161,7 +212,7 @@ export function DashboardClipsView() {
       setStreams((list) => [stream, ...list.filter((entry) => entry.video.id !== stream.video.id)]);
       if (open.stream?.video.id === stream.video.id) setOpen("stream", structuredClone(stream));
       setLink("");
-      track("clips_found", { count: stream.clips.length });
+      track("clips_found", { count: stream.clips.length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
       openStream(stream.video.id);
     } catch (failure) {
       if (!abort.signal.aborted) setError(failure instanceof ClipsRefused ? failure.message : t("Finding clips failed. Try again."));
@@ -176,11 +227,25 @@ export function DashboardClipsView() {
     setScan(null);
   };
 
+  const findStream = (stream: ChannelStream) => void find(sourceUrl(stream.id, stream.source));
+
+  const openClip = (clip: ChannelClip) => {
+    if (streams().some((stream) => stream.video.id === clip.id)) {
+      openStream(clip.id);
+      return;
+    }
+    const stream = viewerClipStream(clip, t("Clip"));
+    void saveStream(userId(), stream).catch(() => {});
+    setStreams((list) => [stream, ...list]);
+    track("clips_viewer_clip_opened", { source: clip.source });
+    openStream(clip.id);
+  };
+
   const removeStream = (stream: ClipStream) => {
     void deleteStream(userId(), stream.video.id);
     setStreams((list) => list.filter((entry) => entry.video.id !== stream.video.id));
     if (vod() === stream.video.id) closeStream();
-    toast(t("Stream removed"), {
+    toast(isViewerClip(stream.video.id) ? t("Clip removed") : t("Stream removed"), {
       action: {
         label: t("Undo"),
         onClick: () => {
@@ -230,12 +295,38 @@ export function DashboardClipsView() {
     setParams({ clip: clip.id });
   };
 
+  const addFound = (clip: ClipEdit) => {
+    setOpen("stream", "clips", (clips) => [...clips, clip]);
+    persist();
+    setParams({ clip: clip.id });
+  };
+
+  const keepHeard = (heard: Heard) => {
+    const stream = open.stream;
+    if (!stream) return;
+    setOpen("stream", "heard", mergeHeard(heardOf(unwrap(stream)), heard));
+    persist();
+  };
+
+  const [clipActions, setClipActions] = createSignal<ClipActions | null>(null);
+
+  const backToChannel = (video: ClipStream["video"]) => {
+    const source = video.source ?? "twitch";
+    const saved = streamChannels().find((entry) => entry.source === source && entry.login.toLowerCase() === video.login.toLowerCase());
+    if (saved) remember(() => {}, CLIPS_TAB_KEY, saved.id);
+    closeStream();
+  };
+
   const crumbs = () => {
     const stream = open.stream;
     if (!stream) return undefined;
+    const clip = selected();
+    // A viewer's clip is its own stream, so its title would show twice.
+    const viewer = isViewerClip(stream.video.id);
     return [
       { label: "Stream Clipper", icon: "clips" as const, onClick: closeStream },
-      { label: `${stream.video.channel} · ${stream.video.title}` },
+      { label: viewer && clip ? stream.video.channel : `${stream.video.channel} · ${stream.video.title}`, onClick: () => backToChannel(stream.video) },
+      ...(clip ? [{ label: clip.title || t("Untitled clip") }] : []),
     ];
   };
 
@@ -245,7 +336,10 @@ export function DashboardClipsView() {
         <Show when={open.stream}>
           {(stream) => (
             <>
-              <AddClip video={stream().video} onAdd={addClip} />
+              <Show when={!isViewerClip(stream().video.id) && stream().video.id} keyed>
+                <FindMoments stream={stream()} onAdd={addFound} onHeard={keepHeard} />
+                <AddClip video={stream().video} onAdd={addClip} />
+              </Show>
               <DropdownMenu placement="bottom-end">
                 <DropdownMenuTrigger
                   as="button"
@@ -256,20 +350,60 @@ export function DashboardClipsView() {
                   <Icon name="more-three-dots-small-horizontal" class="size-5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuPortal>
-                  <DropdownMenuContent class="w-52">
-                    <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(stream().video.id, stream().video.source), "_blank", "noopener")}>
+                  <DropdownMenuContent>
+                    <Show when={clipActions()}>
+                      {(actions) => (
+                        <>
+                          <DropdownMenuItem tone="neutral" disabled={!!actions().busy()} onSelect={() => actions().openInEditor()}>
+                            {t("Open in editor")}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
+                    </Show>
+                    <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(stream().video.id, stream().video.source, stream().video.login), "_blank", "noopener")}>
                       {t("Watch on {platform}", { platform: SOURCE_NAMES[stream().video.source ?? "twitch"] })}
                     </DropdownMenuItem>
-                    <DropdownMenuItem tone="neutral" onSelect={() => void find(stream().video.id, true)}>
-                      {t("Find clips again")}
-                    </DropdownMenuItem>
+                    <Show when={!isViewerClip(stream().video.id)}>
+                      <DropdownMenuItem tone="neutral" onSelect={() => void find(stream().video.id, true)}>
+                        {t("Find clips again")}
+                      </DropdownMenuItem>
+                    </Show>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => removeStream(unwrap(stream()))}>
-                      {t("Remove stream")}
+                      {isViewerClip(stream().video.id) ? t("Remove clip") : t("Remove stream")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenuPortal>
               </DropdownMenu>
+              <Show when={clipActions()}>
+                {(actions) => (
+                  <Show
+                    when={actions().busy()}
+                    fallback={
+                      <>
+                        <Tooltip placement="bottom" openDelay={120}>
+                          <TooltipTrigger as={Button} variant="ghost" size="icon-square" onClick={() => actions().download()} aria-label={t("Download")}>
+                            <Icon name="download" class="size-4" />
+                          </TooltipTrigger>
+                          <TooltipContent>{t("Download")}</TooltipContent>
+                        </Tooltip>
+                        <Button class="px-2.5" onClick={() => actions().schedule()}>
+                          {t("Schedule")}
+                        </Button>
+                      </>
+                    }
+                  >
+                    <span class="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:hidden">
+                      <Icon name="spinner-loader" class="size-4 animate-spin" />
+                      {actions().busyText()}
+                    </span>
+                    <Button variant="ghost" onClick={() => actions().cancel()}>
+                      {t("Cancel")}
+                    </Button>
+                  </Show>
+                )}
+              </Show>
             </>
           )}
         </Show>
@@ -285,7 +419,7 @@ export function DashboardClipsView() {
             <div class="flex min-h-0 flex-1 overflow-hidden">
               <aside
                 class={cx(
-                  "flex w-[300px] shrink-0 flex-col border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-r-0",
+                  "flex w-[264px] shrink-0 flex-col border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-r-0",
                   selected() && "max-lg:hidden",
                 )}
               >
@@ -293,6 +427,32 @@ export function DashboardClipsView() {
                   <p class="border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
                     {t("Only part of the stream was checked: {reason}", { reason: stream().note! })}
                   </p>
+                </Show>
+                <Show when={stream().listened}>
+                  {(listened) => (
+                    <p class="flex gap-2 border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
+                      <Icon name="mic" class="size-4 shrink-0" />
+                      <span>
+                        <Switch>
+                          <Match when={listened().until < stream().video.seconds - 1}>
+                            {t("Your clip words were listened for up to {time}.", { time: clock(listened().until) })}
+                          </Match>
+                          <Match when={listened().found}>
+                            {t("You asked for {count, plural, one {# clip} other {# clips}} by saying a clip word.", { count: listened().found })}
+                          </Match>
+                          <Match when={true}>{t("None of your clip words were heard in this stream.")}</Match>
+                        </Switch>
+                      </span>
+                    </p>
+                  )}
+                </Show>
+                <Show when={stream().chatAsked}>
+                  {(count) => (
+                    <p class="flex gap-2 border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
+                      <Icon name="ask-chat" class="size-4 shrink-0" />
+                      <span>{t("Chat asked for {count, plural, one {# clip} other {# clips}} with a chat command.", { count: count() })}</span>
+                    </p>
+                  )}
                 </Show>
                 <Show
                   when={stream().clips.length}
@@ -324,6 +484,7 @@ export function DashboardClipsView() {
                     clip={stream().clips.find((clip) => clip.id === id)!}
                     update={updateClip(id)}
                     onStreamLook={(look) => lookEverywhere(stream().video.id, look)}
+                    onActions={(next, gone) => setClipActions((now) => next ?? (now === gone ? null : now))}
                     onBack={() => setParams({ clip: undefined })}
                   />
                 )}
@@ -340,6 +501,8 @@ export function DashboardClipsView() {
             onFind={() => void find(link())}
             onOpen={openStream}
             onRemove={removeStream}
+            onFindStream={findStream}
+            onOpenClip={openClip}
           />
         </Match>
       </Switch>
@@ -347,27 +510,6 @@ export function DashboardClipsView() {
   );
 }
 
-type Platform = "twitch" | "kick" | "youtube";
-
-const MARKS: Record<Platform, { tile: string; ink: string; path: string }> = {
-  twitch: { tile: "#9146FF", ink: "#FFFFFF", path: "M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0 1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z" },
-  kick: { tile: "#0B0E0F", ink: "#53FC18", path: "M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z" },
-  youtube: { tile: "#FF0000", ink: "#FFFFFF", path: "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" },
-};
-
-/** The platform's own mark on its colour, from Simple Icons (CC0). */
-function SourceMark(props: { id: Platform; class?: string }) {
-  const mark = () => MARKS[props.id];
-  return (
-    <span class={cx("grid shrink-0 place-items-center rounded-md", props.class)} style={{ background: mark().tile }} aria-hidden="true">
-      <svg viewBox="0 0 24 24" class="size-[58%]" fill={mark().ink}>
-        <path d={mark().path} />
-      </svg>
-    </span>
-  );
-}
-
-const PLATFORMS: Platform[] = ["twitch", "kick", "youtube"];
 
 const SOURCE_FILTERS = [
   { id: "all", label: msg("All platforms"), brand: false },
@@ -398,6 +540,16 @@ function stored<T extends string>(key: string, allowed: readonly T[], fallback: 
   }
 }
 
+const RECENT = "recent";
+
+function storedText(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function remember<T extends string>(set: (value: T) => void, key: string, value: T) {
   set(value);
   try {
@@ -405,6 +557,14 @@ function remember<T extends string>(set: (value: T) => void, key: string, value:
   } catch {
     // Private windows can refuse storage; the choice still holds for now.
   }
+}
+
+/** How many clips a stream has; a viewer's clip, or one chat made live, says what it is. */
+function streamCount(stream: ClipStream) {
+  if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length });
+  const command = stream.clips.find((clip) => clip.typed)?.command;
+  const length = clock(stream.video.seconds);
+  return command ? t("{command} in chat · {length}", { command, length }) : t("Viewer clip · {length}", { length });
 }
 
 function StreamMenu(props: { stream: ClipStream; onOpen(id: string): void; onRemove(stream: ClipStream): void; children: JSX.Element }) {
@@ -417,10 +577,68 @@ function StreamMenu(props: { stream: ClipStream; onOpen(id: string): void; onRem
         <ContextMenuContent class="w-45 gap-0">
           <ContextMenuItem onSelect={() => props.onOpen(props.stream.video.id)}>{t("Open")}</ContextMenuItem>
           <ContextMenuSeparator class="my-2" />
-          <ContextMenuItem onSelect={() => props.onRemove(props.stream)}>{t("Remove stream")}</ContextMenuItem>
+          <ContextMenuItem onSelect={() => props.onRemove(props.stream)}>{isViewerClip(props.stream.video.id) ? t("Remove clip") : t("Remove stream")}</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenuPortal>
     </ContextMenu>
+  );
+}
+
+const EACH_STREAM = msg("Long or short, every stream counts as one.");
+const WHOLE_STREAM = msg("With clip words on, longer streams count for more.");
+
+function minutesOrHours(seconds: number) {
+  const unit = (value: number, name: string) => new Intl.NumberFormat(intlLocale(), { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: 1 }).format(value);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (!hours) return unit(minutes, "minute");
+  return minutes % 60 ? `${unit(hours, "hour")} ${unit(minutes % 60, "minute")}` : unit(hours, "hour");
+}
+
+function resetDay() {
+  const now = new Date();
+  return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
+}
+
+/** How many more streams this month's caption time still covers. */
+function CaptionsLeft() {
+  const auth = useAuth();
+  const [, setParams] = useSearchParams();
+  const [time] = createResource(
+    () => {
+      const id = auth.user()?.id;
+      return id ? { id, level: auth.accessLevel() } : undefined;
+    },
+    ({ id, level }) => captionTime(id, level).catch(() => null),
+  );
+  const streams = () => Math.floor((time()?.left ?? 0) / STREAM_CAPTION_SECONDS);
+  const left = () => minutesOrHours(time()?.left ?? 0);
+  return (
+    <span class="text-muted-foreground/60">
+      <Switch fallback={listeningForClipWords() ? t(WHOLE_STREAM) : t(EACH_STREAM)}>
+        <Match when={time() && time()!.allowance < STREAM_CAPTION_SECONDS && !time()!.trial}>
+          {t("Your plan can only check part of each stream for clips.")}{" "}
+          <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => setParams({ dashboard: "billing" })}>
+            {t("Upgrade")}
+          </button>
+        </Match>
+        <Match when={time() && listeningForClipWords()}>
+          {time()!.trial
+            ? t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more in your free trial.", { left: left() })
+            : t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more this month.", { left: left() })}
+        </Match>
+        <Match when={time()?.trial && streams() > 0}>
+          {t("You can clip about {count, plural, one {# more stream} other {# more streams}} in your free trial.", { count: streams() })}
+        </Match>
+        <Match when={time()?.trial && time()!.left >= 60}>{t("Your free trial can only check part of your next stream. You get more when the trial ends.")}</Match>
+        <Match when={time()?.trial}>{t("Your free trial has no clipping left. You get more when the trial ends.")}</Match>
+        <Match when={time() && streams() > 0}>
+          {t("You can clip about {count, plural, one {# more stream} other {# more streams}} this month.", { count: streams() })}
+        </Match>
+        <Match when={time() && time()!.left >= 60}>{t("This month, plan.video can only check part of your next stream. It's back to full on {date}.", { date: resetDay() })}</Match>
+        <Match when={time()}>{t("You've used this month's clipping. It comes back on {date}.", { date: resetDay() })}</Match>
+      </Switch>
+    </span>
   );
 }
 
@@ -432,11 +650,33 @@ function Start(props: {
   onFind(): void;
   onOpen(id: string): void;
   onRemove(stream: ClipStream): void;
+  onFindStream(stream: ChannelStream): void;
+  onOpenClip(clip: ChannelClip): void;
 }) {
-  let field!: HTMLTextAreaElement;
+  const auth = useAuth();
+  createEffect(() => loadStreamChannels(auth.user()?.id));
+  createEffect(() => remember(() => {}, CLIPS_CHANNELS_KEY, String(streamChannels().length)));
+  // "recent", or a channel's id.
+  const [tab, setTab] = createSignal(storedText(CLIPS_TAB_KEY) ?? RECENT);
+  const choose = (id: string) => remember(setTab, CLIPS_TAB_KEY, id);
+  const channel = createMemo(() => {
+    const list = streamChannels();
+    return list.find((entry) => entry.id === tab()) ?? (props.streams.length ? undefined : list[0]);
+  });
+  const [shows, setShows] = createSignal<Shows>(stored("plan.clips-channel-shows", ["streams", "clips"] as const, "streams"));
   const [filter, setFilter] = createSignal(stored("plan.clips-filter", SOURCE_FILTERS.map((option) => option.id), "all"));
   const [order, setOrder] = createSignal(stored("plan.clips-order", STREAM_ORDERS.map((option) => option.id), "opened"));
   const [view, setView] = createSignal(stored("plan.clips-view", VIEWS.map((option) => option.id), "grid"));
+  const orderKey = (of: Shows) => `plan.clips-channel-${of}-order`;
+  const [channelOrders, setChannelOrders] = createSignal<Record<Shows, ChannelOrder>>({
+    streams: stored(orderKey("streams"), CHANNEL_ORDERS.streams.map((option) => option.id), "newest"),
+    clips: stored(orderKey("clips"), CHANNEL_ORDERS.clips.map((option) => option.id), "views"),
+  });
+  const channelShows = () => (channel()?.source === "youtube" ? "streams" : shows());
+  const setChannelOrder = (value: ChannelOrder) => {
+    const of = channelShows();
+    remember((next: ChannelOrder) => setChannelOrders((now) => ({ ...now, [of]: next })), orderKey(of), value);
+  };
   const dated = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
   const shown = createMemo(() => {
     const list = props.streams.filter((stream) => filter() === "all" || (stream.video.source ?? "twitch") === filter());
@@ -446,6 +686,7 @@ function Start(props: {
     return list;
   });
   createEffect(() => {
+    if (channel()) return;
     try {
       if (props.streams.length) localStorage.setItem(CLIPS_SHOWN_KEY, String(shown().length));
       else localStorage.removeItem(CLIPS_SHOWN_KEY);
@@ -453,59 +694,42 @@ function Start(props: {
       // Only the loading skeleton reads it.
     }
   });
-  const paste = async () => {
-    const text = await navigator.clipboard?.readText?.().catch(() => "");
-    if (text?.trim()) props.onLink(text.trim());
-    field.focus();
-  };
 
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div class="flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10">
-        <LogoMark class="size-12 text-foreground max-md:size-9" />
-        <h2 class="mt-6 text-center text-[52px] leading-[1.08] font-normal tracking-[-0.035em] text-balance text-foreground max-md:mt-4 max-md:text-[34px]">
+        <LogoMark class="size-10 text-foreground max-md:size-8" />
+        <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
           {t("Turn a stream into clips")}
         </h2>
 
-        <div class="mt-10 w-full max-w-[680px] max-md:mt-8">
+        <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
           <form
-            class="flex min-h-36 flex-col justify-between gap-4 rounded-2xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4 focus-within:border-(--plane-border-strong)"
+            class="flex h-13 items-center gap-1 rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) pr-2 pl-4 focus-within:border-(--plane-border-strong)"
             onSubmit={(event) => {
               event.preventDefault();
-              props.onFind();
+              if (props.link.trim()) props.onFind();
             }}
           >
-            <textarea
-              ref={field}
-              rows={2}
-              class="w-full resize-none bg-transparent px-1 text-[17px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
+            <input
+              type="text"
+              inputmode="url"
+              class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
               value={props.link}
-              onInput={(event) => props.onLink(event.currentTarget.value.replace(/\s*\n\s*/g, " "))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  if (props.link.trim()) props.onFind();
-                }
-              }}
+              onInput={(event) => props.onLink(event.currentTarget.value)}
               placeholder={t("Paste a Twitch, Kick or YouTube link")}
               aria-label={t("Stream link")}
               spellcheck={false}
               autocomplete="off"
               autofocus
             />
-            <div class="flex items-center gap-2">
-              <Button type="button" variant="ghost" class="gap-1.5 pl-1.5 text-muted-foreground" onClick={() => void paste()}>
-                <Icon name="clipboard" class="size-4" />
-                {t("Paste")}
-              </Button>
-              <span class="flex-1" />
-              <Button type="submit" class="size-9 rounded-full p-0 disabled:bg-(--plane-layer-2) disabled:text-muted-foreground disabled:opacity-100" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
-                <Icon name="arrow-top" class="size-4.5" />
-              </Button>
-            </div>
+            <ClipWords />
+            <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-2) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
+              <Icon name="arrow-top" class="size-4" />
+            </Button>
           </form>
           <div class="mx-4 flex items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-4 py-2.5 text-xs">
-            <Show when={props.error} fallback={<span class="text-muted-foreground">{t("Each stream uses about 35 minutes of your monthly captions, however long it is.")}</span>}>
+            <Show when={props.error} fallback={<CaptionsLeft />}>
               <span class="text-destructive" role="alert">
                 {props.error}
               </span>
@@ -516,62 +740,85 @@ function Start(props: {
           </div>
         </div>
 
-        <Show when={props.streams.length}>
+        <Show when={!streamChannels().length}>
+          <div class="mt-5 flex justify-center">
+            <AddChannel onAdded={choose} look="quiet" />
+          </div>
+        </Show>
+
+        <Show when={props.streams.length || streamChannels().length}>
           <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
-            <div class="flex flex-wrap items-center gap-2 px-2">
-              <h3 class="mr-auto text-base font-medium text-foreground max-sm:w-full">{t("Recent streams")}</h3>
-              <Select<(typeof SOURCE_FILTERS)[number]>
-                options={[...SOURCE_FILTERS]}
-                value={SOURCE_FILTERS.find((option) => option.id === filter()) ?? SOURCE_FILTERS[0]}
-                onChange={(option) => option && remember(setFilter, "plan.clips-filter", option.id)}
-                optionValue="id"
-                optionTextValue="label"
-                itemComponent={(item) => <SelectItem item={item.item}>{optionLabel(item.item.rawValue)}</SelectItem>}
-              >
-                <SelectTrigger class="w-auto min-w-30" aria-label={t("Platform")}>
-                  <SelectValue<(typeof SOURCE_FILTERS)[number]>>{(state) => optionLabel(state.selectedOption())}</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-              <Select<(typeof STREAM_ORDERS)[number]>
-                options={[...STREAM_ORDERS]}
-                value={STREAM_ORDERS.find((option) => option.id === order()) ?? STREAM_ORDERS[0]}
-                onChange={(option) => option && remember(setOrder, "plan.clips-order", option.id)}
-                optionValue="id"
-                optionTextValue="label"
-                itemComponent={(item) => <SelectItem item={item.item}>{t(item.item.rawValue.label)}</SelectItem>}
-              >
-                <SelectTrigger class="w-auto min-w-30" aria-label={t("Sort streams")}>
-                  <SelectValue<(typeof STREAM_ORDERS)[number]>>{(state) => t(state.selectedOption()?.label ?? "")}</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-              <div role="group" aria-label={t("View")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
-                <For each={VIEWS}>
-                  {(entry) => (
-                    <button
-                      type="button"
-                      aria-pressed={view() === entry.id}
-                      aria-label={t(entry.label)}
-                      title={t(entry.label)}
-                      class={cx(
-                        "grid h-full w-7 place-items-center rounded-sm outline-none focus-ring",
-                        view() === entry.id
-                          ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
-                          : "text-(--plane-text-secondary) hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary)",
-                      )}
-                      onClick={() => remember(setView, "plan.clips-view", entry.id)}
-                    >
-                      <Icon name={entry.icon} class="size-3.5" />
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
+              <Show when={streamChannels().length} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Recent")}</h3>}>
+                <div role="tablist" aria-label={t("Streams")} class="flex min-w-0 flex-wrap items-center gap-0.5">
+                  <Show when={props.streams.length}>
+                    <button type="button" role="tab" aria-selected={!channel()} class={cx(tabClass(!channel()), "px-2")} onClick={() => choose(RECENT)}>
+                      {t("Recent")}
                     </button>
+                  </Show>
+                  <For each={streamChannels()}>{(entry) => <ChannelTab channel={entry} active={channel()?.id === entry.id} onSelect={() => choose(entry.id)} />}</For>
+                  <Show when={streamChannels().length < MOST_CHANNELS}>
+                    <AddChannel onAdded={choose} look="icon" />
+                  </Show>
+                </div>
+              </Show>
+              <div class="ml-auto flex flex-wrap items-center gap-2">
+                <Show
+                  when={channel()}
+                  fallback={
+                    <>
+                      <ToolbarMenu
+                        name={t("Platform")}
+                        filter
+                        options={SOURCE_FILTERS.map((option) => ({ id: option.id, label: optionLabel(option) }))}
+                        value={filter()}
+                        onChange={(id) => remember(setFilter, "plan.clips-filter", id)}
+                      />
+                      <ToolbarMenu
+                        name={t("Sort streams")}
+                        options={STREAM_ORDERS.map((option) => ({ id: option.id, label: t(option.label) }))}
+                        value={order()}
+                        onChange={(id) => remember(setOrder, "plan.clips-order", id)}
+                      />
+                    </>
+                  }
+                >
+                  {(now) => (
+                    <>
+                      <ChannelSort shows={channelShows()} value={channelOrders()[channelShows()]} onChange={setChannelOrder} />
+                      <Show when={now().source !== "youtube"}>
+                        <ShowsToggle value={shows()} onChange={(value) => remember(setShows, "plan.clips-channel-shows", value)} />
+                      </Show>
+                    </>
                   )}
-                </For>
+                </Show>
+                <div role="group" aria-label={t("View")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
+                  <For each={VIEWS}>
+                    {(entry) => (
+                      <button
+                        type="button"
+                        aria-pressed={view() === entry.id}
+                        aria-label={t(entry.label)}
+                        title={t(entry.label)}
+                        class={cx(
+                          "grid h-full w-7 place-items-center rounded-sm outline-none focus-ring",
+                          view() === entry.id
+                            ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
+                            : "text-(--plane-text-secondary) hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary)",
+                        )}
+                        onClick={() => remember(setView, "plan.clips-view", entry.id)}
+                      >
+                        <Icon name={entry.icon} class="size-3.5" />
+                      </button>
+                    )}
+                  </For>
+                </div>
               </div>
             </div>
+            <Show
+              when={channel()?.id}
+              keyed
+              fallback={
             <Show
               when={shown().length}
               fallback={<p class="px-2 py-12 text-center text-sm text-muted-foreground">{t("No streams from {platform} yet.", { platform: SOURCE_NAMES[filter() as Platform] ?? "" })}</p>}
@@ -579,7 +826,7 @@ function Start(props: {
               <Show
                 when={view() === "list"}
                 fallback={
-                  <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1">
+                  <div class={CARD_GRID}>
                     <For each={shown()}>
                       {(stream) => (
                         <StreamMenu stream={stream} onOpen={props.onOpen} onRemove={props.onRemove}>
@@ -595,7 +842,7 @@ function Start(props: {
                             <div class="flex min-w-0 flex-col gap-0.5 px-2">
                               <p class="truncate text-sm font-medium text-foreground">{stream.video.title || stream.video.channel}</p>
                               <p class="truncate text-xs text-muted-foreground">
-                                {[stream.video.channel, t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length })].filter(Boolean).join(" · ")}
+                                {[stream.video.channel, streamCount(stream)].filter(Boolean).join(" · ")}
                               </p>
                             </div>
                           </DashboardCardButton>
@@ -631,7 +878,7 @@ function Start(props: {
                             {SOURCE_NAMES[stream.video.source ?? "twitch"]}
                           </span>
                           <span class="w-20 shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
-                            {t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length })}
+                            {streamCount(stream)}
                           </span>
                           <span class="w-20 shrink-0 pr-2 text-right text-xs text-muted-foreground tabular-nums max-sm:hidden">{dated(stream.video.createdAt)}</span>
                         </DashboardCardButton>
@@ -640,6 +887,20 @@ function Start(props: {
                   </For>
                 </div>
               </Show>
+            </Show>
+              }
+            >
+              {(id) => (
+                <ChannelGrid
+                  channel={channel() ?? streamChannels().find((entry) => entry.id === id)!}
+                  shows={id.startsWith("youtube:") ? "streams" : shows()}
+                  order={channelOrders()[id.startsWith("youtube:") ? "streams" : shows()]}
+                  view={view()}
+                  streams={props.streams}
+                  onFindStream={props.onFindStream}
+                  onOpenClip={props.onOpenClip}
+                />
+              )}
             </Show>
           </section>
         </Show>
@@ -651,7 +912,7 @@ function Start(props: {
 const STEPS = [
   { id: "open", label: msg("Opening the stream") },
   { id: "listening", label: msg("Listening to it and reading chat") },
-  { id: "transcribing", label: msg("Writing down what was said in the best parts") },
+  { id: "transcribing", label: msg("Writing down what was said in the best parts"), whole: msg("Writing down everything said, to hear your clip words") },
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
 
@@ -662,49 +923,83 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
   };
   const counted = () => {
     const step = props.scan.step;
-    return step?.step === "transcribing" && step.total ? ` (${step.done}/${step.total})` : "";
+    return step?.step === "transcribing" && step.total ? `${step.done}/${step.total}` : "";
+  };
+  const progress = () => {
+    const step = props.scan.step;
+    const within = step?.step === "transcribing" && step.total ? step.done / step.total : 0;
+    return Math.max(0.04, (current() + within) / STEPS.length);
   };
   return (
     <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-14 pb-16 max-md:pt-8">
-      <div class="flex w-full max-w-[440px] flex-col gap-4 rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4">
-        <div class="flex items-center gap-3">
-          <StoryboardThumb board={props.scan.video?.storyboard} seconds={0} class="w-20" />
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="truncate text-sm text-foreground">{props.scan.video?.title || t("Finding clips…")}</span>
-            <span class="truncate text-xs text-muted-foreground">
+      <div class="flex w-full max-w-[440px] flex-col overflow-hidden rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1)">
+        <div class="flex items-center gap-3.5 p-4">
+          <span class="relative shrink-0">
+            <StoryboardThumb board={props.scan.video?.storyboard} seconds={0} class="w-24" />
+            <Show when={props.scan.video}>
+              {(video) => <SourceMark id={video().source ?? "twitch"} class="absolute bottom-1 left-1 size-4 rounded-[4px]" />}
+            </Show>
+          </span>
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="truncate text-sm font-medium text-foreground">{props.scan.video?.title || t("Finding clips…")}</span>
+            <span class="truncate text-xs text-muted-foreground tabular-nums">
               {props.scan.video ? `${props.scan.video.channel} · ${clock(props.scan.video.seconds)}` : props.scan.link}
             </span>
           </div>
         </div>
-        <ol class="flex flex-col gap-2.5">
+        <div class="h-0.5 bg-(--plane-layer-2)">
+          <div class="h-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${progress() * 100}%` }} />
+        </div>
+        <ol class="flex flex-col px-4 pt-4 pb-1">
           <For each={STEPS}>
             {(step, index) => (
-              <li class="flex items-center gap-2.5 text-xs">
+              <li class="relative flex gap-3 pb-3.5 last:pb-3">
+                <Show when={index() < STEPS.length - 1}>
+                  <span
+                    class={cx("absolute top-6 bottom-1 left-[9.5px] w-px", index() < current() ? "bg-primary" : "bg-(--plane-border-strong)")}
+                    aria-hidden="true"
+                  />
+                </Show>
                 <span class="grid size-5 shrink-0 place-items-center">
                   <Switch>
                     <Match when={index() < current()}>
-                      <Icon name="circle-check" class="size-4.5 text-primary" />
+                      <span class="grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <Icon name="confirm-check" class="size-3.5" />
+                      </span>
                     </Match>
                     <Match when={index() === current()}>
-                      <Icon name="spinner-loader" class="size-5 animate-spin text-foreground" />
+                      <Icon name="spinner-loader" class="size-5 animate-spin text-primary" />
                     </Match>
                     <Match when={true}>
-                      <span class="size-1.5 rounded-full bg-(--plane-text-placeholder)" />
+                      <span class="size-4.5 rounded-full border-[1.5px] border-(--plane-border-strong)" />
                     </Match>
                   </Switch>
                 </span>
-                <span class={index() <= current() ? "text-foreground" : "text-muted-foreground"}>
-                  {t(step.label)}
-                  {index() === 2 && index() === current() ? counted() : ""}
+                <span
+                  class={cx(
+                    "flex min-w-0 flex-1 items-baseline gap-2 pt-px text-sm",
+                    index() === current() ? "font-medium text-foreground" : index() < current() ? "text-muted-foreground" : "text-(--plane-text-placeholder)",
+                  )}
+                >
+                  {"whole" in step && props.scan.whole ? t(step.whole) : t(step.label)}
+                  <Show when={index() === 2 && index() === current() && counted()}>
+                    <span class="ml-auto text-xs font-normal text-muted-foreground tabular-nums">{counted()}</span>
+                  </Show>
                 </span>
               </li>
             )}
           </For>
         </ol>
-        <p class="text-xs text-muted-foreground">{t("A 2-hour stream takes about a minute. Keep this page open until it’s done.")}</p>
-        <Button variant="secondary" class="self-start" onClick={props.onStop}>
-          {t("Stop")}
-        </Button>
+        <div class="flex items-center gap-4 border-t border-(--plane-border-subtle) px-4 py-3">
+          <p class="flex-1 text-xs text-muted-foreground">
+            {props.scan.whole
+              ? t("Hearing the whole stream takes a few minutes. Keep this page open until it’s done.")
+              : t("A 2-hour stream takes about a minute. Keep this page open until it’s done.")}
+          </p>
+          <Button variant="secondary" class="shrink-0" onClick={props.onStop}>
+            {t("Stop")}
+          </Button>
+        </div>
       </div>
     </div>
   );

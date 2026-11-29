@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { chatText, findKickClips, readKickChat } from "./kick.mjs";
-import { parseLink, sourceOfId } from "./sources.mjs";
+import { chatText, findKickClips, kickChannel, readKickChat } from "./kick.mjs";
+import { parseChannel, parseLink, sourceOfId } from "./sources.mjs";
+import { twitchChannel } from "./twitch.mjs";
 import { chatLine, heatmapClips, refusal, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
 const UUID = "db689b68-5d13-4eb7-8851-779ff19115ee";
@@ -24,6 +25,97 @@ test("a link is read for the platform it's on, and a broadcast's id says which o
   assert.deepEqual(sourceOfId("yt:NIPrakjLo-U"), { source: "youtube", vod: "NIPrakjLo-U" });
   assert.equal(sourceOfId("yt:../../etc"), null);
   assert.equal(sourceOfId("kick:nope"), null);
+
+  assert.deepEqual(sourceOfId("twclip:PlainDiligentOstrichPartyTime-PnISl-0Z9sTNCexW"), { source: "twitch", clip: "PlainDiligentOstrichPartyTime-PnISl-0Z9sTNCexW" });
+  assert.deepEqual(sourceOfId("kickclip:clip_01M7QZ864DK0K76T3Q16X01S9B"), { source: "kick", clip: "clip_01M7QZ864DK0K76T3Q16X01S9B" });
+  assert.equal(sourceOfId("twclip:../../etc/passwd"), null);
+  assert.equal(sourceOfId("kickclip:clip_x"), null);
+});
+
+test("a channel is read from its link on any platform, or its name on the one picked", () => {
+  assert.deepEqual(parseChannel("youtube", "https://www.twitch.tv/Lirik"), { source: "twitch", login: "lirik" });
+  assert.deepEqual(parseChannel("twitch", "kick.com/xQc"), { source: "kick", login: "xqc" });
+  assert.deepEqual(parseChannel("twitch", "https://www.youtube.com/@ludwig/streams"), { source: "youtube", login: "@ludwig" });
+  assert.deepEqual(parseChannel("twitch", " Lirik "), { source: "twitch", login: "lirik" });
+  assert.deepEqual(parseChannel("kick", "@adin-ross"), { source: "kick", login: "adin-ross" });
+  assert.deepEqual(parseChannel("youtube", "LinusTechTips"), { source: "youtube", login: "@LinusTechTips" });
+  // A stream's link isn't a channel, and a name has to fit the platform it's for.
+  assert.equal(parseChannel("twitch", "https://www.twitch.tv/videos/2940471411"), null);
+  assert.equal(parseChannel("twitch", "two words"), null);
+  assert.equal(parseChannel("twitch", "lirik/../../x"), null);
+  assert.equal(parseChannel("constructor", "lirik"), null);
+  assert.equal(parseChannel(null, "lirik"), null);
+});
+
+test("a Twitch channel lists its finished broadcasts and its clips as Stream Clipper opens them", async () => {
+  const node = (id, status) => ({ id, title: `Stream ${id}`, lengthSeconds: 7200, createdAt: "2026-11-28T17:00:00Z", status, previewThumbnailURL: "https://static-cdn.jtvnw.net/cf_vods/a/thumb0-320x180.jpg", game: { name: "Valorant" } });
+  const fetchImpl = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      data: {
+        user: {
+          login: "lirik",
+          displayName: "LIRIK",
+          profileImageURL: "https://static-cdn.jtvnw.net/p-70x70.png",
+          videos: { edges: [{ node: node("300", "RECORDING") }, { node: node("200", "RECORDED") }] },
+          clips: {
+            edges: [
+              { node: { slug: "FunnyClip-abc_1", title: "no way", viewCount: 900, durationSeconds: 37.4, createdAt: "2026-11-23T19:10:47Z", thumbnailURL: "https://static-cdn.jtvnw.net/x/thumb-0000000000-1920x1080.jpg", game: { name: "GTA" } } },
+              { node: { slug: "../bad", title: "bad", viewCount: 1, durationSeconds: 10 } },
+              { node: { slug: "NoLength", title: "zero", viewCount: 1, durationSeconds: 0 } },
+            ],
+          },
+        },
+      },
+    }),
+  });
+  const listing = await twitchChannel("lirik", fetchImpl);
+  assert.deepEqual(listing.channel, { source: "twitch", login: "lirik", name: "LIRIK", picture: "https://static-cdn.jtvnw.net/p-70x70.png" });
+  assert.deepEqual(listing.streams.map((stream) => stream.id), ["200"], "a broadcast still going out can't be clipped yet");
+  assert.deepEqual(listing.clips, [
+    { id: "twclip:FunnyClip-abc_1", source: "twitch", title: "no way", seconds: 37.4, views: 900, createdAt: "2026-11-23T19:10:47Z", game: "GTA", thumb: "https://static-cdn.jtvnw.net/x/thumb-0000000000-480x272.jpg", channel: "LIRIK", login: "lirik" },
+  ]);
+
+  const missing = async () => ({ ok: true, status: 200, json: async () => ({ data: { user: null } }) });
+  await assert.rejects(twitchChannel("nobody", missing), { status: 404 });
+});
+
+test("a Kick channel lists its finished broadcasts and its clips, and leaves out what it can't open", async () => {
+  const uuid = "6060da49-216a-4828-ac41-62d307ce8825";
+  const answers = {
+    "/api/v2/channels/xqc": { slug: "xqc", user: { username: "xQc", profile_pic: "https://files.kick.com/p.webp" } },
+    "/api/v2/channels/xqc/videos": [
+      { is_live: true, session_title: "live now", duration: 0, video: { uuid: "ab50658c-3257-4bbc-a1a0-fa82a30c3f70" } },
+      { is_live: false, session_title: "yesterday", duration: 41_017_000, start_time: "2026-11-27 21:54:07", categories: [{ name: "Just Chatting" }], source: "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/11/27/21/54/grz1HiLuGURr/media/hls/master.m3u8", video: { uuid: uuid.toUpperCase() } },
+      { is_live: false, session_title: "short", duration: 90_000, source: "https://evil.example/media/hls/master.m3u8", video: { uuid: "ab50658c-3257-4bbc-a1a0-fa82a30c3f71" } },
+    ],
+    "/api/v2/channels/xqc/clips": {
+      clips: [
+        { id: "clip_01M7QZ864DK0K76T3Q16X01S9B", title: "lmlml", duration: 30, views: 32322, created_at: "2026-11-18T18:38:41.637663Z", thumbnail_url: "https://clips.kick.com/t.webp", category: { name: "Just Chatting" } },
+        { id: "clip_../../x", title: "bad", duration: 30 },
+      ],
+    },
+  };
+  const fetchImpl = async (url) => {
+    const body = answers[new URL(url).pathname];
+    return body ? { ok: true, status: 200, json: async () => body } : { ok: false, status: 404, json: async () => null };
+  };
+  const listing = await kickChannel("xqc", fetchImpl);
+  assert.deepEqual(listing.channel, { source: "kick", login: "xqc", name: "xQc", picture: "https://files.kick.com/p.webp" });
+  assert.deepEqual(listing.streams[0], {
+    id: `kick:${uuid}`,
+    source: "kick",
+    title: "yesterday",
+    seconds: 41017,
+    createdAt: "2026-11-27T21:54:07.000Z",
+    game: "Just Chatting",
+    thumb: "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/11/27/21/54/grz1HiLuGURr/media/thumbnails/thumb5.jpg",
+  });
+  assert.equal(listing.streams[1].thumb, null);
+  assert.deepEqual(listing.clips.map((clip) => [clip.id, clip.channel, clip.login]), [["kickclip:clip_01M7QZ864DK0K76T3Q16X01S9B", "xQc", "xqc"]]);
+
+  await assert.rejects(kickChannel("nobody", fetchImpl), { status: 404 });
 });
 
 const started = Date.parse("2026-11-26T18:00:00Z");

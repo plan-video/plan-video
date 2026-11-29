@@ -116,6 +116,47 @@ async function latest(channel, env, signal) {
   return done[0];
 }
 
+const CHANNEL_LIST = 36;
+
+/**
+ * A channel's latest past livestreams, from its Streams tab. YouTube has no viewer clips to list. `channel`
+ * is a path such as "@name".
+ */
+export async function youtubeChannel(channel, env, signal) {
+  let text;
+  try {
+    text = await run(env.ytdlp || "yt-dlp", [...ytArgs(env), "--flat-playlist", "-I", `1:${CHANNEL_LIST + 3}`, "-J", `https://www.youtube.com/${channel}/streams`], { timeout: 60_000, signal });
+  } catch (error) {
+    if (signal?.aborted || error?.status === 503) throw error;
+    throw new StreamError(404, "There's no YouTube channel with that name, or it has never streamed.");
+  }
+  const data = JSON.parse(text);
+  const streams = (Array.isArray(data?.entries) ? data.entries : []).flatMap((entry) => {
+    if (!ID.test(entry?.id ?? "") || (entry.live_status && entry.live_status !== "was_live" && entry.live_status !== "not_live")) return [];
+    const stamp = Number(entry.release_timestamp ?? entry.timestamp);
+    return [{
+      id: `yt:${entry.id}`,
+      source: "youtube",
+      title: String(entry.title ?? ""),
+      seconds: Math.round(Number(entry.duration) || 0),
+      createdAt: Number.isFinite(stamp) && stamp > 0 ? new Date(stamp * 1000).toISOString() : null,
+      game: "",
+      thumb: `https://i.ytimg.com/vi/${entry.id}/mqdefault.jpg`,
+    }];
+  });
+  const avatar = (Array.isArray(data?.thumbnails) ? data.thumbnails : []).find((thumb) => thumb?.id === "avatar_uncropped")?.url;
+  return {
+    channel: {
+      source: "youtube",
+      login: channel,
+      name: String(data?.channel ?? data?.uploader ?? channel).replace(/ - Live$/, ""),
+      picture: typeof avatar === "string" && avatar.startsWith("https://") ? avatar.replace(/=s\d+$/, "=s88") : null,
+    },
+    streams: streams.slice(0, CHANNEL_LIST),
+    clips: [],
+  };
+}
+
 export async function findYouTubeVideo(link, env, signal) {
   const id = link.vod ?? (await latest(link.channel, env, signal));
   const data = await info(id, env, signal);

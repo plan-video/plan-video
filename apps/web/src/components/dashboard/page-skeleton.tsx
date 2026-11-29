@@ -69,6 +69,10 @@ function Words(props: { children: string; class?: string }) {
 
 /** What Stream Clipper showed last time, so its skeleton draws as many streams the same way. */
 export const CLIPS_SHOWN_KEY = "plan.clips-shown";
+/** How many channels Stream Clipper listed last time. */
+export const CLIPS_CHANNELS_KEY = "plan.clips-channels";
+/** Stream Clipper's open tab: "recent" or a channel. */
+export const CLIPS_TAB_KEY = "plan.clips-tab";
 
 function storedValue(key: string): string | null {
   try {
@@ -256,6 +260,8 @@ function ClipsSkeleton() {
   const shown = storedValue(CLIPS_SHOWN_KEY);
   const count = Math.min(Number(shown) || 0, 12);
   const list = storedValue("plan.clips-view") === "list";
+  const channels = Number(storedValue(CLIPS_CHANNELS_KEY)) || 0;
+  const onChannel = channels > 0 && (storedValue(CLIPS_TAB_KEY) ?? "recent") !== "recent";
   return (
     <div class="flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10">
       <Bar class="size-12 rounded-xl max-md:size-9" />
@@ -268,32 +274,46 @@ function ClipsSkeleton() {
             <Words>{t("Paste a Twitch, Kick or YouTube link")}</Words>
           </p>
           <div class="flex items-center gap-2">
-            <span class="flex h-7 items-center gap-1.5 pl-1.5 text-xs font-450">
-              <Bar class="size-4" />
-              <Words>{t("Paste")}</Words>
-            </span>
             <span class="flex-1" />
             <Bar class="size-9 rounded-full" />
           </div>
         </div>
         <div class="mx-4 flex items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-4 py-2.5">
           <p class="min-w-0 text-xs">
-            <Words>{t("Each stream uses about 35 minutes of your monthly captions, however long it is.")}</Words>
+            <Words>{t("Long or short, every stream counts as one.")}</Words>
           </p>
           <span class="ml-auto flex shrink-0 gap-1.5">
             <For each={times(3)}>{() => <Bar class="size-4.5 rounded-[5px]" />}</For>
           </span>
         </div>
       </div>
-      {shown !== null ? (
+      {channels ? null : (
+        <div class="mt-5 flex justify-center">
+          <span class="flex h-7 items-center gap-1 pl-1.5 text-xs font-450">
+            <Bar class="size-5" />
+            <Words>{t("Add your channel")}</Words>
+          </span>
+        </div>
+      )}
+      {shown !== null || channels ? (
         <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
-          <div class="flex flex-wrap items-center gap-2 px-2">
-            <p class="mr-auto text-base font-medium max-sm:w-full">
-              <Words>{t("Recent streams")}</Words>
-            </p>
-            <Bar class="h-7 w-30" />
-            <Bar class="h-7 w-30" />
-            <Bar class="h-7 w-16" />
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
+            {channels ? (
+              <div class="flex flex-wrap gap-0.5">
+                {shown !== null && !onChannel ? <Bar class="h-7 w-18" /> : null}
+                <For each={times(Math.min(channels, 10))}>{() => <Bar class="h-7 w-24" />}</For>
+                <Bar class="size-7" />
+              </div>
+            ) : (
+              <p class="text-base font-medium max-sm:w-full">
+                <Words>{t("Recent")}</Words>
+              </p>
+            )}
+            <span class="ml-auto flex gap-2">
+              <Bar class={onChannel ? "h-7 w-32" : "h-7 w-30"} />
+              <Bar class="h-7 w-30" />
+              <Bar class="h-7 w-16" />
+            </span>
           </div>
           {list ? (
             <div class="flex flex-col gap-0.5">

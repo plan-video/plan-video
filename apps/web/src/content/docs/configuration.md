@@ -140,6 +140,18 @@ Optional: `clips` works without it.
 | --- | --- | --- |
 | `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Give it to `planvideo-clips` with mode `600`. |
 
+## twitch.env
+
+For Stream Clipper's live chat bot; without it, `twitch` offers nothing. [Twitch app](/docs/twitch-app) explains each one.
+
+| Key | | What it does |
+| --- | --- | --- |
+| `TWITCH_CLIENT_ID` | required | The Twitch app's Client ID |
+| `TWITCH_CLIENT_SECRET` | required | One of its Client Secrets |
+| `TWITCH_BOT_REFRESH_TOKEN` | required | The bot account's login, from `services/twitch/scripts/bot-login.mjs`. Renewed copies are kept in the database after that. |
+| `SUPABASE_SERVICE_ROLE_KEY` | required | Reads and writes the `twitch_` tables |
+| `TOKEN_KEY` | required | 32 random bytes, base64 (`openssl rand -base64 32`), that seal each streamer's Twitch login. Keep it: a new one means everyone connects again. |
+
 ## billing.env
 
 | Key | | What it does |

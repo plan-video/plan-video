@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 
-import { answerFor, handleMoments, readRequest, virality } from "./moments.mjs";
+import { answerFor, handleMoments, promptFor, readRequest, virality } from "./moments.mjs";
 import { json, Refused } from "./handler.mjs";
 
 const words = (...list) => list.map(([text, start, end]) => ({ text, start, end }));
@@ -35,6 +35,19 @@ test("overlapping picks in one window keep the better one, and the count holds",
   const pick = (window, start, end, mark) => ({ window, start, end, ...marks(mark), title: `t${mark}`, caption: "", reason: "" });
   const { moments } = answerFor({ moments: [pick(0, 0, 30, 4), pick(0, 10, 40, 8), pick(1, 0, 20, 6), pick(1, 30, 50, 1)] }, request);
   assert.deepEqual(moments.map((moment) => moment.title), ["t8", "t6"]);
+});
+
+test("a moment the streamer marked is kept over better ones when the count is full", () => {
+  const marked = { ...window0, said: [{ phrase: "clip that", at: 31.5 }, { phrase: "x", at: 900 }] };
+  const request = readRequest({ windows: [window0, marked], count: 1 });
+  assert.deepEqual(request.windows[1].said, [{ phrase: "clip that", at: 31.5 }]);
+  assert.match(promptFor(request), /Marked: the streamer said "clip that" at \[31\.5\]/);
+  const typed = readRequest({ windows: [{ ...window0, said: [{ phrase: "!clip ace", at: 20, by: "chat", count: 3 }] }] });
+  assert.deepEqual(typed.windows[0].said, [{ phrase: "!clip ace", at: 20, by: "chat", count: 3 }]);
+  assert.match(promptFor(typed), /Marked: chat typed "!clip ace" at \[20\.0\], 3 times/);
+  const pick = (window, start, end, mark) => ({ window, start, end, ...marks(mark), title: `t${mark}`, caption: "", reason: "" });
+  const { moments } = answerFor({ moments: [pick(0, 0, 30, 9), pick(1, 0, 30, 3), pick(1, 31, 50, 2)] }, request);
+  assert.deepEqual(moments.map((moment) => [moment.window, moment.title]), [[1, "t3"]]);
 });
 
 test("virality weighs the payoff and the hook above the rest, and stays within 0 to 100", () => {

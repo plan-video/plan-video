@@ -4,9 +4,9 @@
 import { spawn } from "node:child_process";
 
 import { StreamError, pickVideo, piecesBetween, readPieces } from "./hls.mjs";
-import { curlFetch, findKickClips, findKickVideo, kickHeaders, parseKickLink, readKickChat } from "./kick.mjs";
-import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard } from "./twitch.mjs";
-import { findYouTubeVideo, heatmapClips, parseYouTubeLink, youtubeAudio, youtubeChat, youtubeStretch } from "./youtube.mjs";
+import { curlFetch, findKickClips, findKickVideo, kickChannel, kickClipUrl, kickHeaders, parseKickLink, readKickChat } from "./kick.mjs";
+import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard, twitchChannel, twitchClipUrl } from "./twitch.mjs";
+import { findYouTubeVideo, heatmapClips, parseYouTubeLink, youtubeAudio, youtubeChannel, youtubeChat, youtubeStretch } from "./youtube.mjs";
 import { pieceBytes } from "./audio.mjs";
 import { parseMaster } from "./hls.mjs";
 
@@ -23,15 +23,43 @@ export function parseLink(input) {
 
 const KICK_ID = /^kick:([0-9a-f-]{36})$/;
 const YOUTUBE_ID = /^yt:([A-Za-z0-9_-]{11})$/;
+const TWITCH_CLIP_ID = /^twclip:([A-Za-z0-9_-]{4,100})$/;
+const KICK_CLIP_ID = /^kickclip:(clip_[0-9A-Z]{26})$/;
 
-/** A broadcast's id as the browser keeps it: Twitch's number, or "kick:" / "yt:" and the platform's own id. */
+/**
+ * A broadcast's id as the browser keeps it: Twitch's number, or "kick:" / "yt:" and the platform's own id.
+ * A viewer's clip is "twclip:" or "kickclip:" and the clip's own id, and opens like a short broadcast.
+ */
 export function sourceOfId(id) {
   if (/^\d{6,12}$/.test(id)) return { source: "twitch", vod: id };
   const kick = KICK_ID.exec(id);
   if (kick) return { source: "kick", vod: kick[1] };
   const youtube = YOUTUBE_ID.exec(id);
   if (youtube) return { source: "youtube", vod: youtube[1] };
+  const twitchClip = TWITCH_CLIP_ID.exec(id);
+  if (twitchClip) return { source: "twitch", clip: twitchClip[1] };
+  const kickClip = KICK_CLIP_ID.exec(id);
+  if (kickClip) return { source: "kick", clip: kickClip[1] };
   return null;
+}
+
+const CHANNEL_NAMES = { twitch: /^[a-zA-Z0-9_]{2,25}$/, kick: /^[a-zA-Z0-9_-]{2,30}$/, youtube: /^[a-zA-Z0-9_.-]{3,30}$/ };
+
+/** A channel from its link, or from its name on `source`; null when it can't be one. */
+export function parseChannel(source, input) {
+  const text = String(input ?? "").trim();
+  const linked = parseLink(text);
+  if (linked) return linked.channel ? { source: linked.source, login: linked.channel } : null;
+  const name = text.replace(/^@/, "");
+  if (!Object.hasOwn(CHANNEL_NAMES, source) || !CHANNEL_NAMES[source].test(name)) return null;
+  return { source, login: source === "youtube" ? `@${name}` : name.toLowerCase() };
+}
+
+/** The channel's name and picture, its latest past broadcasts, and its viewers' clips of the last month. */
+export function readChannel(channel, { fetchImpl = fetch, env = {}, signal } = {}) {
+  if (channel.source === "kick") return kickChannel(channel.login, env.kickFetch ?? curlFetch);
+  if (channel.source === "youtube") return youtubeChannel(channel.login, env, signal);
+  return twitchChannel(channel.login, fetchImpl);
 }
 
 /** What the browser is told about a broadcast. */
@@ -111,6 +139,28 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
   };
 }
 
+/** A clip's MP4 or HLS address as an ordinary MP4 at `out`, without re-encoding. */
+function copyToMp4(url, out, ffmpeg = "ffmpeg", signal) {
+  return new Promise((resolve, reject) => {
+    const args = ["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "https,tls,tcp,crypto", "-i", url, "-c", "copy", "-movflags", "+faststart", "-f", "mp4", out];
+    const child = spawn(ffmpeg, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    const kill = () => child.kill("SIGKILL");
+    signal?.addEventListener("abort", kill, { once: true });
+    child.stderr.on("data", (data) => (stderr = (stderr + data).slice(-2000)));
+    child.on("error", (error) => reject(error.code === "ENOENT" ? new StreamError(503, "ffmpeg isn't installed on the server.") : error));
+    child.on("close", (code) => {
+      signal?.removeEventListener("abort", kill);
+      if (signal?.aborted) reject(signal.reason);
+      else if (code !== 0) {
+        // ffmpeg's words can hold the signed address, so they stay in the log.
+        console.warn("clips: copying a clip failed:", stderr.trim().split("\n").at(-1) ?? code);
+        reject(new StreamError(502, "The clip couldn't be read. Try again in a moment."));
+      } else resolve();
+    });
+  });
+}
+
 /** The HLS pieces covering [start, end) at up to `lines` tall, for Twitch and Kick. */
 async function hlsStretch(lists, start, end, lines, fetchImpl, headers) {
   const picture = pickVideo(lists, lines);
@@ -139,6 +189,12 @@ async function cachedLists(key, read) {
 export async function writeStretch(id, start, end, lines, out, { fetchImpl = fetch, env = {}, remux, signal }) {
   const which = sourceOfId(id);
   if (!which) throw new StreamError(400, "That broadcast can't be read.");
+  if (which.clip) {
+    // A clip is short enough to send whole, so its own start is the file's.
+    const url = which.source === "kick" ? await kickClipUrl(which.clip, env.kickFetch ?? curlFetch) : await twitchClipUrl(which.clip, lines, fetchImpl);
+    await copyToMp4(url, out, env.ffmpeg, signal);
+    return start;
+  }
   if (which.source === "youtube") return youtubeStretch(which.vod, start, end, lines, out, env, signal);
   let lists;
   let headers;

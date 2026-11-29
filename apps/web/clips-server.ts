@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
-import { handleScan, handleVideo, json, Refused } from "../../services/clips/handler.mjs";
+import { handleChannel, handleFind, handleScan, handleVideo, json, Refused } from "../../services/clips/handler.mjs";
 import { StreamError } from "../../services/clips/hls.mjs";
 import { serverEnv } from "./server-env";
 
@@ -16,7 +16,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0];
-        const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : null;
+        const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/find" ? handleFind : null;
         if (!handle) {
           next();
           return;
@@ -29,6 +29,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
           transcribeUrl: `${self}/api/transcribe`,
           agentUrl: `${self}/api/agent/moments`,
+          findUrl: `${self}/api/agent/find`,
           ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",
           ffprobe: envFile.FFPROBE?.trim() || "ffprobe",
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",

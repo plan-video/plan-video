@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { getTextLook } from "@plan.video/runtime";
+
 import {
   CROP_LABELS,
   LAYOUT_HEIGHT,
@@ -22,6 +24,22 @@ export const HOOK_SECONDS = 3.2;
 export const HOOK_SIZE = 88;
 /** Under the feed's own buttons at the top. */
 export const HOOK_Y = 340 / 1920;
+
+/** How the hook comes in. */
+export type HookMotion = "pop" | "slide" | "words" | "fade";
+const HOOK_IN: Record<Exclude<HookMotion, "words">, { type: string; seconds: number }> = {
+  pop: { type: "pop", seconds: 0.3 },
+  slide: { type: "slideDown", seconds: 0.45 },
+  fade: { type: "fade", seconds: 0.4 },
+};
+export const HOOK_OUT_SECONDS = 0.3;
+
+/** Seconds the hook takes to come in: word by word, a fifth of a second a word, done by half its time. */
+export function hookInSeconds(motion: HookMotion, text: string, seconds: number): number {
+  if (motion !== "words") return HOOK_IN[motion].seconds;
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.round(Math.min(words * 0.2, seconds / 2) * 100) / 100;
+}
 
 export type PostClip = {
   /** What `src` names. */
@@ -57,6 +75,11 @@ export type PostHook = {
   size?: number;
   /** The hook's middle as a share of the frame's height. */
   y?: number;
+  /** The face, colour and outlines; the gaming look when left out. */
+  look?: TextLookName;
+  /** The words' colour, in place of the look's. */
+  fill?: string;
+  motion?: HookMotion;
 };
 
 export type PostSpec = {
@@ -225,11 +248,15 @@ function captionsAt(slots: Slot[]): number | null {
   return under < LAYOUT_HEIGHT - 300 ? under : Math.round(LAYOUT_HEIGHT * 0.72);
 }
 
-/** The hook in the captions' gaming face, its box wide enough for two lines. */
+/** The hook in its look, its box wide enough for two lines. */
 function hookText(hook: PostHook): PostNode {
-  const size = Math.round(hook.size ?? HOOK_SIZE);
+  const look = getTextLook(hook.look) ?? getTextLook("hook")!;
+  const size = Math.round((hook.size ?? HOOK_SIZE) * look.size);
+  const em = (value: number) => Math.round(value * size);
   const height = Math.round(size * 3.9);
   const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
+  const motion = hook.motion ?? "pop";
+  const fill = hook.fill ?? (typeof look.fill === "string" ? look.fill : look.fill.from);
   return {
     tag: "text",
     props: {
@@ -240,21 +267,31 @@ function hookText(hook: PostHook): PostNode {
       height,
       start: 0,
       end: Math.round(hook.seconds * 1000) / 1000,
-      fontFamily: "Luckiest Guy",
-      fontWeight: 400,
+      fontFamily: look.font,
+      fontWeight: look.weight,
+      ...(look.italic ? { fontStyle: "italic" } : {}),
       fontSize: size,
-      textCase: "upper",
+      ...(look.letterSpacing ? { letterSpacing: em(look.letterSpacing) } : {}),
+      ...(look.textCase ? { textCase: look.textCase } : {}),
       textAlign: "center",
       textBaseline: "middle",
       leading: 1.05,
-      color: "#FFFFFF",
+      color: fill,
     },
     text: hook.text,
     children: [
-      node("stroke", { color: "#000000", width: Math.round(size * 0.18), join: "round" }),
-      node("shadow", { color: "#000000", opacity: 0.8, blur: Math.round(size * 0.3) }),
-      node("animation", { type: "pop", duration: 0.3 }),
-      node("animation", { type: "fade", phase: "out", duration: 0.3 }),
+      ...(look.strokes ?? []).map((stroke) => node("stroke", { color: stroke.color, width: em(stroke.width), join: "round" })),
+      ...(look.shadows ?? []).map((shadow) =>
+        node("shadow", {
+          color: shadow.color,
+          opacity: shadow.opacity ?? 1,
+          blur: em(shadow.blur),
+          ...(shadow.x ? { offsetX: em(shadow.x) } : {}),
+          ...(shadow.y ? { offsetY: em(shadow.y) } : {}),
+        }),
+      ),
+      node("animation", { type: motion === "words" ? "appearWord" : HOOK_IN[motion].type, duration: hookInSeconds(motion, hook.text, hook.seconds) }),
+      node("animation", { type: "fade", phase: "out", duration: HOOK_OUT_SECONDS }),
     ],
   };
 }
