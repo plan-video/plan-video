@@ -37,7 +37,7 @@ import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
 import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, sourceUrl } from "./sources";
-import { useTwitchLoginReturn } from "./twitch-bot";
+import { TwitchBotPanel, useTwitchLoginReturn } from "./twitch-bot";
 
 type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
 
@@ -320,7 +320,7 @@ export function DashboardClipsView() {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <DashboardPageHeader crumbs={crumbs()} noPhoneCrumbs={!!selected()}>
-        <Show when={open.stream}>
+        <Show when={open.stream} fallback={<TwitchBotPanel />}>
           {(stream) => (
             <>
               <Show when={!isViewerClip(stream().video.id) && stream().video.id} keyed>

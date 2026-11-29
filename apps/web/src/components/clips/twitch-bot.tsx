@@ -2,12 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { useNavigate } from "@solidjs/router";
 import { Show, createEffect, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
-import { DashboardDividedStack, DashboardInfoActionRow, DashboardSurfaceSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
@@ -89,56 +88,12 @@ function ChannelPicture(props: { channel: TwitchChannel | null | undefined }) {
   );
 }
 
-/** Stream Clipper's row: connect the channel, or once it is, a way to its settings. */
-export function TwitchBot() {
-  const { busy, connect } = useConnection();
-  const navigate = useNavigate();
-
-  return (
-    <Show when={twitchAvailable() && twitchChannel() !== undefined}>
-      <div class="flex items-center gap-2.5 rounded-lg border border-(--plane-border-subtle) p-2.5">
-        <ChannelPicture channel={twitchChannel()} />
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Show
-            when={twitchChannel()}
-            fallback={
-              <>
-                <p class="text-xs font-medium text-foreground">{t("Clip live on Twitch")}</p>
-                <p class="text-xxs text-muted-foreground">{t("Clips the moment a command is typed and replies in chat with the link.")}</p>
-              </>
-            }
-          >
-            {(channel) => (
-              <>
-                <p class="truncate text-xs font-medium text-foreground">{channel().name}</p>
-                <p class="text-xxs text-muted-foreground">{channel().settings.paused ? t("Paused") : t("plan.video clips it live and replies in chat.")}</p>
-              </>
-            )}
-          </Show>
-        </div>
-        <Show
-          when={twitchChannel()}
-          fallback={
-            <Button type="button" variant="secondary" disabled={busy()} onClick={() => void connect()}>
-              {t("Connect")}
-            </Button>
-          }
-        >
-          <Button type="button" variant="ghost" onClick={() => navigate("/dashboard?dashboard=settings")}>
-            {t("Bot settings")}
-          </Button>
-        </Show>
-      </div>
-    </Show>
-  );
-}
-
 type Choice<T> = { value: T; name: string };
 
 function ChoiceSelect<T extends string | number>(props: { label: string; value: T; choices: Choice<T>[]; onChange: (value: T) => void }) {
   return (
     <Select<Choice<T>>
-      class="w-52 shrink-0"
+      class="w-40 shrink-0"
       options={props.choices}
       value={props.choices.find((choice) => choice.value === props.value)}
       onChange={(choice) => choice && choice.value !== props.value && props.onChange(choice.value)}
@@ -157,12 +112,24 @@ function ChoiceSelect<T extends string | number>(props: { label: string; value: 
   );
 }
 
+function Row(props: { title: string; description: string; children: JSX.Element }) {
+  return (
+    <div class="flex items-center gap-3 py-2.5">
+      <div class="min-w-0 flex-1">
+        <p class="text-xs text-foreground">{props.title}</p>
+        <p class="mt-0.5 text-xxs text-muted-foreground">{props.description}</p>
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
 function SwitchRow(props: { title: string; description: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <Toggle checked={props.checked} onChange={props.onChange} class="flex items-center gap-4">
-      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
+    <Toggle checked={props.checked} onChange={props.onChange} class="flex items-center gap-3 py-2.5">
+      <SwitchLabel class="min-w-0 flex-1 cursor-pointer text-xs font-normal">
         <span class="block text-foreground">{props.title}</span>
-        <span class="mt-1 block text-muted-foreground">{props.description}</span>
+        <span class="mt-0.5 block text-xxs text-muted-foreground">{props.description}</span>
       </SwitchLabel>
       <SwitchInput aria-label={props.title} />
       <SwitchControl variant="compact">
@@ -174,8 +141,8 @@ function SwitchRow(props: { title: string; description: string; checked: boolean
 
 const seconds = (count: number) => (count < 60 ? t("{count, plural, one {# second} other {# seconds}}", { count }) : t("{count, plural, one {# minute} other {# minutes}}", { count: count / 60 }));
 
-/** Settings → Twitch bot: the connected channel and how the bot behaves in its chat. */
-export function TwitchBotSection() {
+/** Stream Clipper's "Twitch bot" button: connect the channel, and how the bot behaves in its chat. */
+export function TwitchBotPanel() {
   useTwitchLoginReturn();
   const { busy, connect, disconnect } = useConnection();
 
@@ -191,23 +158,30 @@ export function TwitchBotSection() {
     }
   };
 
-  const row = (title: string, description: string, action: JSX.Element) => <DashboardInfoActionRow title={title} description={description} action={action} />;
-
   return (
     <Show when={!inGuestMode() && twitchAvailable() && twitchChannel() !== undefined}>
-      <DashboardSurfaceSection title={t("Twitch bot")}>
-        <DashboardDividedStack>
-          <DashboardInfoActionRow
-            title={twitchChannel()?.name ?? t("Clip live on Twitch")}
-            leading={<ChannelPicture channel={twitchChannel()} />}
-            description={
-              twitchChannel()
-                ? t("When chat types {commands} while you're live, plan.video clips it. Change the commands under Clip words in Stream Clipper.", {
-                    commands: (twitchChannel()?.commands ?? []).join(", "),
-                  })
-                : t("Clips the moment a command is typed and replies in chat with the link.")
-            }
-            action={
+      <Popover placement="bottom-end">
+        <PopoverTrigger as={Button} type="button" variant="ghost" class="gap-1.5 px-2.5">
+          <SourceMark id="twitch" class="size-4 rounded-[4px]" />
+          {t("Twitch bot")}
+          <Show when={twitchChannel()?.settings.paused}>
+            <span class="text-muted-foreground">· {t("Paused")}</span>
+          </Show>
+        </PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent class="z-[10000] flex w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl p-0">
+            <div class="flex items-center gap-2.5 p-3">
+              <ChannelPicture channel={twitchChannel()} />
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p class="truncate text-sm font-medium text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
+                <p class="text-xxs text-muted-foreground">
+                  {twitchChannel()
+                    ? t("When chat types {commands} while you're live, plan.video clips it. Change the commands under Clip words.", {
+                        commands: (twitchChannel()?.commands ?? []).join(", "),
+                      })
+                    : t("Clips the moment a command is typed and replies in chat with the link.")}
+                </p>
+              </div>
               <Show
                 when={twitchChannel()}
                 fallback={
@@ -216,66 +190,60 @@ export function TwitchBotSection() {
                   </Button>
                 }
               >
-                <Button type="button" variant="secondary" disabled={busy()} onClick={() => void disconnect()}>
+                <Button type="button" variant="ghost" disabled={busy()} onClick={() => void disconnect()}>
                   {t("Disconnect")}
                 </Button>
               </Show>
-            }
-          />
-          <Show when={twitchChannel()?.settings}>
-            {(settings) => (
-              <>
-                <SwitchRow
-                  title={t("Pause the bot")}
-                  description={t("Chat commands do nothing until you turn this off. Your channel stays connected.")}
-                  checked={settings().paused}
-                  onChange={(paused) => void change({ paused })}
-                />
-                {row(
-                  t("Who can clip"),
-                  t("You can always clip in your own chat."),
-                  <ChoiceSelect
-                    label={t("Who can clip")}
-                    value={settings().who}
-                    choices={[
-                      { value: "everyone", name: t("Everyone") },
-                      { value: "members", name: t("Subscribers, VIPs and mods") },
-                      { value: "mods", name: t("Mods only") },
-                    ]}
-                    onChange={(who) => void change({ who })}
-                  />,
-                )}
-                {row(
-                  t("Time between clips"),
-                  t("Asking again within this time doesn't make another clip."),
-                  <ChoiceSelect
-                    label={t("Time between clips")}
-                    value={settings().cooldown}
-                    choices={([15, 30, 60, 120] as const).map((value) => ({ value, name: seconds(value) }))}
-                    onChange={(cooldown) => void change({ cooldown })}
-                  />,
-                )}
-                {row(
-                  t("Clip length"),
-                  t("How far back each clip reaches."),
-                  <ChoiceSelect
-                    label={t("Clip length")}
-                    value={settings().clipSeconds}
-                    choices={([15, 30, 60] as const).map((value) => ({ value, name: seconds(value) }))}
-                    onChange={(clipSeconds) => void change({ clipSeconds })}
-                  />,
-                )}
-                <SwitchRow
-                  title={t("Reply in chat")}
-                  description={t("The bot answers with the clip's link. Off, clips are still made and show up in Stream Clipper.")}
-                  checked={settings().replies}
-                  onChange={(replies) => void change({ replies })}
-                />
-              </>
-            )}
-          </Show>
-        </DashboardDividedStack>
-      </DashboardSurfaceSection>
+            </div>
+            <Show when={twitchChannel()?.settings}>
+              {(settings) => (
+                <div class="flex flex-col divide-y divide-(--plane-border-subtle) border-t border-(--plane-border-subtle) px-3">
+                  <SwitchRow
+                    title={t("Pause the bot")}
+                    description={t("Chat commands do nothing until you turn this off. Your channel stays connected.")}
+                    checked={settings().paused}
+                    onChange={(paused) => void change({ paused })}
+                  />
+                  <Row title={t("Who can clip")} description={t("You can always clip in your own chat.")}>
+                    <ChoiceSelect
+                      label={t("Who can clip")}
+                      value={settings().who}
+                      choices={[
+                        { value: "everyone", name: t("Everyone") },
+                        { value: "members", name: t("Subscribers, VIPs and mods") },
+                        { value: "mods", name: t("Mods only") },
+                      ]}
+                      onChange={(who) => void change({ who })}
+                    />
+                  </Row>
+                  <Row title={t("Time between clips")} description={t("Asking again within this time doesn't make another clip.")}>
+                    <ChoiceSelect
+                      label={t("Time between clips")}
+                      value={settings().cooldown}
+                      choices={([15, 30, 60, 120] as const).map((value) => ({ value, name: seconds(value) }))}
+                      onChange={(cooldown) => void change({ cooldown })}
+                    />
+                  </Row>
+                  <Row title={t("Clip length")} description={t("How far back each clip reaches.")}>
+                    <ChoiceSelect
+                      label={t("Clip length")}
+                      value={settings().clipSeconds}
+                      choices={([15, 30, 60] as const).map((value) => ({ value, name: seconds(value) }))}
+                      onChange={(clipSeconds) => void change({ clipSeconds })}
+                    />
+                  </Row>
+                  <SwitchRow
+                    title={t("Reply in chat")}
+                    description={t("The bot answers with the clip's link. Off, clips are still made and show up in Stream Clipper.")}
+                    checked={settings().replies}
+                    onChange={(replies) => void change({ replies })}
+                  />
+                </div>
+              )}
+            </Show>
+          </PopoverContent>
+        </PopoverPortal>
+      </Popover>
     </Show>
   );
 }

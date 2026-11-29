@@ -6,7 +6,6 @@ import { Match, Show, Switch, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { DefaultCalendarViewToggle } from "@/components/calendar/view-toggle";
-import { TwitchBotSection } from "@/components/clips/twitch-bot";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
@@ -244,7 +243,6 @@ export function DashboardSettingsView() {
       <DashboardTimeZoneSection />
       <DashboardCalendarSection />
       <DashboardNewPostSection />
-      <TwitchBotSection />
       <DashboardPermissionsSection />
     </DashboardScrollView>
   );

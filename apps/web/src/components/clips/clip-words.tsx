@@ -31,7 +31,6 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { loadTwitch, saveTwitchSettings, setTwitchChannel, twitchChannel } from "@/lib/twitch-live";
 
-import { TwitchBot } from "./twitch-bot";
 
 /** The live bot answers the same commands a scan looks for; only a change made here is sent, never a default. */
 function pushCommands() {
@@ -105,7 +104,6 @@ export function ClipWords() {
                 placeholder="!clipit"
               />
             </Show>
-            <TwitchBot />
           </div>
         </PopoverContent>
       </PopoverPortal>
