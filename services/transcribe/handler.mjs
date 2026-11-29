@@ -13,6 +13,11 @@ const STALL_MS = 30_000;
 const SLOWEST_BYTES_PER_SECOND = 8 * 1024;
 
 const PAUSE_SECONDS = 0.45;
+/** Below this, Scribe gave the word under a 60% chance: the editor marks it to check. */
+const UNSURE_LOGPROB = Math.log(0.6);
+/** ElevenLabs bills keyterms once per request, whatever their number; it allows 1,000 of up to 50 characters. */
+const MAX_KEYTERMS = 100;
+const MAX_KEYTERM_CHARS = 50;
 
 const HOUR = 3600;
 /** Hours of audio a month, by user_data.access_level; captionHours in apps/web/src/lib/plans.ts must match. A clip longer than what's left is refused. */
@@ -378,6 +383,9 @@ async function transcribe(req, res, env, user) {
     form.set("timestamps_granularity", "word");
     // Captions show what was said. "(gunshots)" is not a word.
     form.set("tag_audio_events", "false");
+    // Game sound, teammates and the creator are told apart, so the editor can drop a voice.
+    form.set("diarize", "true");
+    for (const term of keytermsOf(req.headers["x-caption-words"])) form.append("keyterms", term);
 
     let scribe;
     try {
@@ -424,7 +432,7 @@ function toTranscript(payload) {
 
   for (const word of words) {
     const previous = current[current.length - 1];
-    if (previous && word.start - previous.end > PAUSE_SECONDS) flush();
+    if (previous && (word.start - previous.end > PAUSE_SECONDS || word.speaker !== previous.speaker)) flush();
     current.push(word);
     if (/[.!?]$/.test(word.text)) flush();
   }
@@ -432,11 +440,35 @@ function toTranscript(payload) {
   return segments;
 }
 
+/** Words the person fixed before, sent as a URI-encoded JSON list. Anything malformed is no words. */
+export function keytermsOf(header) {
+  if (typeof header !== "string" || header.length === 0 || header.length > 16_384) return [];
+  let list;
+  try {
+    list = JSON.parse(decodeURIComponent(header));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const terms = [];
+  for (const item of list) {
+    const term = typeof item === "string" ? item.replace(/\s+/g, " ").trim() : "";
+    if (!term || term.length > MAX_KEYTERM_CHARS || seen.has(term.toLowerCase())) continue;
+    seen.add(term.toLowerCase());
+    terms.push(term);
+    if (terms.length === MAX_KEYTERMS) break;
+  }
+  return terms;
+}
+
 function wordsOf(words) {
   return (Array.isArray(words) ? words : []).flatMap((word) => {
     const text = typeof word?.text === "string" ? word.text.trim() : "";
     if (word?.type !== "word" || !text || typeof word.start !== "number" || typeof word.end !== "number") return [];
-    return [{ text, start: word.start, end: word.end }];
+    const speaker = typeof word.speaker_id === "string" ? word.speaker_id.slice(0, 40) : undefined;
+    const unsure = typeof word.logprob === "number" && word.logprob < UNSURE_LOGPROB;
+    return [{ text, start: word.start, end: word.end, ...(speaker ? { speaker } : {}), ...(unsure ? { unsure } : {}) }];
   });
 }
 

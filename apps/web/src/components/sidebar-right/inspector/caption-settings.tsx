@@ -42,6 +42,8 @@ type CaptionSettingsProps = {
 
 const FIRST_TILES = 6;
 
+const WORD_COUNTS: (number | undefined)[] = [1, 2, 3, 4, undefined];
+
 /** One grid: the looks, worn over a motion, then Subtle's styles, which bring their own. */
 type CaptionTile = { kind: "look"; look: TextStyle } | { kind: "style"; name: SubtleStyleName };
 
@@ -60,7 +62,7 @@ function StyleTile(props: { name: SubtleStyleName; playing: boolean }) {
   return <SubtleTemplateLook name={props.name} words={words} wordSeconds={CAPTION_WORD_SECONDS} time={time} />;
 }
 
-// Everything but look, preset and colors is the preset's base coat, not in the file unless edited,
+// Everything but look, preset, colors and words is the preset's base coat, not in the file unless edited,
 // which is why this panel is as short as it is.
 export function CaptionSettings(props: CaptionSettingsProps) {
   const editor = useEditor();
@@ -119,6 +121,12 @@ export function CaptionSettings(props: CaptionSettingsProps) {
     // A style brings its own face and colours, so a look worn before goes.
     editor.editProperty(entity(), "look", false);
     setMotion(option);
+  };
+
+  // Unset is the style's own grouping.
+  const wordsAtOnce = () => caption()?.words;
+  const setWordsAtOnce = (next: number | undefined) => {
+    if (next !== wordsAtOnce()) editor.editProperty(entity(), "words", next ?? false);
   };
 
   const slotColor = (index: number) => colors()[index] ?? slots()[index]?.defaultColor ?? 0;
@@ -211,6 +219,29 @@ export function CaptionSettings(props: CaptionSettingsProps) {
           )}
         </For>
       </Show>
+
+      <h3 class="pt-1 text-xs text-muted-foreground">{t("Words at once")}</h3>
+      <div class="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label={t("Words at once")}>
+        <For each={WORD_COUNTS}>
+          {(count) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={count === wordsAtOnce()}
+              title={count === undefined ? t("As the style sets it") : undefined}
+              class={cx(
+                "h-8 truncate rounded-md px-2 text-xs transition-colors focus-ring",
+                count === wordsAtOnce()
+                  ? "bg-foreground/16 text-foreground"
+                  : "bg-accent text-muted-foreground hover:bg-secondary-hover hover:text-foreground",
+              )}
+              onClick={() => setWordsAtOnce(count)}
+            >
+              {count === undefined ? t("Auto") : count}
+            </button>
+          )}
+        </For>
+      </div>
 
       <Show when={openSlot() !== null}>
         <FloatingInspector open anchorRef={anchorRef}>

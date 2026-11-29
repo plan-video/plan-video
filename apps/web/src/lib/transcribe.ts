@@ -4,6 +4,7 @@
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 
+import { learnedCaptionWords } from "@/lib/caption-words";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -21,7 +22,7 @@ export interface ClipTiming {
   at?: (mediaSeconds: number) => number;
 }
 
-/** Less of a word than this inside the trim is a sliver of sound, not the word. */
+/** Less of a cut word than this inside the trim is a sliver of sound, not the word. Uncut words can be shorter: Scribe times "I" or "to" at 0–40 ms. */
 const MIN_HEARD_SECONDS = 0.05;
 
 /** A word cut by the trim ends with it: a recognizer stretches the last word of cut-off audio past its end. */
@@ -33,7 +34,8 @@ export function placeClipWords(transcript: Transcript, clip: ClipTiming, mediaSt
     for (const word of segment.words) {
       const media0 = Math.max(clip.trimStart, mediaStart + word.start);
       const media1 = Math.min(clip.trimEnd, mediaStart + word.end);
-      if (media1 - media0 < MIN_HEARD_SECONDS) continue;
+      const cut = mediaStart + word.start < clip.trimStart || mediaStart + word.end > clip.trimEnd;
+      if (media1 < media0 || (cut && media1 - media0 < MIN_HEARD_SECONDS)) continue;
       words.push({
         ...word,
         start: clip.at ? clip.at(media0) : clip.origin + media0 / rate,
@@ -60,7 +62,7 @@ export function segmentWords(words: TranscriptWord[]): Transcript {
 
   for (const word of sorted) {
     const previous = current[current.length - 1];
-    if (previous && word.start - previous.end > PAUSE_SECONDS) flush();
+    if (previous && (word.start - previous.end > PAUSE_SECONDS || word.speaker !== previous.speaker)) flush();
     current.push(word);
     if (/[.!?]$/.test(word.text)) flush();
   }
@@ -84,6 +86,7 @@ function busyWait(response: Response, payload: unknown, attempt: number): number
 /** The server holds the ElevenLabs key; it never reaches the browser. */
 export async function transcribeAudio(audio: Blob): Promise<Transcript> {
   const started = Date.now();
+  const learned = learnedCaptionWords();
   let response: Response;
   let payload: Transcript | { error?: string; retryAfter?: number } | null;
   for (let attempt = 0; ; attempt++) {
@@ -98,7 +101,11 @@ export async function transcribeAudio(audio: Blob): Promise<Transcript> {
     try {
       response = await fetch("/api/transcribe", {
         method: "POST",
-        headers: { "Content-Type": audio.type || "audio/wav", Authorization: `Bearer ${session.access_token}` },
+        headers: {
+          "Content-Type": audio.type || "audio/wav",
+          Authorization: `Bearer ${session.access_token}`,
+          ...(learned.length > 0 ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(learned)) } : {}),
+        },
         body: audio,
       });
     } catch {

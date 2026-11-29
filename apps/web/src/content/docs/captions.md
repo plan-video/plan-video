@@ -21,6 +21,8 @@ Your time resets on the 1st. During a [free trial](/docs/plans-and-billing#free-
 
 Select the captions and pick a style under **Caption** in the inspector (**All styles** shows every one). The first styles are looks: pick how the words move under **Motion**, then change the font, colours and position to fit your video.
 
+New captions show up to three words at once, and start a new line at every pause and full stop. To change that, pick a number under **Words at once**: **1** shows one word at a time, and **Auto** leaves it to the style.
+
 The styles from **Accent** to **Wipe** come with their own font, colours and motion, and pick out the words that matter, like numbers and names, on their own. Keyword colours from **Highlight** become their highlighted words. To change the font or colours yourself, pick one of the looks instead.
 
 ### Brand style
@@ -49,3 +51,11 @@ Find these under **Caption tools** in the inspector when captions are selected. 
 ## Fix a word
 
 Double-click the captions on the canvas to type over the words showing there. Or select the captions and open **Words** in the inspector: you can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
+
+Words that might have been misheard are underlined in **Words**, and **to check** beside the title takes you to each in turn. When you correct a word there, plan.video remembers it on this device and listens for it the next time it writes captions in the same workspace.
+
+## Voices
+
+When more than one person speaks, or your game talks too, select the captions and open **Voices** in the inspector. Each voice shows how it starts, and clicking one shows its words on the timeline.
+
+Auto-captions start with the loudest voices only, which is usually your mic. Quieter voices, like a game's announcer or teammates in voice chat, start switched off. Turn a voice's switch on to add its captions, or off to take them out again.

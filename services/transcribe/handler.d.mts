@@ -18,4 +18,6 @@ export function handleTranscribe(
   },
 ): Promise<void>;
 
+export function keytermsOf(header: string | string[] | undefined): string[];
+
 export function json(res: ServerResponse, status: number, body: unknown): void;

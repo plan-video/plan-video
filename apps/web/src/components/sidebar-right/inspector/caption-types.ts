@@ -96,3 +96,11 @@ const BY_TYPE = new Map<CaptionType, CaptionPresetOption>(
 export function captionPresetOption(type: CaptionType | undefined): CaptionPresetOption {
   return (type === undefined ? undefined : BY_TYPE.get(type)) ?? DEFAULT_CAPTION_PRESET;
 }
+
+/** Unless told otherwise, these show one word at a time, which flickers; new captions show a few. */
+const ONE_WORD_MOTIONS = new Set<string>(["classic", "pop", "stark"]);
+export const NEW_CAPTION_WORDS = 3;
+
+/** The `words` new captions with this preset get; Subtle styles and line motions keep their own grouping. */
+export const newCaptionWords = (preset: string | undefined): number | undefined =>
+  ONE_WORD_MOTIONS.has(preset ?? DEFAULT_CAPTION_PRESET.name) ? NEW_CAPTION_WORDS : undefined;

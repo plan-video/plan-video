@@ -13,6 +13,8 @@ export interface ListedWord {
   text: string;
   start: number;
   end: number;
+  speaker?: string;
+  unsure?: boolean;
   /** Seconds. */
   length: number;
   /** Longest it can run without speaking over the next word. */
@@ -41,6 +43,8 @@ export function listWords(transcript: Transcript): ListedWord[] {
       segment: word.segment,
       index: word.index,
       ...(word.style ? { style: word.style } : {}),
+      ...(word.speaker ? { speaker: word.speaker } : {}),
+      ...(word.unsure ? { unsure: true } : {}),
       text: word.text,
       start: word.start,
       end: word.end,
@@ -64,6 +68,7 @@ export function editWordText(transcript: Transcript, segment: number, index: num
   const next = clone(transcript);
   const word = next[segment]?.words[index];
   if (!word) return transcript;
+  if (word.text !== text) delete word.unsure;
   word.text = text;
   retitle(next[segment]!);
   return next;
@@ -221,7 +226,7 @@ export function replaceWords(transcript: Transcript, from: number, to: number, t
   let at = start;
   const fresh: TranscriptWord[] = texts.map((word, i) => {
     const kept = old[Math.min(i, old.length - 1)]!;
-    const style = kept.style ? { style: { ...kept.style } } : {};
+    const style = { ...(kept.style ? { style: { ...kept.style } } : {}), ...(kept.speaker ? { speaker: kept.speaker } : {}) };
     if (texts.length === old.length) return { text: word, start: kept.start, end: kept.end, ...style };
 
     const wordStart = at;

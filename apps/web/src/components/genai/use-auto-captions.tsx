@@ -11,6 +11,7 @@ import { useEditor, useSelection } from "@/engine/hooks";
 import { captionBrandStyle, loadCaptionStyles } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
 import type { CaptionTemplate } from "@/lib/caption-templates";
+import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-types";
 import { t } from "@/lib/i18n";
 import { toast } from "somoto";
 import { useMediaSelection } from "./selection";
@@ -47,9 +48,15 @@ export function useAutoCaptions() {
   const insertFresh = (scene: Entity, template?: CaptionTemplate) => {
     const [entity] = editor.insertElement(scene, () =>
       template ? (
-        <Captions seed={Date.now()} look={template.look} preset={template.preset} colors={template.colors} />
+        <Captions
+          seed={Date.now()}
+          look={template.look}
+          preset={template.preset}
+          colors={template.colors}
+          words={newCaptionWords(template.preset)}
+        />
       ) : (
-        <Captions seed={Date.now()} look="commentary" />
+        <Captions seed={Date.now()} look="commentary" words={newCaptionWords(undefined)} />
       ),
     );
     if (!entity) {
@@ -59,7 +66,10 @@ export function useAutoCaptions() {
       return;
     }
     const brand = template ? null : captionBrandStyle();
-    if (brand) applyCaptionLook(world, editor, entity, brand);
+    if (!brand) return;
+    // A style saved before the words setting existed would put one word at a time back.
+    const words = "words" in brand.props ? undefined : newCaptionWords(brand.props.preset as string | undefined);
+    applyCaptionLook(world, editor, entity, words === undefined ? brand : { ...brand, props: { ...brand.props, words } });
   };
 
   /** Adds captions, or takes the words again if the scene has some. True when it added new ones. */

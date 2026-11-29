@@ -21,6 +21,7 @@ import {
 import { assert, mimeTypeToExtension } from "@/utils";
 import { extractSpeechWav, type SpeechWav } from "@/lib/clip-audio";
 import { placeClipWords, segmentWords, transcribeAudio, TranscriptionRefused } from "@/lib/transcribe";
+import { quietVoices, setVoicesAside, voiceLevels, type VoiceLevel } from "@/lib/caption-voices";
 import { speechClips } from "@/lib/scene-audio";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { uploadBlob } from "@/lib/uploads";
@@ -288,12 +289,18 @@ export class EditorGenAi extends GenAi {
     // Each clip's own audio: a re-rendered mix resamples and reschedules the sound, and the
     // word times come back off the picture.
     const clips = await speechClips(world, scene);
+    const levels = new Map<string, VoiceLevel>();
     const placed = (
-      await Promise.all(clips.map(async (clip) => {
+      await Promise.all(clips.map(async (clip, index) => {
         try {
           const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd);
           if (!extracted) return [];
-          return placeClipWords(await hearSpeech(extracted), clip, extracted.mediaStart);
+          // Each clip is heard on its own, and its voices are numbered from the first again.
+          const voice = (speaker: string) => `${index}:${speaker}`;
+          const heard = await hearSpeech(extracted);
+          for (const [speaker, level] of voiceLevels(heard, extracted.envelope)) levels.set(voice(speaker), level);
+          return placeClipWords(heard, clip, extracted.mediaStart)
+            .map((word) => (word.speaker ? { ...word, speaker: voice(word.speaker) } : word));
         } catch (error) {
           // The server said no: rendering the whole scene to ask again only gets the same answer later.
           if (error instanceof TranscriptionRefused) throw error;
@@ -304,20 +311,24 @@ export class EditorGenAi extends GenAi {
     ).flat();
 
     // An empty clip read must not win: the scene mix already produced captions for this video.
-    const transcript = placed.length > 0
+    const heard = placed.length > 0
       ? segmentWords(placed)
       : await this.transcribeSceneMix(world, scene);
+    // Gameplay mixes the game's voice and voice chat in under the mic: captions start with the mic's alone.
+    const { transcript, aside } = setVoicesAside(heard, [], quietVoices(levels));
     assert(
       transcript.length > 0 && transcript.some((segment) => segment.words.length > 0),
       t("No speech detected. The audio does not appear to contain recognizable speech."),
     );
 
     const blob = new Blob([JSON.stringify(transcript)], { type: "application/json" });
-    return this.library.store(blob, {
+    const asset = await this.library.store(blob, {
       name: assetName(partial),
       folder: GENERATED_DIR,
       generation: { key },
     });
+    if (aside.length > 0 && asset.type === "TRANSCRIPT") this.library.update(asset, { aside });
+    return asset;
   }
 
   /** For clips whose audio track can't be read. Word times follow the resampled render, so they're less exact. */

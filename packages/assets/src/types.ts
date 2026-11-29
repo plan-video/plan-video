@@ -48,7 +48,16 @@ export type TranscriptWordStyle = {
 	animations?: TranscriptWordLayer[];
 };
 
-export type TranscriptWord = { text: string; start: number; end: number; style?: TranscriptWordStyle };
+export type TranscriptWord = {
+	text: string;
+	start: number;
+	end: number;
+	style?: TranscriptWordStyle;
+	/** Who said it: an id that only means something within one transcript. */
+	speaker?: string;
+	/** The recognizer wasn't sure it heard this word right. */
+	unsure?: boolean;
+};
 
 export type WordGroup = TranscriptWord[];
 
@@ -123,6 +132,8 @@ export interface VideoAsset extends AssetBase {
 
 export interface TranscriptAsset extends AssetBase {
 	type: 'TRANSCRIPT';
+	/** Words of voices switched off, kept out of the file so nothing that reads the captions sees them. */
+	aside?: TranscriptWord[];
 }
 
 export interface ScriptAsset extends AssetBase {
