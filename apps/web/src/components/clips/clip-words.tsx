@@ -3,7 +3,6 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { For, Show, createEffect, createSignal } from "solid-js";
-import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { fieldControl } from "@/components/publish/controls";
@@ -29,21 +28,9 @@ import {
 } from "@/lib/clip-words";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
-import { loadTwitch, saveTwitchSettings, setTwitchChannel, twitchChannel } from "@/lib/twitch-live";
+import { loadTwitch } from "@/lib/twitch-live";
 
-import { TwitchBotBlock } from "./twitch-bot";
-
-
-/** The live bot answers the same commands a scan looks for; only a change made here is sent, never a default. */
-function pushCommands() {
-  const channel = twitchChannel();
-  if (!channel) return;
-  const commands = chatCommands().map((command) => command.text);
-  void saveTwitchSettings({ commands }).then(
-    (saved) => setTwitchChannel(saved),
-    () => toast.error(t("Your Twitch chat didn't get the new commands. Try again.")),
-  );
-}
+import { TwitchBotBlock, pushChatCommands } from "./twitch-bot";
 
 /** The button for what the streamer says on stream, not a voiceover. */
 const VOICE = msg({ message: "Voice", context: "said on stream" });
@@ -95,11 +82,11 @@ export function ChatClips() {
   const addCommand = () => {
     if (!addChatCommand(command())) return;
     setCommand("");
-    pushCommands();
+    pushChatCommands();
   };
   const dropCommand = (id: string) => {
     removeChatCommand(id);
-    pushCommands();
+    pushChatCommands();
   };
 
   return (
