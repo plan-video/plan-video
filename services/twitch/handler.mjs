@@ -2,6 +2,7 @@
 // commands in step, list the clips chat made, disconnect. Twitch's tokens never leave this service.
 
 import * as twitch from "./twitch.mjs";
+import { CHOICES, SETTINGS } from "./store.mjs";
 
 const JSON_MAX = 16 * 1024;
 const MOST_COMMANDS = 5;
@@ -103,7 +104,24 @@ export function json(res, status, body) {
   res.end(payload);
 }
 
-const shown = (channel, live) => ({ login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, listening: live?.listening(channel.broadcasterId) ?? false });
+const shown = (channel, live) => ({ login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, settings: channel.settings, listening: live?.listening(channel.broadcasterId) ?? false });
+
+/** The changes a person asked for, each one checked: `commands` and any of the bot's settings. */
+export function changesOf(body) {
+  const changes = {};
+  if (body.commands !== undefined) changes.commands = commandsOf(body.commands);
+  for (const key of ["who", "cooldown", "clipSeconds"]) {
+    if (body[key] === undefined) continue;
+    if (!CHOICES[key].includes(body[key])) throw new Refused(400, "That setting isn't one plan.video offers.");
+    changes[key] = body[key];
+  }
+  for (const key of ["replies", "paused"]) {
+    if (body[key] === undefined) continue;
+    if (typeof body[key] !== "boolean") throw new Refused(400, "That setting isn't one plan.video offers.");
+    changes[key] = body[key];
+  }
+  return changes;
+}
 
 /** `live` is live.mjs's bot, or null where it isn't running (it's then only connecting and listing). */
 export async function handleTwitch(req, res, path, { env, store, live, api = twitch, fetchImpl = fetch }) {
@@ -177,19 +195,20 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
       await live?.remove(before.broadcasterId);
       await api.revoke(env, before.session.access, fetchImpl);
     }
-    const channel = { userId: user.id, broadcasterId: broadcaster.id, login: broadcaster.login, name: broadcaster.name, picture: broadcaster.picture, commands, session };
+    const channel = { userId: user.id, broadcasterId: broadcaster.id, login: broadcaster.login, name: broadcaster.name, picture: broadcaster.picture, commands, settings: before?.settings ?? { ...SETTINGS }, session };
     live?.add(channel);
     json(res, 200, { channel: shown(channel, live) });
     return;
   }
 
-  if (path === "/api/twitch/commands") {
+  if (path === "/api/twitch/settings") {
     const channel = await store.channel(user.id);
     if (!channel) throw new Refused(404, "Connect Twitch first.");
-    const commands = commandsOf(body.commands);
-    await store.saveCommands(user.id, commands);
-    live?.setCommands(channel.broadcasterId, commands);
-    json(res, 200, { commands });
+    const { commands, ...settings } = changesOf(body);
+    await store.saveSettings(user.id, { commands, ...settings });
+    const changed = { ...channel, commands: commands ?? channel.commands, settings: { ...channel.settings, ...settings } };
+    live?.update(changed);
+    json(res, 200, { channel: shown(changed, live) });
     return;
   }
 

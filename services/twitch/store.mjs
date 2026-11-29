@@ -27,6 +27,18 @@ export function sealer(base64Key) {
 
 const CLIP_DAYS = 30;
 
+/** How the bot behaves in a channel; these defaults are the database's too. */
+export const SETTINGS = { who: "everyone", cooldown: 30, clipSeconds: 30, replies: true, paused: false };
+export const CHOICES = { who: ["everyone", "members", "mods"], cooldown: [15, 30, 60, 120], clipSeconds: [15, 30, 60] };
+
+const settingsOf = (row) => ({
+  who: CHOICES.who.includes(row.who) ? row.who : SETTINGS.who,
+  cooldown: CHOICES.cooldown.includes(row.cooldown) ? row.cooldown : SETTINGS.cooldown,
+  clipSeconds: CHOICES.clipSeconds.includes(row.clip_seconds) ? row.clip_seconds : SETTINGS.clipSeconds,
+  replies: typeof row.replies === "boolean" ? row.replies : SETTINGS.replies,
+  paused: typeof row.paused === "boolean" ? row.paused : SETTINGS.paused,
+});
+
 /** `rest(method, path, body?)` is a PostgREST call with the service role. */
 export function createStore({ rest, key }) {
   const box = sealer(key);
@@ -38,6 +50,7 @@ export function createStore({ rest, key }) {
       name: row.name,
       picture: row.picture,
       commands: Array.isArray(row.commands) && row.commands.length ? row.commands : ["!clip"],
+      settings: settingsOf(row),
       session: box.open(row.sealed, `twitch:${row.user_id}:${row.broadcaster_id}`),
     };
   const sealedFor = (userId, broadcasterId, session) => box.seal(session, `twitch:${userId}:${broadcasterId}`);
@@ -70,8 +83,16 @@ export function createStore({ rest, key }) {
     async saveSession(channel, session) {
       await rest("PATCH", `twitch_channels?user_id=${eq(channel.userId)}`, { sealed: sealedFor(channel.userId, channel.broadcasterId, session), updated_at: new Date().toISOString() });
     },
-    async saveCommands(userId, commands) {
-      await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, { commands, updated_at: new Date().toISOString() });
+    /** `changes` holds `commands` and any of SETTINGS, already checked. */
+    async saveSettings(userId, changes) {
+      const row = { updated_at: new Date().toISOString() };
+      if (changes.commands) row.commands = changes.commands;
+      if (changes.who !== undefined) row.who = changes.who;
+      if (changes.cooldown !== undefined) row.cooldown = changes.cooldown;
+      if (changes.clipSeconds !== undefined) row.clip_seconds = changes.clipSeconds;
+      if (changes.replies !== undefined) row.replies = changes.replies;
+      if (changes.paused !== undefined) row.paused = changes.paused;
+      await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, row);
     },
     async removeChannel(userId) {
       await rest("DELETE", `twitch_channels?user_id=${eq(userId)}`);

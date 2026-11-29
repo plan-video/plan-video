@@ -12,12 +12,15 @@ import { keepForLogin, takeFromLogin } from "@/lib/login-handoff";
 import { ClipsRefused, refusal, token, type ChannelClip } from "@/lib/stream-clips";
 import { t } from "@/lib/i18n";
 
-export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; listening: boolean };
+/** Who can clip, how often, how long, and whether the bot answers; services/twitch store.mjs keeps the same. */
+export type TwitchBotSettings = { who: "everyone" | "members" | "mods"; cooldown: 15 | 30 | 60 | 120; clipSeconds: 15 | 30 | 60; replies: boolean; paused: boolean };
+export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean };
 /** A clip chat made, as Stream Clipper opens it; `chatter` typed `command`. */
 export type LiveClip = ChannelClip & { chatter: string; command: string };
 
 const STATE_KEY = "plan.video.twitch-state";
 const RETURN_KEY = "plan.video.twitch-return";
+const FROM_KEY = "plan.video.twitch-from";
 
 /** The server has no Twitch app set up, so there's nothing to offer. */
 export class TwitchUnavailable extends Error {}
@@ -42,21 +45,24 @@ const redirectUri = () => `${window.location.origin}/twitch/callback`;
 
 export const fetchTwitchChannel = async () => (await call<{ channel: TwitchChannel | null }>("channel")).channel;
 export const fetchLiveClips = async () => (await call<{ clips: LiveClip[] }>("clips")).clips;
-export const saveTwitchCommands = (commands: string[]) => call<{ commands: string[] }>("commands", { commands });
+/** Saves any of the commands and settings; the channel as saved. */
+export const saveTwitchSettings = async (changes: Partial<TwitchBotSettings> & { commands?: string[] }) => (await call<{ channel: TwitchChannel }>("settings", changes)).channel;
 export const disconnectTwitch = () => call<{ revoked: boolean }>("disconnect", {});
 
 /** Sends the browser to Twitch to allow the bot; it comes back to /twitch/callback. */
 export async function startTwitchLogin() {
   const state = crypto.randomUUID().replace(/-/g, "");
   keepForLogin(STATE_KEY, state);
+  keepForLogin(FROM_KEY, `${window.location.pathname}${window.location.search}`);
   const { url } = await call<{ url: string }>("authorize", { redirectUri: redirectUri(), state });
   window.location.assign(url);
 }
 
-/** The callback page keeps Twitch's answer for Stream Clipper and sends the browser there. */
+/** The callback page keeps Twitch's answer and sends the browser back to the page that started the login. */
 export function handOffTwitchLogin(search: string) {
   keepForLogin(RETURN_KEY, search);
-  return "/dashboard?dashboard=clips";
+  const from = takeFromLogin(FROM_KEY);
+  return from?.startsWith("/dashboard?") ? from : "/dashboard?dashboard=clips";
 }
 
 /** Finishes a login Twitch just sent back, if there is one: the connected channel, or null when there's none. */

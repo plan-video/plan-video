@@ -29,7 +29,7 @@ import {
 } from "@/lib/clip-words";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { loadTwitch, saveTwitchCommands, setTwitchChannel, twitchChannel } from "@/lib/twitch-live";
+import { loadTwitch, saveTwitchSettings, setTwitchChannel, twitchChannel } from "@/lib/twitch-live";
 
 import { TwitchBot } from "./twitch-bot";
 
@@ -38,8 +38,8 @@ function pushCommands() {
   const channel = twitchChannel();
   if (!channel) return;
   const commands = chatCommands().map((command) => command.text);
-  void saveTwitchCommands(commands).then(
-    (saved) => setTwitchChannel({ ...channel, commands: saved.commands }),
+  void saveTwitchSettings({ commands }).then(
+    (saved) => setTwitchChannel(saved),
     () => toast.error(t("Your Twitch chat didn't get the new commands. Try again.")),
   );
 }

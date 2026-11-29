@@ -1,17 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { COOLDOWN_MS, createLive, WSS } from "./live.mjs";
+import { COOLDOWN_MS, createLive, mayClip, WSS } from "./live.mjs";
+import { SETTINGS } from "./store.mjs";
 
 const env = { clientId: "c", clientSecret: "s", botRefreshToken: "bot-refresh" };
 const HOUR = 3600_000;
 
 function channel(extra = {}) {
-  return { userId: "u1", broadcasterId: "b1", login: "lirik", name: "LIRIK", picture: null, commands: ["!clip", "!clipThis"], session: { access: "streamer", refresh: "streamer-refresh", expiresAt: Date.now() + HOUR }, ...extra };
+  return { userId: "u1", broadcasterId: "b1", login: "lirik", name: "LIRIK", picture: null, commands: ["!clip", "!clipThis"], settings: { ...SETTINGS }, session: { access: "streamer", refresh: "streamer-refresh", expiresAt: Date.now() + HOUR }, ...extra };
 }
 
 /** A Twitch that makes clips and answers Get Clips after `polls` tries, and keeps conduits and their subscriptions. */
-function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { conduits: [], subscriptions: [] } } = {}) {
+function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { conduits: [], subscriptions: [] }, rows = [channel()] } = {}) {
   const calls = { clips: [], replies: [], created: [], attached: [], subscribed: [], unsubscribed: [], refreshed: [], saved: [], gets: 0 };
   const api = {
     refreshSession: async (_env, refresh) => {
@@ -58,22 +59,25 @@ function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { c
     },
     validate: async () => true,
   };
+  // Read like a database: a fresh copy each time, so the bot only sees what was saved.
+  const copy = (row) => structuredClone(row);
   const store = {
-    channels: async () => [channel()],
+    channels: async () => rows.map(copy),
+    channelOfBroadcaster: async (id) => copy(rows.find((row) => row.broadcasterId === id) ?? null),
     botSession: async () => null,
     saveBotSession: async () => {},
     saveSession: async (_channel, session) => calls.saved.push(session),
     addClip: async (clip) => calls.saved.push(clip),
   };
-  return { calls, api, store, twitch };
+  return { calls, api, store, twitch, rows };
 }
 
 const chat = (text, extra = {}) => ({ broadcaster_user_id: "b1", chatter_user_id: "v1", chatter_user_login: "viewer", message_id: "m1", message: { text }, ...extra });
 
 function liveWith(options = {}, clock = { at: 1_000_000 }) {
-  const { calls, api, store, twitch } = fakes(options);
+  const { calls, api, store, twitch, rows } = fakes(options);
   const live = createLive({ env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => clock.at, log: { error: () => {} } });
-  return { live, calls, clock, twitch };
+  return { live, calls, clock, twitch, rows };
 }
 
 test("a chat command clips the moment with the streamer's login and replies from the bot with the link", async () => {
@@ -177,13 +181,80 @@ test("a clip Twitch never finishes is reported once, after a minute of asking", 
 
 test("the bot stays under Twitch's reply limit across channels", async () => {
   const many = Array.from({ length: 25 }, (_, i) => channel({ broadcasterId: `b${i}`, userId: `u${i}` }));
-  const { calls, api, store } = fakes();
-  store.channels = async () => many;
+  const { calls, api, store } = fakes({ rows: many });
   const live = createLive({ env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => 5_000, log: { error: () => {} } });
   await live.start();
   for (let i = 0; i < 25; i++) await live.onChat(chat("!clip", { broadcaster_user_id: `b${i}` }));
   assert.equal(calls.clips.length, 25);
   assert.equal(calls.replies.length, 18);
+  live.stop();
+});
+
+test("who may clip goes by chat badges, and the broadcaster always may", () => {
+  const by = (...badges) => chat("!clip", { badges: badges.map((set_id) => ({ set_id, id: "1", info: "" })) });
+  assert.equal(mayClip(by(), "everyone"), true);
+  assert.equal(mayClip(by(), "members"), false);
+  assert.equal(mayClip(by("subscriber"), "members"), true);
+  assert.equal(mayClip(by("vip"), "members"), true);
+  assert.equal(mayClip(by("vip"), "mods"), false);
+  assert.equal(mayClip(by("moderator"), "mods"), true);
+  assert.equal(mayClip(by("lead_moderator"), "mods"), true);
+  assert.equal(mayClip(chat("!clip", { chatter_user_id: "b1" }), "mods"), true);
+});
+
+test("settings saved anywhere apply on the next ask: paused, quiet, longer clips, a longer wait", async () => {
+  const { live, calls, clock, rows } = liveWith();
+  await live.start();
+  rows[0].settings.paused = true;
+  assert.equal(await live.onChat(chat("!clip")), null);
+  assert.equal(calls.clips.length + calls.replies.length, 0);
+
+  // Asks while paused didn't start a wait.
+  Object.assign(rows[0].settings, { paused: false, replies: false, clipSeconds: 60, cooldown: 120 });
+  assert.equal((await live.onChat(chat("!clip", { message_id: "m2" }))).kind, "clipped");
+  assert.equal(calls.clips[0].seconds, 60);
+  assert.equal(calls.replies.length, 0);
+
+  clock.at += 60_000;
+  assert.deepEqual(await live.onChat(chat("!clip", { message_id: "m3" })), { kind: "cooldown" });
+  clock.at += 60_000;
+  assert.equal((await live.onChat(chat("!clip", { message_id: "m4" }))).kind, "clipped");
+
+  // A command removed elsewhere no longer clips.
+  clock.at += 120_000;
+  rows[0].commands = ["!clipThis"];
+  assert.equal(await live.onChat(chat("!clip", { message_id: "m5" })), null);
+  assert.equal(calls.clips.length, 2);
+  live.stop();
+});
+
+test("an ask from someone who may not clip is ignored, and doesn't hold back one who may", async () => {
+  const { live, calls, rows } = liveWith();
+  rows[0].settings.who = "mods";
+  await live.start();
+  assert.equal(await live.onChat(chat("!clip")), null);
+  assert.equal(calls.replies.length, 0);
+  assert.equal((await live.onChat(chat("!clip", { message_id: "m2", badges: [{ set_id: "moderator" }] }))).kind, "clipped");
+  live.stop();
+});
+
+test("each hour, channels connected or removed elsewhere join or leave the conduit", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  FakeSocket.all = [];
+  const { live, calls, rows } = liveWith();
+  await live.start();
+  welcome(FakeSocket.all[0], "s1");
+  await settle();
+  rows.push(channel({ broadcasterId: "b2", userId: "u2" }));
+  rows.splice(0, 1);
+  // Twitch went quiet meanwhile, so the hour's check finds no connection; the next one matches them.
+  t.mock.timers.tick(HOUR);
+  for (let i = 0; i < 5; i++) await settle();
+  welcome(FakeSocket.all.at(-1), "s2");
+  for (let i = 0; i < 5; i++) await settle();
+  assert.deepEqual(calls.subscribed.map((entry) => entry.broadcasterId), ["b1", "b2"]);
+  assert.deepEqual(calls.unsubscribed, ["sub-b1-c1"]);
+  assert.equal(live.listening("b2"), true);
   live.stop();
 });
 

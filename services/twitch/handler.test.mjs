@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 
 import { commandsOf, handleTwitch } from "./handler.mjs";
+import { SETTINGS } from "./store.mjs";
 
 const env = { clientId: "c", clientSecret: "s", publicUrl: "https://plan.video", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
 const REDIRECT = "https://plan.video/twitch/callback";
@@ -33,16 +34,20 @@ const supabase = async (url, init) => {
 
 function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcaster = { id: "b1", login: "lirik", name: "LIRIK", picture: null } } = {}) {
   const rows = new Map(channels.map((channel) => [channel.userId, channel]));
-  const calls = { revoked: [], added: [], removed: [] };
+  const calls = { revoked: [], added: [], removed: [], updated: [] };
   const store = {
     channel: async (userId) => rows.get(userId) ?? null,
     channelOfBroadcaster: async (id) => [...rows.values()].find((row) => row.broadcasterId === id) ?? null,
-    saveChannel: async ({ userId, broadcaster: b, session, commands }) => rows.set(userId, { userId, broadcasterId: b.id, login: b.login, name: b.name, picture: b.picture, commands, session }),
-    saveCommands: async (userId, commands) => (rows.get(userId).commands = commands),
+    saveChannel: async ({ userId, broadcaster: b, session, commands }) =>
+      rows.set(userId, { settings: { ...SETTINGS }, ...rows.get(userId), userId, broadcasterId: b.id, login: b.login, name: b.name, picture: b.picture, commands, session }),
+    saveSettings: async (userId, { commands, ...settings }) => {
+      const row = rows.get(userId);
+      Object.assign(row, { commands: commands ?? row.commands, settings: { ...row.settings, ...settings } });
+    },
     removeChannel: async (userId) => rows.delete(userId),
     clips: async () => [{ id: "Slug1", title: "Ace", seconds: 30, created_at: "2026-11-29T12:00:00Z", thumb: null, chatter: "viewer" }],
   };
-  const live = { add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), setCommands: () => {}, listening: () => true };
+  const live = { add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), update: (channel) => calls.updated.push(channel), listening: () => true };
   const api = {
     exchangeCode: async () => ({ access: "fresh", refresh: "fresh-refresh", expiresAt: Date.now() + 3600_000, scopes }),
     me: async () => broadcaster,
@@ -60,13 +65,13 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
   return { run, rows, calls };
 }
 
-const old = { userId: "u1", broadcasterId: "b0", login: "old", name: "Old", picture: null, commands: ["!clip"], session: { access: "old-access", refresh: "old-refresh" } };
+const old = { userId: "u1", broadcasterId: "b0", login: "old", name: "Old", picture: null, commands: ["!clip"], settings: { ...SETTINGS }, session: { access: "old-access", refresh: "old-refresh" } };
 
 test("connecting a channel keeps its login on the server and starts listening to its chat", async () => {
   const { run, rows, calls } = setup();
   const res = await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT, commands: ["!clipthis", "bad one"] });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], listening: true });
+  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], settings: SETTINGS, listening: true });
   assert.equal(JSON.stringify(res.body).includes("fresh"), false, "no token goes back to the browser");
   assert.equal(rows.get("u1").session.refresh, "fresh-refresh");
   assert.deepEqual(calls.added, ["b1"]);
@@ -121,6 +126,27 @@ test("without the Twitch app's keys nothing is asked of Twitch", async () => {
   const { req, res } = request("/api/twitch/channel");
   await handleTwitch(req, res, "/api/twitch/channel", { env: { ...env, clientId: "" }, store: null, live: null, fetchImpl: supabase });
   assert.equal(res.status, 503);
+});
+
+test("the bot's settings are saved, checked and passed to it at once; connecting again keeps them", async () => {
+  const { run, rows, calls } = setup({ channels: [{ ...old, broadcasterId: "b1" }] });
+  const res = await run("/api/twitch/settings", { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true });
+  assert.equal(res.status, 200);
+  const settings = { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true };
+  assert.deepEqual(res.body.channel.settings, settings);
+  assert.deepEqual(rows.get("u1").settings, settings);
+  assert.deepEqual(calls.updated.at(-1).settings, settings);
+
+  for (const wrong of [{ who: "friends" }, { cooldown: 5 }, { clipSeconds: 90 }, { replies: "no" }, { paused: 1 }]) {
+    assert.equal((await run("/api/twitch/settings", wrong)).status, 400, JSON.stringify(wrong));
+  }
+  assert.deepEqual(rows.get("u1").settings, settings);
+
+  assert.deepEqual((await run("/api/twitch/settings", { commands: ["!clipit"] })).body.channel.commands, ["!clipit"]);
+  assert.deepEqual(rows.get("u1").settings, settings, "commands alone leave the settings be");
+
+  const again = await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT });
+  assert.deepEqual(again.body.channel.settings, settings);
 });
 
 test("chat commands are one word each, at most five, and !clip when there are none", () => {

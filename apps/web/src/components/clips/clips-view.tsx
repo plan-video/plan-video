@@ -20,13 +20,13 @@ import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
 import { addedClip, clipFromMoment, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, mergeHeard, saveStream, viewerClipStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { captionTime } from "@/lib/caption-time";
-import { chatCommands, listenedFor, listeningForClipWords, loadClipWords } from "@/lib/clip-words";
+import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import type { StreamLook } from "@/lib/facecam-find";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { ClipsRefused, STREAM_CAPTION_SECONDS, scanStream, type ChannelClip, type ChannelStream, type Heard, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
-import { fetchLiveClips, finishTwitchLogin, loadTwitch, setTwitchChannel, twitchChannel, unseenLiveClips } from "@/lib/twitch-live";
+import { fetchLiveClips, twitchChannel, unseenLiveClips } from "@/lib/twitch-live";
 
 import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
@@ -37,6 +37,7 @@ import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
 import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, sourceUrl } from "./sources";
+import { useTwitchLoginReturn } from "./twitch-bot";
 
 type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
 
@@ -77,21 +78,7 @@ export function DashboardClipsView() {
   );
 
   // Twitch: a login Twitch just sent back, then the clips chat made while live, as they come.
-  createEffect(
-    on(userId, (uid) => {
-      if (!uid) return;
-      loadClipWords(uid);
-      void loadTwitch(uid);
-      void finishTwitchLogin(chatCommands().map((command) => command.text)).then(
-        (channel) => {
-          if (!channel) return;
-          setTwitchChannel(channel);
-          toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command: channel.commands[0] ?? "!clip" }));
-        },
-        (failure: unknown) => toast.error(failure instanceof ClipsRefused ? failure.message : t("Twitch wasn't connected.")),
-      );
-    }),
-  );
+  useTwitchLoginReturn();
   const pullLiveClips = async () => {
     const uid = userId();
     if (!uid || !twitchChannel() || !loaded()) return;
