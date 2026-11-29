@@ -8,6 +8,7 @@ import { toast } from "somoto";
 
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
@@ -137,12 +138,18 @@ function SettingRows(props: {
   toggle: (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => JSX.Element;
   selectClass?: string;
 }) {
+  const command = () => chatCommands()[0]?.text ?? "!clip";
   return (
     <>
-      {props.toggle(t("Pause the bot"), t("Chat commands do nothing until you turn this off. Your channel stays connected."), props.settings.paused, (paused) => void change({ paused }))}
+      {props.toggle(
+        t("Clip from chat"),
+        t("Turn this off to ignore {command} for a while. Your channel stays connected.", { command: command() }),
+        !props.settings.paused,
+        (on) => void change({ paused: !on }),
+      )}
       {props.row(
         t("Who can clip"),
-        t("You can always clip in your own chat."),
+        t("Who in your chat can use {command}. You always can.", { command: command() }),
         <ChoiceSelect
           class={props.selectClass}
           label={t("Who can clip")}
@@ -157,7 +164,7 @@ function SettingRows(props: {
       )}
       {props.row(
         t("Time between clips"),
-        t("Asking again within this time doesn't make another clip."),
+        t("After a clip, {command} is ignored for this long, so one moment isn't clipped twice.", { command: command() }),
         <ChoiceSelect
           class={props.selectClass}
           label={t("Time between clips")}
@@ -168,7 +175,7 @@ function SettingRows(props: {
       )}
       {props.row(
         t("Clip length"),
-        t("How far back each clip reaches."),
+        t("How much of your stream each clip keeps, counting back from when {command} was typed.", { command: command() }),
         <ChoiceSelect
           class={props.selectClass}
           label={t("Clip length")}
@@ -179,7 +186,7 @@ function SettingRows(props: {
       )}
       {props.toggle(
         t("Reply in chat"),
-        t("The bot answers with the clip's link. Off, clips are still made and show up in Stream Clipper."),
+        t("The bot posts the clip's link in your chat. When this is off, clips are still made and appear in Stream Clipper."),
         props.settings.replies,
         (replies) => void change({ replies }),
       )}
@@ -189,86 +196,59 @@ function SettingRows(props: {
 
 const describe = (channel: TwitchChannel | null | undefined) =>
   channel
-    ? t("When chat types {commands} while you're live, plan.video clips it on Twitch and replies with the link.", { commands: channel.commands.join(", ") })
+    ? t("When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.", { commands: channel.commands.join(", ") })
     : t("Clips the moment a command is typed and replies in chat with the link.");
 
 const WEEK_MS = 7 * 86_400_000;
 
-/** Stream Clipper's start page: the live bot at a glance, to connect it, pause it or open its settings. */
-export function LiveBotCard() {
-  const { busy, connect } = useConnection();
+/** Stream Clipper's start page: a quiet button beside "Add your channel" that opens the bot's status and settings. */
+export function LiveBotButton() {
   const navigate = useNavigate();
   const [clips] = createResource(
     () => twitchChannel()?.login,
     () => fetchLiveClips().catch(() => []),
   );
   const thisWeek = () => (clips() ?? []).filter((clip) => Date.now() - Date.parse(clip.createdAt ?? "") < WEEK_MS).length;
+  const [open, setOpen] = createSignal(false);
 
   return (
     <Show when={!inGuestMode() && twitchAvailable() && twitchChannel() !== undefined}>
-      <div class="mt-5 flex w-full max-w-[600px] items-start gap-3.5 rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1) p-4 max-sm:flex-col">
-        <Show when={twitchChannel()} fallback={<SourceMark id="twitch" class="size-10 rounded-lg" />}>
-          {(channel) => (
-            <Show when={channel().picture} fallback={<SourceMark id="twitch" class="size-10 rounded-lg" />}>
-              {(picture) => <img src={picture()} alt="" class="size-10 shrink-0 rounded-full" />}
+      <Popover placement="bottom" open={open()} onOpenChange={setOpen}>
+        <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1.5 pl-2 text-muted-foreground", open() && "bg-accent text-foreground")}>
+          <Show when={twitchChannel()} fallback={<SourceMark id="twitch" class="size-4 rounded-[4px]" />}>
+            {(channel) => <span class={cx("size-2 rounded-full", channel().settings.paused ? "bg-amber-500" : "bg-emerald-500")} />}
+          </Show>
+          {twitchChannel() ? (twitchChannel()?.settings.paused ? t("Live bot paused") : t("Live bot on")) : t("Clip live from Twitch chat")}
+        </PopoverTrigger>
+        <PopoverPortal>
+          <PopoverContent class="z-[10000] flex max-h-[min(640px,calc(var(--kb-popper-content-available-height)-8px))] w-[380px] max-w-[calc(100vw-32px)] flex-col gap-2 overflow-y-auto rounded-xl p-3">
+            <TwitchBotBlock alone />
+            <Show when={twitchChannel() && clips()}>
+              <div class="flex items-center gap-2 border-t border-(--plane-border-subtle) pt-2.5">
+                <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+                  {t("{count, plural, =0 {No clips from chat in the last 7 days} one {# clip from chat in the last 7 days} other {# clips from chat in the last 7 days}}", { count: thisWeek() })}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate("/dashboard?dashboard=twitch-bot");
+                  }}
+                >
+                  {t("All settings")}
+                </Button>
+              </div>
             </Show>
-          )}
-        </Show>
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <Show
-            when={twitchChannel()}
-            fallback={
-              <>
-                <p class="text-sm font-medium text-foreground">{t("Clip live from your Twitch chat")}</p>
-                <p class="text-xs text-muted-foreground">{t("While you stream, anyone can type {command}. The plan.video bot clips that moment on Twitch, replies with the link, and the clip shows up here.", { command: chatCommands()[0]?.text ?? "!clip" })}</p>
-              </>
-            }
-          >
-            {(channel) => (
-              <>
-                <div class="flex min-w-0 items-center gap-2">
-                  <p class="truncate text-sm font-medium text-foreground">{t("Live bot · {channel}", { channel: channel().name })}</p>
-                  <span class="flex shrink-0 items-center gap-1.5 rounded-full bg-(--plane-layer-2) px-2 py-0.5 text-xxs text-muted-foreground">
-                    <span class={cx("size-1.5 rounded-full", channel().settings.paused ? "bg-amber-500" : "bg-emerald-500")} />
-                    {channel().settings.paused ? t("Paused") : t("On")}
-                  </span>
-                </div>
-                <p class="text-xs text-muted-foreground">{describe(channel())}</p>
-                <Show when={clips()}>
-                  <p class="text-xs text-foreground">{t("{count, plural, =0 {No clips from chat in the last 7 days} one {# clip from chat in the last 7 days} other {# clips from chat in the last 7 days}}", { count: thisWeek() })}</p>
-                </Show>
-              </>
-            )}
-          </Show>
-        </div>
-        <div class="flex shrink-0 items-center gap-1.5 self-center max-sm:self-start">
-          <Show
-            when={twitchChannel()}
-            fallback={
-              <Button type="button" disabled={busy()} onClick={() => void connect()}>
-                {t("Connect Twitch")}
-              </Button>
-            }
-          >
-            {(channel) => (
-              <>
-                <Button type="button" variant="secondary" onClick={() => void change({ paused: !channel().settings.paused })}>
-                  {channel().settings.paused ? t("Resume") : t("Pause")}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => navigate("/dashboard?dashboard=twitch-bot")}>
-                  {t("Settings")}
-                </Button>
-              </>
-            )}
-          </Show>
-        </div>
-      </div>
+          </PopoverContent>
+        </PopoverPortal>
+      </Popover>
     </Show>
   );
 }
 
 /** The Twitch bot inside Stream Clipper's Chat popover: connect the channel, then its settings. */
-export function TwitchBotBlock() {
+export function TwitchBotBlock(props: { alone?: boolean }) {
   const { busy, connect, disconnect } = useConnection();
   const toggle = (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => (
     <Toggle checked={checked} onChange={onChange} class="flex items-center gap-3 py-2.5">
@@ -294,8 +274,10 @@ export function TwitchBotBlock() {
 
   return (
     <Show when={!inGuestMode() && twitchAvailable() && twitchChannel() !== undefined}>
-      <div class="flex flex-col gap-2 border-t border-(--plane-border-subtle) pt-3">
-        <p class="text-sm font-medium text-foreground">{t("Twitch bot")}</p>
+      <div class={cx("flex flex-col gap-2", !props.alone && "border-t border-(--plane-border-subtle) pt-3")}>
+        <Show when={!props.alone}>
+          <p class="text-sm font-medium text-foreground">{t("Twitch bot")}</p>
+        </Show>
         <div class="flex items-center gap-2.5">
           <ChannelPicture channel={twitchChannel()} />
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
