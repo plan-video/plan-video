@@ -13,7 +13,7 @@ Once a scene has captions, picking another style in the **Captions** tab changes
 | Pro | 20 hours |
 | Agency | 40 hours |
 
-Your time resets on the 1st. A clip longer than what you have left is turned down.
+Your time resets on the 1st. During a [free trial](/docs/plans-and-billing#free-trial), you have 1 hour on any plan. A clip longer than what you have left is turned down.
 
 ## Styles
 

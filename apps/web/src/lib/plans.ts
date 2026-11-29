@@ -33,6 +33,11 @@ export const PAID_NETWORKS: ReadonlySet<string> = new Set(["x"]);
 
 export const FREE_SCHEDULED_PER_ACCOUNT = 10;
 
+/** Paid plans' free trial, for anyone who has never had one; services/billing gives it. */
+export const TRIAL_DAYS = 7;
+/** Auto-captions during a trial, whatever the plan. TRIAL_HOURS in services/transcribe/handler.mjs must match. */
+export const TRIAL_CAPTION_HOURS = 1;
+
 const [scheduledLimit, setScheduledLimit] = createSignal<number | undefined>();
 
 /** Undefined means no limit: a paid plan, or a plan not known yet. context/auth.tsx sets it. */
@@ -128,6 +133,12 @@ export function planPrice(plan: Plan, billing: Billing, accounts?: number): numb
 /** Plans are charged in euros: services/billing/scripts/setup-stripe.mjs makes the prices. */
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat(intlLocale("en"), { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+}
+
+/** priceNote for someone who can still start a free trial. */
+export function trialNote(plan: Plan, billing: Billing, accounts?: number): string {
+  if (billing === "yearly") return t("Free for {count} days, then {price} billed yearly", { count: TRIAL_DAYS, price: formatPrice(planPrice(plan, billing, accounts) * 12) });
+  return t("Free for {count} days, then billed monthly", { count: TRIAL_DAYS });
 }
 
 export function priceNote(plan: Plan, billing: Billing, accounts?: number): string {

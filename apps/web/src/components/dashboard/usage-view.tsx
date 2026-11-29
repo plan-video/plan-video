@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
-import { accountsLimit, planOfLevel } from "@/lib/plans";
+import { TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
 import { accountLabel, connectedAccountCount, loadSocialConnections, socialConnections, type SocialConnection } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
@@ -190,6 +190,7 @@ export function DashboardUsageView() {
   const plan = () => planOfLevel(auth.accessLevel());
   const free = () => auth.accessLevel() <= 1;
   const [network, { refetch }] = createResource(userId, () => publisherUsage());
+  const captionHours = () => (network.latest?.trial ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
   const [captions] = createResource(userId, (id) => captionSeconds(id).catch(() => null));
   const [storage] = createResource(() => cloudEnabled || undefined, () => cloudUsage().catch(() => null));
 
@@ -237,9 +238,9 @@ export function DashboardUsageView() {
               label={t("Auto-captions")}
               hint={t("this month")}
               used={captions.latest ?? 0}
-              most={plan().captionHours * 3600}
-              value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(plan().captionHours * 3600) })}
-              note={t("Resets on {date}", { date: nextMonth() })}
+              most={captionHours() * 3600}
+              value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(captionHours() * 3600) })}
+              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: nextMonth() })}
             />
           </Show>
         </DashboardSurfaceSection>

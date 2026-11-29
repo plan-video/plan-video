@@ -300,7 +300,7 @@ export function DashboardProPlanDetails(props: { source?: BillingSummarySource }
           <DashboardPlanDetails
             details={[
               { label: t(planOfLevel(LEVEL_OF_PLAN[s().plan]).name), value: priceLabel(s()) },
-              { label: s().cancelAtPeriodEnd ? t("Ends") : t("Renews"), value: RENEWAL_DATE_FORMAT.format(new Date(s().currentPeriodEnd)) },
+              { label: s().cancelAtPeriodEnd ? t("Ends") : s().trialEnd ? t("Free trial until") : t("Renews"), value: RENEWAL_DATE_FORMAT.format(new Date(s().trialEnd ?? s().currentPeriodEnd)) },
             ]}
           />
         )}

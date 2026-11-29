@@ -25,6 +25,8 @@ export type BillingSummary = {
   extraAccounts: number;
   /** A cheaper plan (or monthly instead of yearly) waiting for the renewal. */
   scheduled: ScheduledChange | null;
+  /** When the free trial ends and the first charge is made; null outside a trial, and for a gifted plan. */
+  trialEnd: number | null;
 };
 
 /** `at` is in ms. */
@@ -85,9 +87,9 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return payload;
 }
 
-/** Both null for someone who has never paid. */
+/** Both null for someone who has never paid. `trialDays` is 0 once someone has had a plan. */
 export function billingAccount() {
-  return call<{ summary: BillingSummary | null; info: BillingInfo | null }>("GET", "account");
+  return call<{ summary: BillingSummary | null; info: BillingInfo | null; trialDays: number }>("GET", "account");
 }
 
 export function listInvoices() {

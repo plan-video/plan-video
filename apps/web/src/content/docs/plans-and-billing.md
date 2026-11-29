@@ -16,7 +16,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
 | Team members | Just you | Just you | Unlimited | Unlimited |
 
-Paying yearly saves 20%, paid up front. Prices are in US dollars.
+Paying yearly saves 20%, paid up front. Prices are in euros.
 
 On every plan, an account and its workspaces can keep up to 100,000 posts. A new post past that isn't saved or sent, and it's marked **Not synced** until you delete some old posts to make room.
 
@@ -39,6 +39,16 @@ Open **Settings** → **Usage** to see how much of your plan you've used: the sc
 ## Upgrade
 
 Open **Settings** → **Billing**, pick a plan, and pay through Stripe. Your new plan starts straight away.
+
+## Free trial
+
+Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card. Nothing is charged until the trial ends, and the end date shows in **Billing**.
+
+- **Everything in the plan, with two limits:** up to 25 posts to X (5 with a link) and 1 hour of auto-captions. They lift when the trial ends.
+- **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.
+- **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free, and posts waiting for X don't go out.
+
+The trial is for people who haven't had a paid plan before.
 
 ## More than 100 social accounts
 
