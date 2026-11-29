@@ -88,6 +88,9 @@ export function createStore({ supabaseUrl, anonKey, storageUrl, publisherUrl, to
 
     send: async (scope, id) => (await publisher("send", { postId: id, team: teamOf(scope) })).deliveries ?? [],
 
+    /** The publisher counts for whoever the token speaks for, which is the owner whenever the limit applies. */
+    sentPosts: async () => ((await publisher("usage", {})).posts?.sent ?? []).map((at) => Date.parse(at)).filter(Number.isFinite),
+
     network: (scope, route, body) => publisher(route, { ...body, team: teamOf(scope) }),
 
     async copyFiles(scope, copies) {

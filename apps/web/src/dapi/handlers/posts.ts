@@ -12,7 +12,7 @@ import {
   type ToolArgs,
 } from "@plan.video/dapi";
 import { getAssetFile } from "@plan.video/runtime";
-import { allPosts, deleteEvent, hydrateCalendar, isUploading, loadError, loadPostFiles, ownCaptions, postFileIds, postFiles, revisePost, scheduledLimitHere, setPostFiles, waitingByAccount } from "@/components/calendar/store";
+import { allPosts, deleteEvent, hydrateCalendar, isUploading, loadError, loadPostFiles, ownCaptions, monthlySends, postFileIds, postFiles, revisePost, scheduledLimitHere, setPostFiles } from "@/components/calendar/store";
 import { isDateKey, localDateKey, newId, resolveRepeatEnd } from "@/components/calendar/utils";
 import { atLocal, postTitle, savePosts, scheduleProblem, timeOf } from "@/components/publish/save";
 import { hasFailed, PUBLISHING_PLATFORMS, sendPost } from "@/components/publish/publisher";
@@ -22,6 +22,7 @@ import { isAspect, listNames, socialPlatform, sortPlatforms } from "@/lib/social
 import { AWAITING_APPROVAL } from "@/lib/approval-state";
 import { askForApproval as requestApproval } from "@/lib/approvals";
 import { inEnglish } from "@/lib/i18n";
+import { roomNow } from "@/lib/monthly-posts";
 import { previewLink } from "@/lib/post-previews";
 import { loadTikTokCreator, type TikTokCreator } from "@/lib/tiktok";
 import { timeZone } from "@/lib/time-zone";
@@ -282,14 +283,13 @@ export const socialAccounts: ToolHandler<"social_accounts"> = async (_args, ctx)
   loadSocialConnections(user.id);
   await hydrateCalendar();
   const limit = scheduledLimitHere();
-  const waiting = waitingByAccount();
+  const scheduledRoom = limit === undefined ? null : roomNow(monthlySends(), Date.now(), limit);
   return {
     timeZone: timeZone(),
     accounts: socialConnections().flatMap((account) => {
       if (!isPlatform(account.platform)) return [];
       const publishes = PUBLISHES.has(account.platform);
       const ready = publishes && hasLogin(account);
-      const scheduledRoom = limit === undefined ? null : Math.max(0, limit - (waiting.get(account.id) ?? 0));
       return [{ id: account.id, platform: account.platform, handle: account.handle, publishes, ready, scheduledRoom }];
     }),
   };

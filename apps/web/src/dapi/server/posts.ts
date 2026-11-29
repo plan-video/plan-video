@@ -10,7 +10,8 @@ import { analyticsTool, checkTikTokCreator, DapiError, isDapiError, listMediaToo
 
 import { isDateKey, newId, resolveRepeatEnd } from "@/components/calendar/utils";
 import { inEnglish } from "@/lib/i18n";
-import { FREE_SCHEDULED_PER_ACCOUNT } from "@/lib/plans";
+import { MONTH_MS, overMonth, roomNow, runTimes, within } from "@/lib/monthly-posts";
+import { FREE_POSTS_PER_MONTH } from "@/lib/plans";
 import {
   approvalRules,
   assertFits,
@@ -117,6 +118,8 @@ export interface PostingStore extends NetworkReads {
   copyFiles(scope: AgentContext, copies: FileCopy[]): Promise<void>;
   /** Hands the post to the publisher now, in the workspace it was saved in. */
   send(scope: AgentContext, id: string): Promise<DeliveryRow[]>;
+  /** When each of the person's sends that count against the Free plan's month was due, from the publisher. */
+  sentPosts(scope: AgentContext): Promise<number[]>;
 }
 
 export type ToolOutcome = { text: string; error: boolean };
@@ -129,9 +132,8 @@ export type PostingOptions = {
   site?: string;
 };
 
-/** As calendar/store counts the Free plan's waiting posts. */
-const GOING_OUT_MS = 5 * 60_000;
-const SCHEDULED_LIMIT = "On the Free plan, each account can have 10 scheduled posts waiting at a time. Upgrade for unlimited posts.";
+/** As calendar/store says it. */
+const SCHEDULED_LIMIT = "On the Free plan, plan.video sends 10 posts a month across your accounts, and this one would go past that. Upgrade for unlimited posts.";
 const CONFLICT = "The post changed in plan.video while this was saved, so nothing was changed. Read it again with list_posts and try again.";
 /** A send that takes longer goes on without the agent waiting: list_posts tells how it went. */
 const SEND_WAIT_MS = 120_000;
@@ -203,36 +205,27 @@ function accountsFor(scope: AgentContext, platform: string, choices: AccountChoi
 }
 
 /** Only the person's own workspaces on the Free plan; a shared one is on its owner's, which has a team and no limit. */
-const scheduledLimit = (scope: AgentContext) => (scope.role === "owner" && scope.level <= 1 ? FREE_SCHEDULED_PER_ACCOUNT : undefined);
+const scheduledLimit = (scope: AgentContext) => (scope.role === "owner" && scope.level <= 1 ? FREE_POSTS_PER_MONTH : undefined);
 
-function waitingFrom(session: Session, post: StoredEvent): string[] {
-  if (post.status !== "scheduled" || post.paused) return [];
-  const zone = post.timeZone || session.scope.timeZone;
-  const over = post.recurrence
-    ? isDateKey(post.recurrenceEnd) && post.recurrenceEnd < dayKeyAt(session.now, zone)
-    : (momentOf(post.day, post.allDay ? "00:00" : post.start, zone)?.getTime() ?? 0) < session.now + GOING_OUT_MS;
-  if (over) return [];
-  return [...new Set(post.platforms.flatMap((platform) => accountsFor(session.scope, platform, post.accounts).map((account) => account.id)))];
+/** When a post goes out from now on, once for each account it goes to, as the Free plan's month counts it. */
+function sendsOf(session: Session, post: StoredEvent): number[] {
+  const accounts = new Set(post.platforms.flatMap((platform) => accountsFor(session.scope, platform, post.accounts).map((account) => account.id))).size;
+  return runTimes(post, session.scope.timeZone, session.now).flatMap((at) => Array<number>(accounts).fill(at));
 }
 
-async function waitingByAccount(session: Session, except?: string): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
-  for (const row of await session.store.posts(session.scope, { status: "scheduled" })) {
-    if (row.id === except) continue;
-    for (const id of waitingFrom(session, row.data)) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  return counts;
+/** What's gone out lately, in any workspace, and what this one has scheduled. */
+async function monthlySends(session: Session, except?: string): Promise<number[]> {
+  const [sent, rows] = await Promise.all([session.store.sentPosts(session.scope), session.store.posts(session.scope, { status: "scheduled" })]);
+  return [...sent.filter((at) => at > session.now - MONTH_MS), ...rows.filter((row) => row.id !== except).flatMap((row) => sendsOf(session, row.data))];
 }
 
-/** Only accounts it newly waits on count, so a post already waiting can still be changed. */
+/** A post may keep the sends it had, so one already scheduled can still be changed. */
 async function refuseOverLimit(session: Session, next: StoredEvent, before?: StoredEvent) {
   const limit = scheduledLimit(session.scope);
   if (limit === undefined) return;
-  const had = before ? waitingFrom(session, before) : [];
-  const added = waitingFrom(session, next).filter((id) => !had.includes(id));
-  if (!added.length) return;
-  const waiting = await waitingByAccount(session, next.id);
-  if (added.some((id) => (waiting.get(id) ?? 0) >= limit)) throw new DapiError("invalid-input", SCHEDULED_LIMIT);
+  const added = sendsOf(session, next);
+  if (!added.length || (before && within(added, sendsOf(session, before)))) return;
+  if (overMonth(await monthlySends(session, next.id), added, limit)) throw new DapiError("invalid-input", SCHEDULED_LIMIT);
 }
 
 function deliveriesOf(row: PostRow): StoredEvent["deliveries"] {
@@ -479,12 +472,11 @@ async function saveNew(session: Session, args: NewPost, shared: Attached | null,
 async function socialAccounts(session: Session) {
   const { scope } = session;
   const limit = scheduledLimit(scope);
-  const waiting = limit === undefined ? new Map<string, number>() : await waitingByAccount(session);
+  const scheduledRoom = limit === undefined ? null : roomNow(await monthlySends(session), session.now, limit);
   return {
     timeZone: scope.timeZone,
     accounts: connected(scope).map((account) => {
       const publishes = PUBLISHES.has(account.platform);
-      const scheduledRoom = limit === undefined ? null : Math.max(0, limit - (waiting.get(account.id) ?? 0));
       return { id: account.id, platform: account.platform, handle: account.handle, publishes, ready: publishes && account.ready, scheduledRoom };
     }),
   };

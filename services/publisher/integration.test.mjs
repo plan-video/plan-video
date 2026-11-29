@@ -123,17 +123,10 @@ describe("the publisher on a real database", { skip: !reachable && "no local Sup
     assert.ok(worker.nextRun() === null || worker.nextRun() > Date.now());
   });
 
-  test("a waiting post is kept with until when it stops waiting; a deleted one leaves nothing kept", async () => {
-    const waiting = (await call(`/rest/v1/publisher_waiting?select=*&user_id=eq.${person.id}`)).data;
-    const later = waiting.find((item) => item.post_id === "later");
-    assert.ok(later, JSON.stringify(waiting));
-    assert.equal(later.over, false);
-    const start = Date.parse(`${post("later", 45).day}T${post("later", 45).start}:00Z`);
-    assert.equal(Date.parse(later.until), start - 5 * 60_000);
+  test("a deleted post is looked at no more", async () => {
     const current = await row("later");
     await call(`/rest/v1/posts?owner_id=eq.${person.id}&id=eq.later&version=eq.${current.version}`, { token: person.token, method: "PATCH", body: { deleted_at: new Date().toISOString() } });
     await worker.tick();
-    assert.deepEqual((await call(`/rest/v1/publisher_waiting?select=*&user_id=eq.${person.id}`)).data, []);
     assert.equal((await look("later")).next_run_at, null);
   });
 
@@ -144,6 +137,10 @@ describe("the publisher on a real database", { skip: !reachable && "no local Sup
     await worker.tick();
     assert.ok(sent.includes("draft"));
     assert.equal((await row("draft")).data.status, "posted");
+    // What counts against the Free plan's month, as the database answers the publisher's filter.
+    const counted = await db.postsSince(person.id, new Date(Date.now() - 60 * 60_000).toISOString(), 1000);
+    assert.ok(counted.some((item) => item.state === "sent"), JSON.stringify(counted));
+    assert.ok(counted.every((item) => item.state !== "failed" && (item.state !== "queued" || item.publish_id)), JSON.stringify(counted));
   });
 
   test("the hourly look leaves a right next look alone and puts a wrong one right", async () => {

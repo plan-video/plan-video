@@ -5,7 +5,7 @@ import test from "node:test";
 import { connectWithin, createAccountLimits } from "./accounts.mjs";
 import { PublishError } from "./errors.mjs";
 import { fakeDb } from "./fake-db.mjs";
-import { OVER_SCHEDULED, createPlanLimits, isWaiting, startOf, uploadsPerDay } from "./plans.mjs";
+import { OVER_MONTH, createPlanLimits, uploadsPerDay } from "./plans.mjs";
 import { youtube as realYouTube } from "./networks/youtube.mjs";
 import { createWorker } from "./worker.mjs";
 
@@ -77,153 +77,97 @@ async function runUntil(context, hours) {
   }
 }
 
-test("a Free account's 11th waiting post, written past the dashboard, doesn't go out", async () => {
-  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index * 0.1));
-  const context = setup({ posts });
+/** Sends the owner made earlier, due `hoursAgo` before now. */
+function sentEarlier(context, count, hoursAgo, extra = {}) {
+  for (let index = 0; index < count; index++) {
+    const due = new Date(T0 - hoursAgo * HOUR).toISOString();
+    context.db.tables.post_deliveries.push({ id: `old-${hoursAgo}-${index}`, user_id: "u1", workspace_id: "w1", post_id: `old${index}`, occurrence: "once", platform: "tiktok", connection_id: "tt1", state: "sent", publish_id: `old${index}`, due_at: due, ...extra });
+  }
+}
+
+test("a Free owner's 11th post in 30 days doesn't go out, whichever account it's on", async () => {
+  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index * 0.1, { platforms: [index % 2 ? "youtube" : "tiktok"] }));
+  const context = setup({ posts, youtube: { 1: 100 } });
   await runUntil(context, 3);
   assert.equal(context.calls.length, 10);
   const [last] = context.rowsOf("p10");
   assert.equal(last.state, "failed");
-  assert.equal(last.error, OVER_SCHEDULED);
-  assert.equal(last.attempts, 0);
+  assert.equal(last.error, OVER_MONTH);
 });
 
-test("the posts that come first keep their place, whatever order they were written in", async () => {
-  // The latest one is listed first, as if it was written first.
-  const posts = [post("late", 2), ...Array.from({ length: 10 }, (_, index) => post(`p${index}`, 1 + index * 0.05))];
-  const context = setup({ posts });
-  await runUntil(context, 3);
-  assert.equal(context.rowsOf("late")[0].state, "failed");
-  assert.equal(context.calls.length, 10);
-});
-
-test("each account has its own 10, and a paid plan has no limit", async () => {
-  const many = (prefix, extra) => Array.from({ length: 12 }, (_, index) => post(`${prefix}${index}`, 1 + index * 0.05, extra));
-  const free = setup({ posts: [...many("t"), ...many("y", { platforms: ["youtube"] })], youtube: { 1: 100, 2: 100, 3: 100, 4: 100 } });
+test("a post to two accounts counts twice, and a paid plan has no limit", async () => {
+  const posts = () => Array.from({ length: 6 }, (_, index) => post(`p${index}`, 1 + index * 0.1, { platforms: ["tiktok", "youtube"] }));
+  const free = setup({ posts: posts(), youtube: { 1: 100 } });
   await runUntil(free, 2);
-  assert.equal(free.calls.filter((call) => call.name === "tiktok").length, 10);
-  assert.equal(free.calls.filter((call) => call.name === "youtube").length, 10);
+  assert.equal(free.calls.length, 10);
+  assert.deepEqual(free.rowsOf("p5").map((row) => row.error), [OVER_MONTH, OVER_MONTH]);
 
-  const paid = setup({ posts: many("t"), level: 2 });
+  const paid = setup({ posts: posts(), level: 2 });
   await runUntil(paid, 2);
   assert.equal(paid.calls.length, 12);
 });
 
-test("a post due within minutes, or a repeating one, counts as the dashboard counts it", () => {
-  const at = T0;
-  assert.equal(isWaiting(post("soon", 0.05).post, "UTC", at), false);
-  assert.equal(isWaiting(post("later", 1).post, "UTC", at), true);
-  assert.equal(isWaiting(post("past", -1, { recurrence: "every:1:day" }).post, "UTC", at), true);
-  assert.equal(isWaiting(post("ended", -48, { recurrence: "every:1:day", recurrenceEnd: "2026-10-11" }).post, "UTC", at), false);
-  assert.equal(isWaiting(post("paused", 1, { paused: true }).post, "UTC", at), false);
-  for (const recurrenceEnd of ["1", "0000", 20261011, ["2026-10-11"]]) assert.equal(isWaiting(post("odd end", -48, { recurrence: "every:1:day", recurrenceEnd }).post, "UTC", at), true);
-});
-
-test("posts already waiting stay allowed when the plan gets smaller", async () => {
-  const posts = Array.from({ length: 12 }, (_, index) => post(`p${index}`, 1 + index * 0.05));
-  const context = setup({ posts, level: 3 });
-  await context.worker.tick();
-  context.setLevel(1);
+test("a send that fails uses none of the month, and one that went out 30 days ago no longer counts", async () => {
+  const posts = Array.from({ length: 2 }, (_, index) => post(`p${index}`, 1 + index * 0.1));
+  const context = setup({ posts });
+  sentEarlier(context, 8, 24);
+  sentEarlier(context, 5, 30 * 24 + 1);
+  sentEarlier(context, 3, 48, { state: "failed", publish_id: null });
+  context.failing.set("p0", () => new PublishError("TikTok turned it down."));
   await runUntil(context, 2);
-  assert.equal(context.calls.length, 12);
+  assert.equal(context.rowsOf("p0")[0].error, "TikTok turned it down.");
+  assert.equal(context.rowsOf("p1")[0].state, "sent");
+  assert.equal((await context.planLimits.usage("u1")).posts.used, 9);
 });
 
-test("a post over the limit goes out after its owner upgrades", async () => {
-  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index * 0.01));
-  const context = setup({ posts });
-  await runUntil(context, 1.2);
-  assert.equal(context.rowsOf("p10")[0].state, "failed");
-  context.setLevel(2);
-  await runUntil(context, 0.2);
-  assert.equal(context.rowsOf("p10")[0].state, "sent");
-  assert.equal(context.calls.length, 11);
-});
-
-test("Post now sends a post that was over the limit", async () => {
-  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index));
-  const context = setup({ posts });
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "p10", "tt1"), true);
-  await context.worker.request("u1", "p10");
-  await context.worker.tick();
-  assert.deepEqual(context.calls.map((call) => call.post), ["p10"]);
-});
-
-test("a slot freed by a post going out, moving to drafts or pausing takes a new post", async () => {
-  const posts = Array.from({ length: 10 }, (_, index) => post(`p${index}`, 1 + index));
-  const context = setup({ posts });
-  await context.worker.tick();
-  posts.push(post("new", 20));
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "new", "tt1"), true);
-  posts[0].post.status = "draft";
-  posts.at(-1).post.status = "draft";
-  await context.worker.tick();
-  posts.at(-1).post.status = "scheduled";
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "new", "tt1"), false);
-  assert.equal(context.db.tables.publisher_waiting.length, 10);
-});
-
-test("a paused post comes back as new, so pausing doesn't make room for more than 10", async () => {
-  const posts = Array.from({ length: 10 }, (_, index) => post(`p${index}`, 1 + index));
-  const context = setup({ posts });
-  await context.worker.tick();
-  posts[0].post.paused = true;
-  posts.push(post("new", 20));
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "new", "tt1"), false);
-  posts[0].post.paused = false;
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "p0", "tt1"), true);
-});
-
-test("a post moved to a day gone by comes back as new, so parking posts there doesn't make room for more than 10", async () => {
-  const posts = Array.from({ length: 10 }, (_, index) => post(`p${index}`, 1 + index));
-  const context = setup({ posts });
-  await context.worker.tick();
-  const { day, start } = posts[0].post;
-  // Long enough ago that it isn't sent late instead.
-  const past = new Date(T0 - 72 * HOUR);
-  Object.assign(posts[0].post, { day: past.toISOString().slice(0, 10), start: past.toISOString().slice(11, 16) });
-  posts.push(post("new", 20));
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "new", "tt1"), false);
-  Object.assign(posts[0].post, { day, start });
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "p0", "tt1"), true);
-});
-
-test("one login listed in two workspaces has one 10", async () => {
-  const posts = Array.from({ length: 12 }, (_, index) => ({ ...post(`p${index}`, 1 + index), workspace_id: index % 2 ? "w2" : "w1" }));
-  const context = setup({ posts });
-  await context.worker.tick();
-  assert.equal(context.planLimits.over("u1", "w1", "p10", "tt1"), true);
-  assert.equal(context.planLimits.over("u1", "w2", "p11", "tt1"), true);
-  assert.equal(context.planLimits.over("u1", "w2", "p9", "tt1"), false);
-});
-
-test("what the publisher saw survives a restart", async () => {
-  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index));
-  const context = setup({ posts });
-  await context.worker.tick();
-  const again = createPlanLimits({ db: context.db, now: () => T0, log: { error() {} } });
-  posts.reverse();
-  await again.review(posts.map((item) => ({ ...item, post_id: item.post.id, connection_id: "tt1", waiting: true, start: 0 })));
-  assert.equal(again.over("u1", "w1", "p10", "tt1"), true);
-  assert.equal(again.over("u1", "w1", "p0", "tt1"), false);
-});
-
-test("a database without the plan tables leaves posts going out as before", async () => {
-  const posts = Array.from({ length: 11 }, (_, index) => post(`p${index}`, 0.1 + index * 0.01));
-  const context = setup({ posts });
-  const select = context.db.select;
-  context.db.select = async (table, ...rest) => {
-    if (table === "publisher_waiting") throw new PublishError("The database refused GET publisher_waiting: relation does not exist");
-    return select.call(context.db, table, ...rest);
+test("two sends at once can't both take the month's last post", { timeout: 10_000 }, async () => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let sends = 0;
+  const holding = { needsFile: false, send: async () => (sends++, await held, { state: "sent", publishId: `sent-${sends}` }) };
+  const context = setup({ posts: [post("both", 0.1, { platforms: ["tiktok", "youtube"] })], youtube: { 1: 100 }, networks: { tiktok: holding, youtube: holding } });
+  sentEarlier(context, 9, 24);
+  // The first send stays at the network until both have been checked.
+  const allowed = context.planLimits.postAllowed;
+  let checks = 0;
+  context.planLimits.postAllowed = async (row) => {
+    try {
+      return await allowed(row);
+    } finally {
+      if (++checks === 2) release();
+    }
   };
-  await runUntil(context, 0.5);
-  assert.equal(context.calls.length, 11);
+  await runUntil(context, 0.2);
+  assert.equal(sends, 1);
+  assert.deepEqual(context.rowsOf("both").map((row) => row.state).sort(), ["failed", "sent"]);
+});
+
+test("Post now is refused once the month's posts are used, and goes again after an upgrade", async () => {
+  const context = setup({ posts: [post("now", 5)] });
+  sentEarlier(context, 10, 24);
+  await assert.rejects(context.worker.request("u1", "now"), { message: OVER_MONTH });
+  context.setLevel(2);
+  await context.worker.request("u1", "now");
+  await context.worker.tick();
+  assert.deepEqual(context.calls.map((call) => call.post), ["now"]);
+});
+
+test("an upload the network already started carries on though the month is used meanwhile", async () => {
+  const context = setup();
+  sentEarlier(context, 10, 24);
+  const row = { id: "r1", user_id: "u1", state: "sending" };
+  await context.planLimits.postAllowed({ ...row, publish_id: "upload:https://example.com/upload" });
+  await assert.rejects(context.planLimits.postAllowed({ ...row, publish_id: null }), { message: OVER_MONTH });
+});
+
+test("usage tells a Free owner what's used of the month and when the oldest stops counting", async () => {
+  const context = setup();
+  sentEarlier(context, 2, 24);
+  sentEarlier(context, 1, 30 * 24 + 1);
+  const { posts } = await context.planLimits.usage("u1");
+  assert.deepEqual(posts, { used: 2, most: 10, freesAt: new Date(T0 - 24 * HOUR + 30 * 24 * HOUR).toISOString(), sent: [new Date(T0 - 24 * HOUR).toISOString(), new Date(T0 - 24 * HOUR).toISOString()] });
+  context.setLevel(2);
+  assert.equal((await context.planLimits.usage("u1")).posts, null);
 });
 
 test("a Free owner's YouTube uploads wait once the day's share is used, then go", async () => {
@@ -258,7 +202,7 @@ test("a YouTube upload waiting for the day's share, then moved later, drops the 
 
 test("a YouTube upload an earlier try started carries on without taking another", async () => {
   const context = setup({ posts: [post("v", 0.1, { platforms: ["youtube"] })] });
-  const planLimits = { over: () => false, review: async () => undefined, uploadWait: async () => assert.fail("checked again"), countUpload: async () => assert.fail("counted again") };
+  const planLimits = { postAllowed: async () => undefined, postDone() {}, uploadWait: async () => assert.fail("checked again"), countUpload: async () => assert.fail("counted again") };
   const worker = createWorker({
     db: context.db,
     vault: { fresh: async () => ({ session: {} }) },
@@ -424,13 +368,5 @@ test("two connects at once can't both take the last place", async () => {
 const DASHBOARD = new URL("../../apps/web/src/components/publish/publisher.ts", import.meta.url);
 test("the dashboard has the over-the-limit message word for word", { skip: !existsSync(DASHBOARD) && "no web app here" }, () => {
   const [, text] = readFileSync(DASHBOARD, "utf8").match(/export const OVER_PLAN = msg\(\s*("(?:[^"\\]|\\.)*")/) ?? [];
-  assert.equal(text && JSON.parse(text), OVER_SCHEDULED);
-});
-
-test("a post whose day or time isn't text has no start, rather than throwing", () => {
-  for (const odd of [{ day: ["2026-10-27"], start: "10:00" }, { day: "2026-10-27", start: ["10:00"] }, { day: 20261027, start: "10:00" }, { day: { y: 1 }, start: "10:00" }, { day: "9999-12-31", start: "23:59", timeZone: "Etc/GMT+12" }]) {
-    assert.equal(startOf(odd, "UTC"), null, JSON.stringify(odd));
-    assert.equal(isWaiting({ status: "scheduled", ...odd }, "UTC", Date.parse("2026-10-12T00:00:00Z")), false);
-  }
-  assert.equal(startOf({ day: "2026-10-27", start: "10:00" }, "UTC"), Date.parse("2026-10-27T10:00:00Z"));
+  assert.equal(text && JSON.parse(text), OVER_MONTH);
 });

@@ -31,7 +31,7 @@ Fix what the message says, then click **Retry**. When the network might already 
   <Accordion title="X's limit was reached">
     Each plan posts to X up to a set number of times in any 30 days, and fewer of those with a link. A post past that isn't sent, and its error says when there's room again. See [X](/docs/x). Past 50 posts in a day, a post isn't a failure: it waits and goes out on its own.
   </Accordion>
-  <Accordion title="The Free plan's 10 waiting posts were used">
-    On the Free plan, each account can have 10 scheduled posts waiting at a time, and **New post** stops you there. A post that gets past that anyway isn't sent at its time. Click **Upgrade** for unlimited posts, and it goes out within a day of its time on its own. Or click **Post now** to send it straight away.
+  <Accordion title="The Free plan's 10 posts a month were used">
+    The Free plan sends 10 posts a month across all your accounts, and **New post** stops you there. A post that gets past that anyway, such as one scheduled before a **Post now**, isn't sent. Click **Upgrade** for unlimited posts, then **Retry**. Or wait until the oldest post is 30 days old, when it frees up a place.
   </Accordion>
 </AccordionGroup>

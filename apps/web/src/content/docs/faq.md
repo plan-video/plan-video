@@ -66,7 +66,7 @@
 
 <AccordionGroup>
   <Accordion title="Is there a free plan?">
-    Yes, for as long as you like, with no card needed. It has the full editor with 1080p export, the calendar and 3 social accounts on every network but X, each with up to 10 scheduled posts waiting at a time, plus 15 minutes of auto-captions a month. Upgrade for unlimited posts, 4K, hours of auto-captions, posting to X and more accounts, and cancel any time from **Billing** in **Settings**.
+    Yes, for as long as you like, with no card needed. It has the full editor with 1080p export, the calendar and 3 social accounts on every network but X, 10 posts a month across those accounts, plus 15 minutes of auto-captions a month. Upgrade for unlimited posts, 4K, hours of auto-captions, posting to X and more accounts, and cancel any time from **Billing** in **Settings**.
   </Accordion>
   <Accordion title="Is there a free trial?">
     Yes. Your first paid plan is free for 7 days. You add a card to start, and nothing is charged until the trial ends. Cancel before then and you pay nothing. See [Free trial](/docs/plans-and-billing#free-trial).

@@ -12,6 +12,7 @@ import { allPosts, loaded as calendarLoaded, setDelivery, setEventStatus } from 
 import type { Delivery, StoredEvent } from "@/components/calendar/types";
 import { platformName } from "@/components/calendar/utils";
 import { msg, t } from "@/lib/i18n";
+import { keepSentPosts } from "@/lib/monthly-posts";
 import { PUBLISHING_PLATFORMS } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 import { activeScope } from "@/lib/workspaces";
@@ -190,6 +191,7 @@ export function useDeliveries(userId: () => string | undefined) {
     setRows(new Map());
     if (subject) stop = follow(subject);
   });
+  createEffect(() => keepSentPosts(rows().values()));
   createEffect(() => {
     if (!calendarLoaded()) return;
     const current = rows();
