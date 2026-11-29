@@ -37,7 +37,7 @@ import { FindMoments } from "./find-moments";
 import { ClipList, StoryboardThumb } from "./clip-list";
 import { PLATFORMS, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, sourceUrl } from "./sources";
-import { useTwitchLoginReturn } from "./twitch-bot";
+import { LiveBotCard, useTwitchLoginReturn } from "./twitch-bot";
 
 type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
 
@@ -733,6 +733,8 @@ function Start(props: {
             <AddChannel onAdded={choose} look="quiet" />
           </div>
         </Show>
+
+        <LiveBotCard />
 
         <Show when={props.streams.length || streamChannels().length}>
           <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
