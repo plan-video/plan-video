@@ -5,6 +5,9 @@
 // Sentry records the page's address on every event, and each address visited or fetched as a breadcrumb. Those hold
 // sign-in codes and tokens (`?code=`, `#access_token=`), signed file links, and the links that open /connect and /p.
 
+// Every script the app runs is built into /assets. Code a browser extension adds to the page as text reports the page's own address instead.
+export const OWN_SCRIPTS = /^https?:\/\/[^/]+\/assets\/[^/]+\.js/;
+
 const LINK_IN_PATH = /\/(connect|p)\/[^/]+/;
 const ADDRESS = /https?:\/\/[^\s"'<>]+/g;
 

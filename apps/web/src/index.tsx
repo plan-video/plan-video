@@ -25,9 +25,10 @@ if (import.meta.env.PROD && sentryDsn) {
   window.addEventListener('error', keep)
   window.addEventListener('unhandledrejection', keep)
   const start = () =>
-    void Promise.all([import('@sentry/solid'), import('./lib/sentry-scrub')]).then(([{ init, captureException }, { scrubBreadcrumb, scrubEvent }]) => {
+    void Promise.all([import('@sentry/solid'), import('./lib/sentry-scrub')]).then(([{ init, captureException }, { OWN_SCRIPTS, scrubBreadcrumb, scrubEvent }]) => {
       init({
         dsn: sentryDsn,
+        allowUrls: [OWN_SCRIPTS],
         sendDefaultPii: false,
         release: APP_VERSION,
         environment: 'production',
