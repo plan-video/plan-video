@@ -4,6 +4,7 @@
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 
+import { captionsOutMessage, showCaptionsOut, type CaptionsOut } from "@/lib/caption-allowance";
 import { learnedCaptionWords } from "@/lib/caption-words";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
@@ -74,6 +75,17 @@ export function segmentWords(words: TranscriptWord[]): Transcript {
 /** Signed out, not set up or out of quota: sending again another way gets the same answer. */
 export class TranscriptionRefused extends Error {}
 
+/** Out of caption hours: the dialog says so, so it isn't toasted as a failure too. */
+export class CaptionsRanOut extends TranscriptionRefused {}
+
+function ranOut(payload: unknown): CaptionsOut | null {
+  if (!payload || typeof payload !== "object" || !("code" in payload)) return null;
+  const { code, trial, allowance, clip, left } = payload as Record<string, unknown>;
+  if ((code !== "captions_spent" && code !== "captions_short") || typeof allowance !== "number") return null;
+  if (code === "captions_short" && (typeof clip !== "number" || typeof left !== "number")) return null;
+  return code === "captions_short" ? { trial: trial === true, allowance, clip: clip as number, left: left as number } : { trial: trial === true, allowance };
+}
+
 const BUSY_GIVE_UP_MS = 3 * 60_000;
 
 /** Grows with each try and is jittered, so everyone turned away at once doesn't come back at once. */
@@ -118,6 +130,11 @@ export async function transcribeAudio(audio: Blob): Promise<Transcript> {
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
 
+  const out = response.status === 402 ? ranOut(payload) : null;
+  if (out) {
+    showCaptionsOut(out);
+    throw new CaptionsRanOut(captionsOutMessage(out));
+  }
   if (!response.ok || !Array.isArray(payload)) {
     const message = payload && !Array.isArray(payload) ? payload.error : undefined;
     throw new TranscriptionRefused(message || t("Transcription failed ({status})", { status: response.status }));

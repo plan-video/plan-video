@@ -42,9 +42,11 @@ const counting = new Map();
 const unheard = new Map();
 
 export class Refused extends Error {
-  constructor(status, message) {
+  /** `details` ride along in the answer, so the editor can say it in the person's language. */
+  constructor(status, message, details = {}) {
     super(message);
     this.status = status;
+    this.body = { ...details, error: message };
   }
 }
 
@@ -337,9 +339,10 @@ export async function handleTranscribe(req, res, env) {
 
 async function transcribe(req, res, env, user) {
   const allowance = allowanceFor(user.level, user.trial);
+  const spent = { code: "captions_spent", trial: user.trial, allowance };
   const refuseSpent = () => {
-    if (user.trial) throw new Refused(402, `You've used the free trial's ${hours(allowance)} of captions. Your plan's full hours start when the trial ends.`);
-    throw new Refused(402, `You've used this month's ${hours(allowance)} of captions. They come back on ${resetDay()}.`);
+    if (user.trial) throw new Refused(402, `You've used the free trial's ${hours(allowance)} of captions. Your plan's full hours start when the trial ends.`, spent);
+    throw new Refused(402, `You've used this month's ${hours(allowance)} of captions. They come back on ${resetDay()}.`, spent);
   };
   // Checked before the audio is read, so a spent allowance doesn't take an upload.
   if ((await usedSeconds(env, user)) >= allowance) refuseSpent();
@@ -368,6 +371,7 @@ async function transcribe(req, res, env, user) {
         throw new Refused(
           402,
           `This clip is ${span(amount, Math.ceil)} long, and ${span(allowance - used, Math.floor)} of captions ${allowance - used < 60 ? "is" : "are"} left this month. Shorten it, or wait until ${resetDay()}.`,
+          { code: "captions_short", trial: user.trial, allowance, clip: amount, left: allowance - used },
         );
       }
       // Another server on the same database could have counted a clip in between.

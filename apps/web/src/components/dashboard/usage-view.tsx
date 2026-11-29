@@ -9,6 +9,7 @@ import { hydrateCalendar, monthlySends, scheduledLimitHere } from "@/components/
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
+import { captionSecondsUsed, captionsResetDay } from "@/lib/caption-allowance";
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
 import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
@@ -16,7 +17,6 @@ import { TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
 import { connectedAccountCount, loadSocialConnections } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
-import { supabase } from "@/lib/supabase";
 import { activeScope } from "@/lib/workspaces";
 
 import { DashboardScrollView, DashboardSurfaceSection } from "./shared";
@@ -38,21 +38,6 @@ function freesUp(iso: string) {
   const at = new Date(iso);
   if (at.getTime() - Date.now() < DAY_MS) return t("One frees up at {time}", { time: new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" }).format(at) });
   return t("One frees up on {date}", { date: new Intl.DateTimeFormat(intlLocale(), { weekday: "short", month: "short", day: "numeric" }).format(at) });
-}
-
-/** UTC months, as services/transcribe keys caption_usage. */
-const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
-
-function nextMonth() {
-  const now = new Date();
-  return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
-}
-
-async function captionSeconds(userId: string): Promise<number> {
-  if (!supabase) return 0;
-  const { data, error } = await supabase.from("caption_usage").select("seconds").eq("user_id", userId).eq("month", thisMonth()).maybeSingle();
-  if (error) throw error;
-  return Number(data?.seconds ?? 0);
 }
 
 function Bar(props: { used: number; most: number }) {
@@ -168,7 +153,7 @@ export function DashboardUsageView() {
   const free = () => auth.accessLevel() <= 1;
   const [network, { refetch }] = createResource(userId, () => publisherUsage());
   const captionHours = () => (network.latest?.trial ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
-  const [captions] = createResource(userId, (id) => captionSeconds(id).catch(() => null));
+  const [captions] = createResource(userId, (id) => captionSecondsUsed(id).catch(() => null));
   const [storage] = createResource(() => cloudEnabled || undefined, () => cloudUsage().catch(() => null));
 
   return (
@@ -217,7 +202,7 @@ export function DashboardUsageView() {
               used={captions.latest ?? 0}
               most={captionHours() * 3600}
               value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(captionHours() * 3600) })}
-              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: nextMonth() })}
+              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
             />
           </Show>
         </DashboardSurfaceSection>

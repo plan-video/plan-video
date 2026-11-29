@@ -90,7 +90,7 @@ async function serve(env) {
   const handling = new Set();
   const server = createServer((req, res) => {
     const done = handleTranscribe(req, res, env).catch((error) => {
-      if (error instanceof Refused) json(res, error.status, { error: error.message });
+      if (error instanceof Refused) json(res, error.status, error.body);
       else json(res, 500, { error: String(error?.message ?? error) });
     });
     handling.add(done);
@@ -330,6 +330,8 @@ test("a clip longer than what's left is refused whole, says what's left, and cou
     const refused = await send(run.url, token, 1200);
     assert.equal(refused.status, 402);
     assert.match(refused.body.error, /^This clip is 20 minutes long, and 5 minutes of captions are left this month\./);
+    const { code, trial, allowance, clip, left } = refused.body;
+    assert.deepEqual({ code, trial, allowance, clip, left }, { code: "captions_short", trial: false, allowance: 900, clip: 1200, left: 300 });
     assert.equal(run.fake.heard, 1);
     assert.equal(run.fake.usage.get("long"), 600);
     // A clip that fits exactly still goes.
@@ -346,6 +348,8 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     const refused = await send(trial.url, tokenFor("trial"), 10);
     assert.equal(refused.status, 402);
     assert.match(refused.body.error, /free trial's 1 hour of captions/);
+    const { code, trial: inTrial, allowance } = refused.body;
+    assert.deepEqual({ code, inTrial, allowance }, { code: "captions_spent", inTrial: true, allowance: 3600 });
     assert.equal(trial.fake.heard, 0);
   } finally {
     await trial.close();

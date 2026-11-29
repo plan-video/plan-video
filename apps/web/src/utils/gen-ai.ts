@@ -20,7 +20,7 @@ import {
 } from "@/components/genai/config";
 import { assert, mimeTypeToExtension } from "@/utils";
 import { extractSpeechWav, type SpeechWav } from "@/lib/clip-audio";
-import { placeClipWords, segmentWords, transcribeAudio, TranscriptionRefused } from "@/lib/transcribe";
+import { CaptionsRanOut, placeClipWords, segmentWords, transcribeAudio, TranscriptionRefused } from "@/lib/transcribe";
 import { quietVoices, setVoicesAside, voiceLevels, type VoiceLevel } from "@/lib/caption-voices";
 import { speechClips } from "@/lib/scene-audio";
 import { snapToSpeech } from "@/lib/speech-timing";
@@ -564,6 +564,7 @@ function resultExtension(url: string, blob: Blob): string {
  */
 function reportFailure(error: unknown, title: string): ReportedError {
   const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof CaptionsRanOut) return new ReportedError(message);
 
   console.error(`[gen-ai] ${title}:`, error);
   toast.error(t(title), {

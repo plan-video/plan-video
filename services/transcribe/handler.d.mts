@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 export class Refused extends Error {
   status: number;
-  constructor(status: number, message: string);
+  body: { error: string } & Record<string, unknown>;
+  constructor(status: number, message: string, details?: Record<string, unknown>);
 }
 
 export function handleTranscribe(
