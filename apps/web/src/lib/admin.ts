@@ -183,6 +183,33 @@ export function monthlyRevenue(plans: Record<string, number>): number {
 
 const share = (meter: Pick<Meter, "used" | "limit">) => (meter.limit > 0 ? meter.used / meter.limit : 0);
 
+export type Gauge = { source: string; meter: Meter };
+
+/** Every limit the page knows of that something is using, fullest first. */
+export function gauges(report: AdminReport, networks: NetworkSummary[], agent: AgentUsage | null, elevenLabs: ElevenLabsPlan | null = null): Gauge[] {
+  const all: Gauge[] = [];
+  for (const network of networks) for (const meter of network.meters) all.push({ source: NETWORK_NAMES[network.id] ?? network.id, meter });
+  const owners = report.x_owners.map((owner) => ({ ...owner, cap: report.caps.xPostsByLevel[String(owner.level)] ?? 0 })).filter((owner) => owner.cap);
+  const owner = owners.sort((a, b) => b.posts / b.cap - a.posts / a.cap)[0];
+  if (owner) all.push({ source: "X", meter: { label: msg("Fullest owner's posts, 30 days"), used: owner.posts, limit: owner.cap, unit: "count" } });
+  if (elevenLabs && !elevenLabs.problem && elevenLabs.used !== null && elevenLabs.limit) {
+    all.push({ source: "ElevenLabs", meter: { label: msg("Credits this period"), used: elevenLabs.used, limit: elevenLabs.limit, unit: "count", resetAt: elevenLabs.resetsAt } });
+  }
+  if (agent && agent.budget) all.push({ source: msg("Assistant"), meter: { label: msg("Spending cap today"), used: (agent.spent / agent.budget) * 100, limit: 100, unit: "percent", resetAt: agent.resetsAt } });
+  const machine = report.server?.machine;
+  if (machine) {
+    for (const meter of machineMeters(machine)) all.push({ source: msg("Server"), meter });
+    for (const service of machine.services) {
+      if (service.max) all.push({ source: msg("Server"), meter: { label: service.name, used: service.memory, limit: service.max, unit: "bytes" } });
+    }
+  }
+  const hetzner = report.server?.hetzner;
+  if (hetzner && !hetzner.problem && hetzner.traffic.out !== null && hetzner.traffic.included) {
+    all.push({ source: "Hetzner", meter: { label: msg("Traffic out this month"), used: hetzner.traffic.out, limit: hetzner.traffic.included, unit: "bytes" } });
+  }
+  return all.filter(({ meter }) => meter.used > 0 && meter.limit > 0).sort((a, b) => share(b.meter) - share(a.meter));
+}
+
 /** Anything at or near a limit, failing or late, most pressing first. */
 export function attention(report: AdminReport, networks: NetworkSummary[], agent: AgentUsage | null, elevenLabs: ElevenLabsPlan | null = null): string[] {
   const found: { weight: number; text: string }[] = [];

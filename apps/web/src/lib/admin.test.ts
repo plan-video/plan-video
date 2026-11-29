@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
-import { attention, monthlyRevenue, networkSummaries, xSpend, type AdminReport } from "./admin";
+import { attention, gauges, monthlyRevenue, networkSummaries, xSpend, type AdminReport } from "./admin";
 
 function report(over: Partial<AdminReport> = {}): AdminReport {
   return {
@@ -105,6 +105,10 @@ describe("admin numbers", () => {
     const full = report({ server: { machine, hetzner } });
     const warnings = attention(full, networkSummaries(full), null);
     expect(warnings).toEqual(["Server: Memory in use at 90%", "Server: publisher is using 90% of its memory cap", "Hetzner: 85% of this month's included traffic used"]);
+
+    // Fullest first, calm ones included; YouTube's quota and uploads are unused, so they're left out.
+    const listed = gauges(full, networkSummaries(full), null).map(({ source, meter }) => `${source}: ${meter.label}`);
+    expect(listed).toEqual(["Server: Memory in use", "Server: publisher", "Hetzner: Traffic out this month", "Server: Disk in use", "Server: Load, last 5 minutes"]);
 
     const calm = report({ server: { machine: { ...machine, memory: { total: 4 * GB, free: 3 * GB }, services: [] }, hetzner: { problem: "refused" } } });
     expect(attention(calm, networkSummaries(calm), null)).toEqual([]);

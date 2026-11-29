@@ -12,6 +12,7 @@ import {
   agentSpend,
   attention,
   captionSpend,
+  gauges,
   loadAgentUsage,
   loadElevenLabs,
   loadReport,
@@ -49,7 +50,7 @@ function Bar(props: { used: number; limit: number }) {
   );
 }
 
-function MeterRow(props: { meter: Meter }) {
+function MeterRow(props: { meter: Meter; source?: string }) {
   const value = () => {
     if (props.meter.unit === "percent") return `${Math.round(props.meter.used)}%`;
     const format = props.meter.unit === "bytes" ? size : count;
@@ -58,7 +59,12 @@ function MeterRow(props: { meter: Meter }) {
   return (
     <div class="flex flex-col gap-1.5">
       <div class="flex items-baseline justify-between gap-3 text-xs">
-        <span class="min-w-0 truncate text-muted-foreground">{t(props.meter.label)}</span>
+        <span class="min-w-0 truncate text-muted-foreground">
+          <Show when={props.source}>
+            <span class="text-foreground">{props.source}</span> ·{" "}
+          </Show>
+          {t(props.meter.label)}
+        </span>
         <span class="shrink-0 text-foreground tabular-nums">{value()}</span>
       </div>
       <Bar used={props.meter.used} limit={props.meter.limit} />
@@ -349,6 +355,7 @@ function PeopleSection(props: { report: AdminReport }) {
 function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLabs: ElevenLabsPlan | null; refresh: JSX.Element }) {
   const networks = () => networkSummaries(props.report);
   const warnings = () => attention(props.report, networks(), props.agent, props.elevenLabs);
+  const closest = () => gauges(props.report, networks(), props.agent, props.elevenLabs).slice(0, 6);
   return (
     <>
       <DashboardTitledSection title={t("Needs attention")} description={t("Updated {time}.", { time: time(props.report.at) })} action={props.refresh}>
@@ -358,6 +365,13 @@ function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLa
           </Show>
         </DashboardSurfaceCard>
       </DashboardTitledSection>
+      <DashboardSurfaceSection title={t("Closest to a limit")} description={t("Every limit on this page that's in use, fullest first.")}>
+        <Show when={closest().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is using a limit yet.")}</p>}>
+          <div class="flex flex-col gap-2.5">
+            <For each={closest()}>{(gauge) => <MeterRow meter={gauge.meter} source={t(gauge.source)} />}</For>
+          </div>
+        </Show>
+      </DashboardSurfaceSection>
       <DashboardTitledSection
         title={t("Networks")}
         description={t("Calls plan.video made to each network today, and the limits they report. YouTube's day starts at midnight Pacific time; the others' at midnight UTC.")}
