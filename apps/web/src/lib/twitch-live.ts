@@ -1,0 +1,119 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// Stream Clipper's live chat bot (services/twitch): the streamer connects their Twitch channel, and when
+// someone types a chat command while they're live, plan.video clips it and replies in chat. Twitch's
+// tokens stay on the server; the browser only ever sees the channel's name.
+
+import { createSignal } from "solid-js";
+
+import { keepForLogin, takeFromLogin } from "@/lib/login-handoff";
+import { ClipsRefused, refusal, token, type ChannelClip } from "@/lib/stream-clips";
+import { t } from "@/lib/i18n";
+
+export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; listening: boolean };
+/** A clip chat made, as Stream Clipper opens it; `chatter` typed `command`. */
+export type LiveClip = ChannelClip & { chatter: string; command: string };
+
+const STATE_KEY = "plan.video.twitch-state";
+const RETURN_KEY = "plan.video.twitch-return";
+
+/** The server has no Twitch app set up, so there's nothing to offer. */
+export class TwitchUnavailable extends Error {}
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/twitch/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { Authorization: `Bearer ${await token()}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+  }
+  if (response.status === 503 || response.status === 404) throw new TwitchUnavailable();
+  if (!response.ok) throw await refusal(response);
+  return (await response.json()) as T;
+}
+
+const redirectUri = () => `${window.location.origin}/twitch/callback`;
+
+export const fetchTwitchChannel = async () => (await call<{ channel: TwitchChannel | null }>("channel")).channel;
+export const fetchLiveClips = async () => (await call<{ clips: LiveClip[] }>("clips")).clips;
+export const saveTwitchCommands = (commands: string[]) => call<{ commands: string[] }>("commands", { commands });
+export const disconnectTwitch = () => call<{ revoked: boolean }>("disconnect", {});
+
+/** Sends the browser to Twitch to allow the bot; it comes back to /twitch/callback. */
+export async function startTwitchLogin() {
+  const state = crypto.randomUUID().replace(/-/g, "");
+  keepForLogin(STATE_KEY, state);
+  const { url } = await call<{ url: string }>("authorize", { redirectUri: redirectUri(), state });
+  window.location.assign(url);
+}
+
+/** The callback page keeps Twitch's answer for Stream Clipper and sends the browser there. */
+export function handOffTwitchLogin(search: string) {
+  keepForLogin(RETURN_KEY, search);
+  return "/dashboard?dashboard=clips";
+}
+
+/** Finishes a login Twitch just sent back, if there is one: the connected channel, or null when there's none. */
+export async function finishTwitchLogin(commands: string[]): Promise<TwitchChannel | null> {
+  const search = takeFromLogin(RETURN_KEY);
+  if (search === null) return null;
+  const query = new URLSearchParams(search);
+  const expected = takeFromLogin(STATE_KEY);
+  if (query.get("error")) throw new ClipsRefused(t("Twitch wasn't connected."));
+  const code = query.get("code");
+  if (!code || !expected || query.get("state") !== expected) throw new ClipsRefused(t("That Twitch login can't be used. Start again."));
+  return (await call<{ channel: TwitchChannel }>("connect", { code, redirectUri: redirectUri(), commands })).channel;
+}
+
+const [channel, setChannel] = createSignal<TwitchChannel | null | undefined>(undefined);
+const [available, setAvailable] = createSignal(true);
+let loadedFor: string | undefined;
+
+/** The connected channel: undefined while it isn't known yet, null when there's none. */
+export const twitchChannel = channel;
+/** False when this server has no Twitch app, so live clipping isn't offered. */
+export const twitchAvailable = available;
+export const setTwitchChannel = (value: TwitchChannel | null) => setChannel(value);
+
+export async function loadTwitch(userId: string | undefined) {
+  if (!userId || loadedFor === userId) return;
+  loadedFor = userId;
+  setChannel(undefined);
+  try {
+    setChannel(await fetchTwitchChannel());
+    setAvailable(true);
+  } catch (error) {
+    if (error instanceof TwitchUnavailable) setAvailable(false);
+    loadedFor = undefined;
+  }
+}
+
+const seenKey = (userId: string) => `plan.video.live-clips-seen.${userId}`;
+
+/** Clips chat made that this browser hasn't added to Recent streams yet; they're marked as added. */
+export function unseenLiveClips(userId: string, clips: LiveClip[]): LiveClip[] {
+  let seen: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(seenKey(userId)) ?? "[]");
+    if (Array.isArray(parsed)) seen = parsed.filter((id): id is string => typeof id === "string");
+  } catch {
+    // Unreadable storage: every clip counts as new, which only adds what's already listed.
+  }
+  const known = new Set(seen);
+  const fresh = clips.filter((clip) => !known.has(clip.id));
+  if (fresh.length) {
+    try {
+      // The server lists the last 30 days, at most 100.
+      localStorage.setItem(seenKey(userId), JSON.stringify([...fresh.map((clip) => clip.id), ...seen].slice(0, 200)));
+    } catch {
+      // Storage full or blocked: they may be offered again next visit.
+    }
+  }
+  return fresh;
+}
