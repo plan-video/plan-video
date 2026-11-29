@@ -161,6 +161,29 @@ export class EditHistory {
 		if (this.open) this.commit();
 	}
 
+	/** For edits that finish the last step after its gesture has closed, such as neighbours making room after a drop. */
+	public amendLast(edit: () => void): void {
+		const last = this.gesture || this.open ? undefined : this.undos.pop();
+		if (!last) {
+			edit();
+			return;
+		}
+
+		const before = last.ops.length;
+		this.open = last;
+		this.gesture = true;
+		try {
+			edit();
+		} finally {
+			this.gesture = false;
+			if (last.ops.length > before) this.commit();
+			else {
+				this.open = null;
+				this.undos.push(last);
+			}
+		}
+	}
+
 	public recordTranscript(assetId: string, before: Transcript, after: Transcript): void {
 		if (this.applying || !assetId) return;
 		const previous = cloneTranscript(before);

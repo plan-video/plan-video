@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AssetId, Computed, Library, Selected, getSceneAncestor, resolveCaptionDecoder, secondsToFrames, setPlayhead, store } from '@plan.video/runtime';
+import { AssetId, ClipDragOrigin, Computed, Library, Selected, getSceneAncestor, resolveCaptionDecoder, secondsToFrames, setPlayhead, store } from '@plan.video/runtime';
 
 import { getDocumentEditor } from '../../editor';
+import { applyClipDrag, beginClipDrag } from '../drag';
 import { saveCaptionTranscript } from '@/lib/caption-transcript';
 import { addCaptionWord, captionWordSelection, isSoleCaptionWord, setCaptionWordSelection, clearCaptionWordSelection } from '../caption-word-selection';
 import { CLIP_CORNER_RADIUS, CLIP_FONT, CLIP_LABEL_X, TRIM_HANDLE_WIDTH } from '../config';
@@ -24,7 +25,7 @@ const MIN_LENGTH = 0.05;
 type WordGesture = {
 	entity: Entity;
 	index: number;
-	mode: 'move' | 'in' | 'out';
+	mode: 'in' | 'out';
 	originStart: number;
 	originEnd: number;
 	prevEnd: number;
@@ -51,17 +52,27 @@ export function renderCaptionWords(
 	const words = groups?.flat() ?? [];
 	if (!groups || words.length === 0) return false;
 
+	// Before the origin is read, so the words are drawn where the drag put them.
+	if (entity.has(ClipDragOrigin)) applyClipDrag(world, surface, entity, resolution);
+
 	const computed = store(world, Computed);
 	const fps = getFrameRate(world);
 	const origin = computed.origin[entity.id()] ?? 0;
+	const clipStart = computed.start[entity.id()] ?? 0;
+	const clipEnd = computed.end[entity.id()] ?? 0;
 	const editor = getDocumentEditor(world);
 	const box = getRowBody(row);
 	const hits: number[] = [];
 
 	for (let index = 0; index < words.length; index++) {
 		const word = words[index]!;
-		const left = framesToPixels(origin + secondsToFrames(word.start, fps), resolution);
-		const right = framesToPixels(origin + secondsToFrames(word.end, fps), resolution);
+		// A split or trimmed captions clip still holds every word; it only plays those inside it.
+		const from = Math.max(origin + secondsToFrames(word.start, fps), clipStart);
+		const to = Math.min(origin + secondsToFrames(word.end, fps), clipEnd);
+		if (to <= from) continue;
+
+		const left = framesToPixels(from, resolution);
+		const right = framesToPixels(to, resolution);
 		const width = right - left - 1;
 		if (width < 2) continue;
 
@@ -90,7 +101,10 @@ export function renderCaptionWords(
 				}
 			}
 
-			const mode = trimIn?.dragging ? 'in' : trimOut?.dragging ? 'out' : body.dragging ? 'move' : null;
+			// A word's middle moves the whole captions, like any clip; its edges retime the word.
+			if (body.dragging && !entity.has(ClipDragOrigin)) beginClipDrag(world, entity);
+
+			const mode = trimIn?.dragging ? 'in' : trimOut?.dragging ? 'out' : null;
 			if (mode) {
 				beginGesture(entity, index, mode, words);
 				applyGesture(surface, words, resolution, fps);
@@ -189,19 +203,11 @@ function applyGesture(
 	const position = surface.pointer?.position;
 	const deltaPx = position && position.state !== 'idle' ? position.deltaX : 0;
 	const delta = pixelsToFrames(deltaPx, resolution) / fps;
-	const duration = gesture.originEnd - gesture.originStart;
 
 	let start = gesture.originStart;
 	let end = gesture.originEnd;
 
-	if (gesture.mode === 'move') {
-		const minStart = gesture.prevEnd;
-		const maxStart = gesture.nextStart - duration;
-		if (maxStart >= minStart) {
-			start = Math.min(Math.max(minStart, gesture.originStart + delta), maxStart);
-			end = start + duration;
-		}
-	} else if (gesture.mode === 'in') {
+	if (gesture.mode === 'in') {
 		start = Math.min(Math.max(gesture.prevEnd, gesture.originStart + delta), gesture.originEnd - MIN_LENGTH);
 	} else {
 		end = Math.max(Math.min(gesture.nextStart, gesture.originEnd + delta), gesture.originStart + MIN_LENGTH);
