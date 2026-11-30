@@ -307,9 +307,12 @@ test("the conduit listens to every channel, follows Twitch's moves, and survives
   assert.equal(calls.clips.length, 1);
 
   // Twitch moves the session: the old socket closes once the new one is welcomed; a new session id is attached.
-  first.send("session_reconnect", { session: { reconnect_url: "wss://moved.test/ws" } });
+  // A move to anywhere but Twitch is ignored; Twitch closing the old socket then starts afresh.
+  first.send("session_reconnect", { session: { reconnect_url: "wss://moved.test/ws" } }, "elsewhere");
+  assert.equal(FakeSocket.all.length, 1);
+  first.send("session_reconnect", { session: { reconnect_url: "wss://eventsub.wss.twitch.tv/ws?challenge=x" } });
   const moved = FakeSocket.all[1];
-  assert.equal(moved.url, "wss://moved.test/ws");
+  assert.equal(moved.url, "wss://eventsub.wss.twitch.tv/ws?challenge=x");
   welcome(moved, "s1-moved");
   await settle();
   assert.ok(first.closed);

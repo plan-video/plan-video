@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parsePieces, pickVideo } from "./hls.mjs";
-import { parseStoryboard, parseTwitchLink, readChat } from "./twitch.mjs";
+import { findPlaylists, parseStoryboard, parseTwitchLink, readChat } from "./twitch.mjs";
 
 test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.deepEqual(parseTwitchLink("https://www.twitch.tv/videos/2940471411?t=1h2m3s"), { vod: "2940471411" });
@@ -14,6 +14,16 @@ test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.equal(parseTwitchLink("https://clips.twitch.tv/SomeClip"), null);
   assert.equal(parseTwitchLink("https://evil.example/twitch.tv/videos/2940471411"), null);
   assert.equal(parseTwitchLink("https://twitch.tv.evil.example/videos/2940471411"), null);
+});
+
+test("a broadcast id that isn't one is refused before anything is fetched", async () => {
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    return new Response("{}");
+  };
+  for (const vod of ["1/../../evil", "@evil.test", "", "12.5"]) await assert.rejects(findPlaylists(vod, fetchImpl), { status: 400 });
+  assert.deepEqual(asked, []);
 });
 
 test("pieces keep their place in the broadcast, and muted ones are marked", () => {

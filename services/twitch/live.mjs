@@ -6,6 +6,19 @@ import * as twitch from "./twitch.mjs";
 import { SETTINGS } from "./store.mjs";
 
 export const WSS = "wss://eventsub.wss.twitch.tv/ws";
+const WSS_HOST = "eventsub.wss.twitch.tv";
+
+/** Twitch's move, rebuilt on Twitch's own host; null for anywhere else. */
+export function reconnectTo(raw) {
+  let url;
+  try {
+    url = new URL(String(raw));
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "wss:" || url.hostname !== WSS_HOST || url.port || url.username) return null;
+  return `wss://${WSS_HOST}/${url.pathname.slice(1)}${url.search}`;
+}
 /** One clip per channel in this many seconds unless the streamer chose otherwise; asks inside it are the same moment. */
 export const COOLDOWN_MS = SETTINGS.cooldown * 1000;
 /** Twitch: "If after 60 seconds Get Clips hasn't returned the clip, assume it failed." */
@@ -288,7 +301,11 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       }
       if (next !== socket) return;
       armKeepalive(keepaliveFor);
-      if (type === "session_reconnect") open(data.payload.session.reconnect_url, true);
+      if (type === "session_reconnect") {
+        const url = reconnectTo(data.payload?.session?.reconnect_url);
+        if (url) open(url, true);
+        else log.error("twitch: ignored a reconnect away from Twitch");
+      }
       else if (type === "revocation") subscriptions.delete(data.payload.subscription.condition?.broadcaster_user_id);
       else if (type === "notification" && data.payload?.subscription?.type === "channel.chat.message") void onChat(data.payload.event);
     });

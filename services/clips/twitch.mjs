@@ -188,9 +188,12 @@ export async function twitchClipUrl(slug, lines, fetchImpl = fetch) {
 
 /** The broadcast's playlists by name ("audio_only", "1080p60"…), with each's height. */
 export async function findPlaylists(vod, fetchImpl = fetch) {
+  // A number, not the string: the id can come from Twitch's answer, and ends up in a URL.
+  const id = /^\d{1,15}$/.test(String(vod)) ? Number(vod) : NaN;
+  if (!Number.isSafeInteger(id)) throw new TwitchError(400, "That isn't a Twitch broadcast.");
   const payload = await gql(
     {
-      query: `{ videoPlaybackAccessToken(id: ${JSON.stringify(vod)}, params: { platform: "web", playerBackend: "mediaplayer", playerType: "site" }) { value signature } }`,
+      query: `{ videoPlaybackAccessToken(id: ${JSON.stringify(String(id))}, params: { platform: "web", playerBackend: "mediaplayer", playerType: "site" }) { value signature } }`,
     },
     fetchImpl,
   );
@@ -204,7 +207,7 @@ export async function findPlaylists(vod, fetchImpl = fetch) {
   const query = new URLSearchParams({ nauth: token.value, nauthsig: token.signature, allow_source: "true", allow_audio_only: "true", player: "twitchweb" });
   let res;
   try {
-    res = await fetchImpl(`https://usher.ttvnw.net/vod/${vod}.m3u8?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetchImpl(`https://usher.ttvnw.net/vod/${id}.m3u8?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     throw new TwitchError(502, "Twitch couldn't be reached. Try again in a moment.");
   }
