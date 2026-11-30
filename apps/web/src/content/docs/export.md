@@ -11,7 +11,7 @@ Save your video as a file to keep it or post it somewhere else.
 
 Click **Export** to pick a preset, like **Full HD**, **YouTube Shorts** or **TikTok**, or set the resolution, bitrate, codec, frame rate and audio yourself. Then choose:
 
-- **Save to computer** to save the file. When it's done, **Play** watches it, and **Schedule this video** opens [New post](/docs/create-a-post) with it attached.
+- **Save to computer** to save the file. When it's done, **Play** watches it, and **Post it** opens [New post](/docs/create-a-post) with it attached.
 - **Schedule post** to skip the file and open New post straight away. The video is made with your settings while you write the post.
 
 <kbd>⌘</kbd> <kbd>E</kbd> exports at the default Full HD. <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>E</kbd> saves the current frame as a picture.

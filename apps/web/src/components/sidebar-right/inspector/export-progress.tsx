@@ -5,14 +5,18 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 import { Show, Portal } from "solid-js/web";
 import { toast } from "somoto";
-import CalendarClockIcon from "lucide-solid/icons/calendar-clock";
 import PlayIcon from "lucide-solid/icons/play";
+import SendIcon from "lucide-solid/icons/send";
 import { Button } from "@/components/ui/button";
+import { PlatformLogos } from "@/components/publish/controls";
 import { formatDuration } from "@/utils/formatters";
 import { t } from "@/lib/i18n";
 import { NOT_POSTABLE } from "@/lib/social-media";
 import type { JSX } from "solid-js";
 import type { EncoderConfig } from "@plan.video/encoder";
+import type { PlatformId } from "@/lib/social";
+
+const POST_TO: readonly PlatformId[] = ["tiktok", "youtube", "instagram"];
 
 export type ExportConfig = Omit<
   EncoderConfig,
@@ -80,7 +84,7 @@ function ExportWindow(props: { label: string; onDismiss?: () => void; children: 
         <div
           role="dialog"
           aria-label={props.label}
-          class="w-full max-w-[360px] rounded-xl border border-border bg-background p-4 shadow-[0_12px_24px_rgba(0,0,0,0.24)]"
+          class="no-depth w-full max-w-[360px] rounded-xl border border-border bg-background p-4"
         >
           {props.children}
         </div>
@@ -134,11 +138,17 @@ export function ExportSaved(props: ExportSavedProps) {
       <Show when={props.video && !props.postable}>
         <p class="mt-3 text-xs leading-4 text-muted-foreground">{t(NOT_POSTABLE)}</p>
       </Show>
+      <Show when={props.postable && !url()}>
+        <div class="mt-3 flex items-center gap-2">
+          <PlatformLogos ids={POST_TO} class="gap-1.5" logoClass="size-5" bare />
+          <p class="text-xs leading-4 text-muted-foreground">{t("Post it now, or schedule it for later.")}</p>
+        </div>
+      </Show>
 
       <div class="mt-4 flex items-center gap-2">
         <Show when={props.video && !url()}>
           <Button variant="ghost" class="gap-1.5 pl-2" onClick={play} disabled={busy()}>
-            <PlayIcon class="size-3.5" stroke-width={2} />
+            <PlayIcon class="size-3" fill="currentColor" stroke-width={1.5} stroke-linejoin="round" />
             {t("Play")}
           </Button>
         </Show>
@@ -148,8 +158,8 @@ export function ExportSaved(props: ExportSavedProps) {
           </Button>
           <Show when={props.postable}>
             <Button class="gap-1.5 pl-2" onClick={() => withFile(props.onSchedule)} disabled={busy()}>
-              <CalendarClockIcon class="size-3.5" stroke-width={2} />
-              {t("Schedule this video")}
+              <SendIcon class="size-3.5" stroke-width={2} />
+              {t("Post it")}
             </Button>
           </Show>
         </div>
