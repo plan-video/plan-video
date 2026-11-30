@@ -13,6 +13,9 @@ export interface ListedWord {
   text: string;
   start: number;
   end: number;
+  speaker?: string;
+  unsure?: boolean;
+  hold?: number;
   /** Seconds. */
   length: number;
   /** Longest it can run without speaking over the next word. */
@@ -41,6 +44,9 @@ export function listWords(transcript: Transcript): ListedWord[] {
       segment: word.segment,
       index: word.index,
       ...(word.style ? { style: word.style } : {}),
+      ...(word.speaker ? { speaker: word.speaker } : {}),
+      ...(word.unsure ? { unsure: true } : {}),
+      ...(word.hold !== undefined ? { hold: word.hold } : {}),
       text: word.text,
       start: word.start,
       end: word.end,
@@ -64,6 +70,7 @@ export function editWordText(transcript: Transcript, segment: number, index: num
   const next = clone(transcript);
   const word = next[segment]?.words[index];
   if (!word) return transcript;
+  if (word.text !== text) delete word.unsure;
   word.text = text;
   retitle(next[segment]!);
   return next;
@@ -167,6 +174,139 @@ export function wordsText(transcript: Transcript, positions: ReadonlySet<number>
     }
   }
   return picked.join(" ");
+}
+
+const normal = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * The words a caption shows at `time` (transcript seconds), as positions `[from, to)`. Every look
+ * shows a run of words joined by spaces, so the run is found from the text on screen; when it
+ * appears more than once, the one being said at `time` wins.
+ */
+export function findShownWords(transcript: Transcript, time: number, shown: string): [from: number, to: number] | null {
+  const target = normal(shown);
+  if (!target) return null;
+
+  const words = listWords(transcript);
+  let best: [number, number] | null = null;
+  let bestDistance = Infinity;
+
+  for (let from = 0; from < words.length; from++) {
+    let joined = "";
+    for (let to = from; to < words.length; to++) {
+      joined = normal(joined ? `${joined} ${words[to]!.text}` : words[to]!.text);
+      if (joined.length > target.length) break;
+      if (joined !== target) continue;
+
+      const start = words[from]!.start;
+      const end = words[to]!.end;
+      const distance = time < start ? start - time : time > end ? time - end : 0;
+      if (distance < bestDistance) {
+        best = [from, to + 1];
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Puts `text`'s words in place of words `[from, to)`, over the same stretch of time. The same
+ * number of words keeps each one's timing and style; otherwise the time is shared out by length.
+ */
+export function replaceWords(transcript: Transcript, from: number, to: number, text: string): Transcript {
+  const listed = listWords(transcript);
+  const old = listed.slice(from, to);
+  if (old.length === 0) return transcript;
+
+  const texts = text.split(/\s+/).filter(Boolean);
+  const start = old[0]!.start;
+  const end = old[old.length - 1]!.end;
+  const weights = texts.map((word) => word.length + 1);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+
+  let at = start;
+  const fresh: TranscriptWord[] = texts.map((word, i) => {
+    const kept = old[Math.min(i, old.length - 1)]!;
+    const style = {
+      ...(kept.style ? { style: { ...kept.style } } : {}),
+      ...(kept.speaker ? { speaker: kept.speaker } : {}),
+      ...(i === texts.length - 1 && old.at(-1)!.hold !== undefined ? { hold: old.at(-1)!.hold } : {}),
+    };
+    if (texts.length === old.length) return { text: word, start: kept.start, end: kept.end, ...style };
+
+    const wordStart = at;
+    at = i === texts.length - 1 ? end : at + ((end - start) * weights[i]!) / total;
+    return { text: word, start: round(wordStart), end: round(at), ...style };
+  });
+
+  const next: Transcript = [];
+  let position = 0;
+  for (const segment of transcript) {
+    const words: TranscriptWord[] = [];
+    for (const word of segment.words) {
+      if (position === from) words.push(...fresh);
+      if (position < from || position >= to) words.push({ ...word });
+      position++;
+    }
+    if (words.length === 0) continue;
+    const kept = { text: segment.text, words };
+    retitle(kept);
+    next.push(kept);
+  }
+  return next;
+}
+
+export type WordTime = { start: number; end: number };
+
+/**
+ * Word times after dragging words `moving` (in order, by position) by `delta` seconds: their middle (`move`) or one edge.
+ * Words in the way are shortened to make room, then pushed once they are as short as a word can be; order never changes.
+ */
+export function dragWordTimes(
+  times: readonly WordTime[],
+  moving: readonly number[],
+  mode: "in" | "out" | "move",
+  delta: number,
+): WordTime[] {
+  const next = times.map(({ start, end }) => ({ start, end }));
+  const picked = [...moving].filter((at) => times[at]).sort((a, b) => a - b);
+  if (picked.length === 0) return next;
+  const first = picked[0]!;
+  const last = picked[picked.length - 1]!;
+
+  let min = mode === "out" ? Number.NEGATIVE_INFINITY : first * MIN_LENGTH - times[first]!.start;
+  let max = Number.POSITIVE_INFINITY;
+  for (const at of picked) {
+    const { start, end } = times[at]!;
+    if (mode === "in") max = Math.min(max, end - MIN_LENGTH - start);
+    if (mode === "out") min = Math.max(min, start + MIN_LENGTH - end);
+  }
+  const shift = Math.min(Math.max(delta, min), max);
+
+  for (const at of picked) {
+    if (mode !== "out") next[at]!.start += shift;
+    if (mode !== "in") next[at]!.end += shift;
+  }
+
+  let limit = next[first]!.start;
+  for (let at = first - 1; at >= 0; at--) {
+    const word = next[at]!;
+    if (word.end <= limit) break;
+    word.end = limit;
+    if (word.end - word.start < MIN_LENGTH) word.start = word.end - MIN_LENGTH;
+    limit = word.start;
+  }
+
+  limit = next[last]!.end;
+  for (let at = last + 1; at < next.length; at++) {
+    const word = next[at]!;
+    if (word.start >= limit) break;
+    word.start = limit;
+    if (word.end - word.start < MIN_LENGTH) word.end = word.start + MIN_LENGTH;
+    limit = word.end;
+  }
+  return next;
 }
 
 /** `[from, to)`. */

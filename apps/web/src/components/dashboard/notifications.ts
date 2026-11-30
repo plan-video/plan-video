@@ -42,6 +42,8 @@ function listNetworks(platforms: readonly string[]) {
   return names.length > 1 ? t("{names} and {last}", { names: names.slice(0, -1).join(", "), last: names.at(-1) }) : (names[0] ?? t("these networks"));
 }
 const RENEWAL_AHEAD_MS = 7 * DAY_MS;
+/** As Stripe's own trial reminder: a week ahead would be the whole trial. */
+const TRIAL_AHEAD_MS = 3 * DAY_MS;
 const CARD_AHEAD_MS = 30 * DAY_MS;
 const TRASH_AHEAD_MS = 3 * DAY_MS;
 const CREDITS_LOW = 0.1;
@@ -384,7 +386,26 @@ export function createNotifications(open: (view: DashboardView) => void) {
         actions: [{ label: t("Update card"), run: () => void openBillingPortal("payment") }],
       });
     }
-    if (data.summary && !data.summary.cancelAtPeriodEnd && renews && renews > time && renews - time < RENEWAL_AHEAD_MS) {
+    const trialEnd = data.summary?.trialEnd;
+    if (data.summary && trialEnd) {
+      if (trialEnd > time && trialEnd - time < TRIAL_AHEAD_MS) {
+        list.push({
+          id: `trial:${trialEnd}:${data.summary.cancelAtPeriodEnd}`,
+          tone: "info",
+          icon: "billing",
+          title: t("Your free trial ends on {date}", { date: DATE_FORMAT().format(trialEnd) }),
+          body: data.summary.cancelAtPeriodEnd
+            ? t("Then you move to Free, where posts to X don't go out. Keep {plan} from Billing.", { plan })
+            : t("Then {amount} for the first {period, select, month {month} year {year} other {{period}}} of {plan} goes on your card on file.", {
+                amount: money(data.summary.amount, data.summary.currency),
+                period: data.summary.billingPeriod,
+                plan,
+              }),
+          at: trialEnd - TRIAL_AHEAD_MS,
+          actions: [{ label: t("Manage plan"), run: () => void openBillingPortal() }],
+        });
+      }
+    } else if (data.summary && !data.summary.cancelAtPeriodEnd && renews && renews > time && renews - time < RENEWAL_AHEAD_MS) {
       list.push({
         id: `renews:${renews}`,
         tone: "info",

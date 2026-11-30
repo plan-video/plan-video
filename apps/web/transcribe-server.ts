@@ -33,7 +33,7 @@ export function transcribeDevPlugin(envDir: string, mode: string): Plugin {
           return;
         }
         void handleTranscribe(req as IncomingMessage, res as ServerResponse, env).catch((error: unknown) => {
-          if (error instanceof Refused) json(res as ServerResponse, error.status, { error: error.message });
+          if (error instanceof Refused) json(res as ServerResponse, error.status, error.body);
           else json(res as ServerResponse, 500, { error: error instanceof Error ? error.message : "Transcription failed" });
         });
       });

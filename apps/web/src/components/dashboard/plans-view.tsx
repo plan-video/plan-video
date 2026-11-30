@@ -13,7 +13,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, priceNote, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, priceNote, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { connectedAccountCount } from "@/lib/social-connections";
 import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
@@ -48,15 +48,20 @@ export function DashboardPlansView() {
   const [confirmOpen, setConfirmOpen] = createSignal(false);
   // Frozen as asked, so the words hold while the dialog closes.
   const [chargeNow, setChargeNow] = createSignal(false);
+  const [trialSwitch, setTrialSwitch] = createSignal(false);
 
+  // On Free too, to know whether a trial is still open to them.
   const [account, { refetch }] = createResource(
-    () => (auth.accessLevel() > 1 ? auth.accessLevel() : undefined),
+    () => auth.accessLevel(),
     () => billingAccount().catch(() => null),
   );
   // Read through `latest`, so the cards stay on screen while it's read again.
   const loaded = () => account.state === "ready" || account.state === "refreshing";
   const summary = () => (auth.accessLevel() > 1 && loaded() ? account.latest?.summary ?? undefined : undefined);
-  const waiting = () => auth.accessLevel() > 1 && !loaded();
+  const waiting = () => !loaded();
+  // A guest, or billing not answering, is shown the trial a new account gets.
+  const trialDays = () => (auth.accessLevel() > 1 ? 0 : account.latest?.trialDays ?? TRIAL_DAYS);
+  const trialEnd = () => summary()?.trialEnd ?? undefined;
   const currentBilling = (): Billing | undefined => {
     const period = summary()?.billingPeriod;
     return period === "year" ? "yearly" : period === "month" ? "monthly" : undefined;
@@ -105,9 +110,10 @@ export function DashboardPlansView() {
   const choose = (choice: Choice, downgrade: boolean, current: boolean) => {
     if (choice.plan.id === "free") return void go("free", () => openBillingPortal("cancel"));
     if (current) return updateAccounts();
-    if (downgrade || chargedHere(choice)) {
+    if (trialEnd() || downgrade || chargedHere(choice)) {
       setConfirming(choice);
-      setChargeNow(!downgrade);
+      setTrialSwitch(!!trialEnd());
+      setChargeNow(!trialEnd() && !downgrade);
       setConfirmOpen(true);
       return;
     }
@@ -120,7 +126,10 @@ export function DashboardPlansView() {
     void go("confirm", async () => {
       const done = await startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan));
       if (!done) return;
-      if (done.updated) toast.success(choice.plan.id === summary()?.plan ? t("Switched to yearly billing") : t("Switched to {plan}", { plan: t(choice.plan.name) }));
+      if (done.updated) {
+        const sameBilling = choice.plan.id === summary()?.plan;
+        toast.success(sameBilling ? (choice.billing === "yearly" ? t("Switched to yearly billing") : t("Switched to monthly billing")) : t("Switched to {plan}", { plan: t(choice.plan.name) }));
+      }
       setPickedAccounts(undefined);
       await refetch();
       setConfirmOpen(false);
@@ -137,9 +146,14 @@ export function DashboardPlansView() {
       }
     });
 
-  const pending = (): { text: string; keep: string } | undefined => {
+  const pending = (): { text: string; keep?: string } | undefined => {
     const now = summary();
     if (!now) return undefined;
+    if (now.trialEnd) {
+      const date = FULL_DATE.format(now.trialEnd);
+      if (now.cancelAtPeriodEnd) return { text: t("Your free trial ends on {date}, then you move to Free.", { date }), keep: t("Keep {plan}", { plan: currentName() }) };
+      return { text: t("Your free trial ends on {date}.", { date }) };
+    }
     if (now.scheduled) {
       const date = FULL_DATE.format(now.scheduled.at);
       if (now.scheduled.plan === now.plan) return { text: t("Switches to monthly billing on {date}.", { date }), keep: t("Keep yearly billing") };
@@ -159,10 +173,17 @@ export function DashboardPlansView() {
             <>
               <span class="flex-1" />
               <span class="text-xs text-muted-foreground">
-                {line().text}{" "}
-                <button type="button" class="text-primary hover:underline focus-ring disabled:opacity-50" disabled={!!leaving()} onClick={keep}>
-                  {line().keep}
-                </button>
+                {line().text}
+                <Show when={line().keep}>
+                  {(keepLabel) => (
+                    <>
+                      {" "}
+                      <button type="button" class="text-primary hover:underline focus-ring disabled:opacity-50" disabled={!!leaving()} onClick={keep}>
+                        {keepLabel()}
+                      </button>
+                    </>
+                  )}
+                </Show>
               </span>
             </>
           )}
@@ -193,7 +214,9 @@ export function DashboardPlansView() {
               if (at !== undefined) return t("Starts {date}", { date: DAY.format(at) });
               if (level === current()) return billing() === "yearly" ? t("Switch to yearly") : t("Switch to monthly");
               if (level === 1) return t("Downgrade to Free");
+              if (trialDays() > 0) return t("Start free trial");
               const name = t(plan.name);
+              if (trialEnd()) return t("Switch to {plan}", { plan: name });
               return level > current() ? t("Upgrade to {plan}", { plan: name }) : t("Downgrade to {plan}", { plan: name });
             };
             const disabled = () => isCurrent() || starts() !== undefined || !!leaving() || (downgrade() && level > 1 && !renewal());
@@ -206,7 +229,9 @@ export function DashboardPlansView() {
                 label={label()}
                 filled={level > current() || accountsChanged()}
                 disabled={disabled()}
-                loading={waiting() && level <= current()}
+                loading={waiting() && (level <= current() || current() === 1)}
+                trialDays={level > 1 ? trialDays() : 0}
+                inTrial={!!trialEnd()}
                 pending={leaving() === plan.id || (level === 1 && leaving() === "free")}
                 onChoose={() => choose({ plan, billing: billing() }, downgrade(), accountsChanged())}
                 accounts={
@@ -226,6 +251,7 @@ export function DashboardPlansView() {
             {(choice) => {
               const sameBilling = () => choice().plan.id === summary()?.plan;
               const charged = chargeNow;
+              const trialDate = () => (trialEnd() ? FULL_DATE.format(trialEnd()!) : "");
               const date = () => (renewal() ? FULL_DATE.format(renewal()!) : "");
               const price = () => formatPrice(planPrice(choice().plan, choice().billing, accountsFor(choice().plan)));
               const movingUp = () => charged() && choice().plan.id !== summary()?.plan;
@@ -233,10 +259,20 @@ export function DashboardPlansView() {
                 <>
                   <AlertDialogHeader>
                     <AlertDialogTitle>
-                      {movingUp() ? t("Switch to {plan}?", { plan: t(choice().plan.name) }) : charged() ? t("Switch to yearly billing?") : sameBilling() ? t("Switch to monthly billing?") : t("Switch to {plan}?", { plan: t(choice().plan.name) })}
+                      {trialSwitch() && sameBilling()
+                        ? choice().billing === "yearly"
+                          ? t("Switch to yearly billing?")
+                          : t("Switch to monthly billing?")
+                        : trialSwitch()
+                        ? t("Switch to {plan}?", { plan: t(choice().plan.name) })
+                        : movingUp() ? t("Switch to {plan}?", { plan: t(choice().plan.name) }) : charged() ? t("Switch to yearly billing?") : sameBilling() ? t("Switch to monthly billing?") : t("Switch to {plan}?", { plan: t(choice().plan.name) })}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                      {movingUp()
+                      {trialSwitch()
+                        ? choice().billing === "yearly"
+                          ? t("Nothing is charged now. Your free trial still ends on {date}, then {plan} costs {price}/mo, billed yearly.", { date: trialDate(), plan: t(choice().plan.name), price: price() })
+                          : t("Nothing is charged now. Your free trial still ends on {date}, then {plan} costs {price}/mo.", { date: trialDate(), plan: t(choice().plan.name), price: price() })
+                        : movingUp()
                         ? choice().billing === "yearly"
                           ? t("You move to {plan} with {count} social accounts now, at {price}/mo, billed yearly. You're charged today, less what's left of {current}.", { plan: t(choice().plan.name), count: accounts(), price: price(), current: currentName() })
                           : t("You move to {plan} with {count} social accounts now, at {price}/mo. You're charged today, less what's left of {current}.", { plan: t(choice().plan.name), count: accounts(), price: price(), current: currentName() })
@@ -254,7 +290,13 @@ export function DashboardPlansView() {
                       {t("Cancel")}
                     </Button>
                     <Button disabled={!!leaving()} aria-busy={leaving() === "confirm"} onClick={confirmSwitch}>
-                      {movingUp() ? t("Upgrade to {plan}", { plan: t(choice().plan.name) }) : charged() ? t("Switch to yearly") : t("Switch on {date}", { date: renewal() ? DAY.format(renewal()!) : "" })}
+                      {trialSwitch()
+                        ? sameBilling()
+                          ? choice().billing === "yearly"
+                            ? t("Switch to yearly")
+                            : t("Switch to monthly")
+                          : t("Switch to {plan}", { plan: t(choice().plan.name) })
+                        : movingUp() ? t("Upgrade to {plan}", { plan: t(choice().plan.name) }) : charged() ? t("Switch to yearly") : t("Switch on {date}", { date: renewal() ? DAY.format(renewal()!) : "" })}
                     </Button>
                   </AlertDialogFooter>
                 </>
@@ -287,6 +329,9 @@ function PlanCard(props: {
   loading: boolean;
   pending: boolean;
   onChoose: () => void;
+  /** Days free before the first charge, for someone who can still start a trial. */
+  trialDays: number;
+  inTrial: boolean;
   accounts?: { value: number; fewest: number; own?: number; used: number; onChange: (value: number) => void };
 }) {
   const ink = (): JSX.CSSProperties => ({ "--plan-ink": dashboardTheme() === "light" ? CARD_DEEP[props.color] : CARD_COLORS[props.color] });
@@ -310,7 +355,7 @@ function PlanCard(props: {
           <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts?.value))}</span>
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
-        <p class="mt-2 text-xs leading-4 text-[#000]/55">{priceNote(props.plan, props.billing, props.accounts?.value)}</p>
+        <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.trialDays > 0 ? trialNote(props.plan, props.billing, props.accounts?.value) : priceNote(props.plan, props.billing, props.accounts?.value)}</p>
 
         <div class="mt-auto pt-5">
           <button
@@ -347,13 +392,13 @@ function PlanCard(props: {
       </ul>
 
       <div class="flex flex-col justify-end pb-3" style={{ "grid-row": `${props.plan.features.length + 3} / -1` }}>
-        <Show when={props.accounts}>{(accounts) => <AccountsStepper plan={props.plan} billing={props.billing} {...accounts()} />}</Show>
+        <Show when={props.accounts}>{(accounts) => <AccountsStepper plan={props.plan} billing={props.billing} inTrial={props.inTrial} {...accounts()} />}</Show>
       </div>
     </article>
   );
 }
 
-function AccountsStepper(props: { plan: Plan; billing: Billing; value: number; fewest: number; own?: number; used: number; onChange: (value: number) => void }) {
+function AccountsStepper(props: { plan: Plan; billing: Billing; inTrial: boolean; value: number; fewest: number; own?: number; used: number; onChange: (value: number) => void }) {
   const button =
     "grid size-7 place-items-center rounded-md text-(--plane-text-secondary) press hover:text-(--plane-text-primary) disabled:pointer-events-none disabled:opacity-40 focus-ring";
   const id = `plan-accounts-${props.plan.id}`;
@@ -391,7 +436,9 @@ function AccountsStepper(props: { plan: Plan; billing: Billing; value: number; f
           when={props.own !== undefined && props.value !== props.own}
           fallback={t("{count} included, then {price} a month each", { count: props.plan.extraAccounts!.included, price: formatPrice(props.plan.extraAccounts!.price) })}
         >
-          {props.value > props.own!
+          {props.inTrial
+            ? t("Nothing is charged until your free trial ends.")
+            : props.value > props.own!
             ? props.billing === "yearly"
               ? t("The {count} added are charged today for what's left of this year.", { count: props.value - props.own! })
               : t("The {count} added are charged today for what's left of this month.", { count: props.value - props.own! })

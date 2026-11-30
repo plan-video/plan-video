@@ -19,6 +19,8 @@ export const accountsKey = (billing) => `planvideo_accounts_${billing}`;
 export const ACCOUNTS_PLAN = "agency";
 export const INCLUDED_ACCOUNTS = 100;
 export const MAX_ACCOUNTS = 1000;
+/** Only for someone who has never had a subscription, and Checkout always takes a card. */
+export const TRIAL_DAYS = 7;
 
 export function extrasFor(total) {
   if (typeof total !== "number" || !Number.isFinite(total)) return undefined;
@@ -257,6 +259,9 @@ export function isAccountsPrice(price) {
   return /^planvideo_accounts_(monthly|yearly)$/.test(price?.lookup_key ?? "") || price?.metadata?.addon === "accounts";
 }
 
+/** Gifted plans are trials too, but without this mark. */
+export const isTrial = (sub) => sub?.status === "trialing" && sub.metadata?.trial === "true";
+
 const planItem = (items) => items?.find((item) => planOfPrice(item.price));
 const accountsItem = (items) => items?.find((item) => isAccountsPrice(item.price));
 
@@ -349,7 +354,10 @@ export async function syncCustomer(env, customer, knownUserId) {
   const level = best?.level ?? 1;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
-  if ((await rpc(env, "billing_set_plan", plan)) === true) return level;
+  if ((await rpc(env, "billing_set_plan", plan)) === true) {
+    await setTrial(env, customer, best);
+    return level;
+  }
 
   let userId = knownUserId;
   if (!userId) {
@@ -361,8 +369,17 @@ export async function syncCustomer(env, customer, knownUserId) {
     return level;
   }
   // Only a paying customer takes over the link; a lapsed one leaves the current one alone.
-  if (best) await rpc(env, "billing_set_plan", { ...plan, person: userId });
+  if (best) {
+    await rpc(env, "billing_set_plan", { ...plan, person: userId });
+    await setTrial(env, customer, best);
+  }
   return level;
+}
+
+// Its own call, so the plan is still written to a database without trial_until.
+async function setTrial(env, customer, best) {
+  const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
+  await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
 }
 
 async function liveSubscription(env, customer) {
@@ -405,6 +422,22 @@ async function charging(work) {
   }
 }
 
+export const trialAllowed = (subscriptions) => subscriptions.length === 0;
+
+// Any switch in a trial happens now and charges nothing: the trial keeps its end, then bills the new plan.
+// Picking a plan also undoes a cancel made during the trial.
+async function switchInTrial(env, sub, price, kept, extrasPrice) {
+  await releaseSchedule(env, sub);
+  const extrasLine = accountsItem(sub.items.data);
+  if (kept > 0 && !extrasPrice) throw new Refused(503, "Extra social accounts can't be bought yet.");
+  const extrasItem = kept > 0 ? (extrasLine ? { id: extrasLine.id, price: extrasPrice.id, quantity: kept } : { price: extrasPrice.id, quantity: kept }) : extrasLine ? { id: extrasLine.id, deleted: true } : undefined;
+  await stripe(env, "POST", `/subscriptions/${sub.id}`, {
+    items: [{ id: planItem(sub.items.data).id, price: price.id, quantity: 1 }, ...(extrasItem ? [extrasItem] : [])],
+    proration_behavior: "none",
+    cancel_at: sub.cancel_at || sub.cancel_at_period_end ? "" : undefined,
+  });
+}
+
 async function checkout(env, user, body) {
   const plan = text(body, "plan");
   const billing = text(body, "billing");
@@ -419,11 +452,17 @@ async function checkout(env, user, body) {
   if (extras > 0 && !extrasPrice) throw new Refused(503, "Extra social accounts can't be bought yet.");
 
   const customer = await customerFor(env, user);
-  const current = await liveSubscription(env, customer);
+  const subscriptions = await subscriptionsOf(env, customer);
+  const current = bestSubscription(subscriptions);
   if (current) {
     // By plan rather than price: someone on an older price of the same plan keeps it.
     if (current.plan === plan && current.billing === billing) throw new Refused(409, "You're on this plan already.");
     const kept = plan === ACCOUNTS_PLAN ? asked ?? current.extraAccounts : 0;
+    if (isTrial(current.sub)) {
+      await switchInTrial(env, current.sub, price, kept, extrasPrice);
+      await syncCustomer(env, customer, user.id);
+      return { updated: true };
+    }
     if (waitsForRenewal(current, { plan, billing })) {
       const at = await scheduleSwitch(env, current.sub, price, kept, extrasPrice);
       return { scheduled: { plan, billing, at } };
@@ -459,9 +498,11 @@ async function checkout(env, user, body) {
     });
   }
 
+  const trial = trialAllowed(subscriptions);
   const session = await stripe(env, "POST", "/checkout/sessions", {
     mode: "subscription",
     customer,
+    payment_method_collection: "always",
     client_reference_id: user.id,
     line_items: [{ price: price.id, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice.id, quantity: extras }] : [])],
     success_url: billingUrl(env, "&checkout=success"),
@@ -471,7 +512,13 @@ async function checkout(env, user, body) {
     tax_id_collection: { enabled: true },
     customer_update: { name: "auto", address: "auto" },
     automatic_tax: env.automaticTax ? { enabled: true } : undefined,
-    subscription_data: { metadata: { user_id: user.id, plan } },
+    subscription_data: trial
+      ? {
+          metadata: { user_id: user.id, plan, trial: "true" },
+          trial_period_days: TRIAL_DAYS,
+          trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+        }
+      : { metadata: { user_id: user.id, plan } },
     metadata: { user_id: user.id },
   });
   return { url: session.url };
@@ -502,7 +549,7 @@ function cardOf(method) {
 
 async function account(env, user) {
   const customerId = await existingCustomer(env, user.id);
-  if (!customerId) return { summary: null, info: null };
+  if (!customerId) return { summary: null, info: null, trialDays: TRIAL_DAYS };
   const [customer, subscriptions] = await Promise.all([
     stripe(env, "GET", `/customers/${encodeURIComponent(customerId)}`, {
       expand: ["invoice_settings.default_payment_method", "tax_ids"],
@@ -522,6 +569,7 @@ async function account(env, user) {
         cancelAtPeriodEnd: !!(best.sub.cancel_at_period_end || best.sub.cancel_at),
         status: best.sub.status,
         scheduled: await scheduledChange(env, best.sub),
+        trialEnd: isTrial(best.sub) && best.sub.trial_end ? best.sub.trial_end * 1000 : null,
       }
     : null;
 
@@ -543,7 +591,7 @@ async function account(env, user) {
     paymentMethod: cardOf(best?.sub.default_payment_method) ?? cardOf(customer.invoice_settings?.default_payment_method),
     billingPeriod: summary?.billingPeriod ?? null,
   };
-  return { summary, info };
+  return { summary, info, trialDays: trialAllowed(subscriptions) ? TRIAL_DAYS : 0 };
 }
 
 async function invoices(env, user) {

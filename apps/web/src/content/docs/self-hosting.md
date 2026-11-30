@@ -67,7 +67,7 @@ The services reach R2 at its EU address, `<account>.eu.r2.cloudflarestorage.com`
 
 ## Give yourself a plan
 
-Plans are kept in `user_data.access_level`: 1 is Free, 2 Creator, 3 Pro and 4 Agency. Without the billing service, everyone stays on Free, with its limits: 3 social accounts, 10 scheduled posts waiting per account, 1080p export, and no X, team members, Bulk tools, preview links or client links, and no new templates or Vault items. Give yourself Agency in the SQL editor:
+Plans are kept in `user_data.access_level`: 1 is Free, 2 Creator, 3 Pro and 4 Agency. Without the billing service, everyone stays on Free, with its limits: 3 social accounts, 10 posts a month, 1080p export, and no X, team members, Bulk tools, preview links or client links, and no new templates or Vault items. Give yourself Agency in the SQL editor:
 
 ```sql
 update public.user_data set access_level = 4
@@ -84,6 +84,8 @@ select id from auth.users where email = 'you@example.com';
 ```
 
 The publisher counts every call it makes to a network from the moment it runs this version, and keeps 90 days of them. Costs are worked out from what plan.video counted at each provider's list price; add your fixed costs, such as the server, with `ADMIN_MONTHLY_COSTS` in [publisher.env](/docs/configuration#publisherenv).
+
+The Server section shows the machine's load, memory, disk and each service's memory, read from the machine itself. If the server is on Hetzner Cloud, add a read-only `HETZNER_API_TOKEN` to [publisher.env](/docs/configuration#publisherenv) to also see its plan, traffic, backups and monthly price.
 
 The ElevenLabs section reads your plan's credits with the key in `transcribe.env`. If that key's permissions are restricted, give it User: Read (`user_read`) in ElevenLabs.
 

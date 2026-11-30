@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://plan.video"><b>Website</b></a> ·
   <a href="https://plan.video/docs"><b>Docs</b></a> ·
-  <a href="https://plan.video/roadmap"><b>Roadmap</b></a> ·
+  <a href="https://plan.video/changelog"><b>What's new</b></a> ·
   <a href="https://discord.gg/4C3g9FZsyr"><b>Discord</b></a>
 </p>
 
@@ -14,8 +14,8 @@ The all-in-one social media scheduler. Schedule posts to 8 networks, with a vide
 **[Start free at plan.video](https://plan.video)**: the hosted version runs this same code, with the networks' developer apps already registered, so there's nothing to set up.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/calendar-dark.webp">
-  <img src=".github/assets/calendar-light.webp" alt="The plan.video calendar, with a week of posts across networks" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/week-dark.webp">
+  <img src=".github/assets/week-light.webp" alt="The plan.video calendar, with a week of posts across networks" width="100%">
 </picture>
 
 ## What's in it
@@ -23,21 +23,26 @@ The all-in-one social media scheduler. Schedule posts to 8 networks, with a vide
 - **A calendar and posting queue** for YouTube, TikTok, X, LinkedIn, Bluesky, Instagram, Facebook and Threads, with Pinterest coming soon.
 - **A video editor in the browser**, with captions, transcript cutting and transitions.
 - **Analytics** for what you've posted.
-- **Workspaces and team members**, with shared posts and comments.
+- **Plugs** that repost a post or reply under it with a link once it goes out.
+- **Workspaces and team members**, with shared posts, comments and client approvals.
 - **AI agents**: connect Claude, Claude Code, Codex, Cursor and others at `plan.video/mcp` and let them schedule posts for you.
 
 <table>
   <tr>
-    <td width="50%"><a href="https://plan.video/features/cross-posting"><img src=".github/assets/cross-posting.jpg" alt="Write it once, post it to eight networks"></a></td>
-    <td width="50%"><a href="https://plan.video/features/posting-queue"><img src=".github/assets/posting-queue.jpg" alt="Set your times once, and keep posting"></a></td>
+    <td width="50%"><a href="https://plan.video/features/content-calendar"><img src=".github/assets/cover-content-calendar.jpg" alt="Your whole month of posts on one calendar, for every network"></a></td>
+    <td width="50%"><a href="https://plan.video/features/cross-posting"><img src=".github/assets/cover-cross-posting.jpg" alt="Write it once and see it as it goes out on each network"></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="https://plan.video/features/timeline-editor"><img src=".github/assets/timeline-editor.jpg" alt="A timeline editor in your browser"></a></td>
-    <td width="50%"><a href="https://plan.video/features/analytics"><img src=".github/assets/analytics.jpg" alt="See what's working, and post more of it"></a></td>
+    <td width="50%"><a href="https://plan.video/features/timeline-editor"><img src=".github/assets/cover-timeline-editor.jpg" alt="A real video editor inside your scheduler"></a></td>
+    <td width="50%"><a href="https://plan.video/features/analytics"><img src=".github/assets/cover-analytics.jpg" alt="See what's working and post more of it"></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="https://plan.video/features/workspaces"><img src=".github/assets/workspaces.jpg" alt="Every brand in its own workspace"></a></td>
-    <td width="50%"><a href="https://plan.video/features/ai-agents"><img src=".github/assets/ai-agents.jpg" alt="Let your AI agent schedule your posts"></a></td>
+    <td width="50%"><a href="https://plan.video/features/ai-agents"><img src=".github/assets/cover-ai-agents.jpg" alt="Ask, and it's on the calendar, or tell Claude, Codex or Cursor"></a></td>
+    <td width="50%"><a href="https://plan.video/features/plugs"><img src=".github/assets/cover-plugs.jpg" alt="Plug your post once it takes off: a repost, or a reply with your link"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="https://plan.video/features/workspaces"><img src=".github/assets/cover-workspaces.jpg" alt="Every brand in its own workspace, with your team in the ones they work on"></a></td>
+    <td width="50%"><a href="https://plan.video/features/client-links"><img src=".github/assets/cover-client-links.jpg" alt="Sign-off before it goes out: clients approve from a link, no account needed"></a></td>
   </tr>
 </table>
 

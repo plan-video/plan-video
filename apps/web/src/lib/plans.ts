@@ -31,7 +31,8 @@ export type Plan = {
 /** Networks only paid plans can connect: X charges for posting through its API. */
 export const PAID_NETWORKS: ReadonlySet<string> = new Set(["x"]);
 
-export const FREE_SCHEDULED_PER_ACCOUNT = 10;
+/** Posts the Free plan sends in 30 days, each account a post goes to counted once. services/publisher/plans.mjs must match. */
+export const FREE_POSTS_PER_MONTH = 10;
 
 /** Paid plans' free trial, for anyone who has never had one; services/billing gives it. */
 export const TRIAL_DAYS = 7;
@@ -63,7 +64,7 @@ export const PLANS: Plan[] = [
     features: [
       msg("3 social accounts"),
       msg("5 GB storage"),
-      msg("10 scheduled posts per account"),
+      msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
       msg("Built-in video editor, 1080p export"),
@@ -133,6 +134,12 @@ export function planPrice(plan: Plan, billing: Billing, accounts?: number): numb
 /** Plans are charged in euros: services/billing/scripts/setup-stripe.mjs makes the prices. */
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat(intlLocale("en"), { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+}
+
+/** priceNote for someone who can still start a free trial. */
+export function trialNote(plan: Plan, billing: Billing, accounts?: number): string {
+  if (billing === "yearly") return t("Free for {count} days, then {price} billed yearly", { count: TRIAL_DAYS, price: formatPrice(planPrice(plan, billing, accounts) * 12) });
+  return t("Free for {count} days, then billed monthly", { count: TRIAL_DAYS });
 }
 
 export function priceNote(plan: Plan, billing: Billing, accounts?: number): string {

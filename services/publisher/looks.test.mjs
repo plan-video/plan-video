@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 import { PublishError } from "./errors.mjs";
 import { fakeDb } from "./fake-db.mjs";
-import { OVER_SCHEDULED, createPlanLimits } from "./plans.mjs";
+import { createPlanLimits } from "./plans.mjs";
 import { GRACE_MS, LATE, PAGE, createWorker } from "./worker.mjs";
 
 const T0 = Date.parse("2026-10-12T16:00:00Z");
@@ -161,13 +161,11 @@ test("a post saved on a device with a fast clock still goes out when the publish
   assert.deepEqual(context.sent, ["x:fast"]);
 });
 
-test("a deleted post is looked at once more, and leaves nothing waiting", async () => {
+test("a deleted post is looked at once more, and never goes out", async () => {
   const context = setup({ posts: [post("gone", 2)] });
   await context.worker.tick();
-  assert.equal(context.db.tables.publisher_waiting.length, 1);
   context.posts.length = 0;
   await context.worker.tick();
-  assert.equal(context.db.tables.publisher_waiting.length, 0);
   assert.equal(context.db.look("u1", "gone").next_run_at, null);
   assert.deepEqual(context.sent, []);
 });
@@ -187,55 +185,6 @@ test("runs missed while the publisher was down fail with a reason once, from whe
   context.advance(GRACE_MS);
   await context.worker.tick();
   assert.equal(context.db.tables.post_deliveries.filter((row) => row.error === LATE).length, 2);
-});
-
-test("the Free plan's 10 waiting posts are counted though only the new one is read", async () => {
-  const context = setup({ posts: Array.from({ length: 10 }, (_, index) => post(`p${index}`, 5 + index)) });
-  await context.worker.tick();
-  context.read.length = 0;
-  context.posts.push(post("eleventh", 30));
-  await context.worker.tick();
-  assert.deepEqual(context.read, ["eleventh"]);
-  context.setClock(T0 + 30 * HOUR);
-  for (let hour = 5; hour <= 30; hour++) {
-    context.setClock(T0 + hour * HOUR);
-    await context.worker.tick();
-  }
-  const eleventh = context.db.tables.post_deliveries.find((row) => row.post_id === "eleventh");
-  assert.equal(eleventh.state, "failed");
-  assert.equal(eleventh.error, OVER_SCHEDULED);
-});
-
-test("a series that ended frees its place for the next, though nothing read it again", async () => {
-  // p0 runs daily through 12 October only; the other nine wait for days.
-  const posts = [post("p0", 1, { recurrence: "every:1:day", recurrenceEnd: "2026-10-12" }), ...Array.from({ length: 9 }, (_, index) => post(`p${index + 1}`, 48 + index))];
-  const context = setup({ posts });
-  await context.worker.tick();
-  context.setClock(T0 + HOUR);
-  await context.worker.tick();
-  // 13 October: p0 has stopped waiting, and nothing has read it since its last run.
-  context.setClock(Date.parse("2026-10-13T09:00:00Z"));
-  await context.worker.tick();
-  context.read.length = 0;
-  context.posts.push(post("next", 30));
-  await context.worker.tick();
-  assert.deepEqual(context.read, ["next"]);
-  context.setClock(T0 + 30 * HOUR);
-  await context.worker.tick();
-  assert.equal(context.db.tables.post_deliveries.find((row) => row.post_id === "next").state, "sent");
-});
-
-test("after a restart, the count goes on from what was kept", async () => {
-  const context = setup({ posts: Array.from({ length: 10 }, (_, index) => post(`p${index}`, 5 + index)) });
-  await context.worker.tick();
-  const worker = context.restart();
-  context.posts.push(post("eleventh", 30));
-  await worker.tick();
-  for (let hour = 5; hour <= 30; hour++) {
-    context.setClock(T0 + hour * HOUR);
-    await worker.tick();
-  }
-  assert.equal(context.db.tables.post_deliveries.find((row) => row.post_id === "eleventh").error, OVER_SCHEDULED);
 });
 
 test("a one-off post is marked posted once every network has it; not while one hasn't, and never a series", async () => {
@@ -284,52 +233,7 @@ test("a post that can't be looked at is tried again in a minute, and holds up no
   assert.deepEqual(context.sent.sort(), ["x:fine", "x:odd"]);
 });
 
-test("the hourly look runs beside a pass without undoing it, so a post over the limit stays over", async () => {
-  const context = setup({ posts: Array.from({ length: 10 }, (_, index) => post(`p${index}`, 5 + index)) });
-  await context.worker.tick();
-  // The hourly look reads every post before the eleventh arrives, and is slow to finish.
-  const rpc = context.db.rpc.bind(context.db);
-  let release;
-  const slow = new Promise((resolve) => (release = resolve));
-  context.db.rpc = async (name, args) => {
-    const rows = await rpc(name, args);
-    if (name === "publisher_posts_after") await slow;
-    return rows;
-  };
-  const sweeping = context.worker.sweep();
-  await new Promise((resolve) => setImmediate(resolve));
-  context.posts.push(post("eleventh", 30));
-  await context.worker.pass();
-  release();
-  await sweeping;
-  await context.worker.tick();
-  for (let hour = 5; hour <= 30; hour++) {
-    context.setClock(T0 + hour * HOUR);
-    await context.worker.tick();
-  }
-  const eleventh = context.db.tables.post_deliveries.find((row) => row.post_id === "eleventh");
-  assert.equal(eleventh.state, "failed");
-  assert.equal(eleventh.error, OVER_SCHEDULED);
-});
-
-test("a waiting post moved later keeps its place for as long as it now waits", async () => {
-  // p0 at 5 hours; the other nine wait for a day or more.
-  const context = setup({ posts: [post("p0", 5), ...Array.from({ length: 9 }, (_, index) => post(`p${index + 1}`, 24 + index))] });
-  await context.worker.tick();
-  Object.assign(context.posts[0].post, { start: new Date(T0 + 40 * HOUR).toISOString().slice(11, 16), day: new Date(T0 + 40 * HOUR).toISOString().slice(0, 10) });
-  await context.worker.tick();
-  context.setClock(T0 + 8 * HOUR);
-  await context.worker.tick();
-  context.posts.push(post("eleventh", 30));
-  await context.worker.tick();
-  for (let hour = 9; hour <= 30; hour++) {
-    context.setClock(T0 + hour * HOUR);
-    await context.worker.tick();
-  }
-  assert.equal(context.db.tables.post_deliveries.find((row) => row.post_id === "eleventh").error, OVER_SCHEDULED);
-});
-
-test("the hourly look holds one page of posts at a time, and still counts and fixes them all", async () => {
+test("the hourly look holds one page of posts at a time, and still fixes them all", async () => {
   setFlagsFromString("--expose-gc");
   const collect = runInNewContext("gc");
   const total = 3 * PAGE + 10;
@@ -349,7 +253,6 @@ test("the hourly look holds one page of posts at a time, and still counts and fi
   };
   const handedOut = [];
   let peak = 0;
-  const reviews = [];
   const schedules = [];
   const db = {
     async rpc(name, args) {
@@ -366,15 +269,10 @@ test("the hourly look holds one page of posts at a time, and still counts and fi
       return page;
     },
   };
-  const planLimits = { review: async (entries, options) => reviews.push({ entries, options }) };
-  const worker = createWorker({ db, vault: {}, media: {}, networks: { x: {} }, planLimits, now: () => T0, log: { error() {} } });
+  const worker = createWorker({ db, vault: {}, media: {}, networks: { x: {} }, now: () => T0, log: { error() {} } });
 
   assert.equal(await worker.sweep(), Math.ceil(total / 10));
   assert.ok(peak > 0 && peak <= PAGE, `held ${peak} rows at most, in pages of ${PAGE}`);
   assert.equal(handedOut.length, total);
-  assert.equal(reviews.length, 1, "the recount sees every post at once");
-  assert.equal(reviews[0].entries.length, total);
-  assert.equal(reviews[0].entries[total - 1].post_id, row(total - 1).post.id);
-  assert.deepEqual(reviews[0].options, { readAt: T0 });
   assert.equal(schedules.length, Math.ceil(total / 10));
 });

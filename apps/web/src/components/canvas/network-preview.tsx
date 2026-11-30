@@ -42,13 +42,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PlatformLogo } from "@/components/publish/controls";
-import { fitPadding, getDocumentEditor, useActiveScene, useCamera } from "@/engine";
+import { fitPadding, getDocumentEditor, setFitAround, useActiveScene, useCamera } from "@/engine";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, postFrame, previewBounds, previewScreen, previewUnit } from "@/lib/network-previews";
 import { socialPlatform } from "@/lib/social";
 
 import type { Entity, World } from "koota";
+import type { Rect } from "@plan.video/runtime";
 import type { Insets, NetworkPreview } from "@/lib/network-previews";
 
 const [previewId, setPreviewId] = createSignal<string | null>(null);
@@ -66,14 +67,26 @@ function previewedScene(world: World): Entity | null {
   return getActiveEntity(world) ?? getEntityChildren(world, world.get(Root)!).find((entity) => isScene(entity)) ?? null;
 }
 
-/** A vertical app's screen around a wide video, or a post around it, is bigger than the video: brought into view whole, and the scene alone again once it's off. */
-function showPreview(world: World, preview: NetworkPreview | null): void {
-  setPreviewId(preview?.id ?? null);
+function previewedVideo(world: World): Rect | null {
   const scene = previewedScene(world);
   const position = scene?.get(Position);
   const size = scene?.get(Size);
-  if (!position || !size) return;
-  const video = { x: position.x, y: position.y, width: size.width, height: size.height };
+  if (!position || !size) return null;
+  return { x: position.x, y: position.y, width: size.width, height: size.height };
+}
+
+function previewFrame(world: World): Rect | null {
+  const preview = currentPreview();
+  const video = preview && previewedVideo(world);
+  return video ? previewBounds(video, preview) : null;
+}
+
+/** A vertical app's screen around a wide video, or a post around it, is bigger than the video: brought into view whole, and the scene alone again once it's off. */
+function showPreview(world: World, preview: NetworkPreview | null): void {
+  setPreviewId(preview?.id ?? null);
+  setFitAround(preview ? previewFrame : null);
+  const video = previewedVideo(world);
+  if (!video) return;
   focusRect(world, preview ? previewBounds(video, preview) : video, fitPadding(world));
   getDocumentEditor(world).reportEdit(world.get(Root)!, "camera", getCameraMatrix(world));
 }

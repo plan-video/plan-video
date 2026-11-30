@@ -8,12 +8,12 @@ import {
 	Position,
 	Root,
 	Size,
-	focusContent,
 	focusEntities,
 	focusRect,
 	getActiveEntity,
 	getCamera,
 	getCameraMatrix,
+	getContentBounds,
 	getEntityChildren,
 	getSelection,
 	getViewport,
@@ -32,6 +32,25 @@ let emptyFrame: Rect | null = null;
 
 export function setEmptyFrame(rect: Rect | null): void {
 	emptyFrame = rect;
+}
+
+/** Drawn around the scene but not part of it, like a network preview's phone screen: zoom to fit frames it too. */
+let fitAround: ((world: World) => Rect | null) | null = null;
+
+export function setFitAround(frame: ((world: World) => Rect | null) | null): void {
+	fitAround = frame;
+}
+
+function union(a: Rect | null, b: Rect | null): Rect | null {
+	if (!a || !b) return a ?? b;
+	const x = Math.min(a.x, b.x);
+	const y = Math.min(a.y, b.y);
+	return {
+		x,
+		y,
+		width: Math.max(a.x + a.width, b.x + b.width) - x,
+		height: Math.max(a.y + a.height, b.y + b.height) - y,
+	};
 }
 
 function reportCamera(world: World): void {
@@ -56,8 +75,8 @@ export function fitPadding(world: World): number {
 
 export function zoomToFit(world: World): void {
 	const padding = fitPadding(world);
-	if (emptyFrame) focusRect(world, emptyFrame, padding);
-	else focusContent(world, padding);
+	const bounds = emptyFrame ?? union(getContentBounds(world), fitAround?.(world) ?? null);
+	if (bounds) focusRect(world, bounds, padding);
 	reportCamera(world);
 }
 

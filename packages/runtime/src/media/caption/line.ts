@@ -9,7 +9,7 @@ import { loadWebFont } from '../../fonts/utils';
 import { createEntity } from '../../actions/entities';
 import { appendChild } from '../../actions/hierarchy';
 import { store } from '../../world/store';
-import { applyWordStyles, clearTextRanges, findActiveGroup, paceGroups, resolveTranscript, retainWordStyles, setChars } from './utils';
+import { applyWordStyles, groupSpans, clearTextRanges, findActiveGroup, paceGroups, resolveTranscript, retainWordStyles, setChars } from './utils';
 import { placeCaption } from './position';
 
 import type { Entity, World } from 'koota';
@@ -95,6 +95,10 @@ export abstract class LineCaptionDecoder implements CaptionDecoder {
 
 	/** What is drawn behind the glyphs, in the text's coordinates. */
 	protected underlay?(world: World, entity: Entity, ctx: Ctx, lines: readonly Token[][]): void;
+
+	public shownSpans(): Array<[number, number]> {
+		return groupSpans(this.groups, this.pacing.linger);
+	}
 
 	public seekTo(world: World, entity: Entity, relativeTime: number): void {
 		this.time = relativeTime;

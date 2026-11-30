@@ -992,7 +992,7 @@ html.dashboard-theme :is(button, a[href], summary, [role="button"], [role="tab"]
   outline-offset: -1px;
 }
 
-html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [role="dialog"]) {
+html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [role="dialog"]):not(.no-depth) {
   box-shadow: var(--depth-overlay);
   background-image: linear-gradient(90deg, transparent, var(--depth-edge) 12%, var(--depth-edge) 88%, transparent);
   background-size: 100% 1px;
@@ -1000,16 +1000,12 @@ html.dashboard-theme :is([data-popper-positioner] > :not([role="tooltip"]), [rol
   background-repeat: no-repeat;
 }
 
-html.dashboard-theme [data-popper-positioner] > [role="tooltip"] {
-  box-shadow: var(--depth-tooltip);
+html.dashboard-theme[data-dashboard-theme="light"] .no-depth {
+  border-color: var(--plane-border-strong-1);
 }
 
-html.dashboard-theme .assistant-composer {
-  box-shadow: var(--depth-card);
-  background-image: linear-gradient(90deg, transparent, var(--depth-edge) 12%, var(--depth-edge) 88%, transparent);
-  background-size: 100% 1px;
-  background-position: top;
-  background-repeat: no-repeat;
+html.dashboard-theme [data-popper-positioner] > [role="tooltip"] {
+  box-shadow: var(--depth-tooltip);
 }
 
 .assistant-prose > div {

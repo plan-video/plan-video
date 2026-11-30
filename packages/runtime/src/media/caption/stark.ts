@@ -6,7 +6,7 @@ import { BlendModeType, CaptionAlign, CaptionType, PaintType, FontStyle, TextAli
 import { Paint, Color, BlendMode } from '../../traits';
 import { renderText } from '../../utils/text';
 import { loadWebFont } from '../../fonts/utils';
-import { applyWordStyles, clearTextRanges, paceGroups, resolveTranscript, retainWordStyles, setChars, shownWordsAt } from './utils';
+import { applyWordStyles, clearTextRanges, paceGroups, resolveTranscript, retainWordStyles, setChars, shownWordsAt, shownWordSpans } from './utils';
 import type { CaptionPacing } from './utils';
 import { placeCaption } from './position';
 import { createEntity } from '../../actions/entities';
@@ -86,6 +86,10 @@ export class StarkCaptionDecoder implements CaptionDecoder {
 
 		loadWebFont(world, STARK_TEXT_STYLE.fontFamily);
 		return true;
+	}
+
+	public shownSpans(): Array<[number, number]> {
+		return shownWordSpans(this.groups, this.pacing);
 	}
 
 	public seekTo(world: World, entity: Entity, relativeTime: number): void {

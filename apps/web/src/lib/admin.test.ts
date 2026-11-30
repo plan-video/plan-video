@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
-import { attention, monthlyRevenue, networkSummaries, xSpend, type AdminReport } from "./admin";
+import { attention, gauges, monthlyRevenue, networkSummaries, xSpend, type AdminReport } from "./admin";
 
 function report(over: Partial<AdminReport> = {}): AdminReport {
   return {
@@ -73,6 +73,46 @@ describe("admin numbers", () => {
     const credits = { tier: "creator", status: "active", used: 95, limit: 100, resetsAt: null };
     expect(attention(busy, networkSummaries(busy), null, credits)).toContain("ElevenLabs: 95% of this period's credits used");
     expect(attention(busy, networkSummaries(busy), null, { ...credits, used: 10 }).some((warning) => warning.startsWith("ElevenLabs"))).toBe(false);
+  });
+
+  it("warns when the server's memory, disk, a service's memory cap or Hetzner's included traffic is nearly used", () => {
+    const GB = 1e9;
+    const machine = {
+      host: "plan-video",
+      cores: 2,
+      load: [0.4, 0.5, 0.6],
+      memory: { total: 4 * GB, free: 0.4 * GB },
+      disk: { total: 80 * GB, free: 40 * GB },
+      uptime: 86_400,
+      services: [
+        { name: "publisher", memory: 0.9 * GB, max: GB },
+        { name: "caddy", memory: 0.9 * GB, max: null },
+      ],
+    };
+    const hetzner = {
+      name: "plan-video",
+      status: "running",
+      type: "cpx22",
+      cores: 2,
+      memoryGb: 4,
+      diskGb: 80,
+      location: "Nuremberg",
+      traffic: { out: 17e12, in: 1e12, included: 20e12 },
+      cpu: null,
+      backups: { window: null, count: null, latest: null, sizeGb: 0 },
+      price: null,
+    };
+    const full = report({ server: { machine, hetzner } });
+    const warnings = attention(full, networkSummaries(full), null);
+    expect(warnings).toEqual(["Server: Memory in use at 90%", "Server: publisher is using 90% of its memory cap", "Hetzner: 85% of this month's included traffic used"]);
+
+    // Fullest first, calm ones included; YouTube's quota and uploads are unused, so they're left out.
+    const listed = gauges(full, networkSummaries(full), null).map(({ source, meter }) => `${source}: ${meter.label}`);
+    expect(listed).toEqual(["Server: Memory in use", "Server: publisher", "Hetzner: Traffic out this month", "Server: Disk in use", "Server: Load, last 5 minutes"]);
+
+    const calm = report({ server: { machine: { ...machine, memory: { total: 4 * GB, free: 3 * GB }, services: [] }, hetzner: { problem: "refused" } } });
+    expect(attention(calm, networkSummaries(calm), null)).toEqual([]);
+    expect(attention(report(), networkSummaries(report()), null)).toEqual([]);
   });
 
   it("uses Instagram's and Threads' own limits when Meta gave them, and the documented ones otherwise", () => {

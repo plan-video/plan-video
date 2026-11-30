@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 export class Refused extends Error {
   status: number;
-  constructor(status: number, message: string);
+  body: { error: string } & Record<string, unknown>;
+  constructor(status: number, message: string, details?: Record<string, unknown>);
 }
 
 export function handleTranscribe(
@@ -17,5 +18,7 @@ export function handleTranscribe(
     tmpDir?: string;
   },
 ): Promise<void>;
+
+export function keytermsOf(header: string | string[] | undefined): string[];
 
 export function json(res: ServerResponse, status: number, body: unknown): void;

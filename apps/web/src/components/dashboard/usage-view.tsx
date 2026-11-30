@@ -3,20 +3,20 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createResource, onMount, type JSX } from "solid-js";
+import { Match, Show, Switch, createEffect, createResource, onMount, type JSX } from "solid-js";
 
-import { hydrateCalendar, scheduledLimitHere, waitingByAccount } from "@/components/calendar/store";
+import { hydrateCalendar, monthlySends, scheduledLimitHere } from "@/components/calendar/store";
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { AccountAvatar } from "@/components/publish/account-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
+import { captionSecondsUsed, captionsResetDay } from "@/lib/caption-allowance";
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
-import { accountsLimit, planOfLevel } from "@/lib/plans";
+import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
+import { TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
-import { accountLabel, connectedAccountCount, loadSocialConnections, socialConnections, type SocialConnection } from "@/lib/social-connections";
+import { connectedAccountCount, loadSocialConnections } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
-import { supabase } from "@/lib/supabase";
 import { activeScope } from "@/lib/workspaces";
 
 import { DashboardScrollView, DashboardSurfaceSection } from "./shared";
@@ -38,21 +38,6 @@ function freesUp(iso: string) {
   const at = new Date(iso);
   if (at.getTime() - Date.now() < DAY_MS) return t("One frees up at {time}", { time: new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" }).format(at) });
   return t("One frees up on {date}", { date: new Intl.DateTimeFormat(intlLocale(), { weekday: "short", month: "short", day: "numeric" }).format(at) });
-}
-
-/** UTC months, as services/transcribe keys caption_usage. */
-const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
-
-function nextMonth() {
-  const now = new Date();
-  return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
-}
-
-async function captionSeconds(userId: string): Promise<number> {
-  if (!supabase) return 0;
-  const { data, error } = await supabase.from("caption_usage").select("seconds").eq("user_id", userId).eq("month", thisMonth()).maybeSingle();
-  if (error) throw error;
-  return Number(data?.seconds ?? 0);
 }
 
 function Bar(props: { used: number; most: number }) {
@@ -99,58 +84,35 @@ function UpgradeRow(props: { text: string }) {
   );
 }
 
-function AccountName(props: { account: SocialConnection }) {
-  return (
-    <span class="flex min-w-0 items-center gap-2 text-foreground">
-      <AccountAvatar account={props.account} class="size-4" bare />
-      <span class="min-w-0 truncate">{accountLabel(props.account) || props.account.platform}</span>
-    </span>
-  );
-}
-
-function ScheduledSection(props: { free: boolean }) {
+function PostsSection(props: { free: boolean }) {
   onMount(() => void hydrateCalendar());
   const limit = scheduledLimitHere;
-  const waiting = () => waitingByAccount();
+  const sent = () => sentPosts().filter((at) => at > Date.now() - MONTH_MS).sort((a, b) => a - b);
+  const scheduled = () => monthlySends().filter((at) => at >= Date.now() && at < Date.now() + MONTH_MS).length;
 
   return (
     <DashboardSurfaceSection
-      title={t("Scheduled posts")}
+      title={t("Posts")}
       description={
         limit() !== undefined
-          ? t("Each account can have {count} scheduled posts waiting at a time. When one goes out, there's room for another.", { count: limit()! })
+          ? t("The Free plan sends {count} posts a month across your accounts. A post to two accounts counts as two.", { count: limit()! })
           : activeScope()
             ? t("This workspace is on its owner's plan.")
-            : t("Your plan has no limit on scheduled posts.")
+            : t("Your plan has no limit on posts.")
       }
     >
-      <Show
-        when={limit()}
-        fallback={
-          <For each={socialConnections()} fallback={<p class="text-xs text-muted-foreground">{t("Connect an account in Connections to start scheduling.")}</p>}>
-            {(account) => (
-              <div class="flex items-center justify-between gap-3 text-xs">
-                <AccountName account={account} />
-                <span class="shrink-0 text-muted-foreground tabular-nums">{t("{count} waiting", { count: count(waiting().get(account.id) ?? 0) })}</span>
-              </div>
-            )}
-          </For>
-        }
-      >
+      <Show when={limit()}>
         {(most) => (
           <>
-            <For each={socialConnections()} fallback={<p class="text-xs text-muted-foreground">{t("Connect an account in Connections to start scheduling.")}</p>}>
-              {(account) => (
-                <UsageRow
-                  label={<AccountName account={account} />}
-                  used={waiting().get(account.id) ?? 0}
-                  most={most()}
-                  note={(waiting().get(account.id) ?? 0) >= most() ? t("Full. Schedule more once one goes out, or use Post now.") : null}
-                />
-              )}
-            </For>
+            <UsageRow
+              label={t("Posts")}
+              hint={t("last 30 days")}
+              used={sent().length}
+              most={most()}
+              note={sent().length >= most() ? freesUp(new Date(sent()[0]! + MONTH_MS).toISOString()) : scheduled() ? t("{count} more scheduled in the next 30 days", { count: count(scheduled()) }) : null}
+            />
             <Show when={props.free}>
-              <UpgradeRow text={t("Creator has no limit on scheduled posts, and can post to X.")} />
+              <UpgradeRow text={t("Creator has unlimited posts, and can post to X.")} />
             </Show>
           </>
         )}
@@ -190,12 +152,13 @@ export function DashboardUsageView() {
   const plan = () => planOfLevel(auth.accessLevel());
   const free = () => auth.accessLevel() <= 1;
   const [network, { refetch }] = createResource(userId, () => publisherUsage());
-  const [captions] = createResource(userId, (id) => captionSeconds(id).catch(() => null));
+  const captionHours = () => (network.latest?.trial ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
+  const [captions] = createResource(userId, (id) => captionSecondsUsed(id).catch(() => null));
   const [storage] = createResource(() => cloudEnabled || undefined, () => cloudUsage().catch(() => null));
 
   return (
     <DashboardScrollView>
-        <ScheduledSection free={free()} />
+        <PostsSection free={free()} />
 
         <DashboardSurfaceSection title={t("Posting limits")} description={t("YouTube and X limit how often plan.video can post for you. These count every workspace you own.")}>
           <Switch>
@@ -237,9 +200,9 @@ export function DashboardUsageView() {
               label={t("Auto-captions")}
               hint={t("this month")}
               used={captions.latest ?? 0}
-              most={plan().captionHours * 3600}
-              value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(plan().captionHours * 3600) })}
-              note={t("Resets on {date}", { date: nextMonth() })}
+              most={captionHours() * 3600}
+              value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(captionHours() * 3600) })}
+              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
             />
           </Show>
         </DashboardSurfaceSection>

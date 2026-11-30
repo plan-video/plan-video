@@ -20,7 +20,7 @@ export function segmentWords(words: TranscriptWord[]): Transcript {
 
   for (const word of sorted) {
     const previous = current[current.length - 1];
-    if (previous && word.start - previous.end > PAUSE_SECONDS) flush();
+    if (previous && (word.start - previous.end > PAUSE_SECONDS || word.speaker !== previous.speaker)) flush();
     current.push(word);
     if (/[.!?]$/.test(word.text)) flush();
   }

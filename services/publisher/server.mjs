@@ -11,6 +11,7 @@ import { createPublishingLimits } from "./publishing-limits.mjs";
 import { createApi, createUsers, json, readBody, revoke } from "./api.mjs";
 import { createAccountLimits } from "./accounts.mjs";
 import { createApiUsage } from "./api-usage.mjs";
+import { createHetzner } from "./machine.mjs";
 import { createConnectLinks } from "./connect-links.mjs";
 import { SENDER_PORT, onlyFromGateway } from "./gateway-link.mjs";
 import { createDb } from "./db.mjs";
@@ -19,6 +20,7 @@ import { createHealth, createPassWatch } from "./health.mjs";
 import { createInviteMailer } from "./invites.mjs";
 import { createMedia } from "./media.mjs";
 import { createMailer, createNotices } from "./notices.mjs";
+import { createWelcomes } from "./welcome.mjs";
 import { blueskyNodeProblem, createBlueskyOAuth } from "./bluesky-oauth.mjs";
 import { createBluesky, useBlueskyOAuth } from "./networks/bluesky.mjs";
 import { createFacebook } from "./networks/facebook.mjs";
@@ -139,6 +141,9 @@ const notices = own.RESEND_API_KEY
   ? createNotices({ db, vault, publicUrl, mailer: createMailer({ apiKey: own.RESEND_API_KEY, from: own.NOTICE_FROM || "plan.video <hello@plan.video>" }) })
   : null;
 if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed posts and expiring logins aren't emailed");
+// The welcome email is plan.video's own, signed by its founder, so a copy sends it only once WELCOME_FROM is set.
+const welcomes =
+  own.RESEND_API_KEY && own.WELCOME_FROM ? createWelcomes({ db, publicUrl, mailer: createMailer({ apiKey: own.RESEND_API_KEY, from: own.WELCOME_FROM }) }) : null;
 // The site's support form emails each report to SUPPORT_TO, with the sender as Reply-To (support.mjs).
 const support = createSupport({
   mailer: own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.SUPPORT_FROM || "plan.video support <hello@plan.video>" }) : null,
@@ -196,7 +201,8 @@ const api = createApi({
   db,
   ...logins,
   // YOUTUBE_DAILY_UNITS and YOUTUBE_DAILY_UPLOADS: the project's quotas if Google raised them. ADMIN_MONTHLY_COSTS: fixed costs for the page.
-  admin: createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS) }),
+  // HETZNER_API_TOKEN (read-only) shows the Hetzner Cloud server; HETZNER_SERVER_ID picks it when the project has several not named like this host.
+  admin: createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS), hetzner: own.HETZNER_API_TOKEN ? createHetzner({ token: own.HETZNER_API_TOKEN, serverId: own.HETZNER_SERVER_ID }) : null }),
   links: createConnectLinks({ db, key: own.TOKEN_KEY, vault, limits: accountLimits, env: networkEnv, bluesky: blueskyOAuth, ...logins }),
   mailer: createInviteMailer({ supabaseUrl, serviceKey, publicUrl, db }),
   users: createUsers({ supabaseUrl, anonKey: shared.SUPABASE_ANON_KEY || own.SUPABASE_ANON_KEY, requireInvite: (own.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false" }),
@@ -278,7 +284,7 @@ server.listen(SENDER_PORT, HOST, () => {
         // With a key that opens no login, every send would fail: the posts wait for the right key instead.
         paused: () => health.keyWrong(),
         passed: (planned) => planned && passes.passed(),
-        afterPass: () => notices?.send(),
+        afterPass: () => Promise.all([notices?.send(), welcomes?.send()]),
         passMs: PASS_MS,
         dispatchMs: DISPATCH_MS,
         wakeAfterMs: WAKE_AFTER_MS,

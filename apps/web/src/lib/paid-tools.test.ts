@@ -18,12 +18,12 @@ vi.stubGlobal("localStorage", {
   removeItem: (key: string) => void stored.delete(key),
 });
 
-const { FREE_SCHEDULED_PER_ACCOUNT, setScheduledLimit } = await import("./plans");
+const { FREE_POSTS_PER_MONTH, setScheduledLimit } = await import("./plans");
 const { allowedExport, paidToolsLocked } = await import("./paid-tools");
 const { createTemplate, duplicateTemplate, emptyTemplate, loadTemplates, postTemplates, restoreTemplate, updateTemplate } = await import("./post-templates");
 const { createVaultItem, duplicateVaultItem, loadVault, updateVaultItem, vaultItems } = await import("./vault");
 
-const onFree = () => setScheduledLimit(FREE_SCHEDULED_PER_ACCOUNT);
+const onFree = () => setScheduledLimit(FREE_POSTS_PER_MONTH);
 const onPaid = () => setScheduledLimit(undefined);
 const template = (name = "Launch") => ({ ...emptyTemplate(), name, caption: "Out now" });
 const note = { kind: "caption" as const, title: "Sign-off", body: "See you tomorrow" };

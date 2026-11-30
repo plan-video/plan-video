@@ -27,13 +27,13 @@ export const PLUGS: Record<PlugKind, PlugDefinition> = {
   "auto-repost": {
     id: "auto-repost",
     title: msg("Auto repost"),
-    description: msg("When a post reaches a set number of likes, repost it so more people see it."),
+    description: msg("Repost posts that get enough likes."),
     message: false,
   },
   "auto-plug": {
     id: "auto-plug",
     title: msg("Auto plug"),
-    description: msg("When a post reaches a set number of likes, reply under it with a plug, so your followers get a notification about what you're promoting."),
+    description: msg("Reply under posts that get enough likes, with a link or what you're promoting."),
     message: true,
   },
 };
@@ -137,6 +137,12 @@ function write(update: (current: PlugSetting[]) => PlugSetting[]) {
   }
   queueAccountSync();
   return true;
+}
+
+/** Characters left in a reply on this network, or nothing where there's no limit. */
+export function replyRoom(platform: string, text: string): number | undefined {
+  const limit = REPLY_LIMITS[platform];
+  return limit && limit.max - limit.length(text);
 }
 
 /** By field, or nothing. */

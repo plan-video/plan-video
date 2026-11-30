@@ -45,6 +45,7 @@ const NotFoundPage = page(() => import('@/pages/not-found'), (module) => module.
 const UpgradeDialog = page(() => import('@/components/upgrade-dialog'), (module) => module.UpgradeDialog);
 const PurchaseSuccess = page(() => import('@/components/purchase-success'), (module) => module.PurchaseSuccess);
 const GuestAccountDialog = page(() => import('@/components/guest-account-dialog'), (module) => module.GuestAccountDialog);
+const CaptionsOutDialog = page(() => import('@/components/captions-out-dialog'), (module) => module.CaptionsOutDialog);
 const GuestFrame = page(() => import('@/components/guest-frame'), (module) => module.GuestFrame);
 
 /** Site pages on screen where the app would be, as the sign-in is at /dashboard when signed out. */
@@ -120,6 +121,7 @@ function SignedInDialogs() {
       <Suspense>
         <UpgradeDialog />
         <PurchaseSuccess />
+        <CaptionsOutDialog />
       </Suspense>
     </Show>
   );

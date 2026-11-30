@@ -13,7 +13,7 @@ vi.mock("./browser-store", () => ({
   copyTree: vi.fn(),
   existsPath: vi.fn(),
   listDirectory: vi.fn(),
-  readBytes: vi.fn(),
+  readBlob: vi.fn(),
   removeTree: vi.fn(),
   writeBytes: vi.fn(),
   writeText: vi.fn(),

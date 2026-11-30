@@ -121,7 +121,7 @@ function setup() {
   db.rpc = async (name, args) =>
     name === "admin_usage_report" ? { people: 3, api_usage: [{ day: "2026-11-21", network: "x", kind: "post", calls: 5, failed: 0, limited: 0, units: 0 }] } : rpc(name, args);
   const usage = counter();
-  const admin = createAdmin({ db, usage, networks: { x: {}, youtube: {} }, health: { report: () => [] }, passes: { last: () => null }, now: () => NOW });
+  const admin = createAdmin({ db, usage, networks: { x: {}, youtube: {} }, health: { report: () => [] }, passes: { last: () => null }, machine: async () => Promise.reject(new Error("no /proc")), now: () => NOW });
   const api = createApi({ env: {}, vault: {}, worker: {}, kick: () => undefined, users: { from: async (req) => ({ id: req.headers.authorization.slice(7) }) }, limits: {}, db, admin });
 
   async function ask(person) {
@@ -153,6 +153,7 @@ test("only admins get the report, which adds the calls not yet written", async (
   assert.equal(report.people, 3);
   assert.deepEqual(report.networks, ["x", "youtube"]);
   assert.equal(report.api_usage.find((row) => row.network === "x").calls, 6);
+  assert.deepEqual(report.server, { machine: null, hetzner: null }, "a server that can't be read doesn't stop the report");
 });
 
 test("reads Instagram's and Threads' own publishing limits for the busiest accounts, and keeps them a few minutes", async () => {

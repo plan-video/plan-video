@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { eventFiltersIntegration } from "@sentry/solid";
 import { describe, expect, test } from "vitest";
 
-import { analyticsUrl, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
+import { OWN_SCRIPTS, analyticsUrl, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
 
 describe("what goes to the error reports", () => {
   test.each([
@@ -53,6 +54,23 @@ describe("what goes to the error reports", () => {
     expect(crumb.data).toEqual({ from: "/connect/[id]", to: "/x/callback" });
     expect(scrubBreadcrumb({ category: "fetch", data: { url: "https://files.test/a?sig=abc", method: "PUT" } }).data).toEqual({ url: "https://files.test/a", method: "PUT" });
     expect(scrubBreadcrumb({ category: "console", message: "Opened https://plan.video/p/s3cret-id now" }).message).toBe("Opened https://plan.video/p/[id] now");
+  });
+
+  test("an error thrown by a script the app didn't load is left out", () => {
+    const filter = eventFiltersIntegration({ allowUrls: [OWN_SCRIPTS] });
+    const client = { getOptions: () => ({}) } as unknown as Parameters<NonNullable<typeof filter.processEvent>>[2];
+    const thrownIn = (...filenames: string[]) =>
+      filter.processEvent!(
+        { exception: { values: [{ type: "RangeError", value: "Maximum call stack size exceeded.", stacktrace: { frames: filenames.map((filename) => ({ filename, lineno: 1 })) } }] } },
+        {},
+        client,
+      );
+    // Sentry lists frames outermost first. An extension's script added to the page as text reports the page's address.
+    expect(thrownIn("https://plan.video/dashboard", "https://plan.video/dashboard")).toBeNull();
+    expect(thrownIn("https://plan.video/assets/index-B7FGr_m_.js", "chrome-extension://abc/assets/hook.js")).toBeNull();
+    expect(thrownIn("https://www.googletagmanager.com/gtag/js")).toBeNull();
+    expect(thrownIn("https://plan.video/dashboard", "https://plan.video/assets/index-B7FGr_m_.js")).not.toBeNull();
+    expect(thrownIn("https://self-hosted.test/assets/editor-Ab12.js", "[native code]")).not.toBeNull();
   });
 });
 

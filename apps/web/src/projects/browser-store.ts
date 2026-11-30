@@ -11,8 +11,11 @@ interface FileRecord {
   path: string;
   kind: "file" | "directory";
   mtime: number;
-  data?: Uint8Array;
+  // Chrome can't read a file over 2 GB into one ArrayBuffer, so an import stays a Blob, kept on disk.
+  data?: Uint8Array | Blob;
 }
+
+const sizeOf = (data: Uint8Array | Blob | undefined) => (data instanceof Blob ? data.size : (data?.byteLength ?? 0));
 
 interface FileDB extends idb.DBSchema {
   files: {
@@ -123,7 +126,7 @@ export async function ensureDirectory(path: string): Promise<void> {
   await put({ path, kind: "directory", mtime: Date.now() });
 }
 
-export async function writeBytes(path: string, data: Uint8Array): Promise<void> {
+export async function writeBytes(path: string, data: Uint8Array | Blob): Promise<void> {
   await ensureDirectory(parentPath(path));
   const mtime = Date.now();
   await markChanged([{ path, at: mtime }]);
@@ -146,7 +149,7 @@ export async function replaceText(path: string, expected: string | null, text: s
 
   const tx = db.transaction("files", "readwrite");
   const record = await tx.store.get(path);
-  const current = record?.kind === "file" && record.data ? new TextDecoder().decode(record.data) : null;
+  const current = record?.kind === "file" && record.data instanceof Uint8Array ? new TextDecoder().decode(record.data) : null;
   if (current !== expected) {
     tx.abort();
     await tx.done.catch(() => {});
@@ -170,7 +173,9 @@ export async function replaceBytes(path: string, expected: Uint8Array | null, da
 
   const tx = db.transaction("files", "readwrite");
   const record = await tx.store.get(path);
-  const unchanged = expected === null ? record === undefined : record?.kind === "file" && !!record.data && sameBytes(record.data, expected);
+  // A Blob can't be read inside the transaction; its size stands in for its bytes.
+  const same = (data: Uint8Array | Blob) => (data instanceof Blob ? data.size === expected!.byteLength : sameBytes(data, expected!));
+  const unchanged = expected === null ? record === undefined : record?.kind === "file" && !!record.data && same(record.data);
   if (!unchanged) {
     tx.abort();
     await tx.done.catch(() => {});
@@ -186,7 +191,15 @@ export async function readBytes(path: string): Promise<Uint8Array | null> {
   const db = await dbPromise;
   const record = await db.get("files", path);
   if (!record || record.kind !== "file" || !record.data) return null;
-  return record.data;
+  return record.data instanceof Blob ? new Uint8Array(await record.data.arrayBuffer()) : record.data;
+}
+
+/** Without reading the bytes, so a file of any size. */
+export async function readBlob(path: string): Promise<Blob | null> {
+  const db = await dbPromise;
+  const record = await db.get("files", path);
+  if (!record || record.kind !== "file" || !record.data) return null;
+  return record.data instanceof Blob ? record.data : new Blob([record.data as Uint8Array<ArrayBuffer>]);
 }
 
 export async function readText(path: string): Promise<string | null> {
@@ -199,7 +212,7 @@ export async function statPath(path: string): Promise<AssetStat | null> {
   const db = await dbPromise;
   const record = await db.get("files", path);
   if (!record || record.kind !== "file") return null;
-  return { size: record.data?.byteLength ?? 0, mtime: record.mtime };
+  return { size: sizeOf(record.data), mtime: record.mtime };
 }
 
 export async function listDirectory(path: string): Promise<FsEntry[]> {
@@ -211,7 +224,7 @@ export async function listDirectory(path: string): Promise<FsEntry[]> {
     .map((record) => ({
       name: baseName(record.path),
       kind: record.kind,
-      size: record.data?.byteLength ?? 0,
+      size: sizeOf(record.data),
       mtime: record.mtime,
     }));
 }
@@ -243,7 +256,7 @@ export async function copyTree(from: string, to: string, { keepTimes = false } =
   await markChanged(copying.filter((record) => record.kind === "file").map((record) => ({ path: target(record.path), at: timeOf(record) })));
   const tx = db.transaction("files", "readwrite");
   for (const record of copying) {
-    const data = record.data ? new Uint8Array(record.data) : undefined;
+    const data = record.data instanceof Blob ? record.data : record.data && new Uint8Array(record.data);
     await tx.store.put({ path: target(record.path), kind: record.kind, mtime: timeOf(record), data });
   }
   await tx.done;

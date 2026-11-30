@@ -12,15 +12,19 @@ import {
   agentSpend,
   attention,
   captionSpend,
+  gauges,
   loadAgentUsage,
   loadElevenLabs,
   loadReport,
+  machineMeters,
   monthlyRevenue,
   networkSummaries,
   xSpend,
   type AdminReport,
   type AgentUsage,
   type ElevenLabsPlan,
+  type HetznerServer,
+  type Machine,
   type Meter,
   type NetworkSummary,
 } from "@/lib/admin";
@@ -33,6 +37,8 @@ import { DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection, Das
 
 const count = (value: number) => new Intl.NumberFormat(intlLocale()).format(Math.round(value));
 const usd = (value: number) => new Intl.NumberFormat(intlLocale(), { style: "currency", currency: "USD", maximumFractionDigits: value < 10 ? 2 : 0 }).format(value);
+const size = (bytes: number) =>
+  bytes >= 1e12 ? new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "terabyte", unitDisplay: "short", maximumFractionDigits: 1 }).format(bytes / 1e12) : formatBytes(bytes);
 const time = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 function Bar(props: { used: number; limit: number }) {
@@ -44,12 +50,21 @@ function Bar(props: { used: number; limit: number }) {
   );
 }
 
-function MeterRow(props: { meter: Meter }) {
-  const value = () => (props.meter.unit === "percent" ? `${Math.round(props.meter.used)}%` : t("{used} of {limit}", { used: count(props.meter.used), limit: count(props.meter.limit) }));
+function MeterRow(props: { meter: Meter; source?: string }) {
+  const value = () => {
+    if (props.meter.unit === "percent") return `${Math.round(props.meter.used)}%`;
+    const format = props.meter.unit === "bytes" ? size : count;
+    return t("{used} of {limit}", { used: format(props.meter.used), limit: format(props.meter.limit) });
+  };
   return (
     <div class="flex flex-col gap-1.5">
       <div class="flex items-baseline justify-between gap-3 text-xs">
-        <span class="min-w-0 truncate text-muted-foreground">{t(props.meter.label)}</span>
+        <span class="min-w-0 truncate text-muted-foreground">
+          <Show when={props.source}>
+            <span class="text-foreground">{props.source}</span> ·{" "}
+          </Show>
+          {t(props.meter.label)}
+        </span>
         <span class="shrink-0 text-foreground tabular-nums">{value()}</span>
       </div>
       <Bar used={props.meter.used} limit={props.meter.limit} />
@@ -174,6 +189,123 @@ function ElevenLabsSection(props: { report: AdminReport; plan: ElevenLabsPlan | 
   );
 }
 
+const uptime = (seconds: number) =>
+  seconds >= 86_400 ? t("{count, plural, one {# day} other {# days}}", { count: Math.floor(seconds / 86_400) }) : t("{count, plural, one {# hour} other {# hours}}", { count: Math.floor(seconds / 3600) });
+
+function ServerSection(props: { machine: Machine | null }) {
+  return (
+    <DashboardSurfaceSection title={t("Server")} description={t("The machine plan.video runs on, as it reports itself.")}>
+      <Show when={props.machine} fallback={<p class="text-xs text-muted-foreground">{t("The publisher couldn't read the machine it runs on.")}</p>}>
+        {(machine) => (
+          <>
+            <div class="flex flex-col gap-2.5">
+              <For each={machineMeters(machine())}>{(meter) => <MeterRow meter={meter} />}</For>
+            </div>
+            <div class="flex flex-col gap-1">
+              <Row label={t("Load")} hint={t("1, 5 and 15 minutes, on {count} cores", { count: machine().cores })} value={machine().load.map((load) => load.toFixed(2)).join(" · ")} />
+              <Row label={t("Running for")} value={uptime(machine().uptime)} />
+            </div>
+            <Show when={machine().services.length}>
+              <div class="flex flex-col gap-2.5 border-t border-border-strong pt-3">
+                <For each={machine().services}>
+                  {(service) => (
+                    <Show when={service.max} fallback={<Row label={service.name} value={formatBytes(service.memory)} />}>
+                      {(max) => <MeterRow meter={{ label: service.name, used: service.memory, limit: max(), unit: "bytes" }} />}
+                    </Show>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </>
+        )}
+      </Show>
+    </DashboardSurfaceSection>
+  );
+}
+
+const HETZNER_PROBLEMS = {
+  "not-found": msg("The Hetzner project has no server named like this one. Set HETZNER_SERVER_ID in publisher.env to the server's ID."),
+  refused: msg("Hetzner refused the token. Make a new read-only one in the Hetzner Cloud Console → Security → API tokens."),
+  limited: msg("The token has used up Hetzner's hourly limit. Try Refresh later."),
+  "no-answer": msg("Hetzner didn't answer. Try Refresh in a moment."),
+} as const;
+
+const HETZNER_STATUS: Record<string, string> = {
+  running: msg("Running"),
+  off: msg("Off"),
+  starting: msg("Starting"),
+  stopping: msg("Stopping"),
+  initializing: msg("Setting up"),
+  migrating: msg("Moving"),
+  rebuilding: msg("Rebuilding"),
+  deleting: msg("Being deleted"),
+};
+
+function HetznerSection(props: { hetzner: HetznerServer | null }) {
+  const money = (value: number, currency: string) => new Intl.NumberFormat(intlLocale(), { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+  return (
+    <DashboardSurfaceSection title="Hetzner" description={t("The server as Hetzner Cloud reports it: its plan, traffic, backups and monthly bill.")}>
+      <Switch>
+        <Match when={!props.hetzner}>
+          <p class="text-xs text-muted-foreground">{t("Add a read-only Hetzner Cloud API token as HETZNER_API_TOKEN in publisher.env to see the server's plan, traffic, backups and bill.")}</p>
+        </Match>
+        <Match when={props.hetzner?.problem}>{(problem) => <p class="text-xs text-muted-foreground">{t(HETZNER_PROBLEMS[problem()])}</p>}</Match>
+        <Match when={props.hetzner && !props.hetzner.problem ? props.hetzner : null}>
+          {(server) => (
+            <>
+              <Show when={server().traffic.out !== null && server().traffic.included}>
+                <MeterRow meter={{ label: t("Traffic out this month"), used: server().traffic.out ?? 0, limit: server().traffic.included ?? 0, unit: "bytes" }} />
+              </Show>
+              <div class="flex flex-col gap-1">
+                <Row label={server().name} hint={[server().type, server().location].filter(Boolean).join(" · ")} value={HETZNER_STATUS[server().status] ? t(HETZNER_STATUS[server().status]) : server().status} />
+                <Show when={server().cores !== null}>
+                  <Row
+                    label={t("Plan")}
+                    value={t("{cores} vCPU, {memory} GB memory, {disk} GB disk", { cores: server().cores ?? 0, memory: server().memoryGb ?? 0, disk: server().diskGb ?? 0 })}
+                  />
+                </Show>
+                <Show when={server().cpu}>
+                  {(cpu) => <Row label={t("CPU, last 24 hours")} value={t("{average} average, {peak} peak", { average: `${Math.round(cpu().average)}%`, peak: `${Math.round(cpu().peak)}%` })} />}
+                </Show>
+                <Show when={server().traffic.in !== null}>
+                  <Row label={t("Traffic in this month")} value={size(server().traffic.in ?? 0)} />
+                </Show>
+                <Row
+                  label={t("Backups")}
+                  value={
+                    !server().backups.window
+                      ? t("Off")
+                      : server().backups.latest
+                        ? t("{count} kept, latest {date}", { count: server().backups.count ?? 0, date: date(server().backups.latest ?? "") })
+                        : t("On")
+                  }
+                />
+              </div>
+              <Show when={server().price}>
+                {(price) => (
+                  <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
+                    <Row label={server().type ?? t("Server")} value={money(price().server, price().currency)} />
+                    <Show when={price().backups}>
+                      <Row label={t("Backups")} value={money(price().backups, price().currency)} />
+                    </Show>
+                    <Show when={price().ipv4}>
+                      <Row label={t("IPv4 address")} value={money(price().ipv4, price().currency)} />
+                    </Show>
+                    <Show when={price().traffic}>
+                      <Row label={t("Traffic past what's included")} value={money(price().traffic, price().currency)} />
+                    </Show>
+                    <Row label={t("A month")} hint={t("at Hetzner's list price")} value={money(price().total, price().currency)} />
+                  </div>
+                )}
+              </Show>
+            </>
+          )}
+        </Match>
+      </Switch>
+    </DashboardSurfaceSection>
+  );
+}
+
 function CapsSection(props: { report: AdminReport }) {
   const cap = (table: Record<string, number>, level: number) => table[String(level)] ?? 0;
   return (
@@ -223,6 +355,7 @@ function PeopleSection(props: { report: AdminReport }) {
 function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLabs: ElevenLabsPlan | null; refresh: JSX.Element }) {
   const networks = () => networkSummaries(props.report);
   const warnings = () => attention(props.report, networks(), props.agent, props.elevenLabs);
+  const closest = () => gauges(props.report, networks(), props.agent, props.elevenLabs).slice(0, 6);
   return (
     <>
       <DashboardTitledSection title={t("Needs attention")} description={t("Updated {time}.", { time: time(props.report.at) })} action={props.refresh}>
@@ -232,6 +365,13 @@ function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLa
           </Show>
         </DashboardSurfaceCard>
       </DashboardTitledSection>
+      <DashboardSurfaceSection title={t("Closest to a limit")} description={t("Every limit on this page that's in use, fullest first.")}>
+        <Show when={closest().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is using a limit yet.")}</p>}>
+          <div class="flex flex-col gap-2.5">
+            <For each={closest()}>{(gauge) => <MeterRow meter={gauge.meter} source={t(gauge.source)} />}</For>
+          </div>
+        </Show>
+      </DashboardSurfaceSection>
       <DashboardTitledSection
         title={t("Networks")}
         description={t("Calls plan.video made to each network today, and the limits they report. YouTube's day starts at midnight Pacific time; the others' at midnight UTC.")}
@@ -240,6 +380,8 @@ function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLa
           <For each={networks()}>{(network) => <NetworkCard network={network} />}</For>
         </div>
       </DashboardTitledSection>
+      <ServerSection machine={props.report.server?.machine ?? null} />
+      <HetznerSection hetzner={props.report.server?.hetzner ?? null} />
       <CostsSection report={props.report} agent={props.agent} />
       <ElevenLabsSection report={props.report} plan={props.elevenLabs} />
       <CapsSection report={props.report} />

@@ -50,13 +50,13 @@ export function heldBack(post: Pick<StoredEvent, "id" | "status">): HeldBack | n
   return null;
 }
 
-// Word for word OVER_SCHEDULED in services/publisher/plans.mjs (plans.test.mjs checks), so it shows translated.
+// Word for word OVER_MONTH in services/publisher/plans.mjs (plans.test.mjs checks), so it shows translated.
 export const OVER_PLAN = msg(
-  "On the Free plan, each account can have 10 scheduled posts waiting at a time, so this one wasn't sent. Upgrade for unlimited posts, or post it now.",
+  "On the Free plan, plan.video sends 10 posts a month across your accounts, and this month's are used, so this one wasn't sent. Upgrade for unlimited posts.",
 );
 export const overPlan = (delivery: Delivery) => delivery.state === "failed" && delivery.error === OVER_PLAN;
 
-export const retryLabel = (delivery: Delivery) => (overPlan(delivery) ? t("Post now") : delivery.publishId ? t("Check again") : t("Retry"));
+export const retryLabel = (delivery: Delivery) => (delivery.publishId ? t("Check again") : t("Retry"));
 
 export type SendResult = "sent" | "failed" | "needs-media" | "busy";
 

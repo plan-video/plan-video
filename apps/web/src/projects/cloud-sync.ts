@@ -51,6 +51,7 @@ import {
   existsPath,
   markBackedUp,
   onFilesChanged,
+  readBlob,
   readBytes,
   readText,
   removeTree,
@@ -292,11 +293,11 @@ async function useMine(kept: readonly Kept[]) {
 
 async function push(pass: Pass, projectId: string, uploads: readonly Upload[], deleted: readonly Synced[]) {
   for (const { file, id, size, mtime } of uploads) {
-    const data = await readBytes(file.path);
+    const data = await readBlob(file.path);
     if (!data && size) continue;
     await stillSignedIn(pass);
     try {
-      await uploadToCloud({ purpose: "projects", id: projectId, path: file.rel }, new Blob([(data ?? new Uint8Array()) as Uint8Array<ArrayBuffer>]));
+      await uploadToCloud({ purpose: "projects", id: projectId, path: file.rel }, data ?? new Blob());
     } catch (error) {
       if (cloudStopped(error)) throw error;
       refused.add(id);

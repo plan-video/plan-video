@@ -16,18 +16,22 @@ import {
 	Selected,
 	TrimDragOrigin,
 	findAssetDuration,
+	isCaption,
 	readSpeedCurve,
+	resolveCaptionDecoder,
+	secondsToFrames,
 	store,
 	timelineFrameAtSource,
 } from '@plan.video/runtime';
 import { Not, Or } from 'koota';
 
 import { clamp } from '@/utils';
-import { resolveSequentialOverlaps } from '../overlap';
+import { getEditHistory } from '../history';
+import { makeRoomInSequences, resolveSequentialOverlaps } from '../overlap';
 import { authoredTime, moveEntityTo, trimIn, trimOut } from '../timing';
 import { findSnapDelta, findSnapFrame } from './snapping';
 import { settleCaptionWordEdits } from './render/caption';
-import { framesToPixels, pixelsToFrames } from './view';
+import { framesToPixels, getFrameRate, pixelsToFrames } from './view';
 
 import type { Entity, World } from 'koota';
 import type { TimelineSurfaceState } from './surface';
@@ -60,14 +64,23 @@ export function updateDragGestures(world: World, surface: TimelineSurfaceState):
 	}
 }
 
-// Settles the sequences the clips landed in: the moved clips win, neighbours give way.
+// Settles the sequences the clips landed in: neighbours give way, moved aside or trimmed.
 function endGesture(world: World, origin: typeof ClipDragOrigin | typeof TrimDragOrigin): void {
 	const moved = [...world.query(NODES, origin)];
 	if (moved.length === 0) return;
 
 	for (const entity of moved) entity.remove(origin);
 
-	resolveSequentialOverlaps(world, moved);
+	// The release closes the undo step before the timeline hears it, so this joins it after.
+	getEditHistory(world).amendLast(() => {
+		const computed = store(world, Computed);
+		for (const entity of moved) {
+			if (isCaption(entity) && (computed.start[entity.id()] ?? 0) < 0) trimIn(world, entity, 0);
+		}
+
+		if (origin === ClipDragOrigin) makeRoomInSequences(world, moved);
+		else resolveSequentialOverlaps(world, moved);
+	});
 }
 
 export function beginClipDrag(world: World, entity: Entity): void {
@@ -105,9 +118,24 @@ function earliestDraggedStart(world: World): number {
 	const origins = store(world, ClipDragOrigin);
 	let earliest = Number.POSITIVE_INFINITY;
 	for (const entity of world.query(NODES, ClipDragOrigin)) {
-		earliest = Math.min(earliest, origins.start[entity.id()] ?? 0);
+		earliest = Math.min(earliest, (origins.start[entity.id()] ?? 0) + silentLead(world, entity));
 	}
 	return Number.isFinite(earliest) ? earliest : 0;
+}
+
+// Auto-captions start at 0 however late the first word is, so they may slide left until
+// that word reaches 0; letting go trims off what went past it.
+function silentLead(world: World, entity: Entity): number {
+	if (!isCaption(entity)) return 0;
+
+	const computed = store(world, Computed);
+	const origin = computed.origin[entity.id()] ?? 0;
+	const start = computed.start[entity.id()] ?? 0;
+	const fps = getFrameRate(world);
+	const words = resolveCaptionDecoder(world, entity)?.groups?.flat() ?? [];
+	const first = words.find((word) => origin + secondsToFrames(word.end, fps) > start);
+
+	return first ? Math.max(0, origin + secondsToFrames(first.start, fps) - start) : 0;
 }
 
 export function beginTrim(world: World, entity: Entity): void {

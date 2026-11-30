@@ -61,6 +61,13 @@ describe('groupPages', () => {
 		const page = groupPages(said('we went home'), rules, false, 1000)[0]!;
 		expect(page.endMs).toBe(page.words.at(-1)!.endMs + 1000);
 	});
+
+	it('takes a hold set on the last word over the linger and the time a page needs to be read', () => {
+		const words = said('go');
+		words[0]!.holdMs = 0;
+		const page = groupPages(words, rules, false, 1000)[0]!;
+		expect(page.endMs).toBe(page.words.at(-1)!.endMs);
+	});
 });
 
 describe('pageAt', () => {

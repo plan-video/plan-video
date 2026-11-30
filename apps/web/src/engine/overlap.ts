@@ -3,14 +3,16 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The editor's copy of the runtime's sequence no-overlap rule (`resolveSequentialOverlaps`),
-// spelled as document edits so the file says what the timeline shows. What was just
-// dropped wins: siblings it covers are trimmed, removed, or split in two.
+// spelled as document edits so the file says what the timeline shows. A trimmed edge
+// wins: siblings it covers are trimmed, removed, or split in two. A moved clip doesn't
+// cut anything; its siblings make room (`makeRoomInSequences`).
 
-import { ChildOf, Computed, Geometry, Group, Sequential, getParentNode, isGroup, store } from '@plan.video/runtime';
+import { ChildOf, Computed, Geometry, Group, Sequential, getParentNode, getTimelineOrigin, isGroup, store } from '@plan.video/runtime';
 import { Or } from 'koota';
 
 import { getDocumentEditor } from './editor';
-import { trimIn, trimOut } from './timing';
+import { makeRoom } from './sequence-room';
+import { authoredTime, moveEntityTo, trimIn, trimOut } from './timing';
 
 import type { DocumentEditor } from './editor';
 import type { Entity, World } from 'koota';
@@ -39,6 +41,29 @@ export function resolveSequentialOverlaps(world: World, dragged: Entity[]): void
 		for (const sibling of siblings) {
 			resolveEntityOverlap(world, editor, sibling, occStart, occEnd, ignore);
 		}
+	}
+}
+
+/** For moves: the clips a dropped clip lands on make room for it instead of being cut (see `makeRoom`). */
+export function makeRoomInSequences(world: World, moved: Entity[]): void {
+	const computed = store(world, Computed);
+	const dropped = new Set(moved);
+	const sequences = new Set(moved.map(getParentNode).filter((parent): parent is Entity => parent !== null && parent.has(Sequential)));
+
+	for (const sequence of sequences) {
+		const children = [...world.query(Or(Geometry, Group), ChildOf(sequence))];
+		const spans = children.map((child) => ({
+			start: computed.start[child.id()] ?? 0,
+			end: computed.end[child.id()] ?? 0,
+			dropped: dropped.has(child),
+		}));
+		const starts = makeRoom(spans);
+
+		// By the authored start, not the drawn one: a group's drawn start is its first child's.
+		children.forEach((child, i) => {
+			const delta = starts[i]! - spans[i]!.start;
+			if (delta !== 0) moveEntityTo(world, child, getTimelineOrigin(child) + (authoredTime(world, child, 'start') ?? 0) + delta);
+		});
 	}
 }
 

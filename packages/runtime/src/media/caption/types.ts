@@ -30,6 +30,8 @@ export interface CaptionDecoder {
 	applyStyles(world: World, entity: Entity): boolean;
 	reposition(world: World, entity: Entity): boolean;
 	seekTo(world: World, entity: Entity, relativeTime: number): void;
+	/** When words are on screen, in transcript seconds; spans may overlap. */
+	shownSpans(world: World, entity: Entity): Array<[number, number]>;
 	draw(world: World, entity: Entity): void;
 	reload(): Promise<void>;
 	/** The author's `words`, `chars` and `linger`; what is unset is the preset's. */

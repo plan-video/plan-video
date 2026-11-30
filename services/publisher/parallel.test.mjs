@@ -163,8 +163,6 @@ test("a person's YouTube channels upload one at a time, so their daily share is 
   const db = fakeDb();
   let clock = T0;
   const planLimits = createPlanLimits({ db, now: () => clock, log: { error() {} }, youtube: { 1: 1, 2: 1, 3: 1, 4: 1 } });
-  planLimits.review = async () => undefined;
-  planLimits.over = () => false;
   const w = world({
     posts: [post("u1", "a", [["youtube", "yt1"]]), post("u1", "b", [["youtube", "yt2"]])],
     planLimits,

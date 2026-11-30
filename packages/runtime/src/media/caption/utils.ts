@@ -54,6 +54,20 @@ export function shownWordsAt(groups: WordGroup[], time: number, pacing: CaptionP
 	return index === -1 ? null : groups[index]!;
 }
 
+/** When `shownWordsAt` has words up, in seconds: each one's time plus the linger after it. */
+export function shownWordSpans(groups: WordGroup[], pacing: CaptionPacing): Array<[number, number]> {
+	const units = !groupsOwn(pacing) || pacing.words === 1 ? groups.flat().map((word) => [word]) : groups;
+	return groupSpans(units, pacing.linger);
+}
+
+/** When `findActiveGroup` has a group up, in seconds: from its first word until it has lingered past its last. */
+export function groupSpans(groups: WordGroup[], linger = LINGER_SECONDS): Array<[number, number]> {
+	return groups.filter((group) => group.length > 0).map((group) => {
+		const last = group.at(-1)!;
+		return [group[0]!.start, last.end + (last.hold ?? linger)];
+	});
+}
+
 const ENDING_PUNCTUATION = ['.', '!', '?', ',', ';'];
 
 /** A gap this long is a pause, not a breath inside a phrase. */
@@ -74,7 +88,7 @@ export function spokenWordAt(groups: WordGroup[], time: number, linger = LINGER_
 	let spoken: TranscriptWord | null = null;
 	for (const group of groups) {
 		for (const word of group) {
-			if (time >= word.start && time <= word.end + linger) spoken = word;
+			if (time >= word.start && time <= word.end + (word.hold ?? linger)) spoken = word;
 		}
 	}
 	return spoken;
@@ -235,7 +249,8 @@ export function groupBy(transcript: Transcript, options: GroupByOptions): WordGr
 export function findActiveGroup(groups: WordGroup[], relativeTime: number, linger = LINGER_SECONDS): number {
 	let active = -1;
 	groups.forEach((group, index) => {
-		if (relativeTime >= group[0]!.start && relativeTime <= (group.at(-1)?.end ?? 0) + linger) active = index;
+		const last = group.at(-1);
+		if (relativeTime >= group[0]!.start && relativeTime <= (last?.end ?? 0) + (last?.hold ?? linger)) active = index;
 	});
 	return active;
 }

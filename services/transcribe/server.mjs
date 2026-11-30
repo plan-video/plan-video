@@ -47,7 +47,7 @@ const server = createServer((req, res) => {
     return;
   }
   handle(req, res, env).catch((error) => {
-    if (error instanceof Refused) json(res, error.status, { error: error.message });
+    if (error instanceof Refused) json(res, error.status, error.body);
     else {
       console.error("transcribe:", error);
       json(res, 500, { error: "Captions aren't available right now." });

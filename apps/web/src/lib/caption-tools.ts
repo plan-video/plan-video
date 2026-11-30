@@ -204,7 +204,7 @@ export async function translateTranscript(transcript: Transcript, language: stri
     let at = start;
     const timed = words.map((text, i) => {
       const length = (span * weights[i]!) / total;
-      const word = { text, start: round(at), end: round(at + length) };
+      const word = { text, start: round(at), end: round(at + length), ...(first.speaker ? { speaker: first.speaker } : {}) };
       at += length;
       return word;
     });

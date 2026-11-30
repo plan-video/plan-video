@@ -22,7 +22,7 @@ import {
   existsPath,
   listDirectory,
   parentPath,
-  readBytes,
+  readBlob,
   readText,
   removeTree,
   statPath,
@@ -326,16 +326,11 @@ export function createBrowserProjectFS(dir: string): ProjectFS {
     },
     file: async (source) => {
       const path = absolute(source);
-      const data = await readBytes(path);
+      const data = await readBlob(path);
       if (!data) throw new Error(`No such file: ${path}`);
-      // File wants an ArrayBuffer-backed view; IndexedDB hands back ArrayBufferLike.
-      const bytes = new Uint8Array(data.byteLength);
-      bytes.set(data);
-      return new File([bytes], baseName(path));
+      return new File([data], baseName(path));
     },
-    write: async (path, blob) => {
-      await writeBytes(absolute(path), new Uint8Array(await blob.arrayBuffer()));
-    },
+    write: (path, blob) => writeBytes(absolute(path), blob),
     remove: (path) => removeTree(absolute(path)),
     pathOf: () => null,
   };

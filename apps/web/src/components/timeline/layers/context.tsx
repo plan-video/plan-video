@@ -8,7 +8,7 @@ import { Expanded, getEntityTree, isMask, isSequence } from "@plan.video/runtime
 
 import { useEditor, useTimelineIndex } from "@/engine/hooks";
 import { useTimeline } from "@/context/timeline";
-import { resolveSequentialOverlaps } from "@/engine/overlap";
+import { makeRoomInSequences } from "@/engine/overlap";
 import { assert, clamp } from "@/utils";
 import { flattenRows, getListBottom, hitRows, resolveGap } from "./drag";
 
@@ -215,8 +215,8 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
     }
 
     if (!editor.reparent(entity, drop.parent)) return;
-    // A sequence keeps its clips on one line; the drop wins the overlaps.
-    if (isSequence(drop.parent)) resolveSequentialOverlaps(world, [entity]);
+    // A sequence keeps its clips on one line, so the ones the drop lands on make room.
+    if (isSequence(drop.parent)) makeRoomInSequences(world, [entity]);
     if (!drop.parent.has(Expanded)) editor.editProperty(drop.parent, 'expanded', true);
   };
 

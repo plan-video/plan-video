@@ -4,6 +4,8 @@
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 
+import { captionsOutMessage, showCaptionsOut, type CaptionsOut } from "@/lib/caption-allowance";
+import { learnedCaptionWords } from "@/lib/caption-words";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -21,7 +23,7 @@ export interface ClipTiming {
   at?: (mediaSeconds: number) => number;
 }
 
-/** Less of a word than this inside the trim is a sliver of sound, not the word. */
+/** Less of a cut word than this inside the trim is a sliver of sound, not the word. Uncut words can be shorter: Scribe times "I" or "to" at 0–40 ms. */
 const MIN_HEARD_SECONDS = 0.05;
 
 /** A word cut by the trim ends with it: a recognizer stretches the last word of cut-off audio past its end. */
@@ -33,7 +35,8 @@ export function placeClipWords(transcript: Transcript, clip: ClipTiming, mediaSt
     for (const word of segment.words) {
       const media0 = Math.max(clip.trimStart, mediaStart + word.start);
       const media1 = Math.min(clip.trimEnd, mediaStart + word.end);
-      if (media1 - media0 < MIN_HEARD_SECONDS) continue;
+      const cut = mediaStart + word.start < clip.trimStart || mediaStart + word.end > clip.trimEnd;
+      if (media1 < media0 || (cut && media1 - media0 < MIN_HEARD_SECONDS)) continue;
       words.push({
         ...word,
         start: clip.at ? clip.at(media0) : clip.origin + media0 / rate,
@@ -50,6 +53,17 @@ export { segmentWords } from "./transcript-lines";
 /** Signed out, not set up or out of quota: sending again another way gets the same answer. */
 export class TranscriptionRefused extends Error {}
 
+/** Out of caption hours: the dialog says so, so it isn't toasted as a failure too. */
+export class CaptionsRanOut extends TranscriptionRefused {}
+
+function ranOut(payload: unknown): CaptionsOut | null {
+  if (!payload || typeof payload !== "object" || !("code" in payload)) return null;
+  const { code, trial, allowance, clip, left } = payload as Record<string, unknown>;
+  if ((code !== "captions_spent" && code !== "captions_short") || typeof allowance !== "number") return null;
+  if (code === "captions_short" && (typeof clip !== "number" || typeof left !== "number")) return null;
+  return code === "captions_short" ? { trial: trial === true, allowance, clip: clip as number, left: left as number } : { trial: trial === true, allowance };
+}
+
 const BUSY_GIVE_UP_MS = 3 * 60_000;
 
 /** Grows with each try and is jittered, so everyone turned away at once doesn't come back at once. */
@@ -62,6 +76,7 @@ function busyWait(response: Response, payload: unknown, attempt: number): number
 /** The server holds the ElevenLabs key; it never reaches the browser. */
 export async function transcribeAudio(audio: Blob): Promise<Transcript> {
   const started = Date.now();
+  const learned = learnedCaptionWords();
   let response: Response;
   let payload: Transcript | { error?: string; retryAfter?: number } | null;
   for (let attempt = 0; ; attempt++) {
@@ -76,7 +91,11 @@ export async function transcribeAudio(audio: Blob): Promise<Transcript> {
     try {
       response = await fetch("/api/transcribe", {
         method: "POST",
-        headers: { "Content-Type": audio.type || "audio/wav", Authorization: `Bearer ${session.access_token}` },
+        headers: {
+          "Content-Type": audio.type || "audio/wav",
+          Authorization: `Bearer ${session.access_token}`,
+          ...(learned.length > 0 ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(learned)) } : {}),
+        },
         body: audio,
       });
     } catch {
@@ -89,6 +108,11 @@ export async function transcribeAudio(audio: Blob): Promise<Transcript> {
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
 
+  const out = response.status === 402 ? ranOut(payload) : null;
+  if (out) {
+    showCaptionsOut(out);
+    throw new CaptionsRanOut(captionsOutMessage(out));
+  }
   if (!response.ok || !Array.isArray(payload)) {
     const message = payload && !Array.isArray(payload) ? payload.error : undefined;
     throw new TranscriptionRefused(message || t("Transcription failed ({status})", { status: response.status }));

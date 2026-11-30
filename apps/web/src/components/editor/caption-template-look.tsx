@@ -27,11 +27,10 @@ const DEFAULT_SLOT: Partial<Record<CaptionPreset, string>> = {
   deep: "#FFFFFF",
   marker: "#4ADE80",
 };
-const ONE_WORD = new Set<CaptionPreset>(["classic", "pop"]);
 const STILL = new Set<CaptionPreset>(["classic", "spotlight"]);
 const SETTLE_SECONDS = 0.25;
 
-type WordPose = { shown: boolean; alpha: number; scale: number; lift: number; blur: number; fill: string | null };
+type WordPose = { alpha: number; scale: number; lift: number; blur: number; fill: string | null };
 type Frame = { poses: WordPose[]; spoken: number; age: number; settled: boolean };
 
 const easeOut = (seconds: number, length: number) => {
@@ -55,10 +54,10 @@ function frameAt(preset: CaptionPreset, slot: string, count: number, time: numbe
 
   for (let i = 0; i < count; i++) {
     const own = time - i * CAPTION_WORD_SECONDS;
-    const pose: WordPose = { shown: true, alpha: 1, scale: 1, lift: 0, blur: 0, fill: null };
-    if (ONE_WORD.has(preset)) {
-      pose.shown = i === spoken;
-      if (preset === "pop") pose.scale = popScale(age);
+    const pose: WordPose = { alpha: 1, scale: 1, lift: 0, blur: 0, fill: null };
+    // New captions show these a few words at once, each popping as it is said and whole before it.
+    if (preset === "pop") {
+      if (own >= 0) pose.scale = popScale(own);
     } else if (preset === "spotlight") {
       if (i === spoken) pose.fill = slot;
     } else if (preset === "deep") {
@@ -129,14 +128,10 @@ function draw(
   const advances = words.map((word) => ctx.measureText(word).width);
   const space = ctx.measureText(" ").width;
   const xs: number[] = [];
-  if (ONE_WORD.has(template.preset)) {
-    for (const advance of advances) xs.push((width - advance) / 2);
-  } else {
-    let x = (width - advances.reduce((sum, advance) => sum + advance, 0) - space * (words.length - 1)) / 2;
-    for (const advance of advances) {
-      xs.push(x);
-      x += advance + space;
-    }
+  let x = (width - advances.reduce((sum, advance) => sum + advance, 0) - space * (words.length - 1)) / 2;
+  for (const advance of advances) {
+    xs.push(x);
+    x += advance + space;
   }
 
   const spokenX = xs[frame.spoken]!;
@@ -173,7 +168,7 @@ function draw(
   const each = (paint: (word: string, x: number, pose: WordPose) => void) => {
     words.forEach((word, i) => {
       const pose = frame.poses[i]!;
-      if (!pose.shown || pose.alpha <= 0) return;
+      if (pose.alpha <= 0) return;
       ctx.save();
       ctx.globalAlpha *= pose.alpha;
       if (pose.blur > 0) ctx.filter = `blur(${em(pose.blur)}px)`;

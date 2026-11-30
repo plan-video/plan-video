@@ -126,8 +126,12 @@ export function createDb({ url, serviceKey, fetch: send = fetch }) {
     async uploadsSince(userId, platform, since, limit) {
       return (await call("GET", `publisher_uploads?select=at&user_id=eq.${encodeURIComponent(userId)}&platform=eq.${encodeURIComponent(platform)}&at=gte.${since}&order=at.asc&limit=${limit}`)) ?? [];
     },
-    async postNowSince(userId, since, limit) {
-      return (await call("GET", `post_deliveries?select=id&user_id=eq.${encodeURIComponent(userId)}&requested=is.true&state=neq.failed&created_at=gte.${since}&limit=${limit}`)) ?? [];
+    /** Sends due since `since` that went out, are going, or got as far as the network, oldest first. */
+    async postsSince(userId, since, limit) {
+      return (await call(
+        "GET",
+        `post_deliveries?select=id,state,publish_id,due_at&user_id=eq.${encodeURIComponent(userId)}&state=neq.failed&or=(state.neq.queued,publish_id.not.is.null)&due_at=gte.${since}&order=due_at.asc,id.asc&limit=${limit}`,
+      )) ?? [];
     },
     async noticesDue(before, after, tries, limit) {
       return (await call("GET", `publisher_notices?select=*&sent_at=is.null&created_at=lte.${before}&created_at=gte.${after}&attempts=lt.${tries}&order=created_at.asc&limit=${limit}`)) ?? [];

@@ -17,6 +17,7 @@ import { Icon } from "@/components/ui/icon";
 import { PanelSection } from "@/components/ui/panel-section";
 import { editWordLength, editWordText, listWords, removeWord, type ListedWord } from "@/lib/caption-edit";
 import { captionWordSelection, setCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
+import { learnCaptionWord } from "@/lib/caption-words";
 import { t } from "@/lib/i18n";
 import { useCaptionTranscript } from "./use-caption-transcript";
 
@@ -40,6 +41,15 @@ export function CaptionWords(props: CaptionWordsProps) {
     return selection.indices;
   });
 
+  const unsure = createMemo(() => words().filter((word) => word.unsure));
+  const checkNext = () => {
+    const after = Math.max(-1, ...(picked() ?? []));
+    const next = unsure().find((word) => word.position > after) ?? unsure()[0];
+    if (!next) return;
+    show(next);
+    setCaptionWordSelection(entity(), [next.position]);
+  };
+
   const show = (word: ListedWord) => {
     const scene = getSceneAncestor(entity());
     if (!scene) return;
@@ -50,7 +60,23 @@ export function CaptionWords(props: CaptionWordsProps) {
 
   return (
     <Show when={asset()}>
-      <PanelSection title={t("Words")} class="max-h-80 overflow-y-auto">
+      <PanelSection
+        title={t("Words")}
+        class="max-h-80 overflow-y-auto"
+        actions={
+          <Show when={unsure().length > 0}>
+            <button
+              type="button"
+              class="flex h-6 items-center gap-1 rounded-md px-1.5 text-xxs text-muted-foreground hover:bg-accent hover:text-foreground"
+              title={t("Go to the next word that might be misheard")}
+              onClick={checkNext}
+            >
+              <span class="size-2 rounded-full bg-amber-400" />
+              {t("{count} to check", { count: unsure().length })}
+            </button>
+          </Show>
+        }
+      >
         <Show
           when={loaded()}
           fallback={<p class="text-xs text-muted-foreground">{t("Reading words…")}</p>}
@@ -65,6 +91,7 @@ export function CaptionWords(props: CaptionWordsProps) {
                   selected={picked()?.has(index) ?? false}
                   text={word().text}
                   style={word().style}
+                  unsure={word().unsure ?? false}
                   length={word().length}
                   maxLength={word().maxLength}
                   onFocus={() => {
@@ -77,6 +104,7 @@ export function CaptionWords(props: CaptionWordsProps) {
                     if (!current) return;
                     commit(editWordText(current, item.segment, item.index, text));
                   }}
+                  onFixed={learnCaptionWord}
                   onLength={(length) => {
                     const current = transcript();
                     const item = word();
@@ -104,9 +132,12 @@ type WordRowProps = {
   selected: boolean;
   text: string;
   style?: TranscriptWordStyle | undefined;
+  unsure: boolean;
   length: number;
   maxLength: number;
   onText: (text: string) => void;
+  /** Once typing is done: what was there when the field was entered, and what it says now. */
+  onFixed: (heard: string, typed: string) => void;
   onLength: (length: number) => void;
   onRemove: () => void;
   onFocus: () => void;
@@ -116,6 +147,7 @@ function WordRow(props: WordRowProps) {
   let row: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;
   const [draft, setDraft] = createSignal(props.text);
+  let heard = props.text;
 
   createEffect(() => {
     if (!props.selected) return;
@@ -137,22 +169,32 @@ function WordRow(props: WordRowProps) {
       class="relative flex items-center gap-1 rounded-md"
       classList={{ "bg-accent": props.selected }}
     >
-      <Show when={props.style?.color !== undefined}>
-        <span
-          class="pointer-events-none absolute left-2 top-1/2 size-2 -translate-y-1/2 rounded-full"
-          style={{ "background-color": colorToHex(props.style!.color!) }}
-        />
+      <Show
+        when={!props.unsure}
+        fallback={<span class="pointer-events-none absolute left-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-amber-400" />}
+      >
+        <Show when={props.style?.color !== undefined}>
+          <span
+            class="pointer-events-none absolute left-2 top-1/2 size-2 -translate-y-1/2 rounded-full"
+            style={{ "background-color": colorToHex(props.style!.color!) }}
+          />
+        </Show>
       </Show>
       <input
         ref={input}
         class="bg-input h-7 min-w-0 flex-1 rounded-md px-2 text-xs text-foreground outline-none focus-ring"
-        classList={{ "pl-5": props.style?.color !== undefined }}
+        classList={{ "pl-5": props.unsure || props.style?.color !== undefined }}
+        title={props.unsure ? t("This word might be misheard") : undefined}
         style={{
           "font-weight": props.style?.text?.fontWeight,
           "font-style": props.style?.text?.fontStyle === FontStyle.ITALIC ? "italic" : undefined,
         }}
         value={draft()}
-        onFocus={() => props.onFocus()}
+        onFocus={() => {
+          heard = props.text;
+          props.onFocus();
+        }}
+        onChange={(event) => props.onFixed(heard, event.currentTarget.value)}
         onInput={(event) => {
           const text = event.currentTarget.value;
           setDraft(text);

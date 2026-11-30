@@ -8,9 +8,12 @@ import { Caption, getEntityTree, getSceneAncestor, isScene } from "@plan.video/r
 import { useWorld } from "@plan.video/koota-solid";
 import { useAuth } from "@/context/auth";
 import { useEditor, useSelection } from "@/engine/hooks";
+import { captionsSpent, showCaptionsOut } from "@/lib/caption-allowance";
 import { captionBrandStyle, loadCaptionStyles } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
 import type { CaptionTemplate } from "@/lib/caption-templates";
+import { inGuestMode } from "@/lib/guest";
+import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-types";
 import { t } from "@/lib/i18n";
 import { toast } from "somoto";
 import { useMediaSelection } from "./selection";
@@ -47,9 +50,15 @@ export function useAutoCaptions() {
   const insertFresh = (scene: Entity, template?: CaptionTemplate) => {
     const [entity] = editor.insertElement(scene, () =>
       template ? (
-        <Captions seed={Date.now()} look={template.look} preset={template.preset} colors={template.colors} />
+        <Captions
+          seed={Date.now()}
+          look={template.look}
+          preset={template.preset}
+          colors={template.colors}
+          words={newCaptionWords(template.preset)}
+        />
       ) : (
-        <Captions seed={Date.now()} look="commentary" />
+        <Captions seed={Date.now()} look="commentary" words={newCaptionWords(undefined)} />
       ),
     );
     if (!entity) {
@@ -59,11 +68,14 @@ export function useAutoCaptions() {
       return;
     }
     const brand = template ? null : captionBrandStyle();
-    if (brand) applyCaptionLook(world, editor, entity, brand);
+    if (!brand) return;
+    // A style saved before the words setting existed would put one word at a time back.
+    const words = "words" in brand.props ? undefined : newCaptionWords(brand.props.preset as string | undefined);
+    applyCaptionLook(world, editor, entity, words === undefined ? brand : { ...brand, props: { ...brand.props, words } });
   };
 
   /** Adds captions, or takes the words again if the scene has some. True when it added new ones. */
-  const captionScene = (scene: Entity, template?: CaptionTemplate) => {
+  const captionSceneNow = (scene: Entity, template?: CaptionTemplate) => {
     const existing = getEntityTree(world, scene).find(
       (entity) => entity !== scene && entity.has(Caption),
     );
@@ -88,11 +100,31 @@ export function useAutoCaptions() {
     return false;
   };
 
-  const generate = () => {
-    for (const scene of scenes()) {
-      if (captionScene(scene)) return;
+  let checking = false;
+  /** Told before an empty caption element goes in. A failed read lets it through to the server. */
+  const whenHoursLeft = async (run: () => void) => {
+    const userId = auth.user()?.id;
+    if (!userId || inGuestMode()) return run();
+    if (checking) return;
+    checking = true;
+    try {
+      const out = await captionsSpent(userId, auth.accessLevel()).catch(() => null);
+      if (out) showCaptionsOut(out);
+      else run();
+    } finally {
+      checking = false;
     }
   };
+
+  const captionScene = (scene: Entity, template?: CaptionTemplate) =>
+    whenHoursLeft(() => void captionSceneNow(scene, template));
+
+  const generate = () =>
+    whenHoursLeft(() => {
+      for (const scene of scenes()) {
+        if (captionSceneNow(scene)) return;
+      }
+    });
 
   return { canCaption, generate, captionScene };
 }

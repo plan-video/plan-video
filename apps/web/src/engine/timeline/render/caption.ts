@@ -2,16 +2,20 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { AssetId, Computed, Library, Selected, getSceneAncestor, resolveCaptionDecoder, secondsToFrames, setPlayhead, store } from '@plan.video/runtime';
+import { AssetId, ClipDragOrigin, Computed, Library, Selected, getSceneAncestor, resolveCaptionDecoder, secondsToFrames, setPlayhead, store } from '@plan.video/runtime';
 
 import { getDocumentEditor } from '../../editor';
+import { getEditHistory } from '../../history';
+import { applyClipDrag } from '../drag';
+import { editCaptionWord } from '@/lib/caption-canvas-edit';
+import { dragWordTimes, mergeRanges, type WordTime } from '@/lib/caption-edit';
 import { saveCaptionTranscript } from '@/lib/caption-transcript';
 import { addCaptionWord, captionWordSelection, isSoleCaptionWord, setCaptionWordSelection, clearCaptionWordSelection } from '../caption-word-selection';
 import { CLIP_CORNER_RADIUS, CLIP_FONT, CLIP_LABEL_X, TRIM_HANDLE_WIDTH } from '../config';
 import { truncateText } from '../text';
 import { framesToPixels, getFrameRate, pixelsToFrames } from '../view';
 
-import type { TranscriptWord, WordGroup } from '@plan.video/assets';
+import type { Transcript, TranscriptWord, WordGroup } from '@plan.video/assets';
 import type { Entity, World } from 'koota';
 import type { ClipStyle } from '../style';
 import { getRowBody } from '../layout';
@@ -19,16 +23,19 @@ import { getRowBody } from '../layout';
 import type { RowCursor } from '../layout';
 import type { TimelineSurfaceState } from '../surface';
 
-const MIN_LENGTH = 0.05;
+const HOLD_HANDLE_WIDTH = 10;
 
 type WordGesture = {
 	entity: Entity;
 	index: number;
-	mode: 'move' | 'in' | 'out';
-	originStart: number;
-	originEnd: number;
-	prevEnd: number;
-	nextStart: number;
+	mode: 'in' | 'out' | 'move' | 'hold';
+	/** By place in the timeline's numbering. */
+	moving: number[];
+	/** Every word's time when the gesture began; each frame is worked out from these, so pushed words spring back. */
+	origin: WordTime[];
+	/** For `hold`: how long the words stayed up after the word when the gesture began. */
+	originHold: number;
+	before: Transcript;
 	dirty: boolean;
 };
 
@@ -47,21 +54,69 @@ export function renderCaptionWords(
 	const pointer = surface.pointer;
 	if (!ctx || !pointer) return false;
 
-	const groups = resolveCaptionDecoder(world, entity)?.groups;
+	const decoder = resolveCaptionDecoder(world, entity);
+	const groups = decoder?.groups;
 	const words = groups?.flat() ?? [];
-	if (!groups || words.length === 0) return false;
+	if (!decoder || !groups || words.length === 0) return false;
+
+	// Before the origin is read, so the words are drawn where the drag put them.
+	if (entity.has(ClipDragOrigin)) applyClipDrag(world, surface, entity, resolution);
 
 	const computed = store(world, Computed);
 	const fps = getFrameRate(world);
 	const origin = computed.origin[entity.id()] ?? 0;
+	const clipStart = computed.start[entity.id()] ?? 0;
+	const clipEnd = computed.end[entity.id()] ?? 0;
 	const editor = getDocumentEditor(world);
 	const box = getRowBody(row);
 	const hits: number[] = [];
 
+	// Words stay up a little after they are said; the faint band is all the time the caption is on screen.
+	// Clicking it picks every word, so a drag then moves them all; its end drags to change how long they stay.
+	ctx.save();
+	ctx.globalAlpha = 0.35;
+	ctx.fillStyle = style.background;
+	for (const [band, [start, shownEnd]] of mergeRanges(decoder.shownSpans(world, entity)).entries()) {
+		const owner = words.findLastIndex((word) => word.start < shownEnd);
+		const ownerWord = words[owner];
+		let end = shownEnd;
+		if (ownerWord && gesture?.mode === 'hold' && gesture.entity === entity && gesture.index === owner) end = ownerWord.end + (ownerWord.hold ?? 0);
+
+		const from = Math.max(origin + secondsToFrames(start, fps), clipStart);
+		const to = Math.min(origin + secondsToFrames(end, fps), clipEnd);
+		if (to <= from) continue;
+		const left = framesToPixels(from, resolution);
+		const width = framesToPixels(to, resolution) - left - 1;
+		if (width < 2) continue;
+		const region = pointer.region(left, 0, width, row.height, `band-${band}`);
+		// Straddles the end, so it can still be grabbed when the words leave the moment their last is said.
+		const holdEnd = ownerWord ? pointer.region(left + width - HOLD_HANDLE_WIDTH / 2, 0, HOLD_HANDLE_WIDTH, row.height, `band-${band}-end`) : null;
+		if (holdEnd?.hovering || holdEnd?.dragging) surface.cursor = 'trim-left';
+		if (!surface.marquee) {
+			if (region.clicked && !pointer.shiftPressed) {
+				editor.clearSelection();
+				setCaptionWordSelection(entity, words.map((_, index) => index));
+			}
+			if (holdEnd?.dragging && ownerWord) {
+				beginGesture(entity, owner, 'hold', groups, Math.max(0, shownEnd - ownerWord.end));
+				applyGesture(surface, words, resolution, fps);
+			}
+		}
+		ctx.beginPath();
+		ctx.roundRect(left, box.top, width, box.height, CLIP_CORNER_RADIUS);
+		ctx.fill();
+	}
+	ctx.restore();
+
 	for (let index = 0; index < words.length; index++) {
 		const word = words[index]!;
-		const left = framesToPixels(origin + secondsToFrames(word.start, fps), resolution);
-		const right = framesToPixels(origin + secondsToFrames(word.end, fps), resolution);
+		// A split or trimmed captions clip still holds every word; it only plays those inside it.
+		const from = Math.max(origin + secondsToFrames(word.start, fps), clipStart);
+		const to = Math.min(origin + secondsToFrames(word.end, fps), clipEnd);
+		if (to <= from) continue;
+
+		const left = framesToPixels(from, resolution);
+		const right = framesToPixels(to, resolution);
 		const width = right - left - 1;
 		if (width < 2) continue;
 
@@ -80,19 +135,30 @@ export function renderCaptionWords(
 		else if (trimOut?.hovering || trimOut?.dragging) surface.cursor = 'trim-left';
 
 		if (!surface.marquee) {
+			// A word already picked keeps the others until the press turns out to be a click, so the pick can be dragged together.
+			const picked = isPicked(entity, index);
+			const pick = () => {
+				editor.clearSelection();
+				if (setCaptionWordSelection(entity, [index])) showWord(world, entity, origin, word.start, fps);
+			};
 			if (body.pressed || trimIn?.pressed || trimOut?.pressed) {
 				if (pointer.shiftPressed) {
 					addCaptionWord(entity, index);
 					if (entity.has(Selected)) editor.deselect(entity);
-				} else if (!isSoleCaptionWord(entity, index) || entity.has(Selected)) {
-					editor.clearSelection();
-					if (setCaptionWordSelection(entity, [index])) showWord(world, entity, origin, word.start, fps);
+				} else if (!picked || entity.has(Selected)) {
+					pick();
 				}
 			}
+			if (!pointer.shiftPressed && picked && !isSoleCaptionWord(entity, index) && (body.clicked || trimIn?.clicked || trimOut?.clicked)) pick();
 
+			if (!pointer.shiftPressed && (body.doubleClicked || trimIn?.doubleClicked || trimOut?.doubleClicked)) {
+				void editCaptionWord(world, entity, index);
+			}
+
+			// A word's middle moves it (with the rest of the pick) in time; its edges retime it.
 			const mode = trimIn?.dragging ? 'in' : trimOut?.dragging ? 'out' : body.dragging ? 'move' : null;
 			if (mode) {
-				beginGesture(entity, index, mode, words);
+				beginGesture(entity, index, mode, groups);
 				applyGesture(surface, words, resolution, fps);
 			}
 		}
@@ -148,7 +214,9 @@ export function settleCaptionWordEdits(world: World): void {
 	const asset = library.get(assetId);
 	if (!asset) return;
 
-	void saveCaptionTranscript(world, library, asset, transcriptFromGroups(groups), 'drag');
+	const after = transcriptFromGroups(groups);
+	getEditHistory(world).recordTranscript(asset.id, pending.before, after);
+	void saveCaptionTranscript(world, library, asset, after, 'timeline');
 }
 
 function showWord(world: World, entity: Entity, origin: number, start: number, fps: number): void {
@@ -156,24 +224,21 @@ function showWord(world: World, entity: Entity, origin: number, start: number, f
 	if (scene) setPlayhead(world, scene, origin + start * fps);
 }
 
-function beginGesture(entity: Entity, index: number, mode: WordGesture['mode'], words: TranscriptWord[]): void {
+function isPicked(entity: Entity, index: number): boolean {
+	const picked = captionWordSelection();
+	return picked?.entity === entity && picked.indices.has(index);
+}
+
+function beginGesture(entity: Entity, index: number, mode: WordGesture['mode'], groups: WordGroup[], originHold = 0): void {
 	if (gesture && gesture.entity === entity && gesture.index === index && gesture.mode === mode) return;
 
-	const word = words[index];
-	if (!word) return;
+	const words = groups.flat();
+	if (!words[index]) return;
 
-	const previous = words[index - 1];
-	const next = words[index + 1];
-	gesture = {
-		entity,
-		index,
-		mode,
-		originStart: word.start,
-		originEnd: word.end,
-		prevEnd: previous?.end ?? 0,
-		nextStart: next?.start ?? Number.POSITIVE_INFINITY,
-		dirty: false,
-	};
+	const picked = captionWordSelection();
+	const moving = mode === 'move' && picked?.entity === entity && picked.indices.has(index) ? [...picked.indices] : [index];
+	const origin = words.map(({ start, end }) => ({ start, end }));
+	gesture = { entity, index, mode, moving, origin, originHold, before: transcriptFromGroups(groups), dirty: false };
 }
 
 function applyGesture(
@@ -183,34 +248,28 @@ function applyGesture(
 	fps: number,
 ): void {
 	if (!gesture) return;
-	const word = words[gesture.index];
-	if (!word) return;
 
 	const position = surface.pointer?.position;
 	const deltaPx = position && position.state !== 'idle' ? position.deltaX : 0;
-	const delta = pixelsToFrames(deltaPx, resolution) / fps;
-	const duration = gesture.originEnd - gesture.originStart;
 
-	let start = gesture.originStart;
-	let end = gesture.originEnd;
-
-	if (gesture.mode === 'move') {
-		const minStart = gesture.prevEnd;
-		const maxStart = gesture.nextStart - duration;
-		if (maxStart >= minStart) {
-			start = Math.min(Math.max(minStart, gesture.originStart + delta), maxStart);
-			end = start + duration;
-		}
-	} else if (gesture.mode === 'in') {
-		start = Math.min(Math.max(gesture.prevEnd, gesture.originStart + delta), gesture.originEnd - MIN_LENGTH);
-	} else {
-		end = Math.max(Math.min(gesture.nextStart, gesture.originEnd + delta), gesture.originStart + MIN_LENGTH);
+	if (gesture.mode === 'hold') {
+		const word = words[gesture.index];
+		const hold = Math.round(Math.max(0, gesture.originHold + pixelsToFrames(deltaPx, resolution) / fps) * 100) / 100;
+		if (!word || word.hold === hold) return;
+		word.hold = hold;
+		gesture.dirty = true;
+		return;
 	}
 
-	if (word.start === start && word.end === end) return;
-	word.start = start;
-	word.end = end;
-	gesture.dirty = true;
+	const times = dragWordTimes(gesture.origin, gesture.moving, gesture.mode, pixelsToFrames(deltaPx, resolution) / fps);
+
+	times.forEach(({ start, end }, at) => {
+		const word = words[at];
+		if (!word || (word.start === start && word.end === end)) return;
+		word.start = start;
+		word.end = end;
+		gesture!.dirty = true;
+	});
 }
 
 function transcriptFromGroups(groups: WordGroup[]) {

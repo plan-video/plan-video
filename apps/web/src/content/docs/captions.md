@@ -4,6 +4,8 @@ Add captions to your video in the editor, style them, and make them your own.
 
 Open **Captions** on the editor's rail, pick a style, and click **Generate captions**. You can also select a video clip or the scene and click **Auto-Captions** at the bottom of the canvas. plan.video writes captions from the speech, and only the audio is sent to be transcribed.
 
+Drag a word along the timeline to move just that word. Words in the way get shorter to make room, then move along. Shift-click several words to move them together, or click the faint band around the words (it shows when the captions are on screen) to pick them all. Drag a word's edge to change when that word starts or ends, and drag the end of the faint band to change how long the words stay on screen after they're said.
+
 Once a scene has captions, picking another style in the **Captions** tab changes them straight away. **Redo captions** writes them again from the speech, and **Remove captions** takes them out.
 
 | Plan | Auto-captions a month |
@@ -13,11 +15,13 @@ Once a scene has captions, picking another style in the **Captions** tab changes
 | Pro | 20 hours |
 | Agency | 40 hours |
 
-Your time resets on the 1st. A clip longer than what you have left is turned down.
+Your time resets on the 1st. During a [free trial](/docs/plans-and-billing#free-trial), you have 1 hour on any plan. A clip longer than what you have left is turned down.
 
 ## Styles
 
 Select the captions and pick a style under **Caption** in the inspector (**All styles** shows every one). The first styles are looks: pick how the words move under **Motion**, then change the font, colours and position to fit your video.
+
+New captions show up to three words at once, and start a new line at every pause and full stop. To change that, pick a number under **Words at once**: **1** shows one word at a time, and **Auto** leaves it to the style.
 
 The styles from **Accent** to **Wipe** come with their own font, colours and motion, and pick out the words that matter, like numbers and names, on their own. Keyword colours from **Highlight** become their highlighted words. To change the font or colours yourself, pick one of the looks instead.
 
@@ -46,4 +50,12 @@ Find these under **Caption tools** in the inspector when captions are selected. 
 
 ## Fix a word
 
-Select the captions and open **Words** in the inspector. You can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
+Double-click the captions on the canvas to type over the words showing there, or double-click a word on the timeline to start typing over that word. Or select the captions and open **Words** in the inspector: you can change a word, make it **Shorter** or **Longer**, or **Remove word**. That only changes the captions: to take a word out of the video itself, see [Cut the transcript](/docs/cut-the-transcript).
+
+Words that might have been misheard are underlined in **Words**, and **to check** beside the title takes you to each in turn. When you correct a word there, plan.video remembers it on this device and listens for it the next time it writes captions in the same workspace.
+
+## Voices
+
+When more than one person speaks, or your game talks too, select the captions and open **Voices** in the inspector. Each voice shows how it starts, and clicking one shows its words on the timeline.
+
+Auto-captions start with the loudest voices only, which is usually your mic. Quieter voices, like a game's announcer or teammates in voice chat, start switched off. Turn a voice's switch on to add its captions, or off to take them out again.

@@ -31,6 +31,7 @@ import { LayoutPanel } from "./layout";
 import { TransformSettings } from "./transform";
 import { CaptionSettings } from "./caption-settings";
 import { CaptionCuts } from "./caption-cuts";
+import { CaptionVoices } from "./caption-voices";
 import { CaptionWords } from "./caption-words";
 import { CaptionTools } from "./caption-tools";
 import { CaptionWordStyle } from "./caption-word-style";
@@ -215,6 +216,10 @@ export function Inspector() {
 
             <Show when={includesTarget("caption")}>
               <CaptionTools selection={selection()} />
+            </Show>
+
+            <Show when={includesTarget("caption")}>
+              <CaptionVoices selection={selection()} />
             </Show>
 
             <Show when={includesTarget("caption")}>

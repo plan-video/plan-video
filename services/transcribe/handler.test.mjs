@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
-import { handleTranscribe, handleUsage, json, queued, Refused, saveBody, wavSeconds } from "./handler.mjs";
+import { handleTranscribe, handleUsage, json, keytermsOf, queued, Refused, saveBody, wavSeconds } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
 const RATE = 16000;
@@ -37,16 +37,18 @@ const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url")
 
 // The usage count adds and answers in one step, as add_caption_seconds does. ElevenLabs reads
 // the whole upload as a stream, waits for `state.hold` when a test sets one, and answers `status`.
-function fakes({ level = 1, status = () => 200, admins = [], subscription = () => Response.json({}) } = {}) {
+const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
+
+function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO } = {}) {
   const usage = new Map();
-  const state = { usage, heard: 0, running: 0, mostRunning: 0, uploaded: [], hold: null };
+  const state = { usage, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     if (url.startsWith("http://127.0.0.1")) return real(input, init);
     const token = (init.headers?.Authorization ?? "").replace("Bearer ", "");
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(token) });
-    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level }]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
@@ -66,11 +68,12 @@ function fakes({ level = 1, status = () => 200, admins = [], subscription = () =
         let size = 0;
         for await (const chunk of new Request(url, { method: "POST", body: init.body }).body) size += chunk.length;
         state.uploaded.push(size);
+        state.forms.push(init.body);
         await state.hold;
         state.heard += 1;
         const code = status(state.heard);
         if (code !== 200) return Response.json({ detail: "No." }, { status: code });
-        return Response.json({ words: [{ type: "word", text: "Hello.", start: 0, end: 0.5 }] });
+        return Response.json({ words });
       } finally {
         state.running -= 1;
       }
@@ -87,7 +90,7 @@ async function serve(env) {
   const handling = new Set();
   const server = createServer((req, res) => {
     const done = handleTranscribe(req, res, env).catch((error) => {
-      if (error instanceof Refused) json(res, error.status, { error: error.message });
+      if (error instanceof Refused) json(res, error.status, error.body);
       else json(res, 500, { error: String(error?.message ?? error) });
     });
     handling.add(done);
@@ -110,13 +113,13 @@ async function serve(env) {
 // instead of resetting the connection.
 const agent = new Agent({ keepAlive: true });
 
-function send(url, token, seconds) {
+function send(url, token, seconds, headers = {}) {
   const { head, bytes } = wavHeader(seconds);
   return new Promise((resolve, reject) => {
     const req = request(url, {
       method: "POST",
       agent,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "audio/wav", "Content-Length": head.length + bytes },
+      headers: { ...headers, Authorization: `Bearer ${token}`, "Content-Type": "audio/wav", "Content-Length": head.length + bytes },
     });
     req.on("response", (res) => {
       const chunks = [];
@@ -327,12 +330,36 @@ test("a clip longer than what's left is refused whole, says what's left, and cou
     const refused = await send(run.url, token, 1200);
     assert.equal(refused.status, 402);
     assert.match(refused.body.error, /^This clip is 20 minutes long, and 5 minutes of captions are left this month\./);
+    const { code, trial, allowance, clip, left } = refused.body;
+    assert.deepEqual({ code, trial, allowance, clip, left }, { code: "captions_short", trial: false, allowance: 900, clip: 1200, left: 300 });
     assert.equal(run.fake.heard, 1);
     assert.equal(run.fake.usage.get("long"), 600);
     // A clip that fits exactly still goes.
     assert.equal((await send(run.url, token, 300)).status, 200);
   } finally {
     await run.close();
+  }
+});
+
+test("a free trial gives an hour of captions whatever the plan, and the plan's hours once it's over", async () => {
+  const trial = await setup({ level: 4, trialUntil: new Date(Date.now() + 86_400_000).toISOString() });
+  try {
+    trial.fake.usage.set("trial", 3600);
+    const refused = await send(trial.url, tokenFor("trial"), 10);
+    assert.equal(refused.status, 402);
+    assert.match(refused.body.error, /free trial's 1 hour of captions/);
+    const { code, trial: inTrial, allowance } = refused.body;
+    assert.deepEqual({ code, inTrial, allowance }, { code: "captions_spent", inTrial: true, allowance: 3600 });
+    assert.equal(trial.fake.heard, 0);
+  } finally {
+    await trial.close();
+  }
+  const over = await setup({ level: 4, trialUntil: new Date(Date.now() - 1000).toISOString() });
+  try {
+    over.fake.usage.set("over", 3600);
+    assert.equal((await send(over.url, tokenFor("over"), 10)).status, 200);
+  } finally {
+    await over.close();
   }
 });
 
@@ -428,4 +455,46 @@ test("admins see the ElevenLabs plan's credits; to anyone else the route doesn't
     await new Promise((resolve) => server.close(resolve));
     fake.restore();
   }
+});
+
+test("each word keeps who said it and whether Scribe was sure, and a new voice starts a new line", async () => {
+  const words = [
+    { type: "word", text: "Spike", start: 0, end: 0.3, speaker_id: "speaker_2", logprob: -0.05 },
+    { type: "spacing", text: " ", start: 0.3, end: 0.32, speaker_id: "speaker_2" },
+    { type: "word", text: "down", start: 0.32, end: 0.6, speaker_id: "speaker_2", logprob: -0.9 },
+    { type: "word", text: "nice", start: 0.7, end: 1, speaker_id: "speaker_0", logprob: -0.1 },
+  ];
+  const run = await setup({ level: 2, words });
+  try {
+    const { status, body } = await send(run.url, tokenFor("voices"), 2);
+    assert.equal(status, 200);
+    assert.deepEqual(body, [
+      { text: "Spike down", words: [{ text: "Spike", start: 0, end: 0.3, speaker: "speaker_2" }, { text: "down", start: 0.32, end: 0.6, speaker: "speaker_2", unsure: true }] },
+      { text: "nice", words: [{ text: "nice", start: 0.7, end: 1, speaker: "speaker_0" }] },
+    ]);
+    assert.equal(run.fake.forms[0].get("diarize"), "true");
+  } finally {
+    await run.close();
+  }
+});
+
+test("words the person fixed before go to ElevenLabs as keyterms, and none are sent without them", async () => {
+  const run = await setup({ level: 2 });
+  try {
+    const fixed = encodeURIComponent(JSON.stringify(["Hookah", "hookah", "Çok güzel", "x".repeat(51), 7]));
+    assert.equal((await send(run.url, tokenFor("terms"), 2, { "X-Caption-Words": fixed })).status, 200);
+    assert.equal((await send(run.url, tokenFor("terms"), 2)).status, 200);
+    assert.deepEqual(run.fake.forms[0].getAll("keyterms"), ["Hookah", "Çok güzel"]);
+    // Keyterms cost extra on ElevenLabs, per request.
+    assert.deepEqual(run.fake.forms[1].getAll("keyterms"), []);
+  } finally {
+    await run.close();
+  }
+});
+
+test("a malformed or oversized keyterm list is no keyterms", () => {
+  assert.deepEqual(keytermsOf("%E0%A4%A"), []);
+  assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);
+  assert.deepEqual(keytermsOf("x".repeat(20_000)), []);
+  assert.equal(keytermsOf(encodeURIComponent(JSON.stringify(Array.from({ length: 300 }, (_, i) => `word${i}`)))).length, 100);
 });

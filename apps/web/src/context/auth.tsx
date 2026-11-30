@@ -28,7 +28,7 @@ import { checkAccess, INVITE_ONLY, isInvited } from '@/lib/waitlist';
 import { identify, resetIdentity, track } from '@/lib/analytics';
 import { t } from '@/lib/i18n';
 import { captchaToken } from '@/lib/turnstile';
-import { FREE_SCHEDULED_PER_ACCOUNT, accountLimit, setAccountsLimit, setScheduledLimit } from '@/lib/plans';
+import { FREE_POSTS_PER_MONTH, accountLimit, setAccountsLimit, setScheduledLimit } from '@/lib/plans';
 import { assert } from '@/utils';
 
 type OAuthProvider = 'google' | 'apple' | 'github';
@@ -448,7 +448,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
   // Until the plan is known, nobody is held to the Free plan's limit on scheduled posts.
   createEffect(() => {
     const data = userData.latest;
-    setScheduledLimit(data && (data.access_level ?? 1) <= 1 ? FREE_SCHEDULED_PER_ACCOUNT : undefined);
+    setScheduledLimit(data && (data.access_level ?? 1) <= 1 ? FREE_POSTS_PER_MONTH : undefined);
   });
   // Nor, until then, to the plan's social accounts.
   createEffect(() => {

@@ -44,6 +44,7 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_user", { person: person.id }],
     ["billing_link_customer", { person: person.id, previous: null, customer: "cus_thief" }],
     ["billing_set_plan", { customer: "cus_thief", level: 4, extras: 900, person: person.id }],
+    ["billing_set_trial", { customer: "cus_thief", until: "2099-01-01T00:00:00Z" }],
   ];
   for (const [name, args] of calls) {
     await refuses(rpc(ANON, name, { ...args, key: "wrong" }), "42501");
@@ -51,6 +52,17 @@ test("without billing's key, or signed in as a person, nothing is read or change
     await refuses(billing(name, args, person.token), "42501");
   }
   assert.equal(planOf(person.id), "- 1 0");
+});
+
+test("billing's key sets and clears a trial's end, which the person can read but not change", async () => {
+  const person = await makeUser("billing-trial");
+  await billing("billing_link_customer", { person: person.id, previous: null, customer: "cus_trial" });
+  assert.equal(await billing("billing_set_trial", { customer: "cus_trial", until: "2026-12-06T12:00:00Z" }), true);
+  assert.equal(await billing("billing_set_trial", { customer: "cus_nobody", until: "2026-12-06T12:00:00Z" }), false);
+  assert.equal(sql(`select trial_until = '2026-12-06T12:00:00Z' from public.user_data where id = '${person.id}';`), "t");
+  await refuses(rpc(person.token, "billing_set_trial", { key: KEY, customer: "cus_trial", until: null }), "42501");
+  assert.equal(await billing("billing_set_trial", { customer: "cus_trial", until: null }), true);
+  assert.equal(sql(`select trial_until is null from public.user_data where id = '${person.id}';`), "t");
 });
 
 test("a plan is a level from 1 to 4 with no fewer than 0 extra accounts", async () => {
