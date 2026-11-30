@@ -37,10 +37,10 @@ import type { TranscriptWord } from "@plan.video/assets";
 export type InspectorTab = "layout" | "captions" | "hook" | "post";
 
 const TABS: { id: InspectorTab; label: string }[] = [
-  { id: "layout", label: msg("Layout") },
-  { id: "captions", label: msg("Captions") },
+  { id: "layout", label: msg({ message: "Layout", context: "short tab name" }) },
+  { id: "captions", label: msg({ message: "Captions", context: "short tab name" }) },
   { id: "hook", label: msg("Hook") },
-  { id: "post", label: msg("Post") },
+  { id: "post", label: msg({ message: "Post", context: "short tab name" }) },
 ];
 
 type InspectorProps = {
