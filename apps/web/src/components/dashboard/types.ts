@@ -56,5 +56,5 @@ export type TemplateCard = {
   previewKind: TemplatePreviewKind;
 };
 
-/** Stream Clipper and its Twitch bot page, kept out of reach until the clips and agent services run. */
-export const CLOSED_VIEWS: readonly DashboardView[] = ["clips", "twitch-bot"];
+/** Stream Clipper and its Twitch bot page, kept out of reach until the clips and agent services run; open on a dev server to keep building them. */
+export const CLOSED_VIEWS: readonly DashboardView[] = import.meta.env.DEV ? [] : ["clips", "twitch-bot"];
