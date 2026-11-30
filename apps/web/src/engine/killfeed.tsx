@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Animation, ImagePaint, Rect, authoredElement } from '@plan.video/reconciler';
+import { Animation, ImagePaint, Rect, ShaderPaint, authoredElement } from '@plan.video/reconciler';
 import { Computed, FrameRate, getActiveEntity, getEntityChildren, getNextName, isScene, Library, Source, store } from '@plan.video/runtime';
 
 import { barGame } from '@/lib/bar-killfeed-assets';
@@ -10,7 +10,7 @@ import { barKillfeedFileName, renderBarKillfeed, usualBarSpec, type BarSpec } fr
 import { CS2_ENTRY_HEIGHT, CS2_TOP, cs2KillfeedFileName, renderCs2Killfeed, USUAL_CS2_KILLFEED, type Cs2KillfeedSpec } from '@/lib/cs2-killfeed';
 import { t } from '@/lib/i18n';
 import { KILLFEED_HEIGHT, KILLFEED_SECONDS, killfeedFileName, renderKillfeed, USUAL_KILLFEED, type KillfeedSpec } from '@/lib/killfeed';
-import { drawEvenFeed } from '@/lib/killfeed-feed';
+import { drawEvenFeed, KILL_SHINE_WGSL, VIBRATE_SECONDS } from '@/lib/killfeed-feed';
 
 import { importFiles } from './asset-actions';
 import { KILLFEED_FOLDER, killfeedUnit, PICTURE_SCALE } from './killfeed-picture';
@@ -33,11 +33,15 @@ export type KillfeedAnimation = "none" | "slide" | "fade";
 export interface KillfeedPlacement {
 	layout: KillfeedLayout;
 	animation: KillfeedAnimation;
+	vibrate: boolean;
+	shine: boolean;
 }
 
 export const DEFAULT_PLACEMENT: KillfeedPlacement = {
 	layout: "stacked",
 	animation: "slide",
+	vibrate: false,
+	shine: false,
 };
 
 // Older drags carry a single entry as `spec`.
@@ -229,9 +233,11 @@ async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElemen
 		const [entity] = editor.insertElement(parent, () => (
 			<Rect name={name} keepAspectRatio x={x} y={y} width={width} height={height} start={round(start)} end={round(end)}>
 				<ImagePaint src={src} objectFit="fill" />
+				{placement.shine && <ShaderPaint wgsl={KILL_SHINE_WGSL} />}
 				{animation === "slide" && <Animation type="slideRight" duration={0.25} />}
 				{animation === "fade" && <Animation type="fade" duration={0.25} />}
 				{animation !== "none" && <Animation type="fade" phase="out" duration={0.3} />}
+				{placement.vibrate && <Animation type="vibrate" phase="loop" duration={VIBRATE_SECONDS} />}
 			</Rect>
 		));
 		if (!entity) break;

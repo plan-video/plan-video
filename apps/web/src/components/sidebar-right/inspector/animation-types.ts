@@ -56,6 +56,7 @@ export const ANIMATION_GROUPS: AnimationGroup[] = [
       { name: "pulse", label: msg("Pulse") },
       { name: "wiggle", label: msg("Wiggle") },
       { name: "shake", label: msg("Shake") },
+      { name: "vibrate", label: msg("Vibrate") },
       { name: "flicker", label: msg("Flicker") },
       { name: "breathe", label: msg("Breathe") },
     ],
@@ -79,7 +80,7 @@ export const ANIMATION_GROUPS: AnimationGroup[] = [
 export const POP_MOTION_DURATION = 0.2;
 
 /** Made to repeat: picking one sets the phase to loop. */
-export const LOOP_ANIMATIONS: ReadonlySet<AnimationName> = new Set(["float", "pulse", "wiggle", "shake", "flicker", "breathe"]);
+export const LOOP_ANIMATIONS: ReadonlySet<AnimationName> = new Set(["float", "pulse", "wiggle", "shake", "vibrate", "flicker", "breathe"]);
 
 export const TEXT_MOTION_PRESETS: readonly (AnimationOption & { duration: number })[] = [
   { name: "pop", label: msg("Pop"), duration: POP_MOTION_DURATION },

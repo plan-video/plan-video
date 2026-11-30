@@ -42,6 +42,7 @@ const LOOPS = [
 	AnimationType.SHAKE,
 	AnimationType.FLICKER,
 	AnimationType.BREATHE,
+	AnimationType.VIBRATE,
 ];
 
 describe('looping motions', () => {

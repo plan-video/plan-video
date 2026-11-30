@@ -147,7 +147,7 @@ export type TransitionSpec = {
 
 /**
  * "appearWord" / "appearChar" / "scramble" apply only to text; "gain" ramps audio and has no visual effect.
- * "float" to "breathe" are made for `phase="loop"`: each cycle starts and ends at rest.
+ * "float" to "vibrate" are made for `phase="loop"`: each cycle starts and ends at rest.
  */
 export type AnimationType =
   | "fade"
@@ -171,7 +171,8 @@ export type AnimationType =
   | "wiggle"
   | "shake"
   | "flicker"
-  | "breathe";
+  | "breathe"
+  | "vibrate";
 
 /** How glyphs are cased when drawn, whatever the text says. Default "original". */
 export type TextCase = "original" | "upper" | "lower";

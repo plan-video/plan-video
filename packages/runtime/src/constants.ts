@@ -121,6 +121,7 @@ export enum AnimationType {
   SHAKE,
   FLICKER,
   BREATHE,
+  VIBRATE,
 }
 
 export enum AnimationPhase {

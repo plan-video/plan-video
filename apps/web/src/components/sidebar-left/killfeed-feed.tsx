@@ -5,9 +5,10 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 
 import { Icon } from "@/components/ui/icon";
+import type { KillfeedPlacement } from "@/engine/killfeed";
 import { createFeed, drawEvenFeed, MAX_FEED_ENTRIES, plain, type Feed } from "@/lib/killfeed-feed";
 import { t } from "@/lib/i18n";
-import { Section } from "./extension-ui";
+import { Row, Section, Toggle, ToggleGrid } from "./extension-ui";
 
 const SPACING = 1;
 
@@ -28,6 +29,17 @@ export const feedDrag = <T,>(feed: KillfeedFeed<T>, placement: object) => ({
   placement: plain(placement),
   spacing: feed.spacing(),
 });
+
+export function EffectToggles(props: { placement: KillfeedPlacement; onChange: (key: "vibrate" | "shine", on: boolean) => void }) {
+  return (
+    <Row label={t("Effects")}>
+      <ToggleGrid count={2}>
+        <Toggle label={t("Vibrate")} on={props.placement.vibrate} onChange={(on) => props.onChange("vibrate", on)} />
+        <Toggle label={t("Shine")} on={props.placement.shine} onChange={(on) => props.onChange("shine", on)} />
+      </ToggleGrid>
+    </Row>
+  );
+}
 
 const ROW = 56;
 const ROOM = 156;

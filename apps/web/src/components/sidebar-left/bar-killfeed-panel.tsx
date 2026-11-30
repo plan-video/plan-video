@@ -23,8 +23,8 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
-import { insertBarKillfeeds, type KillfeedAnimation, type KillfeedLayout, type KillfeedPlacement } from "@/engine/killfeed";
+import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
+import { DEFAULT_PLACEMENT, insertBarKillfeeds, type KillfeedAnimation, type KillfeedLayout, type KillfeedPlacement } from "@/engine/killfeed";
 import { BAR_GAMES, type BarGame } from "@/lib/bar-killfeed-assets";
 import { defaultBarSpec, renderBarKillfeed, usualBarSpec, type BarSpec } from "@/lib/bar-killfeed";
 import { plain } from "@/lib/killfeed-feed";
@@ -46,7 +46,7 @@ function createBarKillfeed(game: BarGame): { Panel: Component; Cover: Component 
   /** Kept across tab switches. */
   const feed = createKillfeedFeed<BarSpec>(defaultBarSpec(game));
   const { spec, set: setSpec } = feed;
-  const [placement, setPlacement] = createStore<KillfeedPlacement>({ layout: inGameLayout(game), animation: "slide" });
+  const [placement, setPlacement] = createStore<KillfeedPlacement>({ ...DEFAULT_PLACEMENT, layout: inGameLayout(game) });
   const [query, setQuery] = createSignal("");
 
   const layoutOptions: { id: KillfeedLayout; label: string }[] = [
@@ -198,6 +198,7 @@ function createBarKillfeed(game: BarGame): { Panel: Component; Cover: Component 
               <Row label={t("Animation")}>
                 <Segmented options={ANIMATIONS} value={placement.animation} onChange={(animation) => setPlacement("animation", animation)} />
               </Row>
+              <EffectToggles placement={placement} onChange={(key, on) => setPlacement(key, on)} />
             </MoreOptions>
           </div>
         </div>

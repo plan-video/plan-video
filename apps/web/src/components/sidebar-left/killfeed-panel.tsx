@@ -25,7 +25,7 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, feedDrag, KillList } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, feedDrag, KillList } from "./killfeed-feed";
 import { PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_PLACEMENT,
@@ -269,6 +269,7 @@ export function KillfeedPanel() {
             <Row label={t("Animation")}>
               <Segmented options={ANIMATIONS} value={placement.animation} onChange={(animation) => setPlacement("animation", animation)} />
             </Row>
+            <EffectToggles placement={placement} onChange={(key, on) => setPlacement(key, on)} />
           </MoreOptions>
         </div>
       </div>
