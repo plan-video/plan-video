@@ -94,7 +94,7 @@ import { paidToolsLocked } from "@/lib/paid-tools";
 import { isPhone } from "@/lib/phone";
 import { planOfLevel } from "@/lib/plans";
 
-import type { DashboardView, PostsTab } from "@/components/dashboard/types";
+import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/dashboard/types";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
@@ -409,6 +409,10 @@ export function DashboardPage() {
     if (auth.isGuest() && GUEST_HIDDEN.includes(view())) setView("settings", { replace: true });
   });
 
+  createEffect(() => {
+    if (CLOSED_VIEWS.includes(view())) setView(RAIL_HOME.work, { replace: true });
+  });
+
   useDeliveries(() => auth.user()?.id);
 
   createEffect(on([() => auth.user()?.id, activeWorkspaceId], () => void loadOwnPreviews()));
@@ -582,7 +586,7 @@ export function DashboardPage() {
               current={view()}
               guest={auth.isGuest()}
               projects={recentProjects()}
-              hidden={(page) => !DASHBOARD_VIEWS.includes(page) || !!POST_LISTS[page] || (page === "admin" && !admin()) || (auth.isGuest() && GUEST_HIDDEN.includes(page))}
+              hidden={(page) => !DASHBOARD_VIEWS.includes(page) || !!POST_LISTS[page] || (page === "admin" && !admin()) || CLOSED_VIEWS.includes(page) || (auth.isGuest() && GUEST_HIDDEN.includes(page))}
               pageOf={pageTitled}
               onOpen={setView}
             />
@@ -630,7 +634,9 @@ export function DashboardPage() {
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
-            <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clipper" />
+            <Show when={!CLOSED_VIEWS.includes("clips")}>
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clipper" />
+            </Show>
           </div>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
@@ -801,7 +807,7 @@ export function DashboardPage() {
                     </Show>
                     <PageLink view="settings" />
                     <PageLink view="connections" />
-                    <Show when={!auth.isGuest()}>
+                    <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("twitch-bot")}>
                       <PageLink view="twitch-bot" />
                     </Show>
                   </DashboardSidebarSection>

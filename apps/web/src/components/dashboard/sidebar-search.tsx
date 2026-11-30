@@ -20,7 +20,7 @@ import { Command as CommandPrimitive, defaultFilter } from "cmdk-solid";
 import { isInputTarget } from "@/utils";
 
 import { rankMatches } from "./search-rank";
-import type { DashboardView } from "./types";
+import { CLOSED_VIEWS, type DashboardView } from "./types";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -65,6 +65,8 @@ const PAGES: SearchPage[] = [
   { view: "help", name: msg("Help"), section: msg("Settings"), icon: "help" },
 ];
 
+const OPEN_PAGES = PAGES.filter((page) => !CLOSED_VIEWS.includes(page.view));
+
 /** In English too, so the English words still find a page in another language. */
 function searchValue(page: SearchPage) {
   const also = page.also ?? "";
@@ -84,7 +86,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
 
   const sections = () => {
     const groups: { label: string; items: SearchPage[] }[] = [];
-    for (const page of rankMatches(PAGES, query(), searchValue, defaultFilter)) {
+    for (const page of rankMatches(OPEN_PAGES, query(), searchValue, defaultFilter)) {
       const group = groups.find((entry) => entry.label === page.section);
       if (group) group.items.push(page);
       else groups.push({ label: page.section, items: [page] });
