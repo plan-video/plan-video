@@ -181,16 +181,16 @@ describe("a connector's token", () => {
   });
 
   test("can't see, add or remove stored files", async () => {
-    const mine = `${user.id}/mine.txt`;
-    const put = (token, name) => call(`/storage/v1/object/avatars/${name}`, { token, method: "POST", body: "hi", headers: { "Content-Type": "text/plain", "x-upsert": "true" } });
+    const mine = `${user.id}/1.webp`;
+    const put = (token, name) => call(`/storage/v1/object/avatars/${name}`, { token, method: "POST", body: "hi", headers: { "Content-Type": "image/webp", "x-upsert": "true" } });
     assert.equal((await put(user.session, mine)).status, 200);
     const list = await call("/storage/v1/object/list/avatars", { token: connector.token, method: "POST", body: { prefix: user.id } });
     assert.deepEqual(list.data, []);
-    assert.notEqual((await put(connector.token, `${user.id}/theirs.txt`)).status, 200);
+    assert.notEqual((await put(connector.token, `${user.id}/2.webp`)).status, 200);
     const removed = await call("/storage/v1/object/avatars", { token: connector.token, method: "DELETE", body: { prefixes: [mine] } });
     assert.deepEqual(removed.data, []);
     const still = await call("/storage/v1/object/list/avatars", { token: user.session, method: "POST", body: { prefix: user.id } });
-    assert.deepEqual(still.data.map((file) => file.name), ["mine.txt"]);
+    assert.deepEqual(still.data.map((file) => file.name), ["1.webp"]);
   });
 
   test("is refused by every service that takes a sign-in, which still takes the user's own", async () => {
@@ -208,7 +208,7 @@ describe("a connector's token", () => {
     const users = createUsers({ supabaseUrl: URL_, anonKey: ANON, requireInvite: false });
     const handlers = {
       agent: (req) => userFor(req, base),
-      billing: (req, res) => handleBilling(req, res, "/api/billing/nothing", { ...base, stripeKey: "sk_x", serviceKey: SERVICE }),
+      billing: (req, res) => handleBilling(req, res, "/api/billing/nothing", { ...base, stripeKey: "sk_x", databaseKey: SERVICE }),
       linkedin: (req, res) => handleLinkedIn(req, res, "/api/linkedin/nothing", base),
       tiktok: (req, res) => handleTikTok(req, res, "/api/tiktok/nothing", base),
       transcribe: (req, res) => handleTranscribe(req, res, { ...base, elevenLabsKey: "x" }),
