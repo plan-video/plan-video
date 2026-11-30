@@ -720,7 +720,7 @@ export function TagInput(props: {
 export function CharCount(props: { count: number; limit: number; class?: string }) {
   return (
     <span
-      class={cx("tabular-nums", props.class)}
+      class={cx("whitespace-nowrap tabular-nums", props.class)}
       classList={{
         "text-destructive": props.count > props.limit,
         "text-muted-foreground": props.count <= props.limit,
