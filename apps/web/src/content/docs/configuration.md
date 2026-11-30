@@ -86,6 +86,7 @@ Read by every service except `mcp`, `monitor` and `photos`.
 | `WELCOME_FROM` | | Who the welcome email comes from, sent once after someone's first sign-in. It's plan.video's own email, signed by its founder, so leave it out on your own copy and none is sent. Needs `RESEND_API_KEY` and the migration `20261128120000_welcome_emails.sql`. |
 | `SUPPORT_TO`, `SUPPORT_FROM` | | Who the site's support form emails, and from which address. Only plan.video's own website has that form, so a copy without it can leave these out. |
 | `BILLING_URL` | | Where the billing service is, to end a plan when an account is deleted. Default `http://127.0.0.1:8799`. |
+| `TWITCH_URL` | | Where the twitch service is, to end a deleted account's Twitch login. Default `http://127.0.0.1:8801`. |
 | `PHOTOS_URL` | | Where the photos service is, to make pictures for posts. Default `http://127.0.0.1:8793`. |
 | `YOUTUBE_UPLOADS_PER_DAY` | | YouTube uploads a day per owner, Free to Agency. Default `3,50,100,200`. |
 | `X_POSTS_PER_MONTH` | | Posts to X in any 30 days per owner, Free to Agency. Default `0,150,400,800`. |

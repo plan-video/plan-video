@@ -180,6 +180,7 @@ const deletion = createAccountDeletion({
   supabaseUrl,
   serviceKey,
   billingUrl: (own.BILLING_URL || "http://127.0.0.1:8799").replace(/\/$/, ""),
+  twitchUrl: (own.TWITCH_URL || "http://127.0.0.1:8801").replace(/\/$/, ""),
 });
 
 const logins = {

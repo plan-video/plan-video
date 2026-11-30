@@ -14,7 +14,7 @@ const MOST_OLD_LOGINS = 300;
 const REVOKES_AT_ONCE = 16;
 const PHOTO_PAGE = 1000;
 
-export function createAccountDeletion({ db, vault, media, bluesky, revoke, env, supabaseUrl, serviceKey, billingUrl, fetch: send = fetch }) {
+export function createAccountDeletion({ db, vault, media, bluesky, revoke, env, supabaseUrl, serviceKey, billingUrl, twitchUrl, fetch: send = fetch }) {
   const running = new Set();
 
   const admin = (path, init = {}) =>
@@ -104,6 +104,19 @@ export function createAccountDeletion({ db, vault, media, bluesky, revoke, env, 
     await db.delete("social_tokens", { user_id: userId });
   }
 
+  /** The twitch service holds its own logins, sealed with its own key, so it ends its grant itself. */
+  async function endTwitch(userId, token) {
+    if (!twitchUrl) return;
+    const response = await send(`${twitchUrl}/api/twitch/disconnect`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(20_000),
+    }).catch(() => null);
+    // A copy without the twitch service has no Twitch logins to end.
+    if (response && !response.ok && response.status !== 503) console.error(`[publisher] ending the Twitch login of ${userId} failed: ${response.status}`);
+  }
+
   async function deleteUser(userId) {
     const response = await admin(`/auth/v1/admin/users/${encodeURIComponent(userId)}`, { method: "DELETE" });
     // Already gone, from an earlier try that lost its answer.
@@ -121,6 +134,7 @@ export function createAccountDeletion({ db, vault, media, bluesky, revoke, env, 
         await eraseFiles(userId);
         await removePhotos(userId);
         await endAccess(userId);
+        await endTwitch(userId, token);
         await deleteUser(userId);
       } finally {
         running.delete(userId);

@@ -43,12 +43,12 @@ async function setup({ customer = "cus_1", answers = {}, photoPages = [[{ name: 
     const answer = answers[`${init.method} ${path}`];
     if (answer === "down") throw new TypeError("fetch failed");
     if (typeof answer === "number") return new Response("{}", { status: answer });
-    if (path.startsWith("/api/billing/")) assert.equal(init.headers.Authorization, "Bearer token-of-me");
+    if (path.startsWith("/api/billing/") || path.startsWith("/api/twitch/")) assert.equal(init.headers.Authorization, "Bearer token-of-me");
     if (path === "/storage/v1/object/list/avatars") return Response.json(photoPages.length > 1 ? photoPages.shift() : photoPages[0]);
     return Response.json({});
   };
   const deletion = createAccountDeletion({
-    db, vault, media, bluesky, revoke, env: {}, supabaseUrl: "https://db.test", serviceKey: "service", billingUrl: "http://127.0.0.1:8799", fetch: send,
+    db, vault, media, bluesky, revoke, env: {}, supabaseUrl: "https://db.test", serviceKey: "service", billingUrl: "http://127.0.0.1:8799", twitchUrl: "http://127.0.0.1:8801", fetch: send,
   });
   return { db, vault, deletion, steps, revoked };
 }
@@ -62,6 +62,7 @@ test("ends the plan first, then erases files and photo, ends every login, and de
     `files ${ME}`,
     "POST /storage/v1/object/list/avatars",
     "DELETE /storage/v1/object/avatars",
+    "POST /api/twitch/disconnect",
     `DELETE /auth/v1/admin/users/${ME}`,
   ]);
   assert.deepEqual(revoked.sort(), ["bluesky " + ME + " did:plc:me", "tiktok r", "x xr", "youtube old-r"].sort());
@@ -160,6 +161,14 @@ test("a network that doesn't answer doesn't stop the deletion", async () => {
   });
   await deletion.remove(ME, "token-of-me");
   assert.equal(steps.at(-1), `DELETE https://db.test/auth/v1/admin/users/${ME}`);
+});
+
+test("Twitch that can't be reached or refuses doesn't stop the deletion", async () => {
+  for (const answer of [502, "down"]) {
+    const { deletion, steps } = await setup({ answers: { "POST /api/twitch/disconnect": answer } });
+    await deletion.remove(ME, "token-of-me");
+    assert.deepEqual(steps.slice(-2), ["POST /api/twitch/disconnect", `DELETE /auth/v1/admin/users/${ME}`]);
+  }
 });
 
 test("a second deletion while the first runs is turned away", async () => {
