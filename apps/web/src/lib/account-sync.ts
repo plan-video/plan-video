@@ -17,6 +17,8 @@ import { reloadPinterestBoards } from "@/lib/pinterest-boards";
 import { reloadPlugs } from "@/lib/plugs";
 import { isProjectFolder, projectFoldersKey, reloadProjectFolders, type ProjectFolder } from "@/lib/project-folders";
 import { gradePresetsKey, isGradePreset, reloadGradePresets, type GradePreset } from "@/lib/grade-presets";
+import { isStreamChannel, reloadStreamChannels, streamChannelsKey, type StreamChannel } from "@/lib/stream-channels";
+import { chatCommandsKey, clipWordsKey, isChatCommand, isClipWord, reloadClipWords, type ClipWord } from "@/lib/clip-words";
 import { readWorkflow, reloadWorkflows, workflowsKey, type Workflow } from "@/lib/workflows";
 import { reloadTemplates } from "@/lib/post-templates";
 import { reloadCaptionStyles } from "@/lib/caption-brand";
@@ -63,6 +65,12 @@ type Body = {
   projectFolders: ProjectFolder[];
   gradePresets: GradePreset[];
   workflows: Workflow[];
+  /** Stream Clipper's channels. */
+  streamChannels: StreamChannel[];
+  /** Stream Clipper's clip words. */
+  clipWords: ClipWord[];
+  /** Stream Clipper's chat commands. */
+  chatCommands: ClipWord[];
   slices: Record<string, Slice>;
 };
 
@@ -78,6 +86,12 @@ const UNKNOWN_FOLDERS: ProjectFolder[] = [];
 const UNKNOWN_GRADES: GradePreset[] = [];
 /** Likewise from before workflows synced. */
 const UNKNOWN_WORKFLOWS: Workflow[] = [];
+/** Likewise from before Stream Clipper's channels synced. */
+const UNKNOWN_CHANNELS: StreamChannel[] = [];
+/** Likewise from before clip words synced. */
+const UNKNOWN_CLIP_WORDS: ClipWord[] = [];
+/** Likewise from before chat commands synced. */
+const UNKNOWN_CHAT_COMMANDS: ClipWord[] = [];
 /** The table isn't there (before its migration), so the account copy is off for this visit. */
 let missing = false;
 
@@ -325,7 +339,10 @@ function withLibrary(remote: Payload, known: Body): Payload {
   const projectFolders = remote.projectFolders === UNKNOWN_FOLDERS ? known.projectFolders : remote.projectFolders;
   const gradePresets = remote.gradePresets === UNKNOWN_GRADES ? known.gradePresets : remote.gradePresets;
   const workflows = remote.workflows === UNKNOWN_WORKFLOWS ? known.workflows : remote.workflows;
-  return { ...remote, projectFolders, gradePresets, workflows, slices };
+  const streamChannels = remote.streamChannels === UNKNOWN_CHANNELS ? known.streamChannels : remote.streamChannels;
+  const clipWords = remote.clipWords === UNKNOWN_CLIP_WORDS ? known.clipWords : remote.clipWords;
+  const chatCommands = remote.chatCommands === UNKNOWN_CHAT_COMMANDS ? known.chatCommands : remote.chatCommands;
+  return { ...remote, projectFolders, gradePresets, workflows, streamChannels, clipWords, chatCommands, slices };
 }
 
 /** Null when it has none yet. "failed" is retried; "missing" means the table isn't there at all. */
@@ -351,6 +368,9 @@ async function writeLocal(userId: string, payload: Payload, reads?: ReadonlyMap<
     writeJson(projectFoldersKey(userId), body.projectFolders);
     writeJson(gradePresetsKey(userId), body.gradePresets);
     writeJson(workflowsKey(userId), body.workflows);
+    writeJson(streamChannelsKey(userId), body.streamChannels);
+    writeJson(clipWordsKey(userId), body.clipWords);
+    writeJson(chatCommandsKey(userId), body.chatCommands);
     let kept = false;
     for (const [workspaceId, slice] of Object.entries(body.slices)) {
       if (await writeSlice(userId, workspaceId, slice, reads?.get(workspaceId))) kept = true;
@@ -363,6 +383,8 @@ async function writeLocal(userId: string, payload: Payload, reads?: ReadonlyMap<
     reloadProjectFolders(userId);
     reloadGradePresets(userId);
     reloadWorkflows(userId);
+    reloadStreamChannels(userId);
+    reloadClipWords(userId);
     bumpNotifications();
     return kept;
   } finally {
@@ -422,6 +444,9 @@ async function readLocal(userId: string, reads?: Map<string, CalendarRead>): Pro
     projectFolders: readArray(projectFoldersKey(userId)).filter(isProjectFolder),
     gradePresets: readArray(gradePresetsKey(userId)).filter(isGradePreset),
     workflows: readWorkflows(readArray(workflowsKey(userId))),
+    streamChannels: readArray(streamChannelsKey(userId)).filter(isStreamChannel),
+    clipWords: readArray(clipWordsKey(userId)).filter(isClipWord),
+    chatCommands: readArray(chatCommandsKey(userId)).filter(isChatCommand),
     slices,
   });
 }
@@ -531,6 +556,9 @@ function strip(payload: Payload): Body {
     projectFolders: payload.projectFolders,
     gradePresets: payload.gradePresets,
     workflows: payload.workflows,
+    streamChannels: payload.streamChannels,
+    clipWords: payload.clipWords,
+    chatCommands: payload.chatCommands,
     slices: payload.slices,
   };
 }
@@ -540,6 +568,9 @@ function hasContent(body: Body): boolean {
   if (body.projectFolders.length) return true;
   if (body.gradePresets.length) return true;
   if (body.workflows.length) return true;
+  if (body.streamChannels.length) return true;
+  if (body.clipWords.length) return true;
+  if (body.chatCommands.length) return true;
   if (body.workspaces.list.length > 1) return true;
   if (body.workspaces.list.some((row) => !isAutomaticWorkspaceName(row.name) || row.members.length > 0)) return true;
   return Object.values(body.slices).some(sliceHasContent);
@@ -573,6 +604,9 @@ function unionBody(remote: Body, local: Body, known: Known | null, knownWorkspac
     projectFolders: unionById(remote.projectFolders, local.projectFolders),
     gradePresets: unionById(remote.gradePresets, local.gradePresets),
     workflows: unionById(remote.workflows, local.workflows),
+    streamChannels: unionById(remote.streamChannels, local.streamChannels),
+    clipWords: unionById(remote.clipWords, local.clipWords),
+    chatCommands: unionById(remote.chatCommands, local.chatCommands),
     slices: unionSlices(remote, local, list, known),
   };
 }
@@ -593,6 +627,9 @@ function mergeBody(base: Body, local: Body, remote: Body): Body {
     projectFolders: mergeById(base.projectFolders, local.projectFolders, remote.projectFolders),
     gradePresets: mergeById(base.gradePresets, local.gradePresets, remote.gradePresets),
     workflows: mergeById(base.workflows, local.workflows, remote.workflows),
+    streamChannels: mergeById(base.streamChannels, local.streamChannels, remote.streamChannels),
+    clipWords: mergeById(base.clipWords, local.clipWords, remote.clipWords),
+    chatCommands: mergeById(base.chatCommands, local.chatCommands, remote.chatCommands),
     slices,
   };
 }
@@ -818,6 +855,9 @@ function asPayload(value: unknown): Payload | null {
     projectFolders: Array.isArray(row.projectFolders) ? row.projectFolders.filter(isProjectFolder) : UNKNOWN_FOLDERS,
     gradePresets: Array.isArray(row.gradePresets) ? row.gradePresets.filter(isGradePreset) : UNKNOWN_GRADES,
     workflows: Array.isArray(row.workflows) ? readWorkflows(row.workflows) : UNKNOWN_WORKFLOWS,
+    streamChannels: Array.isArray(row.streamChannels) ? row.streamChannels.filter(isStreamChannel) : UNKNOWN_CHANNELS,
+    clipWords: Array.isArray(row.clipWords) ? row.clipWords.filter(isClipWord) : UNKNOWN_CLIP_WORDS,
+    chatCommands: Array.isArray(row.chatCommands) ? row.chatCommands.filter(isChatCommand) : UNKNOWN_CHAT_COMMANDS,
     slices,
   });
 }
@@ -922,6 +962,9 @@ function canonicalize<T extends Body | Payload>(body: T): T {
     projectFolders: body.projectFolders === UNKNOWN_FOLDERS ? UNKNOWN_FOLDERS : byId(body.projectFolders),
     gradePresets: body.gradePresets === UNKNOWN_GRADES ? UNKNOWN_GRADES : byId(body.gradePresets),
     workflows: body.workflows === UNKNOWN_WORKFLOWS ? UNKNOWN_WORKFLOWS : byId(body.workflows),
+    streamChannels: body.streamChannels === UNKNOWN_CHANNELS ? UNKNOWN_CHANNELS : byId(body.streamChannels),
+    clipWords: body.clipWords === UNKNOWN_CLIP_WORDS ? UNKNOWN_CLIP_WORDS : byId(body.clipWords),
+    chatCommands: body.chatCommands === UNKNOWN_CHAT_COMMANDS ? UNKNOWN_CHAT_COMMANDS : byId(body.chatCommands),
     slices,
   };
 }

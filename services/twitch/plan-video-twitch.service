@@ -1,0 +1,29 @@
+[Unit]
+Description=plan.video Twitch chat bot for Stream Clipper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Its own user: twitch.env holds the Twitch app secret, the service role key and TOKEN_KEY. planvideo-r2
+# reads r2.env, which several services share.
+User=planvideo-twitch
+Group=planvideo-twitch
+SupplementaryGroups=planvideo-r2
+WorkingDirectory=/opt/plan-video-twitch
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=2
+MemoryMax=256M
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

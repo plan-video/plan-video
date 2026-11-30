@@ -1,0 +1,388 @@
+// The live chat bot: every connected channel's chat, as the plan.video bot, through one EventSub conduit
+// whose only shard is this service's WebSocket. When someone types one of the streamer's chat commands, it
+// clips the last 30 seconds with the streamer's login and replies with the link, with the Chat Bot badge.
+
+import * as twitch from "./twitch.mjs";
+import { SETTINGS } from "./store.mjs";
+
+export const WSS = "wss://eventsub.wss.twitch.tv/ws";
+const WSS_HOST = "eventsub.wss.twitch.tv";
+
+/** Twitch's move, rebuilt on Twitch's own host; null for anywhere else. */
+export function reconnectTo(raw) {
+  let url;
+  try {
+    url = new URL(String(raw));
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "wss:" || url.hostname !== WSS_HOST || url.port || url.username) return null;
+  return `wss://${WSS_HOST}/${url.pathname.slice(1)}${url.search}`;
+}
+/** One clip per channel in this many seconds unless the streamer chose otherwise; asks inside it are the same moment. */
+export const COOLDOWN_MS = SETTINGS.cooldown * 1000;
+/** Twitch: "If after 60 seconds Get Clips hasn't returned the clip, assume it failed." */
+const CLIP_WAIT_MS = 60_000;
+const CLIP_POLL_MS = 2_000;
+/** A bot that isn't a mod may send 20 messages in 30 seconds before Twitch ignores it for an hour. */
+const REPLIES = 18;
+const REPLIES_MS = 30_000;
+const AHEAD_MS = 5 * 60_000;
+const VALIDATE_MS = 60 * 60_000;
+const BACKOFF_MS = [1_000, 2_000, 5_000, 15_000, 60_000];
+const SEEN = 500;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The command a message starts with, as the streamer wrote it, or null. */
+export function commandIn(text, commands) {
+  const first = String(text ?? "").trim().split(/\s/, 1)[0].toLowerCase();
+  return commands.find((command) => command.toLowerCase() === first) ?? null;
+}
+
+const MODS = new Set(["broadcaster", "lead_moderator", "moderator"]);
+const MEMBERS = new Set([...MODS, "vip", "subscriber", "founder"]);
+
+/** Whether the chatter may clip under the channel's `who`: by their chat badges, and always the broadcaster. */
+export function mayClip(event, who) {
+  if (who === "everyone" || event.chatter_user_id === event.broadcaster_user_id) return true;
+  const allowed = who === "mods" ? MODS : MEMBERS;
+  return (event.badges ?? []).some((badge) => allowed.has(badge?.set_id));
+}
+
+/** What chat typed after the command, as the clip's title. */
+export const titleAfter = (text, command) => String(text).trim().slice(command.length).replace(/\s+/g, " ").trim().slice(0, 100);
+
+export function replyFor(outcome) {
+  switch (outcome.kind) {
+    case "clipped":
+      return `Clipped! ${outcome.url}`;
+    case "offline":
+      return "plan.video can only clip while the stream is live.";
+    case "restricted":
+      return "This channel only lets some people clip, so plan.video couldn't clip that.";
+    case "unclippable":
+      return "Twitch doesn't allow clips in this category.";
+    default:
+      return "Twitch couldn't make that clip. Try again in a moment.";
+  }
+}
+
+/**
+ * `store` is store.mjs's, `api` defaults to twitch.mjs (tests swap it), `Socket` is a WebSocket class.
+ * Call `start()` once; `add`, `remove` and `update` keep it in step with the routes.
+ */
+export function createLive({ env, store, api = twitch, Socket = globalThis.WebSocket, pause = wait, now = Date.now, log = console }) {
+  const channels = new Map();
+  const subscriptions = new Map();
+  const lastClip = new Map();
+  const seen = new Set();
+  const sent = [];
+  const pending = new Map();
+  let bot = null;
+  let app = null;
+  let socket = null;
+  let conduitId = "";
+  let attached = "";
+  let synced = false;
+  let keepalive = null;
+  let keepaliveFor = 10;
+  let retry = null;
+  let failures = 0;
+  let validating = null;
+  let stopped = false;
+
+  async function botAccess(force = false) {
+    if (!bot) {
+      bot = (await store.botSession()) ?? { access: "", refresh: env.botRefreshToken, expiresAt: 0 };
+      if (!bot.refresh) throw new Error("The Twitch bot isn't signed in: set TWITCH_BOT_REFRESH_TOKEN.");
+    }
+    if (force || !bot.access || bot.expiresAt - now() < AHEAD_MS) {
+      bot = { ...(await api.refreshSession(env, bot.refresh)), id: bot.id };
+      await store.saveBotSession(bot).catch((error) => log.error("twitch: bot login not saved", error));
+    }
+    if (!bot.id) bot.id = (await api.me(env, bot.access)).id;
+    return bot;
+  }
+
+  async function appAccess() {
+    if (!app || app.expiresAt - now() < AHEAD_MS) app = await api.appToken(env);
+    return app.access;
+  }
+
+  /** The streamer's access token, renewed once at a time per channel. */
+  function streamerAccess(channel, force = false) {
+    if (!force && channel.session.expiresAt - now() > AHEAD_MS) return Promise.resolve(channel.session.access);
+    if (pending.has(channel.broadcasterId)) return pending.get(channel.broadcasterId);
+    const renewing = (async () => {
+      const session = await api.refreshSession(env, channel.session.refresh);
+      channel.session = session;
+      await store.saveSession(channel, session).catch((error) => log.error("twitch: channel login not saved", error));
+      return session.access;
+    })().finally(() => pending.delete(channel.broadcasterId));
+    pending.set(channel.broadcasterId, renewing);
+    return renewing;
+  }
+
+  function reply(channel, message, replyTo) {
+    const at = now();
+    while (sent.length && at - sent[0] > REPLIES_MS) sent.shift();
+    if (sent.length >= REPLIES) return Promise.resolve(false);
+    sent.push(at);
+    return (async () => {
+      const id = (await botAccess()).id;
+      return api.sendChat(env, await appAccess(), { broadcasterId: channel.broadcasterId, botId: id, message, replyTo });
+    })().catch((error) => {
+      log.error("twitch: reply not sent", error?.message ?? error);
+      return false;
+    });
+  }
+
+  async function createClip(channel, title) {
+    const seconds = channel.settings.clipSeconds;
+    const make = async (token) => {
+      try {
+        return await api.createClip(env, token, channel.broadcasterId, { title, seconds });
+      } catch (error) {
+        // AutoMod can refuse the title chat typed; the clip itself is still wanted.
+        if (error.status === 400 && title && /title/i.test(error.message)) return api.createClip(env, token, channel.broadcasterId, { seconds });
+        throw error;
+      }
+    };
+    try {
+      return await make(await streamerAccess(channel));
+    } catch (error) {
+      if (error.status !== 401) throw error;
+      return make(await streamerAccess(channel, true));
+    }
+  }
+
+  /** The channel's commands and settings as saved now: another process (the dev server) may have changed them. */
+  async function latest(channel) {
+    const saved = await store.channelOfBroadcaster(channel.broadcasterId).catch((error) => {
+      log.error("twitch: settings not read", error?.message ?? error);
+      return channel;
+    });
+    if (!saved) return null;
+    channel.commands = saved.commands;
+    channel.settings = saved.settings;
+    return channel;
+  }
+
+  /** Clips the moment someone asked for and replies. Returns what happened, for tests and logs. */
+  async function onChat(event) {
+    let channel = channels.get(event.broadcaster_user_id);
+    if (!channel || event.chatter_user_id === bot?.id || !commandIn(event.message?.text, channel.commands)) return null;
+    const at = now();
+    const previous = lastClip.get(channel.broadcasterId);
+    if (at - (previous ?? -Infinity) < channel.settings.cooldown * 1000) return { kind: "cooldown" };
+    // Held while the settings are read, so a second ask meanwhile is the same moment.
+    lastClip.set(channel.broadcasterId, at);
+    channel = await latest(channel);
+    const command = channel && commandIn(event.message.text, channel.commands);
+    if (!channel || !command || channel.settings.paused || !mayClip(event, channel.settings.who)) {
+      if (previous === undefined) lastClip.delete(event.broadcaster_user_id);
+      else lastClip.set(event.broadcaster_user_id, previous);
+      return null;
+    }
+
+    let outcome;
+    try {
+      const { id } = await createClip(channel, titleAfter(event.message.text, command));
+      let clip = null;
+      const appToken = await appAccess();
+      for (let waited = 0; !clip && waited <= CLIP_WAIT_MS; waited += CLIP_POLL_MS) {
+        await pause(CLIP_POLL_MS);
+        clip = await api.getClip(env, appToken, id).catch(() => null);
+      }
+      if (clip) {
+        await store.addClip({ ...clip, userId: channel.userId, broadcasterId: channel.broadcasterId, chatter: String(event.chatter_user_login ?? ""), command });
+        outcome = { kind: "clipped", url: clip.url, id: clip.id };
+      } else outcome = { kind: "failed" };
+    } catch (error) {
+      outcome = error.status === 404 ? { kind: "offline" } : error.status === 403 ? { kind: "restricted" } : error.status === 400 && /categor/i.test(error.message) ? { kind: "unclippable" } : { kind: "failed" };
+      // A streamer who took plan.video's access away: say nothing in chat, they'll see it in Stream Clipper.
+      if (error.status === 401) return { kind: "unauthorized" };
+      log.error("twitch: clip not made", error?.message ?? error);
+    }
+    if (channel.settings.replies) await reply(channel, replyFor(outcome), event.message_id);
+    return outcome;
+  }
+
+  async function subscribe(channel) {
+    if (!conduitId || subscriptions.has(channel.broadcasterId)) return;
+    try {
+      const id = await api.subscribeChat(env, await appAccess(), { conduitId, broadcasterId: channel.broadcasterId, botId: (await botAccess()).id });
+      // Removed while Twitch was answering.
+      if (!channels.has(channel.broadcasterId)) await api.unsubscribe(env, await appAccess(), id);
+      else subscriptions.set(channel.broadcasterId, id);
+    } catch (error) {
+      log.error(`twitch: can't listen to ${channel.login}'s chat`, error?.message ?? error);
+    }
+  }
+
+  /** Matches the conduit's subscriptions to the connected channels: ends the ones left over, makes the missing. */
+  async function sync() {
+    const token = await appAccess();
+    const botId = (await botAccess()).id;
+    const kept = new Map();
+    for (const found of await api.chatSubscriptions(env, token, conduitId)) {
+      if (found.status === "enabled" && found.userId === botId && channels.has(found.broadcasterId) && !kept.has(found.broadcasterId)) kept.set(found.broadcasterId, found.id);
+      else await api.unsubscribe(env, token, found.id);
+    }
+    subscriptions.clear();
+    for (const [broadcasterId, id] of kept) subscriptions.set(broadcasterId, id);
+    synced = true;
+    for (const channel of channels.values()) await subscribe(channel);
+  }
+
+  async function findConduit() {
+    const token = await appAccess();
+    return (await api.conduits(env, token))[0]?.id ?? (await api.createConduit(env, token));
+  }
+
+  /** Points the conduit at this session. Twitch deletes a conduit left without a shard for 72 hours. */
+  async function attach(next, id) {
+    try {
+      if (!conduitId) conduitId = await findConduit();
+      try {
+        await api.attachShard(env, await appAccess(), { conduitId, sessionId: id });
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        conduitId = await api.createConduit(env, await appAccess());
+        synced = false;
+        await api.attachShard(env, await appAccess(), { conduitId, sessionId: id });
+      }
+      if (next !== socket) return;
+      attached = id;
+      failures = 0;
+    } catch (error) {
+      log.error("twitch: the conduit didn't take this connection", error?.message ?? error);
+      if (next === socket) restart();
+      return;
+    }
+    // Missed now, it's tried again within the hour.
+    if (!synced) await sync().catch((error) => log.error("twitch: chat subscriptions not matched", error?.message ?? error));
+  }
+
+  function armKeepalive(seconds) {
+    clearTimeout(keepalive);
+    // Twitch sends something at least this often; silence means the connection is gone.
+    keepalive = setTimeout(() => restart(), (seconds + 5) * 1000);
+  }
+
+  function open(url = WSS, reconnecting = false) {
+    const next = new Socket(url);
+    next.addEventListener("message", (message) => {
+      let data;
+      try {
+        data = JSON.parse(String(message.data));
+      } catch {
+        return;
+      }
+      const type = data?.metadata?.message_type;
+      const messageId = data?.metadata?.message_id;
+      if (messageId) {
+        // Twitch can send one event twice.
+        if (seen.has(messageId)) return;
+        seen.add(messageId);
+        if (seen.size > SEEN) seen.delete(seen.values().next().value);
+      }
+      if (type === "session_welcome") {
+        const old = socket;
+        socket = next;
+        const id = String(data.payload.session.id);
+        keepaliveFor = Number(data.payload.session.keepalive_timeout_seconds) || 10;
+        armKeepalive(keepaliveFor);
+        if (reconnecting && old && old !== next) old.close();
+        // Twitch doesn't say whether a moved session keeps its id; a new one is attached again.
+        if (id !== attached) void attach(next, id);
+        return;
+      }
+      if (next !== socket) return;
+      armKeepalive(keepaliveFor);
+      if (type === "session_reconnect") {
+        const url = reconnectTo(data.payload?.session?.reconnect_url);
+        if (url) open(url, true);
+        else log.error("twitch: ignored a reconnect away from Twitch");
+      }
+      else if (type === "revocation") subscriptions.delete(data.payload.subscription.condition?.broadcaster_user_id);
+      else if (type === "notification" && data.payload?.subscription?.type === "channel.chat.message") void onChat(data.payload.event);
+    });
+    next.addEventListener("close", () => {
+      if (next === socket && !stopped) restart();
+    });
+    if (!reconnecting) socket = next;
+    return next;
+  }
+
+  /** A new connection; the subscriptions stay on the conduit meanwhile. */
+  function restart() {
+    clearTimeout(keepalive);
+    const old = socket;
+    socket = null;
+    attached = "";
+    old?.close();
+    if (stopped) return;
+    clearTimeout(retry);
+    retry = setTimeout(() => open(), BACKOFF_MS[Math.min(failures++, BACKOFF_MS.length - 1)]);
+  }
+
+  /** Channels connected or removed by another process (the dev server) join or leave within the hour. */
+  async function reload() {
+    const saved = await store.channels();
+    const ids = new Set(saved.map((channel) => channel.broadcasterId));
+    for (const id of channels.keys()) if (!ids.has(id)) channels.delete(id);
+    for (const channel of saved) {
+      const known = channels.get(channel.broadcasterId);
+      if (known) Object.assign(known, { commands: channel.commands, settings: channel.settings, name: channel.name, login: channel.login });
+      else channels.set(channel.broadcasterId, channel);
+    }
+  }
+
+  /** Hourly: each login checked, as Twitch asks, and the channels and subscriptions matched again in case one was lost. */
+  async function validateAll() {
+    await reload();
+    const { access } = await botAccess();
+    if ((await api.validate(access)) === false) await botAccess(true);
+    for (const channel of channels.values()) {
+      if ((await api.validate(channel.session.access)) === false) await streamerAccess(channel, true).catch(() => log.error(`twitch: ${channel.login}'s login stopped working`));
+    }
+    // Between connections, the next one matches them.
+    if (attached) await sync();
+    else synced = false;
+  }
+
+  return {
+    onChat,
+    async start() {
+      for (const channel of await store.channels()) channels.set(channel.broadcasterId, channel);
+      open();
+      validating = setInterval(() => void validateAll().catch((error) => log.error("twitch: validating", error?.message ?? error)), VALIDATE_MS);
+      validating.unref?.();
+    },
+    stop() {
+      stopped = true;
+      clearInterval(validating);
+      clearTimeout(keepalive);
+      clearTimeout(retry);
+      socket?.close();
+    },
+    add(channel) {
+      channels.set(channel.broadcasterId, channel);
+      void subscribe(channel);
+    },
+    async remove(broadcasterId) {
+      channels.delete(broadcasterId);
+      const id = subscriptions.get(broadcasterId);
+      subscriptions.delete(broadcasterId);
+      if (id) await api.unsubscribe(env, await appAccess(), id);
+    },
+    /** New commands or settings from the dashboard. */
+    update({ broadcasterId, commands, settings }) {
+      const channel = channels.get(broadcasterId);
+      if (channel) Object.assign(channel, { commands, settings });
+    },
+    listening: (broadcasterId) => subscriptions.has(broadcasterId),
+  };
+}

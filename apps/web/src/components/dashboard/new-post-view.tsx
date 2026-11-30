@@ -76,7 +76,7 @@ import {
   resolveRepeatEnd,
   shiftDay,
 } from "@/components/calendar/utils";
-import { takeHandOff, takeHandedFiles } from "@/components/publish/handoff";
+import { takeHandOff, takeHandedFiles, takeHandedWords } from "@/components/publish/handoff";
 import { fileNameCaptions } from "@/lib/file-name-captions";
 import { MediaPicker } from "@/components/publish/media-picker";
 import { GoogleDriveLogo } from "@/components/publish/google-drive-logo";
@@ -864,9 +864,12 @@ export function DashboardNewPostView() {
         if (typeof key !== "string" || !key) return;
         setParams({ project: undefined }, { replace: true });
         const handed = takePostVideo(key);
+        const words = takeHandedWords(key);
         const project = await findProject(key);
         if (project) {
           await attachProject(project, handed);
+          if (words && !post.caption.trim()) setPost("caption", words.caption);
+          if (words && !post.settings.youtube.title.trim()) setPost("settings", "youtube", "title", words.title);
         } else toast.error(t("That project is no longer on your list"));
       },
     ),
@@ -1979,6 +1982,7 @@ function MediaEditor(props: { slot: MediaSlot }) {
           </div>
         </Match>
       </Switch>
+
     </>
   );
 }

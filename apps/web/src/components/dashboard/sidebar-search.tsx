@@ -20,7 +20,7 @@ import { Command as CommandPrimitive, defaultFilter } from "cmdk-solid";
 import { isInputTarget } from "@/utils";
 
 import { rankMatches } from "./search-rank";
-import type { DashboardView } from "./types";
+import { CLOSED_VIEWS, type DashboardView } from "./types";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -44,6 +44,7 @@ const PAGES: SearchPage[] = [
   { view: "failed", name: msg("Failed posts"), section: msg("Calendar"), icon: "alert-warning" },
   { view: "agent", name: msg("Agent"), section: msg("Pages"), icon: "ask-chat" },
   { view: "projects", name: msg("Projects"), section: msg("Pages"), icon: "navigation.folder" },
+  { view: "clips", name: "Stream Clipper", section: msg("Pages"), icon: "scissors", also: msg("Stream clips") },
   { view: "media", name: msg("Media"), section: msg("Pages"), icon: "all-media-types" },
   { view: "templates", name: msg("Templates"), section: msg("Pages"), icon: "document" },
   { view: "vault", name: msg("Vault"), section: msg("Pages"), icon: "vault" },
@@ -56,12 +57,15 @@ const PAGES: SearchPage[] = [
   { view: "account", name: msg("Account"), section: msg("Settings"), icon: "user" },
   { view: "workspace", name: msg("Workspace"), section: msg("Settings"), icon: "home" },
   { view: "connections", name: msg("Connections"), section: msg("Settings"), icon: "link" },
+  { view: "twitch-bot", name: msg("Twitch bot"), section: msg("Settings"), icon: "scissors", also: msg("Chat commands") },
   { view: "settings", name: msg("General"), section: msg("Settings"), icon: "settings" },
   { view: "storage", name: msg("Storage"), section: msg("Settings"), icon: "cloud" },
   { view: "usage", name: msg("Usage"), section: msg("Settings"), icon: "analytics", also: msg("Limits") },
   { view: "billing", name: msg("Billing"), section: msg("Settings"), icon: "billing" },
   { view: "help", name: msg("Help"), section: msg("Settings"), icon: "help" },
 ];
+
+const OPEN_PAGES = PAGES.filter((page) => !CLOSED_VIEWS.includes(page.view));
 
 /** In English too, so the English words still find a page in another language. */
 function searchValue(page: SearchPage) {
@@ -82,7 +86,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
 
   const sections = () => {
     const groups: { label: string; items: SearchPage[] }[] = [];
-    for (const page of rankMatches(PAGES, query(), searchValue, defaultFilter)) {
+    for (const page of rankMatches(OPEN_PAGES, query(), searchValue, defaultFilter)) {
       const group = groups.find((entry) => entry.label === page.section);
       if (group) group.items.push(page);
       else groups.push({ label: page.section, items: [page] });
