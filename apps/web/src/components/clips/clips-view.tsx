@@ -689,7 +689,7 @@ function Start(props: {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-28 max-md:pb-20")}>
+      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-[max(7rem,22vh)]")}>
         <LogoMark class="size-10 text-foreground max-md:size-8" />
         <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
           {t("Turn a stream into clips")}

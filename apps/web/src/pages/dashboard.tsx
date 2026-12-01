@@ -566,7 +566,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class={cx("grid size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" && "invisible")}
+          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" ? "hidden" : "grid")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -629,6 +629,7 @@ export function DashboardPage() {
           class={cx(
             "z-[26] flex h-full w-(--rail-width) shrink-0 flex-col bg-(--plane-canvas) px-2 pt-2 pb-3 max-md:h-14 max-md:w-full max-md:flex-row max-md:gap-0 max-md:border-t max-md:border-(--plane-border-subtle) max-md:bg-(--plane-surface-1) max-md:p-0 max-md:*:min-w-0 max-md:*:flex-1 max-md:*:gap-0.5",
             dashboardRailLabels() ? "gap-4" : "gap-2",
+            view() === "new-post" && "max-md:hidden",
           )}
         >
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
