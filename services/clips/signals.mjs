@@ -4,9 +4,16 @@
 /** Chat reacts after the stream does: the delay of the stream, then the time to type. */
 export const CHAT_LAG = 8;
 export const WINDOW = 60;
-const BASELINE = 300;
-const REACTION = /\b(LUL|LULW|KEKW|OMEGALUL|LMAO+|LOL+|ICANT|PogU?|POGGERS|Pog|WTF|NO+|W+|HOLY|CLIP|INSANE)\b|😂|🤣|💀/i;
-const CLIP_CALL = /\bclip\s*(it|that|this)\b|^clip$/i;
+const STEP = 10;
+const LAUGH = /\b(LULW?|KEK\w*|OMEGALUL|LMAO+|LOL+|ICANT|(HA){2,}H?|x+d{2,}|pepeLaugh|ROFL|DEAD|DIED|\w*LAUGH\w*)\b|😂|🤣|💀/i;
+const SHOCK = /\b(HUH|WTF|OMG|HOLY|WHAT|monka\w*|Sus|OOO+|WOW|NO+ ?WAY|BRO+|AINTNOWAY|D:|Aware|\w*Shock\w*)\b|\?{2,}|😳|😱|😭/i;
+const HYPE = /\b(Pog\w*|POGGERS|W+|LETS ?GO+|GOAT|CLEAN|EZ+|HUGE|GIGACHAD|SHEESH|INSANE|CINEMA)\b|🔥/i;
+const CLIP_ASK = /\bclip\s*(it|that|this)\b|^clip$|^!clip\b/i;
+/**
+ * How much each thing about a window says viewers will clip it, each measured against the rest of the
+ * broadcast: fit to viewers' own clips of 72 Twitch broadcasts, and checked on broadcasts left out of the fit.
+ */
+const WEIGHTS = { burst: 0.6, clipAsks: 0.34, laugh: 0.23, shock: 0.15, shouting: 0.15, hype: 0.1, talk: -0.24, loud: 0.23 };
 
 const median = (values) => {
   const sorted = values.filter((value) => value !== null && Number.isFinite(value)).sort((a, b) => a - b);
@@ -15,104 +22,155 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-/** A value's height over its neighbourhood: the median of `radius` seconds either side, sampled every `step`. */
-function overBaseline(series, radius, step, spread) {
-  const out = new Float64Array(series.length);
-  const bases = [];
-  for (let s = 0; s < series.length; s += step) {
-    const a = Math.max(0, s - radius);
-    const b = Math.min(series.length, s + radius);
-    const near = [];
-    for (let i = a; i < b; i += 2) near.push(series[i]);
-    bases.push(median(near));
-  }
-  for (let s = 0; s < series.length; s++) {
-    const base = bases[Math.min(bases.length - 1, Math.round(s / step))];
-    const value = series[s];
-    out[s] = value === null || base === null ? 0 : Math.max(0, spread(value, base));
-  }
+/** Running totals of a per-second series, so any stretch's sum is one subtraction. */
+function totals(series) {
+  const out = new Float64Array(series.length + 1);
+  for (let s = 0; s < series.length; s++) out[s + 1] = out[s] + series[s];
   return out;
 }
 
-/** Each message weighs 1, a reaction 2 and "clip it" 4 (times its own weight), moved back by the chat's lag and summed over 10 s. */
-export function chatHeat(messages, seconds) {
-  const weight = new Float64Array(seconds);
+/**
+ * Every `WINDOW`-long stretch on a 10 s grid with how likely viewers are to clip it: `{ start, end, score }`.
+ * A window counts by chat's busiest 10 s, "clip it" asks, laughing, shock, shouting in capitals, hype, the
+ * loudest 3 s, and against it, chat typing long messages (talking rather than reacting).
+ */
+export function windowScores({ seconds, messages = [], loud = [] }) {
+  const length = Math.min(WINDOW, seconds);
+  if (seconds < 10) return [];
+  const all = new Float64Array(seconds);
+  const laughs = new Float64Array(seconds);
+  const asks = new Float64Array(seconds);
+  const shocks = new Float64Array(seconds);
+  const shouts = new Float64Array(seconds);
+  const hypes = new Float64Array(seconds);
+  const letters = new Float64Array(seconds);
+  let total = 0;
   for (const message of messages) {
     const s = Math.floor(message.t) - CHAT_LAG;
     if (s < 0 || s >= seconds) continue;
     // A sampled message stands for the stretch of chat that wasn't read.
-    weight[s] += (message.weight ?? 1) * (CLIP_CALL.test(message.text) ? 4 : REACTION.test(message.text) ? 2 : 1);
+    const weight = message.weight ?? 1;
+    all[s] += weight;
+    total += weight;
+    if (LAUGH.test(message.text)) laughs[s] += weight;
+    if (CLIP_ASK.test(message.text)) asks[s] += weight;
+    if (SHOCK.test(message.text)) shocks[s] += weight;
+    if (HYPE.test(message.text)) hypes[s] += weight;
+    const latin = message.text.replace(/[^A-Za-z]/g, "");
+    if (latin.length >= 3 && latin === latin.toUpperCase()) shouts[s] += weight;
+    letters[s] += weight * Math.min(100, message.text.length);
   }
-  const summed = new Array(seconds).fill(0);
-  let run = 0;
-  for (let s = seconds - 1; s >= 0; s--) {
-    run += weight[s] - (s + 10 < seconds ? weight[s + 10] : 0);
-    summed[s] = run;
-  }
-  // As a Poisson count over its neighbourhood, so a quiet chat's burst counts like a busy one's.
-  return overBaseline(summed, BASELINE, 10, (value, base) => (value - base) / Math.sqrt(base + 1));
-}
-
-/** Loudness over 3 s against the neighbourhood, in dB above it. */
-export function loudHeat(loud) {
-  const smooth = loud.map((_, s) => {
-    const near = loud.slice(Math.max(0, s - 1), s + 2).filter((value) => value !== null);
+  const [chat, laughed, asked, shocked, shouted, hyped, typed] = [all, laughs, asks, shocks, shouts, hypes, letters].map(totals);
+  const sum = (series, a, b) => series[Math.min(b, seconds)] - series[Math.max(0, a)];
+  const perTen = (total / seconds) * 10 || 1;
+  const smooth = Array.from({ length: seconds }, (_, s) => {
+    const near = [loud[s - 1], loud[s], loud[s + 1]].filter((value) => value !== null && value !== undefined && Number.isFinite(value));
     return near.length ? near.reduce((a, b) => a + b, 0) / near.length : null;
   });
-  return overBaseline(smooth, BASELINE, 10, (value, base) => value - base);
-}
+  const usualLoud = median(smooth) ?? 0;
 
-/** Each viewer clip lights up its stretch, more for more views. */
-export function clipHeat(clips, seconds) {
-  const out = new Float64Array(seconds);
-  for (const clip of clips) {
-    const value = 1 + Math.log2(1 + clip.views);
-    for (let s = Math.max(0, Math.floor(clip.start)); s < Math.min(seconds, Math.ceil(clip.start + clip.duration)); s++) out[s] = Math.max(out[s], value);
+  const windows = [];
+  for (let start = 0; start + length <= seconds; start += STEP) {
+    const end = start + length;
+    const count = sum(chat, start, end);
+    let burst = 0;
+    for (let at = start; at + 10 <= end; at += 2) burst = Math.max(burst, sum(chat, at, at + 10));
+    let loudest = null;
+    for (let s = start; s < end; s++) if (smooth[s] !== null && (loudest === null || smooth[s] > loudest)) loudest = smooth[s];
+    windows.push({
+      start,
+      end,
+      features: {
+        burst: Math.log1p(burst / perTen),
+        clipAsks: Math.log1p(sum(asked, start, end)),
+        laugh: count ? sum(laughed, start, end) / count : 0,
+        shock: count ? sum(shocked, start, end) / count : 0,
+        shouting: count ? sum(shouted, start, end) / count : 0,
+        hype: count ? sum(hyped, start, end) / count : 0,
+        talk: count ? sum(typed, start, end) / count / 100 : 0,
+        loud: loudest === null ? 0 : loudest - usualLoud,
+      },
+    });
   }
-  return out;
+  // Each feature against the rest of this broadcast, so a quiet chat's burst counts like a busy one's.
+  const spread = Object.fromEntries(
+    Object.keys(WEIGHTS).map((key) => {
+      const values = windows.map((window) => window.features[key]);
+      const mean = values.reduce((a, b) => a + b, 0) / values.length;
+      const deviation = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length) || 1;
+      return [key, { mean, deviation }];
+    }),
+  );
+  return windows.map(({ start, end, features }) => ({
+    start,
+    end,
+    score: Object.entries(WEIGHTS).reduce((score, [key, weight]) => score + (weight * (features[key] - spread[key].mean)) / spread[key].deviation, 0),
+  }));
 }
 
-/** Scaled so its loudest 1% sits at 1, so each signal counts the same whatever its units. */
-function normalise(series) {
-  const sorted = [...series].filter((value) => value > 0).sort((a, b) => a - b);
-  const top = sorted[Math.floor(sorted.length * 0.99)] ?? sorted.at(-1) ?? 0;
-  return top > 0 ? series.map((value) => Math.min(1.5, value / top)) : series.map(() => 0);
-}
+/** Seconds of a clip before chat's loudest reaction and after it, and the longest a clip grows to take it in. */
+const LEAD_UP = 10;
+const AFTER = 5;
+const LONGEST = 40;
 
-export function heat({ seconds, messages = [], loud = [], clips = [] }) {
-  const chat = normalise(chatHeat(messages, seconds));
-  const sound = normalise(loudHeat(Array.from({ length: seconds }, (_, s) => loud[s] ?? null)));
-  const viewers = normalise(clipHeat(clips, seconds));
-  return Array.from({ length: seconds }, (_, s) => chat[s] + 0.7 * sound[s] + 1.5 * viewers[s]);
+/**
+ * The clip, stretched to take in the moment chat reacted most in its window: viewers clip what chat erupts
+ * at, and a clip that stops before it misses its payoff. Stays inside the window and under 40 s, keeping the
+ * lead-up. A window where chat never really reacted, or a clip viewers already cut, stays as it was.
+ */
+export function withReaction(clip, window, messages, viewerClips = []) {
+  const cutBy = (viewer) => Math.min(viewer.start + viewer.duration, clip.end) - Math.max(viewer.start, clip.start) >= Math.min(viewer.duration, clip.end - clip.start) / 2;
+  if (viewerClips.some(cutBy)) return clip;
+  const counts = new Map();
+  let total = 0;
+  for (const message of messages) {
+    const s = Math.floor(message.t) - CHAT_LAG;
+    if (s < window.start || s >= window.end + 15) continue;
+    const weight = message.weight ?? 1;
+    counts.set(s, (counts.get(s) ?? 0) + weight);
+    total += weight;
+  }
+  let best = 0;
+  let peak = null;
+  for (let s = window.start; s + 5 <= window.end + 15; s++) {
+    let sum = 0;
+    for (let k = 0; k < 5; k++) sum += counts.get(s + k) ?? 0;
+    if (sum > best) [best, peak] = [sum, s];
+  }
+  const usualFive = (total / (window.end + 15 - window.start)) * 5;
+  if (peak === null || best < 3 || best < 1.5 * usualFive) return clip;
+  let start = Math.min(clip.start, peak - LEAD_UP);
+  let end = Math.max(clip.end, peak + AFTER);
+  if (end - start > LONGEST) {
+    end = Math.min(end, peak + 2 * AFTER);
+    start = end - LONGEST;
+  }
+  return { start: Math.max(window.start, start), end: Math.min(window.end, end) };
 }
 
 /**
- * The hottest stretches, `WINDOW` long and apart from each other, hottest first. A window sits mostly
- * before its peak: what people react to comes first. Windows mostly muted by Twitch are skipped.
+ * The best of `candidates` (from `windowScores`), apart from each other, best first. Viewers' most watched
+ * clips come first: they already said where the moments are. Windows mostly muted by Twitch are skipped.
  */
-export function pickWindows(scores, { count = 25, muted = () => false, clips = [] } = {}) {
-  const seconds = scores.length;
+export function pickWindows(candidates, { seconds, count = 25, muted = () => false, clips = [] } = {}) {
   if (seconds < 10) return [];
   const length = Math.min(WINDOW, seconds);
   const taken = new Uint8Array(seconds);
   const windows = [];
-  // Viewers already said where the moments are, so their best clips come first.
+  const best = candidates.reduce((top, window) => Math.max(top, window.score), 0);
   for (const clip of [...clips].sort((a, b) => b.views - a.views)) {
     if (windows.length >= Math.ceil(count / 2)) break;
-    const middle = clip.start + clip.duration / 2;
-    const window = place(middle - length / 2, length, seconds);
+    const window = place(clip.start + clip.duration / 2 - length / 2, length, seconds);
     if (overlaps(taken, window) || muted(window)) continue;
     mark(taken, window);
-    windows.push({ ...window, score: windowScore(scores, window) });
+    windows.push({ ...window, score: best + 1 + Math.log2(1 + clip.views) });
   }
-  const order = Array.from({ length: seconds }, (_, s) => s).sort((a, b) => scores[b] - scores[a]);
-  for (const peak of order) {
-    if (windows.length >= count || scores[peak] <= 0) break;
-    if (taken[peak]) continue;
-    const window = place(peak - length * 0.6, length, seconds);
+  for (const candidate of [...candidates].sort((a, b) => b.score - a.score)) {
+    if (windows.length >= count) break;
+    const window = { start: candidate.start, end: candidate.end };
     if (overlaps(taken, window) || muted(window)) continue;
     mark(taken, window);
-    windows.push({ ...window, score: windowScore(scores, window) });
+    windows.push({ ...window, score: candidate.score });
   }
   return windows.sort((a, b) => b.score - a.score);
 }
@@ -129,11 +187,6 @@ const overlaps = (taken, window) => {
 
 const mark = (taken, window) => taken.fill(1, window.start, window.end);
 
-function windowScore(scores, window) {
-  let best = 0;
-  for (let s = window.start; s < window.end; s++) best = Math.max(best, scores[s]);
-  return best;
-}
 
 /** What chat said most during [from, to), for the model to read: "LUL ×42". */
 export function chatSummary(messages, from, to, top = 8) {
