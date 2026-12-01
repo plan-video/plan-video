@@ -102,4 +102,13 @@ test("trial clip scans count each stream once, are read by their owner only, and
   assert.ok(added.status >= 400, `a person added a row: ${added.status}`);
   assert.equal(sql(`select count(*) from public.trial_clip_scans where user_id = '${person.id}';`), "2");
   assert.equal(sql(`select count(*) from public.trial_clip_scans where user_id = '${other.id}';`), "0");
+
+  assert.equal(Number(await rpc(person.token, "add_trial_scan_seconds", { amount: 60 })), 60);
+  assert.equal(Number(await rpc(person.token, "add_trial_scan_seconds", { amount: 30 })), 90);
+  await refuses(rpc(person.token, "add_trial_scan_seconds", { amount: -60 }), "P0001");
+  await refuses(rpc(ANON, "add_trial_scan_seconds", { amount: 60 }), "42501");
+  const listened = await call(`/rest/v1/trial_scan_seconds?select=seconds&user_id=eq.${person.id}`, { token: other.token });
+  assert.deepEqual(listened.data, []);
+  await call(`/rest/v1/trial_scan_seconds?user_id=eq.${person.id}`, { token: person.token, method: "PATCH", body: { seconds: 0 } });
+  assert.equal(sql(`select seconds from public.trial_scan_seconds where user_id = '${person.id}';`), "90");
 });

@@ -13,7 +13,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, priceNote, trialNote, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, priceNote, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { connectedAccountCount } from "@/lib/social-connections";
 import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
@@ -244,6 +244,10 @@ export function DashboardPlansView() {
           }}
         </For>
       </div>
+
+      <Show when={trialDays() > 0 || trialEnd()}>
+        <p class="text-xs leading-4 text-muted-foreground">{trialLimits()}</p>
+      </Show>
 
       <AlertDialog open={confirmOpen()} onOpenChange={(open) => !leaving() && setConfirmOpen(open)}>
         <AlertDialogContent>

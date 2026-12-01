@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "立即开始将于今天从你的卡中扣除 {price}。",
   "Your plan has started": "你的套餐已开始",
   "Couldn't start your plan. Try again in a moment.": "无法开始你的套餐，请稍后再试。",
-  "Start my plan now": "立即开始我的套餐"
+  "Start my plan now": "立即开始我的套餐",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "免费试用包含套餐的全部功能，但自动字幕为 {hours}，可在 {streams} 场直播中查找片段，X 帖子 {posts} 条（含链接 {links} 条）。每张卡仅可试用一次。"
 }

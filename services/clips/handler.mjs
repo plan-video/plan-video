@@ -32,6 +32,8 @@ const RESULT_HOURS = 6;
 const CHANNEL_MINUTES = 5;
 /** Streams a free trial finds clips in; TRIAL_CLIP_SCANS in apps/web/src/lib/plans.ts must match. */
 const TRIAL_SCANS = 5;
+/** What a trial's scan hears at most, so 5 fit TRIAL_SCAN_HOURS in services/transcribe. */
+const TRIAL_LISTEN_SECONDS = 36 * 60;
 
 export class Refused extends Error {
   /** `details` ride along in the answer, so the dashboard can say it in the person's language. */
@@ -177,7 +179,9 @@ async function hear(audio, start, end, { req, user, env, fetchImpl, signal, soun
   try {
     const wav = await sound.speechWav(audio, start, end, { fetchImpl, ffmpeg: env.ffmpeg, signal });
     if (!wav) return { words: [] };
-    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers: onBehalf(req, user, "audio/wav"), body: wav, signal: AbortSignal.timeout(300_000) });
+    // A trial's scans have their own listening time, apart from its captions.
+    const headers = { ...onBehalf(req, user, "audio/wav"), "X-Caption-Use": "scan" };
+    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
     if (res.status === 402) return { spent: await errorOf(res) };
     if (res.ok) return { words: ((await res.json()) ?? []).flatMap((segment) => segment?.words ?? []) };
     console.warn(`clips: transcribing a stretch failed: ${await errorOf(res)}`);
@@ -186,6 +190,12 @@ async function hear(audio, start, end, { req, user, env, fetchImpl, signal, soun
     console.warn("clips: a stretch couldn't be read:", error?.message ?? error);
   }
   return null;
+}
+
+/** The first stretches that fit in `most` seconds. */
+function withinSeconds(stretches, most) {
+  let total = 0;
+  return stretches.filter((stretch) => (total += stretch.end - stretch.start) <= most);
 }
 
 /** The window's words on the broadcast's timeline. */
@@ -207,7 +217,7 @@ export async function scan(link, options) {
   }
 }
 
-async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav }, open = openSource, sheetOf = contactSheet }) {
+async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, trial = false, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav }, open = openSource, sheetOf = contactSheet }) {
   const source = await open(link, { fetchImpl, env, dir, signal });
   const video = source.video;
   if (video.seconds < MIN_SECONDS) throw new Refused(422, "That broadcast is too short to clip.");
@@ -238,7 +248,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   // Hottest first, so a nearly spent allowance still covers the best stretches. Listening for clip words
   // hears the rest of the stream after them, from the start.
   const rest = clipWords.length ? restOfStream(seconds, found, { muted: mostlyMuted }) : [];
-  const jobs = [...asked, ...found, ...rest];
+  const jobs = trial ? withinSeconds([...asked, ...found, ...rest], TRIAL_LISTEN_SECONDS) : [...asked, ...found, ...rest];
   const heard = new Array(jobs.length).fill(null);
   const finished = new Array(jobs.length).fill(false);
   let spent = null;
@@ -544,7 +554,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, sound) {
   res.on("close", stop);
   const say = ndjson(res);
   try {
-    const result = await scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, fetchImpl, signal: abort.signal, sound });
+    const result = await scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, trial: inTrial, fetchImpl, signal: abort.signal, sound });
     if (inTrial) await countTrialScan(env, user, result.video.id);
     if (results.size > 200) results.clear();
     results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });

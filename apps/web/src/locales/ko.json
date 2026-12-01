@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "지금 시작하면 오늘 카드로 {price}이(가) 결제돼요.",
   "Your plan has started": "플랜이 시작되었어요",
   "Couldn't start your plan. Try again in a moment.": "플랜을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.",
-  "Start my plan now": "지금 플랜 시작하기"
+  "Start my plan now": "지금 플랜 시작하기",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "무료 체험에는 플랜의 모든 기능이 포함돼요. 단, 자동 자막 {hours}, 방송 {streams}개에서 클립 찾기, X 게시물 {posts}개(링크 포함 {links}개)까지예요. 체험은 카드당 한 번이에요."
 }

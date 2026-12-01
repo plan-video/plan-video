@@ -44,8 +44,8 @@ Open **Settings** → **Billing**, pick a plan, and pay through Stripe. Your new
 
 Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card. Nothing is charged until the trial ends, and the end date shows in **Billing**.
 
-- **Everything in the plan, with two limits:** up to 25 posts to X (5 with a link) and 1 hour of auto-captions. They lift when the trial ends.
-- **Start your plan early:** when the trial's auto-captions run out, **Start my plan now** ends the trial straight away. Your card is charged then, and the full limits start.
+- **Everything in the plan, with three limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, and clips found in 5 streams. Finding clips listens to up to 36 minutes of each stream, apart from the hour of captions. The limits lift when the trial ends.
+- **Start your plan early:** when the trial's auto-captions or stream scans run out, **Start my plan now** ends the trial straight away. Your card is charged then, and the full limits start.
 - **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.
 - **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free: posts waiting for X don't go out, and past 10 posts a month the rest don't either.
 

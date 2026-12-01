@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "Şimdi başlarsan bugün kartından {price} çekilir.",
   "Your plan has started": "Planın başladı",
   "Couldn't start your plan. Try again in a moment.": "Planın başlatılamadı. Birazdan tekrar dene.",
-  "Start my plan now": "Planımı şimdi başlat"
+  "Start my plan now": "Planımı şimdi başlat",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "Ücretsiz deneme planın her şeyini içerir; {hours} otomatik altyazı, {streams} yayında klip bulma ve X'te {posts} gönderi ({links} tanesi bağlantılı) ile. Kart başına bir deneme."
 }

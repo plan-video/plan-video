@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "今すぐ開始すると、本日カードに{price}が請求されます。",
   "Your plan has started": "プランが始まりました",
   "Couldn't start your plan. Try again in a moment.": "プランを開始できませんでした。少し待ってからもう一度お試しください。",
-  "Start my plan now": "今すぐプランを開始"
+  "Start my plan now": "今すぐプランを開始",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "無料トライアルにはプランのすべてが含まれます。ただし自動字幕は{hours}、クリップ検索は{streams}本の配信、Xへの投稿は{posts}件（リンク付きは{links}件）までです。トライアルはカード1枚につき1回です。"
 }

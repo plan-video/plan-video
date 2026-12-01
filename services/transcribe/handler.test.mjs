@@ -41,7 +41,8 @@ const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 
 function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO } = {}) {
   const usage = new Map();
-  const state = { usage, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
+  const scans = new Map();
+  const state = { usage, scans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
@@ -51,6 +52,15 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
     if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/trial_scan_seconds`)) {
+      const seconds = scans.get(idOf(token));
+      return Response.json(seconds === undefined ? [] : [{ seconds }]);
+    }
+    if (url === `${SUPABASE}/rest/v1/rpc/add_trial_scan_seconds`) {
+      const total = (scans.get(idOf(token)) ?? 0) + JSON.parse(init.body).amount;
+      scans.set(idOf(token), total);
+      return Response.json(total);
+    }
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
       const seconds = usage.get(idOf(token));
       return Response.json(seconds === undefined ? [] : [{ seconds }]);
@@ -351,6 +361,17 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     const { code, trial: inTrial, allowance } = refused.body;
     assert.deepEqual({ code, inTrial, allowance }, { code: "captions_spent", inTrial: true, allowance: 3600 });
     assert.equal(trial.fake.heard, 0);
+
+    // Clip Studio's listening has its own 3 hours, apart from the spent captions.
+    const scan = { "X-Caption-Use": "scan" };
+    assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200);
+    assert.equal(trial.fake.scans.get("trial"), 60);
+    assert.equal(trial.fake.usage.get("trial"), 3600);
+    trial.fake.scans.set("trial", 3 * 3600 - 30);
+    const listened = await send(trial.url, tokenFor("trial"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(trial.fake.scans.get("trial"), 3 * 3600 - 30);
   } finally {
     await trial.close();
   }
@@ -358,6 +379,10 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
   try {
     over.fake.usage.set("over", 3600);
     assert.equal((await send(over.url, tokenFor("over"), 10)).status, 200);
+    // Outside a trial a scan is captions like any other.
+    assert.equal((await send(over.url, tokenFor("over"), 10, { "X-Caption-Use": "scan" })).status, 200);
+    assert.equal(over.fake.usage.get("over"), 3620);
+    assert.equal(over.fake.scans.size, 0);
   } finally {
     await over.close();
   }

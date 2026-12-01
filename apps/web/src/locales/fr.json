@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "Démarrer maintenant débite {price} sur votre carte aujourd’hui.",
   "Your plan has started": "Votre forfait a démarré",
   "Couldn't start your plan. Try again in a moment.": "Impossible de démarrer votre forfait. Réessayez dans un instant.",
-  "Start my plan now": "Démarrer mon forfait maintenant"
+  "Start my plan now": "Démarrer mon forfait maintenant",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "L’essai gratuit inclut tout le forfait, avec {hours} de sous-titres automatiques, des clips trouvés dans {streams} streams et {posts} publications sur X ({links} avec un lien). Un essai par carte."
 }

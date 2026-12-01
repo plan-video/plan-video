@@ -40,6 +40,8 @@ export const TRIAL_DAYS = 7;
 export const TRIAL_CAPTION_HOURS = 1;
 /** Streams a trial finds clips in, whatever the plan. TRIAL_SCANS in services/clips/handler.mjs must match. */
 export const TRIAL_CLIP_SCANS = 5;
+/** Posts to X during a trial, whatever the plan. X_TRIAL in services/publisher/plans.mjs must match. */
+export const TRIAL_X_POSTS = { posts: 25, links: 5 };
 
 const [scheduledLimit, setScheduledLimit] = createSignal<number | undefined>();
 
@@ -142,6 +144,17 @@ export function formatPrice(amount: number): string {
 export function trialNote(plan: Plan, billing: Billing, accounts?: number): string {
   if (billing === "yearly") return t("Free for {count} days, then {price} billed yearly", { count: TRIAL_DAYS, price: formatPrice(planPrice(plan, billing, accounts) * 12) });
   return t("Free for {count} days, then billed monthly", { count: TRIAL_DAYS });
+}
+
+/** What a free trial holds back, said wherever the trial is offered. */
+export function trialLimits(): string {
+  const hours = new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "hour", unitDisplay: "long" }).format(TRIAL_CAPTION_HOURS);
+  return t("The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.", {
+    hours,
+    streams: TRIAL_CLIP_SCANS,
+    posts: TRIAL_X_POSTS.posts,
+    links: TRIAL_X_POSTS.links,
+  });
 }
 
 export function priceNote(plan: Plan, billing: Billing, accounts?: number): string {

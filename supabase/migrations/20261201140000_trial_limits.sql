@@ -1,4 +1,4 @@
--- One free trial per card, and how many streams a trial has scanned for clips.
+-- One free trial per card, and how much of Clip Studio a trial has used.
 --
 -- Billing keeps the Stripe fingerprint of each trial's card (the same for the
 -- same card number on any customer, never the number itself), so a new account
@@ -64,3 +64,42 @@ end $$;
 
 revoke execute on function public.count_trial_scan(text) from public, anon;
 grant execute on function public.count_trial_scan(text) to authenticated;
+
+-- Seconds of stream a free trial has had heard for Clip Studio, apart from its
+-- captions; services/transcribe stops at its TRIAL_SCAN_HOURS. People read
+-- their own row; only add_trial_scan_seconds writes, and only ever adds.
+create table public.trial_scan_seconds (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  seconds numeric not null default 0 check (seconds >= 0)
+);
+
+alter table public.trial_scan_seconds enable row level security;
+
+create policy "Users read their own trial scan seconds"
+  on public.trial_scan_seconds
+  for select
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+-- Adds to the caller's count and returns the new total. One request carries at
+-- most about an hour of audio, so more than two is refused.
+create or replace function public.add_trial_scan_seconds(amount numeric)
+returns numeric
+language plpgsql security definer set search_path = '' as $$
+declare
+  total numeric;
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sign in first.';
+  end if;
+  if amount is null or amount <= 0 or amount > 7200 then
+    raise exception 'That amount of audio can''t be counted.';
+  end if;
+  insert into public.trial_scan_seconds (user_id, seconds) values ((select auth.uid()), amount)
+    on conflict (user_id) do update set seconds = public.trial_scan_seconds.seconds + excluded.seconds
+    returning seconds into total;
+  return total;
+end $$;
+
+revoke execute on function public.add_trial_scan_seconds(numeric) from public, anon;
+grant execute on function public.add_trial_scan_seconds(numeric) to authenticated;

@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "Als je nu start, wordt vandaag {price} van je kaart afgeschreven.",
   "Your plan has started": "Je abonnement is gestart",
   "Couldn't start your plan. Try again in a moment.": "Je abonnement kon niet starten. Probeer het zo nog eens.",
-  "Start my plan now": "Start mijn abonnement nu"
+  "Start my plan now": "Start mijn abonnement nu",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "De gratis proefperiode heeft alles uit het abonnement, met {hours} automatische ondertiteling, clips uit {streams} streams en {posts} posts op X ({links} met een link). Eén proefperiode per kaart."
 }

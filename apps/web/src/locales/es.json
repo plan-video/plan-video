@@ -4255,5 +4255,6 @@
   "Starting now charges {price} to your card today.": "Si empiezas ahora, se cobrarán {price} a tu tarjeta hoy.",
   "Your plan has started": "Tu plan ha empezado",
   "Couldn't start your plan. Try again in a moment.": "No se pudo empezar tu plan. Inténtalo de nuevo en un momento.",
-  "Start my plan now": "Empezar mi plan ahora"
+  "Start my plan now": "Empezar mi plan ahora",
+  "The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.": "La prueba gratis incluye todo el plan, con {hours} de subtítulos automáticos, clips encontrados en {streams} directos y {posts} publicaciones en X ({links} con enlace). Una prueba por tarjeta."
 }

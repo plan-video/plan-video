@@ -13,7 +13,7 @@ const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
 
 /** Twitch with three viewer clips, transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
-function fakes({ allowance = Infinity, stretches = [], chat = [] } = {}) {
+function fakes({ allowance = Infinity, stretches = [], chat = [], length = seconds } = {}) {
   const calls = { transcribe: 0, agent: null, headers: [], find: [] };
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
@@ -23,7 +23,7 @@ function fakes({ allowance = Infinity, stretches = [], chat = [] } = {}) {
       // `chat`, then a message after the broadcast ends, so reading it finishes at once.
       if (Array.isArray(body)) {
         const from = body[0].variables.contentOffsetSeconds;
-        const lines = [...chat, { t: seconds + 60, text: "gg" }].filter((line) => line.t >= from).sort((a, b) => a.t - b.t);
+        const lines = [...chat, { t: length + 60, text: "gg" }].filter((line) => line.t >= from).sort((a, b) => a.t - b.t);
         const edges = lines.map((line, i) => ({ node: { id: `${line.t}-${i}`, contentOffsetSeconds: line.t, message: { fragments: [{ text: line.text }] } } }));
         return Response.json([{ data: { video: { comments: { edges } } } }]);
       }
@@ -32,12 +32,12 @@ function fakes({ allowance = Infinity, stretches = [], chat = [] } = {}) {
         const edges = [700, 1200, 300, 100, 500, 900, 1000, 1400, 1550, 1700, 200, 1300].map((start, i) => ({ node: { title: `clip ${i}`, viewCount: 1000 - i * 50, durationSeconds: 30, videoOffsetSeconds: start } }));
         return Response.json({ data: { video: { clips: { edges } } } });
       }
-      return Response.json({ data: { video: { id: VOD, title: "GTA", lengthSeconds: seconds, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: "GTA" } } } });
+      return Response.json({ data: { video: { id: VOD, title: "GTA", lengthSeconds: length, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: "GTA" } } } });
     }
     if (href.startsWith("https://usher.ttvnw.net/")) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO="audio_only"\nhttps://cdn.test/a/audio_only/index.m3u8\n');
     if (href === "https://cdn.test/a/audio_only/index.m3u8") {
       const lines = ["#EXTM3U", '#EXT-X-MAP:URI="init-0.mp4"'];
-      for (let i = 0; i < seconds / 10; i++) lines.push("#EXTINF:10.000,", `${i}.mp4`);
+      for (let i = 0; i < length / 10; i++) lines.push("#EXTINF:10.000,", `${i}.mp4`);
       return new Response(lines.join("\n"));
     }
     if (href === env.transcribeUrl) {
@@ -58,7 +58,7 @@ function fakes({ allowance = Infinity, stretches = [], chat = [] } = {}) {
     throw new Error(`unexpected fetch ${href}`);
   };
   const sound = {
-    measureLoudness: async () => Array.from({ length: seconds }, () => -30),
+    measureLoudness: async () => Array.from({ length }, () => -30),
     speechWav: async () => Buffer.alloc(64),
   };
   return { calls, fetchImpl, sound };
@@ -127,8 +127,8 @@ test("typing !clip in chat asks for a clip of that moment, without hearing the w
 });
 
 /** Transcription that hears "clip that" at `at` seconds into the broadcast, and nothing else. */
-function sayingAt(at, { allowance = Infinity, chat = [] } = {}) {
-  const { calls, fetchImpl, sound } = fakes({ chat });
+function sayingAt(at, { allowance = Infinity, chat = [], length } = {}) {
+  const { calls, fetchImpl, sound } = fakes({ chat, length });
   sound.speechWav = async (audio, from, to) => Buffer.from(JSON.stringify([from, to]));
   const heard = [];
   const withSpeech = async (url, init = {}) => {
@@ -137,6 +137,7 @@ function sayingAt(at, { allowance = Infinity, chat = [] } = {}) {
     if (calls.transcribe > allowance) return Response.json({ error: "You've used this month's 10 hours of captions." }, { status: 402 });
     const [from, to] = JSON.parse(init.body.toString());
     heard.push([from, to]);
+    calls.headers.push(init.headers);
     const words = from <= at && at + 1 < to ? [{ text: "clip", start: at - from, end: at - from + 0.3 }, { text: "that!", start: at - from + 0.3, end: at - from + 0.6 }] : [{ text: "hmm", start: 1, end: 1.5 }];
     return Response.json([{ text: "", words }]);
   };
@@ -165,6 +166,18 @@ test("with clip words on, chat's !clip and the streamer's words mark the same st
   assert.deepEqual(marked.map((window) => window.said), [[{ phrase: "!clip", at: 75, by: "chat", command: "!clip", count: 1 }], [{ phrase: "clip that", at: 75 }, { phrase: "!clip", at: 77, by: "chat", command: "!clip", count: 1 }]]);
   assert.equal(result.chatAsked, 2);
   assert.deepEqual(result.listened, { words: ["clip that"], found: 1, until: seconds });
+});
+
+test("a free trial's scan hears at most 36 minutes of a stream, and marks it as a scan", async () => {
+  const { heard, calls, fetchImpl, sound } = sayingAt(1100, { length: 3600 });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], trial: true, fetchImpl, sound });
+  const sent = (stretches) => stretches.reduce((sum, [from, to]) => sum + (to - from), 0);
+  assert.ok(sent(heard) <= 36 * 60, `${sent(heard)} seconds sent`);
+  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+
+  const paid = sayingAt(1100, { length: 3600 });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], fetchImpl: paid.fetchImpl, sound: paid.sound });
+  assert.ok(sent(paid.heard) >= 3600, `${sent(paid.heard)} seconds sent on a paid plan`);
 });
 
 test("without clip words only the stretches that stood out are heard", async () => {
