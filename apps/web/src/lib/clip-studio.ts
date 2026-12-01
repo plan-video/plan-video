@@ -15,6 +15,7 @@ import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { Crops } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
 import type { ChannelClip, Heard, Listened, StreamMoment, StreamVideo, ViralityMarks } from "@/lib/stream-clips";
+import { reportClips } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
   id: string;
@@ -406,6 +407,7 @@ export async function loadStreams(userId: string | undefined): Promise<ClipStrea
 export async function saveStream(userId: string | undefined, stream: ClipStream): Promise<void> {
   if (!userId) return;
   await (await database(userId)).put("streams", structuredClone(stream));
+  reportClips(userId, stream);
 }
 
 export async function deleteStream(userId: string | undefined, vod: string): Promise<void> {
