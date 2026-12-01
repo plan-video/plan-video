@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogPortal, DialogTitle } f
 import { dashboardRoute } from "@/hooks/use-project-route";
 import { clipsOut, clipsOutTitle, closeClipsOut } from "@/lib/clips-allowance";
 import { intlLocale, t } from "@/lib/i18n";
+import { TRIAL_DAYS } from "@/lib/plans";
 
 export function ClipsOutDialog() {
   const navigate = useNavigate();
@@ -23,6 +24,10 @@ export function ClipsOutDialog() {
   const spent = () => {
     const now = clipsOut();
     return now?.code === "clips_trial_spent" ? now : null;
+  };
+  const freeSpent = () => {
+    const now = clipsOut();
+    return now?.code === "clips_free_spent" ? now : null;
   };
   const trialEnds = (until: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" }).format(new Date(until));
 
@@ -44,13 +49,15 @@ export function ClipsOutDialog() {
               fallback={
                 <>
                   <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{clipsOutTitle(clipsOut()!)}</DialogTitle>
-                  <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">{t("Find the best moments of your streams on Creator and up.")}</DialogDescription>
+                  <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+                    {freeSpent() ? t("Start a {days}-day free trial to find clips in {count} more streams.", { days: TRIAL_DAYS, count: freeSpent()!.allowance }) : t("Find the best moments of your streams on Creator and up.")}
+                  </DialogDescription>
                   <div class="mt-5 flex justify-end gap-1.5">
                     <Button type="button" variant="ghost" onClick={closeClipsOut}>
                       {t("Not now")}
                     </Button>
                     <Button type="button" autofocus onClick={seePlans}>
-                      {t("See plans")}
+                      {freeSpent() ? t("Start free trial") : t("See plans")}
                     </Button>
                   </div>
                 </>

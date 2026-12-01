@@ -362,16 +362,18 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     assert.deepEqual({ code, inTrial, allowance }, { code: "captions_spent", inTrial: true, allowance: 3600 });
     assert.equal(trial.fake.heard, 0);
 
-    // Clip Studio's listening has its own 3 hours, apart from the spent captions.
+    // Clip Studio's listening has its own 3.6 hours (6 scans of 36 minutes), apart from the spent captions.
     const scan = { "X-Caption-Use": "scan" };
     assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200);
     assert.equal(trial.fake.scans.get("trial"), 60);
     assert.equal(trial.fake.usage.get("trial"), 3600);
-    trial.fake.scans.set("trial", 3 * 3600 - 30);
+    trial.fake.scans.set("trial", 5 * 36 * 60);
+    assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200, "the sixth scan, after Free's, still hears");
+    trial.fake.scans.set("trial", 6 * 36 * 60 - 30);
     const listened = await send(trial.url, tokenFor("trial"), 60, scan);
     assert.equal(listened.status, 402);
     assert.equal(listened.body.code, "scans_spent");
-    assert.equal(trial.fake.scans.get("trial"), 3 * 3600 - 30);
+    assert.equal(trial.fake.scans.get("trial"), 6 * 36 * 60 - 30);
   } finally {
     await trial.close();
   }
@@ -385,6 +387,25 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     assert.equal(over.fake.scans.size, 0);
   } finally {
     await over.close();
+  }
+});
+
+test("Free's one stream scan hears 36 minutes on the scan meter, apart from its 15 minutes of captions", async () => {
+  const free = await setup({ level: 1 });
+  try {
+    const scan = { "X-Caption-Use": "scan" };
+    free.fake.usage.set("free", 900);
+    assert.equal((await send(free.url, tokenFor("free"), 60, scan)).status, 200);
+    assert.equal(free.fake.scans.get("free"), 60);
+    assert.equal(free.fake.usage.get("free"), 900);
+    free.fake.scans.set("free", 36 * 60 - 30);
+    const listened = await send(free.url, tokenFor("free"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(listened.body.allowance, 36 * 60);
+    assert.equal(free.fake.scans.get("free"), 36 * 60 - 30);
+  } finally {
+    await free.close();
   }
 });
 

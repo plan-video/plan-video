@@ -28,8 +28,8 @@ end $$;
 revoke execute on function public.billing_claim_trial_card(text, text, text) from public, anon, authenticated;
 grant execute on function public.billing_claim_trial_card(text, text, text) to anon;
 
--- Streams scanned for clips during a free trial; services/clips stops at its
--- TRIAL_SCANS. People read their own rows; only count_trial_scan adds, and
+-- Streams scanned for clips before paying (Free's one, then a free trial's);
+-- services/clips stops at FREE_SCANS and TRIAL_SCANS. People read their own rows; only count_trial_scan adds, and
 -- nothing removes one, so the count can't be reset.
 create table public.trial_clip_scans (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -65,8 +65,8 @@ end $$;
 revoke execute on function public.count_trial_scan(text) from public, anon;
 grant execute on function public.count_trial_scan(text) to authenticated;
 
--- Seconds of stream a free trial has had heard for Clip Studio, apart from its
--- captions; services/transcribe stops at its TRIAL_SCAN_HOURS. People read
+-- Seconds of stream heard for Clip Studio before paying, apart from captions;
+-- services/transcribe stops at FREE_SCAN_SECONDS, or TRIAL_SCAN_SECONDS in a trial. People read
 -- their own row; only add_trial_scan_seconds writes, and only ever adds.
 create table public.trial_scan_seconds (
   user_id uuid primary key references auth.users (id) on delete cascade,

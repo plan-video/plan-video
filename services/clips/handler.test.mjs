@@ -250,7 +250,7 @@ test("each window goes to the agent with its frames, and one whose frames fail g
  * POSTs a scan of `link` through handleScan for someone with `row` in user_data and `counted` trial
  * scans, and returns the answer and the streams it counted.
  */
-async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}` }) {
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords }) {
   const counts = [];
   const person = `u-${Math.random().toString(36).slice(2)}`;
   const db = { supabaseUrl: "https://db.test", supabaseAnonKey: "anon" };
@@ -266,8 +266,10 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
     }
     throw new Error(`unexpected database call ${pathname}`);
   });
-  const { calls, fetchImpl, sound } = fakes();
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ link }))]), {
+  const { calls, fetchImpl, sound } = fakes({ length });
+  let heard = 0;
+  sound.speechWav = async (audio, from, to) => ((heard += to - from), Buffer.alloc(64));
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ link, clipWords }))]), {
     method: "POST",
     headers: { authorization: `Bearer ${Math.random().toString(36).slice(2)}` },
   });
@@ -275,36 +277,50 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   let refused = null;
   await handleScan(req, res, { ...env, ...db }, fetchImpl, sound).catch((error) => (refused = error));
   const lines = res.text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  return { refused, done: lines.find((line) => line.type === "done"), counts, scanned: calls.transcribe > 0 };
+  return { refused, done: lines.find((line) => line.type === "done"), counts, scanned: calls.transcribe > 0, heard };
 }
 
 const trial = (level = 2) => ({ access_level: level, trial_until: new Date(Date.now() + 86_400_000).toISOString() });
 
-test("finding clips needs Creator or up, and an unreadable plan counts as Free", async (t) => {
-  const free = await scanAs(t, { row: { access_level: 1, trial_until: null } });
-  assert.equal(free.refused?.status, 402);
-  assert.equal(free.refused.body.code, "clips_plan");
-  assert.equal(free.scanned, false);
+test("Free finds clips in one stream, hearing at most 36 minutes, and can scan that one again", async (t) => {
+  const free = { access_level: 1, trial_until: null };
+  const first = await scanAs(t, { row: free, length: 3600, clipWords: ["clip that"] });
+  assert.ok(first.done, "the first stream scans on Free");
+  assert.deepEqual(first.counts, [VOD]);
+  assert.ok(first.heard <= 36 * 60, `${first.heard} seconds heard`);
 
   t.mock.restoreAll();
-  const down = await scanAs(t, { row: null });
-  assert.equal(down.refused?.body.code, "clips_plan");
+  const second = await scanAs(t, { row: free, counted: ["1"] });
+  assert.equal(second.refused?.status, 402);
+  assert.equal(second.refused.body.code, "clips_free_spent");
+  assert.equal(second.scanned, false);
+
+  t.mock.restoreAll();
+  const again = await scanAs(t, { row: free, counted: [VOD] });
+  assert.ok(again.done, "the free stream scans again");
 });
 
-test("a free trial finds clips in 5 streams, counts each once it's done, and can scan a counted one again", async (t) => {
-  const fourth = await scanAs(t, { row: trial(), counted: ["1", "2", "3", "4"] });
-  assert.ok(fourth.done, "the fifth stream scans");
-  assert.deepEqual(fourth.counts, [VOD]);
+test("an unreadable plan finds no clips", async (t) => {
+  const down = await scanAs(t, { row: null });
+  assert.equal(down.refused?.status, 402);
+  assert.equal(down.refused.body.code, "clips_plan");
+  assert.equal(down.scanned, false);
+});
+
+test("a free trial finds clips in 5 streams on top of the free one, and can scan a counted one again", async (t) => {
+  const fifth = await scanAs(t, { row: trial(), counted: ["free", "1", "2", "3", "4"] });
+  assert.ok(fifth.done, "the trial's fifth stream scans after the free one");
+  assert.deepEqual(fifth.counts, [VOD]);
 
   t.mock.restoreAll();
-  const spent = await scanAs(t, { row: trial(4), counted: ["1", "2", "3", "4", "5"] });
+  const spent = await scanAs(t, { row: trial(4), counted: ["free", "1", "2", "3", "4", "5"] });
   assert.equal(spent.refused?.status, 402);
   assert.equal(spent.refused.body.code, "clips_trial_spent");
   assert.equal(spent.refused.body.allowance, 5);
   assert.equal(spent.scanned, false);
 
   t.mock.restoreAll();
-  const again = await scanAs(t, { row: trial(), counted: ["1", "2", "3", "4", VOD] });
+  const again = await scanAs(t, { row: trial(), counted: ["free", "1", "2", "3", "4", VOD] });
   assert.ok(again.done, "a counted stream scans again");
 });
 
