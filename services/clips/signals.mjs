@@ -108,15 +108,15 @@ export function windowScores({ seconds, messages = [], loud = [] }) {
   }));
 }
 
-/** Seconds of a clip before chat's loudest reaction and after it, and the longest a clip grows to take it in. */
-const LEAD_UP = 10;
+/** Seconds of a clip before chat's loudest reaction and after it. */
+const LEAD_UP = 15;
 const AFTER = 5;
-const LONGEST = 40;
 
 /**
  * The clip, stretched to take in the moment chat reacted most in its window: viewers clip what chat erupts
- * at, and a clip that stops before it misses its payoff. Stays inside the window and under 40 s, keeping the
- * lead-up. A window where chat never really reacted, or a clip viewers already cut, stays as it was.
+ * at, and a clip that stops before it misses its payoff. Stays inside the window, keeping the start the
+ * clip had: a reaction comes after the play. A window where chat never really reacted, or a clip viewers
+ * already cut, stays as it was.
  */
 export function withReaction(clip, window, messages, viewerClips = []) {
   const cutBy = (viewer) => Math.min(viewer.start + viewer.duration, clip.end) - Math.max(viewer.start, clip.start) >= Math.min(viewer.duration, clip.end - clip.start) / 2;
@@ -139,13 +139,7 @@ export function withReaction(clip, window, messages, viewerClips = []) {
   }
   const usualFive = (total / (window.end + 15 - window.start)) * 5;
   if (peak === null || best < 3 || best < 1.5 * usualFive) return clip;
-  let start = Math.min(clip.start, peak - LEAD_UP);
-  let end = Math.max(clip.end, peak + AFTER);
-  if (end - start > LONGEST) {
-    end = Math.min(end, peak + 2 * AFTER);
-    start = end - LONGEST;
-  }
-  return { start: Math.max(window.start, start), end: Math.min(window.end, end) };
+  return { start: Math.max(window.start, Math.min(clip.start, peak - LEAD_UP)), end: Math.min(window.end, Math.max(clip.end, peak + AFTER)) };
 }
 
 /**

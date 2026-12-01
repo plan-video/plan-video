@@ -76,16 +76,16 @@ test("a window's reactions are placed inside it, chat moved back by its lag, aga
   assert.deepEqual(calm.clips, []);
 });
 
-test("a clip that stops short of chat's loudest reaction is stretched to take it in, but stays inside its window and under 40 s", () => {
+test("a clip that stops short of chat's loudest reaction is stretched to take it in, inside its window and keeping its start", () => {
   const window = { start: 1000, end: 1060 };
   const messages = [];
   for (let s = 900; s < 1200; s += 4) messages.push({ t: s, text: "hi" });
   // Chat erupts at 1040 on the stream, which it types CHAT_LAG seconds later.
   for (let i = 0; i < 30; i++) messages.push({ t: 1040 + CHAT_LAG + (i % 4), text: "OMEGALUL" });
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages), { start: 1005, end: 1045 });
-  assert.deepEqual(withReaction({ start: 1035, end: 1048 }, window, messages), { start: 1030, end: 1048 });
-  assert.deepEqual(withReaction({ start: 1050, end: 1058 }, window, messages), { start: 1030, end: 1058 });
-  assert.deepEqual(withReaction({ start: 1000, end: 1015 }, window, messages), { start: 1005, end: 1045 });
+  assert.deepEqual(withReaction({ start: 1035, end: 1048 }, window, messages), { start: 1025, end: 1048 });
+  assert.deepEqual(withReaction({ start: 1050, end: 1058 }, window, messages), { start: 1025, end: 1058 });
+  assert.deepEqual(withReaction({ start: 1000, end: 1015 }, window, messages), { start: 1000, end: 1045 });
   // Viewers already clipped it: their cut is the one to keep.
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages, [{ start: 1000, duration: 25, views: 40 }]), { start: 1005, end: 1020 });
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages, [{ start: 1030, duration: 25, views: 40 }]), { start: 1005, end: 1045 });
