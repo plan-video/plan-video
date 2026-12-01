@@ -563,6 +563,7 @@
   "Clip end": "클립 끝",
   "Twitch isn't available right now.": "지금은 Twitch를 사용할 수 없어요.",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitch가 연결됐어요. 방송 중 채팅에 {command}을(를) 입력해 확인해 보세요.",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch가 연결됐어요. 봇이 항상 답할 수 있도록 채팅에 /mod {bot}을(를) 입력한 다음, 방송 중에 {command}을(를) 입력해 확인해 보세요.",
   "Twitch wasn't connected.": "Twitch가 연결되지 않았어요.",
   "Twitch disconnected": "Twitch 연결이 해제됐어요",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Twitch 연결이 해제됐어요. Twitch 설정의 연결에서도 plan.video를 삭제하세요.",

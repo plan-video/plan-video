@@ -563,6 +563,7 @@
   "Clip end": "Klip sonu",
   "Twitch isn't available right now.": "Twitch şu anda kullanılamıyor.",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitch bağlandı. Denemek için yayındayken sohbete {command} yaz.",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch bağlandı. Botun her zaman yanıt verebilmesi için sohbetine /mod {bot} yaz, sonra denemek için yayındayken {command} yaz.",
   "Twitch wasn't connected.": "Twitch bağlanmadı.",
   "Twitch disconnected": "Twitch bağlantısı kesildi",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Twitch bağlantısı kesildi. plan.video'yu Twitch ayarlarındaki Bağlantılar bölümünden de kaldır.",

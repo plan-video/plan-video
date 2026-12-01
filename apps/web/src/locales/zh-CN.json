@@ -563,6 +563,7 @@
   "Clip end": "片段结束",
   "Twitch isn't available right now.": "Twitch 目前不可用。",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitch 已连接。直播时在聊天里输入 {command} 试试看。",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch 已连接。在聊天中输入 /mod {bot}，让机器人总能回复，然后在直播时输入 {command} 试试。",
   "Twitch wasn't connected.": "Twitch 未连接。",
   "Twitch disconnected": "已断开 Twitch",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "已断开 Twitch。也请在 Twitch 设置的“连接”中移除 plan.video。",

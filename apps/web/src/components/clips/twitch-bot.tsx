@@ -52,7 +52,10 @@ export function useTwitchLoginReturn() {
           (channel) => {
             if (!channel) return;
             setTwitchChannel(channel);
-            toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command: channel.commands[0] ?? "!clip" }));
+            const command = channel.commands[0] ?? "!clip";
+            if (channel.bot && !channel.moderator) {
+              toast(t("Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.", { bot: channel.bot, command }), { duration: 15_000 });
+            } else toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command }));
           },
           (failure: unknown) => toast.error(failure instanceof ClipsRefused ? failure.message : t("Twitch wasn't connected.")),
         );

@@ -563,6 +563,7 @@
   "Clip end": "Fim do clipe",
   "Twitch isn't available right now.": "A Twitch não está disponível agora.",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitch conectada. Digite {command} no seu chat durante a live para testar.",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch conectada. Digite /mod {bot} no seu chat para o bot sempre poder responder e depois {command} enquanto estiver ao vivo para testar.",
   "Twitch wasn't connected.": "A Twitch não foi conectada.",
   "Twitch disconnected": "Twitch desconectada",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Twitch desconectada. Remova também o plan.video em Conexões, nas configurações da Twitch.",

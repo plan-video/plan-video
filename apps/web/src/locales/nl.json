@@ -563,6 +563,7 @@
   "Clip end": "Einde van de clip",
   "Twitch isn't available right now.": "Twitch is nu niet beschikbaar.",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitch gekoppeld. Typ {command} in je chat terwijl je live bent om het te proberen.",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch gekoppeld. Typ /mod {bot} in je chat zodat de bot altijd kan reageren, en daarna {command} terwijl je live bent om het te proberen.",
   "Twitch wasn't connected.": "Twitch is niet gekoppeld.",
   "Twitch disconnected": "Twitch ontkoppeld",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Twitch ontkoppeld. Verwijder plan.video ook onder Verbindingen in de instellingen van Twitch.",

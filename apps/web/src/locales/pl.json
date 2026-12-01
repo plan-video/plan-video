@@ -563,6 +563,7 @@
   "Clip end": "Koniec klipu",
   "Twitch isn't available right now.": "Twitch jest teraz niedostępny.",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Połączono z Twitchem. Wpisz {command} na czacie w trakcie live’a, żeby to sprawdzić.",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch połączony. Wpisz /mod {bot} na czacie, żeby bot zawsze mógł odpowiadać, a potem {command} podczas transmisji, żeby to wypróbować.",
   "Twitch wasn't connected.": "Nie połączono z Twitchem.",
   "Twitch disconnected": "Odłączono Twitcha",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Odłączono Twitcha. Usuń też plan.video w Połączeniach w ustawieniach Twitcha.",

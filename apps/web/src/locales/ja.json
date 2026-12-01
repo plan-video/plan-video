@@ -563,6 +563,7 @@
   "Clip end": "クリップの終了",
   "Twitch isn't available right now.": "Twitchは現在利用できません。",
   "Twitch connected. Type {command} in your chat while you're live to try it.": "Twitchを接続しました。配信中にチャットで {command} と打って試してみてください。",
+  "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch を接続しました。ボットがいつでも返信できるようにチャットで /mod {bot} と入力し、配信中に {command} と入力して試してください。",
   "Twitch wasn't connected.": "Twitchは接続されませんでした。",
   "Twitch disconnected": "Twitchの接続を解除しました",
   "Twitch disconnected. Also remove plan.video under Connections in Twitch's settings.": "Twitchの接続を解除しました。Twitchの設定の「接続」からもplan.videoを削除してください。",
