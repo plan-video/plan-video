@@ -166,7 +166,12 @@ function takeChosen(): ChosenPlan | null {
   }
 }
 
-/** Rather than waiting for Stripe's webhook. */
+/** Rather than waiting for Stripe's webhook. `trialRefused`: the card had a free trial before, so this one was stopped. */
 export function syncPlan() {
-  return call<{ level: number }>("POST", "sync", {});
+  return call<{ level: number; trialRefused?: boolean }>("POST", "sync", {});
+}
+
+/** Ends the free trial now: the card is charged and the plan's full allowances start. */
+export function startPlanNow() {
+  return call<{ started: boolean }>("POST", "start", {});
 }

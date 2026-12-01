@@ -7,6 +7,7 @@ import { Show } from "solid-js";
 import CaptionsLucide from "lucide-solid/icons/captions";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { ChargedToday, StartPlanNowButton } from "@/components/start-plan-now";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/context/auth";
@@ -47,6 +48,9 @@ export function CaptionsOutDialog() {
                 {out().clip !== undefined ? t("Not enough auto-captions left") : t("You're out of auto-captions")}
               </DialogTitle>
               <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">{captionsOutMessage(out())}</DialogDescription>
+              <Show when={out().trial}>
+                <ChargedToday />
+              </Show>
               <Show when={next()}>
                 {(plan) => (
                   <p class="mt-3 text-[13px] leading-5 text-muted-foreground">
@@ -58,9 +62,19 @@ export function CaptionsOutDialog() {
                 <Show
                   when={next()}
                   fallback={
-                    <Button type="button" autofocus onClick={closeCaptionsOut}>
-                      {t("OK")}
-                    </Button>
+                    <Show
+                      when={out().trial}
+                      fallback={
+                        <Button type="button" autofocus onClick={closeCaptionsOut}>
+                          {t("OK")}
+                        </Button>
+                      }
+                    >
+                      <Button type="button" variant="ghost" onClick={closeCaptionsOut}>
+                        {t("Not now")}
+                      </Button>
+                      <StartPlanNowButton onStarted={closeCaptionsOut} />
+                    </Show>
                   }
                 >
                   {(plan) => (

@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Nenhuma das redes desta publicação pode publicar pelo plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "O vídeo do projeto não foi exportado, então a publicação está sem vídeo. Abra-a, tente exportar de novo ou anexe um vídeo e publique de novo.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "A mídia da publicação nunca chegou ao armazenamento do plan.video. Abra o plan.video no navegador em que ela foi criada e publique de novo.",
-  "A message takes up to {count} files": "Uma mensagem aceita até {count} arquivos"
+  "A message takes up to {count} files": "Uma mensagem aceita até {count} arquivos",
+  "Finding clips comes with Creator": "Encontrar clipes vem com o Creator",
+  "Find the best moments of your streams on Creator and up.": "Encontre os melhores momentos das suas lives no Creator ou superior.",
+  "You've used your trial's stream scans": "Você usou as análises de lives do seu teste",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Seu teste grátis encontra clipes em {count} lives. Comece seu plano agora para continuar, ou espere o teste terminar em {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Este cartão já teve um teste grátis, então o teste foi interrompido e nada foi cobrado. Escolha um plano para começar hoje.",
+  "Starting now charges {price} to your card today.": "Começar agora cobra {price} no seu cartão hoje.",
+  "Your plan has started": "Seu plano começou",
+  "Couldn't start your plan. Try again in a moment.": "Não foi possível começar seu plano. Tente de novo em instantes.",
+  "Start my plan now": "Começar meu plano agora"
 }

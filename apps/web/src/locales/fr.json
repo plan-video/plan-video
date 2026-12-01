@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Aucun des réseaux de cette publication ne peut publier depuis plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "La vidéo du projet n'a pas été exportée, la publication n'a donc pas de vidéo. Ouvrez-la, relancez l'export ou joignez une vidéo, puis republiez.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la.",
-  "A message takes up to {count} files": "Un message accepte jusqu'à {count} fichiers"
+  "A message takes up to {count} files": "Un message accepte jusqu'à {count} fichiers",
+  "Finding clips comes with Creator": "La recherche de clips est incluse dès Creator",
+  "Find the best moments of your streams on Creator and up.": "Trouvez les meilleurs moments de vos streams avec Creator ou plus.",
+  "You've used your trial's stream scans": "Vous avez utilisé les analyses de streams de votre essai",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Votre essai gratuit trouve des clips dans {count} streams. Démarrez votre forfait maintenant pour continuer, ou attendez la fin de l’essai le {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Cette carte a déjà bénéficié d’un essai gratuit : l’essai a donc été arrêté et rien n’a été débité. Choisissez un forfait pour commencer dès aujourd’hui.",
+  "Starting now charges {price} to your card today.": "Démarrer maintenant débite {price} sur votre carte aujourd’hui.",
+  "Your plan has started": "Votre forfait a démarré",
+  "Couldn't start your plan. Try again in a moment.": "Impossible de démarrer votre forfait. Réessayez dans un instant.",
+  "Start my plan now": "Démarrer mon forfait maintenant"
 }

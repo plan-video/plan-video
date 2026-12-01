@@ -38,6 +38,8 @@ export const FREE_POSTS_PER_MONTH = 10;
 export const TRIAL_DAYS = 7;
 /** Auto-captions during a trial, whatever the plan. TRIAL_HOURS in services/transcribe/handler.mjs must match. */
 export const TRIAL_CAPTION_HOURS = 1;
+/** Streams a trial finds clips in, whatever the plan. TRIAL_SCANS in services/clips/handler.mjs must match. */
+export const TRIAL_CLIP_SCANS = 5;
 
 const [scheduledLimit, setScheduledLimit] = createSignal<number | undefined>();
 

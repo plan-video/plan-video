@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Żadna z sieci tego posta nie może publikować z plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Film z projektu nie został wyeksportowany, więc post nie ma filmu. Otwórz go, ponów eksport lub załącz film i opublikuj ponownie.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Multimedia posta nigdy nie dotarły do miejsca plan.video. Otwórz plan.video w przeglądarce, w której powstał, i opublikuj go ponownie.",
-  "A message takes up to {count} files": "Wiadomość mieści do {count} plików"
+  "A message takes up to {count} files": "Wiadomość mieści do {count} plików",
+  "Finding clips comes with Creator": "Wyszukiwanie klipów jest dostępne od planu Creator",
+  "Find the best moments of your streams on Creator and up.": "Znajduj najlepsze momenty swoich transmisji w planie Creator i wyższych.",
+  "You've used your trial's stream scans": "Wykorzystano skanowania transmisji z okresu próbnego",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Darmowy okres próbny znajduje klipy w {count} transmisjach. Rozpocznij plan teraz, aby kontynuować, albo poczekaj na koniec okresu próbnego {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Ta karta miała już darmowy okres próbny, więc okres próbny został zatrzymany i nic nie pobrano. Wybierz plan, aby zacząć już dziś.",
+  "Starting now charges {price} to your card today.": "Rozpoczęcie teraz pobierze dziś {price} z Twojej karty.",
+  "Your plan has started": "Twój plan się rozpoczął",
+  "Couldn't start your plan. Try again in a moment.": "Nie udało się rozpocząć planu. Spróbuj ponownie za chwilę.",
+  "Start my plan now": "Rozpocznij plan teraz"
 }

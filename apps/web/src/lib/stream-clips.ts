@@ -4,6 +4,7 @@
 
 import type { TranscriptWord } from "@plan.video/assets";
 
+import { clipsOutTitle, showClipsOut } from "@/lib/clips-allowance";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { language, t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -82,6 +83,8 @@ export async function token(): Promise<string> {
 
 export async function refusal(response: Response): Promise<ClipsRefused> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  const out = response.status === 402 ? showClipsOut(body) : null;
+  if (out) return new ClipsRefused(clipsOutTitle(out));
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }));
 }
 

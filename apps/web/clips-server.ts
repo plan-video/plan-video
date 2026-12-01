@@ -36,7 +36,8 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           ytdlpCookies: envFile.YTDLP_COOKIES?.trim() || "",
         };
         void handle(req as IncomingMessage, res as ServerResponse, env).catch((error: unknown) => {
-          if (error instanceof Refused || error instanceof StreamError) json(res as ServerResponse, error.status, { error: error.message });
+          if (error instanceof Refused) json(res as ServerResponse, error.status, error.body);
+          else if (error instanceof StreamError) json(res as ServerResponse, error.status, { error: error.message });
           else json(res as ServerResponse, 500, { error: error instanceof Error ? error.message : "Finding clips failed" });
         });
       });

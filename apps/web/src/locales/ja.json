@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "この投稿のネットワークはどれもplan.videoから投稿できません。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "プロジェクトの動画が書き出されなかったため、投稿に動画がありません。投稿を開いて書き出しをやり直すか動画を添付してから、もう一度投稿してください。",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。",
-  "A message takes up to {count} files": "1件のメッセージに添付できるファイルは{count}個までです"
+  "A message takes up to {count} files": "1件のメッセージに添付できるファイルは{count}個までです",
+  "Finding clips comes with Creator": "クリップ検索はCreator以上で使えます",
+  "Find the best moments of your streams on Creator and up.": "Creator以上で、配信のベストな瞬間を見つけましょう。",
+  "You've used your trial's stream scans": "トライアルの配信スキャンを使い切りました",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "無料トライアルでは{count}本の配信からクリップを見つけられます。続けるには今すぐプランを開始するか、トライアルが終わる{date}までお待ちください。",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "このカードは以前に無料トライアルを利用しているため、トライアルを停止しました。料金は発生していません。今日から始めるにはプランを選んでください。",
+  "Starting now charges {price} to your card today.": "今すぐ開始すると、本日カードに{price}が請求されます。",
+  "Your plan has started": "プランが始まりました",
+  "Couldn't start your plan. Try again in a moment.": "プランを開始できませんでした。少し待ってからもう一度お試しください。",
+  "Start my plan now": "今すぐプランを開始"
 }

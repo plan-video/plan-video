@@ -195,12 +195,14 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   assert.equal(session.get("subscription_data[metadata][trial]"), "true");
   assert.equal(session.get("subscription_data[trial_settings][end_behavior][missing_payment_method]"), "cancel");
   assert.equal(session.get("payment_method_collection"), "always");
+  assert.equal(session.get("payment_method_types[0]"), "card");
 
   t.mock.restoreAll();
   const again = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([sub("canceled", "planvideo_pro_monthly", { metadata: { trial: "true" } })]));
   const paid = again.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
   assert.equal(paid.get("subscription_data[trial_period_days]"), null);
   assert.equal(paid.get("subscription_data[metadata][trial]"), null);
+  assert.equal(paid.get("payment_method_types[0]"), null);
 });
 
 test("a switch during the trial happens now, charges nothing, keeps the trial and undoes a cancel", async (t) => {
@@ -239,4 +241,76 @@ test("the plan is still written when the database can't take the trial yet", asy
   );
   assert.equal(status, 200);
   assert.deepEqual(answer, { level: 2 });
+});
+
+const trialOnCard = (fingerprint) => ({
+  id: "sub_t",
+  status: "trialing",
+  trial_end: 1_900_000_000,
+  metadata: { trial: "true" },
+  default_payment_method: { card: { fingerprint } },
+  items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] },
+});
+
+test("a trial on a card that had one before is cancelled without a charge, and the account stays on Free", async (t) => {
+  let sub = trialOnCard("fp_used");
+  const { status, answer, sent } = await asPerson(t, "/api/billing/sync", {}, (method, pathname) => {
+    if (pathname === "/rest/v1/rpc/billing_claim_trial_card") return Response.json(false);
+    if (method === "DELETE" && pathname === "/v1/subscriptions/sub_t") sub = { ...sub, status: "canceled", metadata: { ...sub.metadata, trial_refused: "card" } };
+    return listed([sub])(method, pathname);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { level: 1, trialRefused: true });
+  assert.deepEqual(sent.find((call) => call.path === "/rest/v1/rpc/billing_claim_trial_card").body, { key: "billing", card: "fp_used", subscription: "sub_t" });
+  const changes = sent.filter((call) => call.path === "/v1/subscriptions/sub_t");
+  assert.deepEqual(changes.map((call) => call.method), ["POST", "DELETE"]);
+  assert.equal(changes[0].body.get("metadata[trial_refused]"), "card");
+  assert.equal(changes[0].body.get("trial_end"), null);
+  assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_plan").body.level, 1);
+  assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_trial").body.until, null);
+});
+
+test("a trial on a new card goes on, and one the database couldn't check is checked again on the next sync", async (t) => {
+  const first = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
+    pathname === "/rest/v1/rpc/billing_claim_trial_card" ? Response.json(true) : listed([trialOnCard("fp_new")])(method, pathname),
+  );
+  assert.deepEqual(first.answer, { level: 2 });
+  assert.equal(first.sent.some((call) => call.method === "DELETE"), false);
+
+  t.mock.restoreAll();
+  t.mock.method(console, "error", () => undefined);
+  const down = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
+    pathname === "/rest/v1/rpc/billing_claim_trial_card" ? new Response("down", { status: 503 }) : listed([trialOnCard("fp_new")])(method, pathname),
+  );
+  assert.deepEqual(down.answer, { level: 2 });
+  assert.equal(down.sent.some((call) => call.method === "DELETE"), false);
+});
+
+test("starting the plan now ends the trial, charges the card and undoes a cancel; outside a trial it's refused", async (t) => {
+  const trialing = { ...trialOnCard("fp_new"), cancel_at: 1_900_000_000 };
+  let ended = false;
+  const { status, answer, sent } = await asPerson(t, "/api/billing/start", {}, (method, pathname) => {
+    if (pathname === "/rest/v1/rpc/billing_claim_trial_card") return Response.json(true);
+    if (method === "POST" && pathname === "/v1/subscriptions/sub_t") ended = true;
+    return listed([ended ? { ...trialing, status: "active", cancel_at: null } : trialing])(method, pathname);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { started: true });
+  const body = sent.find((call) => call.method === "POST" && call.path === "/v1/subscriptions/sub_t").body;
+  assert.equal(body.get("trial_end"), "now");
+  assert.equal(body.get("cancel_at"), "");
+  assert.equal(body.get("payment_behavior"), "error_if_incomplete");
+  assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_trial").body.until, null);
+
+  t.mock.restoreAll();
+  t.mock.method(console, "error", () => undefined);
+  await assert.rejects(
+    asPerson(t, "/api/billing/start", {}, (method, pathname) =>
+      method === "POST" && pathname === "/v1/subscriptions/sub_t" ? Response.json({ error: { message: "Your card was declined." } }, { status: 402 }) : listed([trialing])(method, pathname),
+    ),
+    { status: 402, message: "Your card was declined." },
+  );
+
+  t.mock.restoreAll();
+  await assert.rejects(asPerson(t, "/api/billing/start", {}, listed([{ ...trialing, status: "active" }])), { status: 409 });
 });

@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Bu gönderinin ağlarından hiçbiri plan.video'dan yayın yapamıyor.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Projenin videosu dışa aktarılmadı, bu yüzden gönderide video yok. Gönderiyi aç, dışa aktarmayı yeniden dene veya video ekle, sonra yeniden yayınla.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla.",
-  "A message takes up to {count} files": "Bir mesaja en fazla {count} dosya eklenebilir"
+  "A message takes up to {count} files": "Bir mesaja en fazla {count} dosya eklenebilir",
+  "Finding clips comes with Creator": "Klip bulma Creator ve üstünde var",
+  "Find the best moments of your streams on Creator and up.": "Creator ve üstü planlarla yayınlarının en iyi anlarını bul.",
+  "You've used your trial's stream scans": "Denemendeki yayın taramalarını kullandın",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Ücretsiz deneme {count} yayında klip bulur. Devam etmek için planını şimdi başlat ya da denemenin {date} tarihinde bitmesini bekle.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Bu kart daha önce ücretsiz deneme kullandı, bu yüzden deneme durduruldu ve hiçbir ücret alınmadı. Bugün başlamak için bir plan seç.",
+  "Starting now charges {price} to your card today.": "Şimdi başlarsan bugün kartından {price} çekilir.",
+  "Your plan has started": "Planın başladı",
+  "Couldn't start your plan. Try again in a moment.": "Planın başlatılamadı. Birazdan tekrar dene.",
+  "Start my plan now": "Planımı şimdi başlat"
 }

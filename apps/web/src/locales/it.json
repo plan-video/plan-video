@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Nessuna delle reti di questo post può pubblicare da plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Il video del progetto non è stato esportato, quindi il post non ha un video. Aprilo, riprova l'esportazione o allega un video, poi pubblicalo di nuovo.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo.",
-  "A message takes up to {count} files": "Un messaggio accetta fino a {count} file"
+  "A message takes up to {count} files": "Un messaggio accetta fino a {count} file",
+  "Finding clips comes with Creator": "Trovare clip è incluso da Creator in su",
+  "Find the best moments of your streams on Creator and up.": "Trova i momenti migliori delle tue dirette con Creator o superiore.",
+  "You've used your trial's stream scans": "Hai usato le scansioni di dirette della tua prova",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "La tua prova gratuita trova clip in {count} dirette. Avvia ora il tuo piano per continuare, o aspetta che la prova finisca il {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Questa carta ha già avuto una prova gratuita, quindi la prova è stata interrotta e non è stato addebitato nulla. Scegli un piano per iniziare oggi.",
+  "Starting now charges {price} to your card today.": "Se inizi ora, oggi vengono addebitati {price} sulla tua carta.",
+  "Your plan has started": "Il tuo piano è iniziato",
+  "Couldn't start your plan. Try again in a moment.": "Impossibile avviare il tuo piano. Riprova tra un momento.",
+  "Start my plan now": "Avvia il mio piano ora"
 }

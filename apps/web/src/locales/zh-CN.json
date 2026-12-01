@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "这条帖子的平台都无法从 plan.video 发布。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "项目的视频没有导出，所以这条帖子没有视频。打开它，重试导出或添加视频，然后再发一次。",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。",
-  "A message takes up to {count} files": "一条消息最多可附带 {count} 个文件"
+  "A message takes up to {count} files": "一条消息最多可附带 {count} 个文件",
+  "Finding clips comes with Creator": "查找片段需要 Creator 或更高套餐",
+  "Find the best moments of your streams on Creator and up.": "使用 Creator 或更高套餐，找出你直播中的精彩时刻。",
+  "You've used your trial's stream scans": "你已用完试用期的直播扫描次数",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "免费试用可在 {count} 场直播中查找片段。立即开始套餐即可继续，或等到试用期于 {date} 结束。",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "这张卡之前已使用过免费试用，因此本次试用已停止，未产生任何扣款。选择一个套餐即可今天开始。",
+  "Starting now charges {price} to your card today.": "立即开始将于今天从你的卡中扣除 {price}。",
+  "Your plan has started": "你的套餐已开始",
+  "Couldn't start your plan. Try again in a moment.": "无法开始你的套餐，请稍后再试。",
+  "Start my plan now": "立即开始我的套餐"
 }

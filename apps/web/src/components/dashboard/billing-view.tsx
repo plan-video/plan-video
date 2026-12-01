@@ -4,6 +4,7 @@
 
 import { useSearchParams } from "@solidjs/router";
 import { Match, Show, Switch, createEffect, createSignal, on, onMount } from "solid-js";
+import { toast } from "somoto";
 
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { useAuth } from "@/context/auth";
@@ -49,7 +50,12 @@ export function DashboardBillingView() {
   // Back from Stripe: read the new plan now rather than waiting for its webhook.
   const [params] = useSearchParams();
   onMount(() => {
-    if (params.checkout === "success") void syncPlan().catch(() => undefined);
+    if (params.checkout !== "success") return;
+    void syncPlan()
+      .then(({ trialRefused }) => {
+        if (trialRefused) toast.error(t("This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today."), { duration: 12_000 });
+      })
+      .catch(() => undefined);
   });
 
   let body: HTMLDivElement | undefined;

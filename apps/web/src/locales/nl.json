@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Geen van de netwerken van deze post kan vanuit plan.video posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "De video van het project is niet geëxporteerd, dus de post heeft geen video. Open hem, probeer de export opnieuw of voeg een video toe en plaats de post opnieuw.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw.",
-  "A message takes up to {count} files": "Een bericht kan tot {count} bestanden bevatten"
+  "A message takes up to {count} files": "Een bericht kan tot {count} bestanden bevatten",
+  "Finding clips comes with Creator": "Clips vinden zit in Creator en hoger",
+  "Find the best moments of your streams on Creator and up.": "Vind de beste momenten van je streams met Creator en hoger.",
+  "You've used your trial's stream scans": "Je hebt de streamscans van je proefperiode gebruikt",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Je gratis proefperiode vindt clips in {count} streams. Start je abonnement nu om door te gaan, of wacht tot de proefperiode eindigt op {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Deze kaart heeft al eens een gratis proefperiode gehad, dus de proefperiode is gestopt en er is niets afgeschreven. Kies een abonnement om vandaag te beginnen.",
+  "Starting now charges {price} to your card today.": "Als je nu start, wordt vandaag {price} van je kaart afgeschreven.",
+  "Your plan has started": "Je abonnement is gestart",
+  "Couldn't start your plan. Try again in a moment.": "Je abonnement kon niet starten. Probeer het zo nog eens.",
+  "Start my plan now": "Start mijn abonnement nu"
 }

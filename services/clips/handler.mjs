@@ -30,11 +30,15 @@ const MAX_CLIP_SECONDS = 120;
 const SERVER_SCANS = 2;
 const RESULT_HOURS = 6;
 const CHANNEL_MINUTES = 5;
+/** Streams a free trial finds clips in; TRIAL_CLIP_SCANS in apps/web/src/lib/plans.ts must match. */
+const TRIAL_SCANS = 5;
 
 export class Refused extends Error {
-  constructor(status, message) {
+  /** `details` ride along in the answer, so the dashboard can say it in the person's language. */
+  constructor(status, message, details = {}) {
     super(message);
     this.status = status;
+    this.body = { ...details, error: message };
   }
 }
 
@@ -114,6 +118,40 @@ function readJson(req, max = 8 * 1024) {
     });
     req.on("error", reject);
   });
+}
+
+/** A broadcast link's id as the browser keeps it (see sourceOfId); null for a channel's latest broadcast. */
+function broadcastOf(link) {
+  if (!link.vod) return null;
+  return link.source === "twitch" ? link.vod : `${link.source === "kick" ? "kick" : "yt"}:${link.vod}`;
+}
+
+/**
+ * Finding clips comes with Creator and up. A free trial finds them in TRIAL_SCANS streams, and one
+ * already counted can be scanned again. An unreadable row counts as Free, so an outage never grants
+ * scans. True when the stream is to be counted once it's done.
+ */
+async function mayScan(env, user, broadcast) {
+  const res = await supabaseCall(env, `/rest/v1/user_data?select=access_level,trial_until&id=eq.${user.id}`, user.token).catch(() => null);
+  const [row] = res?.ok ? await res.json().catch(() => []) : [];
+  if (!(Number(row?.access_level) >= 2)) throw new Refused(402, "Finding clips comes with Creator and up.", { code: "clips_plan" });
+  if (!(Date.parse(row.trial_until ?? "") > Date.now())) return false;
+  const counted = await supabaseCall(env, `/rest/v1/trial_clip_scans?select=stream&user_id=eq.${user.id}`, user.token).catch(() => null);
+  if (!counted?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+  const streams = ((await counted.json().catch(() => null)) ?? []).map((scanned) => scanned.stream);
+  if (streams.length >= TRIAL_SCANS && !streams.includes(broadcast)) {
+    throw new Refused(402, `You've found clips in the ${TRIAL_SCANS} streams your free trial includes. Start your plan now to keep going.`, {
+      code: "clips_trial_spent",
+      allowance: TRIAL_SCANS,
+      until: row.trial_until,
+    });
+  }
+  return true;
+}
+
+async function countTrialScan(env, user, broadcast) {
+  const res = await supabaseCall(env, "/rest/v1/rpc/count_trial_scan", user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
+  if (!res?.ok) console.error(`clips: ${user.id}'s trial scan of ${broadcast} wasn't counted`);
 }
 
 /** Headers for the services this one asks on the person's behalf: their sign-in and where they are. */
@@ -440,6 +478,7 @@ export async function handleFind(req, res, env, fetchImpl = fetch) {
   if (!query) throw new Refused(400, "Describe the moment you're looking for.");
 
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
+  const inTrial = await mayScan(env, user, vod);
   limit(`find:${user.id}`, 30, 3600, "That's a lot of moments for one hour. Try again later.");
   if (scans >= SERVER_SCANS) throw new Refused(503, "Lots of people are finding clips right now. Try again in a minute.");
 
@@ -451,6 +490,7 @@ export async function handleFind(req, res, env, fetchImpl = fetch) {
   const say = ndjson(res);
   try {
     const result = await find(vod, { req, user, env, say, query, language: body.language, heard: body.heard, fetchImpl, signal: abort.signal });
+    if (inTrial) await countTrialScan(env, user, vod);
     say({ type: "done", ...result });
   } catch (error) {
     if (!abort.signal.aborted) {
@@ -473,7 +513,7 @@ function ndjson(res) {
   };
 }
 
-export async function handleScan(req, res, env, fetchImpl = fetch) {
+export async function handleScan(req, res, env, fetchImpl = fetch, sound) {
   if (req.method !== "POST") throw new Refused(405, "Use POST.");
   const user = await userFor(req, env);
   const body = await readJson(req);
@@ -493,6 +533,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch) {
   }
 
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
+  const inTrial = await mayScan(env, user, broadcastOf(link));
   limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
   if (scans >= SERVER_SCANS) throw new Refused(503, "Lots of people are finding clips right now. Try again in a minute.");
 
@@ -503,7 +544,8 @@ export async function handleScan(req, res, env, fetchImpl = fetch) {
   res.on("close", stop);
   const say = ndjson(res);
   try {
-    const result = await scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, fetchImpl, signal: abort.signal });
+    const result = await scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, fetchImpl, signal: abort.signal, sound });
+    if (inTrial) await countTrialScan(env, user, result.video.id);
     if (results.size > 200) results.clear();
     results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
     say({ type: "done", ...result });

@@ -4246,5 +4246,14 @@
   "None of this post's networks can publish from plan.video.": "Ninguna de las redes de esta publicación puede publicar desde plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "El video del proyecto no se exportó, así que la publicación no tiene video. Ábrela, reintenta la exportación o adjunta un video y vuelve a publicarla.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "El contenido de la publicación nunca llegó al almacenamiento de plan.video. Abre plan.video en el navegador donde se creó y vuelve a publicarla.",
-  "A message takes up to {count} files": "Un mensaje admite hasta {count} archivos"
+  "A message takes up to {count} files": "Un mensaje admite hasta {count} archivos",
+  "Finding clips comes with Creator": "Encontrar clips viene con Creator",
+  "Find the best moments of your streams on Creator and up.": "Encuentra los mejores momentos de tus directos con Creator o superior.",
+  "You've used your trial's stream scans": "Has usado los escaneos de directos de tu prueba",
+  "Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.": "Tu prueba gratis encuentra clips en {count} directos. Empieza tu plan ahora para seguir, o espera a que la prueba termine el {date}.",
+  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Esta tarjeta ya tuvo una prueba gratis, así que la prueba se detuvo y no se cobró nada. Elige un plan para empezar hoy.",
+  "Starting now charges {price} to your card today.": "Si empiezas ahora, se cobrarán {price} a tu tarjeta hoy.",
+  "Your plan has started": "Tu plan ha empezado",
+  "Couldn't start your plan. Try again in a moment.": "No se pudo empezar tu plan. Inténtalo de nuevo en un momento.",
+  "Start my plan now": "Empezar mi plan ahora"
 }

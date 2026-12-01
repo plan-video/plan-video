@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
 
-import { ANON, makeUser, refuses, rpc, sql } from "./helpers.mjs";
+import { ANON, call, makeUser, refuses, rpc, sql } from "./helpers.mjs";
 
 const KEY = randomBytes(32).toString("base64url");
 const hashOf = (key) => createHash("sha256").update(key).digest("hex");
@@ -45,6 +45,7 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_link_customer", { person: person.id, previous: null, customer: "cus_thief" }],
     ["billing_set_plan", { customer: "cus_thief", level: 4, extras: 900, person: person.id }],
     ["billing_set_trial", { customer: "cus_thief", until: "2099-01-01T00:00:00Z" }],
+    ["billing_claim_trial_card", { card: "fp_thief", subscription: "sub_thief" }],
   ];
   for (const [name, args] of calls) {
     await refuses(rpc(ANON, name, { ...args, key: "wrong" }), "42501");
@@ -72,4 +73,33 @@ test("a plan is a level from 1 to 4 with no fewer than 0 extra accounts", async 
   await refuses(billing("billing_set_plan", { customer: "cus_levels", level: 0, extras: 0 }), "22023");
   await refuses(billing("billing_set_plan", { customer: "cus_levels", level: 2, extras: -1 }), "22023");
   assert.equal(planOf(person.id), "cus_levels 1 0");
+});
+
+test("a card's first trial keeps it, so another subscription on that card is refused one", async () => {
+  const card = `fp_${randomBytes(6).toString("hex")}`;
+  assert.equal(await billing("billing_claim_trial_card", { card, subscription: "sub_first" }), true);
+  assert.equal(await billing("billing_claim_trial_card", { card, subscription: "sub_first" }), true);
+  assert.equal(await billing("billing_claim_trial_card", { card, subscription: "sub_second" }), false);
+  assert.equal(await billing("billing_claim_trial_card", { card: `${card}_other`, subscription: "sub_second" }), true);
+  await refuses(billing("billing_claim_trial_card", { card: "", subscription: "sub_first" }), "22023");
+});
+
+test("trial clip scans count each stream once, are read by their owner only, and can't be taken back", async () => {
+  const person = await makeUser("trial-scans");
+  const other = await makeUser("trial-scans-other");
+  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "111" }), 1);
+  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "111" }), 1);
+  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "kick:abc" }), 2);
+  await refuses(rpc(ANON, "count_trial_scan", { broadcast: "111" }), "42501");
+
+  const own = await call(`/rest/v1/trial_clip_scans?select=stream&user_id=eq.${person.id}`, { token: person.token });
+  assert.deepEqual(own.data.map((row) => row.stream).sort(), ["111", "kick:abc"]);
+  const theirs = await call(`/rest/v1/trial_clip_scans?select=stream&user_id=eq.${person.id}`, { token: other.token });
+  assert.deepEqual(theirs.data, []);
+
+  await call(`/rest/v1/trial_clip_scans?user_id=eq.${person.id}`, { token: person.token, method: "DELETE" });
+  const added = await call("/rest/v1/trial_clip_scans", { token: other.token, method: "POST", body: { user_id: other.id, stream: "222" } });
+  assert.ok(added.status >= 400, `a person added a row: ${added.status}`);
+  assert.equal(sql(`select count(*) from public.trial_clip_scans where user_id = '${person.id}';`), "2");
+  assert.equal(sql(`select count(*) from public.trial_clip_scans where user_id = '${other.id}';`), "0");
 });
