@@ -9,6 +9,7 @@ import { useWorld } from "@plan.video/koota-solid";
 
 import {
   AddButton,
+  IconToggle,
   MoreOptions,
   NameRow,
   OptionList,
@@ -33,6 +34,7 @@ import {
 import { DEFAULT_CS2_KILLFEED, renderCs2Killfeed, USUAL_CS2_KILLFEED, type Cs2KillfeedSpec, type Cs2Side } from "@/lib/cs2-killfeed";
 import {
   CS2_EXTRAS,
+  CS2_FLASH_ASSIST_URL,
   CS2_WEAPON_GROUPS,
   cs2Weapon,
   cs2Weapons,
@@ -57,6 +59,11 @@ const ANIMATIONS: { id: KillfeedAnimation; label: string }[] = [
   { id: "none", label: msg("None") },
   { id: "slide", label: msg("Slide") },
   { id: "fade", label: msg("Fade") },
+];
+
+const BORDERS: { id: "red" | "none"; label: string }[] = [
+  { id: "red", label: msg("Red") },
+  { id: "none", label: msg("None") },
 ];
 
 const SIDES: { id: Cs2Side; label: string }[] = [
@@ -121,11 +128,31 @@ export function Cs2KillfeedPanel() {
           <Section label={t("Players")} action={<SwapButton onClick={swap} />}>
             <div class="flex flex-col gap-1.5">
               <NameRow label={t("Killer")} color={killerColor()} value={spec().killer} onChange={(killer) => setSpec("killer", killer)} />
+              <NameRow
+                label={t("Assist")}
+                color={killerColor()}
+                value={spec().assister ?? ""}
+                placeholder={t("None")}
+                onChange={(assister) => setSpec("assister", assister)}
+                trailing={
+                  <IconToggle
+                    label={t("Flash assist")}
+                    icon={CS2_FLASH_ASSIST_URL}
+                    on={!!spec().flashAssist}
+                    disabled={!spec().assister?.trim()}
+                    onChange={(on) => setSpec("flashAssist", on)}
+                  />
+                }
+              />
               <NameRow label={t("Victim")} color={victimColor()} value={spec().victim} onChange={(victim) => setSpec("victim", victim)} />
             </div>
           </Section>
 
           <WeaponSection />
+
+          <Row label={t("Border")}>
+            <Segmented options={BORDERS} value={spec().mine === false ? "none" : "red"} onChange={(border) => setSpec("mine", border === "red")} />
+          </Row>
 
           <Section label={t("Extras")}>
             <ToggleGrid count={CS2_EXTRAS.length}>
@@ -164,7 +191,7 @@ const handleDragStart = (event: DragEvent) => {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
 };
 
-const COVER_KILLFEED: Cs2KillfeedSpec = { ...DEFAULT_CS2_KILLFEED, extras: ["Headshot"] };
+const COVER_KILLFEED: Cs2KillfeedSpec = { ...DEFAULT_CS2_KILLFEED, extras: ["headshot"] };
 
 export function Cs2KillfeedCover() {
   return (
