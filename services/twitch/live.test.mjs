@@ -198,6 +198,25 @@ test("the bot stays under Twitch's reply limit across channels", async () => {
   live.stop();
 });
 
+test("where its own replies show it's a mod or VIP, the bot keeps replying past the limit, and only there", async () => {
+  const many = Array.from({ length: 25 }, (_, i) => channel({ broadcasterId: `b${i}`, userId: `u${i}` }));
+  const { calls, api, store } = fakes({ rows: many });
+  const live = createLive({ env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => 5_000, log: { error: () => {} } });
+  await live.start();
+  const echo = (broadcaster, badges) => live.onChat(chat("Clipped!", { broadcaster_user_id: broadcaster, chatter_user_id: "bot1", badges: badges.map((set_id) => ({ set_id })) }));
+  for (let i = 0; i < 18; i++) await live.onChat(chat("!clip", { broadcaster_user_id: `b${i}` }));
+  await echo("b20", ["moderator"]);
+  await echo("b21", ["vip"]);
+  await echo("b22", ["moderator"]);
+  await echo("b22", []);
+  for (const id of ["b18", "b20", "b21", "b22"]) await live.onChat(chat("!clip", { broadcaster_user_id: id }));
+  assert.deepEqual(calls.replies.slice(18).map((reply) => reply.broadcasterId), ["b20", "b21"]);
+  assert.equal(live.moderator("b20"), true);
+  assert.equal(live.moderator("b22"), false);
+  assert.equal(live.botLogin(), "planvideo");
+  live.stop();
+});
+
 test("who may clip goes by chat badges, and the broadcaster always may", () => {
   const by = (...badges) => chat("!clip", { badges: badges.map((set_id) => ({ set_id, id: "1", info: "" })) });
   assert.equal(mayClip(by(), "everyone"), true);

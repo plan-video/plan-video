@@ -583,6 +583,7 @@
   "Counted back from when the command was typed.": "명령어가 입력된 순간부터 거슬러 올라갑니다.",
   "Reply in chat": "채팅에 답장",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "클립 링크를 올립니다. 어느 쪽이든 클립은 Stream Clipper에 나타납니다.",
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "채팅에 <code>/mod {bot}</code>을(를) 입력하면 여러 채널이 동시에 클립을 만들어도 봇이 계속 답할 수 있어요.",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "방송 중에 누군가 채팅에 {commands}을(를) 입력하면 plan.video가 그 장면을 Twitch 클립으로 만듭니다.",
   "Clips the moment a command is typed and replies in chat with the link.": "명령어가 입력되는 순간 클립을 만들고 채팅에 링크로 답해요.",
   "Live bot paused": "라이브 봇 일시 중지됨",

@@ -583,6 +583,7 @@
   "Counted back from when the command was typed.": "从输入命令的那一刻往前算。",
   "Reply in chat": "在聊天中回复",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "发送剪辑链接。无论开关与否，剪辑都会显示在 Stream Clipper 中。",
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "在聊天中输入 <code>/mod {bot}</code>，这样即使很多频道同时剪辑，机器人也能继续回复。",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "直播时有人在聊天中输入 {commands}，plan.video 就会把那一刻剪成 Twitch 剪辑。",
   "Clips the moment a command is typed and replies in chat with the link.": "有人输入命令的那一刻就剪辑，并在聊天里回复链接。",
   "Live bot paused": "直播机器人已暂停",

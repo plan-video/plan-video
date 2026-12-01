@@ -17,7 +17,7 @@ import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { MOST_CHAT_COMMANDS, MOST_CHAT_COMMAND_LETTERS, addChatCommand, chatCommands, loadClipWords, removeChatCommand } from "@/lib/clip-words";
 import { inGuestMode } from "@/lib/guest";
-import { t } from "@/lib/i18n";
+import { rich, t } from "@/lib/i18n";
 import { ClipsRefused } from "@/lib/stream-clips";
 import {
   disconnectTwitch,
@@ -267,6 +267,16 @@ function SettingRows(props: {
         props.settings.replies,
         (replies) => void change({ replies }),
       )}
+      <Show when={props.settings.replies && !twitchChannel()?.moderator && twitchChannel()?.bot}>
+        {(bot) => (
+          <p class="pb-2.5 text-xxs text-muted-foreground">
+            {rich("Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.", {
+              bot: bot(),
+              code: (text) => <code class="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{text}</code>,
+            })}
+          </p>
+        )}
+      </Show>
     </>
   );
 }

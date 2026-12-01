@@ -26,7 +26,12 @@ const CLIP_WAIT_MS = 60_000;
 const CLIP_POLL_MS = 2_000;
 /** A bot that isn't a mod may send 20 messages in 30 seconds before Twitch ignores it for an hour. */
 const REPLIES = 18;
+/** Where it's a mod or VIP it may go on to 100, though those messages still count toward the 20. */
+const REPLIES_RAISED = 90;
 const REPLIES_MS = 30_000;
+const RAISED = new Set(["broadcaster", "lead_moderator", "moderator", "vip"]);
+/** Twitch says badges change and should be read on each message, so a role seen on the bot's own reply is trusted this long. */
+const ROLE_MS = 30 * 60_000;
 const AHEAD_MS = 5 * 60_000;
 const VALIDATE_MS = 60 * 60_000;
 export const FOLLOW_MS = 5_000;
@@ -77,6 +82,7 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
   const channels = new Map();
   const subscriptions = new Map();
   const lastClip = new Map();
+  const raised = new Map();
   const seen = new Set();
   const sent = [];
   const pending = new Map();
@@ -102,10 +108,15 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       if (!bot.refresh) throw new Error("The Twitch bot isn't signed in: set TWITCH_BOT_REFRESH_TOKEN.");
     }
     if (force || !bot.access || bot.expiresAt - now() < AHEAD_MS) {
-      bot = { ...(await api.refreshSession(env, bot.refresh)), id: bot.id };
+      bot = { ...(await api.refreshSession(env, bot.refresh)), id: bot.id, login: bot.login };
       await store.saveBotSession(bot).catch((error) => log.error("twitch: bot login not saved", error));
     }
-    if (!bot.id) bot.id = (await api.me(env, bot.access)).id;
+    if (!bot.id || !bot.login) {
+      const { id, login } = await api.me(env, bot.access);
+      bot = { ...bot, id, login };
+      // Saved with its name, so a dev server can tell streamers which account to make a mod.
+      await store.saveBotSession(bot).catch((error) => log.error("twitch: bot login not saved", error));
+    }
     return bot;
   }
 
@@ -128,10 +139,12 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
     return renewing;
   }
 
+  const raisedIn = (broadcasterId) => now() - (raised.get(broadcasterId) ?? -Infinity) < ROLE_MS;
+
   function reply(channel, message, replyTo) {
     const at = now();
     while (sent.length && at - sent[0] > REPLIES_MS) sent.shift();
-    if (sent.length >= REPLIES) return Promise.resolve(false);
+    if (sent.length >= (raisedIn(channel.broadcasterId) ? REPLIES_RAISED : REPLIES)) return Promise.resolve(false);
     sent.push(at);
     return (async () => {
       const id = (await botAccess()).id;
@@ -175,6 +188,11 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
 
   /** Clips the moment someone asked for and replies. Returns what happened, for tests and logs. */
   async function onChat(event) {
+    if (bot?.id && event.chatter_user_id === bot.id) {
+      if ((event.badges ?? []).some((badge) => RAISED.has(badge?.set_id))) raised.set(event.broadcaster_user_id, now());
+      else raised.delete(event.broadcaster_user_id);
+      return null;
+    }
     let channel = channels.get(event.broadcaster_user_id);
     if (!channel || event.chatter_user_id === bot?.id || !commandIn(event.message?.text, channel.commands)) return null;
     const at = now();
@@ -407,5 +425,8 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       if (channel) Object.assign(channel, { commands, settings });
     },
     listening: (broadcasterId) => subscriptions.has(broadcasterId),
+    /** Whether the bot's last reply in that chat carried a mod or VIP badge. */
+    moderator: raisedIn,
+    botLogin: () => bot?.login ?? "",
   };
 }

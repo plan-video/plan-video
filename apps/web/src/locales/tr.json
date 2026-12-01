@@ -583,6 +583,7 @@
   "Counted back from when the command was typed.": "Komutun yazıldığı andan geriye doğru sayılır.",
   "Reply in chat": "Sohbette yanıtla",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Klibin bağlantısını yazar. Klipler her durumda Stream Clipper'da görünür.",
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Sohbetine <code>/mod {bot}</code> yaz, böylece birçok kanal aynı anda klip aldığında da bot yanıt verebilir.",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "Yayındayken biri sohbetine {commands} yazdığında plan.video o anın Twitch klibini yapar.",
   "Clips the moment a command is typed and replies in chat with the link.": "Bir komut yazıldığı anda klip çıkarır ve sohbete bağlantıyla yanıt verir.",
   "Live bot paused": "Canlı bot duraklatıldı",

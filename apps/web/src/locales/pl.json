@@ -583,6 +583,7 @@
   "Counted back from when the command was typed.": "Liczone wstecz od chwili wpisania komendy.",
   "Reply in chat": "Odpowiadaj na czacie",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Wysyła link do klipu. Klipy i tak pojawiają się w Stream Clipper.",
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Wpisz <code>/mod {bot}</code> na swoim czacie, żeby bot mógł odpowiadać nawet wtedy, gdy wiele kanałów robi klipy naraz.",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "Gdy ktoś wpisze {commands} na twoim czacie podczas transmisji, plan.video zrobi klip tej chwili na Twitchu.",
   "Clips the moment a command is typed and replies in chat with the link.": "Robi klip, gdy tylko ktoś wpisze komendę, i odpowiada na czacie linkiem.",
   "Live bot paused": "Bot na żywo wstrzymany",
