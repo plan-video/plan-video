@@ -16,6 +16,7 @@ import SquareLucide from "lucide-solid/icons/square";
 import ThumbsDownLucide from "lucide-solid/icons/thumbs-down";
 import ThumbsUpLucide from "lucide-solid/icons/thumbs-up";
 import XLucide from "lucide-solid/icons/x";
+import { toast } from "somoto";
 
 import { Markdown } from "@/agent-chat/markdown";
 import { confirmButtons, confirmDetail, ConfirmPost, confirmTitle, TikTokConsent } from "@/components/agent-confirm";
@@ -24,9 +25,11 @@ import { PlaneButton, planeButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { DashboardSidebarSection, dashboardNavItemClass } from "@/components/dashboard/sidebar";
 import { AccountAvatar } from "@/components/publish/account-avatar";
+import { createDropHandlers } from "@/components/publish/controls";
 import { MediaPicker } from "@/components/publish/media-picker";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/auth";
+import { droppedFiles } from "@/engine/asset-actions";
 import {
   agentChat,
   chatItems,
@@ -54,7 +57,7 @@ import { toolLabel, type StepStatus } from "@/lib/agent-tools";
 import { cx } from "@/lib/cva";
 import { askForAccount } from "@/lib/guest";
 import { msg, t } from "@/lib/i18n";
-import { loadMediaLibrary, mediaItems, type MediaItem } from "@/lib/media-library";
+import { addToLibrary, loadMediaLibrary, mediaItems, type MediaItem } from "@/lib/media-library";
 import { PLATFORM_IDS, type PlatformId } from "@/lib/social";
 import { accountLabel, loadSocialConnections, socialConnections } from "@/lib/social-connections";
 
@@ -438,8 +441,21 @@ function ChannelPicker() {
   );
 }
 
+function attach(items: readonly MediaItem[]) {
+  setDraftMedia((current) => [...current, ...items.filter((item) => !current.some((row) => row.id === item.id))].slice(0, MAX_MEDIA));
+}
+
+async function attachDropped(files: File[]) {
+  if (!files.length) return;
+  const room = MAX_MEDIA - draftMedia().length;
+  if (room <= 0) return void toast(t("A message takes up to {count} files", { count: MAX_MEDIA }));
+  const { added, existing, problems } = await addToLibrary(files.slice(0, room));
+  attach([...added, ...existing]);
+  if (problems.length) toast.error(t("{count, plural, =1 {Couldn't add a file} other {Couldn't add # files}}", { count: problems.length }), { description: t(problems[0]!) });
+}
+
 /** Its text is the one draft the panel and the page share (lib/agent-chat). */
-function Composer(props: { placeholder: string; compact?: boolean; class?: string; ref(input: HTMLTextAreaElement): void }) {
+function Composer(props: { placeholder: string; compact?: boolean; dragging?: boolean; class?: string; ref(input: HTMLTextAreaElement): void }) {
   const auth = useAuth();
   let input: HTMLTextAreaElement | undefined;
 
@@ -456,10 +472,11 @@ function Composer(props: { placeholder: string; compact?: boolean; class?: strin
   });
 
   const pick = (files: File[]) => {
-    const items = files
-      .map((file) => mediaItems().find((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified))
-      .filter((item): item is MediaItem => !!item);
-    setDraftMedia((current) => [...current, ...items.filter((item) => !current.some((row) => row.id === item.id))].slice(0, MAX_MEDIA));
+    attach(
+      files
+        .map((file) => mediaItems().find((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified))
+        .filter((item): item is MediaItem => !!item),
+    );
   };
 
   const canSend = () => !agentChat.busy && (!!draftText().trim() || draftMedia().length > 0);
@@ -485,6 +502,7 @@ function Composer(props: { placeholder: string; compact?: boolean; class?: strin
         class={cx(
           !props.compact && COLUMN,
           "flex flex-col rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) transition-colors focus-within:border-(--plane-border-strong)",
+          props.dragging && "border-(--plane-accent-primary) focus-within:border-(--plane-accent-primary)",
         )}
       >
         <Show when={draftMedia().length}>
@@ -593,6 +611,9 @@ export function AssistantChat(props: { compact?: boolean }) {
   const fresh = () => !agentChat.opening && !agentChat.busy && !agentChat.error && !items().length;
   const column = () => (props.compact ? "w-full" : COLUMN);
 
+  const [dragging, setDragging] = createSignal(false);
+  const drop = createDropHandlers((files) => void attachDropped(files), setDragging, droppedFiles);
+
   let input: HTMLTextAreaElement | undefined;
   const suggest = (text: string) => {
     setDraftText(text);
@@ -601,7 +622,7 @@ export function AssistantChat(props: { compact?: boolean }) {
   };
 
   return (
-    <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" {...drop}>
       <Show
         when={!fresh()}
         fallback={
@@ -653,6 +674,7 @@ export function AssistantChat(props: { compact?: boolean }) {
       </Show>
       <Composer
         compact={props.compact}
+        dragging={dragging()}
         placeholder={fresh() ? t("Describe a post, or ask about your numbers…") : t("Reply…")}
         class={props.compact ? "pb-3" : fresh() ? undefined : "pb-5"}
         ref={(element) => (input = element)}

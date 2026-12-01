@@ -4245,5 +4245,6 @@
   "This post isn't saved yet. Wait a moment and try again.": "Ten post nie został jeszcze zapisany. Poczekaj chwilę i spróbuj ponownie.",
   "None of this post's networks can publish from plan.video.": "Żadna z sieci tego posta nie może publikować z plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Film z projektu nie został wyeksportowany, więc post nie ma filmu. Otwórz go, ponów eksport lub załącz film i opublikuj ponownie.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Multimedia posta nigdy nie dotarły do miejsca plan.video. Otwórz plan.video w przeglądarce, w której powstał, i opublikuj go ponownie."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Multimedia posta nigdy nie dotarły do miejsca plan.video. Otwórz plan.video w przeglądarce, w której powstał, i opublikuj go ponownie.",
+  "A message takes up to {count} files": "Wiadomość mieści do {count} plików"
 }
