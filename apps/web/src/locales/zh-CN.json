@@ -4045,5 +4045,6 @@
   "This post isn't saved yet. Wait a moment and try again.": "这条帖子还没有保存。请稍等片刻再试。",
   "None of this post's networks can publish from plan.video.": "这条帖子的平台都无法从 plan.video 发布。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "项目的视频没有导出，所以这条帖子没有视频。打开它，重试导出或添加视频，然后再发一次。",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。"
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。",
+  "A message takes up to {count} files": "一条消息最多可附带 {count} 个文件"
 }
