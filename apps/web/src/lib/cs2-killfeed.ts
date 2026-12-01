@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Copies the bar, type, colours and pictures of github.com/StrikerProd09/killfeed-generator.
+// Copies the bar, type and colours of github.com/StrikerProd09/killfeed-generator; the icons are the game's own.
 
 import fontUrl from "@/assets/fonts/StratumNo2-Bold.otf?url";
 
-import { CS2_EXTRAS, cs2Weapon } from "./cs2-killfeed-assets";
+import { CS2_EXTRAS, CS2_FLASH_ASSIST_URL, cs2Weapon } from "./cs2-killfeed-assets";
 import { fitName, shareRoom, type FittedName } from "./killfeed-fit";
 import { USUAL_NAME } from "./killfeed-feed";
 
@@ -18,8 +18,14 @@ export type Cs2KillfeedSpec = {
   weapon: string;
   /** CT is blue then gold, the generator's default. */
   side: Cs2Side;
-  /** Drawn in the generator's order. Fly sits before the weapon. */
+  /** Marks by id, drawn where the game draws them whatever their order here. */
   extras: string[];
+  /** Who helped, drawn as "+ name" after the killer; empty for no one. */
+  assister?: string;
+  /** The help was a flash: its icon goes before the helper's name. */
+  flashAssist?: boolean;
+  /** The game rings your own kills in red; others' have no ring. */
+  mine?: boolean;
 };
 
 export const DEFAULT_CS2_KILLFEED: Cs2KillfeedSpec = {
@@ -28,6 +34,9 @@ export const DEFAULT_CS2_KILLFEED: Cs2KillfeedSpec = {
   weapon: "ak47",
   side: "ct",
   extras: [],
+  assister: "",
+  flashAssist: false,
+  mine: true,
 };
 
 /** The narrowest a placed notice is. */
@@ -50,6 +59,7 @@ const CT = "#a2aed5";
 const T = "#f6d180";
 const BACKGROUND = "rgba(12, 12, 12, 0.7)";
 const BORDER_COLOR = "rgb(181, 72, 57)";
+const PLUS = "rgba(255, 255, 255, 0.75)";
 
 let fontLoad: Promise<void> | undefined;
 
@@ -83,7 +93,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return loading;
 }
 
-type TextPart = { kind: "text"; text: string; color: string; width: number };
+type TextPart = { kind: "text"; text: string; color: string; width: number; size: number };
 type IconPart = { kind: "icon"; image: HTMLImageElement; width: number };
 type Part = TextPart | IconPart;
 
@@ -95,13 +105,17 @@ function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, width: num
 export async function renderCs2Killfeed(spec: Cs2KillfeedSpec, scale = 1, fixedWidth?: number): Promise<HTMLCanvasElement> {
   const weapon = cs2Weapon(spec.weapon) ?? cs2Weapon(DEFAULT_CS2_KILLFEED.weapon)!;
   const selected = new Set(spec.extras);
-  const prefix = CS2_EXTRAS.filter((extra) => extra.place === "prefix" && selected.has(extra.id));
-  const suffix = CS2_EXTRAS.filter((extra) => extra.place === "suffix" && selected.has(extra.id));
+  const marks = (place: string) => CS2_EXTRAS.filter((extra) => extra.place === place && selected.has(extra.id));
+  const assister = spec.assister?.trim() ?? "";
+  const flash = !!assister && !!spec.flashAssist;
+  const load = (extras: { url: string }[]) => Promise.all(extras.map((extra) => loadImage(extra.url)));
 
-  const [weaponImage, prefixImages, suffixImages] = await Promise.all([
+  const [weaponImage, leadImages, prefixImages, suffixImages, flashImages] = await Promise.all([
     loadImage(weapon.url),
-    Promise.all(prefix.map((extra) => loadImage(extra.url))),
-    Promise.all(suffix.map((extra) => loadImage(extra.url))),
+    load(marks("lead")),
+    load(marks("prefix")),
+    load(marks("suffix")),
+    load(flash ? [{ url: CS2_FLASH_ASSIST_URL }] : []),
     loadCs2KillfeedFont().catch(() => undefined),
   ]);
 
@@ -122,32 +136,34 @@ export async function renderCs2Killfeed(spec: Cs2KillfeedSpec, scale = 1, fixedW
   const killerColor = spec.side === "ct" ? CT : T;
   const victimColor = spec.side === "ct" ? T : CT;
   const icon = (image: HTMLImageElement): IconPart => ({ kind: "icon", image, width: iconWidth(image) });
+  const text = (value: string, color: string): TextPart => ({ kind: "text", text: value, color, width: textWidth(value), size: fontSize });
+  const killerPart = text(spec.killer, killerColor);
+  const victimPart = text(spec.victim, victimColor);
   const parts: Part[] = [
-    { kind: "text", text: spec.killer, color: killerColor, width: textWidth(spec.killer) },
+    ...leadImages.map(icon),
+    killerPart,
+    ...(assister ? [text("+", PLUS), ...flashImages.map(icon), text(assister, killerColor)] : []),
     ...prefixImages.map(icon),
     icon(weaponImage),
     ...suffixImages.map(icon),
-    { kind: "text", text: spec.victim, color: victimColor, width: textWidth(spec.victim) },
+    victimPart,
   ];
 
   // In a set width the names give way when too long, and the spare room goes either side of what's between them.
-  const killerPart = parts[0] as TextPart;
-  const victimPart = parts[parts.length - 1] as TextPart;
-  const names: FittedName[] = [
-    { text: killerPart.text, size: fontSize, width: killerPart.width },
-    { text: victimPart.text, size: fontSize, width: victimPart.width },
-  ];
   const frame = parts.reduce((sum, part) => sum + part.width, 0) - killerPart.width - victimPart.width + gap * Math.max(0, parts.length - 1) + padX * 2 + border * 2;
   let spare = 0;
   if (fixedWidth !== undefined) {
     const room = fixedWidth * s - frame;
     if (killerPart.width + victimPart.width > room) {
       const [killerRoom, victimRoom] = shareRoom(Math.max(0, room), killerPart.width, victimPart.width);
-      names[0] = fitName(measure, font, killerPart.text, fontSize, killerRoom);
-      names[1] = fitName(measure, font, victimPart.text, fontSize, victimRoom);
+      for (const [part, partRoom] of [
+        [killerPart, killerRoom],
+        [victimPart, victimRoom],
+      ] as const) {
+        const fitted: FittedName = fitName(measure, font, part.text, fontSize, partRoom);
+        Object.assign(part, { text: fitted.text, width: fitted.width, size: fitted.size });
+      }
       measure.font = font(fontSize);
-      Object.assign(killerPart, { text: names[0].text, width: names[0].width });
-      Object.assign(victimPart, { text: names[1].text, width: names[1].width });
     }
     spare = Math.max(0, room - killerPart.width - victimPart.width);
   }
@@ -165,10 +181,12 @@ export async function renderCs2Killfeed(spec: Cs2KillfeedSpec, scale = 1, fixedW
   ctx.fillStyle = BACKGROUND;
   ctx.fill();
 
-  rounded(ctx, border / 2, border / 2, width - border, height - border, RADIUS * s - border / 2);
-  ctx.lineWidth = border;
-  ctx.strokeStyle = BORDER_COLOR;
-  ctx.stroke();
+  if (spec.mine !== false) {
+    rounded(ctx, border / 2, border / 2, width - border, height - border, RADIUS * s - border / 2);
+    ctx.lineWidth = border;
+    ctx.strokeStyle = BORDER_COLOR;
+    ctx.stroke();
+  }
 
   ctx.font = measure.font;
   ctx.textBaseline = "alphabetic";
@@ -184,18 +202,17 @@ export async function renderCs2Killfeed(spec: Cs2KillfeedSpec, scale = 1, fixedW
   ctx.shadowColor = "rgba(0, 0, 0, 0.56)";
 
   let x = border + padX;
-  for (const [index, part] of parts.entries()) {
-    if (index === parts.length - 1) x += spare / 2;
+  for (const part of parts) {
+    if (part === victimPart) x += spare / 2;
     if (part.kind === "text") {
-      const size = names[index === 0 ? 0 : 1]!.size;
-      ctx.font = font(size);
+      ctx.font = font(part.size);
       ctx.fillStyle = part.color;
-      ctx.fillText(part.text, x, baseline + ((ascent - descent) * (size / fontSize - 1)) / 2);
+      ctx.fillText(part.text, x, baseline + ((ascent - descent) * (part.size / fontSize - 1)) / 2);
     } else {
       ctx.drawImage(part.image, x, contentTop, part.width, iconH);
     }
     x += part.width + gap;
-    if (index === 0) x += spare / 2;
+    if (part === killerPart) x += spare / 2;
   }
 
   return element;

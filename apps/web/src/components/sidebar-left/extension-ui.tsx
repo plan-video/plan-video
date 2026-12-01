@@ -118,20 +118,39 @@ export function AddButton(props: { label?: string; busy?: boolean; disabled?: bo
   );
 }
 
-export function NameRow(props: { label: string; color: string; value: string; onChange: (value: string) => void }) {
+export function NameRow(props: { label: string; color: string; value: string; onChange: (value: string) => void; placeholder?: string; trailing?: JSX.Element }) {
   return (
-    <label class="flex h-8 items-center gap-2 rounded-md bg-input px-2.5 focus-within:ring-1 focus-within:ring-ring">
+    <label class="flex h-8 items-center gap-2 rounded-md bg-input pl-2.5 focus-within:ring-1 focus-within:ring-ring" classList={{ "pr-2.5": !props.trailing, "pr-1": !!props.trailing }}>
       <span class="w-12 shrink-0 text-xs font-450" style={{ color: props.color }}>{props.label}</span>
       <input
         type="text"
         value={props.value}
-        placeholder={t("Name")}
+        placeholder={props.placeholder ?? t("Name")}
         aria-label={t("{role} name", { role: props.label })}
         onInput={(event) => props.onChange(event.currentTarget.value)}
         onKeyDown={(event) => event.stopPropagation()}
         class="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
       />
+      {props.trailing}
     </label>
+  );
+}
+
+/** A small on/off button for an icon, as inside a NameRow. */
+export function IconToggle(props: { label: string; icon: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.on}
+      aria-label={props.label}
+      title={props.label}
+      disabled={props.disabled}
+      class="grid size-6 shrink-0 place-items-center rounded-[5px] bg-[#101612] transition-colors focus-ring disabled:opacity-40"
+      classList={{ "ring-1 ring-primary": props.on }}
+      onClick={() => props.onChange(!props.on)}
+    >
+      <img src={props.icon} alt="" draggable={false} class="size-4 object-contain" classList={{ "opacity-50": !props.on }} />
+    </button>
   );
 }
 
