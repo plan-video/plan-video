@@ -381,15 +381,7 @@ async function transcribe(req, res, env, user) {
       }
     });
 
-    const form = new FormData();
-    form.set("model_id", "scribe_v3");
-    form.set("file", await openAsBlob(file, { type: "audio/wav" }), "audio");
-    form.set("timestamps_granularity", "word");
-    // Captions show what was said. "(gunshots)" is not a word.
-    form.set("tag_audio_events", "false");
-    // Game sound, teammates and the creator are told apart, so the editor can drop a voice.
-    form.set("diarize", "true");
-    for (const term of keytermsOf(req.headers["x-caption-words"])) form.append("keyterms", term);
+    const form = scribeForm(await openAsBlob(file, { type: "audio/wav" }), keytermsOf(req.headers["x-caption-words"]));
 
     let scribe;
     try {
@@ -424,7 +416,20 @@ async function transcribe(req, res, env, user) {
   }
 }
 
-function toTranscript(payload) {
+export function scribeForm(audio, keyterms = []) {
+  const form = new FormData();
+  form.set("model_id", "scribe_v3");
+  form.set("file", audio, "audio");
+  form.set("timestamps_granularity", "word");
+  // Captions show what was said. "(gunshots)" is not a word.
+  form.set("tag_audio_events", "false");
+  // Game sound, teammates and the creator are told apart, so the editor can drop a voice.
+  form.set("diarize", "true");
+  for (const term of keyterms) form.append("keyterms", term);
+  return form;
+}
+
+export function toTranscript(payload) {
   const words = wordsOf(payload?.words);
   const segments = [];
   let current = [];

@@ -216,16 +216,35 @@ export async function findPlaylists(vod, fetchImpl = fetch) {
   return parseMaster(await res.text());
 }
 
-/** Viewers' clips of this broadcast: their stretch of it, title and views. */
+const CLIP_FIELDS = "slug title viewCount durationSeconds videoOffsetSeconds";
+const CLIP_PERIODS = ["LAST_DAY", "LAST_WEEK", "LAST_MONTH", "ALL_TIME"];
+
+/**
+ * Viewers' clips of this broadcast: their stretch of it, title and views. Twitch lists a broadcast's clips
+ * in time order and stops at 100, so a busy stream's end early; the channel's most viewed clips of each
+ * period fill in the rest. A period Twitch fails to answer is left out.
+ */
 export async function findViewerClips(vod, fetchImpl = fetch) {
-  const payload = await gql(
-    { query: `{ video(id: ${JSON.stringify(vod)}) { clips(first: 100) { edges { node { title viewCount durationSeconds videoOffsetSeconds } } } } }` },
-    fetchImpl,
-  );
-  return (payload.data?.video?.clips?.edges ?? []).flatMap(({ node }) => {
-    const start = Number(node?.videoOffsetSeconds);
+  const id = JSON.stringify(vod);
+  const ask = (query) => gql({ query }, fetchImpl).catch(() => null);
+  const [own, ...periods] = await Promise.all([
+    ask(`{ video(id: ${id}) { clips(first: 100) { edges { node { ${CLIP_FIELDS} } } } } }`),
+    ...CLIP_PERIODS.map((period) => ask(`{ video(id: ${id}) { owner { clips(first: 100, criteria: { period: ${period}, sort: VIEWS_DESC }) { edges { node { ${CLIP_FIELDS} video { id } } } } } } }`)),
+  ]);
+  const nodes = [
+    ...(own?.data?.video?.clips?.edges ?? []),
+    ...periods.flatMap((payload) => (payload?.data?.video?.owner?.clips?.edges ?? []).filter(({ node }) => String(node?.video?.id) === String(vod))),
+  ].map(({ node }) => node);
+  const seen = new Set();
+  return nodes.flatMap((node) => {
+    const ends = Number(node?.videoOffsetSeconds);
     const duration = Number(node?.durationSeconds);
-    if (!Number.isFinite(start) || !(duration > 0)) return [];
+    if (!Number.isFinite(ends) || !(duration > 0)) return [];
+    const start = Math.max(0, ends - duration);
+    if (node.slug) {
+      if (seen.has(node.slug)) return [];
+      seen.add(node.slug);
+    }
     return [{ start, duration, views: Number(node.viewCount) || 0, title: String(node.title ?? "").slice(0, 120) }];
   });
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parsePieces, pickVideo } from "./hls.mjs";
-import { findPlaylists, parseStoryboard, parseTwitchLink, readChat } from "./twitch.mjs";
+import { findPlaylists, findViewerClips, parseStoryboard, parseTwitchLink, readChat } from "./twitch.mjs";
 
 test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.deepEqual(parseTwitchLink("https://www.twitch.tv/videos/2940471411?t=1h2m3s"), { vod: "2940471411" });
@@ -80,4 +80,22 @@ test("chat is read whole by time, and an empty page from a busy Twitch is asked 
   assert.ok(read.every((message, i) => i === 0 || read[i - 1].t <= message.t));
   assert.deepEqual(pauses, [500, 500]);
   assert.ok(asked.length < 60, `${asked.length} requests`);
+});
+
+test("a busy broadcast's most viewed clips are found past the first hundred Twitch lists", async () => {
+  const clip = (slug, views, offset, video = "42") => ({ slug, title: slug, viewCount: views, durationSeconds: 30, videoOffsetSeconds: offset, video: { id: video } });
+  // Twitch lists a broadcast's clips in time order and stops at 100; the channel's lists are by views.
+  const own = Array.from({ length: 100 }, (_, i) => clip(`early${i}`, 1, 60 + i));
+  const fetchImpl = async (_url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (query.includes("LAST_MONTH")) return Response.json({ errors: [{ message: "service error" }], data: { video: { owner: null } } });
+    if (query.includes("LAST_WEEK")) return Response.json({ data: { video: { owner: { clips: { edges: [clip("big", 2816, 2178), clip("other stream", 9000, 10, "41"), clip("early0", 1, 60)].map((node) => ({ node })) } } } } });
+    if (query.includes("criteria")) return Response.json({ data: { video: { owner: { clips: { edges: [] } } } } });
+    return Response.json({ data: { video: { clips: { edges: own.map((node) => ({ node })) } } } });
+  };
+  const clips = await findViewerClips("42", fetchImpl);
+  assert.equal(clips.length, 101);
+  // Twitch's offset is where a clip ends: matched against the broadcast's own sound, every clip sat its length earlier.
+  assert.deepEqual(clips.find((found) => found.views === 2816), { start: 2148, duration: 30, views: 2816, title: "big" });
+  assert.equal(clips.find((found) => found.title === "early0").start, 30);
 });

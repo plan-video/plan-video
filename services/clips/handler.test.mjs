@@ -215,3 +215,17 @@ test("a find with no caption time left and nothing heard says so", async () => {
   await assert.rejects(find(VOD, { req, user, env, say: () => {}, query: "x", heard: null, fetchImpl, sound }), (error) => error.status === 402 && /captions/.test(error.message));
   assert.equal(calls.find.length, 1);
 });
+
+test("each window goes to the agent with its frames, and one whose frames fail goes without", async () => {
+  const { calls, fetchImpl, sound } = fakes();
+  const asked = [];
+  const sheetOf = async (id, start, end) => {
+    asked.push([id, start, end]);
+    if (asked.length === 2) throw new Error("no picture");
+    return { image: "/9j/frames", every: (end - start) / 12 };
+  };
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound, sheetOf });
+  assert.equal(asked.length, calls.agent.windows.length);
+  assert.deepEqual(calls.agent.windows[0].frames, { image: "/9j/frames", every: 5 });
+  assert.equal(calls.agent.windows.filter((window) => window.frames).length, calls.agent.windows.length - 1);
+});
