@@ -29,6 +29,7 @@ const REPLIES = 18;
 const REPLIES_MS = 30_000;
 const AHEAD_MS = 5 * 60_000;
 const VALIDATE_MS = 60 * 60_000;
+export const FOLLOW_MS = 5_000;
 const BACKOFF_MS = [1_000, 2_000, 5_000, 15_000, 60_000];
 const SEEN = 500;
 
@@ -90,6 +91,9 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
   let retry = null;
   let failures = 0;
   let validating = null;
+  let watching = null;
+  let following = false;
+  let followFailed = false;
   let stopped = false;
 
   async function botAccess(force = false) {
@@ -328,21 +332,44 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
     retry = setTimeout(() => open(), BACKOFF_MS[Math.min(failures++, BACKOFF_MS.length - 1)]);
   }
 
-  /** Channels connected or removed by another process (the dev server) join or leave within the hour. */
-  async function reload() {
-    const saved = await store.channels();
-    const ids = new Set(saved.map((channel) => channel.broadcasterId));
-    for (const id of channels.keys()) if (!ids.has(id)) channels.delete(id);
-    for (const channel of saved) {
-      const known = channels.get(channel.broadcasterId);
-      if (known) Object.assign(known, { commands: channel.commands, settings: channel.settings, name: channel.name, login: channel.login });
-      else channels.set(channel.broadcasterId, channel);
+  function add(channel) {
+    channels.set(channel.broadcasterId, channel);
+    void subscribe(channel);
+  }
+
+  async function remove(broadcasterId) {
+    channels.delete(broadcasterId);
+    const id = subscriptions.get(broadcasterId);
+    subscriptions.delete(broadcasterId);
+    if (id) await api.unsubscribe(env, await appAccess(), id);
+  }
+
+  /** Channels connected or removed by another process (the dev server) join or leave within seconds. */
+  async function follow() {
+    if (following) return;
+    following = true;
+    try {
+      // Only channels known before the list was read can be missing from it; one added meanwhile stays.
+      const known = new Set(channels.keys());
+      const ids = new Set(await store.connectedIds());
+      for (const id of known) if (!ids.has(id) && channels.has(id)) await remove(id);
+      for (const id of ids) {
+        if (channels.has(id)) continue;
+        const channel = await store.channelOfBroadcaster(id);
+        if (channel && !channels.has(id)) add(channel);
+      }
+      if (followFailed) log.error("twitch: following connected channels again");
+      followFailed = false;
+    } catch (error) {
+      if (!followFailed) log.error("twitch: connected channels not read", error?.message ?? error);
+      followFailed = true;
+    } finally {
+      following = false;
     }
   }
 
   /** Hourly: each login checked, as Twitch asks, and the channels and subscriptions matched again in case one was lost. */
   async function validateAll() {
-    await reload();
     const { access } = await botAccess();
     if ((await api.validate(access)) === false) await botAccess(true);
     for (const channel of channels.values()) {
@@ -360,24 +387,20 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       open();
       validating = setInterval(() => void validateAll().catch((error) => log.error("twitch: validating", error?.message ?? error)), VALIDATE_MS);
       validating.unref?.();
+      watching = setInterval(() => void follow(), FOLLOW_MS);
+      watching.unref?.();
     },
     stop() {
       stopped = true;
       clearInterval(validating);
+      clearInterval(watching);
       clearTimeout(keepalive);
       clearTimeout(retry);
       socket?.close();
     },
-    add(channel) {
-      channels.set(channel.broadcasterId, channel);
-      void subscribe(channel);
-    },
-    async remove(broadcasterId) {
-      channels.delete(broadcasterId);
-      const id = subscriptions.get(broadcasterId);
-      subscriptions.delete(broadcasterId);
-      if (id) await api.unsubscribe(env, await appAccess(), id);
-    },
+    add,
+    remove,
+    follow,
     /** New commands or settings from the dashboard. */
     update({ broadcasterId, commands, settings }) {
       const channel = channels.get(broadcasterId);

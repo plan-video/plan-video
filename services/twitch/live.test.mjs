@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { COOLDOWN_MS, createLive, mayClip, WSS } from "./live.mjs";
+import { COOLDOWN_MS, createLive, FOLLOW_MS, mayClip, WSS } from "./live.mjs";
 import { SETTINGS } from "./store.mjs";
 
 const env = { clientId: "c", clientSecret: "s", botRefreshToken: "bot-refresh" };
@@ -64,12 +64,20 @@ function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { c
   const store = {
     channels: async () => rows.map(copy),
     channelOfBroadcaster: async (id) => copy(rows.find((row) => row.broadcasterId === id) ?? null),
+    connectedIds: async () => rows.map((row) => row.broadcasterId),
     botSession: async () => null,
     saveBotSession: async () => {},
     saveSession: async (_channel, session) => calls.saved.push(session),
     addClip: async (clip) => calls.saved.push(clip),
   };
   return { calls, api, store, twitch, rows };
+}
+
+function fakesLive(options = {}) {
+  FakeSocket.all = [];
+  const made = fakes(options);
+  const live = createLive({ env, store: made.store, api: made.api, Socket: FakeSocket, pause: async () => {}, log: { error: () => {} } });
+  return { live, ...made };
 }
 
 const chat = (text, extra = {}) => ({ broadcaster_user_id: "b1", chatter_user_id: "v1", chatter_user_login: "viewer", message_id: "m1", message: { text }, ...extra });
@@ -238,7 +246,7 @@ test("an ask from someone who may not clip is ignored, and doesn't hold back one
   live.stop();
 });
 
-test("each hour, channels connected or removed elsewhere join or leave the conduit", async (t) => {
+test("channels connected or removed elsewhere join or leave the conduit within seconds", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   FakeSocket.all = [];
   const { live, calls, rows } = liveWith();
@@ -247,14 +255,31 @@ test("each hour, channels connected or removed elsewhere join or leave the condu
   await settle();
   rows.push(channel({ broadcasterId: "b2", userId: "u2" }));
   rows.splice(0, 1);
-  // Twitch went quiet meanwhile, so the hour's check finds no connection; the next one matches them.
-  t.mock.timers.tick(HOUR);
-  for (let i = 0; i < 5; i++) await settle();
-  welcome(FakeSocket.all.at(-1), "s2");
+  t.mock.timers.tick(FOLLOW_MS);
   for (let i = 0; i < 5; i++) await settle();
   assert.deepEqual(calls.subscribed.map((entry) => entry.broadcasterId), ["b1", "b2"]);
   assert.deepEqual(calls.unsubscribed, ["sub-b1-c1"]);
   assert.equal(live.listening("b2"), true);
+  assert.equal(live.listening("b1"), false);
+  live.stop();
+});
+
+test("a channel connected here while the bot looks for others isn't dropped by the older list", async () => {
+  let answer;
+  const { live, calls, rows, store } = fakesLive();
+  await live.start();
+  welcome(FakeSocket.all[0], "s1");
+  await settle();
+  store.connectedIds = () => new Promise((resolve) => (answer = resolve));
+  const looking = live.follow();
+  const fresh = channel({ broadcasterId: "b2", userId: "u2" });
+  rows.push(fresh);
+  live.add(fresh);
+  answer(["b1"]);
+  await looking;
+  await settle();
+  assert.equal(live.listening("b2"), true);
+  assert.deepEqual(calls.unsubscribed, []);
   live.stop();
 });
 

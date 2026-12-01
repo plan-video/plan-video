@@ -65,6 +65,9 @@ export function createStore({ rest, key }) {
       const rows = await rest("GET", `twitch_channels?select=*&broadcaster_id=${eq(broadcasterId)}`);
       return channelOf(rows?.[0]) ?? null;
     },
+    async connectedIds() {
+      return ((await rest("GET", "twitch_channels?select=broadcaster_id")) ?? []).map((row) => row.broadcaster_id);
+    },
     async channels() {
       return ((await rest("GET", "twitch_channels?select=*")) ?? []).map(channelOf);
     },
