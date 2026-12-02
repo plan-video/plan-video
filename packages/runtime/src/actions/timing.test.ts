@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GeometryType } from '../constants';
-import { ChildOf, Computed, Delay, Geometry, Group, Root, Scene, Sequential, Trim } from '../traits';
+import { ChildOf, Computed, Delay, Geometry, Group, IsMask, Root, Scene, Sequential, Trim } from '../traits';
 import { createRuntimeWorld } from '../world/create-world';
 import { store } from '../world/store';
 import { createEntity } from './entities';
@@ -107,5 +107,66 @@ describe('a container that fits its children', () => {
 		expect(span(scene)).toEqual([0, seconds(10)]);
 		group.remove(Trim);
 		expect(span(scene)).toEqual([0, seconds(3)]);
+	});
+});
+
+describe('a mask without an end of its own', () => {
+	const mask = (world: ReturnType<typeof setup>['world'], parent: Entity, tagFirst = false) => {
+		const entity = createEntity(world);
+		entity.add(Geometry({ value: GeometryType.RECT }));
+		if (tagFirst) entity.add(IsMask);
+		appendChild(world, entity, parent);
+		if (!tagFirst) entity.add(IsMask);
+		return entity;
+	};
+	// A clip cut 15 s into its source: Delay = start - sourceIn, as the reconciler writes it.
+	const cut = (setupResult: ReturnType<typeof setup>, sourceIn: number, length: number) => {
+		const { world, scene } = setupResult;
+		const entity = createEntity(world);
+		entity.add(Geometry({ value: GeometryType.RECT }));
+		entity.add(Trim({ start: seconds(sourceIn), end: seconds(sourceIn + length) }));
+		entity.add(Delay({ value: -seconds(sourceIn) }));
+		appendChild(world, entity, scene);
+		return entity;
+	};
+
+	it('clips for the whole of a clip cut from later in its source', () => {
+		const t = setup();
+		const video = cut(t, 15, 10);
+		expect(t.span(mask(t.world, video))).toEqual([0, seconds(10)]);
+		expect(t.span(mask(t.world, video, true))).toEqual([0, seconds(10)]);
+	});
+
+	it('clips past 16 s on a longer clip', () => {
+		const t = setup();
+		const video = t.clip(t.scene, 30);
+		expect(t.span(mask(t.world, video))).toEqual([0, seconds(30)]);
+	});
+
+	it('follows its clip when the clip is trimmed or moved', () => {
+		const t = setup();
+		const video = t.clip(t.scene, 30);
+		const shape = mask(t.world, video);
+		video.set(Trim, { start: 0, end: seconds(40) });
+		expect(t.span(shape)).toEqual([0, seconds(40)]);
+		video.add(Delay({ value: seconds(5) }));
+		expect(t.span(shape)).toEqual([seconds(5), seconds(45)]);
+	});
+
+	it('follows a group as its children change', () => {
+		const t = setup();
+		const group = t.container(t.scene, Group);
+		t.clip(group, 3);
+		const shape = mask(t.world, group);
+		t.clip(group, 20);
+		expect(t.span(shape)).toEqual([0, seconds(20)]);
+	});
+
+	it('keeps an end it was given', () => {
+		const t = setup();
+		const video = t.clip(t.scene, 30);
+		const shape = mask(t.world, video);
+		shape.add(Trim({ start: 0, end: seconds(2) }));
+		expect(t.span(shape)).toEqual([0, seconds(2)]);
 	});
 });
