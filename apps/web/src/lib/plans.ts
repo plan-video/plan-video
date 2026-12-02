@@ -3,7 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createSignal } from "solid-js";
+import { CLOSED_VIEWS } from "@/components/dashboard/types";
+
 import { intlLocale, msg, t } from "./i18n";
+
+/** Clip Studio's rows, listed only once its page is open. */
+const clipStudio = (line: string) => (CLOSED_VIEWS.includes("clips") ? [] : [line]);
 
 export type Billing = "monthly" | "yearly";
 
@@ -67,7 +72,7 @@ export const PLANS: Plan[] = [
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
-      msg("Clip Studio for clips you already have"),
+      ...clipStudio(msg("Clip Studio for clips you already have")),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
     ],
@@ -86,7 +91,7 @@ export const PLANS: Plan[] = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
-      msg("Clip Studio finds clips in your streams"),
+      ...clipStudio(msg("Clip Studio finds clips in your streams")),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
