@@ -22,6 +22,7 @@ import { projectKey, type ProjectInfo } from "@/projects";
 import { createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
+import { cleanSoundFile } from "./clean-sound";
 import { drawClipTag } from "./clip-canvas";
 import { clipKillFiles } from "./clip-killfeed";
 import { clipMedia } from "./clip-media";
@@ -59,7 +60,9 @@ export async function clipProject(
   signal?.throwIfAborted();
   const music = await clipMusicFile(clip);
   signal?.throwIfAborted();
-  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}) });
+  const soundTrack = await cleanSoundFile(clip, loaded);
+  signal?.throwIfAborted();
+  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   const key = projectKey(project);
   remember({ key, made, fps });

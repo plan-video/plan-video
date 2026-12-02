@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addedClip, captionImages, clipAtHit, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipWords, heardOf, mergeHeard, readClock, searchHeard, trimmed, viewerClipStream, withVoices, type ClipStream } from "./clip-studio";
+import { addedClip, captionImages, clipAtHit, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, searchHeard, trimmed, viewerClipStream, withVoices, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
@@ -101,6 +101,27 @@ describe("clip studio", () => {
     expect(clipMade({ ...clip, cuts: [[1010.6, 1010.9]] })).not.toBe(clipMade(clip));
   });
 
+  it("undoes moves, stretches and deletes on the lanes, not just the trim", () => {
+    const clip = clipFromMoment(moment, video);
+    clip.chats = [{ id: "c", text: "W", at: 1012, x: null, y: null }];
+    clip.visuals = [{ id: "v", kind: "shake", at: 1015, seconds: 1, strength: "medium" }];
+    clip.effects = [{ id: "s", at: 1020, volume: 0.8, sound: "pop", seconds: 0.4 }];
+    const before = clipTimeline(clip);
+
+    clip.chats[0]!.at = 1018;
+    clip.visuals[0]!.seconds = 3;
+    delete clip.effects;
+    clip.hook.seconds = 5;
+    clip.splits = [1020];
+    expect(before.chats[0]!.at).toBe(1012);
+
+    restoreTimeline(clip, before);
+    expect(clipTimeline(clip)).toEqual(before);
+    expect(clip.splits).toBeUndefined();
+    clip.chats![0]!.at = 1030;
+    expect(before.chats[0]!.at).toBe(1012);
+  });
+
   it("starts with quiet voices out of the captions, and hands them to the editor switched off", () => {
     const voiced: StreamMoment = {
       ...moment,
@@ -162,7 +183,11 @@ describe("clip studio", () => {
     expect(clipMade({ ...clip, captions: { ...clip.captions, size: 100 } })).not.toBe(clipMade(clip));
     expect(clipMade({ ...clip, sound: 1 })).toBe(clipMade(clip));
     expect(clipMade({ ...clip, sound: 0.4 })).not.toBe(clipMade(clip));
-    const music = { file: "song", name: "Song", seconds: 90, from: 0, volume: 0.3, fadeIn: 0, fadeOut: 1 };
+    expect(clipMade({ ...clip, reduceNoise: true })).not.toBe(clipMade(clip));
+    expect(clipMade({ ...clip, evenLoudness: true })).not.toBe(clipMade({ ...clip, reduceNoise: true }));
+    // Muted, there's nothing to clean.
+    expect(clipMade({ ...clip, sound: 0, reduceNoise: true })).toBe(clipMade({ ...clip, sound: 0 }));
+    const music ={ file: "song", name: "Song", seconds: 90, from: 0, volume: 0.3, fadeIn: 0, fadeOut: 1 };
     expect(clipMade({ ...clip, music })).not.toBe(clipMade(clip));
     expect(clipMade({ ...clip, music: { ...music, from: 30 } })).not.toBe(clipMade({ ...clip, music }));
     expect(clipMade({ ...clip, music: { ...music, fadeIn: 2 } })).not.toBe(clipMade({ ...clip, music }));

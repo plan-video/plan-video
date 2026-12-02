@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { lookOf, pictureArea, steadyEdges, type FoundPerson } from "./facecam-find";
+import { detectorSize, lookOf, pictureArea, steadyEdges, type FoundPerson } from "./facecam-find";
 
 const person = (x: number, y: number, width: number, height: number, score = 0.9): FoundPerson => ({ x, y, width, height, score });
 
@@ -200,5 +200,19 @@ describe("lookOf", () => {
     const frames = Array.from({ length: 6 }, (_, i) => [person(0.1 * i, 0.4, 0.06, 0.16)]);
     expect(lookOf(frames).layout).toBe("fullscreen");
     expect(lookOf([[person(0.02, 0.6, 0.18, 0.35, 0.3)], [], []]).layout).toBe("fullscreen");
+  });
+});
+
+describe("detectorSize", () => {
+  it("hands YOLOS a stream frame at 512 on its short side, not scaled up to 1333 across", async () => {
+    const { RawImage, YolosFeatureExtractor } = await import("@huggingface/transformers");
+    // Xenova/yolos-tiny's preprocessor_config.json.
+    const processor = new YolosFeatureExtractor({
+      do_normalize: true, do_rescale: true, do_resize: true, resample: 2, rescale_factor: 1 / 255,
+      image_mean: [0.485, 0.456, 0.406], image_std: [0.229, 0.224, 0.225], size: { longest_edge: 1333, shortest_edge: 512 },
+    });
+    processor.size = detectorSize(640, 360);
+    const { pixel_values } = await processor(new RawImage(new Uint8ClampedArray(640 * 360 * 4), 640, 360, 4));
+    expect(pixel_values.dims).toEqual([1, 3, 512, 911]);
   });
 });

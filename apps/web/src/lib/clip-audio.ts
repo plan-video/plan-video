@@ -77,34 +77,42 @@ export async function readSound(file: Blob): Promise<number | null> {
   }
 }
 
-/**
- * `seconds` of the file from `from`, each moment as loud as `level` says (0–1), as a WAV. Null when it
- * has no audio this browser can play.
- */
-export async function soundStretch(file: Blob, from: number, seconds: number, level: (at: number) => number): Promise<Blob | null> {
+/** `seconds` of the file from `from`, placed by their timestamps, in up to two channels. Null when it has no audio this browser can play. */
+export async function readStretch(file: Blob, from: number, seconds: number): Promise<{ channels: Float32Array[]; sampleRate: number } | null> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode())) return null;
     const sampleRate = track.sampleRate;
-    const channels = Math.min(2, track.numberOfChannels) || 1;
+    const count = Math.min(2, track.numberOfChannels) || 1;
     const length = Math.round(seconds * sampleRate);
-    const out = Array.from({ length: channels }, () => new Float32Array(length));
+    const channels = Array.from({ length: count }, () => new Float32Array(length));
     for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(from, from + seconds)) {
       const offset = Math.round((timestamp - from) * buffer.sampleRate);
-      for (let channel = 0; channel < channels; channel++) {
+      for (let channel = 0; channel < count; channel++) {
         const data = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
-        for (let i = Math.max(0, -offset); i < data.length && offset + i < length; i++) out[channel]![offset + i] = data[i] ?? 0;
+        for (let i = Math.max(0, -offset); i < data.length && offset + i < length; i++) channels[channel]![offset + i] = data[i] ?? 0;
       }
     }
-    for (let i = 0; i < length; i++) {
-      const share = level(i / sampleRate);
-      if (share !== 1) for (const channel of out) channel[i]! *= share;
-    }
-    return encodeWav(out, sampleRate);
+    return { channels, sampleRate };
   } finally {
     input.dispose();
   }
+}
+
+/**
+ * `seconds` of the file from `from`, each moment as loud as `level` says (0–1), as a WAV. Null when it
+ * has no audio this browser can play.
+ */
+export async function soundStretch(file: Blob, from: number, seconds: number, level: (at: number) => number): Promise<Blob | null> {
+  const read = await readStretch(file, from, seconds);
+  if (!read) return null;
+  const { channels, sampleRate } = read;
+  for (let i = 0; i < (channels[0]?.length ?? 0); i++) {
+    const share = level(i / sampleRate);
+    if (share !== 1) for (const channel of channels) channel[i]! *= share;
+  }
+  return encodeWav(channels, sampleRate);
 }
 
 async function readMono(
@@ -219,7 +227,7 @@ function encodeWavMono(samples: Float32Array, sampleRate: number): Blob {
 }
 
 /** 16-bit PCM, the channels interleaved. */
-function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
+export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
   const frames = channels[0]?.length ?? 0;
   const data = new DataView(new ArrayBuffer(frames * channels.length * 2));
   for (let i = 0; i < frames; i++) {

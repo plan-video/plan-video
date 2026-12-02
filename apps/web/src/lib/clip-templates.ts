@@ -11,11 +11,15 @@ import { createSignal } from "solid-js";
 import { queueAccountSync } from "@/lib/account-sync-bus";
 import { ownerOf } from "@/lib/guest";
 import { findStreamLayout } from "@/lib/stream-layouts";
+import { PICTURE_ANIMATIONS, PICTURE_LOOKS, pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
 import { TAG_ANIMATIONS, TAG_LOGOS, TAG_LOOKS, type ClipTag } from "@/lib/clip-tag";
 
 import type { KillfeedAnimation } from "@/engine/killfeed";
+import type { ChatIn, ClipChatLook } from "@/lib/clip-chat-messages";
 import type { ClipEdit, ClipLines, KillNames } from "@/lib/clip-studio";
-import type { HookMotion } from "@/lib/post-builder";
+import type { ChatPlatform } from "@/lib/live-chat";
+import type { HookMotion, PictureLoop } from "@/lib/post-builder";
+import type { SoundFxId } from "@/lib/sound-fx";
 import type { Box, CropId, Crops } from "@/lib/stream-layouts";
 
 /** How a clip looks, without what's that clip's own: words, title, times, where the facecam is. */
@@ -31,6 +35,10 @@ export type ClipLook = {
   lines?: ClipLines;
   /** The channel tag without its name, which is each clip's own; left out, the clip keeps its own. */
   tag?: Omit<ClipTag, "name">;
+  /** How caption pictures look and sit; the pictures are each clip's own. Left out, the clip keeps its own. */
+  pictureStyle?: PictureStyle;
+  /** How typed chat messages look and sound; the messages are each clip's own. Left out, the clip keeps its own. */
+  chatLook?: Partial<ClipChatLook>;
 };
 
 export type ClipTemplate = ClipLook & { id: string; name: string; createdAt: string; updatedAt: string };
@@ -61,6 +69,8 @@ export function lookOf(clip: ClipEdit): ClipLook {
   const layout = usesFacecam(clip.layout) ? clip.layout : null;
   const { off: _off, ...captions } = clip.captions;
   const { text: _text, ...hook } = clip.hook;
+  // Set by "use on all"; otherwise the latest caption picture's own.
+  const pictureStyle = clip.pictureStyle ?? clip.images?.findLast((image) => image.on === "captions" && image.style)?.style;
   return {
     layout,
     crops: layout ? otherCrops(layout, clip.crops) : {},
@@ -74,6 +84,8 @@ export function lookOf(clip: ClipEdit): ClipLook {
     },
     ...(clip.lines ? { lines: { ...clip.lines } } : {}),
     ...(clip.tag ? { tag: tagLook(clip.tag) } : {}),
+    ...(pictureStyle ? { pictureStyle: pictureStyleOf(pictureStyle) } : {}),
+    ...(clip.chatLook ? { chatLook: { ...clip.chatLook, ...(clip.chatLook.badges ? { badges: [...clip.chatLook.badges] } : {}) } } : {}),
   };
 }
 
@@ -94,6 +106,11 @@ export function applyLook(clip: ClipEdit, look: ClipLook, anyLayout = false): Cl
   clip.killfeed = { on: false, looked: false, kills: [], ...clip.killfeed, ...look.killfeed };
   if (look.lines) clip.lines = { ...look.lines };
   if (look.tag) clip.tag = { ...look.tag, ...(clip.tag?.name !== undefined ? { name: clip.tag.name } : {}) };
+  if (look.pictureStyle) {
+    clip.pictureStyle = { ...look.pictureStyle };
+    for (const image of clip.images ?? []) if (image.on === "captions") image.style = { ...look.pictureStyle };
+  }
+  if (look.chatLook) clip.chatLook = { ...look.chatLook, ...(look.chatLook.badges ? { badges: [...look.chatLook.badges] } : {}) };
   const facecam = clip.crops.facecam;
   if (look.layout && ((clip.looked && facecam) || anyLayout)) {
     clip.layout = look.layout;
@@ -109,7 +126,15 @@ export function hasLook(clip: ClipEdit, look: ClipLook): boolean {
     JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds]);
   const lines = (a: ClipLook) => JSON.stringify(a.lines && (a.lines.on ?? true) && a.lines.width > 0 ? [a.lines.width, a.lines.color, a.lines.opacity ?? 1, a.lines.places ?? "both"] : null);
   const tag = (a: ClipLook) => JSON.stringify(a.tag?.on ? a.tag : null);
-  return same(mine) === same(look) && (look.lines === undefined || lines(mine) === lines(look)) && (look.tag === undefined || tag(mine) === tag(look)) && (look.layout === null || look.layout === clip.layout);
+  const json = (value: unknown) => JSON.stringify(value ?? null);
+  return (
+    same(mine) === same(look) &&
+    (look.lines === undefined || lines(mine) === lines(look)) &&
+    (look.tag === undefined || tag(mine) === tag(look)) &&
+    (look.pictureStyle === undefined || json(mine.pictureStyle) === json(look.pictureStyle)) &&
+    (look.chatLook === undefined || json(mine.chatLook) === json(look.chatLook)) &&
+    (look.layout === null || look.layout === clip.layout)
+  );
 }
 
 /**
@@ -159,6 +184,53 @@ const isTag = (tag: Omit<ClipTag, "name">) =>
   (tag.y === null || isShare(tag.y)) &&
   TAG_ANIMATIONS.some((entry) => entry.id === tag.animation);
 
+const isPictureStyle = (style: PictureStyle) =>
+  !!style &&
+  typeof style === "object" &&
+  (style.x === null || isShare(style.x)) &&
+  (style.y === null || isShare(style.y)) &&
+  isShare(style.size) &&
+  style.size > 0 &&
+  Object.hasOwn(PICTURE_LOOKS, style.look) &&
+  Object.hasOwn(PICTURE_ANIMATIONS, style.animation);
+
+// Records so a choice added to or taken from the chat tab fails the type check until it's here too.
+const CHAT_PLATFORMS: Record<ChatPlatform, true> = { twitch: true, tiktok: true };
+const CHAT_INS: Record<ChatIn, true> = { slide: true, pop: true, bounce: true, fade: true, none: true };
+const CHAT_LOOPS: Record<PictureLoop, true> = { none: true, float: true, pulse: true, wiggle: true, shake: true, breathe: true };
+const SOUNDS: Record<SoundFxId, true> = {
+  whoosh: true,
+  swipe: true,
+  pop: true,
+  bubble: true,
+  click: true,
+  shutter: true,
+  ding: true,
+  chime: true,
+  notification: true,
+  wrong: true,
+  impact: true,
+  riser: true,
+  bassDrop: true,
+  glitch: true,
+  heartbeat: true,
+  crickets: true,
+  typing: true,
+};
+
+const isChatLook = (look: Partial<ClipChatLook>) =>
+  !!look &&
+  typeof look === "object" &&
+  (look.platform === undefined || Object.hasOwn(CHAT_PLATFORMS, look.platform)) &&
+  (look.name === undefined || isText(look.name, 25)) &&
+  (look.color === undefined || (typeof look.color === "string" && isColor(look.color))) &&
+  (look.badges === undefined || (Array.isArray(look.badges) && look.badges.length <= 12 && look.badges.every((badge) => isText(badge)))) &&
+  (look.seconds === undefined || (isShare(look.seconds) && look.seconds > 0 && look.seconds <= 60)) &&
+  (look.comeIn === undefined || Object.hasOwn(CHAT_INS, look.comeIn)) &&
+  (look.loop === undefined || Object.hasOwn(CHAT_LOOPS, look.loop)) &&
+  (look.sound === undefined || look.sound === null || Object.hasOwn(SOUNDS, look.sound)) &&
+  (look.volume === undefined || (isShare(look.volume) && look.volume >= 0 && look.volume <= 1));
+
 export function isClipLook(value: unknown): value is ClipLook {
   if (!value || typeof value !== "object") return false;
   const row = value as ClipLook;
@@ -191,7 +263,9 @@ export function isClipLook(value: unknown): value is ClipLook {
     typeof killfeed.vibrate === "boolean" &&
     typeof killfeed.shine === "boolean" &&
     (row.lines === undefined || isLines(row.lines)) &&
-    (row.tag === undefined || isTag(row.tag))
+    (row.tag === undefined || isTag(row.tag)) &&
+    (row.pictureStyle === undefined || isPictureStyle(row.pictureStyle)) &&
+    (row.chatLook === undefined || isChatLook(row.chatLook))
   );
 }
 

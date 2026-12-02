@@ -158,6 +158,8 @@ export type PostSpec = {
   sound?: number;
   /** A sound of the person's own under the clips. */
   music?: PostMusic;
+  /** The clips' own sound, cleaned up, as one file on the post's clock: played in place of the videos' sound. */
+  soundTrack?: { src: string };
   /** Sound effects, each from `start` to `end` seconds into the post. */
   effects?: PostEffect[];
   /** Zooms, shakes and flashes on the stream's picture, never on the words over it. */
@@ -332,7 +334,7 @@ export function buildPost(spec: PostSpec): PostNode {
         // The main gameplay slot keeps the sound, as applying a layout does.
         const main = Math.max(0, slots.findIndex((entry) => entry.crop === "gameplay" && !entry.blur));
         label ||= slot.blur ? t("Background") : t(cropLabel(spec.layoutId, slot.crop));
-        videos.push(slotVideo(clip, slot, crops[slot.crop]!, start, s === main ? (spec.sound ?? 1) : 0, `${label} ${i + 1}`));
+        videos.push(slotVideo(clip, slot, crops[slot.crop]!, start, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, `${label} ${i + 1}`));
       }
       start += clip.duration;
     });
@@ -391,6 +393,8 @@ export function buildPost(spec: PostSpec): PostNode {
     ];
     if (end > start) children.push(imageNode(t("Channel tag"), tag, tagBox(tag), start, end, motion));
   }
+  const sound = spec.sound ?? 1;
+  if (spec.soundTrack && sound > 0 && length > 0) children.push(node("audio", { name: t("Clip sound"), src: spec.soundTrack.src, start: 0, end: Math.round(length * 1000) / 1000, ...(sound < 1 ? { volume: decibels(sound) } : {}) }));
   if (spec.music) children.push(...musicNodes(spec.music, length));
   for (const effect of spec.effects ?? []) {
     const end = Math.min(length, effect.end);

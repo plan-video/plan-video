@@ -4,7 +4,7 @@
 
 // Which part of a song plays: the whole song's waveform, with a window as long as the clip dragged along it.
 
-import { For, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
 import { FieldGroup } from "@/components/publish/controls";
 import { audioPeaks } from "@/lib/clip-audio";
@@ -19,7 +19,7 @@ function useBars(music: () => ClipMusic) {
   const [bars, setBars] = createSignal<number[]>([]);
   createEffect(
     on(
-      () => music().file,
+      createMemo(() => music().file),
       (id) => {
         const { seconds } = music();
         setBars([]);
@@ -42,13 +42,83 @@ function useBars(music: () => ClipMusic) {
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
+/** Seeks while dragging come no closer together than this, so the song jumps along instead of stuttering. */
+const SEEK_GAP_MS = 250;
+
+/** Plays the song from a point until the part's end, as loud as the post will; a drag keeps moving where. */
+function useAudition(music: () => ClipMusic) {
+  const audio = new Audio();
+  audio.preload = "auto";
+  let until = 0;
+  let sought = 0;
+  let frame = 0;
+
+  createEffect(
+    on(
+      createMemo(() => music().file),
+      (id) => {
+        audio.pause();
+        let gone = false;
+        let url: string | null = null;
+        onCleanup(() => {
+          gone = true;
+          audio.pause();
+          audio.removeAttribute("src");
+          if (url) URL.revokeObjectURL(url);
+        });
+        void uploadedFile(id)
+          .then((file) => {
+            if (gone) return;
+            url = URL.createObjectURL(file);
+            audio.src = url;
+          })
+          .catch(() => {});
+      },
+    ),
+  );
+
+  const watch = () => {
+    if (audio.paused) return;
+    if (audio.currentTime >= until) return void audio.pause();
+    frame = requestAnimationFrame(watch);
+  };
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    audio.pause();
+  };
+  onCleanup(stop);
+
+  return {
+    /** `now`: jump there even if a seek just happened, as when a drag ends. */
+    play(from: number, seconds: number, now = false) {
+      if (!audio.src) return;
+      until = from + seconds;
+      audio.volume = Math.max(0, Math.min(1, music().volume));
+      if (now || performance.now() - sought > SEEK_GAP_MS) {
+        audio.currentTime = from;
+        sought = performance.now();
+      }
+      if (audio.paused) void audio.play().then(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(watch);
+      }, () => {});
+    },
+    stop,
+  };
+}
+
 export function SongPart(props: { music: ClipMusic; length: number; onFrom(from: number): void }) {
   const bars = useBars(() => props.music);
   const span = () => Math.min(props.length, props.music.seconds);
   const latest = () => Math.max(0, props.music.seconds - span());
   const from = () => Math.min(props.music.from, latest());
   const share = (seconds: number) => (seconds / props.music.seconds) * 100;
-  const move = (to: number) => props.onFrom(round(Math.max(0, Math.min(latest(), to))));
+  const audition = useAudition(() => props.music);
+  const move = (to: number, now = false) => {
+    const next = round(Math.max(0, Math.min(latest(), to)));
+    props.onFrom(next);
+    audition.play(next, span(), now);
+  };
 
   let strip!: HTMLDivElement;
   /** Seconds from the window's start to where it was grabbed, while dragging. */
@@ -69,10 +139,11 @@ export function SongPart(props: { music: ClipMusic; length: number; onFrom(from:
   };
   const keys = (event: KeyboardEvent) => {
     const step = event.shiftKey ? 5 : 1;
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") move(from() - step);
-    else if (event.key === "ArrowRight" || event.key === "ArrowUp") move(from() + step);
-    else if (event.key === "Home") move(0);
-    else if (event.key === "End") move(latest());
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") move(from() - step, true);
+    else if (event.key === "ArrowRight" || event.key === "ArrowUp") move(from() + step, true);
+    else if (event.key === "Home") move(0, true);
+    else if (event.key === "End") move(latest(), true);
+    else if (event.key === "Escape") audition.stop();
     else return;
     event.preventDefault();
   };
@@ -102,8 +173,17 @@ export function SongPart(props: { music: ClipMusic; length: number; onFrom(from:
         class="relative h-12 cursor-grab touch-none rounded-md bg-input outline-none select-none focus-ring active:cursor-grabbing"
         onPointerDown={down}
         onPointerMove={drag}
-        onPointerUp={() => (grab = null)}
-        onPointerCancel={() => (grab = null)}
+        onPointerUp={() => {
+          if (grab === null) return;
+          grab = null;
+          // Let go, the part plays from its start.
+          move(from(), true);
+        }}
+        onPointerCancel={() => {
+          grab = null;
+          audition.stop();
+        }}
+        onBlur={() => audition.stop()}
         onKeyDown={keys}
       >
         {waveform("text-muted-foreground/35")}

@@ -270,6 +270,12 @@ export function lookOf(
   return withPicture({ layout: "split", crops: { facecam: edges ? cameraAround(box, padded, edges) : padded } });
 }
 
+/**
+ * YOLOS's input size: 512 on the short side, as it was trained. transformers.js scales a frame up until
+ * its long side reaches 1333, which on a 16:9 frame is about four times the work for no better finds.
+ */
+export const detectorSize = (width: number, height: number) => ({ shortest_edge: 512, longest_edge: Math.ceil((512 * Math.max(width, height)) / Math.min(width, height)) });
+
 let worker: Worker | null = null;
 let asked = 0;
 const waiting = new Map<number, { resolve(people: FoundPerson[][]): void; reject(error: Error): void }>();
@@ -298,6 +304,11 @@ function detect(frames: FacecamFrame[]): Promise<FoundPerson[][]> {
     // Copied, not transferred: the frames are read again here once the people come back.
     worker!.postMessage({ id, frames } satisfies FacecamRequest);
   });
+}
+
+/** Loads the detector ahead of the first clip's frames, so it is ready by the time they are. */
+export function warmFacecamFinder() {
+  void detect([]).catch(() => {});
 }
 
 /** Looks at frames between `from` and `to` seconds of `file` and says how to lay out the clip. */

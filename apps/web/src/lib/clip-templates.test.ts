@@ -15,6 +15,7 @@ const { applyLook, clipTemplatesKey, deleteClipTemplate, hasLook, isClipTemplate
 const { renameClipTemplate, restoreClipTemplateRows, saveClipTemplate, startNewClipsWith, styledLook, updateClipTemplate } = templates;
 
 import type { ClipEdit } from "./clip-studio";
+import type { ClipLook } from "./clip-templates";
 import type { StreamMoment, StreamVideo } from "./stream-clips";
 
 const video: StreamVideo = { id: "1", title: "Stream", seconds: 3600, channel: "tarik", login: "tarik", game: "VALORANT" };
@@ -105,6 +106,57 @@ describe("clip templates", () => {
     expect(faded(0.4)).toBe(true);
     expect(faded(4)).toBe(false);
     expect(faded("0.4")).toBe(false);
+  });
+
+  it("carry how pictures and chat messages look, never the pictures or messages themselves", () => {
+    const blob = new Blob();
+    const sticker = { x: 0.5, y: 0.3, size: 600, look: "sticker" as const, animation: "wiggle" as const };
+    const styled: ClipEdit = {
+      ...styledClip(),
+      images: [{ id: "p", blob, width: 100, height: 100, on: "captions", at: 1012, style: sticker }],
+      chats: [{ id: "c", text: "W", at: 1012, x: null, y: null }],
+      chatLook: { platform: "tiktok", name: "fans", badges: ["level-24"], sound: "bubble", comeIn: "bounce" },
+    };
+    // Styled on its own, without "use on all": the template still takes that picture's look.
+    const look = lookOf(styled);
+    expect(look.pictureStyle).toEqual(sticker);
+    expect(look).not.toHaveProperty("images");
+    expect(look).not.toHaveProperty("chats");
+
+    const target = clipFromMoment(moment, video);
+    target.images = [
+      { id: "h", blob, width: 100, height: 100, on: "hook", at: 1010 },
+      { id: "q", blob, width: 100, height: 100, on: "captions", at: 1020 },
+    ];
+    target.chats = [{ id: "d", text: "LOL", at: 1020, x: null, y: null }];
+    applyLook(target, look);
+    expect(target.pictureStyle).toEqual(sticker);
+    expect(target.images.map((image) => [image.id, image.style])).toEqual([
+      ["h", undefined],
+      ["q", sticker],
+    ]);
+    expect(target.chats).toEqual([{ id: "d", text: "LOL", at: 1020, x: null, y: null }]);
+    expect(target.chatLook).toEqual(styled.chatLook);
+    target.chatLook!.badges!.push("moderator");
+    expect(look.chatLook?.badges).toEqual(["level-24"]);
+    target.chatLook!.badges!.pop();
+    const anyLayout = { ...look, layout: null };
+    expect(hasLook(target, anyLayout)).toBe(true);
+    expect(hasLook(target, { ...anyLayout, chatLook: { ...look.chatLook, name: "other" } })).toBe(false);
+    expect(hasLook(target, { ...anyLayout, pictureStyle: { ...sticker, look: "circle" } })).toBe(false);
+
+    // A template saved before these were leaves the clip's own.
+    const { pictureStyle: _picture, chatLook: _chat, ...old } = look;
+    const own = { ...clipFromMoment(moment, video), chatLook: { name: "mine" } };
+    expect(applyLook(own, old).chatLook).toEqual({ name: "mine" });
+    expect(own.pictureStyle).toBeUndefined();
+
+    const row = (change: Partial<ClipLook>) => isClipTemplateRow({ id: "t", name: "A", createdAt: "", updatedAt: "", ...look, ...change });
+    expect(row({})).toBe(true);
+    expect(row({ pictureStyle: { ...sticker, look: "glow" as never } })).toBe(false);
+    expect(row({ chatLook: { sound: "airhorn" as never } })).toBe(false);
+    expect(row({ chatLook: { comeIn: "spin" as never } })).toBe(false);
+    expect(row({ chatLook: { volume: 3 } })).toBe(false);
   });
 
   it("never put a hook on a clip picked by hand, whose title is only a time", () => {

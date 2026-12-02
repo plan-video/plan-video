@@ -1,0 +1,134 @@
+Clip Studio turns a long stream, or a video of your own, into short vertical clips that are ready to post. Open it from **Clip Studio** in the dashboard's left rail.
+
+## Find clips in a stream
+
+<Steps>
+  <Step title="Paste a link">
+    Paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips**. A channel's link works too, and takes its latest past stream.
+  </Step>
+  <Step title="Let it look">
+    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 30 moments that work on their own. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
+  </Step>
+  <Step title="Edit and post">
+    Click a clip to open it in the editor. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.
+  </Step>
+</Steps>
+
+Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**. Each clip has a **Virality** score; click it to see how its hook, payoff, the stream's reaction and whether it makes sense alone were rated. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
+
+### Find a moment the scan missed
+
+Open **Add a clip** at the top of a stream:
+
+- **Find moments**: describe the moment in your own words, like "when I finally beat the boss", and press **Find it**. plan.video looks through the whole stream and only listens to the few minutes it most likely sits in. Typing a word or phrase also searches everything written down so far.
+- **Pick a time**: watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.
+
+### Your channels
+
+**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Recent** with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices.
+
+### What it can read
+
+- The stream has to be public and over: a Twitch broadcast for subscribers only, a YouTube video for members only or age-restricted, and a YouTube stream that's still live can't be read.
+- A Twitch channel's past streams are only there if the streamer turned on keeping them on Twitch.
+- Parts Twitch muted for music are skipped.
+- A stream can be up to 14 hours long. Clip links, such as `clips.twitch.tv`, aren't streams: open the channel's tab instead and find the clip under **Clips**.
+
+### How much you can clip
+
+Finding clips writes down about 35 minutes of each stream, however long it is, and that time comes out of your monthly [auto-captions](/docs/captions). The line under the link box says how many more streams you can clip this month. On the Free plan, with 15 minutes of captions, plan.video checks the best part of each stream it has room for. **Find moments** and **Generate captions** use a few more minutes, and nothing for parts already written down.
+
+You can find clips in one stream at a time. When lots of people are clipping, yours waits in line and shows how many are ahead.
+
+## Upload your own videos
+
+Click **+** beside the link box, or drop video files anywhere on Clip Studio. You can add several at once, as MP4, MOV, WebM or MKV, each up to 10 minutes long. They all go in one **Your uploads** list, and each opens in the same editor as a stream's clips.
+
+A landscape video gets a layout with its facecam found for you. A portrait video fills the frame.
+
+Uploads are kept on this device, not in your account, so they're not in your other browsers. Delete them from **Your uploads** when you're done.
+
+## Edit a clip
+
+Each clip opens with a 9:16 preview that plays as the post will look. **Preview on a network** lays TikTok's, Instagram's, YouTube's or Facebook's buttons over it, with a safe zone, so you can see what they'll cover. **Crops** shows the whole stream with the boxes that make each part of the clip.
+
+The tabs on the right:
+
+| Tab | What it does |
+| --- | --- |
+| **Templates** | Use a saved look on this clip. See [Templates](#templates). |
+| **Layout** | Where the facecam and the game go. **For your game** has layouts for Deadlock, League of Legends, Dota 2, Valorant, Counter-Strike 2 and Fortnite, and **All layouts** has the rest, from **Small facecam** to **Split** and **Fullscreen**. Drag the boxes in **Crops** to choose what shows where, and turn on **Lines** to draw a line between the parts. |
+| **Captions** | Turn captions on or off, pick a style, size, position, colour and how many words show at once, and fix any word in **Transcript**. Words that may have been misheard are marked **to check**. A line's menu can add a picture beside it, cut it from the video, or take it out of the captions. **Hide swear words** covers them up. |
+| **Hook** | The big line over the first seconds: its words or a picture, style, colour, how it comes in, how long it stays, size and position. **Drop** can play a sound as it lands. |
+| **Effects** | Zooms, shakes, flashes and black and white, added at the playhead. Sound effects, from **Whoosh** to **Bass drop**, or your own. Under **Sound**, the clip's own volume, **Reduce noise** for hum and hiss, **Even out loudness** so it plays as loud as other videos, and **Add music** with the part of the song you want (it plays as you drag) and a fade in and out. |
+| **Extras** | **Killfeed** finds the kills in a Valorant clip and shows them as they happen. **Channel tag** adds your name and logo. **Chat** adds chat messages that pop up over the clip, in Twitch or TikTok style. |
+
+Pictures you add to the hook or a caption line come from **Reactions** and game shelves, a search, or **From your computer**. Click one on the preview to change its look, size and animation.
+
+### The timeline
+
+Under the preview, the timeline shows the clip's sound and words, with a lane for what the open tab added, such as effects or chat messages: drag one to move it.
+
+- **Trim**: drag the ends of the clip, or press `[` and `]` to start or end at the playhead. A clip can grow past the moment that was picked.
+- **Cut**: drag across the timeline and press **Cut** to take that part out, or **Clean up** to remove pauses and filler words in one go. **Restore every cut** brings them all back.
+- **Split** (`S`) splits the clip at the playhead.
+- Edges snap to the playhead, cuts and words. Hold `Alt` (`Option` on a Mac) to place them freely.
+
+| Key | Does |
+| --- | --- |
+| `Space` | Play or pause |
+| `←` `→` | One frame back or on; with `Shift`, one second |
+| `↑` `↓` | Previous or next edit |
+| `[` `]` | Start or end the clip at the playhead |
+| `S` | Split |
+| `X` | Cut the selection |
+| `=` `-` | Zoom in or out; `\` fits the clip |
+| `⌘Z` / `Ctrl+Z` | Undo; add `Shift` to redo |
+
+### When it's ready
+
+- **Schedule** opens the clip in [New post](/docs/create-a-post) with its title and caption.
+- **Download**, under the **More** button beside it, saves it as an MP4.
+- **Open in editor** makes it a project in the [video editor](/docs/editor), where you can change it in every way.
+
+Your clips and the changes you make are kept on this device.
+
+## Templates
+
+A template keeps a clip's look, without its words or times: the layout, captions, hook style, killfeed, lines, channel tag, and how pictures and chat messages look. The pictures, messages and effects themselves stay with the clip they were added to. Open **Templates** and click **Save this clip** to keep the look of the clip you're on.
+
+Click a template to use it on the open clip. Its **⋯** menu can also:
+
+- **Use on every clip** in the stream or list you're in, with **Undo** if you change your mind.
+- **Use for new clips**, so every clip plan.video finds, or you add or upload, starts with it. It's marked **New clips**.
+- **Update from this clip**, **Rename** or **Delete** a template you made.
+
+**plan.video templates**, such as **Gaming**, **Podcast** and **Just chatting**, are there to start from. You can keep up to 24 of your own, and they follow your account to your other devices.
+
+## Clip live from Twitch chat
+
+On Twitch, your chat can clip while you're live. Press **Clip live from Twitch chat** under the link box, then **Connect Twitch**, and allow plan.video on Twitch. Then make the bot a mod by typing `/mod` and its name in your chat, as the message after connecting says, so it can always reply.
+
+From then on, when someone types `!clip` in your chat while you're live, plan.video makes a Twitch clip of the last 30 seconds and its bot replies with the link. Anything typed after the command becomes the clip's title. The button then reads **Live bot on**, and the clips show up in Clip Studio under **From chat**, ready to edit and schedule. There you can pick several at once and use a template on all of them.
+
+### Bot settings
+
+Open the bot button and **Settings**, or go to **Settings → Twitch bot**:
+
+| Setting | What it does |
+| --- | --- |
+| **Clip from chat** | Turn it off to pause the bot without disconnecting. The button then reads **Live bot paused**. |
+| **Commands** | What chat types to make a clip. Keep up to five, such as `!clipthis`. Scans of past streams look for the same commands. |
+| **Who can clip** | **Everyone**, **Subscribers, VIPs and mods**, or **Mods only**. You always can. |
+| **Time between clips** | 15 seconds to 2 minutes. A chat typing the command all at once gets one clip. |
+| **Clip length** | 15, 30 or 60 seconds, counted back from when the command was typed. |
+| **Reply in chat** | Whether the bot answers once the clip is made. Clips show up in Clip Studio either way. |
+| **Message** | What the bot says, up to 200 characters. `{link}` is the clip's link and `{user}` who asked for it. Leave out `{link}` to post no link. |
+
+**Disconnect** stops the bot. To remove plan.video from your Twitch account as well, remove it under **Connections** in Twitch's settings.
+
+## Good to know
+
+- Clips are always 9:16, the shape TikTok, Reels, Shorts and Stories use. Pick the accounts in New post as usual.
+- In [guest mode](/try) you can upload a video and try the editor, but finding clips in streams needs a free account.
+- Clip Studio isn't in the rail on phones; use a computer.

@@ -15,6 +15,7 @@ import { HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, ty
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
 
+import type { CleanSettings } from "@/lib/clean-sound";
 import type { PictureStyle } from "@/lib/clip-pictures";
 import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
@@ -172,6 +173,10 @@ export type ClipEdit = {
   sound?: number;
   /** A sound of the person's own under the clip's, its file kept like an upload's. */
   music?: ClipMusic;
+  /** Steady noise (hum, fans, hiss) taken out of the clip's own sound. */
+  reduceNoise?: true;
+  /** The clip's own sound brought to the loudness short videos play at. */
+  evenLoudness?: true;
   /** The network's logo and the channel's name over the clip; see `clip-tag.ts`. */
   tag?: ClipTag;
   /** Sound effects dropped on it; see `clip-sound-effects.ts`. */
@@ -193,6 +198,10 @@ export const MUSIC_FADES = { fadeIn: 0, fadeOut: 1 };
 export const MOST_FADE_SECONDS = 5;
 
 export const soundOf = (clip: ClipEdit): number => clip.sound ?? 1;
+
+/** How the clip's own sound is cleaned up; null when it plays as it was, or isn't heard. */
+export const cleaningOf = (clip: ClipEdit): CleanSettings | null =>
+  (clip.reduceNoise || clip.evenLoudness) && soundOf(clip) > 0 ? { noise: !!clip.reduceNoise, loudness: !!clip.evenLoudness } : null;
 
 /** Seconds of music a post of `length` plays: until it or the file ends. */
 export const musicSeconds = (music: ClipMusic, length: number) => Math.max(0, Math.min(length, music.seconds - music.from));
@@ -465,6 +474,31 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
 /** A copy is the person's own, listed with the found clips. */
 export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined });
 
+/** What the clip editor's undo steps back through: the trim, cuts, splits and what's placed on the lanes. */
+export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; hookSeconds: number };
+
+// A JSON copy reads every field, so a reactive caller tracks them all, and works on a store proxy.
+const copied = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
+export const clipTimeline = (clip: ClipEdit): ClipTimeline =>
+  copied({ start: clip.start, end: clip.end, cuts: clip.cuts ?? [], splits: clip.splits ?? [], chats: clip.chats ?? [], visuals: clip.visuals ?? [], effects: clip.effects ?? [], hookSeconds: clip.hook.seconds });
+
+export function restoreTimeline(clip: ClipEdit, to: ClipTimeline): void {
+  const { start, end, cuts, splits, chats, visuals, effects, hookSeconds } = copied(to);
+  clip.start = start;
+  clip.end = end;
+  clip.cuts = cuts;
+  clip.hook.seconds = hookSeconds;
+  if (splits.length) clip.splits = splits;
+  else delete clip.splits;
+  if (chats.length) clip.chats = chats;
+  else delete clip.chats;
+  if (visuals.length) clip.visuals = visuals;
+  else delete clip.visuals;
+  if (effects.length) clip.effects = effects;
+  else delete clip.effects;
+}
+
 /** [start, end] kept inside what can be fetched, at least a few seconds long. */
 export function trimmed(clip: ClipEdit, start: number, end: number): { start: number; end: number } {
   const { range } = clip;
@@ -604,7 +638,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
 
 /** A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word; a hook's picture has none. */
 export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions"; at: number; style?: PictureStyle };

@@ -47,9 +47,9 @@ import {
   withCuts,
   type Cut,
 } from "@/lib/clip-cuts";
-import { clipKills, clock, hookMotionOf, hookVolumeOf, insideClip, soundOf, trimmed, type ClipEdit } from "@/lib/clip-studio";
+import { clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
-import { findStreamLook } from "@/lib/facecam-find";
+import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
 import { snapToSpeech } from "@/lib/speech-timing";
@@ -70,6 +70,7 @@ import { playHookSounds } from "./hook-sounds";
 import { playEffects, stopEffects } from "./effect-sounds";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { useMusicPreview } from "./clip-audio-tab";
+import { useCleanPreview } from "./clean-sound";
 import { ClipInspector, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
@@ -123,9 +124,6 @@ const ZOOM_STEP = 1.5;
 /** One glyph size across the timeline toolbar: `Icon` draws its glyph at 70% of its box. */
 const GLYPH = "size-[15px]";
 const TOOL = "gap-1.5 pr-2.5 pl-2 max-md:w-7 max-md:px-0";
-
-/** What undo steps back through: the trim, the cuts and the splits. */
-type TimelineEdit = { start: number; end: number; cuts: Cut[]; splits: number[] };
 
 /** The source's width beside the 9:16 result at the same height, both fitting the stage. */
 const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9))";
@@ -457,7 +455,8 @@ export function ClipEditor(props: ClipEditorProps) {
     else requestAnimationFrame(tick);
   };
 
-  createEffect(() => (player.volume = volume() * soundOf(props.clip)));
+  const cleanPlaying = useCleanPreview({ clip: () => props.clip, media, player: () => player, time, playing, volume: () => (silent() ? 0 : volume() * soundOf(props.clip)) });
+  createEffect(() => (player.volume = cleanPlaying() ? 0 : volume() * soundOf(props.clip)));
   useMusicPreview({ clip: () => props.clip, time, playing, length, volume: () => (silent() ? 0 : volume()) });
 
   // The hook's sounds play as the playhead passes them; starting from the top counts as passing 0.
@@ -499,6 +498,14 @@ export function ClipEditor(props: ClipEditorProps) {
     if (time() > length()) seek(length());
   });
 
+  createEffect(
+    on(
+      () => props.clip.id,
+      () => {
+        if (!props.clip.looked) warmFacecamFinder();
+      },
+    ),
+  );
   createEffect(
     on(media, (loaded) => {
       if (!loaded || props.clip.looked) return;
@@ -640,9 +647,9 @@ export function ClipEditor(props: ClipEditorProps) {
   };
 
   // Undo: edits a moment apart are one step, so a drag undoes in one go.
-  const [past, setPast] = createSignal<TimelineEdit[]>([]);
-  const [future, setFuture] = createSignal<TimelineEdit[]>([]);
-  const timeline = (): TimelineEdit => ({ start: props.clip.start, end: props.clip.end, cuts: structuredClone(unwrap(props.clip.cuts ?? [])), splits: [...splits()] });
+  const [past, setPast] = createSignal<ClipTimeline[]>([]);
+  const [future, setFuture] = createSignal<ClipTimeline[]>([]);
+  const timeline = () => clipTimeline(props.clip);
   let resting = timeline();
   let restingKey = JSON.stringify(resting);
   let restingId = props.clip.id;
@@ -681,7 +688,7 @@ export function ClipEditor(props: ClipEditorProps) {
     ),
   );
 
-  const travel = (from: () => TimelineEdit[], setFrom: (list: TimelineEdit[]) => void, setTo: (change: (list: TimelineEdit[]) => TimelineEdit[]) => void) => {
+  const travel = (from: () => ClipTimeline[], setFrom: (list: ClipTimeline[]) => void, setTo: (change: (list: ClipTimeline[]) => ClipTimeline[]) => void) => {
     const list = from();
     const to = list[list.length - 1];
     if (!to) return;
@@ -691,13 +698,7 @@ export function ClipEditor(props: ClipEditorProps) {
     setFrom(list.slice(0, -1));
     travelling = true;
     try {
-      props.update((clip) => {
-        clip.start = to.start;
-        clip.end = to.end;
-        clip.cuts = structuredClone(to.cuts);
-        if (to.splits.length) clip.splits = [...to.splits];
-        else delete clip.splits;
-      });
+      props.update((clip) => restoreTimeline(clip, to));
     } finally {
       travelling = false;
     }

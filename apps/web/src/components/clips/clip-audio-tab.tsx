@@ -5,11 +5,11 @@
 // A clip's sound: how loud the stream is, and music of the person's own under it.
 
 import Music from "lucide-solid/icons/eighth-notes";
-import { Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { FieldGroup } from "@/components/publish/controls";
+import { FieldGroup, SwitchRow } from "@/components/publish/controls";
 import { SliderRow } from "@/components/ui/slider-row";
 import { readSound } from "@/lib/clip-audio";
 import { clipLength } from "@/lib/clip-cuts";
@@ -89,6 +89,30 @@ export function AudioTab(props: AudioProps) {
               const share = Math.round(next) / 100;
               if (share === 1) delete clip.sound;
               else clip.sound = share;
+            })
+          }
+        />
+        <SwitchRow
+          label={t("Reduce noise")}
+          description={t("Takes out hum, fan noise and hiss.")}
+          checked={!!props.clip.reduceNoise}
+          disabled={soundOf(props.clip) === 0}
+          onChange={(on) =>
+            props.update((clip) => {
+              if (on) clip.reduceNoise = true;
+              else delete clip.reduceNoise;
+            })
+          }
+        />
+        <SwitchRow
+          label={t("Even out loudness")}
+          description={t("As loud as other videos in the feed, without distortion.")}
+          checked={!!props.clip.evenLoudness}
+          disabled={soundOf(props.clip) === 0}
+          onChange={(on) =>
+            props.update((clip) => {
+              if (on) clip.evenLoudness = true;
+              else delete clip.evenLoudness;
             })
           }
         />
@@ -176,7 +200,7 @@ export function useMusicPreview(props: { clip(): ClipEdit; time(): number; playi
 
   createEffect(
     on(
-      () => props.clip().music?.file,
+      createMemo(() => props.clip().music?.file),
       (id) => {
         setSrc(null);
         if (!id) return;

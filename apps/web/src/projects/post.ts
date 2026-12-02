@@ -49,6 +49,8 @@ export type PostOptions = {
   sound?: number;
   /** A sound file of the person's own under the clips, from their start. */
   music?: { file: File; volume: number };
+  /** The clips' own sound, cleaned up, on the post's clock; played in place of the videos' sound. */
+  soundTrack?: File;
   /** Sound effects, each from `start` to `end` seconds into the post. */
   effects?: { file: File; start: number; end: number; volume: number }[];
   /** Zooms, shakes and flashes on the picture. */
@@ -86,6 +88,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   let hookSounds: HookSounds | undefined;
   const images: PostImage[] = [];
   let music: PostMusic | undefined;
+  let soundTrack: { src: string } | undefined;
   const effects: PostEffect[] = [];
   try {
     await library.load();
@@ -122,6 +125,11 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
       else if (image.on === "tag") images.push({ ...picture, on: "tag", x: image.x, y: image.y, in: image.in, start: image.start, end: image.end, out: image.out });
       else images.push({ ...picture, on: "captions", start: image.start, end: image.end, x: image.x, y: image.y, in: image.in, out: image.out, loop: image.loop });
     }
+    if (clips.length && options.soundTrack) {
+      const [asset] = await importFiles(library, [options.soundTrack], SOUNDS_FOLDER);
+      if (asset?.type !== "AUDIO") throw new Error(t("The clip's sound couldn't be cleaned up. Turn off Reduce noise and Even out loudness, then try again."));
+      soundTrack = { src: asset.path };
+    }
     if (clips.length && options.music) {
       const [asset] = await importFiles(library, [options.music.file], SOUNDS_FOLDER);
       if (asset?.type !== "AUDIO") throw new Error(t("The music couldn't be read. Try another file."));
@@ -143,7 +151,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, music, effects, visuals: options.visuals });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {

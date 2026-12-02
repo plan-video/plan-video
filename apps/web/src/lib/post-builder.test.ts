@@ -414,6 +414,14 @@ describe("the post's sound", () => {
     expect(heard(build({ sound: 0 }))).toEqual([]);
   });
 
+  it("plays a cleaned-up sound track in place of the gameplay's own, as loud as asked", () => {
+    const soundTrack = { src: "sounds/clip-sound.wav" };
+    const scene = build({ soundTrack, sound: 0.5 });
+    expect(heard(scene)).toEqual([]);
+    expect(scene.children.filter((child) => child.tag === "audio").map((child) => child.props)).toEqual([expect.objectContaining({ src: "sounds/clip-sound.wav", start: 0, end: 30, volume: -6 })]);
+    expect(build({ soundTrack, sound: 0 }).children.some((child) => child.tag === "audio")).toBe(false);
+  });
+
   it("plays the music from the post's start until the post or the file ends, at the volume asked", () => {
     const music = { src: "sounds/music.wav", seconds: 200, volume: 0.25 };
     const [song, ...rest] = build({ music }).children.filter((child) => child.tag === "audio");
