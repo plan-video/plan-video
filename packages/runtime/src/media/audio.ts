@@ -9,6 +9,7 @@ import { AsyncMutex } from '../utils/async';
 import { assert } from '../utils/assert';
 import { getAsset, getAssetFile } from '../actions/assets';
 import { TimeStretcher } from './time-stretcher';
+import { fadeEdges } from './edge-fade';
 
 import type { Entity, World } from 'koota';
 import type { AudioAsset, VideoAsset } from '@plan.video/assets';
@@ -109,6 +110,9 @@ export class AudioDecoder {
 
 		const newBufferTimestamp = this.nextTimestamp;
 		this.nextTimestamp += newBuffer.duration;
+
+		const channels = Array.from({ length: newBuffer.numberOfChannels }, (_, c) => newBuffer.getChannelData(c));
+		fadeEdges(channels, newBufferTimestamp, sampleRate, trimStart, trimEnd);
 
 		let start = relativeDelay + newBufferTimestamp;
 		let offset = 0;
