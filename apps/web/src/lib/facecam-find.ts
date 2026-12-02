@@ -48,6 +48,8 @@ const CHANGE_INSET = 0.2;
 const MIN_CHANGING = 0.02;
 /** A person in a camera stays mostly the same; a gun in a player's hands is drawn over a game that keeps moving behind it. */
 const MAX_CHANGING = 0.5;
+/** In those, a person shorter than this share of the frame is a camera laid over what the stream watches. */
+const MAX_OVERLAY_HEIGHT = 0.5;
 /** Twitch and Kick categories where the camera is the stream. */
 const CAMERA_CATEGORIES = new Set(["just chatting", "irl", "talk shows & podcasts", "music", "asmr", "art", "makers & crafting", "food & drink", "travel & outdoors", "pools, hot tubs, and beaches", "fitness & health", "beauty & body art"]);
 
@@ -242,19 +244,21 @@ export function lookOf(
   frames: FoundPerson[][],
   { cameraOnly = false, edges = null, pictures = null }: { cameraOnly?: boolean; edges?: SteadyEdges | null; pictures?: FacecamFrame[] | null } = {},
 ): StreamLook {
-  if (cameraOnly) {
-    const matches = steadiest(frames, () => true);
-    const centre = matches.length ? (() => { const box = middleOf(matches); return box.x + box.width / 2; })() : 0.5;
-    // The 9:16 crop, as tall as the frame, centred on the person.
-    const width = (9 / 16) * (9 / 16);
-    return { layout: "fullscreen", crops: { gameplay: { x: clamp(centre - width / 2, 0, 1 - width), y: 0, width, height: 1 } } };
-  }
   const live = (person: FoundPerson, frame: number) => {
     if (!pictures) return true;
     const share = changingShare(pictures, frame, person);
     return share >= MIN_CHANGING && share <= MAX_CHANGING;
   };
-  const matches = steadiest(frames, (person, frame) => person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && live(person, frame));
+  const facecam = (person: FoundPerson, frame: number) =>
+    person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && (!cameraOnly || person.height < MAX_OVERLAY_HEIGHT) && live(person, frame);
+  const matches = steadiest(frames, facecam);
+  if (cameraOnly && !matches.length) {
+    const person = steadiest(frames, () => true);
+    const centre = person.length ? (() => { const box = middleOf(person); return box.x + box.width / 2; })() : 0.5;
+    // The 9:16 crop, as tall as the frame, centred on the person.
+    const width = (9 / 16) * (9 / 16);
+    return { layout: "fullscreen", crops: { gameplay: { x: clamp(centre - width / 2, 0, 1 - width), y: 0, width, height: 1 } } };
+  }
   const withPicture = (look: StreamLook): StreamLook => {
     const picture = pictures && pictureArea(pictures, look.crops.facecam);
     return picture ? { ...look, picture } : look;

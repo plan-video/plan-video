@@ -188,6 +188,15 @@ describe("lookOf", () => {
     const crop = look.crops.gameplay!;
     expect(crop.x + crop.width / 2).toBeCloseTo(0.525, 1);
     expect(crop.height).toBe(1);
+    // Someone who fills the camera off to one side is still the whole stream.
+    expect(lookOf(Array.from({ length: 6 }, () => [person(0.02, 0.15, 0.3, 0.85)]), { cameraOnly: true }).layout).toBe("fullscreen");
+  });
+
+  it("splits a reaction stream whose camera sits small in a corner over what it watches", () => {
+    const frames = Array.from({ length: 6 }, (_, i) => [person(0.01 + (i % 2) * 0.003, 0.02, 0.15, 0.3), person(0.25 + i * 0.08, 0.35, 0.12, 0.6)]);
+    const look = lookOf(frames, { cameraOnly: true });
+    expect(look.layout).toBe("split");
+    expect(look.crops.facecam!.x + look.crops.facecam!.width).toBeLessThan(0.25);
   });
 
   it("doesn't take a third-person game's character in the middle for a facecam", () => {
