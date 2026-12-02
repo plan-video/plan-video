@@ -4,7 +4,7 @@
 
 import { msg } from "@/lib/i18n";
 
-export type Cs2WeaponGroup ="rifles" | "smgs" | "heavy" | "pistols" | "grenades";
+export type Cs2WeaponGroup = "rifles" | "smgs" | "heavy" | "pistols" | "grenades" | "knives";
 
 export type Cs2Weapon = {
   id: string;
@@ -13,40 +13,42 @@ export type Cs2Weapon = {
   url: string;
 };
 
-export type Cs2ExtraPlace = "prefix" | "suffix";
+/** Where a mark sits: before the killer's name, before the weapon, or after it. */
+export type Cs2ExtraPlace = "lead" | "prefix" | "suffix";
 
 export type Cs2Extra = {
   id: string;
   label: string;
-  /** Prefix marks sit before the weapon; the rest follow it, in this order. */
   place: Cs2ExtraPlace;
   url: string;
 };
 
-const weaponFiles = import.meta.glob<string>("../../../../assets/killfeed-cs2/weapons/*.webp", {
+// The game's own icons (panorama/images/icons/equipment and hud/deathnotice), named as the game names them.
+// Each one is 32 units tall, so a pistol comes out shorter than a rifle, as in game.
+const weaponFiles = import.meta.glob<string>("../../../../assets/killfeed-cs2/weapons/*.svg", {
   eager: true,
   import: "default",
   query: "?url",
 });
-const extraFiles = import.meta.glob<string>("../../../../assets/killfeed-cs2/extras/*.webp", {
+const markFiles = import.meta.glob<string>("../../../../assets/killfeed-cs2/marks/*.svg", {
   eager: true,
   import: "default",
   query: "?url",
 });
 
-const stemOf = (path: string) => path.split("/").pop()!.replace(/\.webp$/i, "");
+const stemOf = (path: string) => path.split("/").pop()!.replace(/\.svg$/i, "");
 
 const weaponUrl = new Map(Object.entries(weaponFiles).map(([path, url]) => [stemOf(path), url]));
-const extraUrl = new Map(Object.entries(extraFiles).map(([path, url]) => [stemOf(path), url]));
+const markUrl = new Map(Object.entries(markFiles).map(([path, url]) => [stemOf(path), url]));
 
 const WEAPON_CATALOG: { id: string; group: Cs2WeaponGroup; label: string }[] = [
   { id: "ak47", group: "rifles", label: "AK-47" },
-  { id: "m4a4", group: "rifles", label: "M4A4" },
-  { id: "m4a1s", group: "rifles", label: "M4A1-S" },
+  { id: "m4a1", group: "rifles", label: "M4A4" },
+  { id: "m4a1_silencer", group: "rifles", label: "M4A1-S" },
   { id: "aug", group: "rifles", label: "AUG" },
   { id: "famas", group: "rifles", label: "FAMAS" },
   { id: "galilar", group: "rifles", label: "Galil AR" },
-  { id: "sg552", group: "rifles", label: "SG 553" },
+  { id: "sg556", group: "rifles", label: "SG 553" },
   { id: "awp", group: "rifles", label: "AWP" },
   { id: "ssg08", group: "rifles", label: "SSG 08" },
   { id: "scar20", group: "rifles", label: "SCAR-20" },
@@ -54,7 +56,7 @@ const WEAPON_CATALOG: { id: string; group: Cs2WeaponGroup; label: string }[] = [
   { id: "mac10", group: "smgs", label: "MAC-10" },
   { id: "mp9", group: "smgs", label: "MP9" },
   { id: "mp7", group: "smgs", label: "MP7" },
-  { id: "mp5", group: "smgs", label: "MP5-SD" },
+  { id: "mp5sd", group: "smgs", label: "MP5-SD" },
   { id: "ump45", group: "smgs", label: "UMP-45" },
   { id: "bizon", group: "smgs", label: "PP-Bizon" },
   { id: "p90", group: "smgs", label: "P90" },
@@ -63,33 +65,58 @@ const WEAPON_CATALOG: { id: string; group: Cs2WeaponGroup; label: string }[] = [
   { id: "mag7", group: "heavy", label: "MAG-7" },
   { id: "sawedoff", group: "heavy", label: "Sawed-Off" },
   { id: "m249", group: "heavy", label: "M249" },
-  { id: "glock18", group: "pistols", label: "Glock-18" },
+  { id: "negev", group: "heavy", label: "Negev" },
+  { id: "glock", group: "pistols", label: "Glock-18" },
   { id: "hkp2000", group: "pistols", label: "P2000" },
-  { id: "usps", group: "pistols", label: "USP-S" },
+  { id: "usp_silencer", group: "pistols", label: "USP-S" },
   { id: "p250", group: "pistols", label: "P250" },
-  { id: "c75a", group: "pistols", label: "CZ75-Auto" },
+  { id: "cz75a", group: "pistols", label: "CZ75-Auto" },
   { id: "fiveseven", group: "pistols", label: "Five-SeveN" },
   { id: "tec9", group: "pistols", label: "Tec-9" },
   { id: "deagle", group: "pistols", label: "Desert Eagle" },
   { id: "revolver", group: "pistols", label: "R8 Revolver" },
   { id: "elite", group: "pistols", label: "Dual Berettas" },
   { id: "taser", group: "pistols", label: "Zeus x27" },
-  { id: "Hegrenade_hud_csgo", group: "grenades", label: "HE Grenade" },
-  { id: "Flashbang_hud_csgo", group: "grenades", label: "Flashbang" },
-  { id: "Smokegrenade_hud_csgo", group: "grenades", label: "Smoke" },
-  { id: "Molotov_hud_csgo", group: "grenades", label: "Molotov" },
-  { id: "Incgrenade_hud_csgo", group: "grenades", label: "Incendiary" },
+  { id: "hegrenade", group: "grenades", label: "HE Grenade" },
+  // A molotov's fire kills as "inferno"; the bottle itself only on a direct hit.
+  { id: "inferno", group: "grenades", label: "Fire" },
+  { id: "molotov", group: "grenades", label: "Molotov" },
+  { id: "incgrenade", group: "grenades", label: "Incendiary" },
+  { id: "flashbang", group: "grenades", label: "Flashbang" },
+  { id: "smokegrenade", group: "grenades", label: "Smoke" },
+  { id: "decoy", group: "grenades", label: "Decoy" },
+  { id: "knife", group: "knives", label: "CT Knife" },
+  { id: "knife_t", group: "knives", label: "T Knife" },
+  { id: "knife_karambit", group: "knives", label: "Karambit" },
+  { id: "knife_butterfly", group: "knives", label: "Butterfly" },
+  { id: "knife_m9_bayonet", group: "knives", label: "M9 Bayonet" },
+  { id: "bayonet", group: "knives", label: "Bayonet" },
+  { id: "knife_widowmaker", group: "knives", label: "Talon" },
+  { id: "knife_skeleton", group: "knives", label: "Skeleton" },
+  { id: "knife_kukri", group: "knives", label: "Kukri" },
+  { id: "knife_stiletto", group: "knives", label: "Stiletto" },
+  { id: "knife_ursus", group: "knives", label: "Ursus" },
+  { id: "knife_gypsy_jackknife", group: "knives", label: "Navaja" },
+  { id: "knife_outdoor", group: "knives", label: "Nomad" },
+  { id: "knife_cord", group: "knives", label: "Paracord" },
+  { id: "knife_canis", group: "knives", label: "Survival" },
+  { id: "knife_css", group: "knives", label: "Classic" },
+  { id: "knife_flip", group: "knives", label: "Flip" },
+  { id: "knife_gut", group: "knives", label: "Gut" },
+  { id: "knife_tactical", group: "knives", label: "Huntsman" },
+  { id: "knife_falchion", group: "knives", label: "Falchion" },
+  { id: "knife_bowie", group: "knives", label: "Bowie" },
+  { id: "knife_push", group: "knives", label: "Shadow Daggers" },
 ];
 
-const EXTRA_CATALOG: { id: string; label: string; place: Cs2ExtraPlace }[] = [
-  { id: "Headshot", label: msg("Headshot"), place: "suffix" },
-  { id: "No Scope", label: msg("No Scope"), place: "suffix" },
-  { id: "Blind", label: msg("Blind"), place: "suffix" },
-  { id: "Door", label: msg("Door"), place: "suffix" },
-  { id: "Flashbang", label: msg("Flashbang"), place: "suffix" },
-  { id: "Fly", label: msg("Fly"), place: "prefix" },
-  { id: "Smoke", label: msg("Smoke"), place: "suffix" },
-  { id: "Explosion", label: msg("Explosion"), place: "suffix" },
+/** In the order the game draws them. */
+const EXTRA_CATALOG: { id: string; file: string; label: string; place: Cs2ExtraPlace }[] = [
+  { id: "blind", file: "blind_kill", label: msg("Blind"), place: "lead" },
+  { id: "inair", file: "inairkill", label: msg("In air"), place: "prefix" },
+  { id: "noscope", file: "noscope", label: msg("No Scope"), place: "suffix" },
+  { id: "smoke", file: "smoke_kill", label: msg("Smoke"), place: "suffix" },
+  { id: "wallbang", file: "penetrate", label: msg("Wallbang"), place: "suffix" },
+  { id: "headshot", file: "icon_headshot", label: msg("Headshot"), place: "suffix" },
 ];
 
 function requireUrl(map: Map<string, string>, id: string, kind: string): string {
@@ -103,10 +130,12 @@ export const CS2_WEAPONS: Cs2Weapon[] = WEAPON_CATALOG.map((weapon) => ({
   url: requireUrl(weaponUrl, weapon.id, "weapon"),
 }));
 
-export const CS2_EXTRAS: Cs2Extra[] = EXTRA_CATALOG.map((extra) => ({
+export const CS2_EXTRAS: Cs2Extra[] = EXTRA_CATALOG.map(({ file, ...extra }) => ({
   ...extra,
-  url: requireUrl(extraUrl, extra.id, "extra"),
+  url: requireUrl(markUrl, file, "mark"),
 }));
+
+export const CS2_FLASH_ASSIST_URL = requireUrl(markUrl, "flashbang_assist", "mark");
 
 export const CS2_WEAPON_GROUPS: { id: Cs2WeaponGroup; label: string }[] = [
   { id: "rifles", label: msg("Rifles") },
@@ -114,6 +143,7 @@ export const CS2_WEAPON_GROUPS: { id: Cs2WeaponGroup; label: string }[] = [
   { id: "heavy", label: msg("Heavy") },
   { id: "pistols", label: msg("Pistols") },
   { id: "grenades", label: msg("Nades") },
+  { id: "knives", label: msg("Knives") },
 ];
 
 export function cs2Weapon(id: string): Cs2Weapon | undefined {
