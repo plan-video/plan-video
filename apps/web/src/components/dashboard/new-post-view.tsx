@@ -2706,17 +2706,17 @@ function CaptionSection() {
             </div>
           )}
         </Show>
-        <div class="flex h-10 items-center gap-3 pr-3 pl-1.5 text-xs">
+        <div class="@container flex h-10 items-center gap-3 pr-3 pl-1.5 text-xs">
           <CaptionTools field={() => field} onVaultPick={(item) => write(insertVaultText(value(), item))} />
           <span class="flex-1" />
           <Show when={tags()}>
-            <span class="text-muted-foreground">{t("{count, plural, one {# hashtag} other {# hashtags}}", { count: tags() })}</span>
+            <span class="hidden shrink-0 whitespace-nowrap text-muted-foreground @md:inline">{t("{count, plural, one {# hashtag} other {# hashtags}}", { count: tags() })}</span>
           </Show>
           <Show when={value().trim() ? limit() : null}>
             {(current) => (
-              <span class="flex items-center gap-1.5">
+              <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                 <Show when={active() === "all" && post.platforms.length > 1}>
-                  <span class="text-muted-foreground">{current().name}</span>
+                  <span class="hidden text-muted-foreground @xs:inline">{current().name}</span>
                 </Show>
                 <CharCount count={captionLengthOn(current().id, signed())} limit={current().limit} />
               </span>

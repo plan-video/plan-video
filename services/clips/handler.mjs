@@ -10,11 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { measureLoudness, speechWav, usualLoudness, wavLoudness } from "./audio.mjs";
+import { contactSheet } from "./frames.mjs";
 import { joinSpans, keepSignals, keptSignals, MOST_QUERY, minuteLines, readHeard, unheard, voiceOf, wordsIn } from "./find.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
-import { chatSummary, heat, pickWindows, reactions, usual } from "./signals.mjs";
+import { chatSummary, pickWindows, reactions, usual, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
+import { rankedWindows } from "./window-model.mjs";
 import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
@@ -300,7 +302,7 @@ function listeningProgress(say) {
   };
 }
 
-async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, captionWords, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav, usualLoudness }, open = openSource, pause = wait }) {
+async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, captionWords, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav, usualLoudness }, open = openSource, pause = wait, sheetOf = contactSheet }) {
   const began = Date.now();
   const source = await open(link, { fetchImpl, env, dir, signal });
   const video = source.video;
@@ -320,7 +322,8 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   for (const piece of audio.pieces ?? []) if (piece.muted) muted.fill(1, Math.floor(piece.start), Math.min(seconds, Math.ceil(piece.start + piece.duration)));
   const mostlyMuted = (window) => muted.subarray(window.start, window.end).reduce((a, b) => a + b, 0) > (window.end - window.start) / 2;
   const typed = findTyped(messages, chatCommandsOf(chatCommands));
-  const hot = pickWindows(heat({ seconds, messages, loud, clips }), { count: WINDOWS, clips, muted: mostlyMuted });
+  // Loudness not measured reads as none rather than as muted throughout, which the ranker never learned.
+  const hot = pickWindows(rankedWindows({ seconds, messages, loud: signals.loudBase === undefined ? loud : [] }), { seconds, count: WINDOWS, clips, muted: mostlyMuted });
   if (!hot.length && !typed.length) throw new Refused(422, "Nothing stood out in that broadcast.");
   // What chat asked for with "!clip" is heard first. Listening for clip words hears the whole stream anyway.
   const asked = clipWords.length ? [] : markedWindows(typed, seconds);
@@ -393,12 +396,23 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   if (!sent.length) throw new Refused(spent ? 402 : 422, spent ?? "No speech was heard in the parts of the stream that stood out.");
 
   say({ type: "step", step: "picking" });
+  // What happened on screen, for the model to see; a window whose frames can't be made goes without.
+  const sheets = new Array(sent.length).fill(null);
+  let nextSheet = 0;
+  const sheetWorker = async () => {
+    while (nextSheet < sent.length && !signal?.aborted) {
+      const index = nextSheet++;
+      const { window } = sent[index];
+      sheets[index] = await sheetOf(video.id, window.start, window.end, { dir, env, fetchImpl, signal, remux: (chunks, out) => remux(chunks, out, env.ffmpeg, signal) }).catch(() => null);
+    }
+  };
+  await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, sheetWorker));
   const base = usual(signals);
   const body = {
     stream: { title: video.title, channel: video.channel, game: video.game },
     count: MOMENTS,
     language,
-    windows: sent.map(({ window, words, said }) => {
+    windows: sent.map(({ window, words, said }, index) => {
       const summary = chatSummary(messages, window.start, window.end);
       return {
         length: window.end - window.start,
@@ -407,6 +421,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
         chatTotal: summary.total,
         ...reactions(window, { messages, loud, clips }, base),
         ...(said ? { said } : {}),
+        ...(sheets[index] ? { frames: sheets[index] } : {}),
       };
     }),
   };
@@ -417,8 +432,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const moments = picked.flatMap((moment) => {
     const entry = sent[moment.window];
     if (!entry) return [];
-    const start = entry.window.start + moment.start;
-    const end = entry.window.start + moment.end;
+    const { start, end } = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
     // The whole stretch that was heard comes along, so the clip can be made longer or shorter and keep its captions.
     return [{
       start: +start.toFixed(2),

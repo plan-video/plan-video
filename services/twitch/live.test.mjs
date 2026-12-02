@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { COOLDOWN_MS, createLive, mayClip, WSS } from "./live.mjs";
+import { COOLDOWN_MS, createLive, FOLLOW_MS, mayClip, WSS } from "./live.mjs";
 import { SETTINGS } from "./store.mjs";
 
 const env = { clientId: "c", clientSecret: "s", botRefreshToken: "bot-refresh" };
@@ -64,12 +64,20 @@ function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { c
   const store = {
     channels: async () => rows.map(copy),
     channelOfBroadcaster: async (id) => copy(rows.find((row) => row.broadcasterId === id) ?? null),
+    connectedIds: async () => rows.map((row) => row.broadcasterId),
     botSession: async () => null,
     saveBotSession: async () => {},
     saveSession: async (_channel, session) => calls.saved.push(session),
     addClip: async (clip) => calls.saved.push(clip),
   };
   return { calls, api, store, twitch, rows };
+}
+
+function fakesLive(options = {}) {
+  FakeSocket.all = [];
+  const made = fakes(options);
+  const live = createLive({ env, store: made.store, api: made.api, Socket: FakeSocket, pause: async () => {}, log: { error: () => {} } });
+  return { live, ...made };
 }
 
 const chat = (text, extra = {}) => ({ broadcaster_user_id: "b1", chatter_user_id: "v1", chatter_user_login: "viewer", message_id: "m1", message: { text }, ...extra });
@@ -218,6 +226,25 @@ test("the bot stays under Twitch's reply limit across channels", async () => {
   live.stop();
 });
 
+test("where its own replies show it's a mod or VIP, the bot keeps replying past the limit, and only there", async () => {
+  const many = Array.from({ length: 25 }, (_, i) => channel({ broadcasterId: `b${i}`, userId: `u${i}` }));
+  const { calls, api, store } = fakes({ rows: many });
+  const live = createLive({ env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => 5_000, log: { error: () => {} } });
+  await live.start();
+  const echo = (broadcaster, badges) => live.onChat(chat("Clipped!", { broadcaster_user_id: broadcaster, chatter_user_id: "bot1", badges: badges.map((set_id) => ({ set_id })) }));
+  for (let i = 0; i < 18; i++) await live.onChat(chat("!clip", { broadcaster_user_id: `b${i}` }));
+  await echo("b20", ["moderator"]);
+  await echo("b21", ["vip"]);
+  await echo("b22", ["moderator"]);
+  await echo("b22", []);
+  for (const id of ["b18", "b20", "b21", "b22"]) await live.onChat(chat("!clip", { broadcaster_user_id: id }));
+  assert.deepEqual(calls.replies.slice(18).map((reply) => reply.broadcasterId), ["b20", "b21"]);
+  assert.equal(live.moderator("b20"), true);
+  assert.equal(live.moderator("b22"), false);
+  assert.equal(live.botLogin(), "planvideo");
+  live.stop();
+});
+
 test("who may clip goes by chat badges, and the broadcaster always may", () => {
   const by = (...badges) => chat("!clip", { badges: badges.map((set_id) => ({ set_id, id: "1", info: "" })) });
   assert.equal(mayClip(by(), "everyone"), true);
@@ -284,7 +311,7 @@ test("an ask from someone who may not clip is ignored, and doesn't hold back one
   live.stop();
 });
 
-test("each hour, channels connected or removed elsewhere join or leave the conduit", async (t) => {
+test("channels connected or removed elsewhere join or leave the conduit within seconds", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   FakeSocket.all = [];
   const { live, calls, rows } = liveWith();
@@ -293,14 +320,31 @@ test("each hour, channels connected or removed elsewhere join or leave the condu
   await settle();
   rows.push(channel({ broadcasterId: "b2", userId: "u2" }));
   rows.splice(0, 1);
-  // Twitch went quiet meanwhile, so the hour's check finds no connection; the next one matches them.
-  t.mock.timers.tick(HOUR);
-  for (let i = 0; i < 5; i++) await settle();
-  welcome(FakeSocket.all.at(-1), "s2");
+  t.mock.timers.tick(FOLLOW_MS);
   for (let i = 0; i < 5; i++) await settle();
   assert.deepEqual(calls.subscribed.map((entry) => entry.broadcasterId), ["b1", "b2"]);
   assert.deepEqual(calls.unsubscribed, ["sub-b1-c1"]);
   assert.equal(live.listening("b2"), true);
+  assert.equal(live.listening("b1"), false);
+  live.stop();
+});
+
+test("a channel connected here while the bot looks for others isn't dropped by the older list", async () => {
+  let answer;
+  const { live, calls, rows, store } = fakesLive();
+  await live.start();
+  welcome(FakeSocket.all[0], "s1");
+  await settle();
+  store.connectedIds = () => new Promise((resolve) => (answer = resolve));
+  const looking = live.follow();
+  const fresh = channel({ broadcasterId: "b2", userId: "u2" });
+  rows.push(fresh);
+  live.add(fresh);
+  answer(["b1"]);
+  await looking;
+  await settle();
+  assert.equal(live.listening("b2"), true);
+  assert.deepEqual(calls.unsubscribed, []);
   live.stop();
 });
 
@@ -355,6 +399,7 @@ test("the conduit listens to every channel, follows Twitch's moves, and survives
   // Twitch moves the session: the old socket closes once the new one is welcomed; a new session id is attached.
   // A move to anywhere but Twitch is ignored; Twitch closing the old socket then starts afresh.
   first.send("session_reconnect", { session: { reconnect_url: "wss://moved.test/ws" } }, "elsewhere");
+  first.send("session_reconnect", { session: { reconnect_url: "wss://eventsub.wss.twitch.tv/other/ws?x=1" } }, "odd-path");
   assert.equal(FakeSocket.all.length, 1);
   first.send("session_reconnect", { session: { reconnect_url: "wss://eventsub.wss.twitch.tv/ws?challenge=x" } });
   const moved = FakeSocket.all[1];

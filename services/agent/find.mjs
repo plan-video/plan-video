@@ -94,7 +94,8 @@ Rate each clip 0 to 10 on four things, against what does well on TikTok, Shorts 
 
 The reason is one plain sentence, under 20 words, for the streamer: what in the clip matches what they described, such as the line said or chat's reaction. Never mention ratings. The title is the hook on screen: a few words, never clickbait. The caption is one short line and up to three relevant hashtags. Write both in the language the streamer speaks.`;
 
-const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+/** Cut to `max`, never leaving half an emoji: the API refuses JSON with a lone surrogate. */
+const text = (value, max) => (typeof value === "string" ? value.toWellFormed().replace(/\s+/g, " ").trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : "");
 
 export function readQuery(value) {
   const query = text(value, MAX_QUERY);

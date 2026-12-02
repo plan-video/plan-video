@@ -17,7 +17,10 @@ export function reconnectTo(raw) {
     return null;
   }
   if (url.protocol !== "wss:" || url.hostname !== WSS_HOST || url.port || url.username) return null;
-  return `wss://${WSS_HOST}/${url.pathname.slice(1)}${url.search}`;
+  const path = url.pathname === "/ws" ? "ws" : url.pathname === "/" ? "" : null;
+  if (path === null) return null;
+  // Only the query comes from Twitch, after a literal "?", so CodeQL can see the address is fixed (js/request-forgery).
+  return `wss://${WSS_HOST}/${path}?${url.search.slice(1)}`;
 }
 /** One clip per channel in this many seconds unless the streamer chose otherwise; asks inside it are the same moment. */
 export const COOLDOWN_MS = SETTINGS.cooldown * 1000;
@@ -26,9 +29,15 @@ const CLIP_WAIT_MS = 60_000;
 const CLIP_POLL_MS = 1_000;
 /** A bot that isn't a mod may send 20 messages in 30 seconds before Twitch ignores it for an hour. */
 const REPLIES = 18;
+/** Where it's a mod or VIP it may go on to 100, though those messages still count toward the 20. */
+const REPLIES_RAISED = 90;
 const REPLIES_MS = 30_000;
+const RAISED = new Set(["broadcaster", "lead_moderator", "moderator", "vip"]);
+/** Twitch says badges change and should be read on each message, so a role seen on the bot's own reply is trusted this long. */
+const ROLE_MS = 30 * 60_000;
 const AHEAD_MS = 5 * 60_000;
 const VALIDATE_MS = 60 * 60_000;
+export const FOLLOW_MS = 5_000;
 const BACKOFF_MS = [1_000, 2_000, 5_000, 15_000, 60_000];
 const SEEN = 500;
 
@@ -86,6 +95,7 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
   const channels = new Map();
   const subscriptions = new Map();
   const lastClip = new Map();
+  const raised = new Map();
   const seen = new Set();
   const sent = [];
   const pending = new Map();
@@ -111,6 +121,9 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
   let retry = null;
   let failures = 0;
   let validating = null;
+  let watching = null;
+  let following = false;
+  let followFailed = false;
   let stopped = false;
 
   async function botAccess(force = false) {
@@ -119,10 +132,15 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       if (!bot.refresh) throw new Error("The Twitch bot isn't signed in: set TWITCH_BOT_REFRESH_TOKEN.");
     }
     if (force || !bot.access || bot.expiresAt - now() < AHEAD_MS) {
-      bot = { ...(await api.refreshSession(env, bot.refresh)), id: bot.id };
+      bot = { ...(await api.refreshSession(env, bot.refresh)), id: bot.id, login: bot.login };
       await store.saveBotSession(bot).catch((error) => log.error("twitch: bot login not saved", error));
     }
-    if (!bot.id) bot.id = (await api.me(env, bot.access)).id;
+    if (!bot.id || !bot.login) {
+      const { id, login } = await api.me(env, bot.access);
+      bot = { ...bot, id, login };
+      // Saved with its name, so a dev server can tell streamers which account to make a mod.
+      await store.saveBotSession(bot).catch((error) => log.error("twitch: bot login not saved", error));
+    }
     return bot;
   }
 
@@ -145,10 +163,12 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
     return renewing;
   }
 
+  const raisedIn = (broadcasterId) => now() - (raised.get(broadcasterId) ?? -Infinity) < ROLE_MS;
+
   function reply(channel, message, replyTo) {
     const at = now();
     while (sent.length && at - sent[0] > REPLIES_MS) sent.shift();
-    if (sent.length >= REPLIES) return Promise.resolve(false);
+    if (sent.length >= (raisedIn(channel.broadcasterId) ? REPLIES_RAISED : REPLIES)) return Promise.resolve(false);
     sent.push(at);
     return (async () => {
       const id = (await botAccess()).id;
@@ -192,6 +212,11 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
 
   /** Clips the moment someone asked for and replies. Returns what happened, for tests and logs. */
   async function onChat(event) {
+    if (bot?.id && event.chatter_user_id === bot.id) {
+      if ((event.badges ?? []).some((badge) => RAISED.has(badge?.set_id))) raised.set(event.broadcaster_user_id, now());
+      else raised.delete(event.broadcaster_user_id);
+      return null;
+    }
     let channel = channels.get(event.broadcaster_user_id);
     if (!channel || event.chatter_user_id === bot?.id || !commandIn(event.message?.text, channel.commands)) return null;
     const at = now();
@@ -356,21 +381,44 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
     retry = setTimeout(() => open(), BACKOFF_MS[Math.min(failures++, BACKOFF_MS.length - 1)]);
   }
 
-  /** Channels connected or removed by another process (the dev server) join or leave within the hour. */
-  async function reload() {
-    const saved = await store.channels();
-    const ids = new Set(saved.map((channel) => channel.broadcasterId));
-    for (const id of channels.keys()) if (!ids.has(id)) channels.delete(id);
-    for (const channel of saved) {
-      const known = channels.get(channel.broadcasterId);
-      if (known) Object.assign(known, { commands: channel.commands, settings: channel.settings, name: channel.name, login: channel.login });
-      else channels.set(channel.broadcasterId, channel);
+  function add(channel) {
+    channels.set(channel.broadcasterId, channel);
+    void subscribe(channel);
+  }
+
+  async function remove(broadcasterId) {
+    channels.delete(broadcasterId);
+    const id = subscriptions.get(broadcasterId);
+    subscriptions.delete(broadcasterId);
+    if (id) await api.unsubscribe(env, await appAccess(), id);
+  }
+
+  /** Channels connected or removed by another process (the dev server) join or leave within seconds. */
+  async function follow() {
+    if (following) return;
+    following = true;
+    try {
+      // Only channels known before the list was read can be missing from it; one added meanwhile stays.
+      const known = new Set(channels.keys());
+      const ids = new Set(await store.connectedIds());
+      for (const id of known) if (!ids.has(id) && channels.has(id)) await remove(id);
+      for (const id of ids) {
+        if (channels.has(id)) continue;
+        const channel = await store.channelOfBroadcaster(id);
+        if (channel && !channels.has(id)) add(channel);
+      }
+      if (followFailed) log.error("twitch: following connected channels again");
+      followFailed = false;
+    } catch (error) {
+      if (!followFailed) log.error("twitch: connected channels not read", error?.message ?? error);
+      followFailed = true;
+    } finally {
+      following = false;
     }
   }
 
   /** Hourly: each login checked, as Twitch asks, and the channels and subscriptions matched again in case one was lost. */
   async function validateAll() {
-    await reload();
     const { access } = await botAccess();
     if ((await api.validate(access)) === false) await botAccess(true);
     for (const channel of channels.values()) {
@@ -388,24 +436,20 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       open();
       validating = setInterval(() => void validateAll().catch((error) => log.error("twitch: validating", error?.message ?? error)), VALIDATE_MS);
       validating.unref?.();
+      watching = setInterval(() => void follow(), FOLLOW_MS);
+      watching.unref?.();
     },
     stop() {
       stopped = true;
       clearInterval(validating);
+      clearInterval(watching);
       clearTimeout(keepalive);
       clearTimeout(retry);
       socket?.close();
     },
-    add(channel) {
-      channels.set(channel.broadcasterId, channel);
-      void subscribe(channel);
-    },
-    async remove(broadcasterId) {
-      channels.delete(broadcasterId);
-      const id = subscriptions.get(broadcasterId);
-      subscriptions.delete(broadcasterId);
-      if (id) await api.unsubscribe(env, await appAccess(), id);
-    },
+    add,
+    remove,
+    follow,
     /** New commands or settings from the dashboard. */
     update({ broadcasterId, commands, settings }) {
       const channel = channels.get(broadcasterId);
@@ -417,5 +461,8 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       watchers.add(watcher);
       return () => watchers.delete(watcher);
     },
+    /** Whether the bot's last reply in that chat carried a mod or VIP badge. */
+    moderator: raisedIn,
+    botLogin: () => bot?.login ?? "",
   };
 }

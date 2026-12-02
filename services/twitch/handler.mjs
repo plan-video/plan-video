@@ -112,7 +112,11 @@ export function json(res, status, body) {
   res.end(payload);
 }
 
-const shown = (channel, live) => ({ login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, settings: channel.settings, listening: live?.listening(channel.broadcasterId) ?? false });
+/** The channel as the dashboard sees it, with the bot's name: a dev server has no bot running, so it reads the saved login. */
+async function shown(channel, { live, store }) {
+  const bot = live?.botLogin() || (await store.botSession().catch(() => null))?.login || "";
+  return { login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, settings: channel.settings, listening: live?.listening(channel.broadcasterId) ?? false, bot, moderator: live?.moderator(channel.broadcasterId) ?? false };
+}
 
 /** The bot's message after a clip, on one line; empty goes back to the default. */
 export function replyOf(value) {
@@ -190,7 +194,7 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
 
   if (req.method === "GET" && path === "/api/twitch/channel") {
     const channel = await store.channel(user.id);
-    json(res, 200, { channel: channel ? shown(channel, live) : null });
+    json(res, 200, { channel: channel ? await shown(channel, { live, store }) : null });
     return;
   }
 
@@ -258,7 +262,7 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     }
     const channel = { userId: user.id, broadcasterId: broadcaster.id, login: broadcaster.login, name: broadcaster.name, picture: broadcaster.picture, commands, settings: before?.settings ?? { ...SETTINGS }, session };
     live?.add(channel);
-    json(res, 200, { channel: shown(channel, live) });
+    json(res, 200, { channel: await shown(channel, { live, store }) });
     return;
   }
 
@@ -269,7 +273,7 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     await store.saveSettings(user.id, { commands, ...settings });
     const changed = { ...channel, commands: commands ?? channel.commands, settings: { ...channel.settings, ...settings } };
     live?.update(changed);
-    json(res, 200, { channel: shown(changed, live) });
+    json(res, 200, { channel: await shown(changed, { live, store }) });
     return;
   }
 

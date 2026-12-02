@@ -18,7 +18,7 @@ import { CHAT_ID } from "@/lib/clip-chat";
 import { cx } from "@/lib/cva";
 import { MOST_CHAT_COMMANDS, MOST_CHAT_COMMAND_LETTERS, addChatCommand, chatCommands, loadClipWords, removeChatCommand } from "@/lib/clip-words";
 import { inGuestMode } from "@/lib/guest";
-import { t } from "@/lib/i18n";
+import { rich, t } from "@/lib/i18n";
 import { ClipsRefused } from "@/lib/stream-clips";
 import {
   DEFAULT_REPLY,
@@ -55,7 +55,10 @@ export function useTwitchLoginReturn() {
           (channel) => {
             if (!channel) return;
             setTwitchChannel(channel);
-            toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command: channel.commands[0] ?? "!clip" }));
+            const command = channel.commands[0] ?? "!clip";
+            if (channel.bot && !channel.moderator) {
+              toast(t("Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.", { bot: channel.bot, command }), { duration: 15_000 });
+            } else toast(t("Twitch connected. Type {command} in your chat while you're live to try it.", { command }));
           },
           (failure: unknown) => toast.error(failure instanceof ClipsRefused ? failure.message : t("Twitch wasn't connected.")),
         );
@@ -268,6 +271,16 @@ function SettingRows(props: {
       )}
       <Show when={props.settings.replies}>
         <ReplyEditor value={props.settings.reply} />
+      </Show>
+      <Show when={props.settings.replies && !twitchChannel()?.moderator && twitchChannel()?.bot}>
+        {(bot) => (
+          <p class="pb-2.5 text-xxs text-muted-foreground">
+            {rich("Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.", {
+              bot: bot(),
+              code: (text) => <code class="rounded bg-muted px-1 py-0.5 font-mono text-foreground">{text}</code>,
+            })}
+          </p>
+        )}
       </Show>
     </>
   );

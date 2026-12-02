@@ -27,6 +27,7 @@ import type { KillfeedAnimation } from "@/engine/killfeed";
 import type { Box, Crops, LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
 import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks } from "@/lib/stream-clips";
+import { reportClips } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
   id: string;
@@ -762,6 +763,7 @@ export async function saveStream(userId: string | undefined, stream: ClipStream)
   // Committed at once, so a save made as the page goes isn't dropped with it.
   tx.commit();
   await tx.done;
+  reportClips(userId, stream);
 }
 
 export async function deleteStream(userId: string | undefined, vod: string): Promise<void> {

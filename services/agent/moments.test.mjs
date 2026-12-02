@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 
-import { answerFor, handleMoments, promptFor, readRequest, virality } from "./moments.mjs";
+import { answerFor, contentFor, handleMoments, promptFor, readRequest, virality } from "./moments.mjs";
 import { json, Refused } from "./handler.mjs";
 
 const words = (...list) => list.map(([text, start, end]) => ({ text, start, end }));
@@ -63,6 +63,20 @@ test("virality weighs the payoff and the hook above the rest, and stays within 0
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
 });
 
+test("a clip viewers already clipped comes first, most viewed first, then the rest by score", () => {
+  const request = readRequest({
+    windows: [
+      { ...window0, clips: [] },
+      { ...window0, clips: [{ title: "lol", views: 40, start: 0, end: 30 }] },
+      { ...window0, clips: [{ title: "insane", views: 9000, start: 25, end: 55 }] },
+    ],
+    count: 3,
+  });
+  const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window}`, caption: "", reason: "" });
+  const { moments } = answerFor({ moments: [pick(0, 2, 31, 10), pick(1, 2, 31, 3), pick(2, 30, 31, 2)] }, request);
+  assert.deepEqual(moments.map((moment) => moment.window), [2, 1, 0]);
+});
+
 test("a stream with nothing said is refused before the model is asked", () => {
   assert.throws(() => readRequest({ windows: [{ ...window0, words: [] }] }), (error) => error instanceof Refused && error.status === 422);
 });
@@ -71,8 +85,8 @@ const SUPABASE = "https://db.test";
 const tokenFor = (id) => `h.${Buffer.from(JSON.stringify({ sub: id })).toString("base64url")}.s`;
 const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).sub;
 
-test("Opus spend counts at its price, so the daily cap stops a second run", async (t) => {
-  let calls = 0;
+test("windows go to Haiku six at a time, a group it refuses is left out, and every call counts toward the daily cap", async (t) => {
+  const asked = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -80,23 +94,25 @@ test("Opus spend counts at its price, so the daily cap stops a second run", asyn
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(new Headers(init.headers).get("authorization").slice(7)) });
     if (url.startsWith(`${SUPABASE}/rest/v1/user_data?`)) return Response.json([{ access_level: 2 }]);
     if (url.startsWith("https://api.anthropic.com/v1/messages")) {
-      calls += 1;
+      const body = JSON.parse(init.body);
+      const ids = [...JSON.stringify(body.messages).matchAll(/<window id=\\"(\d+)\\"/g)].map((match) => Number(match[1]));
+      asked.push({ model: body.model, fallbacks: body.fallbacks, ids });
+      const refused = ids.includes(6);
       return Response.json({
-        id: `msg_${calls}`,
+        id: `msg_${asked.length}`,
         type: "message",
         role: "assistant",
-        model: "claude-opus-5-5",
-        content: [{ type: "text", text: JSON.stringify({ moments: [{ window: 0, start: 2, end: 31, ...marks(8), title: "No way", caption: "", reason: "" }] }) }],
-        stop_reason: "end_turn",
-        // 40x this passes a 300k cap; at Haiku's price it would be well under.
-        usage: { input_tokens: 10_000, output_tokens: 0 },
+        model: body.model,
+        content: refused ? [] : [{ type: "text", text: JSON.stringify({ moments: ids.map((window) => ({ window, start: 2, end: 31, ...marks(8), title: `Window ${window}`, caption: "", reason: "" })) }) }],
+        stop_reason: refused ? "refusal" : "end_turn",
+        usage: { input_tokens: 100_000, output_tokens: 0 },
       });
     }
     throw new Error(`unexpected fetch ${url}`);
   };
   t.after(() => (globalThis.fetch = real));
 
-  const env = { anthropicKey: "k", supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false, momentsBudget: "300000" };
+  const env = { anthropicKey: "k", supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false, momentsBudget: "150000" };
   const server = createServer((req, res) => {
     handleMoments(req, res, env).catch((error) => json(res, error instanceof Refused ? error.status : 500, { error: String(error?.message ?? error) }));
   });
@@ -104,8 +120,8 @@ test("Opus spend counts at its price, so the daily cap stops a second run", asyn
   t.after(() => server.close());
   const send = () =>
     new Promise((resolve, reject) => {
-      const body = JSON.stringify({ windows: [window0] });
-      const req = request(`http://127.0.0.1:${server.address().port}/api/agent/moments`, { method: "POST", headers: { authorization: `Bearer ${tokenFor("u-opus")}`, "content-type": "application/json" } }, (res) => {
+      const body = JSON.stringify({ windows: Array.from({ length: 7 }, () => window0), count: 30 });
+      const req = request(`http://127.0.0.1:${server.address().port}/api/agent/moments`, { method: "POST", headers: { authorization: `Bearer ${tokenFor("u-haiku")}`, "content-type": "application/json" } }, (res) => {
         let text = "";
         res.on("data", (chunk) => (text += chunk));
         res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
@@ -115,10 +131,39 @@ test("Opus spend counts at its price, so the daily cap stops a second run", asyn
     });
 
   const first = await send();
-  assert.equal(first.status, 200);
-  assert.equal(first.body.moments[0].title, "No way");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(first.body.moments.map((moment) => moment.window).sort(), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(asked.map((call) => call.ids.length).sort(), [1, 6]);
+  assert.ok(asked.every((call) => call.model === "claude-haiku-5-5" && call.fallbacks === undefined));
   const second = await send();
   assert.equal(second.status, 429);
   assert.match(second.body.error, /today's limit for finding clips/);
-  assert.equal(calls, 1);
+  assert.equal(asked.length, 2);
+});
+
+test("a window's frames reach the model as a picture right after it, and anything else is left out", () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+  const request = readRequest({
+    windows: [
+      { ...window0, frames: { image: jpeg, every: 5 } },
+      { ...window0, frames: { image: "<svg onload=x>", every: 5 } },
+      { ...window0, frames: { image: "A".repeat(400_000), every: 5 } },
+    ],
+  });
+  assert.deepEqual(request.windows.map((window) => window.frames), [{ image: jpeg, every: 5 }, null, null]);
+  const content = contentFor(request);
+  const at = content.findIndex((block) => block.type === "image");
+  assert.deepEqual(content[at].source, { type: "base64", media_type: "image/jpeg", data: jpeg });
+  assert.match(content[at - 1].text, /window 0.*every 5 seconds/s);
+  assert.match(content[at - 2].text, /<window id="0"/);
+  assert.equal(content.filter((block) => block.type === "image").length, 1);
+});
+
+test("a chat line cut in the middle of an emoji still makes a request the API can read", () => {
+  // chatSummary cuts lines at 80 characters, which can leave half of an emoji's surrogate pair.
+  const cut = `${"x".repeat(79)}😂😂`.slice(0, 80);
+  const request = readRequest({ windows: [{ ...window0, chat: [`${cut} ×40`] }] });
+  const body = JSON.stringify(contentFor(request));
+  assert.equal(/\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f])/i.test(body), false, "a lone high surrogate");
+  assert.equal(body.isWellFormed(), true);
 });

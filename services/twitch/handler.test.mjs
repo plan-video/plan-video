@@ -45,9 +45,10 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
       Object.assign(row, { commands: commands ?? row.commands, settings: { ...row.settings, ...settings } });
     },
     removeChannel: async (userId) => rows.delete(userId),
+    botSession: async () => ({ login: "savedbot" }),
     clips: async () => [{ id: "Slug1", title: "Ace", seconds: 30, created_at: "2026-11-29T12:00:00Z", thumb: null, chatter: "viewer" }],
   };
-  const live = { add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), update: (channel) => calls.updated.push(channel), listening: () => true };
+  const live = { add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), update: (channel) => calls.updated.push(channel), listening: () => true, moderator: () => true, botLogin: () => "planvideo" };
   const api = {
     exchangeCode: async () => ({ access: "fresh", refresh: "fresh-refresh", expiresAt: Date.now() + 3600_000, scopes }),
     me: async () => broadcaster,
@@ -56,7 +57,7 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
   const run = async (path, body, options) => {
     const { req, res } = request(path, body, options);
     try {
-      await handleTwitch(req, res, path, { env, store, live, api, fetchImpl: supabase });
+      await handleTwitch(req, res, path, { env, store, live: options?.live === undefined ? live : options.live, api, fetchImpl: supabase });
     } catch (error) {
       return { status: error.status, body: { error: error.message } };
     }
@@ -71,7 +72,7 @@ test("connecting a channel keeps its login on the server and starts listening to
   const { run, rows, calls } = setup();
   const res = await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT, commands: ["!clipthis", "bad one"] });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], settings: SETTINGS, listening: true });
+  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], settings: SETTINGS, listening: true, bot: "planvideo", moderator: true });
   assert.equal(JSON.stringify(res.body).includes("fresh"), false, "no token goes back to the browser");
   assert.equal(rows.get("u1").session.refresh, "fresh-refresh");
   assert.deepEqual(calls.added, ["b1"]);
@@ -212,4 +213,12 @@ test("the events stream sends a person only their own clips, caps open tabs, and
 
   assert.equal((await open("events-c", null)).status, 204, "no bot here: the dashboard only polls");
   for (const tab of tabs) tab.res.end();
+});
+
+test("where no bot runs (a dev server), the channel names the bot from its saved login and doesn't claim it's a mod", async () => {
+  const { run } = setup({ channels: [{ ...old }] });
+  const res = await run("/api/twitch/channel", undefined, { live: null });
+  assert.equal(res.body.channel.bot, "savedbot");
+  assert.equal(res.body.channel.moderator, false);
+  assert.equal(res.body.channel.listening, false);
 });
