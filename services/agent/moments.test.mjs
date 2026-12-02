@@ -77,6 +77,19 @@ test("a clip viewers already clipped comes first, most viewed first, then the re
   assert.deepEqual(moments.map((moment) => moment.window), [2, 1, 0]);
 });
 
+test("chat's heat outweighs the model's score, both in the order and in which picks the count keeps", () => {
+  // Chat is quiet for the window's first 30 s and goes off after.
+  const heat = [...Array(6).fill(0.1), ...Array(6).fill(0.9)];
+  const request = readRequest({ windows: [{ ...window0, clips: [], heat }, { ...window0, clips: [], heat }], count: 2 });
+  assert.equal(request.windows[0].heat.length, 12);
+  const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window} ${all}`, caption: "", reason: "" });
+  const { moments } = answerFor({ moments: [pick(0, 2, 20, 9), pick(1, 2, 20, 8), pick(1, 35, 55, 6)] }, request);
+  assert.deepEqual(moments.map((moment) => moment.title), ["w1 6", "w0 9"]);
+  // Heat that isn't a list of numbers from 0 to 1 is dropped rather than trusted.
+  assert.deepEqual(readRequest({ windows: [{ ...window0, heat: [0.5, "x", 7] }] }).windows[0].heat, [0.5, 0, 1]);
+  assert.deepEqual(readRequest({ windows: [window0] }).windows[0].heat, []);
+});
+
 test("a stream with nothing said is refused before the model is asked", () => {
   assert.throws(() => readRequest({ windows: [{ ...window0, words: [] }] }), (error) => error instanceof Refused && error.status === 422);
 });

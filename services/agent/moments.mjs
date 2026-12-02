@@ -22,6 +22,10 @@ const MAX_FRAMES_CHARS = 200_000;
 const FRAMES_TOKENS = 600;
 const MAX_WINDOWS = 40;
 const MAX_WINDOW_SECONDS = 180;
+/** Seconds between a window's heat values: how strongly chat ranked each stretch of it, from 0 to 1. */
+export const HEAT_STEP = 5;
+/** How much chat's heat outweighs the model's score in the order, which the clip bench measured best. */
+const HEAT_WEIGHT = 0.7;
 const MAX_WORDS = 15000;
 const MIN_CLIP = 8;
 const MAX_CLIP = 90;
@@ -155,6 +159,7 @@ export function readRequest(body) {
       chatPeak: peak(window.chatPeak, "pace", length),
       loudPeak: peak(window.loudPeak, "db", length),
       frames: framesOf(window.frames),
+      heat: (Array.isArray(window.heat) ? window.heat : []).slice(0, Math.ceil(length / HEAT_STEP)).map((value) => Math.min(1, Math.max(0, Number(value) || 0))),
       clips: (Array.isArray(window.clips) ? window.clips : []).slice(0, 5).flatMap((clip) => {
         const title = text(clip?.title, 100);
         const start = seconds(clip.start);
@@ -297,7 +302,12 @@ export function answerFor(output, { windows, count }) {
     return inside.length ? 1 + Math.max(...inside.map((clip) => clip.views)) : 0;
   };
   const views = new Map(picks.map((pick) => [pick, viewed(pick)]));
-  const order = (a, b) => views.get(b) - views.get(a) || b.score - a.score;
+  // Then by where each sits among the rest, mostly on chat's heat: the model's score alone ranks what viewers clip poorly.
+  const heatOf = (pick) => windows[pick.window].heat[Math.floor((pick.start + pick.end) / 2 / HEAT_STEP)] ?? 0;
+  const byScore = placeOf(picks.map((pick) => pick.score));
+  const byHeat = placeOf(picks.map(heatOf));
+  const worth = new Map(picks.map((pick, index) => [pick, (1 - HEAT_WEIGHT) * byScore[index] + HEAT_WEIGHT * byHeat[index]]));
+  const order = (a, b) => views.get(b) - views.get(a) || worth.get(b) - worth.get(a) || b.score - a.score;
   picks.sort(order);
   // Someone asked for these, so each marked window's best pick stays whatever the count.
   const kept = [];
@@ -309,6 +319,17 @@ export function answerFor(output, { windows, count }) {
   }
   kept.sort(order);
   return { moments: kept };
+}
+
+/** Each value's place among the others, from 0 (lowest) to 1, ties sharing the middle of their places. */
+function placeOf(values) {
+  const order = values.map((value, index) => [value, index]).sort((a, b) => a[0] - b[0]);
+  const out = new Array(values.length);
+  for (let from = 0, to = 0; from < order.length; from = to) {
+    while (to < order.length && order[to][0] === order[from][0]) to++;
+    for (let k = from; k < to; k++) out[order[k][1]] = (from + to - 1) / 2 / Math.max(1, values.length - 1);
+  }
+  return out;
 }
 
 export function readBody(req, max) {

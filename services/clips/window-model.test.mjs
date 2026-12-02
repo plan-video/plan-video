@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FEATURES, rankedWindows } from "./window-model.mjs";
+import { FEATURES, heatAlong, rankedWindows } from "./window-model.mjs";
 
 test("windows are ranked by the hand score and the trees together, so either one alone can't bury a window", () => {
   const messages = [];
@@ -16,4 +16,11 @@ test("windows are ranked by the hand score and the trees together, so either one
   assert.ok(at(60) > at(200), "the laughing at 100 s counts by the hand score alone");
   assert.ok(at(500) > at(200), "the trees alone lift a quiet window late in the broadcast");
   assert.ok(at(420) > at(60) && at(420) > at(500), "a window both like comes first");
+});
+
+test("a window's heat is the best ranked window over each five seconds of it", () => {
+  const ranked = [{ start: 0, end: 60, score: 0.2 }, { start: 10, end: 70, score: 0.9 }, { start: 60, end: 120, score: 0.5 }];
+  assert.deepEqual(heatAlong(ranked, { start: 0, end: 20 }), [0.2, 0.2, 0.9, 0.9]);
+  assert.deepEqual(heatAlong(ranked, { start: 65, end: 80 }), [0.9, 0.5, 0.5]);
+  assert.deepEqual(heatAlong(ranked, { start: 200, end: 210 }), [0, 0]);
 });

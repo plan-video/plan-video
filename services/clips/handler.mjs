@@ -16,7 +16,7 @@ import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_M
 import { StreamError } from "./hls.mjs";
 import { chatSummary, pickWindows, reactions, usual, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
-import { rankedWindows } from "./window-model.mjs";
+import { heatAlong, rankedWindows } from "./window-model.mjs";
 import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
@@ -323,7 +323,8 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const mostlyMuted = (window) => muted.subarray(window.start, window.end).reduce((a, b) => a + b, 0) > (window.end - window.start) / 2;
   const typed = findTyped(messages, chatCommandsOf(chatCommands));
   // Loudness not measured reads as none rather than as muted throughout, which the ranker never learned.
-  const hot = pickWindows(rankedWindows({ seconds, messages, loud: signals.loudBase === undefined ? loud : [] }), { seconds, count: WINDOWS, clips, muted: mostlyMuted });
+  const ranked = rankedWindows({ seconds, messages, loud: signals.loudBase === undefined ? loud : [] });
+  const hot = pickWindows(ranked, { seconds, count: WINDOWS, clips, muted: mostlyMuted });
   if (!hot.length && !typed.length) throw new Refused(422, "Nothing stood out in that broadcast.");
   // What chat asked for with "!clip" is heard first. Listening for clip words hears the whole stream anyway.
   const asked = clipWords.length ? [] : markedWindows(typed, seconds);
@@ -420,6 +421,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
         chat: summary.lines,
         chatTotal: summary.total,
         ...reactions(window, { messages, loud, clips }, base),
+        heat: heatAlong(ranked, window),
         ...(said ? { said } : {}),
         ...(sheets[index] ? { frames: sheets[index] } : {}),
       };

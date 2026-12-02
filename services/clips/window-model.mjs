@@ -190,3 +190,16 @@ export function rankedWindows(signals, model = windowModel()) {
   const byTrees = place(hand.map((window) => learned.get(window.start) ?? -Infinity));
   return hand.map((window, index) => ({ ...window, score: (byHand[index] + byTrees[index]) / 2 }));
 }
+
+/** Seconds between heat values; the picker reads them at the same step (HEAT_STEP in agent/moments.mjs). */
+const HEAT_STEP = 5;
+
+/** How hot chat ran along `window`, one value every HEAT_STEP seconds: the best ranked window over each. */
+export function heatAlong(ranked, window) {
+  return Array.from({ length: Math.ceil((window.end - window.start) / HEAT_STEP) }, (_, k) => {
+    const at = window.start + (k + 0.5) * HEAT_STEP;
+    let best = 0;
+    for (const other of ranked) if (other.start <= at && at < other.end) best = Math.max(best, other.score);
+    return +best.toFixed(3);
+  });
+}
