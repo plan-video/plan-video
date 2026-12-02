@@ -90,6 +90,9 @@ export function observeWorld(world: World): () => void {
 		const parent = getParentEntity(entity);
 		if (parent === null || !world.has(parent)) return;
 		refileMask(world, entity, parent, mask);
+		// A mask runs as long as its holder and a container leaves it out of its fit, so both change with the tag.
+		recomputeEntityTimeRange(world, entity, mask ? undefined : IsMask);
+		bubbleTimeRangeUp(world, entity);
 	};
 	subs.push(world.onAdd(IsMask, refile(true)));
 	subs.push(world.onRemove(IsMask, refile(false)));
