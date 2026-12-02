@@ -13,6 +13,7 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 import { viewCount } from "./channels";
+import { StreamMap, type MapClip } from "./stream-map";
 
 import type { Storyboard, ViewerClip } from "@/lib/stream-clips";
 
@@ -69,6 +70,10 @@ type ClipListProps = {
   plain?: boolean;
   /** Said when there are no clips, in place of the usual line. */
   empty?: string;
+  /** The stream's length, to map the clips along it. */
+  seconds?: number;
+  /** Adds a clip at a spot picked on the map. */
+  onAdd?(at: number, length: number): void;
 };
 
 /** How many clips after the open one are fetched ahead. */
@@ -79,7 +84,10 @@ export function ClipList(props: ClipListProps) {
   const [tab, setTab] = createSignal<ClipTab>("found");
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const tabOf = (id: string | undefined) => (props.clips.find((clip) => clip.id === id)?.viewer ? "viewers" : "found");
+  let lists!: HTMLDivElement;
   createEffect(on(() => props.active, (id) => id && setTab(tabOf(id))));
+  // A clip opened from the stream map can be far down the list.
+  createEffect(on(() => props.active, () => queueMicrotask(() => lists.querySelector('ul:not(.hidden) [aria-current="true"]')?.scrollIntoView({ block: "nearest" }))));
   const sorted = createMemo(() => {
     const clips = props.clips.filter((clip) => !clip.viewer);
     if (props.plain) return clips;
@@ -113,8 +121,29 @@ export function ClipList(props: ClipListProps) {
     return order() === "time" ? rows.sort((a, b) => a.start - b.start) : rows.sort((a, b) => b.views - a.views || a.start - b.start);
   });
 
+  const mapped = createMemo<MapClip[]>(() => {
+    if (tab() === "found") {
+      return sorted().map((clip) => ({ key: clip.id, start: clip.start, end: clip.end, length: clipLength(clip), title: clip.title || t("Untitled clip"), thumb: clip.thumb, weight: clip.score === null ? undefined : clip.score / 100, active: props.active === clip.id, open: () => props.onOpen(clip.id) }));
+    }
+    const most = Math.max(1, ...viewerRows().map((row) => row.views));
+    return viewerRows().map((row) => {
+      const length = row.edit ? clipLength(row.edit) : (row.viewer?.duration ?? 0);
+      return {
+        key: row.key,
+        start: row.start,
+        end: row.edit?.end ?? row.start + length,
+        length,
+        title: row.edit?.title || row.viewer?.title.trim() || t("Untitled clip"),
+        thumb: row.viewer?.thumb ?? undefined,
+        weight: row.views / most,
+        active: !!row.edit && props.active === row.edit.id,
+        open: () => (row.edit ? props.onOpen(row.edit.id) : row.viewer && props.onOpenViewer?.(row.viewer)),
+      };
+    });
+  });
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div ref={lists} class="flex min-h-0 flex-1 flex-col">
       <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-(--plane-border-subtle) px-3.5">
         <Show when={props.viewers} fallback={<span class="text-xs text-muted-foreground">{t("{count, plural, one {# clip} other {# clips}}", { count: sorted().length })}</span>}>
           <div role="group" aria-label={t("Clips")} class="flex min-w-0 items-center gap-3">
@@ -167,6 +196,9 @@ export function ClipList(props: ClipListProps) {
           </DropdownMenu>
         </Show>
       </div>
+      <Show when={!props.plain && props.seconds && (mapped().length || (tab() === "found" && props.onAdd))}>
+        <StreamMap clips={mapped()} seconds={props.seconds!} board={props.board} onAdd={tab() === "found" ? props.onAdd : undefined} />
+      </Show>
       <Show when={tab() === "viewers"}>
         <ViewerList rows={viewerRows()} viewers={props.viewers} board={props.board} active={props.active} order={order()} onOpen={props.onOpen} onOpenViewer={props.onOpenViewer} onDuplicate={props.onDuplicate} />
       </Show>

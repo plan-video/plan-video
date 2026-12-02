@@ -610,6 +610,8 @@ export function DashboardClipsView() {
                   viewers={viewerClips()}
                   onOpenViewer={openViewer}
                   plain={isUploads(stream().video.id) || isChat(stream().video.id)}
+                  seconds={stream().video.seconds}
+                  onAdd={isViewerClip(stream().video.id) ? undefined : addClip}
                   empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
                 />
               </aside>

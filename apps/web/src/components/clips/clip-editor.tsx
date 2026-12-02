@@ -78,7 +78,7 @@ import { templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
 import { CropEditor } from "./crop-editor";
-import { EdgeField, FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
+import { FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
 import { ClipLanes, ClipMarks } from "./clip-lanes";
 
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -1142,18 +1142,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 {clock(length(), true)}
               </span>
             </div>
-            <div class="flex items-center justify-end gap-1 @max-4xl:contents">
-              <div class="flex items-center gap-1.5 @max-4xl:order-last @max-4xl:w-full">
-                <EdgeField edge="start" value={props.clip.start} onChange={(start) => {
-                    trim(start, props.clip.end);
-                    seek(0);
-                  }} onPlayhead={startAtPlayhead} />
-                <EdgeField edge="end" value={props.clip.end} onChange={(end) => {
-                    trim(props.clip.start, end);
-                    seek(length());
-                  }} onPlayhead={endAtPlayhead} />
-              </div>
-              <span class="mx-1.5 h-4 w-px bg-(--plane-border-subtle) @max-4xl:hidden" aria-hidden="true" />
+            <div class="flex items-center justify-end">
               <div class="flex items-center gap-0.5">
                 <Button variant="ghost" size="icon-square" aria-label={t("Zoom out")} title={`${t("Zoom out")} (-)`} disabled={(bar()?.zoom() ?? 1) <= 1} onClick={() => bar()?.zoomBy(1 / ZOOM_STEP)}>
                   <ZoomOut class={GLYPH} aria-hidden="true" />
