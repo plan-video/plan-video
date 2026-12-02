@@ -95,6 +95,7 @@ import { isPhone } from "@/lib/phone";
 import { planOfLevel } from "@/lib/plans";
 
 import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/dashboard/types";
+import { readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
@@ -191,7 +192,7 @@ const RAIL_LABELS: Record<DashboardRail, string> = {
   work: msg({ message: "Schedule", context: "noun" }),
   agent: msg("Assistant"),
   projects: msg("Projects"),
-  clips: "Stream Clipper",
+  clips: "Clip Studio",
   library: msg("Library"),
   analytics: msg("Analytics"),
   plugs: msg("Plugs"),
@@ -217,7 +218,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   queue: { label: msg("Auto-schedule"), icon: "queue" },
   agent: { label: msg("Assistant"), icon: "agent" },
   projects: { label: msg("All projects"), icon: "project" },
-  clips: { label: "Stream Clipper", icon: "clips" },
+  clips: { label: "Clip Studio", icon: "clips" },
   trash: { label: msg("Trash"), icon: "trash" },
   media: { label: msg("Media"), icon: "video-file" },
   templates: { label: msg("Templates"), icon: "template" },
@@ -458,6 +459,12 @@ export function DashboardPage() {
   const notifications = createNotifications(setView);
   const unreadNotices = () => notifications.unread().length;
 
+  // A stream scan runs on the server; its clips come in wherever the person is.
+  setStreamOpener((id) => setParams({ dashboard: "clips", vod: id, clip: undefined }));
+  createEffect(() => {
+    if (!auth.isGuest() && !CLOSED_VIEWS.includes("clips")) void resumeScan(auth.user()?.id);
+  });
+
   const workspaceSwitcher = () => <WorkspaceSwitcher onSettings={() => setView("workspace")} />;
 
   const rail = () => railFor(view());
@@ -636,7 +643,11 @@ export function DashboardPage() {
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
             <Show when={!CLOSED_VIEWS.includes("clips")}>
-              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clipper" />
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clip Studio">
+                <Show when={readyStream()}>
+                  <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
+                </Show>
+              </DashboardIconRailItem>
             </Show>
           </div>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parsePieces, pickVideo } from "./hls.mjs";
-import { findPlaylists, parseStoryboard, parseTwitchLink, readChat } from "./twitch.mjs";
+import { findPlaylists, findVideo, findViewerClips, parseStoryboard, parseTwitchLink, readChat, twitchChannel } from "./twitch.mjs";
 
 test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.deepEqual(parseTwitchLink("https://www.twitch.tv/videos/2940471411?t=1h2m3s"), { vod: "2940471411" });
@@ -24,6 +24,14 @@ test("a broadcast id that isn't one is refused before anything is fetched", asyn
   };
   for (const vod of ["1/../../evil", "@evil.test", "", "12.5"]) await assert.rejects(findPlaylists(vod, fetchImpl), { status: 400 });
   assert.deepEqual(asked, []);
+});
+
+test("a broadcast's poster is Twitch's large thumbnail, and none while Twitch is still making it", async () => {
+  const answer = (thumb) => async () => Response.json({ data: { video: { id: "2940471411", title: "ranked", lengthSeconds: 7200, owner: { login: "lirik" }, previewThumbnailURL: thumb } } });
+  const sharp = "https://static-cdn.jtvnw.net/cf_vods/abc/lirik_1//thumb/thumb0-1280x720.jpg";
+  assert.equal((await findVideo({ vod: "2940471411" }, answer(sharp))).poster, sharp);
+  assert.equal((await findVideo({ vod: "2940471411" }, answer("https://vod-secure.twitch.tv/_404/404_processing_1280x720.png"))).poster, null);
+  assert.equal((await findVideo({ vod: "2940471411" }, answer(undefined))).poster, null);
 });
 
 test("pieces keep their place in the broadcast, and muted ones are marked", () => {
@@ -75,9 +83,79 @@ test("chat is read whole by time, and an empty page from a busy Twitch is asked 
   const messages = Array.from({ length: 900 }, (_, i) => ({ id: `m${i}`, t: Math.floor(i / 3), text: i % 7 ? "hi" : "KEKW" }));
   const { fetchImpl, asked } = fakeChat(messages, { emptyFirst: new Set([0, 150]) });
   const pauses = [];
-  const read = await readChat("1", 300, { parts: 2, fetchImpl, pause: async (ms) => pauses.push(ms) });
+  const shares = [];
+  const read = await readChat("1", 300, { parts: 2, fetchImpl, pause: async (ms) => pauses.push(ms), onShare: (share) => shares.push(share) });
   assert.equal(read.length, 900);
+  // How much is read climbs to all of it, for the page's time left.
+  assert.ok(shares.every((share, i) => i === 0 || shares[i - 1] <= share));
+  assert.equal(shares.at(-1), 1);
   assert.ok(read.every((message, i) => i === 0 || read[i - 1].t <= message.t));
   assert.deepEqual(pauses, [500, 500]);
   assert.ok(asked.length < 60, `${asked.length} requests`);
+});
+
+test("a busy chat is read in samples that still weigh what chat said, in about the pages allowed", async () => {
+  const messages = Array.from({ length: 60_000 }, (_, i) => ({ id: `m${i}`, t: Math.floor(i / 20), text: "hi" }));
+  const { fetchImpl, asked } = fakeChat(messages);
+  const read = await readChat("1", 3000, { parts: 4, pages: 100, fetchImpl, pause: async () => {} });
+  assert.ok(asked.length <= 104, `${asked.length} requests`);
+  const weighed = read.reduce((sum, message) => sum + (message.weight ?? 1), 0);
+  assert.ok(Math.abs(weighed / messages.length - 1) < 0.1, `weighs ${weighed} of ${messages.length}`);
+  assert.ok(read.at(-1).t > 2900, "reads to the end");
+});
+
+test("stopping a scan stops reading its chat", async () => {
+  const messages = Array.from({ length: 6000 }, (_, i) => ({ id: `m${i}`, t: i, text: "hi" }));
+  const { fetchImpl, asked } = fakeChat(messages);
+  const stop = new AbortController();
+  const stopping = async (url, init) => {
+    if (asked.length === 3) stop.abort();
+    return fetchImpl(url, init);
+  };
+  await readChat("1", 6000, { parts: 1, fetchImpl: stopping, signal: stop.signal });
+  assert.equal(asked.length, 4);
+});
+
+test("every scan's chat shares a few requests at a time, so a busy server doesn't trip Twitch into empty pages", async () => {
+  const messages = Array.from({ length: 600 }, (_, i) => ({ id: `m${i}`, t: i, text: "hi" }));
+  const { fetchImpl } = fakeChat(messages);
+  let open = 0;
+  let most = 0;
+  const counted = async (url, init) => {
+    open += 1;
+    most = Math.max(most, open);
+    await Promise.resolve();
+    try {
+      return await fetchImpl(url, init);
+    } finally {
+      open -= 1;
+    }
+  };
+  const [a, b] = await Promise.all([readChat("1", 600, { parts: 4, fetchImpl: counted }), readChat("2", 600, { parts: 4, fetchImpl: counted })]);
+  assert.equal(a.length + b.length, 1200);
+  assert.equal(most, 4);
+});
+
+test("a scan places viewers' clips where they were clipped: Twitch's offset is where a clip ends", async () => {
+  // hiroaims' "ace win": 38 s ending at 3:44:22, so the ace starts at 3:43:44, not after the round.
+  const node = { slug: "GorgeousBoxyPieLeeroyJenkins-cQR8yOoRBkx-gkK7", title: "ace win", viewCount: 122, durationSeconds: 38, videoOffsetSeconds: 13_462 };
+  const fetchImpl = async (_url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (query.includes("owner")) return Response.json({ data: { video: { owner: { clips: { edges: [] } } } } });
+    return Response.json({ data: { video: { clips: { edges: [{ node }] } } } });
+  };
+  assert.deepEqual(await findViewerClips("2929683969", fetchImpl), [{ start: 13_424, duration: 38, views: 122, title: "ace win" }]);
+});
+
+test("a channel whose clips Twitch leaves out is asked again, never shown as having none", async () => {
+  const clip = { slug: "GorgeousBoxyPieLeeroyJenkins-cQR8yOoRBkx-gkK7", title: "ace win", viewCount: 123, durationSeconds: 38, createdAt: "2026-11-15T19:33:21Z", thumbnailURL: null, game: null };
+  const user = (clips) => ({ login: "hiroaims", displayName: "hiroaims", profileImageURL: null, videos: { edges: [] }, clips });
+  const failed = { data: { user: user(null) }, errors: [{ message: "service timeout", path: ["user", "clips"] }] };
+  const answers = (...bodies) => {
+    let asked = 0;
+    return async () => Response.json(bodies[Math.min(asked++, bodies.length - 1)]);
+  };
+  const listing = await twitchChannel("hiroaims", answers(failed, { data: { user: user({ edges: [{ node: clip }] }) } }));
+  assert.deepEqual(listing.clips.map((entry) => entry.id), [`twclip:${clip.slug}`]);
+  await assert.rejects(twitchChannel("hiroaims", answers(failed)), { status: 502 });
 });

@@ -12,6 +12,7 @@ import FolderLucide from "lucide-solid/icons/folder";
 import ImagesLucide from "lucide-solid/icons/images";
 import LayoutTemplateLucide from "lucide-solid/icons/layout-template";
 import LockLucide from "lucide-solid/icons/lock";
+import MessageCircleLucide from "lucide-solid/icons/message-circle";
 import PlugLucide from "lucide-solid/icons/plug";
 import TrashLucide from "lucide-solid/icons/trash";
 
@@ -62,6 +63,7 @@ export const VaultArt = (props: { class?: string }) => <Art icon={LockLucide} cl
 export const PlugsArt = (props: { class?: string }) => <Art icon={PlugLucide} class={props.class} />;
 export const PostsArt = (props: { class?: string }) => <Art icon={CalendarDaysLucide} class={props.class} />;
 export const InboxArt = (props: { class?: string }) => <Art icon={BellCheckLucide} class={props.class} />;
+export const ChatArt = (props: { class?: string }) => <Art icon={MessageCircleLucide} class={props.class} />;
 export const TrashArt = (props: { class?: string }) => <Art icon={TrashLucide} class={props.class} />;
 const LayersGlyph = ((props: { class?: string }) => <PlaneIcon name="layers" class={props.class} />) as Glyph;
 

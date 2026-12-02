@@ -145,7 +145,7 @@ Optional: `clips` works without it.
 
 ## twitch.env
 
-For Stream Clipper's live chat bot; without it, `twitch` offers nothing. [Twitch app](/docs/twitch-app) explains each one.
+For Clip Studio's live chat bot; without it, `twitch` offers nothing. [Twitch app](/docs/twitch-app) explains each one.
 
 | Key | | What it does |
 | --- | --- | --- |

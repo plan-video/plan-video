@@ -27,8 +27,11 @@ export function sealer(base64Key) {
 
 const CLIP_DAYS = 30;
 
-/** How the bot behaves in a channel; these defaults are the database's too. */
-export const SETTINGS = { who: "everyone", cooldown: 30, clipSeconds: 30, replies: true, paused: false };
+/** What the bot says once a clip is made, unless the streamer wrote their own: `{link}` and `{user}` are filled in. */
+export const DEFAULT_REPLY = "Clipped! {link}";
+export const MOST_REPLY_LETTERS = 200;
+/** How the bot behaves in a channel; these defaults are the database's too (a null reply is DEFAULT_REPLY). */
+export const SETTINGS = { who: "everyone", cooldown: 30, clipSeconds: 30, replies: true, paused: false, reply: DEFAULT_REPLY };
 export const CHOICES = { who: ["everyone", "members", "mods"], cooldown: [15, 30, 60, 120], clipSeconds: [15, 30, 60] };
 
 const settingsOf = (row) => ({
@@ -37,6 +40,7 @@ const settingsOf = (row) => ({
   clipSeconds: CHOICES.clipSeconds.includes(row.clip_seconds) ? row.clip_seconds : SETTINGS.clipSeconds,
   replies: typeof row.replies === "boolean" ? row.replies : SETTINGS.replies,
   paused: typeof row.paused === "boolean" ? row.paused : SETTINGS.paused,
+  reply: typeof row.reply === "string" && row.reply.trim() ? row.reply : DEFAULT_REPLY,
 });
 
 /** `rest(method, path, body?)` is a PostgREST call with the service role. */
@@ -92,6 +96,7 @@ export function createStore({ rest, key }) {
       if (changes.clipSeconds !== undefined) row.clip_seconds = changes.clipSeconds;
       if (changes.replies !== undefined) row.replies = changes.replies;
       if (changes.paused !== undefined) row.paused = changes.paused;
+      if (changes.reply !== undefined) row.reply = changes.reply === DEFAULT_REPLY ? null : changes.reply;
       await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, row);
     },
     async removeChannel(userId) {

@@ -218,6 +218,14 @@ export function poseAnimation(pose: AnimationPose, type: AnimationType | undefin
 			pose.opacity *= 1 - 0.45 * wave(progress);
 			break;
 		}
+		case AnimationType.VIBRATE: {
+			const step = Math.floor(clamp01(progress) * SHAKE_STEPS) % SHAKE_STEPS;
+			if (step === 0) break;
+			pose.offsetX += jitter(step, 4);
+			pose.offsetY += jitter(step, 5);
+			pose.rotation += 0.1 * jitter(step, 6);
+			break;
+		}
 	}
 }
 

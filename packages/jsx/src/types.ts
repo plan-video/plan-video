@@ -147,7 +147,7 @@ export type TransitionSpec = {
 
 /**
  * "appearWord" / "appearChar" / "scramble" apply only to text; "gain" ramps audio and has no visual effect.
- * "float" to "breathe" are made for `phase="loop"`: each cycle starts and ends at rest.
+ * "float" to "vibrate" are made for `phase="loop"`: each cycle starts and ends at rest.
  */
 export type AnimationType =
   | "fade"
@@ -171,7 +171,8 @@ export type AnimationType =
   | "wiggle"
   | "shake"
   | "flicker"
-  | "breathe";
+  | "breathe"
+  | "vibrate";
 
 /** How glyphs are cased when drawn, whatever the text says. Default "original". */
 export type TextCase = "original" | "upper" | "lower";
@@ -180,7 +181,8 @@ export type TextLookName =
   | "commentary" | "hook" | "punch" | "yellow" | "glow" | "neon"
   | "cinema" | "teal" | "fire" | "alert" | "sticker" | "slime"
   | "bubblegum" | "magenta" | "lime" | "chrome" | "gold" | "retro"
-  | "comic" | "cute" | "plain" | "soft" | "handwritten" | "ink";
+  | "comic" | "cute" | "plain" | "soft" | "handwritten" | "ink"
+  | "heavy" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box";
 
 export type CaptionPreset =
   | "classic"
@@ -720,6 +722,8 @@ export type TextProps = CommonProps & Partial<ColorProps> & FontProps & {
   textBaseline?: "top" | "middle" | "bottom" | "alphabetic";
   /** Line height as a multiple of each line's natural height. Default 1. */
   leading?: number;
+  /** A rounded box behind each line of the words, any CSS color. */
+  box?: string;
   /**
    * The text content, required; alongside it, `<TextRange>`, paint,
    * `<Stroke>`, `<Shadow>`, `<Effect>`, `<Animation>` and `<KeyframeTrack>`

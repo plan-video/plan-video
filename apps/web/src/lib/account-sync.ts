@@ -19,6 +19,7 @@ import { isProjectFolder, projectFoldersKey, reloadProjectFolders, type ProjectF
 import { gradePresetsKey, isGradePreset, reloadGradePresets, type GradePreset } from "@/lib/grade-presets";
 import { isStreamChannel, reloadStreamChannels, streamChannelsKey, type StreamChannel } from "@/lib/stream-channels";
 import { chatCommandsKey, clipWordsKey, isChatCommand, isClipWord, reloadClipWords, type ClipWord } from "@/lib/clip-words";
+import { clipTemplatesKey, isClipTemplateRow, reloadClipTemplates, type ClipTemplateRow } from "@/lib/clip-templates";
 import { readWorkflow, reloadWorkflows, workflowsKey, type Workflow } from "@/lib/workflows";
 import { reloadTemplates } from "@/lib/post-templates";
 import { reloadCaptionStyles } from "@/lib/caption-brand";
@@ -71,6 +72,8 @@ type Body = {
   clipWords: ClipWord[];
   /** Stream Clipper's chat commands. */
   chatCommands: ClipWord[];
+  /** Stream Clipper's templates, and which one new clips start with. */
+  clipTemplates: ClipTemplateRow[];
   slices: Record<string, Slice>;
 };
 
@@ -92,6 +95,8 @@ const UNKNOWN_CHANNELS: StreamChannel[] = [];
 const UNKNOWN_CLIP_WORDS: ClipWord[] = [];
 /** Likewise from before chat commands synced. */
 const UNKNOWN_CHAT_COMMANDS: ClipWord[] = [];
+/** Likewise from before clip templates synced. */
+const UNKNOWN_CLIP_TEMPLATES: ClipTemplateRow[] = [];
 /** The table isn't there (before its migration), so the account copy is off for this visit. */
 let missing = false;
 
@@ -342,7 +347,8 @@ function withLibrary(remote: Payload, known: Body): Payload {
   const streamChannels = remote.streamChannels === UNKNOWN_CHANNELS ? known.streamChannels : remote.streamChannels;
   const clipWords = remote.clipWords === UNKNOWN_CLIP_WORDS ? known.clipWords : remote.clipWords;
   const chatCommands = remote.chatCommands === UNKNOWN_CHAT_COMMANDS ? known.chatCommands : remote.chatCommands;
-  return { ...remote, projectFolders, gradePresets, workflows, streamChannels, clipWords, chatCommands, slices };
+  const clipTemplates = remote.clipTemplates === UNKNOWN_CLIP_TEMPLATES ? known.clipTemplates : remote.clipTemplates;
+  return { ...remote, projectFolders, gradePresets, workflows, streamChannels, clipWords, chatCommands, clipTemplates, slices };
 }
 
 /** Null when it has none yet. "failed" is retried; "missing" means the table isn't there at all. */
@@ -371,6 +377,7 @@ async function writeLocal(userId: string, payload: Payload, reads?: ReadonlyMap<
     writeJson(streamChannelsKey(userId), body.streamChannels);
     writeJson(clipWordsKey(userId), body.clipWords);
     writeJson(chatCommandsKey(userId), body.chatCommands);
+    writeJson(clipTemplatesKey(userId), body.clipTemplates);
     let kept = false;
     for (const [workspaceId, slice] of Object.entries(body.slices)) {
       if (await writeSlice(userId, workspaceId, slice, reads?.get(workspaceId))) kept = true;
@@ -385,6 +392,7 @@ async function writeLocal(userId: string, payload: Payload, reads?: ReadonlyMap<
     reloadWorkflows(userId);
     reloadStreamChannels(userId);
     reloadClipWords(userId);
+    reloadClipTemplates(userId);
     bumpNotifications();
     return kept;
   } finally {
@@ -447,6 +455,7 @@ async function readLocal(userId: string, reads?: Map<string, CalendarRead>): Pro
     streamChannels: readArray(streamChannelsKey(userId)).filter(isStreamChannel),
     clipWords: readArray(clipWordsKey(userId)).filter(isClipWord),
     chatCommands: readArray(chatCommandsKey(userId)).filter(isChatCommand),
+    clipTemplates: readArray(clipTemplatesKey(userId)).filter(isClipTemplateRow),
     slices,
   });
 }
@@ -559,6 +568,7 @@ function strip(payload: Payload): Body {
     streamChannels: payload.streamChannels,
     clipWords: payload.clipWords,
     chatCommands: payload.chatCommands,
+    clipTemplates: payload.clipTemplates,
     slices: payload.slices,
   };
 }
@@ -571,6 +581,7 @@ function hasContent(body: Body): boolean {
   if (body.streamChannels.length) return true;
   if (body.clipWords.length) return true;
   if (body.chatCommands.length) return true;
+  if (body.clipTemplates.length) return true;
   if (body.workspaces.list.length > 1) return true;
   if (body.workspaces.list.some((row) => !isAutomaticWorkspaceName(row.name) || row.members.length > 0)) return true;
   return Object.values(body.slices).some(sliceHasContent);
@@ -607,6 +618,7 @@ function unionBody(remote: Body, local: Body, known: Known | null, knownWorkspac
     streamChannels: unionById(remote.streamChannels, local.streamChannels),
     clipWords: unionById(remote.clipWords, local.clipWords),
     chatCommands: unionById(remote.chatCommands, local.chatCommands),
+    clipTemplates: unionById(remote.clipTemplates, local.clipTemplates),
     slices: unionSlices(remote, local, list, known),
   };
 }
@@ -630,6 +642,7 @@ function mergeBody(base: Body, local: Body, remote: Body): Body {
     streamChannels: mergeById(base.streamChannels, local.streamChannels, remote.streamChannels),
     clipWords: mergeById(base.clipWords, local.clipWords, remote.clipWords),
     chatCommands: mergeById(base.chatCommands, local.chatCommands, remote.chatCommands),
+    clipTemplates: mergeById(base.clipTemplates, local.clipTemplates, remote.clipTemplates),
     slices,
   };
 }
@@ -858,6 +871,7 @@ function asPayload(value: unknown): Payload | null {
     streamChannels: Array.isArray(row.streamChannels) ? row.streamChannels.filter(isStreamChannel) : UNKNOWN_CHANNELS,
     clipWords: Array.isArray(row.clipWords) ? row.clipWords.filter(isClipWord) : UNKNOWN_CLIP_WORDS,
     chatCommands: Array.isArray(row.chatCommands) ? row.chatCommands.filter(isChatCommand) : UNKNOWN_CHAT_COMMANDS,
+    clipTemplates: Array.isArray(row.clipTemplates) ? row.clipTemplates.filter(isClipTemplateRow) : UNKNOWN_CLIP_TEMPLATES,
     slices,
   });
 }
@@ -965,6 +979,7 @@ function canonicalize<T extends Body | Payload>(body: T): T {
     streamChannels: body.streamChannels === UNKNOWN_CHANNELS ? UNKNOWN_CHANNELS : byId(body.streamChannels),
     clipWords: body.clipWords === UNKNOWN_CLIP_WORDS ? UNKNOWN_CLIP_WORDS : byId(body.clipWords),
     chatCommands: body.chatCommands === UNKNOWN_CHAT_COMMANDS ? UNKNOWN_CHAT_COMMANDS : byId(body.chatCommands),
+    clipTemplates: body.clipTemplates === UNKNOWN_CLIP_TEMPLATES ? UNKNOWN_CLIP_TEMPLATES : byId(body.clipTemplates),
     slices,
   };
 }

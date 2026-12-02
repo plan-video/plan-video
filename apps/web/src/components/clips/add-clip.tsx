@@ -2,73 +2,69 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Field, FieldGroup, Segmented, fieldControl } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
-import { SliderRow } from "@/components/ui/slider-row";
-import { clock, readClock } from "@/lib/clip-studio";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 
-import { StoryboardThumb } from "./clip-list";
+import { FindMoments } from "./find-moments";
+import { PickTime } from "./pick-time";
 
-import type { StreamVideo } from "@/lib/stream-clips";
+import type { ClipEdit, ClipStream } from "@/lib/clip-studio";
+import type { Heard } from "@/lib/stream-clips";
 
-const LENGTHS = ["15", "30", "45", "60", "90"] as const;
+/** One way in to a new clip: described and found by Find moments, or picked by hand on the platform's own frames. */
+export function AddClip(props: { stream: ClipStream; onAdd(at: number, length: number): void; onFound(clip: ClipEdit): void; onHeard(heard: Heard): void }) {
+  const [menu, setMenu] = createSignal(false);
+  const [finding, setFinding] = createSignal(false);
+  const [find, setFind] = createSignal(false);
+  const [pick, setPick] = createSignal(false);
+  const video = () => props.stream.video;
+  let chosen: "find" | "pick" | null = null;
 
-/** Picks any stretch of the stream by hand, seeing where it is on the platform's own frames. */
-export function AddClip(props: { video: StreamVideo; onAdd(at: number, length: number): void }) {
-  const [open, setOpen] = createSignal(false);
-  const [at, setAt] = createSignal(0);
-  const [length, setLength] = createSignal<(typeof LENGTHS)[number]>("30");
-  const most = () => Math.max(0, props.video.seconds - 3);
+  // Opened while the menu is still fading out, a picker loses focus to it and closes again; so it opens once the menu is gone.
+  const menuGone = (event: Event) => {
+    if (!chosen) return;
+    event.preventDefault();
+    const show = chosen === "find" ? setFind : setPick;
+    chosen = null;
+    setTimeout(() => show(true));
+  };
 
   return (
-    <Popover placement="bottom-end" open={open()} onOpenChange={setOpen}>
-      <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1 pl-1 max-md:w-7 max-md:px-0", open() && "bg-accent")} aria-label={t("Add a clip")}>
-        <Icon name="plus-add" class="size-5" />
-        <span class="max-md:sr-only">{t("Add a clip")}</span>
-      </PopoverTrigger>
-      <PopoverPortal>
-        <PopoverContent class="z-[10000] flex w-80 flex-col gap-3 rounded-xl p-3">
-          <StoryboardThumb board={props.video.storyboard} seconds={at() + Number(length()) / 2} class="w-full" />
-          <SliderRow
-            label={t("Starts at")}
-            value={at()}
-            min={0}
-            max={most()}
-            step={1}
-            values={<span class="text-xs tabular-nums text-foreground">{clock(at())}</span>}
-            onChange={setAt}
-          />
-          <Field label={t("Or type a time")}>
-            <input
-              class={cx(fieldControl, "tabular-nums")}
-              placeholder="1:02:03"
-              value={clock(at())}
-              onChange={(event) => {
-                const seconds = readClock(event.currentTarget.value);
-                if (seconds === null) event.currentTarget.value = clock(at());
-                else setAt(Math.min(most(), Math.max(0, seconds)));
-              }}
-            />
-          </Field>
-          <FieldGroup label={t("Length")}>
-            <Segmented options={LENGTHS.map((id) => ({ id, label: t("{seconds} s", { seconds: id }) }))} value={length()} onChange={setLength} />
-          </FieldGroup>
-          <Button
-            onClick={() => {
-              props.onAdd(at(), Number(length()));
-              setOpen(false);
-            }}
+    <>
+      <div class="flex">
+        <DropdownMenu placement="bottom-end" open={menu()} onOpenChange={setMenu}>
+          <DropdownMenuTrigger
+            as={Button}
+            variant="secondary"
+            class={cx("gap-1.5 pr-2.5 pl-2 max-md:w-7 max-md:px-0", pick() && "bg-secondary-hover")}
+            aria-label={t("Add a clip")}
           >
-            {t("Add clip")}
-          </Button>
-        </PopoverContent>
-      </PopoverPortal>
-    </Popover>
+            <Show when={finding()} fallback={<Icon name="plus-add" class="size-4" />}>
+              <Icon name="spinner-loader" class="size-4 animate-spin" />
+            </Show>
+            <span class="max-md:sr-only">{t("Add a clip")}</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuContent onCloseAutoFocus={menuGone}>
+              <DropdownMenuItem tone="neutral" onSelect={() => (chosen = "find")}>
+                <Icon name="search" />
+                {t("Find moments")}
+              </DropdownMenuItem>
+              <DropdownMenuItem tone="neutral" onSelect={() => (chosen = "pick")}>
+                <Icon name="clock" />
+                {t("Pick a time")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenu>
+      </div>
+      <FindMoments stream={props.stream} open={find()} onOpenChange={setFind} onFinding={setFinding} onAdd={props.onFound} onHeard={props.onHeard} />
+      <PickTime video={video()} open={pick()} onOpenChange={setPick} onAdd={props.onAdd} />
+    </>
   );
 }

@@ -13,7 +13,6 @@ import type { ViralityMarks } from "@/lib/stream-clips";
 type Part = {
   id: keyof ViralityMarks;
   label: string;
-  question: string;
   max: number;
   tip?: string;
 };
@@ -23,7 +22,6 @@ const PARTS: Part[] = [
   {
     id: "hook",
     label: msg("Hook"),
-    question: msg("Do the first seconds stop the scroll?"),
     max: 30,
     tip: msg(
       "Start it closer to the action, so the first seconds grab people.",
@@ -32,20 +30,17 @@ const PARTS: Part[] = [
   {
     id: "payoff",
     label: msg("Payoff"),
-    question: msg("How big is the moment it builds to?"),
     max: 35,
     tip: msg("End it right after the big moment, so it doesn't fade out."),
   },
   {
     id: "buzz",
     label: msg("Stream's reaction"),
-    question: msg("How hard did chat and the streamer react?"),
     max: 20,
   },
   {
     id: "standalone",
     label: msg("Makes sense alone"),
-    question: msg("Clear to people who never saw the stream?"),
     max: 15,
     tip: msg(
       "Say what's going on in the hook title, for people who never saw the stream.",
@@ -101,7 +96,6 @@ export function Virality(props: { clip: ClipEdit }) {
   return (
     <FieldGroup
       label={t("Virality")}
-      class="border-t border-border pt-5"
       trailing={
         <Show when={props.clip.score !== null}>
           <span class="tabular-nums">
@@ -160,15 +154,10 @@ export function Virality(props: { clip: ClipEdit }) {
               <dl class="flex flex-col gap-3">
                 <For each={PARTS}>
                   {(part) => (
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="flex min-w-0 flex-col gap-0.5">
-                        <dt class="text-[13px] text-foreground">
-                          {t(part.label)}
-                        </dt>
-                        <dd class="text-xs text-muted-foreground">
-                          {t(part.question)}
-                        </dd>
-                      </div>
+                    <div class="flex items-baseline justify-between gap-3">
+                      <dt class="min-w-0 text-[13px] text-foreground">
+                        {t(part.label)}
+                      </dt>
                       <dd class="shrink-0 tabular-nums">
                         <span class="text-[13px] font-medium text-foreground">
                           {got()[part.id]}

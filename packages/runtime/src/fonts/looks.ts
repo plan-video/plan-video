@@ -18,6 +18,10 @@ export type TextLook = {
 	/** Outlines, widest first: later ones draw over earlier ones. Widths are the line's, half of it outside the glyph. */
 	strokes?: { color: string; width: number }[];
 	shadows?: { color: string; blur: number; x?: number; y?: number; opacity?: number }[];
+	/** A rounded box behind each line, the words sitting on it. */
+	box?: string;
+	/** A title's line height as a text's `leading`, where the face wants it tighter than usual. */
+	leading?: number;
 };
 
 const WHITE = '#FFFFFF';
@@ -162,6 +166,37 @@ export const TEXT_LOOKS = {
 		font: 'Rubik', weight: 900, size: 1, textCase: 'upper',
 		fill: '#111111',
 		strokes: [{ color: WHITE, width: 0.22 }],
+	},
+	heavy: {
+		font: 'Montserrat', weight: 900, size: 0.95, textCase: 'upper',
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.16 }],
+		shadows: [{ color: '#000000', blur: 0.2, y: 0.05, opacity: 0.6 }],
+	},
+	italic: {
+		font: 'Rubik', weight: 700, size: 0.85, italic: true, leading: 0.78,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.4, y: 0.04, opacity: 0.8 }],
+	},
+	'white-box': {
+		font: 'Figtree', weight: 800, size: 0.9,
+		fill: '#111111',
+		box: WHITE,
+	},
+	'black-box': {
+		font: 'Figtree', weight: 800, size: 0.9,
+		fill: WHITE,
+		box: '#111111',
+	},
+	'red-box': {
+		font: 'Montserrat', weight: 900, size: 0.9, textCase: 'upper',
+		fill: WHITE,
+		box: '#E5262D',
+	},
+	'yellow-box': {
+		font: 'Montserrat', weight: 900, size: 0.9, textCase: 'upper',
+		fill: '#111111',
+		box: '#FFD60A',
 	},
 } satisfies Record<string, TextLook>;
 

@@ -3,29 +3,82 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate } from "@solidjs/router";
-import { Show, createEffect, createResource, createSignal, on, onCleanup, onMount, type Resource } from "solid-js";
+import Eraser from "lucide-solid/icons/eraser";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
+import Redo2 from "lucide-solid/icons/redo-2";
+import Scissors from "lucide-solid/icons/scissors";
+import SplitIcon from "lucide-solid/icons/square-split-horizontal";
+import Undo2 from "lucide-solid/icons/undo-2";
+import Volume1 from "lucide-solid/icons/volume-1";
+import Volume2 from "lucide-solid/icons/volume-2";
+import VolumeX from "lucide-solid/icons/volume-x";
+import ZoomIn from "lucide-solid/icons/zoom-in";
+import ZoomOut from "lucide-solid/icons/zoom-out";
+import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type Resource } from "solid-js";
 
+import { NetworkPreviewPicker, PreviewScreen } from "@/components/canvas/network-preview";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Segmented } from "@/components/publish/controls";
 import { handOffWords } from "@/components/publish/handoff";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemDetail, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "somoto";
 import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
-import { clipWords, clock, trimmed, type ClipEdit } from "@/lib/clip-studio";
-import { findStreamLook, type StreamLook } from "@/lib/facecam-find";
+import { cx } from "@/lib/cva";
+import { voiceLevels, quietVoices } from "@/lib/caption-voices";
+import type { TimeRange } from "@/lib/caption-edit";
+import { audioPeaks, extractSpeechWav } from "@/lib/clip-audio";
+import {
+  clipCuts,
+  clipLength,
+  cutAt,
+  editPoints,
+  fillerCuts,
+  liveSplits,
+  newCuts,
+  pauseCuts,
+  pieceAt,
+  resizedCuts,
+  toBroadcast,
+  toClipTime,
+  withCuts,
+  type Cut,
+} from "@/lib/clip-cuts";
+import { clipKills, clock, hookMotionOf, hookVolumeOf, insideClip, soundOf, trimmed, type ClipEdit } from "@/lib/clip-studio";
+import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
+import { findStreamLook } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
-import type { Box, CropId } from "@/lib/stream-layouts";
+import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
+import { snapToSpeech } from "@/lib/speech-timing";
+import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
+import { PICTURE_SIZE, bakeKey, pictureStyleOf } from "@/lib/clip-pictures";
+import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
 import { handPostVideo } from "@/projects/post-export";
 import { isInputTarget } from "@/utils";
+import { SliderRow } from "@/components/ui/slider-row";
+import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { captionLook, drawClip, hookLook, useFont } from "./clip-canvas";
-import { ClipInspector } from "./clip-inspector";
-import { clipMedia, clipStrip } from "./clip-media";
+import { CHAT_BOX, TAG_ID, captionLook, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
+import { openExtension } from "./clip-extensions";
+import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
+import { playHookSounds } from "./hook-sounds";
+import { playEffects, stopEffects } from "./effect-sounds";
+import { CHAT_EXTENSION } from "./clip-chat-tab";
+import { useMusicPreview } from "./clip-audio-tab";
+import { ClipInspector, showInspectorTab } from "./clip-inspector";
+import { Virality } from "./virality";
+import { editingPicture, setEditingPicture } from "./picture-style";
+import { templateForNewClips } from "./clip-templates";
+import { drawClipKills } from "./clip-killfeed";
+import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
 import { CropEditor } from "./crop-editor";
-import { TrimBar } from "./trim-bar";
+import { EdgeField, FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
+import { ClipLanes, ClipMarks } from "./clip-lanes";
 
 import type { StreamVideo } from "@/lib/stream-clips";
 
@@ -45,15 +98,12 @@ type ClipEditorProps = {
   video: StreamVideo;
   clip: ClipEdit;
   update(change: (clip: ClipEdit) => void): void;
-  /** A look found for the whole stream, for every clip not looked at yet. */
-  onStreamLook(look: StreamLook): void;
+  /** Puts a template's look on every clip of the stream. */
+  everyClip(look: ClipLook): void;
   /** `gone` is the editor's own actions, cleared as it closes. */
   onActions(actions: ClipActions | null, gone?: ClipActions): void;
   onBack(): void;
 };
-
-/** A streamer's camera stays put all stream, so it's looked for once per stream. */
-const streamLooks = new Map<string, Promise<StreamLook>>();
 
 type Stage = "preview" | "crop";
 const STAGES: { id: Stage; label: string }[] = [
@@ -61,6 +111,21 @@ const STAGES: { id: Stage; label: string }[] = [
   { id: "crop", label: msg("Crops") },
 ];
 const [stage, setStage] = createSignal<Stage>("preview");
+const CUT = msg({ message: "Cut", context: "take a part out of a video" });
+const [networkPreview, setNetworkPreview] = createSignal<string | null>(null);
+/** The preview's loudness, kept from clip to clip. */
+const [volume, setVolume] = createSignal(1);
+const [muted, setMuted] = createSignal(false);
+const silent = () => muted() || volume() === 0;
+const CLIP = { x: 0, y: 0, width: 9, height: 16 };
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const ZOOM_STEP = 1.5;
+/** One glyph size across the timeline toolbar: `Icon` draws its glyph at 70% of its box. */
+const GLYPH = "size-[15px]";
+const TOOL = "gap-1.5 pr-2.5 pl-2 max-md:w-7 max-md:px-0";
+
+/** What undo steps back through: the trim, the cuts and the splits. */
+type TimelineEdit = { start: number; end: number; cuts: Cut[]; splits: number[] };
 
 /** The source's width beside the 9:16 result at the same height, both fitting the stage. */
 const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9))";
@@ -74,16 +139,27 @@ export function ClipEditor(props: ClipEditorProps) {
   const returnHere = useReturnHere();
   let canvas!: HTMLCanvasElement;
   let player!: HTMLVideoElement;
+  let low!: HTMLVideoElement;
   const [time, setTime] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
-  const [muted, setMuted] = createSignal(false);
   const [ready, setReady] = createSignal(false);
   const [finding, setFinding] = createSignal(false);
   const [busy, setBusy] = createSignal<Busy | null>(null);
+  /** Broadcast seconds dragged out on the frames. */
+  const [selection, setSelection] = createSignal<Cut | null>(null);
+  const [cleaning, setCleaning] = createSignal(false);
+  const splits = () => props.clip.splits ?? [];
+  const setSplits = (next: number[]) =>
+    props.update((clip) => {
+      if (next.length) clip.splits = [...next];
+      else delete clip.splits;
+    });
+  const shownSplits = createMemo(() => liveSplits(props.clip, splits()));
+  const [bar, setBar] = createSignal<TrimBarApi>();
   let work: AbortController | null = null;
   onCleanup(() => work?.abort());
 
-  const length = () => props.clip.end - props.clip.start;
+  const length = () => clipLength(props.clip);
   const [fetched] = createResource(
     () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end }),
     () => clipMedia(props.video, props.clip),
@@ -91,11 +167,54 @@ export function ClipEditor(props: ClipEditorProps) {
   // Never read the resources directly: on a fresh load that suspends the whole page onto the
   // full-screen loader until the video arrives, and a failed fetch takes the page down.
   const media = () => settled(fetched);
+  /** A clip opened for the first time shows nothing until its facecam is found, so its layout never jumps. */
+  const framing = () => !!media() && !props.clip.looked;
   const [fetchedStrip] = createResource(
     () => media() && { id: props.clip.id },
     () => clipStrip(props.video, props.clip).catch(() => []),
   );
   const strip = () => settled(fetchedStrip);
+  // Fetched once the full picture is in, so it never slows the clip opening.
+  const [fetchedLow] = createResource(
+    () => media() && { id: props.clip.id },
+    () => clipProxy(props.video, props.clip).catch(() => null),
+  );
+  const lowMedia = () => settled(fetchedLow) ?? null;
+  const [lowReady, setLowReady] = createSignal(false);
+  const [fetchedPeaks] = createResource(
+    () => media() && { id: props.clip.id, media: media()! },
+    async ({ media: loaded }): Promise<ClipPeaks | null> => {
+      const { start, end } = props.clip.range;
+      const read = await audioPeaks(loaded.file, loaded.at(start), loaded.at(end)).catch(() => null);
+      return read && { values: read.peaks, perSecond: read.perSecond, from: start + read.mediaStart - loaded.at(start) };
+    },
+  );
+  const [drawnKills] = createResource(
+    () => JSON.stringify(clipKills(props.clip)),
+    () => drawClipKills(props.clip).catch(() => []),
+  );
+  const [drawnImages] = createResource(
+    () => (props.clip.images ?? []).map((image) => `${image.id}:${image.on === "captions" ? bakeKey(pictureStyleOf(image.style)) : ""}`).join() || null,
+    () => drawClipImages(props.clip),
+  );
+  const [drawnTag] = createResource(
+    () => props.clip.tag?.on && JSON.stringify([props.clip.tag, props.clip.video?.channel ?? props.video.channel, props.clip.video?.source ?? props.video.source]),
+    () => drawClipTag(props.clip, props.video).catch(() => null),
+  );
+  const [drawnChats] = createResource(
+    () => props.clip.chats?.length && JSON.stringify([props.clip.chatLook, props.clip.chats.map((chat) => [chat.id, chat.text])]),
+    () => drawClipChats(props.clip),
+  );
+
+  /** A plain copy of the clip, made once per edit: drawing reads it every frame, and the store is slow to read. */
+  const stillWords = createMemo((): ClipEdit["words"] => JSON.parse(JSON.stringify(props.clip.words)));
+  const still = createMemo((): ClipEdit => ({ ...JSON.parse(JSON.stringify({ ...props.clip, words: [] })), words: stillWords() }));
+
+  /** The corner across from corner `n` (0 top left, then clockwise). */
+  const oppositeCorner = (box: Box, n: number) => ({ x: n === 1 || n === 2 ? box.x : box.x + box.width, y: n >= 2 ? box.y : box.y + box.height });
+
+  /** The box outlined in the preview: the caption picture being styled, else the tag while its settings are open. */
+  const selectedBox = () => editingPicture() ?? (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null);
 
   const draw = () => {
     const ctx = canvas?.getContext("2d");
@@ -107,14 +226,29 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    drawClip(ctx, props.clip, time(), width, ready() ? player : null);
+    drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null);
   };
 
+  // Drawn at most once a frame, from the copy, however fast the playhead moves.
+  let painting = 0;
+  onCleanup(() => cancelAnimationFrame(painting));
+  const paint = () => {
+    if (!painting)
+      painting = requestAnimationFrame(() => {
+        painting = 0;
+        draw();
+      });
+  };
   createEffect(() => {
-    JSON.stringify(props.clip);
+    still();
     time();
     ready();
-    draw();
+    settled(drawnKills);
+    settled(drawnImages);
+    settled(drawnTag);
+    settled(drawnChats);
+    selectedBox();
+    paint();
   });
 
   onMount(() => {
@@ -125,30 +259,225 @@ export function ClipEditor(props: ClipEditorProps) {
   createEffect(() => useFont(captionLook(props.clip), draw));
   createEffect(() => useFont(hookLook(props.clip), draw));
 
-  const fileTime = (clipTime: number) => (media() ? media()!.at(props.clip.start) + clipTime : 0);
+  // A caption picture in the preview opens to be styled and drags to move; its middle snaps to the frame's.
+  // Once open, its corners drag to resize it around its middle.
+  let dragged: { id: string; dx: number; dy: number } | null = null;
+  let resized: { id: string; middle: { x: number; y: number }; pivot: { x: number; y: number }; from: number; size: number; corner: number; box: Box } | null = null;
+  let grabbed = false;
+  /** What was last grabbed on the clip, for Delete/Backspace to remove; a click anywhere else lets go. */
+  const [chosenBox, setChosenBox] = createSignal<string | null>(null);
+  onMount(() => {
+    const letGo = (event: PointerEvent) => event.target !== canvas && setChosenBox(null);
+    document.addEventListener("pointerdown", letGo, true);
+    onCleanup(() => document.removeEventListener("pointerdown", letGo, true));
+  });
+  const removeChosenBox = () => {
+    const id = chosenBox();
+    setChosenBox(null);
+    if (!id) return;
+    if (editingPicture() === id) setEditingPicture(null);
+    const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images }));
+    props.update((clip) => {
+      if (id === TAG_ID) clip.tag = { ...clipTagOf(clip.tag), on: false };
+      else if (id.startsWith(CHAT_BOX)) clip.chats = clip.chats?.filter((entry) => CHAT_BOX + entry.id !== id);
+      else clip.images = clip.images?.filter((entry) => entry.id !== id);
+    });
+    const restore = () =>
+      props.update((clip) => {
+        if (id === TAG_ID) clip.tag = before.tag;
+        else if (id.startsWith(CHAT_BOX)) clip.chats = before.chats;
+        else clip.images = before.images;
+      });
+    toast(id === TAG_ID ? t("Channel tag removed") : id.startsWith(CHAT_BOX) ? t("Message removed") : t("Picture removed"), { action: { label: t("Undo"), onClick: restore } });
+  };
+  const layoutPoint = (event: PointerEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: ((event.clientX - rect.left) / rect.width) * LAYOUT_WIDTH, y: ((event.clientY - rect.top) / rect.height) * LAYOUT_HEIGHT };
+  };
+  /** A corner of the open picture or tag under the pointer, with a finger's width of room. */
+  const cornerAt = (ctx: CanvasRenderingContext2D, at: { x: number; y: number }) => {
+    const id = selectedBox();
+    const reach = (12 * LAYOUT_WIDTH) / Math.max(1, canvas.getBoundingClientRect().width);
+    return id ? pictureCorner(ctx, id, at.x, at.y, reach) : null;
+  };
+  const grabPicture = (event: PointerEvent) => {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || event.button !== 0) return;
+    const at = layoutPoint(event);
+    const id = selectedBox();
+    const corner = cornerAt(ctx, at);
+    if (id && corner) {
+      grabbed = true;
+      setChosenBox(id);
+      const { box } = corner;
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const size = id === TAG_ID ? clipTagOf(props.clip.tag).size : pictureStyleOf(props.clip.images?.find((entry) => entry.id === id)?.style).size;
+      // A tag scales from the corner across from the one pulled; a picture from its middle.
+      const pivot = id === TAG_ID ? oppositeCorner(box, corner.corner) : middle;
+      resized = { id, middle, pivot, from: Math.max(1, Math.hypot(at.x - pivot.x, at.y - pivot.y)), size, corner: corner.corner, box };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    const hit = pictureAt(ctx, at.x, at.y);
+    if (!hit) return setChosenBox(null);
+    grabbed = true;
+    setChosenBox(hit.id);
+    if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
+      showInspectorTab("extensions");
+      openExtension(hit.id === TAG_ID ? TAG_EXTENSION : CHAT_EXTENSION);
+      dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    showInspectorTab("captions");
+    setEditingPicture(hit.id);
+    dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
+    canvas.setPointerCapture(event.pointerId);
+  };
+  const movePicture = (event: PointerEvent) => {
+    const at = layoutPoint(event);
+    if (resized) {
+      const { id, middle, pivot, from, size, corner, box } = resized;
+      const range = id === TAG_ID ? TAG_SIZE : PICTURE_SIZE;
+      const next = Math.round(Math.min(range.max, Math.max(range.min, (size * Math.hypot(at.x - pivot.x, at.y - pivot.y)) / from)));
+      // Pinned where it is, so it grows from its middle rather than from its place above the captions.
+      const x = Math.round((middle.x / LAYOUT_WIDTH) * 1000) / 1000;
+      const y = Math.round((middle.y / LAYOUT_HEIGHT) * 1000) / 1000;
+      props.update((clip) => {
+        if (id === TAG_ID) {
+          // A tag often sits against an edge: the corner across from the one pulled stays put.
+          const grown = next / size;
+          const right = corner === 1 || corner === 2;
+          const bottom = corner >= 2;
+          const anchor = pivot;
+          const tagX = Math.round(((anchor.x + ((right ? 1 : -1) * box.width * grown) / 2) / LAYOUT_WIDTH) * 1000) / 1000;
+          const tagY = Math.round(((anchor.y + ((bottom ? 1 : -1) * box.height * grown) / 2) / LAYOUT_HEIGHT) * 1000) / 1000;
+          const tag = clipTagOf(clip.tag);
+          if (tag.size !== next || tag.x !== tagX || tag.y !== tagY) clip.tag = { ...tag, size: next, x: tagX, y: tagY };
+          return;
+        }
+        const image = clip.images?.find((entry) => entry.id === id);
+        const style = image && pictureStyleOf(image.style);
+        if (image && style && (style.size !== next || style.x !== x || style.y !== y)) image.style = { ...style, size: next, x, y };
+      });
+      return;
+    }
+    if (!dragged) {
+      const ctx = canvas.getContext("2d");
+      const corner = ctx && cornerAt(ctx, at);
+      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : "";
+      return;
+    }
+    const { id, dx, dy } = dragged;
+    const middle = at.x - dx;
+    const x = Math.abs(middle - LAYOUT_WIDTH / 2) < 16 ? 0.5 : Math.min(1, Math.max(0, middle / LAYOUT_WIDTH));
+    const y = Math.min(1, Math.max(0, (at.y - dy) / LAYOUT_HEIGHT));
+    props.update((clip) => {
+      if (id === TAG_ID) {
+        clip.tag = { ...clipTagOf(clip.tag), x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+        return;
+      }
+      if (id.startsWith(CHAT_BOX)) {
+        const chat = clip.chats?.find((entry) => CHAT_BOX + entry.id === id);
+        if (chat) Object.assign(chat, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+        return;
+      }
+      const image = clip.images?.find((entry) => entry.id === id);
+      if (image) image.style = { ...pictureStyleOf(image.style), x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+    });
+  };
 
+  const playhead = createMemo(() => toBroadcast(props.clip, time()));
+  const cuts = createMemo(() => clipCuts(props.clip));
+  const heardWords = createMemo(() => {
+    const clip = still();
+    const gone = cuts();
+    const cut = (word: ClipEdit["words"][number]) => gone.some(([from, to]) => (word.start + word.end) / 2 >= from && (word.start + word.end) / 2 < to);
+    return clip.heard ? clip.words.filter((word) => insideClip(clip, word) && !cut(word)) : [];
+  });
+
+  const fileTime = (clipTime: number) => (media() ? media()!.at(toBroadcast(props.clip, clipTime)) : 0);
+
+  /** Asked for while a video still seeks: only the latest waits, as a stream's frames are slow to reach. */
+  let nextSeek: number | null = null;
+  let nextLowSeek: number | null = null;
   const seek = (clipTime: number) => {
     const next = Math.min(length(), Math.max(0, clipTime));
     setTime(next);
-    if (media()) player.currentTime = fileTime(next);
+    if (!media()) return;
+    if (player.seeking && !playing()) nextSeek = fileTime(next);
+    else {
+      nextSeek = null;
+      player.currentTime = fileTime(next);
+    }
+    const small = lowMedia();
+    if (!small || !lowReady() || playing()) return;
+    const to = small.at(toBroadcast(props.clip, next));
+    if (low.seeking) nextLowSeek = to;
+    else {
+      nextLowSeek = null;
+      low.currentTime = to;
+    }
+  };
+  const seeked = () => {
+    if (nextSeek !== null) {
+      player.currentTime = nextSeek;
+      nextSeek = null;
+    }
+    paint();
+  };
+  const lowSeeked = () => {
+    if (nextLowSeek !== null) {
+      low.currentTime = nextLowSeek;
+      nextLowSeek = null;
+    }
+    paint();
+  };
+  /** The full picture, or while it's still finding a scrubbed-to frame, the small copy that's quicker there. */
+  const shown = () => {
+    if (!ready()) return null;
+    if (!playing() && lowReady() && (player.seeking || nextSeek !== null)) return low;
+    return player;
   };
 
   const tick = () => {
-    if (!playing()) return;
-    const now = player.currentTime - fileTime(0);
-    if (now >= length()) {
+    const loaded = media();
+    if (!playing() || !loaded) return;
+    const at = props.clip.start + player.currentTime - loaded.at(props.clip.start);
+    // A frame early, so a cut's first frame never shows.
+    const cut = cutAt(props.clip, at + 0.02);
+    if (at >= props.clip.end || (cut && cut[1] >= props.clip.end)) {
       player.pause();
       seek(0);
       return;
     }
-    setTime(Math.max(0, now));
+    if (cut) player.currentTime = loaded.at(cut[1]);
+    setTime(toClipTime(props.clip, cut ? cut[1] : at));
     if ("requestVideoFrameCallback" in player) player.requestVideoFrameCallback(tick);
     else requestAnimationFrame(tick);
   };
 
+  createEffect(() => (player.volume = volume() * soundOf(props.clip)));
+  useMusicPreview({ clip: () => props.clip, time, playing, length, volume: () => (silent() ? 0 : volume()) });
+
+  // The hook's sounds play as the playhead passes them; starting from the top counts as passing 0.
+  let heard = 0;
+  createEffect(
+    on(time, (now) => {
+      const { hook } = props.clip;
+      if (playing() && !silent() && hook.on && hook.sounds && hook.text.trim() && hookMotionOf(hook) === "drop") playHookSounds(hook.seconds, heard, now, hookVolumeOf(hook) * volume());
+      if (playing() && !silent()) playEffects(props.clip, heard, now, volume());
+      heard = now;
+    }),
+  );
+  createEffect(on(playing, (now) => !now && stopEffects()));
+  onCleanup(stopEffects);
+
   const play = () => {
-    if (!media()) return;
+    if (!media() || framing()) return;
     if (time() >= length() - 0.05) seek(0);
+    heard = time() - 0.01;
+    nextSeek = null;
     player.currentTime = fileTime(time());
     void player.play().catch(() => setPlaying(false));
   };
@@ -162,6 +491,7 @@ export function ClipEditor(props: ClipEditorProps) {
         player?.pause();
         setReady(false);
         setTime(0);
+        setSelection(null);
       },
     ),
   );
@@ -172,30 +502,22 @@ export function ClipEditor(props: ClipEditorProps) {
   createEffect(
     on(media, (loaded) => {
       if (!loaded || props.clip.looked) return;
-      void findFacecam(loaded, true);
+      void findFacecam(loaded, false);
     }),
   );
 
-  async function findFacecam(loaded = media(), wholeStream = false) {
+  // Per clip, not per stream: streamers move their camera mid-stream.
+  async function findFacecam(loaded = media(), byHand = true) {
     if (!loaded) return;
     setFinding(true);
     try {
-      const find = () => findStreamLook(loaded.file, loaded.at(props.clip.start), loaded.at(props.clip.end), { category: props.video.game });
-      let look: StreamLook;
-      if (wholeStream) {
-        const id = props.video.id;
-        let pending = streamLooks.get(id);
-        if (!pending) {
-          pending = find();
-          pending.catch(() => streamLooks.delete(id));
-          streamLooks.set(id, pending);
-        }
-        look = await pending;
-        props.onStreamLook(look);
-      } else {
-        look = await find();
-        // Asked by hand: say what happened, and keep the layout someone chose when no one is there.
-        if (look.layout === "blurred") {
+      const found = await findStreamLook(loaded.file, loaded.at(props.clip.start), loaded.at(props.clip.end), { category: props.video.game });
+      // A clip opened for the first time takes the new clips' template's layout; one looked at again keeps its own.
+      const wanted = byHand ? preferredLayout(props.clip, templateForNewClips()) : { layout: templateForNewClips()?.layout, crops: templateForNewClips()?.crops };
+      const look = styledLook(found, wanted.layout, wanted.crops);
+      if (byHand) {
+        // Say what happened, and keep the layout someone chose when no one is there.
+        if (!found.crops.facecam && !found.crops.gameplay) {
           toast(t("No facecam found"), { description: t("Drag the Facecam box onto it instead.") });
           return;
         }
@@ -204,11 +526,13 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.layout = look.layout;
         clip.crops = look.crops;
+        if (look.picture) clip.picture = look.picture;
+        else delete clip.picture;
         clip.looked = true;
       });
     } catch (error) {
       console.warn("[clips] facecam not found", error);
-      if (!wholeStream) toast.error(t("The facecam couldn't be looked for"), { description: (error as Error).message });
+      if (byHand) toast.error(t("The facecam couldn't be looked for"), { description: (error as Error).message });
       props.update((clip) => {
         clip.looked = true;
       });
@@ -219,20 +543,279 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const trim = (start: number, end: number) => {
     const next = trimmed(props.clip, start, end);
+    setSelection(null);
     props.update((clip) => {
       clip.start = next.start;
       clip.end = next.end;
     });
   };
 
+  const startAtPlayhead = () => {
+    trim(toBroadcast(props.clip, time()), props.clip.end);
+    seek(0);
+  };
+  const endAtPlayhead = () => trim(props.clip.start, toBroadcast(props.clip, time()));
+
+  const seekTo = (at: number) => seek(toClipTime(props.clip, at));
+
+  /** Sets the clip's cuts, with a way back for changes too small or many to see. */
+  const setCuts = (cuts: Cut[], said?: { title: string; description?: string }) => {
+    const before = structuredClone(unwrap(props.clip.cuts ?? []));
+    const at = toBroadcast(props.clip, time());
+    props.update((clip) => {
+      clip.cuts = cuts;
+    });
+    setSelection(null);
+    seekTo(at);
+    if (said)
+      toast.success(said.title, {
+        description: said.description,
+        action: {
+          label: t("Undo"),
+          onClick: () =>
+            props.update((clip) => {
+              clip.cuts = before;
+            }),
+        },
+      });
+  };
+
+  const cutOut = (ranges: TimeRange[], said?: (count: number) => string) => {
+    const next = withCuts(props.clip, ranges);
+    if (!next) {
+      toast(t("That would cut the whole clip"));
+      return;
+    }
+    const was = length();
+    const count = newCuts(props.clip, ranges);
+    setCuts(next, said && { title: said(count), description: t("The video is {seconds} s shorter.", { seconds: (was - clipLength({ ...props.clip, cuts: next })).toFixed(1) }) });
+  };
+
+  /** With nothing picked yet, picks two seconds from the playhead to show how. */
+  const cutPicked = () => {
+    const picked = selection();
+    if (picked) return cutOut([picked]);
+    const from = Math.min(toBroadcast(props.clip, time()), props.clip.end - 2);
+    setSelection([Math.max(props.clip.start, from), Math.min(props.clip.end, from + 2)]);
+  };
+
+  const restore = (cuts: Cut[]) =>
+    setCuts((props.clip.cuts ?? []).filter(([from, to]) => !cuts.some(([a, b]) => from < b && to > a)));
+
+  const restoreAll = () => setCuts([], { title: t("Every part is back") });
+
+  const moveCut = (cut: Cut, next: Cut) => {
+    const cuts = resizedCuts(props.clip, cut, next);
+    if (!cuts) return false;
+    props.update((clip) => {
+      clip.cuts = cuts;
+    });
+    return true;
+  };
+
+  const split = () => setSplits(liveSplits(props.clip, [...splits(), toBroadcast(props.clip, time())]));
+
+  /** A click moves the playhead, and picks the part it lands in when a split bounds it. */
+  const clickAt = (at: number) => {
+    seekTo(at);
+    const piece = pieceAt(props.clip, splits(), at);
+    const marks = shownSplits();
+    setSelection(piece && marks.some((mark) => mark === piece[0] || mark === piece[1]) ? piece : null);
+  };
+
+  /** Sets the picked part's in (0) or out (1) at the playhead; the other end is kept, or the clip's. */
+  const mark = (edge: 0 | 1) => {
+    const at = toBroadcast(props.clip, time());
+    const picked = selection();
+    const next: Cut =
+      edge === 0 ? [at, picked && picked[1] > at ? picked[1] : props.clip.end] : [picked && picked[0] < at ? picked[0] : props.clip.start, at];
+    setSelection(next[1] - next[0] >= 0.1 ? next : null);
+  };
+
+  /** Moves the playhead to the next edit, or the one before. */
+  const jump = (way: 1 | -1) => {
+    const points = editPoints(props.clip, splits());
+    const next = way > 0 ? points.find((point) => point > time() + 0.01) : points.findLast((point) => point < time() - 0.01);
+    if (next !== undefined) seek(next);
+  };
+
+  // Undo: edits a moment apart are one step, so a drag undoes in one go.
+  const [past, setPast] = createSignal<TimelineEdit[]>([]);
+  const [future, setFuture] = createSignal<TimelineEdit[]>([]);
+  const timeline = (): TimelineEdit => ({ start: props.clip.start, end: props.clip.end, cuts: structuredClone(unwrap(props.clip.cuts ?? [])), splits: [...splits()] });
+  let resting = timeline();
+  let restingKey = JSON.stringify(resting);
+  let restingId = props.clip.id;
+  let moving = false;
+  /** Undo's own change, which the watch below runs through as it's made. */
+  let travelling = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const settle = () => {
+    clearTimeout(quiet);
+    moving = false;
+    resting = timeline();
+    restingKey = JSON.stringify(resting);
+  };
+  onCleanup(() => clearTimeout(quiet));
+  createEffect(
+    on(
+      () => [props.clip.id, JSON.stringify(timeline())] as const,
+      ([id, now]) => {
+        if (id !== restingId) {
+          restingId = id;
+          setPast([]);
+          setFuture([]);
+          settle();
+          return;
+        }
+        if (travelling || now === restingKey) return;
+        if (!moving) {
+          setPast((list) => [...list.slice(-99), resting]);
+          setFuture([]);
+          moving = true;
+        }
+        clearTimeout(quiet);
+        quiet = setTimeout(settle, 400);
+      },
+      { defer: true },
+    ),
+  );
+
+  const travel = (from: () => TimelineEdit[], setFrom: (list: TimelineEdit[]) => void, setTo: (change: (list: TimelineEdit[]) => TimelineEdit[]) => void) => {
+    const list = from();
+    const to = list[list.length - 1];
+    if (!to) return;
+    settle();
+    const at = toBroadcast(props.clip, time());
+    setTo((other) => [...other, resting]);
+    setFrom(list.slice(0, -1));
+    travelling = true;
+    try {
+      props.update((clip) => {
+        clip.start = to.start;
+        clip.end = to.end;
+        clip.cuts = structuredClone(to.cuts);
+        if (to.splits.length) clip.splits = [...to.splits];
+        else delete clip.splits;
+      });
+    } finally {
+      travelling = false;
+    }
+    setSelection(null);
+    settle();
+    seekTo(Math.min(to.end, Math.max(to.start, at)));
+  };
+  const undo = () => travel(past, setPast, setFuture);
+  const redo = () => travel(future, setFuture, setPast);
+
+  /** Words heard of the clip's whole range, so trims and cuts have them later; the captions are made from them too. */
+  async function listen(): Promise<boolean> {
+    const loaded = media();
+    if (!loaded) return false;
+    const { range } = props.clip;
+    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end));
+    if (!speech) {
+      props.update((clip) => {
+        clip.words = [];
+        clip.heard = true;
+      });
+      return false;
+    }
+    const heard = snapToSpeech(await transcribeAudio(speech.wav), speech.envelope);
+    const shift = range.start - loaded.at(range.start) + speech.mediaStart;
+    const words = heard.flatMap((segment) => segment.words).map((word) => ({ ...word, start: Math.round((word.start + shift) * 1000) / 1000, end: Math.round((word.end + shift) * 1000) / 1000 }));
+    const quiet = [...quietVoices(voiceLevels(heard, speech.envelope))];
+    props.update((clip) => {
+      clip.words = words;
+      clip.heard = true;
+      if (quiet.length) clip.captions.off = quiet;
+    });
+    return true;
+  }
+
+  /** One listen at a time, whether the clip asked for its captions or Clean up needs the words. */
+  let listening: Promise<boolean> | null = null;
+  const [captioning, setCaptioning] = createSignal(false);
+  const hear = () => {
+    if (!listening) {
+      setCaptioning(true);
+      listening = listen().finally(() => {
+        listening = null;
+        setCaptioning(false);
+      });
+    }
+    return listening;
+  };
+
+  async function caption() {
+    try {
+      await hear();
+    } catch (error) {
+      if (error instanceof CaptionsRanOut) return;
+      console.warn("[clips] captions not made", error);
+      toast.error(t("Could not add captions"), error instanceof Error ? { description: error.message } : {});
+    }
+  }
+
+  async function cleanUp(kind: "pauses" | "fillers") {
+    if (cleaning()) return;
+    setCleaning(true);
+    try {
+      if (!props.clip.heard && !(await hear())) {
+        if (props.clip.heard) toast(t("Nothing is said in this part."));
+        return;
+      }
+      const ranges = kind === "pauses" ? pauseCuts(props.clip) : fillerCuts(props.clip);
+      if (!newCuts(props.clip, ranges)) {
+        toast(kind === "pauses" ? t("No pauses to remove") : t("No filler words found"));
+        return;
+      }
+      cutOut(ranges, (count) =>
+        kind === "pauses"
+          ? t("{count, plural, one {Removed # pause} other {Removed # pauses}}", { count })
+          : t("{count, plural, one {Removed # filler word} other {Removed # filler words}}", { count }),
+      );
+    } catch (error) {
+      if (error instanceof CaptionsRanOut) return;
+      toast.error(t("The clip couldn't be listened to"), error instanceof TranscriptionRefused || error instanceof Error ? { description: error.message } : {});
+    } finally {
+      setCleaning(false);
+    }
+  }
+
+  // Counted only while the Clean up menu is open: the menu mounts this as it opens.
+  const found = () => (props.clip.heard ? { pauses: newCuts(props.clip, pauseCuts(props.clip)), fillers: newCuts(props.clip, fillerCuts(props.clip)) } : null);
+
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || isInputTarget(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-    const playhead = props.clip.start + time();
-    if (event.key === " ") toggle();
-    else if (event.key === "ArrowLeft") seek(time() - (event.shiftKey ? 5 : 1));
-    else if (event.key === "ArrowRight") seek(time() + (event.shiftKey ? 5 : 1));
-    else if (event.key === "[") trim(playhead, props.clip.end);
-    else if (event.key === "]") trim(props.clip.start, playhead);
+    if (event.defaultPrevented || isInputTarget(event)) return;
+    const key = event.key.toLowerCase();
+    if ((MAC ? event.metaKey : event.ctrlKey) && !event.altKey && (key === "z" || key === "y")) {
+      if (key === "y" || event.shiftKey) redo();
+      else undo();
+      event.preventDefault();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if ((event.key === "Delete" || event.key === "Backspace") && chosenBox()) removeChosenBox();
+    else if ((event.key === "Delete" || event.key === "Backspace") && selection()) cutPicked();
+    else if (event.key === "Escape" && chosenBox()) setChosenBox(null);
+    else if (event.key === "Escape" && selection()) setSelection(null);
+    else if (key === "x") cutPicked();
+    else if (key === "s") split();
+    else if (key === "i") mark(0);
+    else if (key === "o") mark(1);
+    else if (event.key === " ") toggle();
+    else if (event.key === "ArrowLeft") seek(time() - (event.shiftKey ? 1 : FRAME));
+    else if (event.key === "ArrowRight") seek(time() + (event.shiftKey ? 1 : FRAME));
+    else if (event.key === "ArrowUp") jump(-1);
+    else if (event.key === "ArrowDown") jump(1);
+    else if (event.key === "Home") seek(0);
+    else if (event.key === "End") seek(length());
+    else if (event.key === "=" || event.key === "+") bar()?.zoomBy(ZOOM_STEP);
+    else if (event.key === "-") bar()?.zoomBy(1 / ZOOM_STEP);
+    else if (event.key === "\\") bar()?.fit();
+    else if (event.key === "[") startAtPlayhead();
+    else if (event.key === "]") endAtPlayhead();
     else return;
     event.preventDefault();
   };
@@ -306,11 +889,23 @@ export function ClipEditor(props: ClipEditorProps) {
       clip.crops = { ...clip.crops, [id]: box };
     });
   const cropping = () => stage() === "crop";
+  const preview = () => (cropping() ? null : (NETWORK_PREVIEWS.find((entry) => entry.id === networkPreview()) ?? null));
+  // The clip and the app drawn around it, in hundredths of the width of the box holding both.
+  const framed = createMemo(() => {
+    const shown = preview();
+    const bounds = shown ? previewBounds(CLIP, shown) : CLIP;
+    const scale = 100 / bounds.width;
+    return {
+      aspect: bounds.width / bounds.height,
+      video: { x: (CLIP.x - bounds.x) * scale, y: (CLIP.y - bounds.y) * scale, width: CLIP.width * scale, height: CLIP.height * scale },
+    };
+  });
+  const cqw = (value: number) => `${value}cqw`;
 
   return (
     <div class="flex min-h-0 min-w-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
       <section class="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-[640px]">
-        <div class="flex h-11 shrink-0 items-center gap-2 border-b border-(--plane-border-subtle) px-3">
+        <div class="relative flex h-11 shrink-0 items-center gap-2 border-b border-(--plane-border-subtle) px-3">
           <button
             type="button"
             aria-label={t("All clips")}
@@ -320,6 +915,18 @@ export function ClipEditor(props: ClipEditorProps) {
             <PlaneIcon name="chevron-left" class="size-4" />
           </button>
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
+          <Show when={props.clip.score !== null || props.clip.reason}>
+            <Popover placement="bottom-start">
+              <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground lg:absolute lg:left-3">
+                {props.clip.score === null ? t("Virality") : t("Virality {score}", { score: props.clip.score })}
+              </PopoverTrigger>
+              <PopoverPortal>
+                <PopoverContent class="z-[10000] w-80 rounded-xl p-4">
+                  <Virality clip={props.clip} />
+                </PopoverContent>
+              </PopoverPortal>
+            </Popover>
+          </Show>
           <Segmented
             class="w-48 lg:mx-auto"
             options={STAGES.map((entry) => ({ id: entry.id, label: t(entry.label) }))}
@@ -327,101 +934,309 @@ export function ClipEditor(props: ClipEditorProps) {
             onChange={setStage}
             label={t("Show")}
           />
+          <Show when={!cropping()}>
+            <span class="flex items-center lg:absolute lg:right-3">
+              <NetworkPreviewPicker
+                value={networkPreview()}
+                onChange={(shown) => setNetworkPreview(shown?.id ?? null)}
+                placement="bottom-end"
+                class="h-7"
+              />
+            </span>
+          </Show>
+          <Show when={cropping()}>
+            <span class="flex items-center gap-1 lg:absolute lg:right-3">
+              <Show when={Object.keys(props.clip.crops).length > 0}>
+                <Button
+                  variant="ghost"
+                  class="h-7 px-2 text-xs"
+                  onClick={() =>
+                    props.update((clip) => {
+                      clip.crops = {};
+                    })
+                  }
+                >
+                  {t("Reset")}
+                </Button>
+              </Show>
+              <Button variant="ghost" class="h-7 gap-1.5 px-2 text-xs" disabled={finding()} onClick={() => void findFacecam()}>
+                <Icon name={finding() ? "spinner-loader" : "user"} class={finding() ? "size-3.5 animate-spin" : "size-3.5"} />
+                {finding() ? t("Looking…") : t("Find facecam")}
+              </Button>
+            </span>
+          </Show>
         </div>
 
         <div class="relative min-h-0 flex-1 overflow-hidden bg-(--plane-surface-2) p-4">
           <div class="flex size-full items-center justify-center gap-4 [container-type:size]">
           <Show when={cropping()}>
             <div class="shrink-0" style={{ width: CROP_WIDTH }}>
-              <CropEditor layout={props.clip.layout} crops={props.clip.crops} source={ready() ? player : null} onChange={setCrop} />
+              <CropEditor layout={props.clip.layout} crops={props.clip.crops} picture={props.clip.picture} source={ready() ? player : null} onChange={setCrop} />
             </div>
           </Show>
           <div
-            class="relative aspect-[9/16] max-h-full max-w-full shrink-0 overflow-hidden rounded-lg bg-black shadow-sm"
-            classList={{ "h-full": !cropping() }}
-            style={cropping() ? { height: `calc(${CROP_WIDTH} * 9 / 16)` } : undefined}
+            class="relative shrink-0 [container-type:inline-size]"
+            style={
+              cropping()
+                ? { width: `calc(${CROP_WIDTH} * 81 / 256)`, height: `calc(${CROP_WIDTH} * 9 / 16)` }
+                : { width: `min(100cqw, calc(100cqh * ${framed().aspect}))`, height: `min(100cqh, calc(100cqw / ${framed().aspect}))` }
+            }
+          >
+          <div
+            class="absolute overflow-hidden rounded-lg bg-black shadow-sm"
+            style={{ left: cqw(framed().video.x), top: cqw(framed().video.y), width: cqw(framed().video.width), height: cqw(framed().video.height) }}
           >
             <video
               ref={player}
               src={media()?.url}
               class="pointer-events-none absolute inset-0 size-full object-contain"
-              muted={muted()}
+              muted={silent()}
               playsinline
               preload="auto"
               onLoadedData={() => {
                 setReady(true);
                 seek(time());
               }}
-              onSeeked={draw}
+              onSeeked={seeked}
               onPlay={() => {
                 setPlaying(true);
                 tick();
               }}
               onPause={() => setPlaying(false)}
             />
-            <canvas ref={canvas} class="relative size-full" role="img" aria-label={t("Preview of the clip")} onClick={toggle} />
-            <Show when={!media() || fetched.loading}>
-              <span class="pointer-events-none absolute inset-0 grid place-items-center">
+            <video
+              ref={low}
+              src={lowMedia()?.url}
+              class="pointer-events-none absolute inset-0 size-full object-contain opacity-0"
+              muted
+              playsinline
+              preload="auto"
+              aria-hidden="true"
+              onLoadedData={() => {
+                setLowReady(true);
+                seek(time());
+              }}
+              onEmptied={() => setLowReady(false)}
+              onSeeked={lowSeeked}
+            />
+            <canvas
+              ref={canvas}
+              class="relative size-full touch-none"
+              role="img"
+              aria-label={t("Preview of the clip")}
+              onPointerDown={grabPicture}
+              onPointerMove={movePicture}
+              onPointerUp={() => (dragged = resized = null)}
+              onPointerCancel={() => (dragged = resized = null)}
+              onClick={() => {
+                if (grabbed) grabbed = false;
+                else toggle();
+              }}
+            />
+            <Show when={!media() || fetched.loading || framing()}>
+              <span class={cx("absolute inset-0 grid place-items-center", framing() ? "bg-black" : "pointer-events-none")}>
                 <Show when={!fetched.error} fallback={<span class="px-4 text-center text-xs text-white/70">{(fetched.error as Error)?.message || t("The video couldn't be loaded.")}</span>}>
                   <Icon name="spinner-loader" class="size-6 animate-spin text-white/70" />
                 </Show>
               </span>
             </Show>
-            <Show when={media() && !playing() && ready()}>
+            {/* Clips that open without words (a viewer's clip, one added by hand) are captioned only when asked: it spends caption hours. */}
+            <Show when={media() && !framing() && props.clip.captions.on && !props.clip.heard}>
+              <span class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+                <button
+                  type="button"
+                  class="pointer-events-auto flex h-7 items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs text-white outline-none backdrop-blur-md transition-colors hover:bg-black/70 focus-ring disabled:hover:bg-black/55"
+                  disabled={captioning()}
+                  onClick={() => void caption()}
+                >
+                  <Icon name={captioning() ? "spinner-loader" : "plus-add-small"} class={cx("size-3.5", captioning() && "animate-spin")} />
+                  {captioning() ? t("Generating…") : t("Generate captions")}
+                </button>
+              </span>
+            </Show>
+            <Show when={media() && !framing() && !playing() && ready()}>
               <span class="pointer-events-none absolute inset-0 grid place-items-center">
-                <span class="grid size-12 place-items-center rounded-full bg-black/55 text-white">
-                  <svg viewBox="0 0 24 24" class="size-5 translate-x-px" fill="currentColor" aria-hidden="true">
-                    <path d="M7 6.25 17 12 7 17.75Z" />
+                <span class="grid size-12 place-items-center rounded-full bg-black/35 text-white shadow-lg shadow-black/25 ring-1 ring-white/25 backdrop-blur-md">
+                  <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+                    <path d="M7.9 5.6v12.8a1.1 1.1 0 0 0 1.66.95l10.3-6.4a1.1 1.1 0 0 0 0-1.9l-10.3-6.4A1.1 1.1 0 0 0 7.9 5.6Z" />
                   </svg>
                 </span>
               </span>
             </Show>
           </div>
+          <Show when={preview()}>
+            {(shown) => (
+              <div class="pointer-events-none absolute inset-0 select-none" aria-hidden="true">
+                <PreviewScreen preview={shown()} video={framed().video} length={cqw} class="rounded-lg" />
+              </div>
+            )}
+          </Show>
+          </div>
           </div>
         </div>
 
-        <div class="flex shrink-0 flex-col gap-3 border-t border-(--plane-border-subtle) px-4 pt-3 pb-4">
-          <div class="flex items-center gap-2">
-            <Button variant="secondary" size="icon-square" aria-label={playing() ? t("Pause") : t("Play")} disabled={!ready()} onClick={toggle}>
-              <Icon name={playing() ? "pause" : "play"} class="size-4" />
-            </Button>
-            <Button variant="ghost" size="icon-square" aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
-              <Icon name={muted() ? "volume-off" : "volume"} class="size-4" />
-            </Button>
-            <span class="text-xs tabular-nums text-muted-foreground">
-              <span class="text-foreground">{clock(time(), true)}</span> / {clock(length(), true)}
-            </span>
-            <span class="ml-auto flex items-center gap-1">
-              <Button variant="ghost" class="h-7 px-2 text-xs" title={t("Start here ([)")} onClick={() => trim(props.clip.start + time(), props.clip.end)}>
-                {t("Start here")}
+        <div class="@container flex shrink-0 flex-col gap-3.5 border-t border-(--plane-border-subtle) px-4 pt-3 pb-4">
+          <div class="flex flex-wrap items-center gap-2 @4xl:grid @4xl:grid-cols-[1fr_auto_1fr]">
+            <div class="flex items-center gap-0.5">
+              <Button variant="ghost" size="icon-square" aria-label={t("Undo")} title={`${t("Undo")} (${MAC ? "⌘Z" : "Ctrl+Z"})`} disabled={!past().length} onClick={undo}>
+                <Undo2 class={GLYPH} aria-hidden="true" />
               </Button>
-              <Button variant="ghost" class="h-7 px-2 text-xs" title={t("End here (])")} onClick={() => trim(props.clip.start, props.clip.start + time())}>
-                {t("End here")}
+              <Button variant="ghost" size="icon-square" aria-label={t("Redo")} title={`${t("Redo")} (${MAC ? "⇧⌘Z" : "Ctrl+Y"})`} disabled={!future().length} onClick={redo}>
+                <Redo2 class={GLYPH} aria-hidden="true" />
               </Button>
-            </span>
+              <span class="mx-1.5 h-4 w-px bg-(--plane-border-subtle)" aria-hidden="true" />
+              <Button variant="ghost" class={TOOL} title={t("Split at the playhead (S)")} aria-label={t("Split")} disabled={!ready()} onClick={split}>
+                <SplitIcon class={GLYPH} aria-hidden="true" />
+                <span class="max-md:sr-only">{t("Split")}</span>
+              </Button>
+              <Button variant="ghost" class={TOOL} title={t("Cut (X)")} aria-label={t(CUT)} disabled={!ready()} onClick={cutPicked}>
+                <Scissors class={GLYPH} aria-hidden="true" />
+                <span class="max-md:sr-only">{t(CUT)}</span>
+              </Button>
+              <DropdownMenu placement="top-start">
+                <DropdownMenuTrigger
+                  as={Button}
+                  variant="ghost"
+                  class={cx(TOOL, "button-type")}
+                  title={t("Clean up")}
+                  aria-label={t("Clean up")}
+                  disabled={!ready() || cleaning()}
+                >
+                  <Show when={cleaning()} fallback={<Eraser class={GLYPH} aria-hidden="true" />}>
+                    <LoaderCircle class={cx(GLYPH, "animate-spin")} aria-hidden="true" />
+                  </Show>
+                  <span class="max-md:sr-only">{cleaning() ? t("Listening…") : t("Clean up")}</span>
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuContent class="min-w-56">
+                    <DropdownMenuItem tone="neutral" onSelect={() => void cleanUp("pauses")}>
+                      {t("Remove pauses")}
+                      <Show when={found()}>{(counts) => <DropdownMenuItemDetail class="ml-auto">{counts().pauses}</DropdownMenuItemDetail>}</Show>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem tone="neutral" onSelect={() => void cleanUp("fillers")}>
+                      {t("Remove filler words")}
+                      <Show when={found()}>{(counts) => <DropdownMenuItemDetail class="ml-auto">{counts().fillers}</DropdownMenuItemDetail>}</Show>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator class="my-1" />
+                    <DropdownMenuItem tone="neutral" disabled={!clipCuts(props.clip).length} onSelect={restoreAll}>
+                      {t("Restore every cut")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenuPortal>
+              </DropdownMenu>
+            </div>
+            <div class="flex items-center gap-3 @max-4xl:ml-auto">
+              <button
+                type="button"
+                class="grid size-8 place-items-center rounded-full bg-foreground text-background outline-none hover:bg-foreground/85 focus-ring disabled:pointer-events-none disabled:opacity-50"
+                aria-label={playing() ? t("Pause") : t("Play")}
+                disabled={!ready() || framing()}
+                onClick={toggle}
+              >
+                <Icon name={playing() ? "pause" : "play"} class={cx("size-5", !playing() && "translate-x-px")} />
+              </button>
+              <span class="text-[13px] whitespace-nowrap tabular-nums text-muted-foreground">
+                <span class="text-foreground">{clock(time(), true)}</span>
+                <span class="px-1 opacity-60">/</span>
+                {clock(length(), true)}
+              </span>
+            </div>
+            <div class="flex items-center justify-end gap-1 @max-4xl:contents">
+              <div class="flex items-center gap-1.5 @max-4xl:order-last @max-4xl:w-full">
+                <EdgeField edge="start" value={props.clip.start} onChange={(start) => {
+                    trim(start, props.clip.end);
+                    seek(0);
+                  }} onPlayhead={startAtPlayhead} />
+                <EdgeField edge="end" value={props.clip.end} onChange={(end) => {
+                    trim(props.clip.start, end);
+                    seek(length());
+                  }} onPlayhead={endAtPlayhead} />
+              </div>
+              <span class="mx-1.5 h-4 w-px bg-(--plane-border-subtle) @max-4xl:hidden" aria-hidden="true" />
+              <div class="flex items-center gap-0.5">
+                <Button variant="ghost" size="icon-square" aria-label={t("Zoom out")} title={`${t("Zoom out")} (-)`} disabled={(bar()?.zoom() ?? 1) <= 1} onClick={() => bar()?.zoomBy(1 / ZOOM_STEP)}>
+                  <ZoomOut class={GLYPH} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-square"
+                  aria-label={t("Zoom in")}
+                  title={`${t("Zoom in")} (+)`}
+                  disabled={(bar()?.zoom() ?? 1) >= (bar()?.maxZoom() ?? 1)}
+                  onClick={() => bar()?.zoomBy(ZOOM_STEP)}
+                >
+                  <ZoomIn class={GLYPH} aria-hidden="true" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-square"
+                  aria-label={silent() ? t("Turn sound on") : t("Turn sound off")}
+                  aria-pressed={!silent()}
+                  onClick={() => {
+                    if (volume() === 0) setVolume(1);
+                    setMuted(!silent());
+                  }}
+                >
+                  <Show when={!silent()} fallback={<VolumeX class={GLYPH} aria-hidden="true" />}>
+                    <Show when={volume() < 0.5} fallback={<Volume2 class={GLYPH} aria-hidden="true" />}>
+                      <Volume1 class={GLYPH} aria-hidden="true" />
+                    </Show>
+                  </Show>
+                </Button>
+                <div class="w-20 pr-1.5">
+                  <SliderRow
+                    label={t("Volume")}
+                    hideLabel
+                    value={muted() ? 0 : volume()}
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    onChange={(value) => {
+                      setVolume(value);
+                      setMuted(false);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
           <TrimBar
             range={props.clip.range}
             start={props.clip.start}
             end={props.clip.end}
-            time={time()}
+            at={playhead()}
             frames={strip()}
-            words={props.clip.heard ? clipWords(props.clip).map((word) => word.start) : []}
+            framesAt={(times) => clipFramesAt(props.video, props.clip, times)}
+            peaks={settled(fetchedPeaks)}
+            words={heardWords()}
+            cuts={cuts()}
+            splits={shownSplits()}
+            selection={selection()}
             onTrim={trim}
-            onSeek={seek}
+            onSeek={seekTo}
+            onClickAt={clickAt}
+            onSelect={setSelection}
+            onCut={cutPicked}
+            onRestore={restore}
+            onMoveCut={moveCut}
+            api={(api) => setBar(() => api)}
+            lanes={(view) => <ClipLanes view={view} video={props.video} clip={props.clip} update={props.update} onSeek={seekTo} />}
+            marks={(view) => <ClipMarks view={view} video={props.video} clip={props.clip} />}
           />
         </div>
       </section>
 
       <aside class="flex w-[340px] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
         <ClipInspector
+          video={props.video}
           clip={props.clip}
           update={props.update}
+          everyClip={props.everyClip}
           source={ready() ? player : null}
-          finding={finding()}
-          onFindFacecam={() => void findFacecam()}
-          cropping={cropping()}
-          onCrop={(on) => setStage(on ? "crop" : "preview")}
+          at={playhead()}
+          onSeek={seekTo}
+          captioning={captioning()}
+          onCaption={() => void caption()}
         />
       </aside>
     </div>

@@ -5,16 +5,21 @@
 import { AssetLibrary } from "@plan.video/assets";
 
 import { importFiles } from "@/engine/asset-actions";
+import { KILLFEED_FOLDER } from "@/engine/killfeed-picture";
 import { generateProjectName } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { POST_CAMERA, buildPost, type PostCaptions, type PostClip, type PostHook, type PostNode } from "@/lib/post-builder";
-import type { Crops } from "@/lib/stream-layouts";
+import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostClip, type PostHook, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
+import type { Box, Crops } from "@/lib/stream-layouts";
+
+import hookInUrl from "../../../../assets/sounds/hook-in.wav?url";
+import hookOutUrl from "../../../../assets/sounds/hook-out.wav?url";
 
 import { writeBrowserComposition, type SavedNode } from "./composition";
 import { createBrowserProjectFS } from "./browser";
 import { createProject, ensureProjectsRoot } from "./host";
 
-import type { Transcript } from "@plan.video/assets";
+import type { Transcript, TranscriptWord } from "@plan.video/assets";
+import type { PostVisual } from "@/lib/clip-visual-effects";
 import type { ProjectInfo } from "./types";
 
 export type PostOptions = {
@@ -24,15 +29,37 @@ export type PostOptions = {
   captions: PostCaptions | null;
   /** A line shown big over the first seconds. */
   hook?: PostHook | null;
-  /** Per file: the stretch of it to use, in seconds. */
-  trims?: ({ start: number; duration: number } | undefined)[];
+  /** Per file: the stretch of it to use, in seconds, or several played one after another. */
+  trims?: (Trim | Trim[] | undefined)[];
   /** What's said, timed on the finished post, so the captions need no transcribing. */
   transcript?: Transcript;
+  /** Words of voices switched off, out of `transcript` but kept so they can be switched back on. */
+  aside?: TranscriptWord[];
   /** Crops found for the clips, as fractions of the source. */
   crops?: Crops;
+  /** The source's picture inside its black bars, as fractions of it. */
+  picture?: Box;
+  /** Killfeed pictures, each up from `start` to `end` seconds into the post. */
+  kills?: { file: File; start: number; end: number }[];
+  killMotion?: PostKillMotion;
+  lines?: PostLines | null;
+  /** Pictures riding the hook, or up over the captions from `start` to `end` seconds into the post. */
+  images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number } & PictureMotion) | ({ file: File } & PostTag))[];
+  /** The clips' own sound, as a share of how loud they are. */
+  sound?: number;
+  /** A sound file of the person's own under the clips, from their start. */
+  music?: { file: File; volume: number };
+  /** Sound effects, each from `start` to `end` seconds into the post. */
+  effects?: { file: File; start: number; end: number; volume: number }[];
+  /** Zooms, shakes and flashes on the picture. */
+  visuals?: PostVisual[];
 };
 
+type Trim = { start: number; duration: number };
+
 const CLIPS_FOLDER = "clips";
+const SOUNDS_FOLDER = "sounds";
+const PICTURES_FOLDER = "pictures";
 const CAPTIONS_FOLDER = "captions";
 
 function toSaved(entry: PostNode, next: () => string): SavedNode {
@@ -55,27 +82,68 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   const library = new AssetLibrary(createBrowserProjectFS(project.dir));
   const clips: PostClip[] = [];
   let captionsSrc: string | undefined;
+  const kills: PostKill[] = [];
+  let hookSounds: HookSounds | undefined;
+  const images: PostImage[] = [];
+  let music: PostMusic | undefined;
+  const effects: PostEffect[] = [];
   try {
     await library.load();
     for (const [index, file] of files.entries()) {
       const [asset] = await importFiles(library, [file], CLIPS_FOLDER);
       if (asset?.type !== "VIDEO") continue;
       const trim = options.trims?.[index];
-      const sourceIn = trim ? Math.min(Math.max(0, trim.start), asset.duration) : 0;
-      const duration = trim ? Math.min(trim.duration, asset.duration - sourceIn) : asset.duration;
-      clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}) });
+      for (const piece of Array.isArray(trim) ? trim : [trim]) {
+        const sourceIn = piece ? Math.min(Math.max(0, piece.start), asset.duration) : 0;
+        const duration = piece ? Math.min(piece.duration, asset.duration - sourceIn) : asset.duration;
+        if (duration > 0) clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}) });
+      }
     }
-    if (options.transcript?.length && clips.length) {
-      const file = new File([JSON.stringify(options.transcript)], `${name}.json`, { type: "application/json" });
+    if ((options.transcript?.length || options.aside?.length) && clips.length) {
+      const file = new File([JSON.stringify(options.transcript ?? [])], `${name}.json`, { type: "application/json" });
       const [asset] = await importFiles(library, [file], CAPTIONS_FOLDER);
-      if (asset?.type === "TRANSCRIPT") captionsSrc = asset.path;
+      if (asset?.type === "TRANSCRIPT") {
+        captionsSrc = asset.path;
+        if (options.aside?.length) library.update(asset, { aside: options.aside });
+      }
+    }
+    // One at a time: two of the same kill share a file name.
+    for (const kill of clips.length ? (options.kills ?? []) : []) {
+      const [asset] = await importFiles(library, [kill.file], KILLFEED_FOLDER);
+      if (asset?.type === "IMAGE") kills.push({ src: asset.path, width: asset.width, height: asset.height, start: kill.start, end: kill.end });
+    }
+    if (clips.length && options.hook?.motion === "drop" && options.hook.sounds) hookSounds = await importHookSounds(library);
+    // One at a time, as the kills.
+    for (const image of clips.length ? (options.images ?? []) : []) {
+      const [asset] = await importFiles(library, [image.file], PICTURES_FOLDER);
+      if (asset?.type !== "IMAGE") continue;
+      const picture = { src: asset.path, width: asset.width, height: asset.height };
+      if (image.on === "hook") images.push({ ...picture, on: "hook" });
+      else if (image.on === "tag") images.push({ ...picture, on: "tag", x: image.x, y: image.y, in: image.in, start: image.start, end: image.end, out: image.out });
+      else images.push({ ...picture, on: "captions", start: image.start, end: image.end, x: image.x, y: image.y, in: image.in, out: image.out, loop: image.loop });
+    }
+    if (clips.length && options.music) {
+      const [asset] = await importFiles(library, [options.music.file], SOUNDS_FOLDER);
+      if (asset?.type !== "AUDIO") throw new Error(t("The music couldn't be read. Try another file."));
+      music = { src: asset.path, seconds: asset.duration, volume: options.music.volume };
+    }
+    // One import per file, however often it plays.
+    const imported = new Map<File, string>();
+    for (const effect of clips.length ? (options.effects ?? []) : []) {
+      let src = imported.get(effect.file);
+      if (!src) {
+        const [asset] = await importFiles(library, [effect.file], SOUNDS_FOLDER);
+        if (asset?.type !== "AUDIO") throw new Error(t("A sound effect couldn't be read. Remove it and add it again."));
+        imported.set(effect.file, (src = asset.path));
+      }
+      effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume });
     }
   } finally {
     await library.dispose();
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, crops: options.crops, hook: options.hook });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, music, effects, visuals: options.visuals });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {
@@ -84,4 +152,22 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
     children: [toSaved(scene, () => `index.tsx:s${++stamp}`)],
   });
   return project;
+}
+
+/** The hook's sounds as files of the project's own, so it plays them offline and when moved; none when one can't be read. */
+async function importHookSounds(library: AssetLibrary): Promise<HookSounds | undefined> {
+  const files = await Promise.all(
+    [hookInUrl, hookOutUrl].map(async (url, i) => {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      return new File([await response.blob()], i ? "hook-out.wav" : "hook-in.wav", { type: "audio/wav" });
+    }),
+  ).catch(() => []);
+  const [comeIn, leave] = files;
+  if (!comeIn || !leave) return;
+  // One at a time, so each lands where it's asked for.
+  const [first] = await importFiles(library, [comeIn], SOUNDS_FOLDER);
+  const [second] = await importFiles(library, [leave], SOUNDS_FOLDER);
+  if (first?.type !== "AUDIO" || second?.type !== "AUDIO") return;
+  return { in: first.path, out: second.path };
 }

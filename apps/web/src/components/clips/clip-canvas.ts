@@ -5,13 +5,24 @@
 // Draws a clip as its post will look, from the small preview copy: the same layout maths as the
 // project, the captions' look and the hook. The project itself renders the final video.
 
-import { WebFonts, getTextLook, type TextLook } from "@plan.video/runtime";
+import { cubicBezier } from "animejs";
+import { AnimationPhase, AnimationType, Token, WebFonts, getTextLook, poseAnimation, textBoxes, type AnimationPose, type TextLook } from "@plan.video/runtime";
 
-import { captionStyle, clipWords, hookLookOf, hookMotionOf, type ClipEdit } from "@/lib/clip-studio";
-import { HOOK_OUT_SECONDS, captionsPlace, hookInSeconds, postLayout } from "@/lib/post-builder";
-import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect } from "@/lib/stream-layouts";
+import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
+import { captionImages, captionStyle, clipLines, clipWords, hookImage, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
+import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBox, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
+import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
+import { clipLength } from "@/lib/clip-cuts";
+import { clipVisuals, visualPose } from "@/lib/clip-visual-effects";
+import { t } from "@/lib/i18n";
+import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, tagWords } from "@/lib/clip-tag";
+
+import type { DrawnKill } from "./clip-killfeed";
 
 import type { TranscriptWord } from "@plan.video/assets";
+import type { StreamVideo } from "@/lib/stream-clips";
 
 const LINGER = 0.3;
 const POP_SECONDS = 0.16;
@@ -23,17 +34,22 @@ const loading = new Map<string, Promise<void>>();
 
 /** Loads a look's face once; `onReady` redraws when it arrives. */
 export function useFont(look: TextLook, onReady: () => void): void {
+  void fontReady(look).then(onReady);
+}
+
+/** Settles once a look's face is loaded, or can't be. */
+export function fontReady(look: Pick<TextLook, "font" | "weight" | "italic">): Promise<void> {
   const key = `${look.font} ${look.weight}`;
-  if (typeof FontFace === "undefined") return;
+  if (typeof FontFace === "undefined") return Promise.resolve();
   let pending = loading.get(key);
   if (!pending) {
     const source = WebFonts[look.font];
-    if (!source) return;
+    if (!source) return Promise.resolve();
     const face = new FontFace(look.font, `url(${source.url})`, { weight: String(look.weight), style: look.italic ? "italic" : "normal" });
     pending = face.load().then((loaded) => void document.fonts.add(loaded)).catch(() => {});
     loading.set(key, pending);
   }
-  void pending.then(onReady);
+  return pending;
 }
 
 export const captionLook = (clip: ClipEdit): TextLook => {
@@ -118,6 +134,23 @@ function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: nu
   ctx.fillText(text, x, y);
 }
 
+/** A look's box behind each line, centred on x = 0 at the font already set, laid out as the project lays it out. */
+function paintBoxes(ctx: CanvasRenderingContext2D, texts: string[], ys: number[], size: number, color: string) {
+  const lines = texts.map((text, row) => {
+    const token = new Token({ chars: text, offset: 0, metrics: ctx.measureText(text), ranges: [] });
+    token.setLine({ offsetX: 0, offsetY: ys[row]!, baseline: 0, height: size * 1.2 });
+    return [token];
+  });
+  ctx.save();
+  ctx.fillStyle = color;
+  for (const rect of textBoxes(lines, size)) {
+    ctx.beginPath();
+    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.radii);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function withOpacity(color: string, opacity: number): string {
   const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
   if (!hex) return color;
@@ -132,10 +165,14 @@ function popScale(age: number): number {
   return 1.1 - ((age - POP_SECONDS) / POP_SECONDS) * 0.1;
 }
 
+/** Caption groups by clip: the editor hands over a new plain copy on every edit, so one copy's groups never change. */
+const grouped = new WeakMap<ClipEdit, Words[]>();
+
 function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, middle: number) {
   const style = captionStyle(clip.captions.style);
   const look = captionLook(clip);
-  const groups = captionGroups(clipWords(clip), Math.max(1, clip.captions.words));
+  let groups = grouped.get(clip);
+  if (!groups) grouped.set(clip, (groups = captionGroups(clipWords(clip), Math.max(1, clip.captions.words))));
   const group = groupAt(groups, time);
   if (!group) return;
   const size = clip.captions.size * scale;
@@ -152,6 +189,7 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
   ctx.save();
   ctx.translate(cx, middle);
   ctx.scale(pop, pop);
+  if (look.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), lines.map((_, row) => (row - (lines.length - 1) / 2) * leading), size, look.box);
   let index = 0;
   lines.forEach((line, row) => {
     const y = (row - (lines.length - 1) / 2) * leading;
@@ -191,7 +229,7 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
 /** The runtime's ease for fades and slides. */
 const easeOut = (progress: number) => 1 - (1 - Math.min(1, Math.max(0, progress))) ** 3;
 
-function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number) {
+function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: DrawnImages) {
   const { hook } = clip;
   const text = hook.text.trim();
   if (!hook.on || !text || time >= hook.seconds) return;
@@ -205,11 +243,21 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   let words = cased(text, look).split(/\s+/);
   if (motion === "words" && time < comeIn) words = words.slice(0, Math.floor((time / comeIn) * words.length));
   const lines = wrap(ctx, words, (LAYOUT_WIDTH - 140) * scale);
-  const leading = size * 1.05;
-  const middle = hook.y * LAYOUT_HEIGHT * scale;
+  const leading = size * (look.leading ? look.leading * 1.2 : 1.05);
+  const placed = postHook(clip);
+  if (!placed) return;
+  const middle = hookMiddle(slots, placed) * scale;
   ctx.save();
-  let alpha = Math.min(1, Math.max(0, (hook.seconds - time) / HOOK_OUT_SECONDS));
+  let alpha = motion === "drop" ? 1 : Math.min(1, Math.max(0, (hook.seconds - time) / HOOK_OUT_SECONDS));
   let offset = 0;
+  let shift = 0;
+  if (motion === "drop") {
+    const keys = dropKeys(hook.seconds);
+    offset = sampleKeys(keys.offsetY, time) * scale;
+    shift = sampleKeys(keys.offsetX, time) * scale;
+    const blur = sampleKeys(keys.blur, time) * scale;
+    if (blur > 0.1) ctx.filter = `blur(${blur}px)`;
+  }
   if (motion === "fade") alpha *= easeOut(time / comeIn);
   if (motion === "slide") {
     const eased = easeOut(time / comeIn);
@@ -217,18 +265,401 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
     offset = -100 * (1 - eased) * scale;
   }
   ctx.globalAlpha = alpha;
-  ctx.translate((LAYOUT_WIDTH / 2) * scale, middle + offset);
+  ctx.translate((LAYOUT_WIDTH / 2) * scale + shift, middle + offset);
+  const image = hookImage(clip);
+  const bitmap = image && images.get(image.id);
+  if (image && bitmap) {
+    const box = hookImageBox(slots, placed, image);
+    const age = motion === "drop" ? time - HOOK_IMAGE_DELAY : time;
+    if (age >= 0) {
+      const grow = motion === "drop" || motion === "pop" || motion === "words" ? popScale(age) : 1;
+      const x = box.x * scale - (LAYOUT_WIDTH / 2) * scale;
+      const y = box.y * scale - middle;
+      ctx.save();
+      ctx.translate(x + (box.width * scale) / 2, y + (box.height * scale) / 2);
+      ctx.scale(grow, grow);
+      ctx.drawImage(bitmap, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
+      ctx.restore();
+    }
+  }
   const pop = motion === "pop" ? popScale(time) : 1;
   ctx.scale(pop, pop);
-  lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, (row - (lines.length - 1) / 2) * leading, look, size, hook.color ?? null));
+  const colors = hookColors(look, hook.color);
+  const ys = lines.map((_, row) => (row - (lines.length - 1) / 2) * leading);
+  if (colors.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, colors.box);
+  lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, ys[row]!, look, size, colors.fill));
+  ctx.restore();
+}
+
+const easings = new Map<string, (progress: number) => number>();
+
+/** As the project's keyframes ease: `cubicBezier(x1,y1,x2,y2)`, else straight. */
+function easing(name: string | undefined): (progress: number) => number {
+  if (!name) return (progress) => progress;
+  let fn = easings.get(name);
+  if (!fn) {
+    const [x1, y1, x2, y2] = /^cubicBezier\((.+)\)$/.exec(name)?.[1]?.split(",").map(Number) ?? [];
+    fn = x1 === undefined ? (progress: number) => progress : cubicBezier(x1, y1!, x2!, y2!);
+    easings.set(name, fn);
+  }
+  return fn;
+}
+
+/** A keyframed value at `time`, holding the first and last keyframes outside them. */
+function sampleKeys(keys: HookKey[], time: number): number {
+  const first = keys[0]!;
+  if (time <= first.time) return first.value;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const from = keys[i]!;
+    const to = keys[i + 1]!;
+    if (time < to.time) return from.value + (to.value - from.value) * easing(from.easing)((time - from.time) / (to.time - from.time));
+  }
+  return keys.at(-1)!.value;
+}
+
+/** The clip's pictures ready to draw, by id: the hook's as it is, caption ones styled. */
+export type DrawnImages = Map<string, CanvasImageSource & { width: number; height: number }>;
+
+// A picture's file never changes under its id, so it's decoded once; a style redraws only what it changed.
+const decoded = new Map<string, Promise<ImageBitmap | null>>();
+let baked = new Map<string, ReturnType<typeof bakePicture>>();
+
+/** Decodes the clip's pictures and draws each caption one in its style; ones that fail are left out. */
+export async function drawClipImages(clip: ClipEdit): Promise<DrawnImages> {
+  const drawn: DrawnImages = new Map();
+  const kept = new Map<string, ReturnType<typeof bakePicture>>();
+  for (const image of clip.images ?? []) {
+    let bitmap = decoded.get(image.id);
+    if (!bitmap) decoded.set(image.id, (bitmap = createImageBitmap(image.blob).catch(() => null)));
+    const source = await bitmap;
+    if (!source) continue;
+    if (image.on === "hook") {
+      drawn.set(image.id, source);
+      continue;
+    }
+    const style = pictureStyleOf(image.style);
+    const key = `${image.id}:${bakeKey(style)}`;
+    const picture = baked.get(key) ?? kept.get(key) ?? bakePicture(source, style);
+    kept.set(key, picture);
+    drawn.set(image.id, picture);
+  }
+  baked = kept;
+  return drawn;
+}
+
+const ANIMATIONS: Record<Exclude<PictureIn | PictureOut | PictureLoop, "none">, AnimationType> = {
+  pop: AnimationType.POP,
+  bounce: AnimationType.BOUNCE,
+  fade: AnimationType.FADE,
+  grow: AnimationType.GROW,
+  spin: AnimationType.SPIN,
+  blur: AnimationType.BLUR,
+  slideUp: AnimationType.SLIDE_UP,
+  slideDown: AnimationType.SLIDE_DOWN,
+  slideLeft: AnimationType.SLIDE_LEFT,
+  slideRight: AnimationType.SLIDE_RIGHT,
+  float: AnimationType.FLOAT,
+  pulse: AnimationType.PULSE,
+  wiggle: AnimationType.WIGGLE,
+  shake: AnimationType.SHAKE,
+  breathe: AnimationType.BREATHE,
+};
+
+/** Caption pictures by clip, like `grouped`. */
+const pictured = new WeakMap<ClipEdit, ReturnType<typeof captionImages>>();
+
+/** Where each caption picture was last drawn on a canvas, at rest, in layout px: for picking one up. */
+const drawnBoxes = new WeakMap<CanvasRenderingContext2D, { id: string; box: Box }[]>();
+
+/** The caption picture drawn at layout point (x, y), the topmost first. */
+export function pictureAt(ctx: CanvasRenderingContext2D, x: number, y: number): { id: string; box: Box } | null {
+  const boxes = drawnBoxes.get(ctx) ?? [];
+  return boxes.findLast(({ box }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) ?? null;
+}
+
+/** The corner of picture `id`'s box within `reach` of layout point (x, y): 0 top left, then clockwise. */
+export function pictureCorner(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, reach: number): { corner: number; box: Box } | null {
+  const box = drawnBoxes.get(ctx)?.find((entry) => entry.id === id)?.box;
+  if (!box) return null;
+  const corners = [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x + box.width, box.y + box.height],
+    [box.x, box.y + box.height],
+  ];
+  const corner = corners.findIndex(([cx, cy]) => Math.abs(x - cx!) <= reach && Math.abs(y - cy!) <= reach);
+  return corner < 0 ? null : { corner, box };
+}
+
+/** The pictures over the captions, placed, moving and styled as the project has them. */
+function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, captionsMiddle: number | null, images: DrawnImages, selected: string | null) {
+  let shown = pictured.get(clip);
+  if (!shown) pictured.set(clip, (shown = captionImages(clip)));
+  const boxes: { id: string; box: Box }[] = [];
+  for (const { image, start, end } of shown) {
+    const picture = images.get(image.id);
+    if (!picture || time < start || time >= end) continue;
+    const style = pictureMotion(pictureStyleOf(image.style));
+    const box = captionImageBox(captionsMiddle, { width: picture.width, height: picture.height, x: style.x, y: style.y });
+    boxes.push({ id: image.id, box });
+    // As the runtime stacks them: the in, then the out (winning where they meet), then the loop on top.
+    const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
+    const age = time - start;
+    if (style.in !== "none" && age < IMAGE_POP_SECONDS) poseAnimation(pose, ANIMATIONS[style.in], AnimationPhase.IN, age / IMAGE_POP_SECONDS, "");
+    if (style.out !== "none" && end - time < IMAGE_OUT_SECONDS) poseAnimation(pose, ANIMATIONS[style.out], AnimationPhase.OUT, 1 - (end - time) / IMAGE_OUT_SECONDS, "");
+    if (style.loop !== "none") {
+      const cycle = PICTURE_LOOP_SECONDS[style.loop];
+      poseAnimation(pose, ANIMATIONS[style.loop], AnimationPhase.LOOP, (age % cycle) / cycle, "");
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, pose.opacity));
+    if (pose.blur > 0) ctx.filter = `blur(${pose.blur * scale}px)`;
+    ctx.translate((box.x + box.width / 2 + pose.offsetX) * scale, (box.y + box.height / 2 + pose.offsetY) * scale);
+    ctx.rotate((pose.rotation * Math.PI) / 180);
+    ctx.scale(pose.scaleX, pose.scaleY);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(picture, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
+    ctx.restore();
+    if (image.id === selected) drawSelection(ctx, box, scale);
+  }
+  drawnBoxes.set(ctx, boxes);
+}
+
+/** A dashed outline with corner handles round a box being changed; `label` sits on a chip above it, or under it near the top. */
+function drawSelection(ctx: CanvasRenderingContext2D, box: Box, scale: number, label?: string) {
+  const ratio = window.devicePixelRatio || 1;
+  ctx.save();
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = Math.max(1, 2 * ratio);
+  ctx.setLineDash([6 * ratio, 4 * ratio]);
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 4;
+  ctx.strokeRect(box.x * scale, box.y * scale, box.width * scale, box.height * scale);
+  ctx.setLineDash([]);
+  const handle = 9 * ratio;
+  ctx.fillStyle = "#FFFFFF";
+  for (const [cx, cy] of [
+    [box.x, box.y],
+    [box.x + box.width, box.y],
+    [box.x + box.width, box.y + box.height],
+    [box.x, box.y + box.height],
+  ])
+    ctx.fillRect(cx! * scale - handle / 2, cy! * scale - handle / 2, handle, handle);
+  if (label) {
+    ctx.shadowColor = "transparent";
+    ctx.font = `500 ${11 * ratio}px Inter, system-ui, sans-serif`;
+    const width = ctx.measureText(label).width + 16 * ratio;
+    const height = 20 * ratio;
+    const gap = 8 * ratio;
+    const left = Math.min(Math.max(4 * ratio, (box.x + box.width / 2) * scale - width / 2), LAYOUT_WIDTH * scale - width - 4 * ratio);
+    const above = box.y * scale - gap - height;
+    const top = above >= 4 * ratio ? above : (box.y + box.height) * scale + gap;
+    ctx.fillStyle = "rgba(0,0,0,0.72)";
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height, height / 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillText(label, left + width / 2, top + height / 2 + 0.5 * ratio);
+  }
+  ctx.restore();
+}
+
+/** The channel tag's id among the boxes that can be picked up in the preview. */
+export const TAG_ID = "channel-tag";
+
+export type DrawnTag = ReturnType<typeof bakeTag>;
+
+let bakedTag: { key: string; tag: DrawnTag } | null = null;
+
+/** The clip's channel tag, drawn once its font is in; null when it shows none. */
+export async function drawClipTag(clip: ClipEdit, stream: Pick<StreamVideo, "channel" | "source">): Promise<DrawnTag | null> {
+  const video = clip.video ?? stream;
+  if (!tagShown(clip.tag, video)) return null;
+  const tag = clipTagOf(clip.tag);
+  const words = tagWords(tag, video);
+  const key = tagBakeKey(tag, words);
+  if (bakedTag?.key === key) return bakedTag.tag;
+  await fontReady({ font: TAG_FONT.family, weight: TAG_FONT.weight });
+  bakedTag = { key, tag: bakeTag(tag, words) };
+  return bakedTag.tag;
+}
+
+/** The tag over the whole clip, coming in as it was asked to; it can be picked up and moved. */
+function drawTag(ctx: CanvasRenderingContext2D, clip: ClipEdit, picture: DrawnTag, time: number, scale: number, selected: boolean) {
+  const tag = clipTagOf(clip.tag);
+  const box = tagBox({ width: picture.width, height: picture.height, x: tag.x, y: tag.y });
+  const { start, end, leaves } = tagWindow(tag, clipLength(clip));
+  const up = time >= start && time < end;
+  // Off its stretch it isn't drawn, unless being changed: then faintly, so it can still be moved.
+  if (!up && !selected) return;
+  const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
+  const comeIn = tagIn(tag.animation);
+  const age = time - start;
+  // Paused where it starts, it shows where it lands rather than not yet there.
+  if (up && comeIn !== "none" && age > 0 && age < IMAGE_POP_SECONDS) poseAnimation(pose, ANIMATIONS[comeIn], AnimationPhase.IN, age / IMAGE_POP_SECONDS, "");
+  if (up && leaves && end - time < IMAGE_OUT_SECONDS) poseAnimation(pose, AnimationType.FADE, AnimationPhase.OUT, 1 - (end - time) / IMAGE_OUT_SECONDS, "");
+  ctx.save();
+  ctx.globalAlpha = up ? Math.max(0, Math.min(1, pose.opacity)) : 0.3;
+  ctx.translate((box.x + box.width / 2 + pose.offsetX) * scale, (box.y + box.height / 2 + pose.offsetY) * scale);
+  ctx.scale(pose.scaleX, pose.scaleY);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
+  ctx.restore();
+  drawnBoxes.set(ctx, [...(drawnBoxes.get(ctx) ?? []), { id: TAG_ID, box }]);
+  if (selected) drawSelection(ctx, box, scale, t("Drag to move"));
+}
+
+/** Chat messages' ids among the boxes that can be picked up in the preview start with this. */
+export const CHAT_BOX = "chat:";
+
+let bakedChats = new Map<string, Promise<HTMLCanvasElement | null>>();
+
+/** The clip's chat messages drawn, by id; ones that fail are left out. */
+export async function drawClipChats(clip: ClipEdit): Promise<DrawnImages> {
+  const look = chatLookOf(clip);
+  const kept = new Map<string, Promise<HTMLCanvasElement | null>>();
+  const drawn: DrawnImages = new Map();
+  for (const chat of clip.chats ?? []) {
+    if (!chat.text.trim()) continue;
+    const key = chatKey(look, chat);
+    const picture = bakedChats.get(key) ?? kept.get(key) ?? drawChat(look, chat.text).catch(() => null);
+    kept.set(key, picture);
+    const canvas = await picture;
+    if (canvas) drawn.set(chat.id, canvas);
+  }
+  bakedChats = kept;
+  return drawn;
+}
+
+/** Chat messages where they were put, moving as the project moves them; each can be picked up and moved. */
+function drawChats(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, chats: DrawnImages) {
+  const boxes = drawnBoxes.get(ctx) ?? [];
+  const shown = clipChats(clip).flatMap((entry) => {
+    const picture = chats.get(entry.chat.id);
+    return picture ? [{ ...entry, picture, height: picture.height }] : [];
+  });
+  const places = chatPlaces(shown);
+  const motion = chatMotion(chatLookOf(clip));
+  for (const [i, { chat, start, end, picture }] of shown.entries()) {
+    if (time < start || time >= end) continue;
+    const box = captionImageBox(null, { width: picture.width, height: picture.height, ...places[i]! });
+    boxes.push({ id: CHAT_BOX + chat.id, box });
+    const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
+    const age = time - start;
+    if (motion.in !== "none" && age < IMAGE_POP_SECONDS) poseAnimation(pose, ANIMATIONS[motion.in], AnimationPhase.IN, age / IMAGE_POP_SECONDS, "");
+    if (motion.out !== "none" && end - time < IMAGE_OUT_SECONDS) poseAnimation(pose, ANIMATIONS[motion.out], AnimationPhase.OUT, 1 - (end - time) / IMAGE_OUT_SECONDS, "");
+    if (motion.loop !== "none") {
+      const cycle = PICTURE_LOOP_SECONDS[motion.loop];
+      poseAnimation(pose, ANIMATIONS[motion.loop], AnimationPhase.LOOP, (age % cycle) / cycle, "");
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, pose.opacity));
+    if (pose.blur > 0) ctx.filter = `blur(${pose.blur * scale}px)`;
+    ctx.translate((box.x + box.width / 2 + pose.offsetX) * scale, (box.y + box.height / 2 + pose.offsetY) * scale);
+    ctx.rotate((pose.rotation * Math.PI) / 180);
+    ctx.scale(pose.scaleX, pose.scaleY);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(picture, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
+    ctx.restore();
+  }
+  drawnBoxes.set(ctx, boxes);
+}
+
+let shineCanvas: HTMLCanvasElement | null = null;
+
+/** The kill with its shine, as the project's shader draws it: a leaning band of light on the kill's own pixels. */
+function shined(picture: HTMLCanvasElement, middle: number, width: number, height: number): HTMLCanvasElement {
+  shineCanvas ??= document.createElement("canvas");
+  const canvas = shineCanvas;
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  // White drawn source-atop screens each band over the kill's own pixels, as the project's shader does.
+  ctx.globalCompositeOperation = "source-atop";
+  // Leaning `/`: the light sits `SHINE_SLANT` heights further right at the top than at the bottom.
+  ctx.setTransform(1, 0, -SHINE_SLANT, 1, (SHINE_SLANT * height) / 2, 0);
+  for (const band of SHINE_BANDS) {
+    const at = middle + band.at * height;
+    const spread = band.width * height;
+    const light = ctx.createLinearGradient(at - 3 * spread, 0, at + 3 * spread, 0);
+    for (let i = 0; i <= 12; i++) {
+      const x = i / 2 - 3;
+      light.addColorStop(i / 12, `rgba(255,255,255,${(band.strength * Math.exp(-x * x)).toFixed(3)})`);
+    }
+    ctx.fillStyle = light;
+    ctx.fillRect(at - 3 * spread, 0, 6 * spread, height);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  return canvas;
+}
+
+/** The killfeed where the post puts it, moving and shining as the project's animations and shader do. */
+function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKill[], slots: Slot[], time: number, scale: number, middle: number) {
+  const motion = killMotion(clip);
+  const boxes = killfeedBoxes(
+    slots,
+    kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end })),
+    { captions: clip.captions.on ? { middle: middle / scale, size: clip.captions.size } : null, hook: postHook(clip) },
+  );
+  boxes.forEach((box, i) => {
+    if (time < box.start || time >= box.end) return;
+    const age = time - box.start;
+    const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
+    if (age < KILL_IN_SECONDS && motion.animation !== "none") {
+      poseAnimation(pose, motion.animation === "slide" ? AnimationType.SLIDE_RIGHT : AnimationType.FADE, AnimationPhase.IN, age / KILL_IN_SECONDS, "");
+    }
+    if (box.end - time < KILL_OUT_SECONDS && motion.animation !== "none") {
+      poseAnimation(pose, AnimationType.FADE, AnimationPhase.OUT, 1 - (box.end - time) / KILL_OUT_SECONDS, "");
+    }
+    if (motion.vibrate) poseAnimation(pose, AnimationType.VIBRATE, AnimationPhase.LOOP, (age % VIBRATE_SECONDS) / VIBRATE_SECONDS, "");
+    const width = box.width * scale;
+    const height = box.height * scale;
+    const middle = motion.shine ? shineAt(age, width, height) : null;
+    const picture = middle === null ? kills[i]!.picture : shined(kills[i]!.picture, middle, width, height);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pose.opacity);
+    ctx.translate((box.x + box.width / 2 + pose.offsetX) * scale, (box.y + box.height / 2 + pose.offsetY) * scale);
+    ctx.rotate((pose.rotation * Math.PI) / 180);
+    ctx.beginPath();
+    ctx.rect(-width / 2, -height / 2, width, height);
+    ctx.clip();
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(picture, -width / 2, -height / 2, width, height);
+    ctx.restore();
+  });
+}
+
+/** As the post draws them: bars filled, outlines stroked along the cam's edge. */
+function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: PostLines, scale: number) {
+  ctx.save();
+  ctx.fillStyle = style.color;
+  ctx.strokeStyle = style.color;
+  ctx.lineWidth = style.width * scale;
+  ctx.lineJoin = "round";
+  ctx.globalAlpha = style.opacity ?? 1;
+  for (const line of layoutLines(slots, style.width, style.places)) {
+    const { x, y, width, height } = line.box;
+    if (!line.outline) {
+      ctx.fillRect(x * scale, y * scale, width * scale, height * scale);
+      continue;
+    }
+    ctx.beginPath();
+    ctx.roundRect(x * scale, y * scale, width * scale, height * scale, line.radius * scale);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
 /**
  * Draws `clip` at `time` seconds into it onto `ctx`, sized `width` across (9:16). `source` is the
- * picture at that moment; null draws only the words over black.
+ * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
  */
-export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null) {
+export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null) {
   const scale = width / LAYOUT_WIDTH;
   const height = LAYOUT_HEIGHT * scale;
   ctx.save();
@@ -237,9 +668,22 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   const sourceWidth = source?.videoWidth ?? 0;
   const sourceHeight = source?.videoHeight ?? 0;
   let middle = (clip.captions.y ?? 0.72) * LAYOUT_HEIGHT * scale;
+  let shownSlots: Slot[] = [];
   if (source && sourceWidth && sourceHeight) {
-    const { slots, crops } = postLayout(clip.layout, { width: sourceWidth, height: sourceHeight }, clip.crops);
-    if (clip.captions.y === null) middle = captionsPlace(slots) * LAYOUT_HEIGHT * scale;
+    const { slots, crops } = postLayout(clip.layout, { width: sourceWidth, height: sourceHeight }, clip.crops, clip.picture);
+    shownSlots = slots;
+    if (clip.captions.y === null) middle = captionsPlace(slots, postHook(clip)) * LAYOUT_HEIGHT * scale;
+    const pose = clip.visuals?.length ? visualPose(clipVisuals(clip), time) : null;
+    const filters = [pose?.blur ? `blur(${pose.blur * scale}px)` : "", pose?.gray ? "grayscale(1)" : ""].filter(Boolean).join(" ");
+    ctx.save();
+    // The project stacks each effect over the last, so the last one added moves the picture last.
+    for (const move of [...(pose?.moves ?? [])].reverse()) {
+      ctx.translate(move.x * scale + width / 2, move.y * scale + height / 2);
+      ctx.rotate((move.rotation * Math.PI) / 180);
+      ctx.scale(move.scale, move.scale);
+      ctx.translate(-width / 2, -height / 2);
+    }
+    if (filters) ctx.filter = filters;
     for (const slot of slots) {
       const crop = crops[slot.crop];
       if (!crop) continue;
@@ -250,13 +694,27 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       if (slot.radius) ctx.roundRect(box.x, box.y, box.width, box.height, slot.radius * scale);
       else ctx.rect(box.x, box.y, box.width, box.height);
       ctx.clip();
-      if (slot.blur) ctx.filter = `blur(${Math.max(1, slot.blur * scale)}px)`;
+      if (slot.blur) ctx.filter = `${filters} blur(${Math.max(1, slot.blur * scale)}px)`.trim();
       else ctx.imageSmoothingQuality = "high";
       ctx.drawImage(source, shown.x, shown.y, shown.width, shown.height, box.x, box.y, box.width, box.height);
       ctx.restore();
     }
+    const lines = clipLines(clip);
+    if (lines) drawLines(ctx, slots, lines, scale);
+    ctx.restore();
+    if (pose?.flash) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pose.flash);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
   }
+  if (kills.length) drawKills(ctx, clip, kills, shownSlots, time, scale, middle);
   if (clip.captions.on && clip.heard) drawCaptions(ctx, clip, time, scale, middle);
-  drawHook(ctx, clip, time, scale);
+  drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected);
+  drawHook(ctx, clip, time, scale, shownSlots, images);
+  if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
+  if (chats?.size) drawChats(ctx, clip, time, scale, chats);
   ctx.restore();
 }

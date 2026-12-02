@@ -34,7 +34,7 @@ export function parseYouTubeLink(input) {
   return null;
 }
 
-function run(command, args, { timeout = 120_000, signal } = {}) {
+function run(command, args, { timeout = 120_000, signal, onLine } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
@@ -42,7 +42,14 @@ function run(command, args, { timeout = 120_000, signal } = {}) {
     const kill = () => child.kill("SIGKILL");
     const timer = setTimeout(kill, timeout);
     signal?.addEventListener("abort", kill, { once: true });
-    child.stdout.on("data", (data) => (out += data));
+    let partial = "";
+    child.stdout.on("data", (data) => {
+      out += data;
+      if (!onLine) return;
+      const lines = (partial + data).split("\n");
+      partial = lines.pop() ?? "";
+      for (const line of lines) onLine(line);
+    });
     child.stderr.on("data", (data) => (err = (err + data).slice(-4000)));
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -71,6 +78,16 @@ export function refusal(stderr) {
 }
 
 // The service has no home folder for yt-dlp's cache.
+const PROGRESS = "planvideo-progress";
+
+/** How much of the download is done, from a line of yt-dlp's progress as `youtubeAudio` asks for it; null for any other line. */
+export function downloadShare(line) {
+  if (!line.startsWith(`${PROGRESS} `)) return null;
+  const [done, total, guess] = line.slice(PROGRESS.length + 1).split(" ").map(Number);
+  const of = total > 0 ? total : guess > 0 ? guess : 0;
+  return of && done >= 0 ? Math.min(1, done / of) : null;
+}
+
 const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
 
 async function info(id, env, signal) {
@@ -172,6 +189,7 @@ export async function findYouTubeVideo(link, env, signal) {
     game: String(data.categories?.[0] ?? ""),
     createdAt: Number.isFinite(stamp) ? new Date(stamp * 1000).toISOString() : null,
     recording: false,
+    poster: typeof data.thumbnail === "string" && data.thumbnail.startsWith("https://") ? data.thumbnail : null,
     storyboard: youtubeStoryboard(data.formats),
     heatmap: data.heatmap ?? null,
     hasChat: !!data.subtitles?.live_chat,
@@ -180,13 +198,38 @@ export async function findYouTubeVideo(link, env, signal) {
 }
 
 /** The whole soundtrack, small, into `dir`; returns its path. */
-export async function youtubeAudio(id, dir, env, signal) {
+export async function youtubeAudio(id, dir, env, signal, onShare) {
   const out = await run(
     env.ytdlp || "yt-dlp",
-    [...ytArgs(env), "-q", "-f", "139/140/bestaudio[ext=m4a]/bestaudio", "-N", "8", "-o", join(dir, "audio.%(ext)s"), "--print", "after_move:filepath", "--no-simulate", `https://www.youtube.com/watch?v=${id}`],
-    { timeout: 900_000, signal },
+    [
+      ...ytArgs(env),
+      "-q",
+      ...(onShare ? ["--progress", "--newline", "--progress-template", `download:${PROGRESS} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s`] : []),
+      "-f",
+      "139/140/bestaudio[ext=m4a]/bestaudio",
+      "-N",
+      "8",
+      "-o",
+      join(dir, "audio.%(ext)s"),
+      "--print",
+      "after_move:filepath",
+      "--no-simulate",
+      `https://www.youtube.com/watch?v=${id}`,
+    ],
+    {
+      timeout: 900_000,
+      signal,
+      onLine: (line) => {
+        const share = downloadShare(line);
+        if (share !== null) onShare?.(share);
+      },
+    },
   );
-  const path = out.trim().split("\n").pop();
+  const path = out
+    .trim()
+    .split("\n")
+    .filter((line) => !line.startsWith(PROGRESS))
+    .pop();
   if (!path) throw new StreamError(502, "YouTube didn't send the video's sound.");
   return path;
 }

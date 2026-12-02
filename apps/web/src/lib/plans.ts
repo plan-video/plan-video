@@ -17,7 +17,7 @@ export type Plan = {
   builds?: string;
   /**
    * Every plan lists the same things in the same order, so the pricing page sets them side
-   * by side: accounts and storage, posts, networks, posting and the editor, then the rest.
+   * by side: accounts and storage, posts, networks, posting, Clip Studio and the editor, then the rest.
    */
   features: string[];
   popular?: boolean;
@@ -67,6 +67,7 @@ export const PLANS: Plan[] = [
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
+      msg("Clip Studio for clips you already have"),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
     ],
@@ -85,6 +86,7 @@ export const PLANS: Plan[] = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
+      msg("Clip Studio finds clips in your streams"),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),

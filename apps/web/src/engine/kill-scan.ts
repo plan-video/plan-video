@@ -11,6 +11,7 @@ import {
 } from '@/lib/kill-read';
 import { createNameReader } from '@/lib/name-ocr';
 import { pictureClips } from '@/lib/scene-audio';
+import type { ClipTiming } from '@/lib/transcribe';
 
 import type { Entity, World } from 'koota';
 
@@ -156,6 +157,17 @@ const PLACE_SHARE = 0.2;
 export async function findKills(world: World, scene: Entity, onProgress?: (done: number) => void): Promise<SceneKill[] | null> {
 	const clips = await pictureClips(world, scene);
 	if (!clips.length) return null;
+	return readKills(clips, onProgress);
+}
+
+/** Your kills and deaths between `from` and `to` seconds of `file`; `at` is the file's time. */
+export function findKillsInFile(file: Blob, from: number, to: number, onProgress?: (done: number) => void): Promise<SceneKill[]> {
+	return readKills([{ file, asset: '', origin: 0, rate: 1, trimStart: from, trimEnd: to }], onProgress);
+}
+
+type KillSource = ClipTiming & { file: Blob; asset: string };
+
+async function readKills(clips: KillSource[], onProgress?: (done: number) => void): Promise<SceneKill[]> {
 	const prepared = await loadArt();
 	const opened = await Promise.allSettled(clips.map((clip) => openReader(clip.file)));
 	const readers = opened.map((result) => (result.status === 'fulfilled' ? result.value : null));

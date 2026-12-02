@@ -2,70 +2,141 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Show, Switch, createMemo, createSignal, onMount, type JSX } from "solid-js";
+import ClosedCaption from "lucide-solid/icons/closed-caption";
+import FishingHook from "lucide-solid/icons/fishing-hook";
+import Palette from "lucide-solid/icons/palette";
+import Puzzle from "lucide-solid/icons/puzzle";
+import Sparkles from "lucide-solid/icons/sparkles";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { unwrap } from "solid-js/store";
+import { toast } from "somoto";
 
 import { getTextLook, type TextLook } from "@plan.video/runtime";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Field, FieldGroup, Segmented, SwitchRow, fieldControl, fieldControlBase } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, Segmented, SwitchRow, fieldControlBase } from "@/components/publish/controls";
 import { SliderRow } from "@/components/ui/slider-row";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   CAPTION_COLORS,
   CLIP_CAPTION_STYLES,
+  GAME_LINES,
+  LINE_PLACES,
+  LINE_WIDTH,
+  linesOn,
   HOOK_LOOKS,
   HOOK_MOTIONS,
+  captionLines,
   captionStyle,
+  captioned,
+  clipVoices,
   clock,
   hookLookOf,
   hookMotionOf,
-  readClock,
-  trimmed,
+  hookVolumeOf,
+  hookYOf,
+  lineImage,
+  newImageId,
+  onLine,
+  postHook,
+  type CaptionLine,
   type ClipCaptionStyle,
   type ClipEdit,
+  type ClipImage,
+  type ClipLines,
 } from "@/lib/clip-studio";
+import { learnCaptionWord } from "@/lib/caption-words";
+import type { ClipLook } from "@/lib/clip-templates";
+import { toClipTime, withCuts, wordsCut } from "@/lib/clip-cuts";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
-import { captionsPlace, postLayout } from "@/lib/post-builder";
-import { LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, thumbnailSlots, type CropId } from "@/lib/stream-layouts";
+import { hideSwears } from "@/lib/swear-words";
+import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
+import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, findStreamLayout, gameOf, getStreamLayout, thumbnailSlots, type CropId, type StreamLayout } from "@/lib/stream-layouts";
 
 import { useFont } from "./clip-canvas";
-import { Virality } from "./virality";
+import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images";
+import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
+import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
+import { AudioTab } from "./clip-audio-tab";
+import { VisualEffectsTab } from "./clip-visual-effects-tab";
+import { ExtensionsTab } from "./clip-extensions";
+import { TemplatesTab } from "./clip-templates";
 
 import type { TranscriptWord } from "@plan.video/assets";
+import type { StreamVideo } from "@/lib/stream-clips";
 
-export type InspectorTab = "layout" | "captions" | "hook" | "post";
+export type InspectorTab = "templates" | "layout" | "captions" | "hook" | "effects" | "extensions";
 
-const TABS: { id: InspectorTab; label: string }[] = [
-  { id: "layout", label: msg({ message: "Layout", context: "short tab name" }) },
-  { id: "captions", label: msg({ message: "Captions", context: "short tab name" }) },
-  { id: "hook", label: msg("Hook") },
-  { id: "post", label: msg({ message: "Post", context: "short tab name" }) },
+type TabIcon = (props: { class?: string }) => JSX.Element;
+
+const TABS: { id: InspectorTab; label: string; icon: TabIcon; tint: string }[] = [
+  { id: "templates", label: msg("Templates"), icon: Palette, tint: "bg-pink-500/15 text-pink-600 dark:bg-pink-400/15 dark:text-pink-400" },
+  { id: "layout", label: msg({ message: "Layout", context: "short tab name" }), icon: StackedFrameIcon, tint: "bg-blue-500/15 text-blue-600 dark:bg-blue-400/15 dark:text-blue-400" },
+  { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption, tint: "bg-yellow-500/20 text-yellow-700 dark:bg-yellow-400/15 dark:text-yellow-400" },
+  { id: "hook", label: msg("Hook"), icon: FishingHook, tint: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400" },
+  { id: "effects", label: msg("Effects"), icon: Sparkles, tint: "bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400" },
+  { id: "extensions", label: msg("Extras"), icon: Puzzle, tint: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400" },
 ];
 
+/** A tall clip split in two: the cam stacked over the game. */
+function StackedFrameIcon(props: { class?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={props.class} aria-hidden="true">
+      <rect x="5" y="2" width="14" height="20" rx="2" />
+      <path d="M5 10h14" />
+    </svg>
+  );
+}
+
 type InspectorProps = {
+  video: StreamVideo;
   clip: ClipEdit;
   update(change: (clip: ClipEdit) => void): void;
+  everyClip(look: ClipLook): void;
   source: HTMLVideoElement | null;
-  finding: boolean;
-  onFindFacecam(): void;
-  /** Whether the crops are being moved on the big picture. */
-  cropping: boolean;
-  onCrop(on: boolean): void;
+  /** The playhead, in broadcast seconds. */
+  at: number;
+  onSeek(at: number): void;
+  /** Words are being heard for the captions. */
+  captioning: boolean;
+  onCaption(): void;
 };
 
-const [tab, setTab] = createSignal<InspectorTab>("layout");
+const [tab, setTab] = createSignal<InspectorTab>("templates");
+
+/** Opens a tab from outside the inspector, as a click on the preview does. */
+export const showInspectorTab = setTab;
+export const inspectorTab = tab;
 
 export function ClipInspector(props: InspectorProps) {
+  const picture = createMemo(() => {
+    const id = editingPicture();
+    return id ? props.clip.images?.find((image) => image.id === id && image.on === "captions") : undefined;
+  });
+  createEffect(on(tab, () => setEditingPicture(null), { defer: true }));
+  onCleanup(() => setEditingPicture(null));
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-11 shrink-0 items-center border-b border-(--plane-border-subtle) px-3 *:flex-1">
-        <Segmented options={TABS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={tab()} onChange={setTab} label={t("Edit")} />
+      <div
+        class="grid shrink-0 gap-1 px-2 pt-2 pb-1"
+        style={{ "grid-template-columns": `repeat(${TABS.length}, minmax(min-content, 1fr))` }}
+        role="tablist"
+        aria-label={t("Edit")}
+      >
+        <For each={TABS}>{(entry) => <InspectorTabButton id={entry.id} label={t(entry.label)} icon={entry.icon} tint={entry.tint} />}</For>
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20">
         <Switch>
+          <Match when={tab() === "templates"}>
+            <TemplatesTab {...props} />
+          </Match>
           <Match when={tab() === "layout"}>
             <LayoutTab {...props} />
+          </Match>
+          <Match when={tab() === "captions" && picture()}>
+            {(image) => <PictureStyleEditor clip={props.clip} image={image()} source={props.source} game={props.video.game} update={props.update} />}
           </Match>
           <Match when={tab() === "captions"}>
             <CaptionsTab {...props} />
@@ -73,8 +144,12 @@ export function ClipInspector(props: InspectorProps) {
           <Match when={tab() === "hook"}>
             <HookTab {...props} />
           </Match>
-          <Match when={tab() === "post"}>
-            <PostTab {...props} />
+          <Match when={tab() === "effects"}>
+            <VisualEffectsTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+            <AudioTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+          </Match>
+          <Match when={tab() === "extensions"}>
+            <ExtensionsTab {...props} />
           </Match>
         </Switch>
       </div>
@@ -82,20 +157,41 @@ export function ClipInspector(props: InspectorProps) {
   );
 }
 
-const THUMB_FILLS: Record<CropId, string> = {
-  facecam: "rgb(0 140 255 / 0.8)",
-  facecam2: "rgb(155 107 255 / 0.8)",
-  gameplay: "light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.16))",
-  ui: "rgb(245 165 36 / 0.75)",
-};
-const THUMB_BLUR = "light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06))";
-
-/** A small 9:16 drawing of a layout's slots. */
-function LayoutThumb(props: { id: string }) {
-  const layout = () => STREAM_LAYOUTS.find((entry) => entry.id === props.id)!;
+function InspectorTabButton(props: { id: InspectorTab; label: string; icon: TabIcon; tint: string }) {
   return (
-    <svg viewBox={`0 0 ${LAYOUT_WIDTH} ${LAYOUT_HEIGHT}`} class="aspect-[9/16] w-11 overflow-hidden rounded-[5px] bg-(--plane-layer-2)" aria-hidden="true">
-      <For each={thumbnailSlots(layout())}>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab() === props.id}
+      class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 pb-1.5 transition-colors focus-ring"
+      classList={{
+        "bg-secondary text-foreground": tab() === props.id,
+        "text-muted-foreground hover:bg-accent hover:text-foreground": tab() !== props.id,
+      }}
+      onClick={() => setTab(props.id)}
+    >
+      <span class={`grid size-[30px] shrink-0 place-items-center rounded-lg ${props.tint}`}>
+        <props.icon class="size-[17px]" />
+      </span>
+      {/* Only labels with no spaces to break at, like Japanese, wrap: hyphenated words such as "Sous-titres" stay whole. */}
+      <span class="text-center text-[11.5px] leading-tight font-medium">{props.label.replaceAll("-", "\u2011")}</span>
+    </button>
+  );
+}
+
+/** How strongly each box shows in the drawings: the cams stand out, the gameplay sits back. */
+const THUMB_SHADES: Record<CropId, number> = { facecam: 0.62, facecam2: 0.42, gameplay: 0.13, ui: 0.36, hud: 0.36 };
+
+/** A small 9:16 drawing of a layout's boxes, in one colour: the text's, or the brand's when `active`. */
+export function LayoutThumb(props: { id: string; class?: string; active?: boolean }) {
+  const slots = () => thumbnailSlots(getStreamLayout(props.id));
+  return (
+    <svg
+      viewBox={`0 0 ${LAYOUT_WIDTH} ${LAYOUT_HEIGHT}`}
+      class={cx("aspect-[9/16] overflow-hidden rounded-[5px] bg-(--plane-layer-1)", props.active ? "text-primary" : "text-foreground", props.class ?? "w-10")}
+      aria-hidden="true"
+    >
+      <For each={slots()}>
         {(slot) => (
           <rect
             x={slot.box.x}
@@ -103,8 +199,10 @@ function LayoutThumb(props: { id: string }) {
             width={slot.box.width}
             height={slot.box.height}
             rx={slot.radius ?? 0}
-            style={{ fill: slot.blur ? THUMB_BLUR : THUMB_FILLS[slot.crop], stroke: slot.blur ? "none" : "var(--plane-layer-2)" }}
-            stroke-width={28}
+            fill="currentColor"
+            fill-opacity={slot.blur ? 0.05 : THUMB_SHADES[slot.crop]}
+            style={{ stroke: slot.blur ? "none" : "var(--plane-layer-1)" }}
+            stroke-width={36}
           />
         )}
       </For>
@@ -112,70 +210,125 @@ function LayoutThumb(props: { id: string }) {
   );
 }
 
-function CropActions(props: InspectorProps) {
+function LayoutTile(props: { layout: StreamLayout; active: boolean; onPick(): void }) {
   return (
-    <>
-      <Button variant="ghost" size="small" class="h-6 px-1.5 text-xs" disabled={props.finding} onClick={props.onFindFacecam}>
-        <Show when={props.finding} fallback={t("Find facecam")}>
-          {t("Looking…")}
-        </Show>
-      </Button>
-      <Button
-        variant="ghost"
-        size="small"
-        class="h-6 px-1.5 text-xs"
-        onClick={() =>
-          props.update((clip) => {
-            clip.crops = {};
-          })
-        }
-      >
-        {t("Reset")}
-      </Button>
-    </>
+    <button type="button" aria-pressed={props.active} class="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg py-1.5 text-xxs outline-none focus-ring" onClick={props.onPick}>
+      <span class="rounded-[7px] p-0.5 ring-1 transition-colors" classList={{ "ring-primary ring-2": props.active, "ring-transparent group-hover:ring-(--plane-border-subtle)": !props.active }}>
+        <LayoutThumb id={props.layout.id} active={props.active} />
+      </span>
+      <span class={cx("w-full truncate px-0.5 text-center", props.active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{t(props.layout.label)}</span>
+    </button>
+  );
+}
+
+function LinesSection(props: InspectorProps) {
+  const lines = () => props.clip.lines ?? GAME_LINES;
+  const on = () => linesOn(props.clip.lines);
+  const set = (change: Partial<ClipLines>) =>
+    props.update((clip) => {
+      clip.lines = { ...GAME_LINES, ...clip.lines, ...change };
+    });
+  const value = (text: string) => <span class="text-xs tabular-nums text-foreground">{text}</span>;
+  return (
+    <section class="flex flex-col gap-4 border-t border-(--plane-border-subtle) pt-4">
+      <SwitchRow label={t("Lines")} checked={on()} onChange={(checked) => set({ on: checked, width: Math.max(LINE_WIDTH.least, lines().width) })} />
+      <Show when={on()}>
+        <FieldGroup label={t("Color")}>
+          <LineColors value={lines().color} onChange={(color) => set({ color })} />
+        </FieldGroup>
+        <SliderRow
+          label={t("Thickness")}
+          value={lines().width}
+          min={LINE_WIDTH.least}
+          max={LINE_WIDTH.most}
+          values={value(t("{n} px", { n: lines().width }))}
+          onChange={(width) => set({ width: Math.round(width) })}
+        />
+        <SliderRow
+          label={t("Opacity")}
+          value={Math.round((lines().opacity ?? 1) * 100)}
+          min={10}
+          max={100}
+          values={value(`${Math.round((lines().opacity ?? 1) * 100)}%`)}
+          onChange={(percent) => set({ opacity: Math.round(percent) / 100 })}
+        />
+        <FieldGroup label={t("Show")}>
+          <Segmented options={LINE_PLACES} value={lines().places ?? "both"} label={t("Show")} onChange={(places) => set({ places })} fit />
+        </FieldGroup>
+      </Show>
+    </section>
   );
 }
 
 function LayoutTab(props: InspectorProps) {
+  const streamGame = () => gameOf(props.video.game);
+  const [picked, setPicked] = createSignal<string | undefined>();
+  /** The one picked here, else the clip's own game layout's, else the stream's. */
+  const game = () => GAMES.find((entry) => entry.id === (picked() ?? findStreamLayout(props.clip.layout)?.game ?? streamGame()?.id)) ?? GAMES[0]!;
+  const gameLayouts = () => GAME_LAYOUTS.filter((layout) => layout.game === game().id);
+
+  const pick = (layout: StreamLayout) =>
+    props.update((clip) => {
+      // A HUD box moved for one game would sit in the wrong place in another's.
+      if (findStreamLayout(clip.layout)?.game !== layout.game) delete clip.crops.hud;
+      if (layout.game && !clip.lines) clip.lines = { ...GAME_LINES };
+      clip.layout = layout.id;
+    });
+
+  const grid = (layouts: StreamLayout[]) => (
+    <div class="grid grid-cols-3 gap-x-1 gap-y-0.5">
+      <For each={layouts}>{(layout) => <LayoutTile layout={layout} active={props.clip.layout === layout.id} onPick={() => pick(layout)} />}</For>
+    </div>
+  );
+
+  const games = (
+    <FieldGroup
+      label={t("For your game")}
+      trailing={
+        <DropdownMenu placement="bottom-end">
+          <DropdownMenuTrigger class="-my-1 -mr-1.5 flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-foreground outline-none hover:bg-(--plane-layer-1) focus-ring">
+            <span class="sr-only">{t("Game")}</span>
+            {game().name}
+            <Icon name="chevron-down" class="size-3.5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuContent class="min-w-44">
+              <For each={GAMES}>
+                {(entry) => (
+                  <DropdownMenuItem tone="neutral" onSelect={() => setPicked(entry.id)}>
+                    <span class="flex-1">{entry.name}</span>
+                    <Show when={entry.id === game().id}>
+                      <Icon name="check" class="size-3.5" />
+                    </Show>
+                  </DropdownMenuItem>
+                )}
+              </For>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenu>
+      }
+    >
+      {grid(gameLayouts())}
+    </FieldGroup>
+  );
+  const layouts = <FieldGroup label={t("All layouts")}>{grid(STREAM_LAYOUTS)}</FieldGroup>;
+
+  // The stream's own game first.
   return (
     <>
-      <FieldGroup label={t("Layout")}>
-        <div class="grid grid-cols-4 gap-1.5">
-          <For each={STREAM_LAYOUTS}>
-            {(layout) => (
-              <button
-                type="button"
-                aria-pressed={props.clip.layout === layout.id}
-                class="flex min-w-0 flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-xxs leading-tight outline-none press focus-ring"
-                classList={{
-                  "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.clip.layout === layout.id,
-                  "text-muted-foreground hover:bg-(--plane-layer-1) hover:text-foreground": props.clip.layout !== layout.id,
-                }}
-                onClick={() =>
-                  props.update((clip) => {
-                    clip.layout = layout.id;
-                  })
-                }
-              >
-                <LayoutThumb id={layout.id} />
-                <span class="line-clamp-2 w-full text-center break-words">{t(layout.label)}</span>
-              </button>
-            )}
-          </For>
-        </div>
-      </FieldGroup>
-      <FieldGroup
-        label={t("Crops")}
-        trailing={
-          <span class="flex items-center gap-1">
-            <CropActions {...props} />
-          </span>
+      <Show
+        when={streamGame()}
+        fallback={
+          <>
+            {layouts}
+            {games}
+          </>
         }
       >
-        <Button variant="secondary" class="w-full" aria-pressed={props.cropping} onClick={() => props.onCrop(!props.cropping)}>
-          {props.cropping ? t("Done") : t("Adjust crops")}
-        </Button>
-      </FieldGroup>
+        {games}
+        {layouts}
+      </Show>
+      <LinesSection {...props} />
     </>
   );
 }
@@ -186,9 +339,9 @@ function lookOf(style: ClipCaptionStyle): TextLook | null {
   return (style.look && getTextLook(style.look)) || null;
 }
 
-/** The look in CSS, close enough to choose by. */
-function tileStyle(look: TextLook | null): JSX.CSSProperties {
-  if (!look) return { "font-family": "Montserrat", "font-weight": "500", color: "#FFFFFF", "font-size": `${STYLE_SIZE - 3}px` };
+/** The look in CSS, close enough to choose by, at `size` px to the em. */
+export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProperties {
+  if (!look) return { "font-family": "Montserrat", "font-weight": "500", color: "#FFFFFF", "font-size": `${size * 0.82}px` };
   const stroke = look.strokes?.at(-1);
   const shadow = look.shadows?.[0];
   return {
@@ -197,96 +350,100 @@ function tileStyle(look: TextLook | null): JSX.CSSProperties {
     "font-style": look.italic ? "italic" : "normal",
     "text-transform": look.textCase === "upper" ? "uppercase" : "none",
     color: typeof look.fill === "string" ? look.fill : look.fill.from,
-    "font-size": `${STYLE_SIZE * look.size}px`,
-    "-webkit-text-stroke": stroke ? `${stroke.width * STYLE_SIZE}px ${stroke.color}` : undefined,
+    "font-size": `${size * look.size}px`,
+    "-webkit-text-stroke": stroke ? `${stroke.width * size}px ${stroke.color}` : undefined,
     "paint-order": "stroke fill",
-    "text-shadow": shadow ? `${(shadow.x ?? 0) * STYLE_SIZE}px ${(shadow.y ?? 0) * STYLE_SIZE}px ${shadow.blur * STYLE_SIZE}px rgba(0,0,0,${shadow.opacity ?? 1})` : undefined,
+    "text-shadow": shadow ? `${(shadow.x ?? 0) * size}px ${(shadow.y ?? 0) * size}px ${shadow.blur * size}px rgba(0,0,0,${shadow.opacity ?? 1})` : undefined,
+    ...(look.box ? { "background-color": look.box, padding: `${0.16 * size * look.size}px ${0.3 * size * look.size}px`, "border-radius": `${0.22 * size * look.size}px` } : {}),
   };
 }
 
-function StyleTile(props: { style: ClipCaptionStyle; active: boolean; onPick(): void }) {
+const TILE_SIZE = 12.5;
+
+function StyleTile(props: { style: ClipCaptionStyle; still?: string | null; active: boolean; onPick(): void }) {
   const look = () => lookOf(props.style);
   const accent = () => props.style.colors?.[0] ?? "#FFE14D";
   const words = () => [t("Best"), t("clip")];
   return (
-    <button
-      type="button"
-      aria-pressed={props.active}
-      class="flex flex-col gap-1.5 rounded-lg p-1.5 text-left text-xs outline-none press focus-ring"
-      classList={{ "ring-2 ring-primary": props.active, "hover:bg-(--plane-layer-1)": !props.active }}
-      onClick={props.onPick}
-    >
-      <span class="grid h-14 w-full place-items-center overflow-hidden rounded-md bg-[linear-gradient(160deg,#3b4252,#1c1d1f)]">
-        <span class="flex items-center gap-1 leading-none" style={tileStyle(look())}>
-          <span>{words()[0]}</span>
-          <span
-            class="rounded px-0.5"
-            style={{
-              ...(props.style.preset === "spotlight" ? { color: accent() } : {}),
-              ...(props.style.preset === "box" ? { "background-color": accent() } : {}),
-            }}
-          >
-            {words()[1]}
-          </span>
+    <Tile label={t(props.style.label)} still={props.still} active={props.active} onPick={props.onPick}>
+      <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), TILE_SIZE)}>
+        <span>{words()[0]}</span>
+        <span
+          class="rounded-[3px] px-[0.12em]"
+          style={{ ...(props.style.preset === "spotlight" ? { color: accent() } : {}), ...(props.style.preset === "box" ? { "background-color": accent() } : {}) }}
+        >
+          {words()[1]}
         </span>
       </span>
-      <span class={cx("px-0.5", props.active ? "text-foreground" : "text-muted-foreground")}>{t(props.style.label)}</span>
-    </button>
+    </Tile>
   );
 }
 
-type Line = { from: number; to: number; text: string };
+/** A word's text around its punctuation: ["“", "tens", "!”"]. */
+const partsOf = (text: string) => /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(text)!.slice(1) as [string, string, string];
 
-/** The clip's words as caption lines, with where each sits in the clip's word list. */
-function linesOf(clip: ClipEdit): Line[] {
-  const lines: Line[] = [];
-  let from = -1;
-  const flush = (to: number) => {
-    if (from < 0) return;
-    lines.push({ from, to, text: clip.words.slice(from, to + 1).map((word) => word.text).join(" ") });
-    from = -1;
-  };
-  clip.words.forEach((word, index) => {
-    const inside = word.end > clip.start + 0.05 && word.start < clip.end - 0.05;
-    if (!inside) {
-      flush(index - 1);
-      return;
-    }
-    const previous = clip.words[index - 1];
-    if (from >= 0 && previous && (word.start - previous.end > 0.45 || index - from >= 10)) flush(index - 1);
-    if (from < 0) from = index;
-    if (/[.!?]$/.test(word.text)) flush(index);
-  });
-  flush(clip.words.length - 1);
-  return lines;
-}
-
-/** New words over the same stretch: same count keeps each one's time, otherwise they share it by length. */
+/**
+ * New words over the same stretch: same count keeps each one's time, otherwise they share it by length.
+ * The line is checked once it's fixed, so none stay unsure; a line is one voice, so all keep its speaker.
+ */
 function rewords(old: TranscriptWord[], text: string): TranscriptWord[] {
   const next = text.trim().split(/\s+/).filter(Boolean);
   if (!next.length) return [];
-  if (next.length === old.length) return old.map((word, index) => ({ ...word, text: next[index]! }));
+  if (next.length === old.length) return old.map(({ unsure: _, ...word }, index) => ({ ...word, text: next[index]! }));
   const start = old[0]!.start;
   const end = old[old.length - 1]!.end;
+  const speaker = old[0]!.speaker;
   const total = next.reduce((sum, word) => sum + word.length + 1, 0);
   let at = start;
   return next.map((word) => {
     const length = ((word.length + 1) / total) * (end - start);
-    const out = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000 };
+    const out = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000, ...(speaker ? { speaker } : {}) };
     at += length;
     return out;
   });
 }
 
-/** "Auto" keeps the style's own colour. */
+/** Game sound and teammates are heard as voices of their own; one switched off keeps its words out of the captions. */
+function VoicesField(props: InspectorProps) {
+  const voices = createMemo(() => clipVoices(props.clip));
+  return (
+    <Show when={voices().length > 1}>
+      <Section title={t("Voices")}>
+        <div class="flex flex-col gap-3">
+          <For each={voices()}>
+            {(voice, index) => (
+              <SwitchRow
+                label={`${t("Voice {number}", { number: index() + 1 })} · ${t("{count, plural, one {# word} other {# words}}", { count: voice.words })}`}
+                description={`“${voice.opening}${voice.words > 8 ? "…" : ""}”`}
+                checked={!voice.off}
+                onChange={(on) =>
+                  props.update((clip) => {
+                    const off = (clip.captions.off ?? []).filter((speaker) => speaker !== voice.speaker);
+                    clip.captions.off = on ? off : [...off, voice.speaker];
+                  })
+                }
+              />
+            )}
+          </For>
+        </div>
+      </Section>
+    </Show>
+  );
+}
+
+/** "Auto" keeps the style's own colour; the last swatch opens the system's colour picker for any other. */
 function ColorField(props: { value: string | null; onChange(color: string | null): void }) {
+  const same = (color: string) => props.value?.toLowerCase() === color.toLowerCase();
+  const custom = () => props.value !== null && !CAPTION_COLORS.some(same);
+  const swatch = "size-6 shrink-0 rounded-full border border-(--plane-border-strong) outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring";
   return (
     <FieldGroup label={t("Color")}>
-      <div class="grid grid-cols-7 gap-1.5">
+      <div role="radiogroup" aria-label={t("Color")} class="flex items-center justify-between gap-1 pt-0.5">
         <button
           type="button"
-          aria-pressed={props.value === null}
-          class="grid h-7 place-items-center rounded-md text-xs outline-none press focus-ring"
+          role="radio"
+          aria-checked={props.value === null}
+          class="h-6 shrink-0 rounded-full px-2.5 text-xs outline-none ring-offset-2 ring-offset-(--plane-surface-1) transition-colors focus-ring"
           classList={{ "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.value === null, "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": props.value !== null }}
           onClick={() => props.onChange(null)}
         >
@@ -296,19 +453,40 @@ function ColorField(props: { value: string | null; onChange(color: string | null
           {(color) => (
             <button
               type="button"
+              role="radio"
+              aria-checked={same(color)}
               aria-label={color}
-              aria-pressed={props.value === color}
-              class="h-7 rounded-md outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring"
-              classList={{ "ring-2 ring-primary": props.value === color }}
-              style={{ "background-color": color, "box-shadow": "inset 0 0 0 1px rgba(0,0,0,0.25)" }}
+              title={color}
+              class={swatch}
+              classList={{ "ring-2 ring-primary": same(color) }}
+              style={{ "background-color": color }}
               onClick={() => props.onChange(color)}
             />
           )}
         </For>
+        <label
+          title={t("Custom color")}
+          class={cx(swatch, "relative grid cursor-pointer place-items-center overflow-hidden has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary")}
+          classList={{ "ring-2 ring-primary": custom() }}
+          style={custom() ? { "background-color": props.value! } : { background: "conic-gradient(from 180deg, #E5484F, #C48A22, #3A9558, #2A8498, #5A5EC4, #A84A8E, #E5484F)" }}
+        >
+          <input
+            type="color"
+            aria-label={t("Custom color")}
+            class="absolute inset-0 size-full cursor-pointer opacity-0"
+            value={(props.value ?? "#ffffff").toLowerCase()}
+            onInput={(event) => props.onChange(event.currentTarget.value.toUpperCase())}
+          />
+          <Show when={!custom()}>
+            <Icon name="plus" class="pointer-events-none size-3.5 text-white drop-shadow" />
+          </Show>
+        </label>
       </div>
     </FieldGroup>
   );
 }
+
+/** A slider's value, with a way back to the style's own once it's been moved. */
 
 function CaptionsTab(props: InspectorProps) {
   onMount(() => {
@@ -318,16 +496,149 @@ function CaptionsTab(props: InspectorProps) {
     }
   });
   const style = () => captionStyle(props.clip.captions.style);
-  const lines = createMemo(() => linesOf(props.clip));
+  const lines = createMemo(() => captionLines(props.clip));
+  const unsure = createMemo(() => lines().flatMap((line, index) => (line.unsure.length ? [index] : [])));
+  const inputs: HTMLTextAreaElement[] = [];
+  const checkNext = () => {
+    const at = inputs.findIndex((input) => input === document.activeElement);
+    const next = unsure().find((index) => index > at) ?? unsure()[0];
+    const input = next === undefined ? null : inputs[next];
+    input?.scrollIntoView({ block: "nearest" });
+    input?.focus();
+  };
+  const spoken = createMemo(() => {
+    const words = props.clip.words;
+    return lines().findLastIndex((line) => words[line.from]!.start <= props.at + 0.05 && props.at < words[line.to]!.end + 0.4);
+  });
+  let list: HTMLDivElement | undefined;
+  // While it plays, the spoken line stays in view, but only for someone already reading the transcript and not typing in it.
+  createEffect(
+    on(
+      spoken,
+      (index) => {
+        const video = props.source;
+        const row = inputs[index]?.parentElement?.parentElement;
+        const scroller = list?.closest<HTMLElement>(".overflow-y-auto");
+        if (!video || video.paused || !row || !list || !scroller) return;
+        if (inputs.some((input) => input === document.activeElement)) return;
+        const view = scroller.getBoundingClientRect();
+        const box = list.getBoundingClientRect();
+        if (box.bottom < view.top + 40 || box.top > view.bottom - 40) return;
+        row.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      },
+      { defer: true },
+    ),
+  );
+  const removeLine = (line: CaptionLine) => {
+    const removed = structuredClone(unwrap(props.clip.words.slice(line.from, line.to + 1)));
+    props.update((clip) => {
+      clip.words = [...clip.words.slice(0, line.from), ...clip.words.slice(line.to + 1)];
+    });
+    toast(t("Line removed"), {
+      description: t("The video still plays this part."),
+      action: {
+        label: t("Undo"),
+        onClick: () =>
+          props.update((clip) => {
+            const at = clip.words.findIndex((word) => word.start >= removed[0]!.start);
+            const index = at < 0 ? clip.words.length : at;
+            clip.words = [...clip.words.slice(0, index), ...removed, ...clip.words.slice(index)];
+          }),
+      },
+    });
+  };
+  const cutLine = (line: CaptionLine) => {
+    const before = structuredClone(unwrap(props.clip.cuts ?? []));
+    const next = withCuts(props.clip, wordsCut(props.clip, line.from, line.to));
+    if (!next) {
+      toast(t("That would cut the whole clip"));
+      return;
+    }
+    props.update((clip) => {
+      clip.cuts = next;
+    });
+    toast(t("Line cut from the video"), {
+      action: {
+        label: t("Undo"),
+        onClick: () =>
+          props.update((clip) => {
+            clip.cuts = before;
+          }),
+      },
+    });
+  };
+  /** The broadcast start of the line a picture is being picked for. */
+  const [pictureFor, setPictureFor] = createSignal<number | null>(null);
+  const putPicture = (at: number, picked: Picked | null) =>
+    props.update((clip) => {
+      const line = captionLines(clip).find((entry) => onLine(clip, entry, at));
+      if (!line) return;
+      const kept = (clip.images ?? []).filter((image) => image.on !== "captions" || !onLine(clip, line, image.at));
+      clip.images = picked ? [...kept, { ...picked, id: newImageId(), on: "captions", at: clip.words[line.from]!.start, ...(clip.pictureStyle ? { style: { ...clip.pictureStyle } } : {}) }] : kept;
+    });
+  const removePicture = (line: CaptionLine) => {
+    const image = lineImage(props.clip, line);
+    if (!image) return;
+    const removed = structuredClone(unwrap(image));
+    props.update((clip) => {
+      clip.images = clip.images?.filter((entry) => entry.id !== removed.id);
+    });
+    toast(t("Picture removed"), {
+      action: {
+        label: t("Undo"),
+        onClick: () =>
+          props.update((clip) => {
+            clip.images = [...(clip.images ?? []), removed];
+          }),
+      },
+    });
+  };
+  /** Opens the line's picture to style it, with the playhead where it shows. */
+  const openPicture = (line: CaptionLine) => {
+    const image = lineImage(props.clip, line);
+    if (!image) return;
+    setEditingPicture(image.id);
+    props.onSeek(Math.min(props.clip.words[line.from]!.start + 0.4, props.clip.words[line.to]!.end));
+  };
+  const still = useStill(() => props.source);
+  /** After one word is fixed, offers to fix it everywhere else it's captioned in the clip. */
+  const offerFixAll = (old: TranscriptWord[], fixed: string[]) => {
+    const changed = old.flatMap((word, at) => {
+      const from = partsOf(word.text)[1];
+      const to = partsOf(fixed[at]!)[1];
+      return from && to && from !== to ? [{ from, to }] : [];
+    });
+    if (changed.length !== 1) return;
+    const { from, to } = changed[0]!;
+    const matches = (clip: ClipEdit, word: TranscriptWord) => {
+      const core = partsOf(word.text)[1];
+      return core !== to && core.toLowerCase() === from.toLowerCase() && captioned(clip, word);
+    };
+    const count = props.clip.words.filter((word) => matches(props.clip, word)).length;
+    if (!count) return;
+    toast(t("“{word}” comes up {count, plural, one {# more time} other {# more times}}", { word: from, count }), {
+      action: {
+        label: t("Change all"),
+        onClick: () =>
+          props.update((clip) => {
+            clip.words = clip.words.map((word) => {
+              if (!matches(clip, word)) return word;
+              const [lead, , tail] = partsOf(word.text);
+              const { unsure: _, ...rest } = word;
+              return { ...rest, text: `${lead}${to}${tail}` };
+            });
+          }),
+      },
+    });
+  };
   const autoY = () => {
-    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops);
-    return captionsPlace(slots);
+    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture);
+    return captionsPlace(slots, postHook(props.clip));
   };
   return (
     <>
       <SwitchRow
-        label={t("Captions")}
-        description={props.clip.heard ? undefined : t("Written from the speech when the clip is made.")}
+        label={t("Show on the clip")}
         checked={props.clip.captions.on}
         onChange={(on) =>
           props.update((clip) => {
@@ -336,12 +647,21 @@ function CaptionsTab(props: InspectorProps) {
         }
       />
       <Show when={props.clip.captions.on}>
-        <FieldGroup label={t("Style")}>
-          <div class="grid grid-cols-2 gap-1.5">
+        <Show when={!props.clip.heard}>
+          <Button variant="secondary" class="w-full gap-1.5" disabled={props.captioning} onClick={() => props.onCaption()}>
+            <Show when={props.captioning}>
+              <Icon name="spinner-loader" class="size-3.5 animate-spin" />
+            </Show>
+            {props.captioning ? t("Generating…") : t("Generate captions")}
+          </Button>
+        </Show>
+        <Section title={t("Style")}>
+          <div role="radiogroup" aria-label={t("Style")} class="grid grid-cols-3 gap-x-2 gap-y-3">
             <For each={CLIP_CAPTION_STYLES}>
               {(entry) => (
                 <StyleTile
                   style={entry}
+                  still={still()}
                   active={style().id === entry.id}
                   onPick={() =>
                     props.update((clip) => {
@@ -354,121 +674,311 @@ function CaptionsTab(props: InspectorProps) {
               )}
             </For>
           </div>
-        </FieldGroup>
-        <SliderRow
-          label={t("Size")}
-          value={props.clip.captions.size}
-          min={30}
-          max={160}
-          values={<span class="text-xs tabular-nums text-foreground">{props.clip.captions.size}</span>}
-          onChange={(value) =>
-            props.update((clip) => {
-              clip.captions.size = Math.round(value);
-            })
-          }
-        />
-        <FieldGroup label={t("Words at once")}>
-          <Segmented
-            options={["1", "2", "3", "4", "6"].map((id) => ({ id, label: id }))}
-            value={String(props.clip.captions.words)}
-            onChange={(value) =>
+        </Section>
+        <Section>
+          <div class="grid grid-cols-2 gap-x-6">
+            <SliderRow
+              label={t("Size")}
+              value={props.clip.captions.size}
+              min={30}
+              max={160}
+              values={
+                <AutoValue
+                  moved={props.clip.captions.size !== style().size}
+                  value={String(props.clip.captions.size)}
+                  onReset={() =>
+                    props.update((clip) => {
+                      clip.captions.size = captionStyle(clip.captions.style).size;
+                    })
+                  }
+                />
+              }
+              onChange={(value) =>
+                props.update((clip) => {
+                  clip.captions.size = Math.round(value);
+                })
+              }
+            />
+            <SliderRow
+              label={t("Position")}
+              value={Math.round((props.clip.captions.y ?? autoY()) * 100)}
+              min={5}
+              max={95}
+              values={
+                <AutoValue
+                  moved={props.clip.captions.y !== null}
+                  value={props.clip.captions.y === null ? t("Auto") : `${Math.round(props.clip.captions.y * 100)}%`}
+                  onReset={() =>
+                    props.update((clip) => {
+                      clip.captions.y = null;
+                    })
+                  }
+                />
+              }
+              onChange={(value) =>
+                props.update((clip) => {
+                  clip.captions.y = value / 100;
+                })
+              }
+            />
+          </div>
+          <FieldGroup label={t("Words at once")}>
+            <Segmented
+              options={["1", "2", "3", "4", "6"].map((id) => ({ id, label: id }))}
+              value={String(props.clip.captions.words)}
+              label={t("Words at once")}
+              onChange={(value) =>
+                props.update((clip) => {
+                  clip.captions.words = Number(value);
+                })
+              }
+            />
+          </FieldGroup>
+          <ColorField
+            value={props.clip.captions.color}
+            onChange={(color) =>
               props.update((clip) => {
-                clip.captions.words = Number(value);
+                clip.captions.color = color;
               })
             }
           />
-        </FieldGroup>
-        <SliderRow
-          label={t("Position")}
-          value={Math.round((props.clip.captions.y ?? autoY()) * 100)}
-          min={5}
-          max={95}
-          values={
-            <Show
-              when={props.clip.captions.y !== null}
-              fallback={<span class="text-xs text-foreground">{t("Auto")}</span>}
-            >
-              <button
-                type="button"
-                class="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() =>
-                  props.update((clip) => {
-                    clip.captions.y = null;
-                  })
-                }
-              >
-                {t("Auto")}
-              </button>
-            </Show>
-          }
-          onChange={(value) =>
-            props.update((clip) => {
-              clip.captions.y = value / 100;
-            })
-          }
-        />
-        <ColorField
-          value={props.clip.captions.color}
-          onChange={(color) =>
-            props.update((clip) => {
-              clip.captions.color = color;
-            })
-          }
-        />
+        </Section>
         <Show when={props.clip.heard}>
-          <FieldGroup label={t("Words")} hint={t("Fix a word and its timing stays. Clear a line to drop it.")}>
+          <VoicesField {...props} />
+          <Section
+            title={t("Transcript")}
+            trailing={
+              <Show when={unsure().length}>
+                <button
+                  type="button"
+                  class="flex h-6 items-center gap-1.5 rounded-full bg-amber-500/12 px-2 text-xs text-foreground outline-none transition-colors hover:bg-amber-500/20 focus-ring"
+                  title={t("Go to the next word that might be misheard")}
+                  onClick={checkNext}
+                >
+                  <span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                  {t("{count} to check", { count: unsure().length })}
+                </button>
+              </Show>
+            }
+          >
             <Show when={lines().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is said in this part.")}</p>}>
-              <div class="flex flex-col gap-1">
+              <div ref={list} class="-mx-1.5 -my-1 flex flex-col">
                 <For each={lines()}>
-                  {(line) => (
-                    <div class="flex items-center gap-2">
-                      <span class="w-10 shrink-0 text-xxs tabular-nums text-(--plane-text-placeholder)">
-                        {clock(Math.max(0, (props.clip.words[line.from]?.start ?? 0) - props.clip.start))}
-                      </span>
-                      <input
-                        class={cx(fieldControl, "min-w-0 flex-1")}
-                        value={line.text}
-                        aria-label={t("Caption line")}
-                        onChange={(event) => {
-                          const text = event.currentTarget.value;
-                          props.update((clip) => {
-                            const old = clip.words.slice(line.from, line.to + 1);
-                            clip.words = [...clip.words.slice(0, line.from), ...rewords(old, text), ...clip.words.slice(line.to + 1)];
-                          });
-                        }}
-                      />
-                    </div>
+                  {(line, index) => (
+                    <LineRow
+                      input={(element) => (inputs[index()] = element)}
+                      time={clock(toClipTime(props.clip, props.clip.words[line.from]?.start ?? props.clip.start))}
+                      text={line.text}
+                      shown={props.clip.captions.clean ? hideSwears(line.text) : line.text}
+                      unsure={line.unsure}
+                      spoken={spoken() === index()}
+                      onSeek={() => props.onSeek(props.clip.words[line.from]!.start)}
+                      onText={(text) => {
+                        const old = props.clip.words.slice(line.from, line.to + 1);
+                        const fixed = text.trim().split(/\s+/).filter(Boolean);
+                        if (fixed.length === old.length) old.forEach((word, at) => learnCaptionWord(word.text, fixed[at]!));
+                        props.update((clip) => {
+                          clip.words = [...clip.words.slice(0, line.from), ...rewords(old, text), ...clip.words.slice(line.to + 1)];
+                        });
+                        if (fixed.length === old.length) offerFixAll(old, fixed);
+                      }}
+                      picture={lineImage(props.clip, line)}
+                      onPicture={() => setPictureFor(props.clip.words[line.from]!.start)}
+                      onEditPicture={() => openPicture(line)}
+                      onRemovePicture={() => removePicture(line)}
+                      onCut={() => cutLine(line)}
+                      onRemove={() => removeLine(line)}
+                    />
                   )}
                 </For>
               </div>
             </Show>
-          </FieldGroup>
+            <PicturePicker
+              open={pictureFor() !== null}
+              game={props.video.game}
+              onOpenChange={(open) => !open && setPictureFor(null)}
+              onPicked={(picked) => {
+                const at = pictureFor();
+                if (at !== null) putPicture(at, picked);
+              }}
+            />
+            <SwitchRow
+              label={t("Hide swear words")}
+              checked={!!props.clip.captions.clean}
+              onChange={(clean) =>
+                props.update((clip) => {
+                  clip.captions.clean = clean;
+                })
+              }
+            />
+          </Section>
         </Show>
       </Show>
     </>
   );
 }
 
-function HookTile(props: { look: TextLook; label: string; active: boolean; onPick(): void }) {
+const LINE_TEXT = "px-1.5 py-1 text-[13px] leading-5 break-words whitespace-pre-wrap";
+const LINE_ACTION = "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring";
+
+/**
+ * One caption line: its time jumps there, its words wrap and are typed over in place. `shown` is what reads until it's typed in.
+ * At rest the words are drawn behind a see-through textarea, so the ones to check can be underlined.
+ */
+function LineRow(props: {
+  input(element: HTMLTextAreaElement): void;
+  time: string;
+  text: string;
+  shown: string;
+  /** Places in the line of the words that might be misheard. */
+  unsure: number[];
+  spoken: boolean;
+  picture?: ClipImage;
+  onSeek(): void;
+  onText(text: string): void;
+  onPicture(): void;
+  onEditPicture(): void;
+  onRemovePicture(): void;
+  onCut(): void;
+  onRemove(): void;
+}) {
+  const [draft, setDraft] = createSignal<string | null>(null);
+  const value = () => draft() ?? props.shown;
+  const unsureWords = () => {
+    const words = props.text.split(" ");
+    return props.unsure
+      .map((at) => words[at])
+      .filter(Boolean)
+      .join(", ");
+  };
+  /** The shown words with the ones to check marked, when they still line up one for one with the heard ones. */
+  const pieces = createMemo(() => {
+    const parts = props.shown.split(/(\s+)/);
+    const marked = new Set(props.unsure);
+    if (parts.filter((part, index) => index % 2 === 0 && part).length !== props.text.split(" ").length) marked.clear();
+    let word = -1;
+    return parts.map((part, index) => ({ text: part, unsure: index % 2 === 0 && part !== "" && marked.has(++word) }));
+  });
   return (
-    <button
-      type="button"
-      aria-pressed={props.active}
-      class="flex flex-col gap-1.5 rounded-lg p-1.5 text-left text-xs outline-none press focus-ring"
-      classList={{ "ring-2 ring-primary": props.active, "hover:bg-(--plane-layer-1)": !props.active }}
-      onClick={props.onPick}
-    >
-      <span class="grid h-14 w-full place-items-center overflow-hidden rounded-md bg-[linear-gradient(160deg,#3b4252,#1c1d1f)]">
-        <span class="leading-none whitespace-nowrap" style={tileStyle(props.look)}>
-          {t("Wait for it")}
+    <div class="group relative flex items-start gap-0.5 rounded-md p-0.5 transition-colors" classList={{ "bg-(--plane-layer-1)": props.spoken, "hover:bg-(--plane-layer-transparent-hover)": !props.spoken }}>
+      <button
+        type="button"
+        class="flex h-7 w-11 shrink-0 items-center gap-1 rounded-md px-1.5 text-xxs tabular-nums outline-none hover:text-foreground focus-ring"
+        classList={{ "text-foreground": props.spoken, "text-(--plane-text-placeholder)": !props.spoken }}
+        title={t("Play from here")}
+        onClick={() => props.onSeek()}
+      >
+        {props.time}
+        <Show when={props.unsure.length}>
+          <span class="size-1.5 shrink-0 rounded-full bg-amber-500" role="img" aria-label={t("This word might be misheard")} title={`${t("This word might be misheard")}: ${unsureWords()}`} />
+        </Show>
+      </button>
+      <div class="grid min-w-0 flex-1">
+        <span aria-hidden="true" class={cx(LINE_TEXT, "col-start-1 row-start-1 text-foreground", draft() !== null && "invisible")}>
+          <Show when={draft() === null} fallback={value()}>
+            <For each={pieces()}>{(piece) => (piece.unsure ? <span class="underline decoration-amber-500 decoration-wavy decoration-1 underline-offset-[3px]">{piece.text}</span> : piece.text)}</For>
+          </Show>{" "}
         </span>
+        <textarea
+          ref={props.input}
+          rows={1}
+          spellcheck={false}
+          class={cx(
+            LINE_TEXT,
+            "col-start-1 row-start-1 resize-none overflow-hidden rounded-md bg-transparent outline-none focus:bg-input focus:ring-1 focus:ring-primary",
+            draft() === null ? "text-transparent" : "text-foreground",
+          )}
+          value={value()}
+          aria-label={t("Caption line")}
+          onFocus={() => {
+            setDraft(props.text);
+            props.onSeek();
+          }}
+          onInput={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.isComposing) return;
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.currentTarget.blur();
+            } else if (event.key === "Escape") {
+              event.stopPropagation();
+              setDraft(props.text);
+              event.currentTarget.blur();
+            }
+          }}
+          onChange={(event) => {
+            const text = event.currentTarget.value.replace(/\s+/g, " ").trim();
+            if (text !== props.text) props.onText(text);
+          }}
+          onBlur={() => setDraft(null)}
+        />
+      </div>
+      <Show when={props.picture}>
+        {(picture) => (
+          <div class="group/picture relative shrink-0">
+            <button
+              type="button"
+              class="grid size-7 place-items-center rounded-md outline-none focus-ring"
+              title={t("Edit picture")}
+              aria-label={t("Edit picture")}
+              onClick={() => props.onEditPicture()}
+            >
+              <Thumb image={picture()} class="size-7" />
+            </button>
+            <button
+              type="button"
+              class="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/picture:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
+              title={t("Remove picture")}
+              aria-label={t("Remove picture")}
+              onClick={() => props.onRemovePicture()}
+            >
+              <Icon name="close-remove-small" class="size-3" />
+            </button>
+          </div>
+        )}
+      </Show>
+      {/* Floats over the line's end on hover in the row's own colour, so the words get the full width; touch screens give it room. */}
+      <div
+        class="pointer-events-none absolute top-0.5 flex pl-6 opacity-0 [background:var(--line-bg)] [mask-image:linear-gradient(to_right,transparent,black_1.5rem)] focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:static [@media(hover:none)]:pl-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:[background:none] [@media(hover:none)]:[mask-image:none]"
+        classList={{ "right-0.5": !props.picture, "right-8": !!props.picture, "group-hover:pointer-events-auto group-hover:opacity-100": draft() === null }}
+        style={{
+          "--line-bg": props.spoken ? "var(--plane-layer-1)" : "linear-gradient(var(--plane-layer-transparent-hover), var(--plane-layer-transparent-hover)) var(--plane-surface-1)",
+        }}
+      >
+        <Show when={!props.picture}>
+          <button type="button" class={LINE_ACTION} title={t("Add a picture")} aria-label={t("Add a picture")} onClick={() => props.onPicture()}>
+            <Icon name="image" class="size-4" />
+          </button>
+        </Show>
+        <button type="button" class={LINE_ACTION} title={t("Cut from the video")} aria-label={t("Cut from the video")} onClick={() => props.onCut()}>
+          <Icon name="scissors" class="size-4" />
+        </button>
+        <button type="button" class={LINE_ACTION} title={t("Remove from captions")} aria-label={t("Remove from captions")} onClick={() => props.onRemove()}>
+          <Icon name="trash" class="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function HookTile(props: { look: TextLook; label: string; still?: string | null; active: boolean; onPick(): void }) {
+  return (
+    <Tile label={t(props.label)} still={props.still} active={props.active} class="h-14" onPick={props.onPick}>
+      <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>
+        {t("Wait for it")}
       </span>
-      <span class={cx("px-0.5", props.active ? "text-foreground" : "text-muted-foreground")}>{t(props.label)}</span>
-    </button>
+    </Tile>
   );
 }
 
 function HookTab(props: InspectorProps) {
+  const still = useStill(() => props.source);
+  const autoHookY = () => {
+    const hook = postHook(props.clip);
+    if (!hook) return HOOK_Y;
+    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture);
+    return hookPlace(slots, hook);
+  };
   onMount(() => {
     for (const entry of HOOK_LOOKS) {
       const look = getTextLook(entry.look);
@@ -478,8 +988,7 @@ function HookTab(props: InspectorProps) {
   return (
     <>
       <SwitchRow
-        label={t("Hook")}
-        description={t("A big line over the first seconds, to stop the scroll.")}
+        label={t("Show on the clip")}
         checked={props.clip.hook.on}
         onChange={(on) =>
           props.update((clip) => {
@@ -501,13 +1010,15 @@ function HookTab(props: InspectorProps) {
             }}
           />
         </Field>
+        <HookImageField clip={props.clip} update={props.update} game={props.video.game} />
         <FieldGroup label={t("Style")}>
-          <div class="grid grid-cols-2 gap-1.5">
+          <div role="radiogroup" aria-label={t("Style")} class="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">
             <For each={HOOK_LOOKS}>
               {(entry) => (
                 <HookTile
                   look={getTextLook(entry.look)!}
                   label={entry.label}
+                  still={still()}
                   active={hookLookOf(props.clip.hook) === entry.look}
                   onPick={() =>
                     props.update((clip) => {
@@ -538,6 +1049,31 @@ function HookTab(props: InspectorProps) {
             }
           />
         </FieldGroup>
+        <Show when={hookMotionOf(props.clip.hook) === "drop"}>
+          <SwitchRow
+            label={t("Sound effects")}
+            checked={!!props.clip.hook.sounds}
+            onChange={(on) =>
+              props.update((clip) => {
+                clip.hook.sounds = on;
+              })
+            }
+          />
+          <Show when={props.clip.hook.sounds}>
+            <SliderRow
+              label={t("Sound volume")}
+              value={Math.round(hookVolumeOf(props.clip.hook) * 100)}
+              min={0}
+              max={100}
+              values={<span class="text-xs tabular-nums text-foreground">{t("{percent}%", { percent: Math.round(hookVolumeOf(props.clip.hook) * 100) })}</span>}
+              onChange={(value) =>
+                props.update((clip) => {
+                  clip.hook.volume = Math.round(value) / 100;
+                })
+              }
+            />
+          </Show>
+        </Show>
         <SliderRow
           label={t("On screen for")}
           value={props.clip.hook.seconds}
@@ -565,88 +1101,26 @@ function HookTab(props: InspectorProps) {
         />
         <SliderRow
           label={t("Position")}
-          value={Math.round(props.clip.hook.y * 100)}
+          value={Math.round((hookYOf(props.clip.hook) ?? autoHookY()) * 100)}
           min={5}
           max={95}
-          values={<span class="text-xs tabular-nums text-foreground">{Math.round(props.clip.hook.y * 100)}%</span>}
+          values={
+            <AutoValue
+              moved={hookYOf(props.clip.hook) !== null}
+              value={hookYOf(props.clip.hook) === null ? t("Auto") : `${Math.round(hookYOf(props.clip.hook)! * 100)}%`}
+              onReset={() =>
+                props.update((clip) => {
+                  clip.hook.y = null;
+                })
+              }
+            />
+          }
           onChange={(value) =>
             props.update((clip) => {
               clip.hook.y = value / 100;
             })
           }
         />
-      </Show>
-    </>
-  );
-}
-
-function TimeField(props: { label: string; value: number; onCommit(seconds: number): void }) {
-  return (
-    <Field label={props.label}>
-      <input
-        class={cx(fieldControl, "tabular-nums")}
-        value={clock(props.value, true)}
-        onChange={(event) => {
-          const seconds = readClock(event.currentTarget.value);
-          if (seconds === null) event.currentTarget.value = clock(props.value, true);
-          else props.onCommit(seconds);
-        }}
-      />
-    </Field>
-  );
-}
-
-function PostTab(props: InspectorProps) {
-  const trim = (start: number, end: number) =>
-    props.update((clip) => {
-      const next = trimmed(clip, start, end);
-      clip.start = next.start;
-      clip.end = next.end;
-    });
-  return (
-    <>
-      <Field label={t("Title")} trailing={<span class="tabular-nums">{props.clip.title.length}/100</span>}>
-        <input
-          class={fieldControl}
-          maxLength={100}
-          value={props.clip.title}
-          onInput={(event) => {
-            const text = event.currentTarget.value;
-            props.update((clip) => {
-              clip.title = text;
-            });
-          }}
-        />
-      </Field>
-      <Field label={t("Caption")} trailing={<span class="tabular-nums">{props.clip.caption.length}</span>}>
-        <textarea
-          class={cx(fieldControlBase, "min-h-24 resize-y py-1.5")}
-          value={props.clip.caption}
-          onInput={(event) => {
-            const text = event.currentTarget.value;
-            props.update((clip) => {
-              clip.caption = text;
-            });
-          }}
-        />
-      </Field>
-      <div class="flex flex-col gap-1.5">
-        <div class="grid grid-cols-2 gap-2">
-          <TimeField label={t("Starts at")} value={props.clip.start} onCommit={(seconds) => trim(seconds, props.clip.end)} />
-          <TimeField label={t("Ends at")} value={props.clip.end} onCommit={(seconds) => trim(props.clip.start, seconds)} />
-        </div>
-        <p class="text-xs text-muted-foreground">
-          {t("Can run from {from} to {to} in the stream.", { from: clock(props.clip.range.start), to: clock(props.clip.range.end) })}
-        </p>
-      </div>
-      <Show when={props.clip.reason || props.clip.score !== null}>
-        <Virality clip={props.clip} />
-      </Show>
-      <Show when={props.clip.from === "added"}>
-        <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Icon name="scissors" class="size-4" />
-          {t("You added this clip.")}
-        </p>
       </Show>
     </>
   );

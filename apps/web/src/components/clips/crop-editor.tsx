@@ -12,6 +12,7 @@ type CropEditorProps = {
   layout: string;
   /** Shares of the source; ones left out use the layout's own. */
   crops: Crops;
+  picture?: Box;
   /** The picture to crop, drawn as it is now. */
   source: HTMLVideoElement | null;
   onChange(id: CropId, box: Box): void;
@@ -31,7 +32,7 @@ export function CropEditor(props: CropEditorProps) {
   const boxes = (): { id: CropId; box: Box }[] => {
     const width = props.source?.videoWidth || 1920;
     const height = props.source?.videoHeight || 1080;
-    const { crops } = postLayout(props.layout, { width, height }, props.crops);
+    const { crops } = postLayout(props.layout, { width, height }, props.crops, props.picture);
     return (Object.entries(crops) as [CropId, Box][]).map(([id, box]) => ({
       id,
       box: { x: box.x / width, y: box.y / height, width: box.width / width, height: box.height / height },

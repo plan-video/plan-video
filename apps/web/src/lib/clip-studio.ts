@@ -6,15 +6,26 @@
 
 import { openDB, type IDBPDatabase } from "idb";
 
+import { clipCuts, clipLength, keptPieces, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
+import { clipVisuals, type ClipVisualEffect } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
-import { HOOK_SECONDS, HOOK_SIZE, HOOK_Y, type HookMotion, type PostCaptions, type PostHook } from "@/lib/post-builder";
+import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
+import { killfeedAgent } from "@/lib/killfeed-assets";
+import { HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
+import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
+
+import type { PictureStyle } from "@/lib/clip-pictures";
+import type { ClipTag } from "@/lib/clip-tag";
+import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
+import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
-import type { Crops } from "@/lib/stream-layouts";
+import type { KillfeedAnimation } from "@/engine/killfeed";
+import type { Box, Crops, LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
-import type { ChannelClip, Heard, Listened, StreamMoment, StreamVideo, ViralityMarks } from "@/lib/stream-clips";
+import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks } from "@/lib/stream-clips";
 
 export type ClipCaptionStyle = {
   id: string;
@@ -28,15 +39,21 @@ export type ClipCaptionStyle = {
   words: number;
 };
 
-/** Two to a row in the Captions tab. */
+/** Two to a row in the Captions tab: lit words first, then boxes, one-word pops, plain lines. */
 export const CLIP_CAPTION_STYLES: ClipCaptionStyle[] = [
+  { id: "highlight", label: msg("Highlight"), preset: "spotlight", look: "hook", colors: ["#FFE14D"], size: 76, words: 3 },
+  { id: "green", label: msg("Green"), preset: "spotlight", look: "heavy", colors: ["#4ADE80"], size: 72, words: 3 },
+  { id: "purple", label: msg("Purple"), preset: "box", look: "heavy", colors: ["#7C3AED"], size: 70, words: 3 },
+  { id: "pink", label: msg("Pink box"), preset: "box", look: "commentary", colors: ["#FF2D87"], size: 70, words: 3 },
+  { id: "white-box", label: msg("White box"), preset: "classic", look: "white-box", size: 64, words: 4 },
+  { id: "black-box", label: msg("Black box"), preset: "classic", look: "black-box", size: 60, words: 5 },
   { id: "gaming", label: msg("Gaming"), preset: "pop", look: "hook", size: 84, words: 1 },
-  { id: "bold", label: msg("Bold"), preset: "classic", look: "commentary", size: 78, words: 2 },
-  { id: "highlight", label: msg("Highlight"), preset: "spotlight", look: "commentary", colors: ["#FFE14D"], size: 72, words: 3 },
   { id: "yellow", label: msg("Yellow"), preset: "pop", look: "yellow", size: 84, words: 1 },
+  { id: "comic", label: msg("Comic"), preset: "pop", look: "comic", size: 72, words: 2 },
+  { id: "cinema", label: msg("Cinema"), preset: "classic", look: "cinema", size: 74, words: 3 },
+  { id: "bold", label: msg("Bold"), preset: "classic", look: "commentary", size: 78, words: 2 },
   { id: "punch", label: msg("Punch"), preset: "rise", look: "punch", size: 76, words: 2 },
   { id: "box", label: msg("Box"), preset: "box", look: "plain", colors: ["#000000"], size: 70, words: 3 },
-  { id: "pink", label: msg("Pink box"), preset: "box", look: "commentary", colors: ["#FF2D87"], size: 70, words: 3 },
   { id: "subtle", label: msg("Subtle"), preset: "whisper", size: 46, words: 6 },
 ];
 
@@ -46,28 +63,43 @@ export const captionStyle = (id: string): ClipCaptionStyle => CLIP_CAPTION_STYLE
 
 /** Two to a row in the Hook tab; looks without a gradient, so the preview draws them as the video does. */
 export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
+  { look: "italic", label: msg("Italic") },
+  { look: "white-box", label: msg("White box") },
+  { look: "black-box", label: msg("Black box") },
+  { look: "red-box", label: msg("Red box") },
+  { look: "yellow-box", label: msg("Yellow box") },
   { look: "hook", label: msg("Gaming") },
-  { look: "punch", label: msg("Punch") },
-  { look: "yellow", label: msg("Yellow") },
-  { look: "comic", label: msg("Comic") },
+  { look: "heavy", label: msg("Bold") },
   { look: "cinema", label: msg("Cinema") },
+  { look: "punch", label: msg("Punch") },
+  { look: "comic", label: msg("Comic") },
+  { look: "yellow", label: msg("Yellow") },
   { look: "alert", label: msg("Alert") },
+  { look: "neon", label: msg("Neon") },
   { look: "sticker", label: msg("Sticker") },
   { look: "commentary", label: msg("Clean") },
 ];
 
 export const HOOK_MOTIONS: { id: HookMotion; label: string }[] = [
+  { id: "drop", label: msg("Drop") },
   { id: "pop", label: msg("Pop") },
   { id: "slide", label: msg("Slide") },
   { id: "words", label: msg("Words") },
   { id: "fade", label: msg("Fade") },
 ];
 
+/** New clips' hook: bold italic words that pop in. */
+const HOOK_LOOK: TextLookName = "italic";
+const HOOK_MOTION: HookMotion = "pop";
+
 type ClipHook = ClipEdit["hook"];
 
 /** Hooks saved before these settings have none of them. */
 export const hookLookOf = (hook: ClipHook): TextLookName => HOOK_LOOKS.find((entry) => entry.look === hook.look)?.look ?? "hook";
+/** Null when the hook places itself. Clips and templates saved before it could still hold the old fixed spot. */
+export const hookYOf = (hook: ClipHook): number | null => (hook.y === null || hook.y === HOOK_Y ? null : hook.y);
 export const hookMotionOf = (hook: ClipHook): HookMotion => HOOK_MOTIONS.find((entry) => entry.id === hook.motion)?.id ?? "pop";
+export const hookVolumeOf = (hook: ClipHook): number => hook.volume ?? HOOK_SOUND_VOLUME;
 
 /** What a clip can be fetched as: the server sends at most two minutes. */
 export const MOST_CLIP_SECONDS = 120;
@@ -82,18 +114,28 @@ export type ClipEdit = {
   /** Broadcast seconds. */
   start: number;
   end: number;
+  /** Broadcast stretches cut out of the clip; see `clip-cuts.ts`. */
+  cuts?: Cut[];
+  /** Broadcast seconds split at; they only mark where parts begin. */
+  splits?: number[];
   /** What can be fetched: trims stay inside. */
   range: { start: number; end: number };
   layout: string;
+  /** Between the cams and around floating ones. Never set, a game layout switches them on. */
+  lines?: ClipLines;
   /** As shares of the source. Empty until the facecam has been looked for. */
   crops: Crops;
+  /** The stream's picture inside black bars it kept through the clip, as shares of it. */
+  picture?: Box;
   looked: boolean;
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null };
+  /** `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". */
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: TranscriptWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number; look?: TextLookName; color?: string | null; motion?: HookMotion };
+  /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number };
   title: string;
   caption: string;
   score: number | null;
@@ -106,11 +148,79 @@ export type ClipEdit = {
   command?: string;
   /** A frame of it, when the stream has no storyboard. */
   thumb?: string;
+  /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
+  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean };
+  /** Pictures added to it: one riding the hook, others popping up over the captions. */
+  images?: ClipImage[];
+  /** The look new caption pictures start with: the one last used on all of them. */
+  pictureStyle?: PictureStyle;
   /** The project last made from this clip, what it was made from, and the stream's frame rate. */
   project?: { key: string; made: string; fps?: number | null };
   scheduled?: boolean;
   downloaded?: boolean;
+  /** Made from a viewer's clip of the stream: listed with theirs, not with the found ones. */
+  viewer?: { id: string; views: number; by: string };
+  /** Uploaded: the kept file it's read from, on its own clock; see `clip-uploads.ts`. */
+  file?: string;
+  /** Read from a clip of its own rather than the stream it's listed in: one chat made live; see `clip-chat.ts`. */
+  video?: StreamVideo;
+  /** Who in chat typed the command for it. */
+  by?: string;
+  /** Came in from chat and not opened yet. */
+  fresh?: boolean;
+  /** The clip's own sound, as a share of how loud the stream was; 1 when never set. */
+  sound?: number;
+  /** A sound of the person's own under the clip's, its file kept like an upload's. */
+  music?: ClipMusic;
+  /** The network's logo and the channel's name over the clip; see `clip-tag.ts`. */
+  tag?: ClipTag;
+  /** Sound effects dropped on it; see `clip-sound-effects.ts`. */
+  effects?: ClipSoundEffect[];
+  /** Zooms, shakes and flashes dropped on it; see `clip-visual-effects.ts`. */
+  visuals?: ClipVisualEffect[];
+  /** Chat messages typed onto it, and how they all look; see `clip-chat-messages.ts`. */
+  chats?: ClipChat[];
+  chatLook?: Partial<ClipChatLook>;
 };
+
+/** `from`: seconds into the file the clip starts at. `volume`: a share of the file's own loudness. Fades in seconds. */
+export type ClipMusic = { file: string; name: string; seconds: number; from: number; volume: number; fadeIn: number; fadeOut: number };
+
+/** Music sits under the voices, quiet enough to talk over. */
+export const MUSIC_VOLUME = 0.3;
+/** New music comes in at once and eases out, so the clip doesn't end on a cut-off note. */
+export const MUSIC_FADES = { fadeIn: 0, fadeOut: 1 };
+export const MOST_FADE_SECONDS = 5;
+
+export const soundOf = (clip: ClipEdit): number => clip.sound ?? 1;
+
+/** Seconds of music a post of `length` plays: until it or the file ends. */
+export const musicSeconds = (music: ClipMusic, length: number) => Math.max(0, Math.min(length, music.seconds - music.from));
+
+/** How much of the music's volume plays at `at` seconds into the post, 0–1. Fades longer than the music share it. */
+export function musicFade(music: ClipMusic, at: number, length: number): number {
+  const end = musicSeconds(music, length);
+  if (at < 0 || at >= end) return 0;
+  const room = Math.min(1, end / ((music.fadeIn ?? 0) + (music.fadeOut ?? 0) || 1));
+  const rise = (music.fadeIn ?? 0) * room;
+  const fall = (music.fadeOut ?? 0) * room;
+  return Math.max(0, Math.min(1, rise ? at / rise : 1, fall ? (end - at) / fall : 1));
+}
+
+/** A kill as the killfeed shows it, at broadcast seconds `at`. */
+export type ClipKill = KillfeedSpec & { at: number };
+
+/** Whether the killfeed shows the players' names or only their agents'; the names are kept either way. */
+export type KillNames = "players" | "agents";
+
+/** How the clip's kills come in, go and look while they're up. */
+export type KillMotion = { animation: KillfeedAnimation; vibrate: boolean; shine: boolean };
+
+export const killMotion = (clip: ClipEdit): KillMotion => ({
+  animation: clip.killfeed?.animation ?? "slide",
+  vibrate: !!clip.killfeed?.vibrate,
+  shine: !!clip.killfeed?.shine,
+});
 
 export type ClipStream = {
   video: StreamVideo;
@@ -153,10 +263,10 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     layout: "blurred",
     crops: {},
     looked: false,
-    captions: { on: true, style: style.id, size: style.size, color: null, words: style.words, y: null },
+    captions: { on: true, style: style.id, size: style.size, color: null, words: style.words, y: null, ...(moment.quiet?.length ? { off: moment.quiet } : {}) },
     words: moment.words,
     heard: true,
-    hook: { on: true, text: moment.title, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: HOOK_Y },
+    hook: { on: true, text: moment.title, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null, look: HOOK_LOOK, motion: HOOK_MOTION, sounds: true },
     title: moment.title,
     caption: moment.caption,
     score: moment.score,
@@ -185,7 +295,7 @@ export function addedClip(at: number, length: number, video: StreamVideo, title:
     captions: { on: true, style: style.id, size: style.size, color: null, words: style.words, y: null },
     words: [],
     heard: false,
-    hook: { on: false, text: title, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: HOOK_Y },
+    hook: { on: false, text: title, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null, look: HOOK_LOOK, motion: HOOK_MOTION, sounds: true },
     title,
     caption: "",
     score: null,
@@ -196,20 +306,29 @@ export function addedClip(at: number, length: number, video: StreamVideo, title:
 /** [start, end) inside what's been heard. */
 const covered = (spans: [number, number][], start: number, end: number) => spans.some(([a, b]) => a <= start + 0.5 && b >= end - 0.5);
 
+const wordOf = ([text, start, end, speaker, unsure]: HeardWord): TranscriptWord => ({ text, start, end, ...(speaker ? { speaker } : {}), ...(unsure ? { unsure: true } : {}) });
+
+function heardWord(word: TranscriptWord): HeardWord {
+  const tuple: HeardWord = [word.text, word.start, word.end];
+  if (word.speaker || word.unsure) tuple.push(word.speaker ?? "");
+  if (word.unsure) tuple.push(1);
+  return tuple;
+}
+
 /** The words the transcript says were said in [start, end), on the broadcast's timeline. */
-const heardWords = (heard: Heard, start: number, end: number): TranscriptWord[] =>
-  heard.words.filter(([, a]) => a >= start && a < end).map(([text, a, b]) => ({ text, start: a, end: b }));
+export const heardWords = (heard: Heard, start: number, end: number): TranscriptWord[] =>
+  heard.words.filter(([, a]) => a >= start && a < end).map(wordOf);
 
 /** What's been heard of a stream: kept with it, or for older streams, gathered from its found clips. */
 export function heardOf(stream: ClipStream): Heard {
   if (stream.heard) return stream.heard;
-  const words = new Map<string, [string, number, number]>();
-  for (const clip of stream.clips) if (clip.heard) for (const word of clip.words) words.set(`${word.start}:${word.text}`, [word.text, word.start, word.end]);
+  const words = new Map<string, HeardWord>();
+  for (const clip of stream.clips) if (clip.heard) for (const word of clip.words) words.set(`${word.start}:${word.text}`, heardWord(word));
   return { words: [...words.values()].sort((a, b) => a[1] - b[1]), spans: [] };
 }
 
 export function mergeHeard(a: Heard, b: Heard): Heard {
-  const words = new Map<string, [string, number, number]>();
+  const words = new Map<string, HeardWord>();
   for (const word of [...a.words, ...b.words]) words.set(`${word[1]}:${word[0]}`, word);
   const spans: [number, number][] = [];
   for (const span of [...a.spans, ...b.spans].sort((x, y) => x[0] - y[0])) {
@@ -217,7 +336,21 @@ export function mergeHeard(a: Heard, b: Heard): Heard {
     if (last && span[0] <= last[1] + 0.5) last[1] = Math.max(last[1], span[1]);
     else spans.push([span[0], span[1]]);
   }
-  return { words: [...words.values()].sort((x, y) => x[1] - y[1]), spans };
+  const quiet = [...new Set([...(a.quiet ?? []), ...(b.quiet ?? [])])];
+  return { words: [...words.values()].sort((x, y) => x[1] - y[1]), spans, ...(quiet.length ? { quiet } : {}) };
+}
+
+/** A found moment's words heard before this find, with who said them back on. */
+export function withVoices(moment: StreamMoment, heard: Heard): StreamMoment {
+  const known = new Map(heard.words.map((word) => [`${word[1]}:${word[0]}`, word]));
+  const words = moment.words.map((word) => {
+    if (word.speaker) return word;
+    const [, , , speaker, unsure] = known.get(`${word.start}:${word.text}`) ?? [];
+    return { ...word, ...(speaker ? { speaker } : {}), ...(unsure ? { unsure: true } : {}) };
+  });
+  const said = new Set(words.map((word) => word.speaker));
+  const quiet = [...new Set([...(moment.quiet ?? []), ...(heard.quiet ?? []).filter((speaker) => said.has(speaker))])];
+  return { ...moment, words, ...(quiet.length ? { quiet } : {}) };
 }
 
 /** Seconds of the stream that have been heard. */
@@ -283,9 +416,31 @@ export function searchHeard(heard: Heard, query: string, most = 50): HeardHit[] 
 /** A clip around something said: a few seconds of lead-in, the words, and what came after. */
 export function clipAtHit(hit: HeardHit, video: StreamVideo, heard: Heard): ClipEdit {
   const start = Math.max(0, hit.start - 6);
-  const clip = addedClip(start, Math.max(20, hit.end - start + 12), video, `“${hit.match}”`);
-  return { ...clip, words: heardWords(heard, clip.range.start, clip.range.end), heard: covered(heard.spans, clip.start, clip.end) };
+  return withHeard(addedClip(start, Math.max(20, hit.end - start + 12), video, `“${hit.match}”`), heard);
 }
+
+/** The words already heard around a new clip, captioned only when they cover all of it. */
+export function withHeard(clip: ClipEdit, heard: Heard): ClipEdit {
+  const words = heardWords(heard, clip.range.start, clip.range.end);
+  const said = new Set(words.map((word) => word.speaker));
+  const off = (heard.quiet ?? []).filter((speaker) => said.has(speaker));
+  return { ...clip, captions: { ...clip.captions, ...(off.length ? { off } : {}) }, words, heard: covered(heard.spans, clip.start, clip.end) };
+}
+
+/** A viewer's title is the clip's hook, unless it's Twitch's default: the broadcast's own title. */
+function withHook(clip: ClipEdit, title: string, broadcast?: string): ClipEdit {
+  const own = title.trim();
+  return own && own !== broadcast?.trim() ? { ...clip, hook: { ...clip.hook, on: true } } : clip;
+}
+
+/** A viewer's clip of this stream, as a clip of the stream's own stretch. */
+export function clipOfViewer(viewer: ViewerClip, stream: ClipStream, fallbackTitle: string): ClipEdit {
+  const clip = withHook(withHeard(addedClip(viewer.start, viewer.duration, stream.video, viewer.title.trim() || fallbackTitle), heardOf(stream)), viewer.title, stream.video.title);
+  return { ...clip, viewer: { id: viewerKey(viewer), views: viewer.views, by: viewer.by }, ...(viewer.thumb ? { thumb: viewer.thumb } : {}) };
+}
+
+/** The viewer's clip's key, the same whether it's been opened yet or not. */
+export const viewerKey = (viewer: ViewerClip) => viewer.id ?? `at:${viewer.start}`;
 
 /** A viewer's clip opens as a stream of its own, one clip long, read from the clip's own file. */
 export const isViewerClip = (id: string) => /^(twclip|kickclip):/.test(id);
@@ -302,28 +457,65 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
     createdAt: clip.createdAt,
     storyboard: null,
   };
-  const edit = addedClip(0, clip.seconds, video, clip.title.trim() || fallbackTitle);
+  const edit = withHook(addedClip(0, clip.seconds, video, clip.title.trim() || fallbackTitle), clip.title);
   const now = Date.now();
   return { video, clips: [clip.thumb ? { ...edit, thumb: clip.thumb } : edit], createdAt: now, updatedAt: now };
 }
 
-export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false });
+/** A copy is the person's own, listed with the found clips. */
+export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined });
 
 /** [start, end] kept inside what can be fetched, at least a few seconds long. */
 export function trimmed(clip: ClipEdit, start: number, end: number): { start: number; end: number } {
   const { range } = clip;
   let a = Math.max(range.start, Math.min(start, range.end - LEAST_CLIP_SECONDS));
   let b = Math.min(range.end, Math.max(end, a + LEAST_CLIP_SECONDS));
-  if (b - a > MOST_CLIP_SECONDS) b = a + MOST_CLIP_SECONDS;
+  // An upload is all on this device, so it can stay as long as it is.
+  const most = clip.file ? range.end - range.start : MOST_CLIP_SECONDS;
+  if (b - a > most) b = a + most;
   a = Math.min(a, b - LEAST_CLIP_SECONDS);
   return { start: round(a), end: round(b) };
 }
 
-/** The words said inside the clip, timed from its start. */
+export const insideClip = (clip: ClipEdit, word: TranscriptWord) => word.end > clip.start + 0.05 && word.start < clip.end - 0.05;
+
+/** Whether the word's voice is switched off. Words with no speaker always show. */
+export const voiceOff = (clip: ClipEdit, word: TranscriptWord) => !!word.speaker && !!clip.captions.off?.includes(word.speaker);
+
+const fromClipStart = (clip: ClipEdit, word: TranscriptWord): TranscriptWord => ({
+  ...word,
+  start: round(toClipTime(clip, word.start)),
+  end: round(toClipTime(clip, word.end)),
+});
+
+/** The words captioned inside the clip and not cut, on the clip's own clock. */
 export function clipWords(clip: ClipEdit): TranscriptWord[] {
-  return clip.words
-    .filter((word) => word.end > clip.start + 0.05 && word.start < clip.end - 0.05)
-    .map((word) => ({ ...word, start: round(Math.max(0, word.start - clip.start)), end: round(Math.min(clip.end, word.end) - clip.start) }));
+  const words = clip.words.filter((word) => insideClip(clip, word) && !wordCut(clip, word) && !voiceOff(clip, word)).map((word) => fromClipStart(clip, word));
+  return clip.captions.clean ? words.map((word) => ({ ...word, text: hideSwears(word.text) })) : words;
+}
+
+/** The words of switched-off voices inside the clip, on its clock: the editor shows them as voices switched off. */
+export function clipAside(clip: ClipEdit): TranscriptWord[] {
+  return clip.words.filter((word) => insideClip(clip, word) && !wordCut(clip, word) && voiceOff(clip, word)).map((word) => fromClipStart(clip, word));
+}
+
+export type ClipVoice = { speaker: string; words: number; opening: string; off: boolean };
+
+/** The voices heard inside the clip, in the order they first speak. */
+export function clipVoices(clip: ClipEdit): ClipVoice[] {
+  const said = new Map<string, TranscriptWord[]>();
+  for (const word of clip.words) {
+    if (!word.speaker || !insideClip(clip, word)) continue;
+    const list = said.get(word.speaker) ?? [];
+    list.push(word);
+    said.set(word.speaker, list);
+  }
+  return [...said].map(([speaker, words]) => ({
+    speaker,
+    words: words.length,
+    opening: words.slice(0, 8).map((word) => word.text).join(" "),
+    off: !!clip.captions.off?.includes(speaker),
+  }));
 }
 
 export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(clipWords(clip));
@@ -349,10 +541,11 @@ export function postHook(clip: ClipEdit): PostHook | null {
     text: hook.text.trim(),
     seconds: hook.seconds,
     size: hook.size,
-    y: hook.y,
+    ...(hookYOf(hook) !== null ? { y: hookYOf(hook)! } : {}),
     look: hookLookOf(hook),
     ...(hook.color ? { fill: hook.color } : {}),
     motion: hookMotionOf(hook),
+    ...(hook.sounds ? { sounds: true, ...(hook.volume !== undefined ? { volume: hook.volume } : {}) } : {}),
   };
 }
 
@@ -366,15 +559,140 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     layoutId: clip.layout,
     captions: postCaptions(clip),
     hook: postHook(clip),
-    trims: [{ start: offset, duration: round(clip.end - clip.start) }],
-    ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip) } : {}),
+    trims: [clipCuts(clip).length ? keptPieces(clip).map(([a, b]) => ({ start: round(offset + a - clip.start), duration: round(b - a) })) : { start: offset, duration: round(clip.end - clip.start) }],
+    ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip), aside: clipAside(clip) } : {}),
     crops: clip.crops,
+    ...(clip.picture ? { picture: clip.picture } : {}),
+    lines: clipLines(clip),
+    ...(soundOf(clip) !== 1 ? { sound: soundOf(clip) } : {}),
+    ...(clipVisuals(clip).length ? { visuals: clipVisuals(clip) } : {}),
   };
 }
 
+/** Kept while switched off, so switching back on brings them back as they were. Saved before `on` was, width 0 was off. */
+export type ClipLines = PostLines & { on?: boolean };
+
+export const linesOn = (lines: ClipLines | undefined): lines is ClipLines => !!lines && (lines.on ?? true) && lines.width > 0;
+
+/** The clip's lines, when switched on. */
+export const clipLines = (clip: ClipEdit): PostLines | null => {
+  if (!linesOn(clip.lines)) return null;
+  const { on: _on, ...lines } = clip.lines;
+  return lines;
+};
+
+/** Px on the 1080-wide frame. */
+export const LINE_WIDTH = { least: 1, most: 24 };
+
+export const LINE_COLORS: { color: string; label: string }[] = [
+  { color: "#FFFFFF", label: msg("White") },
+  { color: "#000000", label: msg("Black") },
+  { color: "#FFE14D", label: msg("Yellow") },
+  { color: "#38BDF8", label: msg("Blue") },
+  { color: "#F472B6", label: msg("Pink") },
+  { color: "#4ADE80", label: msg("Green") },
+];
+
+export const LINE_PLACES: { id: LinePlaces; label: string }[] = [
+  { id: "both", label: msg("Both") },
+  { id: "between", label: msg("Cams") },
+  { id: "around", label: msg("Boxes") },
+];
+
+/** What lines start as: a game layout's, or the first switched on. */
+export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
+
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
+
+/** A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word; a hook's picture has none. */
+export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions"; at: number; style?: PictureStyle };
+
+export const hookImage = (clip: ClipEdit): ClipImage | undefined => (clip.hook.on && clip.hook.text.trim() ? clip.images?.find((image) => image.on === "hook") : undefined);
+
+/** A caption line: words `from`–`to` of the clip's word list, said by one voice. `unsure`: the ones the transcription may have misheard, by place in the line. */
+export type CaptionLine = { from: number; to: number; text: string; unsure: number[] };
+
+/** In the clip, said by a voice that's on, and not cut out. */
+export const captioned = (clip: ClipEdit, word: TranscriptWord) => insideClip(clip, word) && !voiceOff(clip, word) && !wordCut(clip, word);
+
+/** The clip's captioned words as lines, one voice each, broken at a sentence's end, a pause, or 10 words. */
+export function captionLines(clip: ClipEdit): CaptionLine[] {
+  const lines: CaptionLine[] = [];
+  let from = -1;
+  const flush = (to: number) => {
+    if (from < 0) return;
+    const words = clip.words.slice(from, to + 1);
+    lines.push({ from, to, text: words.map((word) => word.text).join(" "), unsure: words.flatMap((word, index) => (word.unsure ? [index] : [])) });
+    from = -1;
+  };
+  clip.words.forEach((word, index) => {
+    if (!captioned(clip, word)) {
+      flush(index - 1);
+      return;
+    }
+    const previous = clip.words[index - 1];
+    if (from >= 0 && previous && (toClipTime(clip, word.start) - toClipTime(clip, previous.end) > 0.45 || index - from >= 10 || word.speaker !== previous.speaker)) flush(index - 1);
+    if (from < 0) from = index;
+    if (/[.!?]$/.test(word.text)) flush(index);
+  });
+  flush(clip.words.length - 1);
+  return lines;
+}
+
+/** Whether a picture at broadcast time `at` belongs to the line. */
+export const onLine = (clip: ClipEdit, line: CaptionLine, at: number) => at >= clip.words[line.from]!.start - 0.01 && at <= clip.words[line.to]!.end;
+
+/** The line's picture: the last one put on it. */
+export const lineImage = (clip: ClipEdit, line: CaptionLine): ClipImage | undefined => clip.images?.findLast((image) => image.on === "captions" && onLine(clip, line, image.at));
+
+/** A breath after a line's last word before its picture goes, as the captions linger. */
+const LINE_LINGER = 0.3;
+
+/** The caption lines' pictures on the post's clock: each up from its line's first word until the next line starts or a breath after its last. */
+export function captionImages(clip: ClipEdit): { image: ClipImage; start: number; end: number }[] {
+  if (!clip.captions.on || !clip.images?.some((image) => image.on === "captions")) return [];
+  const lines = captionLines(clip);
+  const length = clipLength(clip);
+  return lines.flatMap((line, i) => {
+    const image = lineImage(clip, line);
+    if (!image) return [];
+    const next = lines[i + 1];
+    const start = toClipTime(clip, clip.words[line.from]!.start);
+    const end = Math.min(length, toClipTime(clip, clip.words[line.to]!.end) + LINE_LINGER, next ? toClipTime(clip, clip.words[next.from]!.start) : Infinity);
+    return end > start ? [{ image, start: round(start), end: round(end) }] : [];
+  });
+}
+
+/** Reads a picture's size; null when it isn't one the browser can draw. */
+export async function readImage(file: Blob): Promise<{ width: number; height: number } | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size.width && size.height ? size : null;
+  } catch {
+    return null;
+  }
+}
+
+export const newImageId = newId;
+
+/** The kills the post shows, as drawn, on its own clock: each up for as long as the game shows one, or until the clip ends. */
+export function clipKills(clip: ClipEdit): { kill: ClipKill; start: number; end: number }[] {
+  if (!clip.killfeed?.on) return [];
+  const length = clipLength(clip);
+  const agents = clip.killfeed.names === "agents";
+  const named = (player: KillfeedPlayer): KillfeedPlayer => (agents ? { ...player, name: killfeedAgent(player.agent)?.name ?? player.agent } : player);
+  return clip.killfeed.kills
+    .filter((kill) => kill.at >= clip.start && kill.at < clip.end && !clipCuts(clip).some(([from, to]) => kill.at >= from && kill.at < to))
+    .sort((a, b) => a.at - b.at)
+    .map((kill) => {
+      const start = toClipTime(clip, kill.at);
+      return { kill: { ...kill, killer: named(kill.killer), victim: named(kill.victim) }, start: round(start), end: round(Math.min(length, start + KILLFEED_SECONDS)) };
+    });
+}
 
 // Saved per person; a guest's clips last only while the page is open.
 type ClipsDB = IDBPDatabase<{ streams: { key: string; value: ClipStream } }>;
@@ -405,7 +723,11 @@ export async function loadStreams(userId: string | undefined): Promise<ClipStrea
 
 export async function saveStream(userId: string | undefined, stream: ClipStream): Promise<void> {
   if (!userId) return;
-  await (await database(userId)).put("streams", structuredClone(stream));
+  const tx = (await database(userId)).transaction("streams", "readwrite");
+  void tx.store.put(structuredClone(stream));
+  // Committed at once, so a save made as the page goes isn't dropped with it.
+  tx.commit();
+  await tx.done;
 }
 
 export async function deleteStream(userId: string | undefined, vod: string): Promise<void> {

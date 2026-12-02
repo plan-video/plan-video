@@ -11,10 +11,8 @@ import type { FacecamAnswer, FacecamFrame, FacecamRequest } from "./facecam-work
 /** As fractions of the frame. */
 export type FoundPerson = Box & { score: number };
 
-export type StreamLook =
-  | { layout: "split"; crops: Crops }
-  | { layout: "fullscreen"; crops: Crops }
-  | { layout: "blurred"; crops: Crops };
+/** `picture`: the part of the frame inside black bars that stay through the clip, when it has them. */
+export type StreamLook = { layout: "split" | "fullscreen"; crops: Crops; picture?: Box };
 
 const FRAMES = 6;
 const MIN_SCORE = 0.5;
@@ -22,9 +20,39 @@ const SAME_PLACE = 0.5;
 const STAYS = 0.6;
 /** A facecam's middle sits at least this far from the frame's middle, across. */
 const OFF_CENTRE = 0.2;
+/** A person narrower than this share of the frame is a game's portrait or icon: no one runs a camera that small. */
+const MIN_WIDTH = 0.075;
 const PADDING = 0.12;
+/** The detector's box runs a few pixels past a person a camera cuts off; this much is left out at their foot. */
+const CUT_OFF = 0.01;
+/** A pixel is a black bar's when its brightness (0–255) stays at or under this in every frame. */
+const BAR_DARK = 24;
+/** A row or column is bar when this share of it is. */
+const BAR_SHARE = 0.97;
+/** Darkness past this share of the frame, on a side, is a dark game rather than a bar. */
+const MAX_BAR = 0.2;
+/** A pixel whose brightness step (0–255) holds at least this much in every frame is on an edge. */
+const EDGE_STEP = 10;
+/** A line is a camera's border when at least this share of it is edge: a head's outline covers only part. */
+const MIN_BORDER = 0.5;
+/** The picture's own edge counts as this much border, for cameras flush in a corner. */
+const FRAME_BORDER = 0.75;
+/** How far past the person a camera's border is looked for, and how far into them, as shares of their size. */
+const REACH_OUT = 0.8;
+const REACH_IN = 0.25;
+/** A pixel has changed between two frames when its brightness (0–255) moves by more than this. */
+const CHANGE_STEP = 16;
+/** Change is measured on the middle of a person's box: its edges take in whatever is around them. */
+const CHANGE_INSET = 0.2;
+/** A live camera changes at least this share of a person between frames; a picture, a game's portrait or icon doesn't. */
+const MIN_CHANGING = 0.02;
+/** A person in a camera stays mostly the same; a gun in a player's hands is drawn over a game that keeps moving behind it. */
+const MAX_CHANGING = 0.5;
 /** Twitch and Kick categories where the camera is the stream. */
 const CAMERA_CATEGORIES = new Set(["just chatting", "irl", "talk shows & podcasts", "music", "asmr", "art", "makers & crafting", "food & drink", "travel & outdoors", "pools, hot tubs, and beaches", "fitness & health", "beauty & body art"]);
+
+/** Without a facecam the game fills the post, centred on the crosshair. */
+const noFacecam = (): StreamLook => ({ layout: "fullscreen", crops: {} });
 
 export const cameraIsTheStream = (category: string) => CAMERA_CATEGORIES.has(category.trim().toLowerCase());
 
@@ -41,8 +69,8 @@ function overlap(a: Box, b: Box): number {
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
 /** The person who stays in one place the most frames, with where they were each time. */
-function steadiest(frames: FoundPerson[][], keep: (person: FoundPerson) => boolean): FoundPerson[] {
-  const seen = frames.map((people) => people.filter((person) => person.score >= MIN_SCORE && keep(person)));
+function steadiest(frames: FoundPerson[][], keep: (person: FoundPerson, frame: number) => boolean): FoundPerson[] {
+  const seen = frames.map((people, frame) => people.filter((person) => person.score >= MIN_SCORE && keep(person, frame)));
   let best: { score: number; matches: FoundPerson[] } | null = null;
   for (const people of seen) {
     for (const person of people) {
@@ -64,8 +92,156 @@ const middleOf = (matches: FoundPerson[]): Box => ({
   height: median(matches.map((m) => m.height)),
 });
 
+/**
+ * Per pixel, how sharp its step from the pixel above (`rows`) and to its left (`columns`) stays in
+ * every frame: the second weakest, so one frame where both sides match doesn't hide it. A game moves
+ * and its edges drop out; the border of a camera laid over it stays.
+ */
+export type SteadyEdges = { width: number; height: number; rows: Float32Array; columns: Float32Array };
+
+export function steadyEdges(frames: FacecamFrame[]): SteadyEdges | null {
+  const first = frames[0];
+  if (!first || frames.length < 3 || frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) return null;
+  const { width, height } = first;
+  const size = width * height;
+  const rows = [new Float32Array(size).fill(Infinity), new Float32Array(size).fill(Infinity)] as const;
+  const columns = [new Float32Array(size).fill(Infinity), new Float32Array(size).fill(Infinity)] as const;
+  const keep = ([weakest, next]: readonly [Float32Array, Float32Array], i: number, value: number) => {
+    if (value < weakest[i]!) {
+      next[i] = weakest[i]!;
+      weakest[i] = value;
+    } else if (value < next[i]!) next[i] = value;
+  };
+  const luma = new Float32Array(size);
+  for (const { data } of frames) {
+    for (let i = 0; i < size; i++) luma[i] = 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!;
+    for (let i = 0; i < size; i++) {
+      if (i >= width) keep(rows, i, Math.abs(luma[i]! - luma[i - width]!));
+      if (i % width) keep(columns, i, Math.abs(luma[i]! - luma[i - 1]!));
+    }
+  }
+  for (const map of [rows[1], columns[1]]) for (let i = 0; i < size; i++) if (map[i] === Infinity) map[i] = 0;
+  return { width, height, rows: rows[1], columns: columns[1] };
+}
+
+/**
+ * Each side of `padded` moved to the steadiest straight edge near the same side of `person`: the
+ * border of the camera they sit in. A side with no clear edge stays where it was.
+ */
+export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box {
+  const { width, height, rows, columns } = edges;
+  const px = (share: number, size: number) => Math.round(clamp(share, 0, 1) * size);
+  // Lines are measured along the person's middle, which lies inside the camera however wide it is.
+  const x0 = px(person.x + person.width * 0.15, width);
+  const x1 = Math.max(x0 + 1, px(person.x + person.width * 0.85, width));
+  const y0 = px(person.y + person.height * 0.15, height);
+  const y1 = Math.max(y0 + 1, px(person.y + person.height * 0.85, height));
+  const rowScore = (y: number) => {
+    if (y <= 0 || y >= height) return FRAME_BORDER;
+    let on = 0;
+    for (let x = x0; x < x1; x++) if (rows[y * width + x]! >= EDGE_STEP) on++;
+    return on / (x1 - x0);
+  };
+  const columnScore = (x: number) => {
+    if (x <= 0 || x >= width) return FRAME_BORDER;
+    let on = 0;
+    for (let y = y0; y < y1; y++) if (columns[y * width + x]! >= EDGE_STEP) on++;
+    return on / (y1 - y0);
+  };
+  const strongest = (score: (at: number) => number, from: number, to: number, size: number, fallback: number) => {
+    let best = Math.round(fallback * size);
+    let top = MIN_BORDER;
+    for (let at = Math.max(0, Math.round(from * size)); at <= Math.min(size, Math.round(to * size)); at++) {
+      const value = score(at);
+      if (value > top) {
+        top = value;
+        best = at;
+      }
+    }
+    return best / size;
+  };
+  const right = person.x + person.width;
+  const bottom = person.y + person.height;
+  const left = strongest(columnScore, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, width, padded.x);
+  const top = strongest(rowScore, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, height, padded.y);
+  const end = strongest(columnScore, right - person.width * REACH_IN, right + person.width * REACH_OUT, width, padded.x + padded.width);
+  const foot = strongest(rowScore, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, height, padded.y + padded.height);
+  return { x: left, y: top, width: end - left, height: foot - top };
+}
+
+/**
+ * The share of the middle of `box` that changes between frame `at` and the frame next to it that
+ * changes it least: a picture that stays put shows no change beside at least one of its neighbours,
+ * even when the next frame is a different screen.
+ */
+function changingShare(pictures: FacecamFrame[], at: number, box: Box): number {
+  const first = pictures[0];
+  if (!first || pictures.length < 2 || pictures.some((picture) => picture.width !== first.width || picture.height !== first.height)) return 1;
+  const { width, height } = first;
+  const x0 = clamp(Math.floor((box.x + box.width * CHANGE_INSET) * width), 0, width);
+  const x1 = clamp(Math.ceil((box.x + box.width * (1 - CHANGE_INSET)) * width), x0, width);
+  const y0 = clamp(Math.floor((box.y + box.height * CHANGE_INSET) * height), 0, height);
+  const y1 = clamp(Math.ceil((box.y + box.height * (1 - CHANGE_INSET)) * height), y0, height);
+  const area = (x1 - x0) * (y1 - y0);
+  if (!area) return 1;
+  const luma = (data: Uint8ClampedArray, i: number) => 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+  const here = pictures[at]!.data;
+  const shares = [at - 1, at + 1].flatMap((other) => {
+    const there = pictures[other]?.data;
+    if (!there) return [];
+    let changed = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * width + x) * 4;
+        if (Math.abs(luma(here, i) - luma(there, i)) > CHANGE_STEP) changed++;
+      }
+    }
+    return [changed / area];
+  });
+  return Math.min(...shares);
+}
+
+/** The part of the frame inside black bars (letterbox or pillarbox) that stay in every frame, or null without any. `cover` is left out: a camera may sit over a bar. */
+export function pictureArea(frames: FacecamFrame[], cover?: Box): Box | null {
+  const first = frames[0];
+  if (!first || frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) return null;
+  const { width, height } = first;
+  const brightest = new Float32Array(width * height);
+  for (const { data } of frames) {
+    for (let i = 0; i < brightest.length; i++) brightest[i] = Math.max(brightest[i]!, 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!);
+  }
+  const covered = (x: number, y: number) =>
+    !!cover && x >= cover.x * width && x < (cover.x + cover.width) * width && y >= cover.y * height && y < (cover.y + cover.height) * height;
+  const isBar = (pixels: [number, number][]) => {
+    let seen = 0;
+    let dark = 0;
+    for (const [x, y] of pixels) {
+      if (covered(x, y)) continue;
+      seen++;
+      if (brightest[y * width + x]! <= BAR_DARK) dark++;
+    }
+    return seen > 0 && dark >= seen * BAR_SHARE;
+  };
+  const row = (y: number, x0 = 0, x1 = width) => Array.from({ length: x1 - x0 }, (_, i): [number, number] => [x0 + i, y]);
+  const column = (x: number, y0: number, y1: number) => Array.from({ length: y1 - y0 }, (_, i): [number, number] => [x, y0 + i]);
+  const most = (size: number) => Math.floor(size * MAX_BAR);
+  let top = 0;
+  while (top < most(height) && isBar(row(top))) top++;
+  let bottom = 0;
+  while (bottom < most(height) && isBar(row(height - 1 - bottom))) bottom++;
+  let left = 0;
+  while (left < most(width) && isBar(column(left, top, height - bottom))) left++;
+  let right = 0;
+  while (right < most(width) && isBar(column(width - 1 - right, top, height - bottom))) right++;
+  if (!top && !bottom && !left && !right) return null;
+  return { x: left / width, y: top / height, width: (width - left - right) / width, height: (height - top - bottom) / height };
+}
+
 /** The layout and crops a stream's frames call for, from the people found on each (on a 16:9 source). */
-export function lookOf(frames: FoundPerson[][], { cameraOnly = false } = {}): StreamLook {
+export function lookOf(
+  frames: FoundPerson[][],
+  { cameraOnly = false, edges = null, pictures = null }: { cameraOnly?: boolean; edges?: SteadyEdges | null; pictures?: FacecamFrame[] | null } = {},
+): StreamLook {
   if (cameraOnly) {
     const matches = steadiest(frames, () => true);
     const centre = matches.length ? (() => { const box = middleOf(matches); return box.x + box.width / 2; })() : 0.5;
@@ -73,17 +249,25 @@ export function lookOf(frames: FoundPerson[][], { cameraOnly = false } = {}): St
     const width = (9 / 16) * (9 / 16);
     return { layout: "fullscreen", crops: { gameplay: { x: clamp(centre - width / 2, 0, 1 - width), y: 0, width, height: 1 } } };
   }
-  const matches = steadiest(frames, (person) => Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE);
-  if (!matches.length) return { layout: "blurred", crops: {} };
+  const live = (person: FoundPerson, frame: number) => {
+    if (!pictures) return true;
+    const share = changingShare(pictures, frame, person);
+    return share >= MIN_CHANGING && share <= MAX_CHANGING;
+  };
+  const matches = steadiest(frames, (person, frame) => person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && live(person, frame));
+  const withPicture = (look: StreamLook): StreamLook => {
+    const picture = pictures && pictureArea(pictures, look.crops.facecam);
+    return picture ? { ...look, picture } : look;
+  };
+  if (!matches.length) return withPicture(noFacecam());
   const box = middleOf(matches);
   const padX = box.width * PADDING;
   const padY = box.height * PADDING;
   const x = clamp(box.x - padX, 0, 1);
   const y = clamp(box.y - padY, 0, 1);
-  return {
-    layout: "split",
-    crops: { facecam: { x, y, width: Math.min(1 - x, box.width + 2 * padX), height: Math.min(1 - y, box.height + 2 * padY) } },
-  };
+  // No margin below: a camera cuts its person off at its bottom edge, so one there would be game.
+  const padded = { x, y, width: Math.min(1 - x, box.width + 2 * padX), height: Math.min(1, box.y + box.height - CUT_OFF) - y };
+  return withPicture({ layout: "split", crops: { facecam: edges ? cameraAround(box, padded, edges) : padded } });
 }
 
 let worker: Worker | null = null;
@@ -111,7 +295,8 @@ function detect(frames: FacecamFrame[]): Promise<FoundPerson[][]> {
   const id = ++asked;
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    worker!.postMessage({ id, frames } satisfies FacecamRequest, frames.map((frame) => frame.data.buffer));
+    // Copied, not transferred: the frames are read again here once the people come back.
+    worker!.postMessage({ id, frames } satisfies FacecamRequest);
   });
 }
 
@@ -127,7 +312,7 @@ export async function findStreamLook(
   const frames: FacecamFrame[] = [];
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (!track || !(await track.canDecode())) return { layout: "blurred", crops: {} };
+    if (!track || !(await track.canDecode())) return noFacecam();
     const width = Math.min(640, track.displayWidth);
     const sink = new CanvasSink(track, { width, height: Math.round((width * track.displayHeight) / track.displayWidth), fit: "fill", poolSize: 1 });
     const times = Array.from({ length: FRAMES }, (_, i) => from + ((to - from) * (i + 0.5)) / FRAMES);
@@ -142,8 +327,8 @@ export async function findStreamLook(
   } finally {
     input.dispose();
   }
-  if (!frames.length) return { layout: "blurred", crops: {} };
-  return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category) });
+  if (!frames.length) return noFacecam();
+  return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category), edges: steadyEdges(frames), pictures: frames });
 }
 
 /** Frames a second of `file`'s picture, or null when it can't be read. */

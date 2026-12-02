@@ -1,0 +1,156 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/account-sync-bus", () => ({ queueAccountSync: () => {} }));
+vi.mock("@/lib/guest", () => ({ ownerOf: (userId?: string) => userId }));
+const stored = new Map<string, string>();
+vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) });
+
+const { addedClip, clipFromMoment } = await import("./clip-studio");
+const templates = await import("./clip-templates");
+const { applyLook, clipTemplatesKey, deleteClipTemplate, hasLook, isClipTemplateRow, loadClipTemplates, lookOf, myClipTemplates, newClipsTemplate, preferredLayout } = templates;
+const { renameClipTemplate, restoreClipTemplateRows, saveClipTemplate, startNewClipsWith, styledLook, updateClipTemplate } = templates;
+
+import type { ClipEdit } from "./clip-studio";
+import type { StreamMoment, StreamVideo } from "./stream-clips";
+
+const video: StreamVideo = { id: "1", title: "Stream", seconds: 3600, channel: "tarik", login: "tarik", game: "VALORANT" };
+const moment: StreamMoment = { start: 1010, end: 1035, score: 80, title: "No way", caption: "", reason: "", words: [{ text: "no", start: 1010.2, end: 1010.5, speaker: "b" }], quiet: ["b"] };
+const facecam = { x: 0.02, y: 0.05, width: 0.2, height: 0.25 };
+const ui = { x: 0.4, y: 0, width: 0.2, height: 0.08 };
+
+/** A clip someone made their own: game UI layout, yellow captions up top, a sliding hook, agents' names on kills. */
+function styledClip(): ClipEdit {
+  const clip = clipFromMoment(moment, video);
+  clip.layout = "game-ui";
+  clip.crops = { facecam, ui };
+  clip.looked = true;
+  clip.captions = { ...clip.captions, style: "yellow", size: 90, color: "#FFE14D", words: 2, y: 0.2 };
+  clip.hook = { ...clip.hook, text: "Ace!", look: "comic", motion: "slide", seconds: 2 };
+  clip.killfeed = { on: true, looked: true, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true };
+  return clip;
+}
+
+describe("clip templates", () => {
+  it("save a clip's look without what's that clip's own, and survive a reload", () => {
+    loadClipTemplates("u1");
+    const template = saveClipTemplate("  My   look ", styledClip())!;
+    expect(template.name).toBe("My look");
+    expect(template.layout).toBe("game-ui");
+    // The facecam is looked for in every clip; the game's UI sits in the same place every stream.
+    expect(template.crops).toEqual({ ui });
+    expect(template.captions).not.toHaveProperty("off");
+    expect(template.hook).not.toHaveProperty("text");
+    startNewClipsWith(template.id);
+    const saved: unknown[] = JSON.parse(stored.get(clipTemplatesKey("u1"))!);
+    expect(saved.every(isClipTemplateRow)).toBe(true);
+    stored.set(clipTemplatesKey("u2"), stored.get(clipTemplatesKey("u1"))!);
+    loadClipTemplates("u2");
+    expect(myClipTemplates()).toEqual([template]);
+    expect(newClipsTemplate()).toBe(template.id);
+  });
+
+  it("rename, update from another clip, and delete with undo, which brings back what new clips start with", () => {
+    loadClipTemplates("u3");
+    const template = saveClipTemplate("A", styledClip())!;
+    startNewClipsWith(template.id);
+    expect(renameClipTemplate(template.id, "   ")).toBe(false);
+    renameClipTemplate(template.id, "B");
+    const plain = clipFromMoment(moment, video);
+    updateClipTemplate(template.id, plain);
+    expect(myClipTemplates()[0]).toMatchObject({ name: "B", layout: null, captions: { style: plain.captions.style } });
+    const gone = deleteClipTemplate(template.id);
+    expect(myClipTemplates()).toEqual([]);
+    expect(newClipsTemplate()).toBeUndefined();
+    restoreClipTemplateRows(gone);
+    expect(myClipTemplates()[0]?.name).toBe("B");
+    expect(newClipsTemplate()).toBe(template.id);
+  });
+
+  it("refuse an empty name", () => {
+    loadClipTemplates("u4");
+    expect(saveClipTemplate(" ", styledClip())).toBeUndefined();
+  });
+
+  it("give a new clip the look and keep its own words, title and switched-off voices", () => {
+    const look = lookOf(styledClip());
+    const clip = applyLook(clipFromMoment(moment, video), look);
+    expect(clip.captions).toMatchObject({ style: "yellow", size: 90, color: "#FFE14D", words: 2, y: 0.2, off: ["b"] });
+    expect(clip.hook).toMatchObject({ on: true, text: "No way", look: "comic", motion: "slide", seconds: 2 });
+    // The kills aren't read yet, so the killfeed stays off until they are, then shows the saved way.
+    expect(clip.killfeed).toEqual({ on: false, looked: false, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true });
+    // Its facecam hasn't been looked for, so the finder puts the layout in when it is.
+    expect(clip.layout).toBe("blurred");
+    expect(hasLook(clip, look)).toBe(false);
+    // Picked for this one clip, the layout goes on now; its facecam box can be dragged into place.
+    expect(applyLook(clipFromMoment(moment, video), look, true).layout).toBe("game-ui");
+  });
+
+  it("carry the channel tag's look but never its name, which stays each clip's own", () => {
+    const styled = { ...styledClip(), tag: { on: true, name: "tarik", logo: "kick" as const, look: "dark" as const, size: 100, x: 0.5, y: 0.8, animation: "slide" as const } };
+    const look = lookOf(styled);
+    expect(look.tag).not.toHaveProperty("name");
+    const named = () => ({ ...clipFromMoment(moment, video), tag: { ...styled.tag, on: false, name: "other" } });
+    expect(applyLook(named(), look).tag).toEqual({ ...styled.tag, name: "other" });
+    expect(applyLook(clipFromMoment(moment, video), look).tag).not.toHaveProperty("name");
+    // A template saved before tags were leaves the clip's own.
+    const { tag: _tag, ...old } = look;
+    expect(applyLook(named(), old).tag).toMatchObject({ on: false, name: "other" });
+    expect(isClipTemplateRow({ id: "t", name: "A", createdAt: "", updatedAt: "", ...look })).toBe(true);
+    expect(isClipTemplateRow({ id: "t", name: "A", createdAt: "", updatedAt: "", ...look, tag: { ...look.tag, look: "glow" } })).toBe(false);
+    const faded = (opacity: unknown) => isClipTemplateRow({ id: "t", name: "A", createdAt: "", updatedAt: "", ...look, tag: { ...look.tag, opacity } });
+    expect(faded(0.4)).toBe(true);
+    expect(faded(4)).toBe(false);
+    expect(faded("0.4")).toBe(false);
+  });
+
+  it("never put a hook on a clip picked by hand, whose title is only a time", () => {
+    const look = lookOf(styledClip());
+    expect(applyLook(addedClip(100, 30, video, "Clip at 1:40"), look).hook.on).toBe(false);
+    const off = lookOf({ ...styledClip(), hook: { ...styledClip().hook, on: false } });
+    expect(applyLook(clipFromMoment(moment, video), off).hook.on).toBe(false);
+  });
+
+  it("move a clip already looked at to the layout only when its facecam was found, keeping where it was", () => {
+    const look = lookOf(styledClip());
+    const withCam = { ...clipFromMoment(moment, video), layout: "split", looked: true, crops: { facecam: { x: 0.7, y: 0.6, width: 0.25, height: 0.3 } } };
+    applyLook(withCam, look);
+    expect(withCam.layout).toBe("game-ui");
+    expect(withCam.crops).toEqual({ ui, facecam: { x: 0.7, y: 0.6, width: 0.25, height: 0.3 } });
+    expect(hasLook(withCam, look)).toBe(true);
+    const noCam = { ...clipFromMoment(moment, video), layout: "blurred", looked: true, crops: {} };
+    applyLook(noCam, look);
+    expect(noCam.layout).toBe("blurred");
+  });
+
+  it("put the template's layout in when the finder found a facecam, and leave the rest to the finder", () => {
+    const found = { layout: "split" as const, crops: { facecam } };
+    expect(styledLook(found, "circle-facecam")).toEqual({ layout: "circle-facecam", crops: { facecam } });
+    expect(styledLook(found, "game-ui", { ui, facecam2: ui })).toEqual({ layout: "game-ui", crops: { ui, facecam } });
+    // No one on camera, a layout without one, or none saved: the finder's own choice.
+    expect(styledLook({ layout: "blurred" as const, crops: {} }, "game-ui")).toEqual({ layout: "blurred", crops: {} });
+    expect(styledLook(found, "fullscreen")).toBe(found);
+    expect(styledLook(found, null)).toBe(found);
+  });
+
+  it("keep the clip's own facecam layout when the facecam is looked for again", () => {
+    const look = lookOf(styledClip());
+    const clip = { ...clipFromMoment(moment, video), layout: "circle-facecam" };
+    expect(preferredLayout(clip, look).layout).toBe("circle-facecam");
+    expect(preferredLayout({ ...clip, layout: "blurred" }, look)).toEqual({ layout: "game-ui", crops: { ui } });
+    expect(preferredLayout({ ...clip, layout: "blurred" }, undefined)).toEqual({ layout: null, crops: {} });
+  });
+
+  it("refuse saved rows that don't hold up", () => {
+    loadClipTemplates("u5");
+    const template = saveClipTemplate("A", styledClip())!;
+    expect(isClipTemplateRow({ ...template, name: "" })).toBe(false);
+    expect(isClipTemplateRow({ ...template, layout: "nope" })).toBe(false);
+    expect(isClipTemplateRow({ ...template, crops: { ui: { x: "0" } } })).toBe(false);
+    expect(isClipTemplateRow({ ...template, captions: { ...template.captions, color: "red; background: url(x)" } })).toBe(false);
+    expect(isClipTemplateRow({ ...template, killfeed: { ...template.killfeed, animation: "spin" } })).toBe(false);
+  });
+});

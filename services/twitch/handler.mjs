@@ -2,13 +2,21 @@
 // commands in step, list the clips chat made, disconnect. Twitch's tokens never leave this service.
 
 import * as twitch from "./twitch.mjs";
-import { CHOICES, SETTINGS } from "./store.mjs";
+import { CHOICES, DEFAULT_REPLY, MOST_REPLY_LETTERS, SETTINGS } from "./store.mjs";
 
 const JSON_MAX = 16 * 1024;
 const MOST_COMMANDS = 5;
 const MOST_COMMAND_LETTERS = 30;
 const SESSIONS = new Map();
 const WINDOWS = new Map();
+/** Open event streams per person (a tab each), and in all. */
+const STREAMS = new Map();
+const MOST_STREAMS_EACH = 5;
+const MOST_STREAMS = 2000;
+/** Proxies drop a quiet connection; a comment line now and then keeps it open. */
+const BEAT_MS = 25_000;
+/** The sign-in was checked when the stream opened, so it ends now and then and the dashboard opens it again with a fresh one. */
+const STREAM_MS = 30 * 60_000;
 
 export class Refused extends Error {
   constructor(status, message) {
@@ -106,10 +114,22 @@ export function json(res, status, body) {
 
 const shown = (channel, live) => ({ login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, settings: channel.settings, listening: live?.listening(channel.broadcasterId) ?? false });
 
+/** The bot's message after a clip, on one line; empty goes back to the default. */
+export function replyOf(value) {
+  if (typeof value !== "string") throw new Refused(400, "That message can't be used.");
+  const text = value.replace(/\s+/g, " ").trim();
+  if (!text) return DEFAULT_REPLY;
+  if (text.length > MOST_REPLY_LETTERS) throw new Refused(400, `Keep the message under ${MOST_REPLY_LETTERS} letters.`);
+  // Twitch reads a message starting with / or . as a chat command.
+  if (/^[/.]/.test(text)) throw new Refused(400, "The message can't start with / or a dot.");
+  return text;
+}
+
 /** The changes a person asked for, each one checked: `commands` and any of the bot's settings. */
 export function changesOf(body) {
   const changes = {};
   if (body.commands !== undefined) changes.commands = commandsOf(body.commands);
+  if (body.reply !== undefined) changes.reply = replyOf(body.reply);
   for (const key of ["who", "cooldown", "clipSeconds"]) {
     if (body[key] === undefined) continue;
     if (!CHOICES[key].includes(body[key])) throw new Refused(400, "That setting isn't one plan.video offers.");
@@ -121,6 +141,42 @@ export function changesOf(body) {
     changes[key] = body[key];
   }
   return changes;
+}
+
+/** Sends the person's clips as chat asks for them, as server-sent events; 204 where no bot runs (the dashboard then only polls). */
+function watchClips(req, res, user, live) {
+  if (!live) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  const open = STREAMS.get(user.id) ?? 0;
+  let total = 0;
+  for (const count of STREAMS.values()) total += count;
+  if (open >= MOST_STREAMS_EACH || total >= MOST_STREAMS) throw new Refused(429, "Too many open tabs. Close one and try again.");
+  STREAMS.set(user.id, open + 1);
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" });
+  res.write(": open\n\n");
+  const stop = live.watch((userId, event) => {
+    if (userId === user.id) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  });
+  const beat = setInterval(() => res.write(": beat\n\n"), BEAT_MS);
+  const end = setTimeout(() => res.end(), STREAM_MS);
+  beat.unref?.();
+  end.unref?.();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    stop();
+    clearInterval(beat);
+    clearTimeout(end);
+    const left = (STREAMS.get(user.id) ?? 1) - 1;
+    if (left > 0) STREAMS.set(user.id, left);
+    else STREAMS.delete(user.id);
+  };
+  req.on("close", close);
+  res.on("close", close);
 }
 
 /** `live` is live.mjs's bot, or null where it isn't running (it's then only connecting and listing). */
@@ -157,6 +213,11 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
         command: row.command ?? "!clip",
       })),
     });
+    return;
+  }
+
+  if (req.method === "GET" && path === "/api/twitch/events") {
+    watchClips(req, res, user, live);
     return;
   }
 

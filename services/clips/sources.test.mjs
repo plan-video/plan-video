@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { chatText, findKickClips, kickChannel, readKickChat } from "./kick.mjs";
+import { chatText, findKickClips, kickChannel, kickStreamClips, readKickChat } from "./kick.mjs";
 import { parseChannel, parseLink, sourceOfId } from "./sources.mjs";
-import { twitchChannel } from "./twitch.mjs";
-import { chatLine, heatmapClips, refusal, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
+import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
+import { chatLine, downloadShare, heatmapClips, refusal, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
 const UUID = "db689b68-5d13-4eb7-8851-779ff19115ee";
 
@@ -79,6 +79,21 @@ test("a Twitch channel lists its finished broadcasts and its clips as Stream Cli
 
   const missing = async () => ({ ok: true, status: 200, json: async () => ({ data: { user: null } }) });
   await assert.rejects(twitchChannel("nobody", missing), { status: 404 });
+});
+
+test("a Twitch broadcast's viewer clips end where Twitch says, with the busiest found past its first 100", async () => {
+  const clip = (slug, viewCount, end, video = "2929683969") => ({ slug, title: slug, viewCount, durationSeconds: 30, videoOffsetSeconds: end, createdAt: "2026-11-15T17:43:35Z", thumbnailURL: "https://static-cdn.jtvnw.net/x/thumb-0000000000-1920x1080.jpg", curator: { displayName: "lexi" }, video: { id: video } });
+  const fetchImpl = async (url, init) => {
+    const { query } = JSON.parse(init.body);
+    if (!query.includes("owner")) return Response.json({ data: { video: { clips: { edges: [{ node: clip("Early-1", 10, 100) }, { node: clip("../bad", 999, 50) }] } } } });
+    if (query.includes("LAST_DAY")) return new Response("busy", { status: 503 });
+    return Response.json({ data: { video: { owner: { clips: { edges: [{ node: clip("Late-big", 6000, 20_000) }, { node: clip("Early-1", 10, 100) }, { node: clip("Other-stream", 9000, 500, "1") }] } } } } });
+  };
+  assert.deepEqual(await twitchStreamClips("2929683969", fetchImpl), [
+    { id: "twclip:Late-big", title: "Late-big", start: 19_970, duration: 30, views: 6000, by: "lexi", createdAt: "2026-11-15T17:43:35Z", thumb: "https://static-cdn.jtvnw.net/x/thumb-0000000000-480x272.jpg" },
+    { id: "twclip:Early-1", title: "Early-1", start: 70, duration: 30, views: 10, by: "lexi", createdAt: "2026-11-15T17:43:35Z", thumb: "https://static-cdn.jtvnw.net/x/thumb-0000000000-480x272.jpg" },
+  ]);
+  await assert.rejects(twitchStreamClips("1/../x", fetchImpl), { status: 400 });
 });
 
 test("a Kick channel lists its finished broadcasts and its clips, and leaves out what it can't open", async () => {
@@ -171,6 +186,10 @@ test("a Kick clip is placed by when it was made, when Kick doesn't say where it 
     { start: 300, duration: 30, views: 900, title: "no way" },
     { start: 100, duration: 20, views: 10, title: "given" },
   ]);
+  assert.deepEqual((await kickStreamClips(kickVideo, fetchImpl)).map((clip) => [clip.id, clip.start, clip.createdAt]), [
+    [null, 300, at(330)],
+    [null, 100, at(999)],
+  ]);
   assert.equal(chatText("W [emote:2894538:adinW]"), "W adinW");
 });
 
@@ -199,6 +218,13 @@ test("YouTube's chat replay, storyboard, heatmap and pieces are read from what y
   ];
   assert.deepEqual(Object.values(youtubeRenditions(formats, 1080)).map((format) => format.format_id), ["312", "234"]);
   assert.deepEqual(Object.values(youtubeRenditions(formats, 480)).map((format) => format.format_id), ["231", "234"]);
+});
+
+test("how much of YouTube's sound is down is read from yt-dlp's progress, with its guess when the size isn't known", () => {
+  assert.equal(downloadShare("planvideo-progress 31744 126976 NA"), 0.25);
+  assert.equal(downloadShare("planvideo-progress 500 NA 1000.5"), 500 / 1000.5);
+  assert.equal(downloadShare("planvideo-progress 500 NA NA"), null);
+  assert.equal(downloadShare("/tmp/scan/audio.m4a"), null);
 });
 
 test("yt-dlp's refusals are said in words a person can act on", () => {

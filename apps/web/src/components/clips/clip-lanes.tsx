@@ -1,0 +1,384 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import AtSign from "lucide-solid/icons/at-sign";
+import AudioLines from "lucide-solid/icons/audio-lines";
+import Crosshair from "lucide-solid/icons/crosshair";
+import Music from "lucide-solid/icons/eighth-notes";
+import FishingHook from "lucide-solid/icons/fishing-hook";
+import MessageSquare from "lucide-solid/icons/message-square";
+import Sparkles from "lucide-solid/icons/sparkles";
+import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
+
+import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
+import { effectLabel } from "@/lib/clip-sound-effects";
+import { clock, type ClipEdit } from "@/lib/clip-studio";
+import { clipTagOf, tagWords } from "@/lib/clip-tag";
+import { VISUAL_SECONDS, visualEffectInfo } from "@/lib/clip-visual-effects";
+import { cx } from "@/lib/cva";
+import { t } from "@/lib/i18n";
+
+import { CHAT_EXTENSION } from "./clip-chat-tab";
+import { openExtension, openedExtension } from "./clip-extensions";
+import { inspectorTab, showInspectorTab } from "./clip-inspector";
+import { TAG_EXTENSION } from "./clip-tag-tab";
+import { openVisualEffect } from "./clip-visual-effects-tab";
+import { setEditingPicture } from "./picture-style";
+
+import type { StreamVideo } from "@/lib/stream-clips";
+import type { TrimView } from "./trim-bar";
+
+type ClipLanesProps = {
+  view: TrimView;
+  video: StreamVideo;
+  clip: ClipEdit;
+  update(change: (clip: ClipEdit) => void): void;
+  /** Broadcast seconds. */
+  onSeek(at: number): void;
+};
+
+/** Each lane's tint; the words on it stay the foreground colour, so they read in both themes. */
+const TINT: Record<LaneId, { block: string; icon: string }> = {
+  text: { block: "bg-violet-500/20 inset-ring-violet-500/45", icon: "text-violet-500" },
+  pictures: { block: "bg-sky-500/20 inset-ring-sky-500/45", icon: "text-sky-500" },
+  effects: { block: "bg-amber-500/20 inset-ring-amber-500/50", icon: "text-amber-500" },
+  audio: { block: "bg-emerald-500/20 inset-ring-emerald-500/45", icon: "text-emerald-500" },
+  killfeed: { block: "bg-rose-500/20 inset-ring-rose-500/45", icon: "text-rose-500" },
+};
+/** Solid, for the marks along the frames. */
+const MARK: Record<LaneId, string> = { text: "bg-violet-500", pictures: "bg-sky-500", effects: "bg-amber-500", audio: "bg-emerald-500", killfeed: "bg-rose-500" };
+/** Bottom up: the sound nearest the waveform, the words on top. */
+const MARK_ORDER: LaneId[] = ["audio", "effects", "killfeed", "pictures", "text"];
+const ROW = 18;
+const GAP = 2;
+/** Narrower than these in pixels, a block leaves out its name, then its icon too; hovering still names it. */
+const NAME_WIDTH = 44;
+const ICON_WIDTH = 18;
+/** Pixels a press moves before it drags the block instead of opening it. */
+const DRAG_MOVE = 3;
+const HOOK_SECONDS = { least: 1, most: 8 };
+const KILLFEED_EXTENSION = "valorant-killfeed";
+
+const round = (value: number, step: number) => Math.round(value / step) * step;
+
+/** Placed at a moment by the person, so it can be dragged to another. */
+const movable = (item: LaneItem): item is Extract<LaneItem, { kind: "chat" | "visual" | "sound" }> => item.kind === "chat" || item.kind === "visual" || item.kind === "sound";
+const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook";
+
+/** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
+function inFocus(item: LaneItem): boolean {
+  switch (inspectorTab()) {
+    case "hook":
+      return item.kind === "hook";
+    case "captions":
+      return item.kind === "picture" && item.image.on === "captions";
+    case "effects":
+      return item.kind === "visual" || item.kind === "sound" || item.kind === "music";
+    case "extensions": {
+      const open = openedExtension();
+      return (item.kind === "chat" && open === CHAT_EXTENSION) || (item.kind === "tag" && open === TAG_EXTENSION) || (item.kind === "kill" && open === KILLFEED_EXTENSION);
+    }
+    default:
+      return false;
+  }
+}
+
+/** A hairline along the bottom of the frames for each thing on the clip, one line per lane in use, so none hides another. */
+export function ClipMarks(props: { view: TrimView; video: StreamVideo; clip: ClipEdit }) {
+  const items = createMemo(() => laneItems(props.clip, props.video));
+  const used = createMemo(() => MARK_ORDER.filter((lane) => items().some((item) => LANE_OF[item.kind] === lane)));
+  return (
+    <For each={items()}>
+      {(item) => (
+        <span
+          class={cx("pointer-events-none absolute h-0.5 min-w-[3px] rounded-full", MARK[LANE_OF[item.kind]], item.off && "opacity-40")}
+          style={{
+            bottom: `${2 + used().indexOf(LANE_OF[item.kind]) * 3}px`,
+            left: `${props.view.at(item.start)}%`,
+            width: `${props.view.at(item.end) - props.view.at(item.start)}%`,
+          }}
+        />
+      )}
+    </For>
+  );
+}
+
+/** The open tab's things in a lane under the frames: click one to go to it, drag one to move it. */
+export function ClipLanes(props: ClipLanesProps) {
+  /** Each item by its key with its lane, so a block stays the same element as it's dragged and never loses the pointer. */
+  const placed = createMemo(() => {
+    const byKey = new Map<string, { item: LaneItem; lane: LaneId; row: number }>();
+    // A second row only where two overlap, so one never hides the other.
+    const lanes = clipLanes(laneItems(props.clip, props.video).filter(inFocus), 2).map((lane) => {
+      lane.rows.forEach((row, index) => row.forEach((item) => byKey.set(item.key, { item, lane: lane.id, row: index })));
+      return { id: lane.id, rows: lane.rows.length };
+    });
+    return { byKey, lanes };
+  });
+  const laneIds = () => placed().lanes.map((lane) => lane.id);
+  const rowsOf = (id: LaneId) => placed().lanes.find((lane) => lane.id === id)?.rows ?? 1;
+  const keysOf = (id: LaneId) => [...placed().byKey].flatMap(([key, entry]) => (entry.lane === id ? [key] : []));
+  const [chosen, setChosen] = createSignal<string | null>(null);
+  const [held, setHeld] = createSignal<string | null>(null);
+
+  // One address per picture, kept while the picture is.
+  const thumbs = createMemo((previous: Map<string, { blob: Blob; url: string }> | undefined) => {
+    const next = new Map<string, { blob: Blob; url: string }>();
+    for (const image of props.clip.images ?? []) {
+      const kept = previous?.get(image.id);
+      next.set(image.id, kept?.blob === image.blob ? kept : { blob: image.blob, url: URL.createObjectURL(image.blob) });
+    }
+    for (const [id, entry] of previous ?? []) if (next.get(id) !== entry) URL.revokeObjectURL(entry.url);
+    return next;
+  });
+  onCleanup(() => thumbs().forEach((entry) => URL.revokeObjectURL(entry.url)));
+
+  const label = (item: LaneItem): string => {
+    switch (item.kind) {
+      case "hook":
+        return item.text;
+      case "tag":
+        return tagWords(clipTagOf(props.clip.tag), props.clip.video ?? props.video).name || t("Channel tag");
+      case "chat":
+        return item.chat.text;
+      case "picture":
+        return item.image.on === "hook" ? t("Hook picture") : t("Picture");
+      case "visual":
+        return t(visualEffectInfo(item.effect.kind).label);
+      case "sound":
+        return "sound" in item.effect ? t(effectLabel(item.effect)) : item.effect.name;
+      case "music":
+        return item.music.name;
+      case "kill":
+        return `${item.kill.killer.name} → ${item.kill.victim.name}`;
+    }
+  };
+
+  const icon = (item: LaneItem, tint: string): JSX.Element => {
+    const glyph = cx("size-3 shrink-0", tint);
+    switch (item.kind) {
+      case "hook":
+        return <FishingHook class={glyph} aria-hidden="true" />;
+      case "tag":
+        return <AtSign class={glyph} aria-hidden="true" />;
+      case "chat":
+        return <MessageSquare class={glyph} aria-hidden="true" />;
+      case "visual":
+        return <Sparkles class={glyph} aria-hidden="true" />;
+      case "sound":
+        return <AudioLines class={glyph} aria-hidden="true" />;
+      case "music":
+        return <Music class={glyph} aria-hidden="true" />;
+      case "kill":
+        return <Crosshair class={glyph} aria-hidden="true" />;
+      case "picture":
+        return null;
+    }
+  };
+
+  /** Takes the inspector to the thing's settings, as a click on it in the preview does. */
+  const open = (item: LaneItem) => {
+    setChosen(item.key);
+    props.onSeek(Math.min(props.clip.end, Math.max(props.clip.start, item.start)));
+    switch (item.kind) {
+      case "hook":
+        return showInspectorTab("hook");
+      case "picture":
+        if (item.image.on === "hook") return showInspectorTab("hook");
+        showInspectorTab("captions");
+        return setEditingPicture(item.image.id);
+      case "visual":
+        showInspectorTab("effects");
+        return openVisualEffect(item.effect.id);
+      case "sound":
+      case "music":
+        return showInspectorTab("effects");
+      case "tag":
+      case "chat":
+      case "kill":
+        showInspectorTab("extensions");
+        return openExtension(item.kind === "tag" ? TAG_EXTENSION : item.kind === "chat" ? CHAT_EXTENSION : KILLFEED_EXTENSION);
+    }
+  };
+
+  /** Moves a placed thing to broadcast second `at`, kept inside the trim so a drag never loses it. */
+  const place = (item: LaneItem, at: number) => {
+    if (!movable(item)) return;
+    const next = round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, at)), 0.01);
+    const id = item.kind === "chat" ? item.chat.id : item.effect.id;
+    props.update((clip) => {
+      if (item.kind === "chat") clip.chats = clip.chats?.map((chat) => (chat.id === id ? { ...chat, at: next } : chat));
+      else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === id ? { ...effect, at: next } : effect));
+      else clip.effects = clip.effects?.map((effect) => (effect.id === id ? { ...effect, at: next } : effect));
+    });
+  };
+
+  const stretch = (item: LaneItem, seconds: number) => {
+    if (item.kind === "hook") {
+      const next = round(Math.min(HOOK_SECONDS.most, Math.max(HOOK_SECONDS.least, seconds)), 0.1);
+      props.update((clip) => {
+        clip.hook.seconds = next;
+      });
+    } else if (item.kind === "visual") {
+      const next = round(Math.min(VISUAL_SECONDS.most, Math.max(VISUAL_SECONDS.least, seconds)), 0.1);
+      props.update((clip) => {
+        clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, seconds: next } : effect));
+      });
+    }
+  };
+
+  const remove = (item: LaneItem) => {
+    if (!movable(item)) return;
+    const id = item.kind === "chat" ? item.chat.id : item.effect.id;
+    setChosen(null);
+    props.update((clip) => {
+      if (item.kind === "chat") {
+        clip.chats = clip.chats?.filter((chat) => chat.id !== id);
+        if (!clip.chats?.length) delete clip.chats;
+      } else if (item.kind === "visual") {
+        clip.visuals = clip.visuals?.filter((effect) => effect.id !== id);
+        if (!clip.visuals?.length) delete clip.visuals;
+      } else {
+        clip.effects = clip.effects?.filter((effect) => effect.id !== id);
+        if (!clip.effects?.length) delete clip.effects;
+      }
+    });
+  };
+
+  const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : item.start);
+  const secondsOf = (item: LaneItem) => (item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : 0);
+
+  /** A drag moves the block, or stretches it from its end; a press without one opens it. */
+  let dragged = false;
+  const press = (item: LaneItem, how: "move" | "stretch") => (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    (event.currentTarget as HTMLElement).closest("button")?.focus({ preventScroll: true });
+    const x = event.clientX;
+    const from = how === "move" ? atOf(item) : secondsOf(item);
+    dragged = false;
+    if (how === "move" && !movable(item)) {
+      event.stopPropagation();
+      return;
+    }
+    props.view.follow(
+      event,
+      (next) => {
+        if (!dragged && Math.abs(next.clientX - x) < DRAG_MOVE) return;
+        dragged = true;
+        setHeld(item.key);
+        const moved = from + (next.clientX - x) * props.view.perPixel();
+        if (how === "move") place(item, props.view.snap(moved, next, [from]));
+        else stretch(item, moved);
+      },
+      () => setHeld(null),
+    );
+  };
+
+  const keys = (item: LaneItem) => (event: KeyboardEvent) => {
+    if ((event.key === "Delete" || event.key === "Backspace") && movable(item)) {
+      event.preventDefault();
+      event.stopPropagation();
+      remove(item);
+      return;
+    }
+    const step = (event.shiftKey ? 1 : 0.1) * (event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0);
+    if (!step || !movable(item)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    place(item, atOf(item) + step);
+  };
+
+  const title = (item: LaneItem) =>
+    [
+      `${label(item)} · ${clock(Math.max(0, item.start - props.clip.start), true)}`,
+      item.off ? t("Not in the clip: it's in a cut or outside the trim.") : movable(item) ? t("Drag to move it. Delete removes it.") : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+  const block = (key: string) => {
+    const entry = () => placed().byKey.get(key);
+    return <Show when={entry()}>{(shown) => blockOf(() => shown().item, shown().lane, () => shown().row)}</Show>;
+  };
+
+  /** One thing's block; its kind and lane never change, its times and words follow the clip. */
+  const blockOf = (item: () => LaneItem, lane: LaneId, row: () => number) => {
+    const pixels = () => (item().end - item().start) / props.view.perPixel();
+    const thumb = () => {
+      const now = item();
+      return now.kind === "picture" ? thumbs().get(now.image.id)?.url : undefined;
+    };
+    // Music fades in and out over its block, as it does in the post.
+    const fade = () => {
+      const now = item();
+      const length = now.end - now.start;
+      if (now.kind !== "music" || length <= 0) return undefined;
+      const rise = Math.min(50, ((now.music.fadeIn ?? 0) / length) * 100);
+      const fall = Math.min(50, ((now.music.fadeOut ?? 0) / length) * 100);
+      return `linear-gradient(to right, rgb(0 0 0 / 0.35), black ${rise}%, black ${100 - fall}%, rgb(0 0 0 / 0.35))`;
+    };
+    return (
+      <button
+        type="button"
+        class={cx(
+          "absolute flex min-w-1.5 items-center gap-1 overflow-hidden rounded-[4px] px-1 text-left text-[11px] leading-none whitespace-nowrap text-foreground inset-ring-1 outline-none focus-ring",
+          TINT[lane].block,
+          movable(item()) ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
+          item().off && "opacity-45",
+          (chosen() === item().key || held() === item().key) && "z-[2] inset-ring-2 inset-ring-foreground",
+        )}
+        style={{
+          top: `${row() * (ROW + GAP)}px`,
+          height: `${ROW}px`,
+          left: `${props.view.at(item().start)}%`,
+          width: `${props.view.at(item().end) - props.view.at(item().start)}%`,
+          ...(thumb() ? { "background-image": `url("${thumb()}")`, "background-size": "auto 100%", "background-repeat": "repeat-x" } : {}),
+          ...(fade() ? { "mask-image": fade() } : {}),
+        }}
+        title={title(item())}
+        aria-label={label(item())}
+        onPointerDown={(event) => press(item(), "move")(event)}
+        onClick={() => {
+          if (dragged) dragged = false;
+          else open(item());
+        }}
+        onKeyDown={(event) => keys(item())(event)}
+      >
+        <Show when={!thumb() && pixels() >= ICON_WIDTH}>
+          {icon(item(), TINT[lane].icon)}
+          <Show when={pixels() >= NAME_WIDTH}>
+            <span class="pointer-events-none min-w-0 truncate">{label(item())}</span>
+          </Show>
+        </Show>
+        <Show when={stretchable(item()) && !item().off}>
+          <span
+            class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize hover:bg-foreground/30"
+            title={t("Drag to change how long it lasts")}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              press(item(), "stretch")(event);
+            }}
+          />
+        </Show>
+      </button>
+    );
+  };
+
+  return (
+    <Show when={laneIds().length}>
+      <div class="mt-1 flex cursor-pointer flex-col gap-0.5" onPointerDown={(event) => props.view.seek(event)}>
+        <For each={laneIds()}>
+          {(id) => (
+            <div class="relative" style={{ height: `${rowsOf(id) * (ROW + GAP) - GAP}px` }}>
+              <For each={Array.from({ length: rowsOf(id) }, (_, row) => row)}>
+                {(row) => <div class="absolute inset-x-0 rounded-[4px] bg-(--plane-layer-1)/60" style={{ top: `${row * (ROW + GAP)}px`, height: `${ROW}px` }} />}
+              </For>
+              <For each={keysOf(id)}>{block}</For>
+            </div>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}

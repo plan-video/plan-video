@@ -24,6 +24,9 @@ export const TextStyle = trait({
 	letterSpacing: undefined as number | undefined, // extra spacing between characters (px)
 });
 
+/** A rounded box behind each line of the words, in this colour. */
+export const TextBox = trait({ color: 0xFFFFFF });
+
 // Character range a TextStyle override applies to; end null = to the end.
 export const TextRange = trait({ start: 0, end: null as number | null });
 

@@ -1,0 +1,483 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { describe, expect, it } from "vitest";
+
+import { getTextLook } from "@plan.video/runtime";
+
+import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, buildPost, captionsPlace, dropKeys, hookMiddle, killfeedBoxes, postLayout, type PostHook, type PostImage } from "./post-builder";
+import { tagWindow } from "./clip-tag";
+import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
+import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
+
+const source = { width: 1920, height: 1080 };
+
+/** The part of the gameplay crop the main gameplay slot shows, in source pixels. */
+function shownGameplay(facecam: { x: number; y: number; width: number; height: number }, picture?: { x: number; y: number; width: number; height: number }) {
+  const { slots, crops } = postLayout("split", source, { facecam }, picture);
+  const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur)!;
+  return coverRect(crops.gameplay!, slot.box.width / slot.box.height);
+}
+
+describe("postLayout", () => {
+  it("keeps the gameplay centred and top to bottom beside a facecam clear of the middle", () => {
+    for (const facecam of [
+      { x: 0, y: 0.08, width: 0.26, height: 0.26 },
+      { x: 0.8, y: 0, width: 0.2, height: 0.2 },
+    ]) {
+      const shown = shownGameplay(facecam);
+      expect(shown.x + shown.width / 2).toBeCloseTo(source.width / 2, 0);
+      expect(shown.y).toBe(0);
+      expect(shown.height).toBe(source.height);
+    }
+  });
+
+  it("keeps the crosshair in the middle when a facecam only clips the gameplay's edge", () => {
+    for (const [layout, facecam] of [
+      ["split", { x: 0.78, y: 0, width: 0.22, height: 0.3 }],
+      ["deadlock-stacked", { x: 0, y: 0.55, width: 0.16, height: 0.3 }],
+      ["valorant-boxed", { x: 0.8, y: 0.55, width: 0.2, height: 0.3 }],
+    ] as const) {
+      const { slots, crops } = postLayout(layout, source, { facecam });
+      const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur)!;
+      const shown = coverRect(crops.gameplay!, slot.box.width / slot.box.height);
+      expect(shown.x + shown.width / 2).toBeCloseTo(source.width / 2, 6);
+      expect(shown.height).toBeCloseTo(source.height, 6);
+    }
+  });
+
+  it("moves the gameplay clear of a facecam that reaches into the middle, as little as it can", () => {
+    for (const facecam of [
+      { x: 0, y: 0.3, width: 0.4, height: 0.45 },
+      { x: 0.6, y: 0.35, width: 0.4, height: 0.3 },
+      { x: 0.25, y: 0, width: 0.5, height: 0.3 },
+      { x: 0.3, y: 0.62, width: 0.4, height: 0.38 },
+    ]) {
+      const shown = shownGameplay(facecam);
+      const cam = { x: facecam.x * source.width, y: facecam.y * source.height, width: facecam.width * source.width, height: facecam.height * source.height };
+      const apart =
+        shown.x >= cam.x + cam.width || shown.x + shown.width <= cam.x || shown.y >= cam.y + cam.height || shown.y + shown.height <= cam.y;
+      expect(apart).toBe(true);
+      expect(shown.x).toBeGreaterThanOrEqual(0);
+      expect(shown.x + shown.width).toBeLessThanOrEqual(source.width + 1e-6);
+      expect(shown.y + shown.height).toBeLessThanOrEqual(source.height + 1e-6);
+    }
+    // Just past the camera's edge, not as far as the room beside it allows.
+    const shown = shownGameplay({ x: 0, y: 0.3, width: 0.4, height: 0.45 });
+    expect(shown.x).toBeCloseTo((0.4 + 0.005) * source.width, 0);
+  });
+
+  it("clears a facecam in a corner by zooming in a little, staying near the middle", () => {
+    const facecam = { x: 0.72, y: 0.14, width: 0.27, height: 0.27 };
+    const { slots, crops } = postLayout("deadlock-stacked", source, { facecam });
+    const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur)!;
+    const shown = coverRect(crops.gameplay!, slot.box.width / slot.box.height);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(facecam.x * source.width);
+    expect(Math.abs(shown.x + shown.width / 2 - source.width / 2)).toBeLessThan(0.05 * source.width);
+  });
+
+  it("leaves the facecam in the gameplay of a layout that doesn't show it", () => {
+    const { slots, crops } = postLayout("deadlock-game", source, { facecam: { x: 0.25, y: 0, width: 0.5, height: 0.3 } });
+    const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur)!;
+    const shown = coverRect(crops.gameplay!, slot.box.width / slot.box.height);
+    expect(shown.x + shown.width / 2).toBeCloseTo(source.width / 2, 6);
+  });
+
+  it("keeps the gameplay inside the stream's black bars", () => {
+    const picture = { x: 0, y: 0.06, width: 1, height: 0.88 };
+    for (const facecam of [
+      { x: 0, y: 0.08, width: 0.26, height: 0.26 },
+      { x: 0, y: 0.43, width: 0.21, height: 0.3 },
+    ]) {
+      const shown = shownGameplay(facecam, picture);
+      expect(shown.y).toBeCloseTo(picture.y * source.height, 6);
+      expect(shown.y + shown.height).toBeCloseTo((picture.y + picture.height) * source.height, 6);
+      expect(shown.x + shown.width / 2).toBeCloseTo(source.width / 2, 6);
+    }
+    const { slots, crops } = postLayout("blurred", source, {}, picture);
+    const band = slots.find((slot) => !slot.blur)!.box;
+    const shown = coverRect(crops.gameplay!, band.width / band.height);
+    expect(shown.y).toBeGreaterThanOrEqual(picture.y * source.height - 1e-6);
+    expect(shown.y + shown.height).toBeLessThanOrEqual((picture.y + picture.height) * source.height + 1e-6);
+  });
+
+  it("zooms in no more than the picture stays sharp at", () => {
+    for (const facecam of [
+      { x: 0, y: 0.3, width: 0.4, height: 0.45 },
+      { x: 0.25, y: 0, width: 0.5, height: 0.3 },
+      { x: 0.72, y: 0.14, width: 0.27, height: 0.27 },
+    ]) {
+      const { crops } = postLayout("split", source, { facecam });
+      expect(crops.gameplay!.height).toBeGreaterThanOrEqual(source.height / 1.6 - 1e-6);
+    }
+  });
+});
+
+describe("captionsPlace", () => {
+  it("keeps the captions on a short facecam's seam until a hook would sit on them", () => {
+    const { slots } = postLayout("split", source, { facecam: { x: 0, y: 0, width: 0.3, height: 0.2 } });
+    const seam = slots.find((slot) => slot.crop === "gameplay")!.box.y;
+    expect(captionsPlace(slots) * LAYOUT_HEIGHT).toBe(seam);
+    const hook = { text: "Is this guy cheating?", seconds: 3, size: HOOK_SIZE, y: HOOK_Y, look: "cinema" as const };
+    const middle = captionsPlace(slots, hook) * LAYOUT_HEIGHT;
+    const hookFoot = HOOK_Y * LAYOUT_HEIGHT + 1.05 * HOOK_SIZE * 1.1;
+    expect(middle - hookFoot).toBeGreaterThanOrEqual(100);
+    const { slots: tall } = postLayout("split", source, { facecam: { x: 0, y: 0, width: 0.3, height: 0.5 } });
+    expect(captionsPlace(tall, hook)).toBe(captionsPlace(tall));
+  });
+});
+
+describe("hook and captions placement", () => {
+  const facecam = { x: 0, y: 0, width: 0.25, height: 0.25 };
+  const overlaps = (top: number, bottom: number, box: Box) => top < box.y + box.height && bottom > box.y;
+  const clearOf = (slots: Slot[], float = false) =>
+    slots.filter((slot) => !slot.blur && ["facecam", "facecam2", "ui", "hud"].includes(slot.crop) && (!float || slot.float || slot.crop === "hud")).map((slot) => slot.box);
+
+  for (const layout of [...STREAM_LAYOUTS, ...GAME_LAYOUTS]) {
+    it(`keeps the hook off faces and the game's UI, and the captions off both, on ${layout.id}`, () => {
+      const { slots } = postLayout(layout.id, source, { facecam });
+      for (const [look, motion] of [["white-box", "pop"], ["hook", "pop"], ["italic", "drop"]] as const) {
+        const hook = { text: "Is this guy cheating?", seconds: 3, size: HOOK_SIZE, look, motion };
+        const middle = hookMiddle(slots, hook);
+        const shape = getTextLook(look)!;
+        const half = (shape.leading ? shape.leading * 1.2 : 1.05) * HOOK_SIZE * shape.size;
+        for (const box of clearOf(slots)) expect(overlaps(middle - half, middle + half, box), `${look} hook over ${JSON.stringify(box)}`).toBe(false);
+        const captions = captionsPlace(slots, hook) * LAYOUT_HEIGHT;
+        expect(overlaps(captions - 60, captions + 60, { x: 0, y: middle - half - 40, width: 1080, height: 2 * half + 80 }), `captions on the ${look} hook`).toBe(false);
+        for (const box of clearOf(slots, true)) expect(overlaps(captions - 60, captions + 60, box), `captions over ${JSON.stringify(box)}`).toBe(false);
+      }
+    });
+  }
+
+  it("drops the hook into the middle of a frame with room there", () => {
+    const { slots } = postLayout("blurred", source, {});
+    expect(hookMiddle(slots, { text: "Hi", seconds: 3, motion: "drop" })).toBe(LAYOUT_HEIGHT / 2);
+    expect(hookMiddle(slots, { text: "Hi", seconds: 3, motion: "pop" })).toBe(HOOK_Y * LAYOUT_HEIGHT);
+  });
+
+  it("keeps a hook put by hand where it was put", () => {
+    const { slots } = postLayout("small-facecam", source, { facecam });
+    expect(hookMiddle(slots, { text: "Hi", seconds: 3, y: 0.5 })).toBe(LAYOUT_HEIGHT / 2);
+  });
+
+  it("puts the captions on the seam when the facecam sits under the game", () => {
+    const { slots } = postLayout("basecam", source, { facecam });
+    const cam = slots.find((slot) => slot.crop === "facecam")!.box;
+    expect(captionsPlace(slots) * LAYOUT_HEIGHT).toBe(cam.y);
+  });
+});
+
+describe("the drop hook", () => {
+  const spec = (hook: PostHook, hookSounds?: { in: string; out: string }) =>
+    buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: null, hook, hookSounds });
+  const hook: PostHook = { text: "BABA still dominates", seconds: 3.2, look: "italic", motion: "drop", sounds: true };
+  const sounds = { in: "sounds/hook-in.wav", out: "sounds/hook-out.wav" };
+
+  it("falls in from above, lands, then whips off to the right, blurred at both ends", () => {
+    const text = spec(hook).children.find((child) => child.tag === "text")!;
+    const tracks = Object.fromEntries(text.children.filter((child) => child.tag === "keyframeTrack").map((track) => [track.props.property, track.children.map((key) => key.props)]));
+    expect(tracks.offsetY![0]).toMatchObject({ time: 0, value: -520 });
+    expect(tracks.offsetY!.at(-1)).toMatchObject({ value: 0 });
+    expect(tracks.offsetX!.at(-1)).toMatchObject({ time: 3.2, value: 1100 });
+    expect(tracks.blur![0]!.value).toBeGreaterThan(0);
+    expect(tracks.blur!.at(-1)).toMatchObject({ time: 3.2 });
+    expect(tracks.blur!.at(-1)!.value).toBeGreaterThan(0);
+    // Lands before it leaves, and holds sharp between.
+    expect(tracks.offsetY!.at(-1)!.time).toBeLessThanOrEqual(tracks.offsetX![0]!.time as number);
+    expect(text.children.some((child) => child.tag === "animation")).toBe(false);
+  });
+
+  it("swishes as it starts and whooshes out ending as it leaves, only with sounds on and their files there", () => {
+    const audio = spec(hook, sounds).children.filter((child) => child.tag === "audio");
+    expect(audio.map((node) => [node.props.src, node.props.start, node.props.end])).toEqual([
+      ["sounds/hook-in.wav", 0, HOOK_SOUND_SECONDS.in],
+      ["sounds/hook-out.wav", 3.2 - HOOK_SOUND_SECONDS.out, 3.2],
+    ]);
+    expect(audio.map((node) => node.props.volume)).toEqual([-6, -6]);
+    const quiet = spec({ ...hook, volume: 0.25 }, sounds).children.filter((child) => child.tag === "audio");
+    expect(quiet.map((node) => node.props.volume)).toEqual([-12, -12]);
+    expect(spec({ ...hook, volume: 0 }, sounds).children.some((child) => child.tag === "audio")).toBe(false);
+    expect(spec({ ...hook, sounds: false }, sounds).children.some((child) => child.tag === "audio")).toBe(false);
+    expect(spec(hook).children.some((child) => child.tag === "audio")).toBe(false);
+    expect(spec({ ...hook, motion: "pop" }, sounds).children.some((child) => child.tag === "audio")).toBe(false);
+  });
+
+  it("carries the hook's picture along with its words, clear of them, popping a beat after", () => {
+    const picture = { src: "pictures/baba.png", width: 400, height: 400, on: "hook" as const };
+    const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: null, hook, images: [picture] });
+    const rect = scene.children.find((child) => child.props.name === "Hook picture")!;
+    const text = scene.children.find((child) => child.tag === "text")!;
+    expect(scene.children.indexOf(rect)).toBeLessThan(scene.children.indexOf(text));
+    expect(rect.children[0]).toMatchObject({ tag: "imagePaint", props: { src: "pictures/baba.png" } });
+    const tracks = (node: typeof rect) => node.children.filter((child) => child.tag === "keyframeTrack").map((track) => JSON.stringify(track));
+    expect(tracks(rect)).toEqual(tracks(text));
+    expect(rect.children.find((child) => child.tag === "animation")!.props).toMatchObject({ type: "pop", delay: HOOK_IMAGE_DELAY });
+    const top = (text.props.y as number) + (text.props.height as number) / 2 - 1.2 * 0.78 * 88 * 0.85;
+    expect((rect.props.y as number) + (rect.props.height as number)).toBeLessThanOrEqual(top);
+  });
+
+  it("shows caption pictures at their own size for their stretch, above the words or where they were put, moving as asked", () => {
+    const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
+    const scene = (images: PostImage[]) =>
+      buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", y: 0.7 }, images }).children.find((child) => child.props.name === "Picture")!;
+    const rect = scene([picture]);
+    expect(rect.props).toMatchObject({ start: 5, end: 6.6, width: 420, height: 210, x: 330 });
+    expect((rect.props.y as number) + 210).toBeLessThan(0.7 * LAYOUT_HEIGHT - 60);
+    expect(rect.children.map((child) => child.props.type ?? child.tag)).toEqual(["imagePaint", "pop", "fade"]);
+    const put = scene([{ ...picture, x: 0.25, y: 0.2, in: "none", out: "slideLeft", loop: "wiggle" }]);
+    // Its middle sits where it was put.
+    expect(put.props).toMatchObject({ x: 270 - 210, y: Math.round(0.2 * LAYOUT_HEIGHT - 105) });
+    expect(put.children.slice(1).map((child) => [child.props.type, child.props.phase ?? "in"])).toEqual([
+      ["slideLeft", "out"],
+      ["wiggle", "loop"],
+    ]);
+  });
+
+  it("keeps the channel tag up over the whole post, on top, in the top left or where it was put", () => {
+    const tag = { src: "pictures/channel-tag.png", width: 400, height: 100, on: "tag" as const, x: null, y: null, in: "pop" as const };
+    const scene = (images: PostImage[]) =>
+      buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 12 }, { src: "clips/b.mp4", ...source, duration: 8 }], layoutId: "blurred", captions: { preset: "pop" }, hook, images });
+    const made = scene([tag]);
+    const rect = made.children.find((child) => child.props.name === "Channel tag")!;
+    expect(made.children.indexOf(rect)).toBeGreaterThan(made.children.findIndex((child) => child.tag === "text"));
+    expect(rect.props).toMatchObject({ start: 0, end: 20, x: 60, y: Math.round(0.1 * LAYOUT_HEIGHT - 50), width: 400, height: 100 });
+    expect(rect.children.map((child) => child.props.type ?? child.tag)).toEqual(["imagePaint", "pop"]);
+    const put = scene([{ ...tag, x: 0.5, y: 0.9, in: "none" }]).children.find((child) => child.props.name === "Channel tag")!;
+    expect(put.props).toMatchObject({ x: 340, y: Math.round(0.9 * LAYOUT_HEIGHT - 50) });
+    expect(put.children).toHaveLength(1);
+  });
+
+  it("shows a timed channel tag only for its stretch, leaving with a fade when it goes before the end", () => {
+    expect(tagWindow({}, 20)).toEqual({ start: 0, end: 20, leaves: false });
+    expect(tagWindow({ show: { at: "start", seconds: 4 } }, 20)).toEqual({ start: 0, end: 4, leaves: true });
+    expect(tagWindow({ show: { at: "end", seconds: 4 } }, 20)).toEqual({ start: 16, end: 20, leaves: false });
+    // Longer than the clip, it's up the whole clip.
+    expect(tagWindow({ show: { at: "start", seconds: 25 } }, 20)).toEqual({ start: 0, end: 20, leaves: false });
+    const tag = { src: "pictures/channel-tag.png", width: 400, height: 100, on: "tag" as const, x: null, y: null, in: "pop" as const, start: 0, end: 4, out: "fade" as const };
+    const rect = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: null, images: [tag] }).children.find((child) => child.props.name === "Channel tag")!;
+    expect(rect.props).toMatchObject({ start: 0, end: 4 });
+    expect(rect.children.map((child) => [child.props.type ?? child.tag, child.props.phase ?? "in"])).toEqual([
+      ["imagePaint", "in"],
+      ["pop", "in"],
+      ["fade", "out"],
+    ]);
+  });
+
+  it("keeps its keyframes inside a short hook", () => {
+    const keys = dropKeys(1);
+    for (const track of Object.values(keys)) for (const key of track) expect(key.time).toBeLessThanOrEqual(1);
+    expect(keys.offsetY.at(-1)!.time).toBeLessThanOrEqual(keys.offsetX[0]!.time);
+  });
+});
+
+describe("killfeedBoxes", () => {
+  const kill = (start: number, end: number) => ({ width: 640, height: 80, start, end });
+  const none = { captions: null, hook: null };
+
+  it("stacks kills that are up together, and a later one takes the top row once it's free", () => {
+    const { slots } = postLayout("blurred", source);
+    const boxes = killfeedBoxes(slots, [kill(0, 5), kill(1, 6), kill(5.5, 10)], none);
+    expect(boxes[1]!.y).toBe(boxes[0]!.y + KILL_HEIGHT + 8);
+    expect(boxes[2]!.y).toBe(boxes[0]!.y);
+    for (const box of boxes) {
+      expect(box.x + box.width).toBe(1080 - 32);
+      expect(box.width).toBe(KILL_HEIGHT * 8);
+    }
+  });
+
+  it("sits in the gameplay band's top right, under captions on the seam above it", () => {
+    const { slots } = postLayout("split", source);
+    const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+    const [free] = killfeedBoxes(slots, [kill(0, 5)], none);
+    expect(free!.y).toBe(game.y + 32);
+    const [under] = killfeedBoxes(slots, [kill(0, 5)], { captions: { middle: game.y, size: 80 }, hook: null });
+    expect(under!.y).toBeGreaterThanOrEqual(game.y + 80);
+  });
+
+  it("puts each kill in the post for its own time, under the captions", () => {
+    const scene = buildPost({
+      name: "Clip",
+      clips: [{ src: "clips/a.mp4", ...source, duration: 20 }],
+      layoutId: "split",
+      captions: { preset: "pop" },
+      kills: [{ src: "killfeed/a.png", width: 640, height: 80, start: 2, end: 7 }],
+    });
+    const tags = scene.children.map((child) => child.tag);
+    expect(tags.indexOf("rect")).toBeLessThan(tags.indexOf("captions"));
+    const rect = scene.children.find((child) => child.tag === "rect")!;
+    expect(rect.props).toMatchObject({ start: 2, end: 7, height: KILL_HEIGHT });
+    expect(rect.children[0]).toMatchObject({ tag: "imagePaint", props: { src: "killfeed/a.png" } });
+    expect(rect.children.slice(1).map((child) => child.props.type)).toEqual(["slideRight", "fade"]);
+  });
+
+  it("gives each kill the animation, vibrate and shine picked, as the editor does", () => {
+    const kill = (killMotion: Parameters<typeof buildPost>[0]["killMotion"]) =>
+      buildPost({
+        name: "Clip",
+        clips: [{ src: "clips/a.mp4", ...source, duration: 20 }],
+        layoutId: "split",
+        captions: null,
+        kills: [{ src: "killfeed/a.png", width: 640, height: 80, start: 2, end: 7 }],
+        killMotion,
+      }).children.find((child) => child.tag === "rect")!.children.slice(1);
+    const shown = (children: ReturnType<typeof kill>) => children.map((child) => `${child.tag}:${child.props.type}:${child.props.phase ?? "in"}`);
+
+    // The shader takes the picture straight below it as its input.
+    expect(shown(kill({ animation: "fade", vibrate: true, shine: true }))).toEqual(["shaderPaint:undefined:in", "animation:fade:in", "animation:fade:out", "animation:vibrate:loop"]);
+    expect(shown(kill({ animation: "none", vibrate: false, shine: false }))).toEqual([]);
+  });
+});
+
+describe("layout lines", () => {
+  const camLeft = { facecam: { x: 0, y: 0.6, width: 0.25, height: 0.4 } };
+  const lines = (layout: string) => layoutLines(postLayout(layout, source, camLeft).slots, 6);
+  const bars = (layout: string) => lines(layout).filter((line) => !line.outline).map((line) => line.box);
+
+  it("runs a bar along each seam between cams, none on the frame's edges, and one per shared edge", () => {
+    const { slots } = postLayout("deadlock-stacked", source, camLeft);
+    const cam = slots.find((slot) => slot.crop === "facecam")!.box;
+    const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+    expect(bars("deadlock-stacked")).toEqual([
+      { x: 0, y: cam.height - 3, width: LAYOUT_WIDTH, height: 6 },
+      { x: 0, y: game.y + game.height - 3, width: LAYOUT_WIDTH, height: 6 },
+    ]);
+    // The two cams side by side share one upright line, and the gameplay's top is one line across both.
+    expect(bars("duo-split").map((box) => (box.width === 6 ? "upright" : `across ${box.width}`))).toEqual(["across 1080", "upright"]);
+  });
+
+  it("outlines a floating cam and stops the seams at it", () => {
+    const { slots } = postLayout("small-facecam", source, camLeft);
+    const cam = slots.find((slot) => slot.crop === "facecam")!;
+    const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+    expect(lines("small-facecam").filter((line) => line.outline)).toEqual([{ box: cam.box, radius: cam.radius, outline: true }]);
+    const top = bars("small-facecam").filter((box) => Math.abs(box.y + 3 - game.y) < 1);
+    expect(top.map((box) => [box.x, box.x + box.width])).toEqual([
+      [0, cam.box.x],
+      [cam.box.x + cam.box.width, LAYOUT_WIDTH],
+    ]);
+  });
+
+  it("puts a game's HUD in its own band under the gameplay, outlined", () => {
+    for (const layout of ["deadlock-stacked", "deadlock-boxed", "deadlock-game", "valorant-stacked", "league-boxed"]) {
+      const { slots } = postLayout(layout, source, camLeft);
+      const hud = slots.find((slot) => slot.crop === "hud")!.box;
+      const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+      expect(hud.y).toBeGreaterThan(game.y + game.height);
+      expect(hud.y + hud.height).toBeLessThan(LAYOUT_HEIGHT);
+      expect(hud.x + hud.width / 2).toBeCloseTo(LAYOUT_WIDTH / 2, 0);
+    }
+  });
+
+  it("finds a game's layouts from the stream's category", () => {
+    expect(gameOf("VALORANT")?.id).toBe("valorant");
+    expect(gameOf("Counter-Strike")?.id).toBe("cs2");
+    expect(gameOf("Just Chatting")).toBeUndefined();
+  });
+
+  it("draws the lines in the post over the cams, in the colour and width picked, only when asked", () => {
+    const spec = { name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 10 }], layoutId: "deadlock-boxed", captions: null, crops: camLeft };
+    const drawn = (lines?: { width: number; color: string }) => buildPost({ ...spec, lines }).children.filter((child) => child.tag === "rect");
+    expect(drawn()).toEqual([]);
+    const shown = drawn({ width: 8, color: "#FFE14D" });
+    const bar = shown.find((child) => child.props.name === "Line")!;
+    expect(bar.props).toMatchObject({ fill: "#FFE14D", height: 8, start: 0, end: 10 });
+    const outlines = shown.filter((child) => child.props.name === "Outline");
+    expect(outlines).toHaveLength(2);
+    for (const outline of outlines) expect(outline.children).toEqual([{ tag: "stroke", props: { color: "#FFE14D", width: 8, join: "round" }, children: [] }]);
+  });
+
+  it("draws only the lines asked for, see-through when asked", () => {
+    const spec = { name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 10 }], layoutId: "deadlock-boxed", captions: null, crops: camLeft };
+    const names = (places: "both" | "between" | "around") =>
+      buildPost({ ...spec, lines: { width: 6, color: "#FFFFFF", places } }).children.filter((child) => child.tag === "rect").map((child) => child.props.name);
+    expect(names("around")).toEqual(["Outline", "Outline"]);
+    expect(names("between").every((name) => name === "Line")).toBe(true);
+    expect(names("both")).toEqual([...names("between"), ...names("around")]);
+    const faded = buildPost({ ...spec, lines: { width: 6, color: "#FFFFFF", opacity: 0.5 } }).children.filter((child) => child.tag === "rect");
+    expect(faded.every((child) => child.props.opacity === 0.5)).toBe(true);
+  });
+});
+
+describe("the post's sound", () => {
+  const clips = [
+    { src: "clips/a.mp4", ...source, duration: 20 },
+    { src: "clips/b.mp4", ...source, duration: 10 },
+  ];
+  const build = (extra: Partial<Parameters<typeof buildPost>[0]>) => buildPost({ name: "Clip", clips, layoutId: "split", captions: null, crops: { facecam: { x: 0, y: 0, width: 0.25, height: 0.25 } }, ...extra });
+  const videos = (scene: ReturnType<typeof buildPost>) => scene.children.flatMap((track) => (track.tag === "sequence" ? track.children : []));
+  const heard = (scene: ReturnType<typeof buildPost>) => videos(scene).filter((video) => !video.props.muted);
+
+  it("plays each clip's gameplay alone, as loud as asked, and none of it when muted", () => {
+    expect(heard(build({})).map((video) => video.props.volume)).toEqual([undefined, undefined]);
+    expect(heard(build({ sound: 0.5 })).map((video) => video.props.volume)).toEqual([-6, -6]);
+    expect(heard(build({ sound: 0 }))).toEqual([]);
+  });
+
+  it("plays the music from the post's start until the post or the file ends, at the volume asked", () => {
+    const music = { src: "sounds/music.wav", seconds: 200, volume: 0.25 };
+    const [song, ...rest] = build({ music }).children.filter((child) => child.tag === "audio");
+    expect(rest).toEqual([]);
+    expect(song!.props).toMatchObject({ src: "sounds/music.wav", start: 0, end: 30, volume: -12 });
+    expect(build({ music: { ...music, seconds: 7.5 } }).children.find((child) => child.tag === "audio")!.props.end).toBe(7.5);
+    expect(build({ music: { ...music, volume: 0 } }).children.some((child) => child.tag === "audio")).toBe(false);
+  });
+
+  it("plays each sound effect where it was put, as loud as asked, cut off where the post ends", () => {
+    const effect = (start: number, end: number, volume = 0.5) => ({ src: "sounds/pop.wav", start, end, volume });
+    const played = build({ effects: [effect(2, 2.4), effect(29, 31), effect(5, 6, 0), effect(30, 31)] })
+      .children.filter((child) => child.tag === "audio")
+      .map(({ props }) => [props.src, props.start, props.end, props.volume]);
+    expect(played).toEqual([
+      ["sounds/pop.wav", 2, 2.4, -6],
+      ["sounds/pop.wav", 29, 30, -6],
+    ]);
+  });
+});
+
+describe("the post's effects", () => {
+  const spec = { name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 10 }], layoutId: "split", captions: null, crops: { facecam: { x: 0, y: 0, width: 0.25, height: 0.25 } }, lines: { width: 6, color: "#FFFFFF" } };
+  const visual = (kind: PostVisual["kind"], start: number, end: number): PostVisual => ({ kind, strength: "medium", start, end });
+
+  it("moves the cams, the game and the lines between them as one picture, under the words, each effect stacked over the last", () => {
+    expect(buildPost(spec).children.some((child) => child.tag === "group" || child.tag === "adjustmentLayer")).toBe(false);
+    const plain = buildPost(spec).children;
+    const scene = buildPost({ ...spec, hook: { text: "no way", seconds: 2 }, visuals: [visual("flash", 1, 1.5), visual("zoomIn", 2, 3.5), visual("punchIn", 4, 5), visual("blackWhite", 6, 8)] });
+    const [group, ...rest] = scene.children;
+    expect(group!.tag).toBe("group");
+    expect(group!.children).toEqual(plain.filter((child) => child.tag === "sequence" || child.tag === "rect"));
+    // Each layer acts on what's under it, so the flash goes over them all and nothing moves it.
+    expect(rest.slice(0, 4).map((child) => [child.tag, child.props.name, child.props.start, child.props.end])).toEqual([
+      ["adjustmentLayer", "Zoom in", 2, 3.5],
+      ["adjustmentLayer", "Zoom in", 4, 5],
+      ["adjustmentLayer", "Black and white", 6, 8],
+      ["rect", "Flash", 1, 1.5],
+    ]);
+    expect(rest[4]!.props.name).toBe("Hook");
+    for (const layer of rest.slice(0, 3)) expect(layer.props).toMatchObject({ width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT });
+    // A punch in is held for its whole stretch; a zoom in eases in and back out.
+    expect(rest[1]!.props.scale).toBe(1.25);
+    expect(rest[0]!.children[0]!.children.map((key) => key.props.value)).toEqual([1, 1.25, 1.25, 1]);
+    expect(rest[2]!.children).toEqual([{ tag: "effect", props: { type: "grayscale", value: 1 }, children: [] }]);
+  });
+
+  it("starts and ends every move at rest, and the preview poses the picture as the project keys it", () => {
+    for (const kind of ["zoomIn", "slowZoom", "zoomBlur", "shake", "pulse", "flash"] as const) {
+      const tracks = visualTracks(kind, "strong", 1.3);
+      for (const [track, keys] of Object.entries({ ...tracks.moves, ...(tracks.blur ? { blur: tracks.blur } : {}), ...(tracks.flash ? { flash: tracks.flash } : {}) })) {
+        const rest = track === "scale" ? 1 : 0;
+        expect(keys.at(-1), `${kind} ${track}`).toMatchObject({ time: 1.3, value: kind === "slowZoom" ? 1.2 : rest });
+        if (kind !== "flash" && kind !== "pulse") expect(keys[0]!.value, `${kind} ${track}`).toBe(rest);
+      }
+    }
+    const visuals = [visual("zoomIn", 2, 4), visual("shake", 3, 4)];
+    expect(visualPose(visuals, 1.99)).toBeNull();
+    expect(visualPose(visuals, 2.5)!.moves).toEqual([{ scale: 1.25, x: 0, y: 0, rotation: 0 }]);
+    // Both up: the zoom, then the shake over it, as the layers stack.
+    const both = visualPose(visuals, 3.5)!.moves;
+    expect(both).toHaveLength(2);
+    expect(both[1]!.scale).toBe(1.07);
+    expect(visualPose(visuals, 4)).toBeNull();
+    expect(visualPose([visual("flash", 0, 0.5)], 2 / 30)!.flash).toBeCloseTo(0.8);
+  });
+});

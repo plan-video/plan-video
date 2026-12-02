@@ -154,11 +154,11 @@ export function chatSummary(messages, from, to, top = 8) {
   return { total, lines: lines.map((entry) => (entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text)) };
 }
 
-/** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. */
-export function usual({ seconds, messages = [], loud = [] }) {
+/** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. `loudBase` is the usual loudness when `loud` holds only some stretches. */
+export function usual({ seconds, messages = [], loud = [], loudBase = null }) {
   let weight = 0;
   for (const message of messages) weight += message.weight ?? 1;
-  return { chat: (weight / Math.max(1, seconds)) * 10, loud: median(loud.slice(0, seconds)) };
+  return { chat: (weight / Math.max(1, seconds)) * 10, loud: loudBase ?? median(loud.slice(0, seconds)) };
 }
 
 /**

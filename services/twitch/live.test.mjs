@@ -174,8 +174,36 @@ test("a clip Twitch never finishes is reported once, after a minute of asking", 
   const { live, calls } = liveWith({ polls: Infinity });
   await live.start();
   assert.deepEqual(await live.onChat(chat("!clip")), { kind: "failed" });
-  assert.equal(calls.gets, 31);
+  assert.equal(calls.gets, 61);
   assert.deepEqual(calls.replies.map((entry) => entry.message), ["Twitch couldn't make that clip. Try again in a moment."]);
+  live.stop();
+});
+
+test("the streamer's dashboard hears a clip the moment it's asked for, then again once Twitch has it saved", async () => {
+  const { live, calls } = liveWith({ polls: 3 });
+  await live.start();
+  const heard = [];
+  const stop = live.watch((userId, event) => heard.push({ userId, ...event, savedYet: calls.saved.some((row) => row.chatter) }));
+  await live.onChat(chat("!clip what a flick"));
+  assert.deepEqual(heard, [
+    { userId: "u1", type: "clipping", id: "twclip:Slug1", chatter: "viewer", command: "!clip", title: "what a flick", at: new Date(1_000_000).toISOString(), savedYet: false },
+    { userId: "u1", type: "clip", id: "twclip:Slug1", savedYet: true },
+  ]);
+  assert.equal(calls.gets, 3);
+  stop();
+  live.stop();
+});
+
+test("a clip Twitch never finishes tells the dashboard it failed, and a stopped watcher hears nothing", async () => {
+  const { live } = liveWith({ polls: Infinity });
+  await live.start();
+  const heard = [];
+  const quiet = [];
+  live.watch((_userId, event) => heard.push(event.type));
+  live.watch((_userId, event) => quiet.push(event.type))();
+  await live.onChat(chat("!clip"));
+  assert.deepEqual(heard, ["clipping", "failed"]);
+  assert.deepEqual(quiet, []);
   live.stop();
 });
 
@@ -200,6 +228,24 @@ test("who may clip goes by chat badges, and the broadcaster always may", () => {
   assert.equal(mayClip(by("moderator"), "mods"), true);
   assert.equal(mayClip(by("lead_moderator"), "mods"), true);
   assert.equal(mayClip(chat("!clip", { chatter_user_id: "b1" }), "mods"), true);
+});
+
+test("the bot says the streamer's own message, with the link and who asked filled in, or no link when they left it out", async () => {
+  const { live, calls, clock, rows } = liveWith();
+  await live.start();
+  rows[0].settings.reply = "GG {user}, it's saved: {LINK}";
+  await live.onChat(chat("!clip", { chatter_user_name: "Viewer" }));
+  rows[0].settings.reply = "Got it {user}!";
+  clock.at += COOLDOWN_MS;
+  await live.onChat(chat("!clip", { message_id: "m2" }));
+  rows[0].settings.reply = "{link}";
+  clock.at += COOLDOWN_MS;
+  await live.onChat(chat("!clip", { message_id: "m3" }));
+  assert.deepEqual(
+    calls.replies.map((entry) => entry.message),
+    ["GG Viewer, it's saved: https://clips.twitch.tv/Slug1", "Got it viewer!", "https://clips.twitch.tv/Slug1"],
+  );
+  live.stop();
 });
 
 test("settings saved anywhere apply on the next ask: paused, quiet, longer clips, a longer wait", async () => {

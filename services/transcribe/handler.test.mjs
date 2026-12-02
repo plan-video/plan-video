@@ -363,14 +363,14 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
   }
 });
 
-test("one person runs three at a time, and the rest wait their turn", async () => {
+test("one person runs six at a time, and the rest wait their turn", async () => {
   const run = await setup({ level: 4 });
   try {
     const token = tokenFor("queue");
-    const results = await heldBurst(run, Array.from({ length: 7 }, () => [token, 5]), () => run.fake.running === 3 && queued("queue") === 4);
-    assert.deepEqual(results.map((result) => result.status), [200, 200, 200, 200, 200, 200, 200]);
-    assert.equal(run.fake.mostRunning, 3);
-    assert.equal(run.fake.usage.get("queue"), 35);
+    const results = await heldBurst(run, Array.from({ length: 10 }, () => [token, 5]), () => run.fake.running === 6 && queued("queue") === 4);
+    assert.deepEqual(results.map((result) => result.status), Array(10).fill(200));
+    assert.equal(run.fake.mostRunning, 6);
+    assert.equal(run.fake.usage.get("queue"), 50);
   } finally {
     await run.close();
   }
@@ -379,14 +379,14 @@ test("one person runs three at a time, and the rest wait their turn", async () =
 test("past the line the server can hold, a clip is told to come back, and nothing is counted", async () => {
   const run = await setup({ level: 4 });
   try {
-    // 60 people at once: 12 are heard, 40 wait their turn, 8 are told to retry.
-    const results = await heldBurst(run, Array.from({ length: 60 }, (_, i) => [tokenFor(`crowd-${i}`), 1]), (answered) => run.fake.running === 12 && queued() === 40 && answered === 8);
+    // 66 people at once: 18 are heard, 40 wait their turn, 8 are told to retry.
+    const results = await heldBurst(run, Array.from({ length: 66 }, (_, i) => [tokenFor(`crowd-${i}`), 1]), (answered) => run.fake.running === 18 && queued() === 40 && answered === 8);
     const busy = results.filter((result) => result.status === 503);
-    assert.equal(results.filter((result) => result.status === 200).length, 52);
+    assert.equal(results.filter((result) => result.status === 200).length, 58);
     assert.equal(busy.length, 8);
     for (const result of busy) assert.equal(result.body.retryAfter, 5);
-    assert.equal(run.fake.mostRunning, 12);
-    assert.equal(run.fake.usage.size, 52);
+    assert.equal(run.fake.mostRunning, 18);
+    assert.equal(run.fake.usage.size, 58);
   } finally {
     await run.close();
   }

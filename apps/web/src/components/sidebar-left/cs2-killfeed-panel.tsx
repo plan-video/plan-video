@@ -22,8 +22,9 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
 import {
+  DEFAULT_PLACEMENT,
   insertCs2Killfeeds,
   type KillfeedAnimation,
   type KillfeedLayout,
@@ -45,7 +46,7 @@ export const CS2_KILLFEED_DRAG_TYPE = "application/x-plan-cs2-killfeed";
 /** Kept across tab switches, so the next notice starts from the last one. */
 const feed = createKillfeedFeed<Cs2KillfeedSpec>(structuredClone(DEFAULT_CS2_KILLFEED));
 const { spec, set: setSpec } = feed;
-const [placement, setPlacement] = createStore<KillfeedPlacement>({ layout: "valorant", animation: "slide" });
+const [placement, setPlacement] = createStore<KillfeedPlacement>({ ...DEFAULT_PLACEMENT, layout: "valorant" });
 
 const LAYOUTS: { id: KillfeedLayout; label: string }[] = [
   { id: "stacked", label: msg("Same size") },
@@ -148,6 +149,7 @@ export function Cs2KillfeedPanel() {
             <Row label={t("Animation")}>
               <Segmented options={ANIMATIONS} value={placement.animation} onChange={(animation) => setPlacement("animation", animation)} />
             </Row>
+            <EffectToggles placement={placement} onChange={(key, on) => setPlacement(key, on)} />
           </MoreOptions>
         </div>
       </div>

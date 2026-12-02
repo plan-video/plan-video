@@ -90,7 +90,7 @@ const median = (values) => {
  * what it typed most, how loud it got, what viewers named their clips, and what was heard. Minutes with
  * none of these are left out.
  */
-export function minuteLines({ seconds, messages = [], loud = [], clips = [] }, heard = { words: [] }) {
+export function minuteLines({ seconds, messages = [], loud = [], loudBase = null, clips = [] }, heard = { words: [] }) {
   const minutes = Math.ceil(seconds / 60);
   const chat = new Float64Array(minutes);
   let weight = 0;
@@ -101,7 +101,7 @@ export function minuteLines({ seconds, messages = [], loud = [], clips = [] }, h
     weight += message.weight ?? 1;
   }
   const usual = (weight / Math.max(1, seconds)) * 60;
-  const base = median(loud.slice(0, seconds));
+  const base = loudBase ?? median(loud.slice(0, seconds));
   const said = Array.from({ length: minutes }, () => []);
   for (const word of heard.words) if (word.start < seconds) said[Math.floor(word.start / 60)].push(word.text);
   const heardMinutes = said.filter((words) => words.length).length;
@@ -153,4 +153,7 @@ export function unheard({ start, end }, spans) {
 
 /** Words of `words` (broadcast time) inside [start, end), timed from `start`. */
 export const wordsIn = (words, { start, end }) =>
-  words.filter((word) => word.start >= start && word.start < end).map((word) => ({ text: word.text, start: +(word.start - start).toFixed(3), end: +(Math.min(word.end, end + 1) - start).toFixed(3) }));
+  words.filter((word) => word.start >= start && word.start < end).map((word) => ({ text: word.text, start: +(word.start - start).toFixed(3), end: +(Math.min(word.end, end + 1) - start).toFixed(3), ...voiceOf(word) }));
+
+/** Who said a word, and whether the transcription was unsure of it. */
+export const voiceOf = (word) => ({ ...(word.speaker ? { speaker: word.speaker } : {}), ...(word.unsure ? { unsure: true } : {}) });

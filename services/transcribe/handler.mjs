@@ -27,9 +27,9 @@ const TRIAL_HOURS = 1;
 const allowanceFor = (level, trial = false) => Math.min((MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR, trial ? TRIAL_HOURS * HOUR : Infinity);
 
 // Per person and server-wide. Each holds up to 100 MB of audio on disk while ElevenLabs
-// works on it: 1.2 GB at most.
-const PERSON_SLOTS = 3;
-const SERVER_SLOTS = 12;
+// works on it: 1.8 GB at most. ElevenLabs' Creator plan takes 20 at once.
+const PERSON_SLOTS = 6;
+const SERVER_SLOTS = 18;
 const QUEUE_MAX = 40;
 const HEADER_BYTES = 64 * 1024;
 const WAV_HEADER_BYTES = 44;
@@ -326,8 +326,9 @@ export async function handleTranscribe(req, res, env) {
   }
 
   const user = await userFor(req, env);
-  // A scene is sent once per audible clip, and once more as a mix if a clip can't be read.
-  limit(`transcribe:${user.id}`, 60, 600);
+  // A scene is sent once per audible clip, and once more as a mix if a clip can't be read. A stream scan
+  // sends up to 36 stretches, or a long stream in 10-minute pieces when it listens for clip words.
+  limit(`transcribe:${user.id}`, 240, 600);
   try {
     await inTurn(user.id, () => transcribe(req, res, env, user));
   } catch (error) {

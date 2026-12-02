@@ -4,7 +4,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addedClip, clipAtHit, clipFromMoment, clipMade, clipPostOptions, clipWords, heardOf, mergeHeard, readClock, searchHeard, trimmed, viewerClipStream, type ClipStream } from "./clip-studio";
+import { addedClip, captionImages, clipAtHit, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipWords, heardOf, mergeHeard, readClock, searchHeard, trimmed, viewerClipStream, withVoices, type ClipStream } from "./clip-studio";
+
+import { DEFAULT_KILLFEED } from "./killfeed";
+import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
+import { clipEffects, soundFxSeconds } from "./clip-sound-effects";
+import { clipVisuals } from "./clip-visual-effects";
 
 import type { Heard, StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -36,16 +41,24 @@ describe("clip studio", () => {
   });
 
   it("opens a viewer's clip whole, read from its own file, with captions heard when it's made", () => {
-    const stream = viewerClipStream(
-      { id: "twclip:FunnyClip", source: "twitch", title: "", seconds: 37.4, views: 900, createdAt: null, game: "GTA", thumb: "https://static-cdn.jtvnw.net/t.jpg", channel: "LIRIK", login: "lirik" },
-      "Clip",
-    );
+    const made = { id: "twclip:FunnyClip", source: "twitch", title: "", seconds: 37.4, views: 900, createdAt: null, game: "GTA", thumb: "https://static-cdn.jtvnw.net/t.jpg", channel: "LIRIK", login: "lirik" } as const;
+    const stream = viewerClipStream(made, "Clip");
     expect(stream.video).toMatchObject({ id: "twclip:FunnyClip", seconds: 37.4, storyboard: null });
     const [clip] = stream.clips;
     expect([clip!.start, clip!.end, clip!.range]).toEqual([0, 37.4, { start: 0, end: 37.4 }]);
     expect([clip!.title, clip!.heard, clip!.thumb]).toEqual(["Clip", false, "https://static-cdn.jtvnw.net/t.jpg"]);
     // The file starts at the clip's start, so the project's trim does too.
     expect(clipPostOptions(clip!, 0).trims).toEqual([{ start: 0, duration: 37.4 }]);
+    expect(clip!.hook.on).toBe(false);
+    const named = viewerClipStream({ ...made, id: "twclip:Named", title: "he did NOT see that" }, "Clip");
+    expect(named.clips[0]!.hook).toMatchObject({ on: true, text: "he did NOT see that" });
+  });
+
+  it("hooks a viewer's clip of a stream with its title, unless Twitch named it after the broadcast", () => {
+    const stream: ClipStream = { video: { ...video, title: "ranked grind !discord" }, clips: [], createdAt: 0, updatedAt: 0 };
+    const viewer = { id: "Clip1", title: "no way he hit that", start: 1000, duration: 30, views: 50, by: "fan", createdAt: null, thumb: null };
+    expect(clipOfViewer(viewer, stream, "Clip").hook).toMatchObject({ on: true, text: "no way he hit that" });
+    expect(clipOfViewer({ ...viewer, title: " ranked grind !discord" }, stream, "Clip").hook.on).toBe(false);
   });
 
   it("captions only the words inside the clip, timed from its start", () => {
@@ -63,10 +76,11 @@ describe("clip studio", () => {
     expect(options.trims).toEqual([{ start: 4.5, duration: 25 }]);
     expect(options.transcript?.flatMap((line) => line.words.map((word) => word.text))).toEqual(["no", "way!"]);
     expect(options.hook?.text).toBe("No way");
-    expect(options.hook).toMatchObject({ look: "hook", motion: "pop" });
+    expect(options.hook).toMatchObject({ look: "italic", motion: "pop", sounds: true });
     expect(options.hook?.fill).toBeUndefined();
     const styled = clipPostOptions({ ...clip, hook: { ...clip.hook, look: "comic", color: "#FFE14D", motion: "words" } }, 0);
     expect(styled.hook).toMatchObject({ look: "comic", fill: "#FFE14D", motion: "words" });
+    expect(clipPostOptions({ ...clip, hook: { ...clip.hook, volume: 0.3 } }, 0).hook).toMatchObject({ sounds: true, volume: 0.3 });
     // A clip saved before hooks had styles, or with one that's gone, gets the gaming look.
     const old = clipPostOptions({ ...clip, hook: { ...clip.hook, look: "gone" as never, motion: "spin" as never } }, 0);
     expect(old.hook).toMatchObject({ look: "hook", motion: "pop" });
@@ -77,8 +91,67 @@ describe("clip studio", () => {
 
     const added = addedClip(2000, 30, video, "Mine");
     const made = clipPostOptions(added, 1);
-    expect(made.captions?.preset).toBe("pop");
+    expect(made.captions?.preset).toBe("spotlight");
     expect(made.transcript).toBeUndefined();
+
+    // A cut plays the file in pieces, and the words after it move up by its length.
+    const cut = clipPostOptions({ ...clip, cuts: [[1010.6, 1010.9]] }, 4.5);
+    expect(cut.trims).toEqual([[{ start: 4.5, duration: 0.6 }, { start: 5.4, duration: 24.1 }]]);
+    expect(cut.transcript?.flatMap((line) => line.words.map((word) => [word.text, word.start]))).toEqual([["no", 0.2], ["way!", 0.7]]);
+    expect(clipMade({ ...clip, cuts: [[1010.6, 1010.9]] })).not.toBe(clipMade(clip));
+  });
+
+  it("starts with quiet voices out of the captions, and hands them to the editor switched off", () => {
+    const voiced: StreamMoment = {
+      ...moment,
+      words: [
+        { text: "no", start: 1010.2, end: 1010.5, speaker: "1000.0" },
+        { text: "Spike", start: 1011, end: 1011.4, speaker: "1000.1" },
+        { text: "planted", start: 1011.4, end: 1011.9, speaker: "1000.1", unsure: true },
+        { text: "way!", start: 1012, end: 1012.6, speaker: "1000.0" },
+        { text: "outside", start: 1050, end: 1050.4, speaker: "1000.2" },
+      ],
+      quiet: ["1000.1"],
+    };
+    const clip = clipFromMoment(voiced, video);
+    expect(clipWords(clip).map((word) => word.text)).toEqual(["no", "way!"]);
+    // Only voices heard inside the clip are listed, in the order they first speak.
+    expect(clipVoices(clip)).toEqual([
+      { speaker: "1000.0", words: 2, opening: "no way!", off: false },
+      { speaker: "1000.1", words: 2, opening: "Spike planted", off: true },
+    ]);
+    const options = clipPostOptions(clip, 0);
+    expect(options.transcript?.flatMap((line) => line.words.map((word) => word.text))).toEqual(["no", "way!"]);
+    expect(options.aside).toEqual([
+      { text: "Spike", start: 1, end: 1.4, speaker: "1000.1" },
+      { text: "planted", start: 1.4, end: 1.9, speaker: "1000.1", unsure: true },
+    ]);
+    const on = { ...clip, captions: { ...clip.captions, off: [] } };
+    expect(clipWords(on).map((word) => word.text)).toEqual(["no", "Spike", "planted", "way!"]);
+    expect(clipMade(on)).not.toBe(clipMade(clip));
+    const clean = { ...on, words: on.words.map((word) => (word.text === "way!" ? { ...word, text: "fuck!" } : word)), captions: { ...on.captions, clean: true } };
+    expect(clipPostOptions(clean, 0).transcript?.flatMap((line) => line.words.map((word) => word.text))).toEqual(["no", "Spike", "planted", "f***!"]);
+    expect(clipMade(clean)).not.toBe(clipMade({ ...clean, captions: on.captions }));
+  });
+
+  it("keeps who said what through a stream's saved words and a find that only sent the words", () => {
+    const heard: Heard = { words: [["hey", 100, 100.3, "90.0"], ["Spike", 101, 101.4, "90.1", 1], ["later", 300, 300.4]], spans: [[90, 180]], quiet: ["90.1"] };
+    const [hit] = searchHeard(heard, "hey");
+    const clip = clipAtHit(hit!, video, heard);
+    expect(clip.words).toEqual([{ text: "hey", start: 100, end: 100.3, speaker: "90.0" }, { text: "Spike", start: 101, end: 101.4, speaker: "90.1", unsure: true }]);
+    expect(clip.captions.off).toEqual(["90.1"]);
+    expect(mergeHeard(heard, { words: [["new", 400, 400.2, "390.3"]], spans: [[390, 420]], quiet: ["390.3"] }).quiet).toEqual(["90.1", "390.3"]);
+    const stream: ClipStream = { video, clips: [clip], createdAt: 0, updatedAt: 0 };
+    expect(heardOf(stream).words).toEqual([["hey", 100, 100.3, "90.0"], ["Spike", 101, 101.4, "90.1", 1]]);
+
+    // Words heard before a find come back from the server bare: who said them is put back from the stream's own.
+    const found = withVoices({ ...moment, words: [{ text: "hey", start: 100, end: 100.3 }, { text: "Spike", start: 101, end: 101.4 }, { text: "fresh", start: 200, end: 200.3, speaker: "190.0" }] }, heard);
+    expect(found.words).toEqual([
+      { text: "hey", start: 100, end: 100.3, speaker: "90.0" },
+      { text: "Spike", start: 101, end: 101.4, speaker: "90.1", unsure: true },
+      { text: "fresh", start: 200, end: 200.3, speaker: "190.0" },
+    ]);
+    expect(found.quiet).toEqual(["90.1"]);
   });
 
   it("only makes a new project when something the video shows changed", () => {
@@ -87,6 +160,32 @@ describe("clip studio", () => {
     expect(clipMade(same)).toBe(clipMade(clip));
     expect(clipMade({ ...clip, end: 1030 })).not.toBe(clipMade(clip));
     expect(clipMade({ ...clip, captions: { ...clip.captions, size: 100 } })).not.toBe(clipMade(clip));
+    expect(clipMade({ ...clip, sound: 1 })).toBe(clipMade(clip));
+    expect(clipMade({ ...clip, sound: 0.4 })).not.toBe(clipMade(clip));
+    const music = { file: "song", name: "Song", seconds: 90, from: 0, volume: 0.3, fadeIn: 0, fadeOut: 1 };
+    expect(clipMade({ ...clip, music })).not.toBe(clipMade(clip));
+    expect(clipMade({ ...clip, music: { ...music, from: 30 } })).not.toBe(clipMade({ ...clip, music }));
+    expect(clipMade({ ...clip, music: { ...music, fadeIn: 2 } })).not.toBe(clipMade({ ...clip, music }));
+    expect(clipPostOptions({ ...clip, sound: 0.4 }, 0).sound).toBe(0.4);
+    expect(clipPostOptions(clip, 0).sound).toBeUndefined();
+  });
+
+  it("fades the music in and out for as long as asked inside the stretch it plays, and stops it where the file runs out", () => {
+    const music = { file: "song", name: "Song", seconds: 100, from: 90, volume: 0.3, fadeIn: 1, fadeOut: 2 };
+    expect(musicSeconds(music, 30)).toBe(10);
+    expect(musicSeconds({ ...music, from: 0 }, 30)).toBe(30);
+    expect(musicFade(music, 0, 30)).toBe(0);
+    expect(musicFade(music, 0.5, 30)).toBeCloseTo(0.5);
+    expect(musicFade(music, 5, 30)).toBe(1);
+    expect(musicFade(music, 9, 30)).toBeCloseTo(0.5);
+    expect(musicFade(music, 10, 30)).toBe(0);
+    expect(musicFade({ ...music, fadeIn: 0, fadeOut: 0 }, 0, 30)).toBe(1);
+    expect(musicFade({ ...music, fadeIn: 0, fadeOut: 0 }, 9.99, 30)).toBe(1);
+    // Fades longer than the music share it in proportion, so it still gets loud once.
+    const short = { ...music, from: 96, fadeIn: 3, fadeOut: 5 };
+    expect(musicFade(short, 1.5, 30)).toBe(1);
+    expect(musicFade(short, 0.75, 30)).toBeCloseTo(0.5);
+    expect(musicFade(short, 3.25, 30)).toBeCloseTo(0.3);
   });
 
   it("finds what was said, whole phrases and an unfinished last word, whatever the accents", () => {
@@ -130,5 +229,111 @@ describe("clip studio", () => {
     expect(readClock("2m")).toBe(120);
     expect(readClock("soon")).toBeNull();
     expect(readClock("")).toBeNull();
+  });
+
+  it("shows the kills inside the clip on its own clock, each until the game would drop it or the clip ends", () => {
+    const clip = clipFromMoment(moment, video);
+    const kill = (at: number) => ({ ...DEFAULT_KILLFEED, at });
+    clip.killfeed = { on: true, looked: true, kills: [kill(1033), kill(1012), kill(1005), kill(1035)] };
+    expect(clipKills(clip).map(({ start, end }) => [start, end])).toEqual([
+      [2, 7],
+      [23, 25],
+    ]);
+    const before = clipMade(clip);
+    clip.killfeed.shine = true;
+    expect(clipMade(clip)).not.toBe(before);
+    clip.killfeed.names = "agents";
+    clip.killfeed.kills[0]!.killer.name = "tarik";
+    expect(clipKills(clip).map(({ kill }) => kill.killer.name)).toEqual([DEFAULT_KILLFEED.killer.agent, DEFAULT_KILLFEED.killer.agent]);
+    expect(clip.killfeed.kills[0]!.killer.name).toBe("tarik");
+    clip.killfeed.on = false;
+    expect(clipKills(clip)).toEqual([]);
+    expect(clipMade(clip)).not.toBe(before);
+  });
+  it("plays sound effects and shows chat messages on the clip's own clock, never from a cut or outside the trim", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
+    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, sound: "pop" as const });
+    clip.effects = [effect("late", 1030, 0.5), effect("cut", 1021, 0.5), effect("early", 1005, 0.5), effect("start", 1012, 0.5), effect("long", 1034, 4), { ...effect("muted", 1013, 1), volume: 0 }];
+    expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
+      ["start", 2, 2.5],
+      ["late", 18, 18.5],
+      ["long", 22, 23],
+    ]);
+
+    const chat = (id: string, at: number) => ({ id, text: "omg", at, x: null, y: null });
+    clip.chats = [chat("b", 1023), chat("a", 1011), chat("cut", 1020.5), { ...chat("empty", 1015), text: " " }, chat("before", 1009)];
+    expect(clipChats(clip).map(({ chat, start, end }) => [chat.id, start, end])).toEqual([
+      ["a", 1, 3.5],
+      ["b", 11, 13.5],
+    ]);
+    // Each message shown comes in with the chat's sound, beside the clip's own effects.
+    expect(soundFxSeconds("pop")).toBe(0.14);
+    expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
+      ["chat-a", 1, 1.14],
+      ["start", 2, 2.5],
+      ["chat-b", 11, 11.14],
+      ["late", 18, 18.5],
+      ["long", 22, 23],
+    ]);
+    clip.chatLook = { sound: null };
+    expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["start", "late", "long"]);
+
+    // Messages slide in and hold still unless another way is picked; a saved value this version doesn't know falls back.
+    expect(chatMotion(chatLookOf(clip))).toEqual({ in: "slideRight", out: "fade", loop: "none" });
+    expect(chatMotion(chatLookOf({ chatLook: { comeIn: "bounce", loop: "shake" } }))).toEqual({ in: "bounce", out: "pop", loop: "shake" });
+    expect(chatMotion(chatLookOf({ chatLook: { comeIn: "none" } }))).toEqual({ in: "none", out: "none", loop: "none" });
+    expect(chatMotion(chatLookOf({ chatLook: { comeIn: "zoom" as never, loop: "spin" as never } }))).toEqual({ in: "slideRight", out: "fade", loop: "none" });
+    // One coming in while another is still up goes under it, by its height; a dragged one stays put.
+    const placed = (id: string, start: number, end: number, height: number, x: number | null = null, y: number | null = null) => ({ chat: { ...chat(id, 0), x, y }, start, end, height });
+    expect(chatPlaces([placed("a", 1, 3.5, 160), placed("dragged", 1.5, 4, 160, 0.2, 0.8), placed("b", 2, 4.5, 260), placed("c", 3, 5, 160), placed("d", 5, 7, 160)])).toEqual([
+      { x: 0.5, y: 0.302 },
+      { x: 0.2, y: 0.8 },
+      { x: 0.5, y: 0.419 },
+      { x: 0.5, y: 0.537 },
+      { x: 0.5, y: 0.302 },
+    ]);
+
+    const before = clipMade(clip);
+    clip.chatLook = { seconds: 4 };
+    expect(clipChats(clip)[0]!.end).toBe(5);
+    expect(clipMade(clip)).not.toBe(before);
+    expect(clipMade({ ...clip, effects: clip.effects.slice(1) })).not.toBe(clipMade(clip));
+  });
+
+  it("puts zooms and shakes on the clip's own clock, never from a cut or outside the trim, and into its project", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
+    const effect = (id: string, at: number, seconds: number) => ({ id, kind: "shake" as const, at, seconds, strength: "strong" as const });
+    clip.visuals = [effect("late", 1030, 0.5), effect("cut", 1021, 0.5), effect("early", 1005, 0.5), effect("start", 1012, 1.5), effect("long", 1034, 4), effect("over cut", 1019, 2)];
+    expect(clipVisuals(clip).map(({ start, end }) => [start, end])).toEqual([
+      [2, 3.5],
+      [9, 11],
+      [18, 18.5],
+      [22, 23],
+    ]);
+    expect(clipPostOptions(clip, 0).visuals).toEqual(clipVisuals(clip));
+    const before = clipMade(clip);
+    clip.visuals[0]!.strength = "subtle";
+    expect(clipMade(clip)).not.toBe(before);
+    expect(clipPostOptions({ ...clip, visuals: [] }, 0).visuals).toBeUndefined();
+  });
+
+  it("shows each caption line's picture for as long as the line is up, never for a cut or missing line", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
+    const word = (text: string, start: number, end: number) => ({ text, start, end });
+    clip.words = [word("no", 1010.2, 1010.5), word("way!", 1010.7, 1011.6), word("he's", 1011.7, 1012), word("one.", 1012.1, 1012.5), word("cut", 1020.5, 1021), word("go", 1023, 1023.4), word("go", 1023.5, 1023.9)];
+    const image = (id: string, at: number) => ({ id, blob: new Blob(), width: 100, height: 100, on: "captions" as const, at });
+    clip.images = [image("go", 1023), image("no way", 1010.2), image("old one", 1011.9), image("one", 1011.7), image("cut", 1020.5), image("before", 1000)];
+    const shown = () => captionImages(clip).map(({ image, start, end }) => [image.id, start, end]);
+    expect(shown()).toEqual([
+      // Up until the next line starts, or a breath after its last word.
+      ["no way", 0.2, 1.7],
+      // A line holds one picture: the last one put on it.
+      ["one", 1.7, 2.8],
+      // 1023 sits 1 s after the 2 s cut: 13 s into the broadcast clip, 11 s into the post.
+      ["go", 11, 12.2],
+    ]);
+    expect(clipMade(clip)).not.toBe(clipMade({ ...clip, images: clip.images.slice(1) }));
+    clip.captions.on = false;
+    expect(shown()).toEqual([]);
   });
 });
