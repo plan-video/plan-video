@@ -401,7 +401,7 @@ export function DashboardClipsView() {
   };
   const [viewerList] = createResource(viewersOf, (id) => fetchViewerClips(id));
   const viewerClips = (): ViewerClips =>
-    viewersOf() ? { loading: viewerList.loading, failed: !!viewerList.error, list: viewerList.error ? [] : (viewerList.latest ?? []) } : undefined;
+    viewersOf() ? { loading: viewerList.loading, failed: !!viewerList.error, list: viewerList.state === "ready" || viewerList.state === "refreshing" ? viewerList.latest : [] } : undefined;
 
   const openViewer = (viewer: ViewerClip) => {
     const stream = open.stream;
