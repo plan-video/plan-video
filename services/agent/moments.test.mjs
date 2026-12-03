@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 
-import { answerFor, contentFor, handleMoments, promptFor, readRequest, virality } from "./moments.mjs";
+import { answerFor, contentFor, handleMoments, promptFor, readRequest, viralityOf } from "./moments.mjs";
 import { json, Refused } from "./handler.mjs";
 
 const words = (...list) => list.map(([text, start, end]) => ({ text, start, end }));
@@ -57,16 +57,29 @@ test("a window can point at where chat reacted hardest, and a stretch outside th
   assert.equal(promptFor(request).match(/Chat reacted hardest/g).length, 1);
 });
 
-test("virality weighs the payoff and the hook above the rest, and stays within 0 to 100", () => {
-  assert.equal(virality(marks(10)), 100);
-  assert.equal(virality({ hook: 15, payoff: 12, standalone: 99, buzz: 10 }), 100);
-  assert.equal(virality({ hook: -3, payoff: "x", standalone: null }), 0);
-  const strongPayoff = virality({ hook: 5, payoff: 9, standalone: 5, buzz: 5 });
-  const loudChat = virality({ hook: 5, payoff: 5, standalone: 5, buzz: 9 });
-  assert.ok(strongPayoff > loudChat);
+test("virality adds up the model's read, chat's reaction and viewers' clips, in whole parts out of 100", () => {
+  const sum = (parts) => Object.values(parts).reduce((total, [points]) => total + points, 0);
+  const outOf = (parts) => Object.values(parts).reduce((total, [, of]) => total + of, 0);
+  // Without viewer clips on the stream, the model and chat share the 100.
+  const best = viralityOf(marks(10), { heat: 1 });
+  assert.equal(best.score, 100);
+  assert.deepEqual(Object.keys(best.parts), ["hook", "payoff", "standalone", "chat"]);
+  assert.equal(viralityOf({ hook: -3, payoff: "x", standalone: null }, { heat: 0.3 }).score, 0);
+  assert.equal(viralityOf({ hook: 15, payoff: 12, standalone: 99 }, { heat: 7 }).score, 100);
+  assert.ok(viralityOf(marks(5), { heat: 0.95 }).score > viralityOf(marks(8), { heat: 0.5 }).score);
+  // A clip viewers clipped most is worth more than the model's best read of one they didn't.
+  const clipped = viralityOf(marks(0), { heat: 0, views: 9000, mostViews: 9000 });
+  assert.deepEqual(clipped.parts.viewers, [40, 40]);
+  assert.equal(clipped.score, 75);
+  assert.ok(clipped.score > viralityOf(marks(10), { heat: 1, mostViews: 9000 }).score);
+  for (const { score, parts } of [best, clipped, viralityOf({ hook: 7, payoff: 8, standalone: 6 }, { heat: 0.9, views: 40, mostViews: 9000 })]) {
+    assert.equal(sum(parts), score);
+    assert.equal(outOf(parts), 100);
+  }
   const request = readRequest({ windows: [window0], count: 1 });
   const { moments } = answerFor({ moments: [{ window: 0, start: 2, end: 31, hook: 7, payoff: 8, standalone: 6, buzz: 9, title: "x", caption: "", reason: "" }] }, request);
-  assert.equal(moments[0].score, 76);
+  // window0 has a viewer clip, so the model's read is 25 of the 100.
+  assert.equal(moments[0].score, 18);
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
 });
 

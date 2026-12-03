@@ -22,8 +22,10 @@ const MAX_WINDOWS = 40;
 const MAX_WINDOW_SECONDS = 180;
 /** Seconds between a window's heat values: how strongly chat ranked each stretch of it, from 0 to 1. */
 export const HEAT_STEP = 5;
-/** How much chat's heat outweighs the model's score in the order, which the clip bench measured best. */
-const HEAT_WEIGHT = 0.7;
+/** Virality's points for each part, weighed on the clip bench; a stream without viewer clips spreads the 100 over the rest. */
+const PARTS = { hook: 9, payoff: 11, standalone: 5, chat: 35, viewers: 40 };
+/** Heat is a place among all of a stream's stretches, and the ones heard sit high, so chat's points start here. */
+const CHAT_FROM = 0.8;
 const MAX_WORDS = 15000;
 const MIN_CLIP = 8;
 const MAX_CLIP = 90;
@@ -112,8 +114,32 @@ const LANGUAGES = {
 };
 
 const mark = (value) => Math.min(10, Math.max(0, Math.round(Number(value) || 0)));
-/** Virality, 0 to 100: what a clip builds to and its first seconds matter most. */
-export const virality = (pick) => Math.round(3 * mark(pick.hook) + 3.5 * mark(pick.payoff) + 1.5 * mark(pick.standalone) + 2 * mark(pick.buzz));
+/** Whole numbers that add up to the rounded total, each as near its exact value as can be. */
+function wholes(exact) {
+  const out = Object.fromEntries(Object.entries(exact).map(([id, value]) => [id, Math.floor(value)]));
+  let left = Math.round(Object.values(exact).reduce((sum, value) => sum + value, 0)) - Object.values(out).reduce((sum, value) => sum + value, 0);
+  for (const [id] of Object.entries(exact).sort((a, b) => (b[1] % 1) - (a[1] % 1))) if (left-- > 0) out[id] += 1;
+  return out;
+}
+
+/**
+ * Virality, 0 to 100, and the parts it's made of as `{ id: [points, of] }`. `heat` is chat's, 0 to 1; `views` the
+ * most a viewer clip of it got (null when none), out of `mostViews` on the stream. A viewer clip counts as chat's reaction too.
+ */
+export function viralityOf(pick, { heat = 0, views = null, mostViews = 0 }) {
+  const shares = {
+    hook: mark(pick.hook) / 10,
+    payoff: mark(pick.payoff) / 10,
+    standalone: mark(pick.standalone) / 10,
+    chat: views !== null ? 1 : Math.min(1, Math.max(0, (heat - CHAT_FROM) / (1 - CHAT_FROM))),
+    ...(mostViews > 0 ? { viewers: views ? Math.min(1, Math.log1p(views) / Math.log1p(mostViews)) : 0 } : {}),
+  };
+  const scale = 100 / Object.keys(shares).reduce((sum, id) => sum + PARTS[id], 0);
+  const of = wholes(Object.fromEntries(Object.keys(shares).map((id) => [id, PARTS[id] * scale])));
+  const got = wholes(Object.fromEntries(Object.entries(shares).map(([id, share]) => [id, PARTS[id] * scale * share])));
+  const parts = Object.fromEntries(Object.keys(shares).map((id) => [id, [Math.min(got[id], of[id]), of[id]]]));
+  return { score: Object.values(parts).reduce((sum, [points]) => sum + points, 0), parts };
+}
 
 /** Cut to `max`, never leaving half an emoji: the API refuses JSON with a lone surrogate. */
 const text = (value, max) => (typeof value === "string" ? value.toWellFormed().replace(/\s+/g, " ").trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, "") : "");
@@ -186,7 +212,8 @@ export function readRequest(body) {
   };
   const count = Math.min(MAX_MOMENTS, Math.max(1, Math.trunc(Number(body.count) || 8)));
   const language = LANGUAGES[body.language] ?? LANGUAGES.en;
-  return { stream, windows, count, language };
+  const mostViews = Math.max(0, Math.trunc(Number(body.mostViews) || 0));
+  return { stream, windows, count, language, mostViews };
 }
 
 /** A window's frames, `{ image, every }`: base64 JPEG and the seconds between frames; null when they aren't that. */
@@ -276,7 +303,13 @@ function snap(words, at, edge, reach = 1.5) {
 }
 
 /** The model's picks, kept to real windows and sane lengths, best first, none overlapping. */
-export function answerFor(output, { windows, count }) {
+export function answerFor(output, { windows, count, mostViews: streamMost = 0 }) {
+  const mostViews = Math.max(streamMost, ...windows.flatMap((window) => window.clips.map((clip) => clip.views)));
+  const viewed = (window, start, end) => {
+    const inside = window.clips.filter((clip) => clip.end !== undefined && Math.min(clip.end, end) - Math.max(clip.start, start) >= Math.min(clip.end - clip.start, end - start) / 2);
+    return inside.length ? Math.max(...inside.map((clip) => clip.views)) : null;
+  };
+  const heatOf = (window, start, end) => window.heat[Math.floor((start + end) / 2 / HEAT_STEP)] ?? 0;
   const picks = (Array.isArray(output?.moments) ? output.moments : []).flatMap((pick) => {
     const window = windows[pick?.window];
     const start0 = seconds(pick?.start);
@@ -293,30 +326,20 @@ export function answerFor(output, { windows, count }) {
     if (end - start < MIN_CLIP - 0.01) return [];
     const title = text(pick.title, 80);
     if (!title) return [];
+    start = Math.round(start * 100) / 100;
+    end = Math.round(end * 100) / 100;
     return [{
       window: window.id,
-      start: Math.round(start * 100) / 100,
-      end: Math.round(end * 100) / 100,
-      score: virality(pick),
+      start,
+      end,
+      ...viralityOf(pick, { heat: heatOf(window, start, end), views: viewed(window, start, end), mostViews }),
       marks: { hook: mark(pick.hook), payoff: mark(pick.payoff), standalone: mark(pick.standalone), buzz: mark(pick.buzz) },
       title,
       caption: text(pick.caption, 300),
       reason: text(pick.reason, 200),
     }];
   });
-  // Viewers clipping a moment is the surest sign it lands, so their most watched come first.
-  const viewed = (pick) => {
-    const window = windows[pick.window];
-    const inside = window.clips.filter((clip) => clip.end !== undefined && Math.min(clip.end, pick.end) - Math.max(clip.start, pick.start) >= Math.min(clip.end - clip.start, pick.end - pick.start) / 2);
-    return inside.length ? 1 + Math.max(...inside.map((clip) => clip.views)) : 0;
-  };
-  const views = new Map(picks.map((pick) => [pick, viewed(pick)]));
-  // Then by where each sits among the rest, mostly on chat's heat: the model's score alone ranks what viewers clip poorly.
-  const heatOf = (pick) => windows[pick.window].heat[Math.floor((pick.start + pick.end) / 2 / HEAT_STEP)] ?? 0;
-  const byScore = placeOf(picks.map((pick) => pick.score));
-  const byHeat = placeOf(picks.map(heatOf));
-  const worth = new Map(picks.map((pick, index) => [pick, (1 - HEAT_WEIGHT) * byScore[index] + HEAT_WEIGHT * byHeat[index]]));
-  const order = (a, b) => views.get(b) - views.get(a) || worth.get(b) - worth.get(a) || b.score - a.score;
+  const order = (a, b) => b.score - a.score;
   picks.sort(order);
   // Someone asked for these, so each marked window's best pick stays whatever the count.
   const kept = [];
@@ -328,17 +351,6 @@ export function answerFor(output, { windows, count }) {
   }
   kept.sort(order);
   return { moments: kept };
-}
-
-/** Each value's place among the others, from 0 (lowest) to 1, ties sharing the middle of their places. */
-function placeOf(values) {
-  const order = values.map((value, index) => [value, index]).sort((a, b) => a[0] - b[0]);
-  const out = new Array(values.length);
-  for (let from = 0, to = 0; from < order.length; from = to) {
-    while (to < order.length && order[to][0] === order[from][0]) to++;
-    for (let k = from; k < to; k++) out[order[k][1]] = (from + to - 1) / 2 / Math.max(1, values.length - 1);
-  }
-  return out;
 }
 
 export function readBody(req, max) {

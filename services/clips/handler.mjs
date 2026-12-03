@@ -413,6 +413,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     stream: { title: video.title, channel: video.channel, game: video.game },
     count: MOMENTS,
     language,
+    mostViews: Math.max(0, ...clips.map((clip) => clip.views ?? 0)),
     windows: sent.map(({ window, words, said }, index) => {
       const summary = chatSummary(messages, window.start, window.end);
       return {
@@ -445,6 +446,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
       start: +start.toFixed(2),
       end: +end.toFixed(2),
       score: moment.score,
+      parts: moment.parts,
       marks: moment.marks,
       title: moment.title,
       caption: moment.caption,
@@ -454,6 +456,8 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
       ...withQuiet(words, quiet),
     }];
   });
+  // A second look can change a pick's score.
+  moments.sort((a, b) => b.score - a.score);
   // Streams without a storyboard get a frame of each moment instead.
   if (!video.storyboard && source.thumbs && moments.length) {
     const frames = await source.thumbs(audio, moments.map((moment) => (moment.start + moment.end) / 2));
