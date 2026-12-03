@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogPortal, DialogTitle } f
 import { dashboardRoute } from "@/hooks/use-project-route";
 import { clipsOut, clipsOutTitle, closeClipsOut } from "@/lib/clips-allowance";
 import { intlLocale, t } from "@/lib/i18n";
-import { TRIAL_DAYS } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 
 export function ClipsOutDialog() {
   const navigate = useNavigate();
@@ -29,6 +29,25 @@ export function ClipsOutDialog() {
     const now = clipsOut();
     return now?.code === "clips_free_spent" ? now : null;
   };
+  const monthSpent = () => {
+    const now = clipsOut();
+    return now?.code === "clips_month_spent" ? now : null;
+  };
+  /** The next plan up that finds clips in more streams, if there is one. */
+  const bigger = () => {
+    const now = monthSpent();
+    return now ? PLANS.find((plan) => plan.price.monthly > 0 && plan.clipScans > now.allowance) : undefined;
+  };
+  const description = () => {
+    const free = freeSpent();
+    if (free) return t("Start a {days}-day free trial to find clips in {count} more streams.", { days: TRIAL_DAYS, count: free.allowance });
+    const month = monthSpent();
+    if (!month) return t("Find the best moments of your streams on Creator and up.");
+    const back = t("Your plan finds clips in {count} streams a month. They come back on {date}.", { count: month.allowance, date: resetsOn(month.resets) });
+    const next = bigger();
+    return next ? `${back} ${t("{plan} finds clips in {count} streams a month.", { plan: t(next.name), count: next.clipScans })}` : back;
+  };
+  const resetsOn = (at: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(at));
   const trialEnds = (until: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" }).format(new Date(until));
 
   return (
@@ -50,15 +69,24 @@ export function ClipsOutDialog() {
                 <>
                   <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{clipsOutTitle(clipsOut()!)}</DialogTitle>
                   <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-                    {freeSpent() ? t("Start a {days}-day free trial to find clips in {count} more streams.", { days: TRIAL_DAYS, count: freeSpent()!.allowance }) : t("Find the best moments of your streams on Creator and up.")}
+                    {description()}
                   </DialogDescription>
                   <div class="mt-5 flex justify-end gap-1.5">
-                    <Button type="button" variant="ghost" onClick={closeClipsOut}>
-                      {t("Not now")}
-                    </Button>
-                    <Button type="button" autofocus onClick={seePlans}>
-                      {freeSpent() ? t("Start free trial") : t("See plans")}
-                    </Button>
+                    <Show
+                      when={!monthSpent() || bigger()}
+                      fallback={
+                        <Button type="button" autofocus onClick={closeClipsOut}>
+                          {t("Got it")}
+                        </Button>
+                      }
+                    >
+                      <Button type="button" variant="ghost" onClick={closeClipsOut}>
+                        {t("Not now")}
+                      </Button>
+                      <Button type="button" autofocus onClick={seePlans}>
+                        {freeSpent() ? t("Start free trial") : t("See plans")}
+                      </Button>
+                    </Show>
                   </div>
                 </>
               }
