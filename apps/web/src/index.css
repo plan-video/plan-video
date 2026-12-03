@@ -1103,7 +1103,7 @@ html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-
   border-radius: 4px;
   background: transparent;
   font-size: 13px;
-  color: var(--plane-text-secondary);
+  color: var(--plane-text-primary);
 }
 
 html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]):is([data-highlighted], [data-expanded]):not([data-variant="destructive"]) {
