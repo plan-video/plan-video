@@ -4,10 +4,10 @@ import { PassThrough } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { find, handleChannel, handleScan, Line, scan, secondLook } from "./handler.mjs";
+import { handleChannel, handleScan, Line, scan, secondLook } from "./handler.mjs";
 
 const VOD = "2940471411";
-const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", findUrl: "http://agent.test/api/agent/find" };
+const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
 const user = { id: "u1", token: "t" };
 const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
@@ -15,8 +15,8 @@ const seconds = 1800;
 /** Twitch with three viewer clips, transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
 let made = 0;
 
-function fakes({ allowance = Infinity, stretches = [], chat = [], viewerClips = true, words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
-  const calls = { transcribe: 0, agent: null, agents: 0, headers: [], find: [], loudness: 0, chat: 0 };
+function fakes({ allowance = Infinity, chat = [], viewerClips = true, words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
+  const calls = { transcribe: 0, agent: null, agents: 0, headers: [], loudness: 0, chat: 0 };
   // Each its own broadcast, so no test reads another's kept chat.
   const id = String(Number(VOD) + ++made);
   const fetchImpl = async (url, init = {}) => {
@@ -51,11 +51,6 @@ function fakes({ allowance = Infinity, stretches = [], chat = [], viewerClips = 
       calls.transcribe += 1;
       if (calls.transcribe > allowance) return Response.json({ error: "You've used this month's 15 minutes of captions." }, { status: 402 });
       return Response.json([{ text: words.map((word) => word.text).join(" "), words }]);
-    }
-    if (href === env.findUrl) {
-      const body = JSON.parse(init.body);
-      calls.find.push(body);
-      return Response.json(body.step === "locate" ? { stretches } : { moments: [{ window: 0, start: 65, end: 90, score: 70, title: "Found it", caption: "", reason: "The dog came in" }] });
     }
     if (href === env.agentUrl) {
       calls.agent = JSON.parse(init.body);
@@ -227,43 +222,6 @@ test("when the captions run out while listening, the scan says how far it got", 
   const result = await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], fetchImpl, sound });
   assert.ok(result.listened.until < seconds, `until ${result.listened.until}`);
   assert.match(result.note, /10 hours/);
-});
-
-test("a find hears only the unheard parts of where it was pointed, and hands back what it heard", async () => {
-  const { calls, fetchImpl, sound } = fakes({ stretches: [{ start: 600, end: 720 }] });
-  const steps = [];
-  const heard = { words: [["hello", 610, 610.5]], spans: [[580, 660]] };
-  const result = await find(VOD, { req, user, env, say: (line) => steps.push(line.step), query: "when the dog came in", language: "en", heard, fetchImpl, sound });
-
-  const [locate, pick] = calls.find;
-  assert.equal(locate.query, "when the dog came in");
-  assert.ok(locate.lines.some((line) => line.startsWith("[10:00]") && line.endsWith("said: hello")), locate.lines.join("\n"));
-  // 600 to 660 was heard already, so only 660 to 720 costs caption time.
-  assert.equal(calls.transcribe, 1);
-  assert.deepEqual(pick.windows[0].words.map((word) => [word.text, word.start]), [["hello", 10], ["no", 70], ["way!", 70.5], ["later", 110]]);
-  assert.deepEqual(result.heard, { words: [["no", 670, 670.4], ["way!", 670.5, 671], ["later", 710, 711]], spans: [[660, 720]] });
-  assert.deepEqual(result.moments.map(({ start, end, title }) => [start, end, title]), [[665, 690, "Found it"]]);
-  assert.deepEqual(result.moments[0].window, { start: 600, end: 720 });
-  assert.equal(steps.at(-1), "picking");
-
-  // The stream's chat and loudness are kept, so the next find doesn't listen again.
-  const again = [];
-  await find(VOD, { req, user, env, say: (line) => again.push(line.step), query: "x", heard: result.heard, fetchImpl, sound });
-  assert.ok(!again.includes("listening"), again.join());
-});
-
-test("a find pointed nowhere comes back empty without transcribing or picking", async () => {
-  const { calls, fetchImpl, sound } = fakes({ stretches: [] });
-  const result = await find(VOD, { req, user, env, say: () => {}, query: "a dragon", heard: null, fetchImpl, sound });
-  assert.deepEqual(result.moments, []);
-  assert.equal(calls.transcribe, 0);
-  assert.equal(calls.find.length, 1);
-});
-
-test("a find with no caption time left and nothing heard says so", async () => {
-  const { calls, fetchImpl, sound } = fakes({ allowance: 0, stretches: [{ start: 100, end: 200 }] });
-  await assert.rejects(find(VOD, { req, user, env, say: () => {}, query: "x", heard: null, fetchImpl, sound }), (error) => error.status === 402 && /captions/.test(error.message));
-  assert.equal(calls.find.length, 1);
 });
 
 test("a stream with chat or viewers' clips to go by isn't read whole; one with almost neither is", async () => {

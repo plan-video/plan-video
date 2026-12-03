@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
-import { handleFind } from "./find.mjs";
 import { handleMoments } from "./moments.mjs";
 import { handleAgent, handleUsage, json, loadLimits, Refused } from "./handler.mjs";
 
@@ -60,7 +59,7 @@ if (!env.anthropicKey) console.warn("agent: ANTHROPIC_API_KEY is missing from /e
 
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" ? handleMoments : path === "/api/agent/find" ? handleFind : path === "/api/agent/usage" ? handleUsage : null;
+  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" ? handleMoments : path === "/api/agent/usage" ? handleUsage : null;
   if (!handle) {
     json(res, 404, { error: "Unknown agent route." });
     return;
