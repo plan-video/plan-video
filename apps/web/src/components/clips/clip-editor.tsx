@@ -140,7 +140,6 @@ export function ClipEditor(props: ClipEditorProps) {
   let low!: HTMLVideoElement;
   const [time, setTime] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
-  const [ready, setReady] = createSignal(false);
   const [finding, setFinding] = createSignal(false);
   const [busy, setBusy] = createSignal<Busy | null>(null);
   /** Broadcast seconds dragged out on the frames. */
@@ -165,6 +164,10 @@ export function ClipEditor(props: ClipEditorProps) {
   // Never read the resources directly: on a fresh load that suspends the whole page onto the
   // full-screen loader until the video arrives, and a failed fetch takes the page down.
   const media = () => settled(fetched);
+  const [loadedUrl, setLoadedUrl] = createSignal<string | null>(null);
+  // Worked out, never reset: an effect held back by a suspended page would otherwise run after the
+  // video loaded and leave the preview black until a reload.
+  const ready = () => fetched.state === "ready" && loadedUrl() === media()?.url;
   /** A clip opened for the first time shows nothing until its facecam is found, so its layout never jumps. */
   const framing = () => !!media() && !props.clip.looked;
   const [fetchedStrip] = createResource(
@@ -488,10 +491,10 @@ export function ClipEditor(props: ClipEditorProps) {
       () => props.clip.id,
       () => {
         player?.pause();
-        setReady(false);
         setTime(0);
         setSelection(null);
       },
+      { defer: true },
     ),
   );
   createEffect(() => {
@@ -995,9 +998,10 @@ export function ClipEditor(props: ClipEditorProps) {
               playsinline
               preload="auto"
               onLoadedData={() => {
-                setReady(true);
+                setLoadedUrl(player.currentSrc);
                 seek(time());
               }}
+              onEmptied={() => setLoadedUrl(null)}
               onSeeked={seeked}
               onPlay={() => {
                 setPlaying(true);
