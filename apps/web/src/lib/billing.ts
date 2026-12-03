@@ -5,7 +5,7 @@
 import { toast } from "somoto";
 
 import { t } from "./i18n";
-import type { Billing } from "./plans";
+import { currency, setCurrency, type Billing } from "./plans";
 import { supabase } from "./supabase";
 
 export type PaidPlan = "creator" | "pro" | "agency";
@@ -87,9 +87,14 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return payload;
 }
 
-/** Both null for someone who has never paid. `trialDays` is 0 once someone has had a plan. */
-export function billingAccount() {
-  return call<{ summary: BillingSummary | null; info: BillingInfo | null; trialDays: number }>("GET", "account");
+/**
+ * Both null for someone who has never paid. `trialDays` is 0 once someone has had a plan.
+ * `currency` is the one Stripe bills them in, null before the first payment; prices are shown in it from then on.
+ */
+export async function billingAccount() {
+  const account = await call<{ summary: BillingSummary | null; info: BillingInfo | null; trialDays: number; currency?: string | null }>("GET", "account");
+  setCurrency(account.currency);
+  return account;
 }
 
 export function listInvoices() {
@@ -102,7 +107,7 @@ export function listInvoices() {
  */
 export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number): Promise<CheckoutResult | null> {
   try {
-    const answer = await call<{ url?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts });
+    const answer = await call<{ url?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
     if (answer.url) {
       window.location.href = answer.url;
       return null;

@@ -204,14 +204,14 @@ async function rowOf(env, userId) {
 }
 
 async function existingCustomer(env, userId) {
-  return liveCustomer(env, (await rowOf(env, userId))?.stripe_customer_id);
+  return (await liveCustomer(env, (await rowOf(env, userId))?.stripe_customer_id))?.id;
 }
 
 async function liveCustomer(env, id) {
   if (!id) return undefined;
   try {
     const customer = await stripe(env, "GET", `/customers/${encodeURIComponent(id)}`);
-    return customer.deleted ? undefined : id;
+    return customer.deleted ? undefined : { id, currency: customer.currency ?? null };
   } catch (error) {
     // Made in test mode, or deleted in the dashboard: start over with a new one.
     if (error instanceof StripeError && error.status === 404) return undefined;
@@ -232,11 +232,11 @@ async function customerFor(env, user) {
   });
   // Two requests at once (two tabs) each make a customer; the one written first is kept.
   const linked = await rpc(env, "billing_link_customer", { person: user.id, previous: row?.stripe_customer_id ?? null, customer: customer.id });
-  if (linked === true) return customer.id;
+  if (linked === true) return { id: customer.id, currency: null };
   await stripe(env, "DELETE", `/customers/${customer.id}`).catch(() => undefined);
   const kept = (await rowOf(env, user.id))?.stripe_customer_id;
   if (!kept) throw new Refused(409, "Try again in a moment.");
-  return kept;
+  return { id: kept, currency: null };
 }
 
 let priceCache;
@@ -244,7 +244,7 @@ let priceCache;
 async function prices(env) {
   if (priceCache && priceCache.until > Date.now()) return priceCache.map;
   const keys = [...Object.keys(LEVELS).flatMap((plan) => BILLINGS.map((billing) => lookupKey(plan, billing))), ...BILLINGS.map(accountsKey)];
-  const list = await stripe(env, "GET", "/prices", { active: true, lookup_keys: keys, limit: 100 });
+  const list = await stripe(env, "GET", "/prices", { active: true, lookup_keys: keys, limit: 100, expand: ["data.currency_options"] });
   const map = new Map(list.data.map((price) => [price.lookup_key, price]));
   priceCache = { map, until: Date.now() + 10 * 60_000 };
   return map;
@@ -483,6 +483,18 @@ async function charging(work) {
 
 export const trialAllowed = (subscriptions) => subscriptions.length === 0;
 
+const CURRENCIES = ["usd", "eur"];
+
+/**
+ * The currency the page showed, unless Stripe already bills this customer in one: a customer can't
+ * mix currencies. Undefined leaves it to Stripe, as when a price doesn't have that currency yet.
+ */
+export function checkoutCurrency(asked, billed, prices) {
+  const wanted = billed || (CURRENCIES.includes(asked) ? asked : undefined);
+  if (!wanted) return undefined;
+  return prices.every((price) => price.currency === wanted || price.currency_options?.[wanted]) ? wanted : undefined;
+}
+
 // Any switch in a trial happens now and charges nothing: the trial keeps its end, then bills the new plan.
 // Picking a plan also undoes a cancel made during the trial.
 async function switchInTrial(env, sub, price, kept, extrasPrice) {
@@ -510,7 +522,7 @@ async function checkout(env, user, body) {
   const extrasPrice = all.get(accountsKey(billing));
   if (extras > 0 && !extrasPrice) throw new Refused(503, "Extra social accounts can't be bought yet.");
 
-  const customer = await customerFor(env, user);
+  const { id: customer, currency: billed } = await customerFor(env, user);
   const subscriptions = await subscriptionsOf(env, customer);
   const current = bestSubscription(subscriptions);
   if (current) {
@@ -561,6 +573,7 @@ async function checkout(env, user, body) {
   const session = await stripe(env, "POST", "/checkout/sessions", {
     mode: "subscription",
     customer,
+    currency: checkoutCurrency(text(body, "currency"), billed, extras > 0 ? [price, extrasPrice] : [price]),
     payment_method_collection: "always",
     // No limit on payment methods: Stripe's Managed Payments, which sells for us, refuses one with a 400.
     client_reference_id: user.id,
@@ -651,7 +664,7 @@ async function account(env, user) {
     paymentMethod: cardOf(best?.sub.default_payment_method) ?? cardOf(customer.invoice_settings?.default_payment_method),
     billingPeriod: summary?.billingPeriod ?? null,
   };
-  return { summary, info, trialDays: trialAllowed(subscriptions) ? TRIAL_DAYS : 0 };
+  return { summary, info, trialDays: trialAllowed(subscriptions) ? TRIAL_DAYS : 0, currency: customer.currency ?? null };
 }
 
 async function invoices(env, user) {

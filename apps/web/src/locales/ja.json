@@ -4001,7 +4001,7 @@
   "Unlimited team members": "チームメンバー無制限",
   "Agency": "Agency",
   "For agencies and clients.": "代理店とクライアントに。",
-  "100 social accounts, then €1 each": "SNSアカウント100件、以降は1件につき€1",
+  "100 social accounts, then {price} each": "SNSアカウント100件、以降は1件につき{price}",
   "250 GB storage": "250 GBのストレージ",
   "Clip Studio finds clips in 200 streams a month": "Clip Studioで月200本の配信からクリップを発見",
   "Free for {count} days, then {price} billed yearly": "{count}日間無料、その後は年払いで{price}",

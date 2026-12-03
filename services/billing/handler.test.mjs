@@ -26,6 +26,19 @@ test("bestSubscription keeps the highest plan still paid for", () => {
   assert.equal(best.level, 3);
 });
 
+test("checkout charges in the currency shown, unless the customer is already billed in one", async () => {
+  const { checkoutCurrency } = await import("./handler.mjs");
+  const both = { currency: "eur", currency_options: { eur: {}, usd: {} } };
+  const euroOnly = { currency: "eur" };
+  assert.equal(checkoutCurrency("usd", null, [both]), "usd");
+  assert.equal(checkoutCurrency("eur", null, [both]), "eur");
+  assert.equal(checkoutCurrency("usd", "eur", [both]), "eur");
+  assert.equal(checkoutCurrency("gbp", null, [both]), undefined);
+  assert.equal(checkoutCurrency(undefined, null, [both]), undefined);
+  // Every line has to exist in that currency, Agency's extra accounts too.
+  assert.equal(checkoutCurrency("usd", null, [both, euroOnly]), undefined);
+});
+
 test("verifySignature takes Stripe's signature and refuses others", () => {
   const secret = "whsec_test";
   const payload = '{"id":"evt_1"}';

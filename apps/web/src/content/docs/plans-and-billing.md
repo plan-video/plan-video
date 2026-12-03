@@ -4,9 +4,9 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 
 | | Free | Creator | Pro | Agency |
 | --- | --- | --- | --- | --- |
-| Monthly | €0 | €19 | €39 | €79 |
-| Yearly, per month | €0 | €15 | €31 | €63 |
-| Social accounts | 3 | 15 | 40 | 100, then €1 each |
+| Monthly | $0 | $19 | $39 | $79 |
+| Yearly, per month | $0 | $15 | $31 | $63 |
+| Social accounts | 3 | 15 | 40 | 100, then $1 each |
 | Storage | 5 GB | 50 GB | 150 GB | 250 GB |
 | Posts | 10 a month | Unlimited | Unlimited | Unlimited |
 | Export | 1080p | 4K | 4K | 4K |
@@ -17,7 +17,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
 | Team members | Just you | Just you | Unlimited | Unlimited |
 
-Paying yearly saves 20%, paid up front. Prices are in euros.
+Paying yearly saves 20%, paid up front. Prices are in US dollars, and in Europe they're the same numbers in euros: Creator is €19 a month there. Once you've paid, your plan stays in the currency you paid in.
 
 On every plan, an account and its workspaces can keep up to 100,000 posts. A new post past that isn't saved or sent, and it's marked **Not synced** until you delete some old posts to make room.
 
@@ -54,7 +54,7 @@ The trial is for people who haven't had a paid plan before, and each card gets o
 
 ## More than 100 social accounts
 
-Agency includes 100 social accounts, and each one more is €1 a month. Set how many you need with **Social accounts** on the Agency card, in **Settings** → **Billing** or on the pricing page, before you upgrade. Already on Agency? Change the number there and click **Update social accounts**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
+Agency includes 100 social accounts, and each one more is $1 a month (€1 in Europe). Set how many you need with **Social accounts** on the Agency card, in **Settings** → **Billing** or on the pricing page, before you upgrade. Already on Agency? Change the number there and click **Update social accounts**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
 
 ## Change or cancel
 

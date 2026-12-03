@@ -21,6 +21,11 @@ const PRICES = {
 };
 const ACCOUNT_PRICE = 1;
 
+// Europe pays in euros and everyone else in dollars, at the same number. Dollars are a currency
+// option on each euro price, so a price keeps its id and subscribers when they're added.
+const dollars = (cents) => ({ usd: { unit_amount: cents, tax_behavior: "inclusive" } });
+const hasDollars = (price, cents) => price.currency_options?.usd?.unit_amount === cents && price.currency_options.usd.tax_behavior === "inclusive";
+
 const EVENTS = [
   "checkout.session.completed",
   "customer.subscription.created",
@@ -53,6 +58,7 @@ const existingPrices = new Map(
     await stripe("GET", "/prices", {
       active: true,
       limit: 100,
+      expand: ["data.currency_options"],
       lookup_keys: [...Object.keys(LEVELS).flatMap((plan) => BILLINGS.map((b) => lookupKey(plan, b))), ...BILLINGS.map(accountsKey)],
     })
   ).data.map((price) => [price.lookup_key, price]),
@@ -88,6 +94,7 @@ for (const plan of Object.keys(LEVELS)) {
         currency: "eur",
         unit_amount: cents,
         recurring: { interval },
+        currency_options: dollars(cents),
         lookup_key: lookup,
         transfer_lookup_key: true,
         // What the plan costs is what's paid, tax included: Stripe takes VAT and sales tax out of it.
@@ -100,7 +107,10 @@ for (const plan of Object.keys(LEVELS)) {
         if (product.default_price === old.id) product = await stripe("POST", `/products/${product.id}`, { default_price: price.id });
         await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { app: "planvideo", plan, billing } });
       }
-      console.log(`  made price ${price.id} ${lookup} $${cents / 100}/${interval}`);
+      console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
+    } else if (!hasDollars(price, cents)) {
+      price = await stripe("POST", `/prices/${price.id}`, { currency_options: dollars(cents) });
+      console.log(`  added $${cents / 100}/${interval} to ${lookup}`);
     } else console.log(`  price ${lookup} is up to date`);
     ids.push(price.id);
   }
@@ -130,7 +140,11 @@ for (const plan of Object.keys(LEVELS)) {
       price.recurring?.interval === interval &&
       price.tax_behavior === "inclusive";
     if (fits) {
-      console.log(`  price ${lookup} is up to date`);
+      if (hasDollars(price, cents)) console.log(`  price ${lookup} is up to date`);
+      else {
+        await stripe("POST", `/prices/${price.id}`, { currency_options: dollars(cents) });
+        console.log(`  added $${cents / 100}/${interval} to ${lookup}`);
+      }
       continue;
     }
     const old = price;
@@ -139,6 +153,7 @@ for (const plan of Object.keys(LEVELS)) {
       currency: "eur",
       unit_amount: cents,
       recurring: { interval },
+      currency_options: dollars(cents),
       lookup_key: lookup,
       transfer_lookup_key: true,
       tax_behavior: "inclusive",
@@ -148,7 +163,7 @@ for (const plan of Object.keys(LEVELS)) {
       if (product.default_price === old.id) product = await stripe("POST", `/products/${product.id}`, { default_price: price.id });
       await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { app: "planvideo", addon: "accounts", billing } });
     }
-    console.log(`  made price ${price.id} ${lookup} $${cents / 100}/${interval}`);
+    console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
   }
 }
 
