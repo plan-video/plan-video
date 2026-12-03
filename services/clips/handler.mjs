@@ -714,14 +714,14 @@ export async function handleViewers(req, res, env, fetchImpl = fetch) {
 }
 
 /**
- * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 with `lines=360`); `X-Clip-Offset` is where `start` falls in it.
+ * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 or 720 with `lines`); `X-Clip-Offset` is where `start` falls in it.
  */
 export async function handleVideo(req, res, env, fetchImpl = fetch) {
   if (req.method !== "GET") throw new Refused(405, "Use GET.");
   const user = await userFor(req, env);
   const query = new URL(req.url, "http://clips").searchParams;
   // A small picture to watch the stream by while picking a moment: a minute at a time, many more of them.
-  const preview = query.get("lines") === "360";
+  const preview = ["360", "720"].includes(query.get("lines") ?? "") ? Number(query.get("lines")) : 0;
   if (preview) limit(`preview:${user.id}`, 1200, 3600, "That's a lot of watching for one hour. Try again later.");
   else limit(`video:${user.id}`, 120, 3600, "That's a lot of clips for one hour. Try again later.");
   const vod = query.get("vod") ?? "";
@@ -736,7 +736,7 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
   res.on("close", stop);
   try {
     const file = join(dir, "clip.mp4");
-    const offset = await writeStretch(vod, start, end, preview ? 360 : 1080, file, {
+    const offset = await writeStretch(vod, start, end, preview || 1080, file, {
       fetchImpl,
       env,
       signal: abort.signal,

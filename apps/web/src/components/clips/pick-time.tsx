@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Index, Show, createSignal, onCleanup, onMount } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
@@ -19,11 +19,14 @@ import { EdgeField } from "./trim-bar";
 
 /** The stream plays a minute at a time, each fetched as a small video. */
 const CHUNK = 60;
-/** Minutes kept in memory, about 6 MB each. */
-const KEEP = 6;
+/** Minutes kept in memory, up to about 20 MB each at 720 lines. */
+const KEEP = 4;
 const DEFAULT_LENGTH = 30;
 /** The close-up shows this many seconds around the clip, or three clip lengths when longer. */
 const CLOSE_UP = 120;
+/** The close-up's frames are this tall, and its edge handles this wide, in pixels. */
+const FRAME = 56;
+const HANDLE = 12;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const tenths = (seconds: number) => Math.round(seconds * 10) / 10;
@@ -68,7 +71,10 @@ export function PickTime(props: { video: StreamVideo; open: boolean; onOpenChang
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPortal>
-        <DialogContent class="flex max-h-[calc(100dvh-2rem)] w-[min(880px,calc(100%-2rem))] flex-col gap-4 overflow-y-auto p-5 sm:max-w-none">
+        <DialogContent
+          class="flex max-h-[calc(100dvh-2rem)] w-[min(880px,calc(100%-2rem))] flex-col gap-4 overflow-y-auto p-5 sm:max-w-none"
+          onOpenAutoFocus={(event: Event) => event.preventDefault()}
+        >
           <DialogTitle class="text-[15px] font-medium">{t("Pick a time")}</DialogTitle>
           <Picker
             video={props.video}
@@ -117,6 +123,7 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
   onCleanup(() => clearTimeout(waitTimer));
   const [failed, setFailed] = createSignal<string | null>(null);
   const [hover, setHover] = createSignal<number | null>(null);
+  const [dragging, setDragging] = createSignal<"start" | "end" | "clip" | null>(null);
   let shown: { index: number; from: number } | null = null;
   let switching = 0;
 
@@ -147,6 +154,8 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
 
   const show = async (index: number) => {
     const run = ++switching;
+    // The minute on screen would play on, out of step, until the new one arrives.
+    if (shown?.index !== index) player.pause();
     startLoading(true);
     setFailed(null);
     try {
@@ -275,6 +284,7 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
     }
     const wasPlaying = playing();
     if (wasPlaying) toggle();
+    setDragging("clip");
     drag(
       event,
       (next) => {
@@ -282,8 +292,50 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
         seek(clip().start);
       },
       () => {
+        setDragging(null);
         keepInView();
         if (wasPlaying) toggle();
+      },
+    );
+  };
+
+  let strip!: HTMLDivElement;
+  const [stripWidth, setStripWidth] = createSignal(0);
+  onMount(() => {
+    const observer = new ResizeObserver(([entry]) => setStripWidth(entry.contentRect.width));
+    observer.observe(strip);
+    onCleanup(() => observer.disconnect());
+  });
+  const frames = () => {
+    const wide = (FRAME * 16) / 9;
+    const count = Math.max(1, Math.ceil(stripWidth() / wide));
+    return Array.from({ length: count }, (_, i) => ({ left: i * wide, wide, seconds: from() + (((i + 0.5) * wide) / Math.max(1, stripWidth())) * span() }));
+  };
+  const labelStep = () => (span() > 180 ? 60 : 30);
+
+  /** Dragging an edge shows its frame, so the clip can start and end on the right one. */
+  const onEdge = (edge: "start" | "end") => (event: PointerEvent) => {
+    event.stopPropagation();
+    if (playing()) toggle();
+    setDragging(edge);
+    drag(
+      event,
+      (next) => {
+        const at = from() + pointerShare(next, strip) * span();
+        const { start, end } = clip();
+        if (edge === "start") {
+          const a = tenths(clamp(at, Math.max(0, end - MOST_CLIP_SECONDS), end - LEAST_CLIP_SECONDS));
+          setClip({ start: a, end });
+          seek(a);
+        } else {
+          const b = tenths(clamp(at, start + LEAST_CLIP_SECONDS, Math.min(total(), start + MOST_CLIP_SECONDS)));
+          setClip({ start, end: b });
+          seek(b);
+        }
+      },
+      () => {
+        setDragging(null);
+        keepInView();
       },
     );
   };
@@ -300,16 +352,20 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
   };
 
   const slider = "relative cursor-pointer touch-none select-none outline-none focus-ring";
+  const overlayButton = "pointer-events-auto grid size-8 shrink-0 place-items-center rounded-md text-white/90 outline-none hover:bg-white/15 hover:text-white focus-ring disabled:opacity-50";
+  const veiled = () => !watchable || (loading() && waiting()) || !!failed();
+  const playhead = () => share(position(), from(), span());
+  const inView = () => position() >= from() && position() <= from() + span();
 
   return (
     <div class="flex flex-col gap-4">
-      <div class="relative aspect-video overflow-hidden rounded-lg bg-black">
-        <Show when={!watchable || (loading() && waiting()) || failed()}>
+      <div class="group/player relative aspect-video overflow-hidden rounded-xl bg-black">
+        <Show when={veiled()}>
           <StoryboardThumb board={props.video.storyboard} seconds={position()} class={cx("absolute inset-0 size-full rounded-none", watchable && "opacity-60 blur-md")} />
         </Show>
         <video
           ref={player}
-          class={cx("absolute inset-0 size-full", (!watchable || (loading() && waiting()) || failed()) && "invisible")}
+          class={cx("absolute inset-0 size-full", veiled() && "invisible")}
           muted={muted()}
           playsinline
           preload="auto"
@@ -334,62 +390,85 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
         </Show>
         <Show when={watchable && !loading() && !failed() && !playing()}>
           <span class="pointer-events-none absolute inset-0 grid place-items-center">
-            <span class="grid size-12 place-items-center rounded-full bg-black/35 text-white shadow-lg shadow-black/25 ring-1 ring-white/25 backdrop-blur-md">
-              <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+            <span class="grid size-14 place-items-center rounded-full bg-black/40 text-white ring-1 ring-white/20 backdrop-blur-md">
+              <svg viewBox="0 0 24 24" class="size-6 translate-x-px" fill="currentColor" aria-hidden="true">
                 <path d="M7.9 5.6v12.8a1.1 1.1 0 0 0 1.66.95l10.3-6.4a1.1 1.1 0 0 0 0-1.9l-10.3-6.4A1.1 1.1 0 0 0 7.9 5.6Z" />
               </svg>
             </span>
           </span>
         </Show>
-      </div>
 
-      <div class="flex items-center gap-3">
-        <Button variant="secondary" size="icon-square" aria-label={playing() ? t("Pause") : t("Play")} disabled={!watchable} onClick={toggle}>
-          <Icon name={playing() ? "pause" : "play"} class={cx("size-4", !playing() && "translate-x-px")} />
-        </Button>
-        <span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-          <span class="text-foreground">{clock(position())}</span> / {clock(total())}
-        </span>
         <div
-          role="slider"
-          tabIndex={0}
-          aria-label={t("Pick a time")}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(total())}
-          aria-valuenow={Math.round(position())}
-          aria-valuetext={clock(position())}
-          class={cx(slider, "group h-8 min-w-0 flex-1")}
-          onPointerDown={onSeekBar}
-          onPointerMove={(event) => setHover(pointerShare(event, event.currentTarget) * total())}
-          onPointerLeave={() => setHover(null)}
+          class={cx(
+            "pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/80 via-black/40 to-transparent px-2.5 pt-12 pb-2 text-white transition-opacity duration-200",
+            playing() ? "opacity-0 group-hover/player:opacity-100 focus-within:opacity-100" : "opacity-100",
+          )}
         >
-          <span class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/12 transition-[height] group-hover:h-2">
-            <span class="absolute inset-y-0 left-0 bg-foreground/25" style={{ width: share(position(), 0, total()) }} />
-            <span class="absolute inset-y-0 min-w-1 bg-primary" style={{ left: share(clip().start, 0, total()), width: share(length(), 0, total()) }} />
+          <button type="button" class={overlayButton} aria-label={playing() ? t("Pause") : t("Play")} disabled={!watchable} onClick={toggle}>
+            <Icon name={playing() ? "pause" : "play"} class={cx("size-4", !playing() && "translate-x-px")} />
+          </button>
+          <span class="shrink-0 px-1 text-xs font-medium tabular-nums text-white/60">
+            <span class="text-white">{clock(position())}</span> / {clock(total())}
           </span>
-          <span
-            class="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-1 ring-black/20"
-            style={{ left: share(position(), 0, total()) }}
-          />
-          <Show when={hover() !== null}>
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label={t("Pick a time")}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total())}
+            aria-valuenow={Math.round(position())}
+            aria-valuetext={clock(position())}
+            class={cx(slider, "group/seek pointer-events-auto mx-2 h-8 min-w-0 flex-1")}
+            onPointerDown={onSeekBar}
+            onPointerMove={(event) => setHover(pointerShare(event, event.currentTarget) * total())}
+            onPointerLeave={() => setHover(null)}
+          >
+            <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/seek:h-1.5">
+              <span class="absolute inset-y-0 left-0 bg-white/45" style={{ width: share(position(), 0, total()) }} />
+              <span class="absolute inset-y-0 min-w-1 bg-primary" style={{ left: share(clip().start, 0, total()), width: share(length(), 0, total()) }} />
+            </span>
+            <span
+              class="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full bg-white shadow-md transition-transform group-hover/seek:scale-100"
+              style={{ left: share(position(), 0, total()) }}
+            />
+            <Show when={hover() !== null}>
               <span
-                class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-md bg-black/85 p-1 shadow-lg"
+                class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-lg bg-black/85 p-1 shadow-lg ring-1 ring-white/10"
                 style={{ left: `clamp(5.5rem, ${share(hover()!, 0, total())}, calc(100% - 5.5rem))` }}
               >
                 <Show when={props.video.storyboard}>
-                  <StoryboardThumb board={props.video.storyboard} seconds={hover()!} class="w-40 rounded" />
+                  <StoryboardThumb board={props.video.storyboard} seconds={hover()!} class="w-40 rounded-md" />
                 </Show>
-                <span class="px-1 text-xs font-medium tabular-nums text-white">{clock(hover()!)}</span>
+                <span class="px-1 pb-0.5 text-xs font-medium tabular-nums text-white">{clock(hover()!)}</span>
               </span>
-          </Show>
+            </Show>
+          </div>
+          <button type="button" class={overlayButton} aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
+            <Icon name={muted() ? "volume-off" : "volume"} class="size-5" />
+          </button>
         </div>
-        <Button variant="secondary" size="icon-square" aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
-          <Icon name={muted() ? "volume-off" : "volume"} class="size-[22px]" />
-        </Button>
       </div>
 
-      <div class="flex flex-col gap-1.5">
+      <div class="relative flex flex-col gap-1 select-none">
+        <div class="relative h-5 text-[11px] tabular-nums text-muted-foreground" aria-hidden="true">
+          <For each={ticks()}>
+            {(tick) => (
+              <>
+                <span
+                  class={cx("absolute bottom-0 w-px", tick.at % labelStep() === 0 ? "h-2 bg-muted-foreground/60" : "h-1 bg-(--plane-border-strong)")}
+                  style={{ left: share(tick.at, from(), span()) }}
+                />
+                <Show when={tick.at % labelStep() === 0 && (tick.at - from()) / span() < 0.94}>
+                  <span class="absolute top-0 pl-1 leading-none" style={{ left: share(tick.at, from(), span()) }}>
+                    {clock(tick.at)}
+                  </span>
+                </Show>
+              </>
+            )}
+          </For>
+        </div>
         <div
+          ref={strip}
           role="slider"
           tabIndex={0}
           aria-label={t("Start")}
@@ -397,40 +476,64 @@ function Picker(props: { video: StreamVideo; start: number; end: number; onAdd(s
           aria-valuemax={Math.round(total())}
           aria-valuenow={Math.round(clip().start)}
           aria-valuetext={clock(clip().start)}
-          class={cx(slider, "h-12 overflow-hidden rounded-md bg-(--plane-layer-1) ring-1 ring-(--plane-border-subtle) ring-inset")}
+          class={cx(slider, "overflow-hidden rounded-lg")}
+          style={{ height: `${FRAME}px` }}
           onPointerDown={onCloseUp}
         >
-          <For each={ticks()}>
-            {(tick) => (
-              <span
-                class={cx("pointer-events-none absolute bottom-0 w-px", tick.major ? "h-3 bg-foreground/35" : "h-1.5 bg-foreground/20")}
-                style={{ left: share(tick.at, from(), span()) }}
-              />
-            )}
-          </For>
-          <span
-            class="absolute inset-y-1 cursor-grab rounded-md border-2 border-primary bg-primary/20 active:cursor-grabbing"
+          <div class="pointer-events-none absolute inset-0 bg-(--plane-layer-1)">
+            <Show when={props.video.storyboard}>
+              <Index each={frames()}>
+                {(shot) => (
+                  <span class="absolute inset-y-0" style={{ left: `${shot().left}px`, width: `${shot().wide}px` }}>
+                    <StoryboardThumb board={props.video.storyboard} seconds={shot().seconds} class="size-full rounded-none" />
+                  </span>
+                )}
+              </Index>
+            </Show>
+            {/* Each dim runs under its handle so no frame shows past the window's round corners. */}
+            <div class="absolute inset-y-0 left-0 bg-(--plane-surface-1)/80" style={{ width: `max(0px, calc(${share(clip().start, from(), span())} + ${HANDLE}px))` }} />
+            <div class="absolute inset-y-0 right-0 bg-(--plane-surface-1)/80" style={{ width: `max(0px, calc(${share(from() + span() - clip().end, 0, span())} + ${HANDLE}px))` }} />
+          </div>
+          <div class="pointer-events-none absolute inset-0 rounded-lg border border-(--plane-border-subtle)" />
+          <div
+            class={cx("absolute inset-y-0 rounded-lg border-2 border-primary", dragging() === "clip" ? "cursor-grabbing" : "cursor-grab")}
             style={{ left: share(clip().start, from(), span()), width: share(length(), 0, span()) }}
           >
-            <span class="absolute top-1 left-1.5 text-xxs font-medium tabular-nums text-foreground">{t("{seconds} s", { seconds: Math.round(length()) })}</span>
-          </span>
-          <span
-            class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35)]"
-            classList={{ hidden: position() < from() || position() > from() + span() }}
-            style={{ left: share(position(), from(), span()) }}
-          />
+            <For each={["start", "end"] as const}>
+              {(edge) => (
+                <span
+                  class="group/edge absolute -inset-y-0.5 grid cursor-ew-resize place-items-center bg-primary"
+                  classList={{ "-left-0.5 rounded-l-lg": edge === "start", "-right-0.5 rounded-r-lg": edge === "end" }}
+                  style={{ width: `${HANDLE}px` }}
+                  title={edge === "start" ? t("Clip start") : t("Clip end")}
+                  onPointerDown={onEdge(edge)}
+                >
+                  <span class="h-5 w-0.5 rounded-full bg-primary-foreground/70 group-hover/edge:bg-primary-foreground" />
+                </span>
+              )}
+            </For>
+          </div>
         </div>
-        <div class="flex justify-between text-xxs tabular-nums text-muted-foreground">
-          <For each={[0, 0.25, 0.5, 0.75, 1]}>{(part) => <span>{clock(from() + part * span())}</span>}</For>
-        </div>
+        <Show when={inView()}>
+          <div class="pointer-events-none absolute top-0 bottom-0 z-10 flex -translate-x-1/2 flex-col items-center" style={{ left: playhead() }}>
+            <span class="h-3 w-2.5 shrink-0 rounded-t-[2px] bg-foreground [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
+            <span class="-mt-0.5 w-0.5 flex-1 bg-foreground" />
+          </div>
+        </Show>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <EdgeField edge="start" value={clip().start} onChange={(start) => {
+      <div class="flex flex-wrap items-center gap-x-1 gap-y-3">
+        <EdgeField
+          edge="start"
+          value={clip().start}
+          onChange={(start) => {
             setEdges(start, start + length());
             seek(clip().start);
-          }} onPlayhead={startAtPlayhead} />
+          }}
+          onPlayhead={startAtPlayhead}
+        />
         <EdgeField edge="end" value={clip().end} onChange={(end) => setEdges(clip().start, end)} onPlayhead={endAtPlayhead} />
+        <span class="px-1 text-[13px] tabular-nums text-muted-foreground">{t("{seconds} s", { seconds: length().toFixed(1) })}</span>
         <Button class="ml-auto" onClick={() => props.onAdd(clip().start, clip().end)}>
           {t("Add clip")}
         </Button>

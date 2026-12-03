@@ -162,7 +162,7 @@ function captionWords(): { captionWords?: string[] } {
 
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
- * A `preview` is 360 lines tall, to watch the stream by.
+ * A `preview` is at most 720 lines tall, to watch the stream by.
  */
 export async function fetchStretch(
   video: StreamVideo,
@@ -170,7 +170,7 @@ export async function fetchStretch(
   end: number,
   { signal, preview = false }: { signal?: AbortSignal; preview?: boolean } = {},
 ): Promise<{ file: File; offset: number }> {
-  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "360" } : {}) });
+  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}) });
   let response: Response;
   try {
     response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal });
