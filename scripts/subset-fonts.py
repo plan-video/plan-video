@@ -10,16 +10,23 @@ split by unicode-range so a page downloads the whole font only when it shows a
 character outside LATIN. Both fonts are under the SIL Open Font License without
 a Reserved Font Name, so the subsets keep their names.
 
+It also cuts Inter's Latin file down to single weights, 400 and 500, keeping the
+optical-size axis and only the features the app uses. They are declared after the
+variable face, so regular and medium text use them; index.html preloads the 400,
+which is all the home page's first paint needs (about 40 KB instead of 110).
+
 Run after replacing a font, then copy the printed ranges into index.css:
 
     pip install fonttools brotli
     python3 scripts/subset-fonts.py
 """
 
+from io import BytesIO
 from pathlib import Path
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
 
 FONTS = Path(__file__).resolve().parent.parent / "apps" / "web" / "src" / "assets" / "fonts"
 
@@ -40,6 +47,11 @@ JOBS = [
     ("Inter-Italic-Variable.woff2", "Inter-Italic-Variable-Latin.woff2", None),
     ("JetBrainsMono-VariableFont.ttf", "JetBrainsMono-Variable-Latin.woff2", "JetBrainsMono-Variable.woff2"),
 ]
+
+
+# Single weights cut from the Latin Inter, and the OpenType features they keep.
+WEIGHTS = [400, 500]
+WEIGHT_FEATURES = ["kern", "liga", "calt", "ccmp", "locl", "mark", "mkmk", "tnum", "case", "rlig", "dlig", "zero", "frac", "sups", "subs"]
 
 
 def css_range(ranges):
@@ -79,6 +91,21 @@ def main():
             font.flavor = "woff2"
             font.save(FONTS / whole)
             print(f"{whole}: {(FONTS / whole).stat().st_size // 1024} KB")
+    for weight in WEIGHTS:
+        out = FONTS / f"Inter-{weight}-Latin.woff2"
+        cut = BytesIO()
+        instantiateVariableFont(TTFont(FONTS / "Inter-Variable-Latin.woff2"), {"wght": weight}).save(cut)
+        # Read back from bytes: subsetting the instance in memory trips over its lazily loaded gvar table.
+        font = TTFont(BytesIO(cut.getvalue()))
+        options = subset.Options()
+        options.flavor = "woff2"
+        options.layout_features = WEIGHT_FEATURES
+        subsetter = subset.Subsetter(options)
+        subsetter.populate(unicodes=[code for table in font["cmap"].tables for code in table.cmap])
+        subsetter.subset(font)
+        font.flavor = "woff2"
+        font.save(out)
+        print(f"{out.name}: {out.stat().st_size // 1024} KB")
     print(f"\nLatin files:  unicode-range: {css_range(LATIN)};")
     print(f"Whole fonts:  unicode-range: {css_range(rest(LATIN))};")
 
