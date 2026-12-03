@@ -149,7 +149,7 @@ const LUCIDE: Record<string, Glyph> = {
   "volume-off": VolumeXLucide,
 };
 
-const FILLED = new Set(["favorited"]);
+const FILLED = new Set(["favorited", "play", "pause"]);
 
 // The dashboard's glyphs fill about this much of the box. `text-current` keeps
 // parents' `[&_svg]` color rules off the glyph, as they were off the editor's icon.

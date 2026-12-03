@@ -298,10 +298,10 @@ export function VideoEditor(props: {
                 type="button"
                 aria-label={playing() ? t("Pause") : t("Play")}
                 disabled={!meta()}
-                class="grid size-12 shrink-0 place-items-center rounded-lg bg-white/6 text-white transition-colors hover:bg-white/12 focus-ring"
+                class="grid size-12 shrink-0 place-items-center rounded-lg bg-white text-black transition-colors hover:bg-white/85 disabled:opacity-40 focus-ring"
                 onClick={togglePlay}
               >
-                <Icon name={playing() ? "pause" : "play"} class={cx("size-6", !playing() && "translate-x-px")} />
+                <Icon name={playing() ? "pause" : "play"} class={cx("size-7", !playing() && "translate-x-px")} />
               </button>
               <Show when={edit() && meta()} fallback={<span class="h-12 flex-1 animate-pulse rounded-lg bg-white/6" />}>
                 <TrimBar
