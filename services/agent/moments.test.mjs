@@ -50,6 +50,13 @@ test("a moment the streamer marked is kept over better ones when the count is fu
   assert.deepEqual(moments.map((moment) => [moment.window, moment.title]), [[1, "t3"]]);
 });
 
+test("a window can point at where chat reacted hardest, and a stretch outside the window is dropped", () => {
+  const request = readRequest({ windows: [{ ...window0, focus: { start: 12, end: 32 } }, { ...window0, focus: { start: 50, end: 90 } }, window0] });
+  assert.deepEqual(request.windows.map((window) => window.focus), [{ start: 12, end: 32 }, null, null]);
+  assert.match(promptFor(request), /Chat reacted hardest from \[12\.0\] to \[32\.0\]/);
+  assert.equal(promptFor(request).match(/Chat reacted hardest/g).length, 1);
+});
+
 test("virality weighs the payoff and the hook above the rest, and stays within 0 to 100", () => {
   assert.equal(virality(marks(10)), 100);
   assert.equal(virality({ hook: 15, payoff: 12, standalone: 99, buzz: 10 }), 100);

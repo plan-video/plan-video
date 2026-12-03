@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { CHAT_LAG, chatSummary, pickWindows, reactions, usual, windowScores, withReaction } from "./signals.mjs";
+import { CHAT_LAG, chatSummary, pickWindows, reactions, usual, wholeSentences, windowScores, withReaction } from "./signals.mjs";
 
 const quietLoud = (seconds) => Array.from({ length: seconds }, (_, s) => -30 + (s % 7) * 0.1);
 
@@ -85,11 +85,35 @@ test("a clip that stops short of chat's loudest reaction is stretched to take it
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages), { start: 1005, end: 1045 });
   assert.deepEqual(withReaction({ start: 1035, end: 1048 }, window, messages), { start: 1025, end: 1048 });
   assert.deepEqual(withReaction({ start: 1050, end: 1058 }, window, messages), { start: 1025, end: 1058 });
-  assert.deepEqual(withReaction({ start: 1000, end: 1015 }, window, messages), { start: 1000, end: 1045 });
+  // Chat erupted over something well apart from the cut: two moments aren't glued into one clip.
+  assert.deepEqual(withReaction({ start: 1000, end: 1015 }, window, messages), { start: 1000, end: 1015 });
+  assert.deepEqual(withReaction({ start: 1052, end: 1060 }, window, messages), { start: 1052, end: 1060 });
   // Viewers already clipped it: their cut is the one to keep.
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages, [{ start: 1000, duration: 25, views: 40 }]), { start: 1005, end: 1020 });
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, messages, [{ start: 1030, duration: 25, views: 40 }]), { start: 1005, end: 1045 });
   // No reaction to speak of: the clip stays as it was.
   const calm = messages.filter((message) => message.text === "hi");
   assert.deepEqual(withReaction({ start: 1005, end: 1020 }, window, calm), { start: 1005, end: 1020 });
+});
+
+test("a clip's edges move to where sentences start and end, so nobody is cut off mid-sentence", () => {
+  // Words a third of a second apart, each line a sentence, a second's silence between lines.
+  const said = (line, at) => line.split(" ").map((text, i) => ({ text, start: at + i / 3, end: at + i / 3 + 0.25 }));
+  const words = [...said("Okay we push A now.", 100), ...said("Wait he is behind the box watch this one.", 103), ...said("No way that just happened.", 108)];
+  const heard = { from: 99, until: 112 };
+  // Ends on "watch": runs on to "one." with a little room after it.
+  assert.deepEqual(wholeSentences({ start: 103, end: 105.2 }, words, heard), { start: 103, end: 106.52 });
+  // Starts on "he": goes back to "Wait", where the sentence began.
+  assert.deepEqual(wholeSentences({ start: 103.33, end: 109.6 }, words, heard), { start: 102.8, end: 109.6 });
+  // Already whole sentences: left alone.
+  assert.deepEqual(wholeSentences({ start: 102.8, end: 109.6 }, words, heard), { start: 102.8, end: 109.6 });
+  // The sentence runs on past what can be reached: the end steps back to the last full stop.
+  const rambling = [...said("Okay we push A now.", 100), ...said(Array(30).fill("and").join(" "), 102)];
+  assert.deepEqual(wholeSentences({ start: 93, end: 105.2 }, rambling, { from: 90, until: 120, reach: 4 }), { start: 93, end: 102 });
+  // Speech heard up to the edge may go on past it, so the last word heard doesn't count as a sentence's end.
+  const cut = said("and then he just walks right into", 100);
+  assert.deepEqual(wholeSentences({ start: 100, end: 101.4 }, cut, { from: 99, until: 102.1 }), { start: 100, end: 101.4 });
+  // Two voices at once: a word starting before the last one ends doesn't hold the end back.
+  const overlap = [...said("He is one", 100), { text: "shot.", start: 100.9, end: 101.3 }, { text: "Go", start: 101.2, end: 101.4 }, ...said("go.", 103)];
+  assert.ok(wholeSentences({ start: 100, end: 100.8 }, overlap, heard).end >= 101.3);
 });

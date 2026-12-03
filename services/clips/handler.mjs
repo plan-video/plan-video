@@ -14,7 +14,7 @@ import { contactSheet } from "./frames.mjs";
 import { joinSpans, keepSignals, keptSignals, MOST_QUERY, minuteLines, readHeard, unheard, voiceOf, wordsIn } from "./find.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
-import { chatSummary, pickWindows, reactions, usual, withReaction } from "./signals.mjs";
+import { apart, chatSummary, pickWindows, reactionIn, reactions, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
 import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
@@ -427,14 +427,19 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
       };
     }),
   };
-  const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify(body), signal: AbortSignal.timeout(300_000) });
-  if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
-  const picked = (await res.json())?.moments ?? [];
+  const askAgent = async (windows, count) => {
+    const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify({ ...body, count, windows }), signal: AbortSignal.timeout(300_000) });
+    if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
+    return (await res.json())?.moments ?? [];
+  };
+  const picked = await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages, clips }, (windows) => askAgent(windows, windows.length));
 
   const moments = picked.flatMap((moment) => {
     const entry = sent[moment.window];
     if (!entry) return [];
-    const { start, end } = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
+    const words = onTimeline(entry.words, entry.window.start);
+    const reacted = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
+    const { start, end } = wholeSentences(reacted, words, { from: entry.window.start, until: entry.window.end });
     // The whole stretch that was heard comes along, so the clip can be made longer or shorter and keep its captions.
     return [{
       start: +start.toFixed(2),
@@ -446,7 +451,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
       reason: moment.reason,
       ...asksOf(entry.said),
       window: { start: entry.window.start, end: entry.window.end },
-      ...withQuiet(onTimeline(entry.words, entry.window.start), quiet),
+      ...withQuiet(words, quiet),
     }];
   });
   // Streams without a storyboard get a frame of each moment instead.
@@ -460,6 +465,36 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     `clips: scanned ${(seconds / 3600).toFixed(1)} h of ${link.source ?? "twitch"} in ${took(began)}: chat and sound ${took(began, readAt)} (${read}), ${jobs.length} stretches heard in ${took(readAt, heardAt)}, picked in ${took(heardAt)}`,
   );
   return { video, moments, heard: { words: tuples(timeline), spans, ...quietOf(timeline, quiet) }, ...(listened ? { listened } : {}), ...(chatAsked ? { chatAsked } : {}), ...(spent ? { note: spent } : {}) };
+}
+
+/**
+ * Picks cut well apart from chat's loudest reaction in their window, asked about again with the reaction
+ * pointed out: chat finds the moment more often than the model does, and joining the two makes a muddled
+ * clip. A new pick replaces the old only when it holds the reaction; if asking fails, the picks stay.
+ */
+export async function secondLook(picked, sent, windows, { messages, clips = [] }, ask) {
+  const again = picked.flatMap((moment, index) => {
+    const window = sent[moment.window]?.window;
+    if (!window) return [];
+    const clip = { start: window.start + moment.start, end: window.start + moment.end };
+    const reaction = reactionIn(window, messages);
+    return reaction && apart(clip, reaction) && !viewersCut(clip, clips) ? [{ index, window, reaction }] : [];
+  });
+  if (!again.length) return picked;
+  let answers;
+  try {
+    answers = await ask(again.map(({ index, window, reaction }) => ({ ...windows[picked[index].window], focus: { start: reaction.start - window.start, end: reaction.end - window.start } })));
+  } catch (error) {
+    console.error("clips: a second look failed:", error.message);
+    return picked;
+  }
+  const out = [...picked];
+  for (const answer of answers) {
+    const asked = again[answer.window];
+    if (!asked || apart({ start: asked.window.start + answer.start, end: asked.window.start + answer.end }, asked.reaction)) continue;
+    out[asked.index] = { ...answer, window: picked[asked.index].window };
+  }
+  return out;
 }
 
 /** Who asked for a moment: the clip word the streamer said, and the command chat typed and how often. */

@@ -4,7 +4,7 @@ import { PassThrough } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { find, handleChannel, handleScan, Line, scan } from "./handler.mjs";
+import { find, handleChannel, handleScan, Line, scan, secondLook } from "./handler.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", findUrl: "http://agent.test/api/agent/find" };
@@ -474,4 +474,36 @@ test("each window goes to the agent with its frames, and one whose frames fail g
   assert.equal(asked.length, calls.agent.windows.length);
   assert.deepEqual(calls.agent.windows[0].frames, { image: "/9j/frames", every: 5 });
   assert.equal(calls.agent.windows.filter((window) => window.frames).length, calls.agent.windows.length - 1);
+});
+
+test("a pick cut well apart from chat's loudest reaction is asked about again, and replaced only by one that holds it", async () => {
+  // Chat erupts 10 s into the window (typed 8 s later); the first pick sat on its last 15 seconds.
+  const sent = [{ window: { start: 1000, end: 1060 } }, { window: { start: 2000, end: 2060 } }];
+  const messages = [];
+  for (let s = 900; s < 2200; s += 4) messages.push({ t: s, text: "hi" });
+  for (let i = 0; i < 30; i++) messages.push({ t: 1010 + 8 + (i % 4), text: "LMFAO" }, { t: 2010 + 8 + (i % 4), text: "LMFAO" });
+  const windows = [{ length: 60 }, { length: 60 }];
+  const first = [
+    { window: 0, start: 40, end: 58, title: "callouts" },
+    { window: 1, start: 0, end: 20, title: "already on it" },
+  ];
+  const asked = [];
+  const answer = (moments) => async (list) => (asked.push(list), moments);
+
+  const better = await secondLook(first, sent, windows, { messages }, answer([{ window: 0, start: 2, end: 18, title: "the blunder" }]));
+  assert.deepEqual(better.map((moment) => moment.title), ["the blunder", "already on it"]);
+  assert.deepEqual(better[0].window, 0);
+  // Only the pick apart from the reaction was asked about, with the reaction pointed out.
+  assert.deepEqual(asked[0], [{ length: 60, focus: { start: 0, end: 14 } }]);
+
+  const stillOff = await secondLook(first, sent, windows, { messages }, answer([{ window: 0, start: 38, end: 58, title: "callouts again" }]));
+  assert.deepEqual(stillOff, first);
+  const failed = await secondLook(first, sent, windows, { messages }, async () => {
+    throw new Error("busy");
+  });
+  assert.deepEqual(failed, first);
+  // Viewers already clipped it: not asked about again.
+  asked.length = 0;
+  await secondLook(first, sent, windows, { messages, clips: [{ start: 1040, duration: 18, views: 5 }] }, answer([]));
+  assert.deepEqual(asked, []);
 });
