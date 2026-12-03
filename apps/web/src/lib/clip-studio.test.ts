@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addedClip, captionImages, clipAtHit, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, searchHeard, trimmed, viewerClipStream, withVoices, type ClipStream } from "./clip-studio";
+import { addedClip, captionImages, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
@@ -155,24 +155,14 @@ describe("clip studio", () => {
     expect(clipMade(clean)).not.toBe(clipMade({ ...clean, captions: on.captions }));
   });
 
-  it("keeps who said what through a stream's saved words and a find that only sent the words", () => {
+  it("keeps who said what through a stream's saved words", () => {
     const heard: Heard = { words: [["hey", 100, 100.3, "90.0"], ["Spike", 101, 101.4, "90.1", 1], ["later", 300, 300.4]], spans: [[90, 180]], quiet: ["90.1"] };
-    const [hit] = searchHeard(heard, "hey");
-    const clip = clipAtHit(hit!, video, heard);
+    const clip = withHeard(addedClip(94, 20, video, "x"), heard);
     expect(clip.words).toEqual([{ text: "hey", start: 100, end: 100.3, speaker: "90.0" }, { text: "Spike", start: 101, end: 101.4, speaker: "90.1", unsure: true }]);
     expect(clip.captions.off).toEqual(["90.1"]);
     expect(mergeHeard(heard, { words: [["new", 400, 400.2, "390.3"]], spans: [[390, 420]], quiet: ["390.3"] }).quiet).toEqual(["90.1", "390.3"]);
     const stream: ClipStream = { video, clips: [clip], createdAt: 0, updatedAt: 0 };
     expect(heardOf(stream).words).toEqual([["hey", 100, 100.3, "90.0"], ["Spike", 101, 101.4, "90.1", 1]]);
-
-    // Words heard before a find come back from the server bare: who said them is put back from the stream's own.
-    const found = withVoices({ ...moment, words: [{ text: "hey", start: 100, end: 100.3 }, { text: "Spike", start: 101, end: 101.4 }, { text: "fresh", start: 200, end: 200.3, speaker: "190.0" }] }, heard);
-    expect(found.words).toEqual([
-      { text: "hey", start: 100, end: 100.3, speaker: "90.0" },
-      { text: "Spike", start: 101, end: 101.4, speaker: "90.1", unsure: true },
-      { text: "fresh", start: 200, end: 200.3, speaker: "190.0" },
-    ]);
-    expect(found.quiet).toEqual(["90.1"]);
   });
 
   it("only makes a new project when something the video shows changed", () => {
@@ -211,32 +201,6 @@ describe("clip studio", () => {
     expect(musicFade(short, 1.5, 30)).toBe(1);
     expect(musicFade(short, 0.75, 30)).toBeCloseTo(0.5);
     expect(musicFade(short, 3.25, 30)).toBeCloseTo(0.3);
-  });
-
-  it("finds what was said, whole phrases and an unfinished last word, whatever the accents", () => {
-    const heard: Heard = {
-      words: [["Okay,", 100, 100.3], ["that's", 100.4, 100.7], ["INSANE!", 100.8, 101.4], ["no", 300, 300.2], ["way", 300.3, 300.6], ["café", 400, 400.5], ["insanely", 500, 500.6]],
-      spans: [[90, 130]],
-    };
-    expect(searchHeard(heard, "that's insane").map((hit) => [hit.start, hit.end, hit.match])).toEqual([[100.4, 101.4, "that's INSANE!"]]);
-    expect(searchHeard(heard, "insa").map((hit) => hit.start)).toEqual([100.8, 500]);
-    expect(searchHeard(heard, "CAFE").map((hit) => hit.match)).toEqual(["café"]);
-    expect(searchHeard(heard, "way no")).toEqual([]);
-    expect(searchHeard(heard, "  ?! ")).toEqual([]);
-    const [hit] = searchHeard(heard, "no way");
-    expect(hit).toMatchObject({ before: "Okay, that's INSANE!", after: "café insanely" });
-    expect(searchHeard({ words: [["今日は", 5, 6], ["いい天気", 6, 7]], spans: [] }, "はいい").map((found) => found.start)).toEqual([5]);
-  });
-
-  it("makes a clip around something said, captioned from the transcript only where it was all heard", () => {
-    const heard: Heard = { words: [["before", 95, 95.5], ["that's", 100.4, 100.7], ["insane", 100.8, 101.4], ["later", 140, 140.5]], spans: [[80, 140]] };
-    const [hit] = searchHeard(heard, "insane");
-    const clip = clipAtHit(hit!, video, heard);
-    expect([clip.start, clip.end, clip.title]).toEqual([94.8, 114.8, "“insane”"]);
-    expect(clip.heard).toBe(true);
-    expect(clip.words.map((word) => word.text)).toEqual(["before", "that's", "insane"]);
-    // Running past what was heard, the clip is transcribed when it's made instead.
-    expect(clipAtHit({ ...hit!, start: 130, end: 131 }, video, heard).heard).toBe(false);
   });
 
   it("keeps what's been heard of a stream, and gathers it from found clips for older streams", () => {

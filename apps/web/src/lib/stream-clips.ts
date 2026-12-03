@@ -5,7 +5,6 @@
 import type { TranscriptWord } from "@plan.video/assets";
 
 import { learnedCaptionWords } from "@/lib/caption-words";
-import { withVoices } from "@/lib/clip-studio";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { language, t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -149,58 +148,6 @@ export async function scanStream(
     }
   }
   throw new ClipsRefused(t("The connection closed before the clips were found. Try again."));
-}
-
-export type FindStep = { step: "waiting"; ahead: number } | { step: "looking" } | { step: "listening" } | { step: "transcribing"; done: number; total: number } | { step: "picking" };
-
-/** The clips that match, best match first, and what was newly heard on the way. */
-export type FindResult = { moments: StreamMoment[]; heard: Heard; note?: string };
-
-type FindLine = ({ type: "step" } & FindStep) | ({ type: "done" } & FindResult) | { type: "error"; status: number; error: string };
-
-/**
- * Looks for the moment `query` describes in the whole broadcast. `heard` is what's been transcribed so far,
- * so only the parts the moment might be in that haven't been heard yet cost caption time.
- */
-export async function findMoment(
-  video: StreamVideo,
-  query: string,
-  heard: Heard,
-  { onStep, signal }: { onStep?: (step: FindStep) => void; signal?: AbortSignal } = {},
-): Promise<FindResult> {
-  let response: Response;
-  try {
-    response = await fetch("/api/clips/find", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
-      // Who said what stays here: the server only needs the words and when.
-      body: JSON.stringify({ vod: video.id, query, language: language(), ...captionWords(), heard: { words: heard.words.map(([text, start, end]) => [text, start, end]), spans: heard.spans } }),
-      signal,
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
-  }
-  if (!response.ok || !response.body) throw await refusal(response);
-
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffered = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffered += value;
-    let newline: number;
-    while ((newline = buffered.indexOf("\n")) !== -1) {
-      const text = buffered.slice(0, newline);
-      buffered = buffered.slice(newline + 1);
-      if (!text.trim()) continue;
-      const line = JSON.parse(text) as FindLine;
-      if (line.type === "step") onStep?.(line);
-      else if (line.type === "error") throw new ClipsRefused(line.error);
-      else if (line.type === "done") return { moments: line.moments.map((moment) => withVoices(moment, heard)), heard: line.heard, note: line.note };
-    }
-  }
-  throw new ClipsRefused(t("The connection closed before the moment was found. Try again."));
 }
 
 /** Words fixed by hand before, for the transcription to listen for. */

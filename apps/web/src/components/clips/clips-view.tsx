@@ -22,7 +22,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
-import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, mergeHeard, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { captionTime } from "@/lib/caption-time";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
@@ -34,7 +34,7 @@ import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
 import { loadPace, secondsLeft } from "@/lib/scan-pace";
-import { STREAM_CAPTION_SECONDS, fetchViewerClips, type ChannelClip, type ChannelStream, type Heard, type ViewerClip } from "@/lib/stream-clips";
+import { STREAM_CAPTION_SECONDS, fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
 import { isInputTarget } from "@/utils";
 
@@ -412,20 +412,6 @@ export function DashboardClipsView() {
     setParams({ clip: clip.id });
   };
 
-  const addFound = (found: ClipEdit) => {
-    const clip = styled(found);
-    setOpen("stream", "clips", (clips) => [...clips, clip]);
-    persist();
-    setParams({ clip: clip.id });
-  };
-
-  const keepHeard = (heard: Heard) => {
-    const stream = open.stream;
-    if (!stream) return;
-    setOpen("stream", "heard", mergeHeard(heardOf(unwrap(stream)), heard));
-    persist();
-  };
-
   const [clipActions, setClipActions] = createSignal<ClipActions | null>(null);
 
   /** What "Watch on" opens: the open clip's own clip on the chat page, nothing for uploads. */
@@ -479,7 +465,7 @@ export function DashboardClipsView() {
                 <UploadClipsButton look="header" busy={uploading() > 0} onFiles={addUploads} />
               </Show>
               <Show when={!isViewerClip(stream().video.id) && !isUploads(stream().video.id) && !isChat(stream().video.id) && stream().video.id} keyed>
-                <AddClip stream={stream()} onAdd={addClip} onFound={addFound} onHeard={keepHeard} />
+                <AddClip stream={stream()} onAdd={addClip} />
               </Show>
               <DropdownMenu placement="bottom-end">
                 <DropdownMenuTrigger as={Button} variant="secondary" size="icon-square" aria-label={t("More")}>

@@ -18,10 +18,7 @@ Clips your chat asked for are marked too: when someone typed one of your chat co
 
 ### Find a moment the scan missed
 
-Open **Add a clip** at the top of a stream:
-
-- **Find moments**: describe the moment in your own words, like "when I finally beat the boss", and press **Find it**. plan.video looks through the whole stream and only listens to the few minutes it most likely sits in. Typing a word or phrase also searches everything written down so far.
-- **Pick a time**: watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.
+Open **Add a clip** at the top of a stream, watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.
 
 ### Your channels
 
@@ -36,7 +33,7 @@ Open **Add a clip** at the top of a stream:
 
 ### How much you can clip
 
-Finding clips writes down about 35 minutes of each stream, however long it is, and that time comes out of your monthly [auto-captions](/docs/captions). The line under the link box says how many more streams you can clip this month. On the Free plan, with 15 minutes of captions, plan.video checks the best part of each stream it has room for. **Find moments** and **Generate captions** use a few more minutes, and nothing for parts already written down.
+Finding clips writes down about 35 minutes of each stream, however long it is, and that time comes out of your monthly [auto-captions](/docs/captions). The line under the link box says how many more streams you can clip this month. On the Free plan, with 15 minutes of captions, plan.video checks the best part of each stream it has room for. **Generate captions** uses a few more minutes, and nothing for parts already written down.
 
 You can find clips in one stream at a time. When lots of people are clipping, yours waits in line and shows how many are ahead.
 
