@@ -635,7 +635,7 @@ function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKi
 }
 
 /** As the post draws them: bars filled, outlines stroked along the cam's edge. */
-function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: PostLines, scale: number) {
+export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: PostLines, scale: number) {
   ctx.save();
   ctx.fillStyle = style.color;
   ctx.strokeStyle = style.color;

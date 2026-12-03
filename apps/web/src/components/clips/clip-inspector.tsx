@@ -53,9 +53,9 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
-import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, findStreamLayout, gameOf, getStreamLayout, thumbnailSlots, type CropId, type StreamLayout } from "@/lib/stream-layouts";
+import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
 
-import { useFont } from "./clip-canvas";
+import { drawLines, useFont } from "./clip-canvas";
 import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images";
 import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
@@ -221,6 +221,38 @@ function LayoutTile(props: { layout: StreamLayout; active: boolean; onPick(): vo
   );
 }
 
+const LINES_TILE = { width: 72, height: 128 };
+
+/** The clip's own frame in its layout, with the lines one `places` choice draws. */
+function LinesTile(props: { clip: ClipEdit; frame: HTMLImageElement | null; source: { width: number; height: number }; lines: ClipLines; places: LinePlaces; label: string; active: boolean; onPick(): void }) {
+  let canvas!: HTMLCanvasElement;
+  createEffect(() => {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = LINES_TILE.width * ratio;
+    canvas.height = LINES_TILE.height * ratio;
+    const ctx = canvas.getContext("2d")!;
+    const scale = canvas.width / LAYOUT_WIDTH;
+    const { slots, crops } = postLayout(props.clip.layout, props.source, props.clip.crops, props.clip.picture);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (props.frame) drawLayout(ctx, props.frame, slots, crops, props.source, scale);
+    else {
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      for (const slot of slots) ctx.fillRect(slot.box.x * scale, slot.box.y * scale, slot.box.width * scale, slot.box.height * scale);
+    }
+    // True widths vanish at this size: about 1.5 to 7 px across the slider's range.
+    drawLines(ctx, slots, { ...props.lines, width: 20 + props.lines.width * 3, places: props.places }, scale);
+  });
+  return (
+    <button type="button" role="radio" aria-checked={props.active} class="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg text-xxs outline-none focus-ring" onClick={props.onPick}>
+      <span class="rounded-[9px] p-0.5 ring-1 transition-colors" classList={{ "ring-2 ring-primary": props.active, "ring-transparent group-hover:ring-(--plane-border-strong)": !props.active }}>
+        <canvas ref={canvas} class="block rounded-md" style={{ width: `${LINES_TILE.width}px`, height: `${LINES_TILE.height}px` }} aria-hidden="true" />
+      </span>
+      <span class={cx("w-full truncate text-center", props.active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{props.label}</span>
+    </button>
+  );
+}
+
 function LinesSection(props: InspectorProps) {
   const lines = () => props.clip.lines ?? GAME_LINES;
   const on = () => linesOn(props.clip.lines);
@@ -228,35 +260,75 @@ function LinesSection(props: InspectorProps) {
     props.update((clip) => {
       clip.lines = { ...GAME_LINES, ...clip.lines, ...change };
     });
+  const source = () => ({ width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 });
+  const kinds = createMemo(() => {
+    const all = layoutLines(postLayout(props.clip.layout, source(), props.clip.crops, props.clip.picture).slots, 1);
+    return { between: all.some((line) => !line.outline), around: all.some((line) => line.outline) };
+  });
+  const places = () => lines().places ?? "both";
+  /** Only worth asking when the layout has both kinds, or the saved choice draws nothing on it. */
+  const askPlaces = () => (kinds().between && kinds().around) || (places() !== "both" && !kinds()[places() as "between" | "around"]);
+  const still = useStill(() => props.source);
+  const [frame, setFrame] = createSignal<HTMLImageElement | null>(null);
+  createEffect(() => {
+    const url = still();
+    if (!url) return setFrame(null);
+    const image = new Image();
+    image.onload = () => setFrame(image);
+    image.src = url;
+  });
   const value = (text: string) => <span class="text-xs tabular-nums text-foreground">{text}</span>;
   return (
-    <section class="flex flex-col gap-4 border-t border-(--plane-border-subtle) pt-4">
-      <SwitchRow label={t("Lines")} checked={on()} onChange={(checked) => set({ on: checked, width: Math.max(LINE_WIDTH.least, lines().width) })} />
-      <Show when={on()}>
-        <FieldGroup label={t("Color")}>
-          <LineColors value={lines().color} onChange={(color) => set({ color })} />
-        </FieldGroup>
-        <SliderRow
-          label={t("Thickness")}
-          value={lines().width}
-          min={LINE_WIDTH.least}
-          max={LINE_WIDTH.most}
-          values={value(t("{n} px", { n: lines().width }))}
-          onChange={(width) => set({ width: Math.round(width) })}
-        />
-        <SliderRow
-          label={t("Opacity")}
-          value={Math.round((lines().opacity ?? 1) * 100)}
-          min={10}
-          max={100}
-          values={value(`${Math.round((lines().opacity ?? 1) * 100)}%`)}
-          onChange={(percent) => set({ opacity: Math.round(percent) / 100 })}
-        />
-        <FieldGroup label={t("Show")}>
-          <Segmented options={LINE_PLACES} value={lines().places ?? "both"} label={t("Show")} onChange={(places) => set({ places })} fit />
-        </FieldGroup>
-      </Show>
-    </section>
+    <Show when={kinds().between || kinds().around}>
+      <section class="flex flex-col gap-4 border-t border-(--plane-border-subtle) pt-4">
+        <SwitchRow label={t("Lines")} checked={on()} onChange={(checked) => set({ on: checked, width: Math.max(LINE_WIDTH.least, lines().width) })} />
+        <Show when={on()}>
+          <Show when={askPlaces()}>
+            <FieldGroup label={t("Show")}>
+              <div role="radiogroup" aria-label={t("Show")} class="grid grid-cols-3 pt-1">
+                <For each={LINE_PLACES}>
+                  {(entry) => (
+                    <LinesTile
+                      clip={props.clip}
+                      frame={frame()}
+                      source={source()}
+                      lines={lines()}
+                      places={entry.id}
+                      label={t(entry.label)}
+                      active={places() === entry.id}
+                      onPick={() => set({ places: entry.id })}
+                    />
+                  )}
+                </For>
+              </div>
+            </FieldGroup>
+          </Show>
+          <FieldGroup label={t("Color")}>
+            <div class="pt-0.5">
+              <LineColors value={lines().color} onChange={(color) => set({ color })} />
+            </div>
+          </FieldGroup>
+          <div class="grid grid-cols-2 gap-x-6">
+            <SliderRow
+              label={t("Thickness")}
+              value={lines().width}
+              min={LINE_WIDTH.least}
+              max={LINE_WIDTH.most}
+              values={value(t("{n} px", { n: lines().width }))}
+              onChange={(width) => set({ width: Math.round(width) })}
+            />
+            <SliderRow
+              label={t("Opacity")}
+              value={Math.round((lines().opacity ?? 1) * 100)}
+              min={10}
+              max={100}
+              values={value(`${Math.round((lines().opacity ?? 1) * 100)}%`)}
+              onChange={(percent) => set({ opacity: Math.round(percent) / 100 })}
+            />
+          </div>
+        </Show>
+      </section>
+    </Show>
   );
 }
 
