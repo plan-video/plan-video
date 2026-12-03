@@ -7,7 +7,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     Paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips**. A channel's link works too, and takes its latest past stream.
   </Step>
   <Step title="Let it look">
-    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 30 moments that work on their own. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
+    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
   </Step>
   <Step title="Edit and post">
     Click a clip to open it in the editor. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.

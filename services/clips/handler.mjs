@@ -23,7 +23,8 @@ const MIN_SECONDS = 60;
 const MAX_SECONDS = 14 * 3600;
 const WINDOWS = 36;
 const TRANSCRIBE_AT_ONCE = 6;
-const MOMENTS = 30;
+/** Past the first ten, viewers clipped under one in ten of what a scan found. */
+const MOMENTS = 10;
 /** What the agent takes at once. */
 const MOST_SENT = 40;
 const MAX_CLIP_SECONDS = 120;
