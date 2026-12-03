@@ -817,6 +817,7 @@
   "Stream's reaction": "Yayının tepkisi",
   "Makes sense alone": "Tek başına anlaşılır",
   "Say what's going on in the hook title, for people who never saw the stream.": "Yayını izlemeyenler için kanca başlığında ne olduğunu söyle.",
+  "Clipped by viewers": "İzleyiciler klipledi",
   "You asked for this clip by saying “{phrase}”.": "Bu klibi “{phrase}” diyerek istedin.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {Sohbet bu klibi {command} yazarak istedi.} other {Sohbet bu klibi {command} yazarak # kez istedi.}}",
   "Compare": "Karşılaştır",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "2 saatlik bir yayın yaklaşık bir dakika sürer. Bitene kadar bu sayfayı açık tut.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch bağlandı. Botun her zaman yanıt verebilmesi için sohbetine /mod {bot} yaz, sonra denemek için yayındayken {command} yaz.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Klibin bağlantısını yazar. Klipler her durumda Stream Clipper'da görünür.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Sohbetine <code>/mod {bot}</code> yaz, böylece birçok kanal aynı anda klip aldığında da bot yanıt verebilir.",
-  "Do the first seconds stop the scroll?": "İlk saniyeler kaydırmayı durduruyor mu?",
-  "How big is the moment it builds to?": "Vardığı an ne kadar güçlü?",
-  "How hard did chat and the streamer react?": "Sohbet ve yayıncı ne kadar tepki verdi?",
-  "Clear to people who never saw the stream?": "Yayını izlemeyen biri anlar mı?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Sohbetine <code>/mod {bot}</code> yaz, böylece birçok kanal aynı anda klip aldığında da bot yanıt verebilir."
 }

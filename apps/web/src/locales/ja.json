@@ -817,6 +817,7 @@
   "Stream's reaction": "配信の盛り上がり",
   "Makes sense alone": "単体でわかる",
   "Say what's going on in the hook title, for people who never saw the stream.": "配信を見ていない人にも伝わるよう、フックのタイトルで状況を説明しましょう。",
+  "Clipped by viewers": "視聴者がクリップ",
   "You asked for this clip by saying “{phrase}”.": "「{phrase}」と言ってこのクリップをリクエストしました。",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, other {チャットが{command}と#回打ってこのクリップをリクエストしました。}}",
   "Compare": "比較",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "2時間の配信なら約1分です。終わるまでこのページを開いたままにしてください。",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch を接続しました。ボットがいつでも返信できるようにチャットで /mod {bot} と入力し、配信中に {command} と入力して試してください。",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "クリップのリンクを投稿します。どちらの場合もクリップは Stream Clipper に表示されます。",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "チャットで <code>/mod {bot}</code> と入力すると、多くのチャンネルが同時にクリップしてもボットが返信できます。",
-  "Do the first seconds stop the scroll?": "最初の数秒でスクロールが止まる？",
-  "How big is the moment it builds to?": "盛り上がる瞬間はどれだけ強い？",
-  "How hard did chat and the streamer react?": "チャットと配信者の反応はどれだけ大きい？",
-  "Clear to people who never saw the stream?": "配信を見ていない人にも伝わる？"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "チャットで <code>/mod {bot}</code> と入力すると、多くのチャンネルが同時にクリップしてもボットが返信できます。"
 }

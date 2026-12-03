@@ -32,14 +32,18 @@ export type StreamVideo = {
   poster?: string | null;
 };
 
-/** What Virality is weighed from, each 0 to 10. */
+/** The model's read of a clip, each 0 to 10. */
 export type ViralityMarks = { hook: number; payoff: number; standalone: number; buzz: number };
+
+/** What Virality adds up from, as [points, out of]; `viewers` only on streams with viewer clips. */
+export type ViralityParts = Partial<Record<"hook" | "payoff" | "standalone" | "chat" | "viewers", [number, number]>>;
 
 /** A stretch of the broadcast worth a clip. Times are the broadcast's; `words` are all heard in `window`. */
 export type StreamMoment = {
   start: number;
   end: number;
   score: number;
+  parts?: ViralityParts;
   marks?: ViralityMarks;
   title: string;
   caption: string;

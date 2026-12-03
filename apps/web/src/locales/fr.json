@@ -817,6 +817,7 @@
   "Stream's reaction": "Réaction du stream",
   "Makes sense alone": "Se comprend seul",
   "Say what's going on in the hook title, for people who never saw the stream.": "Dis ce qui se passe dans le titre d'accroche, pour ceux qui n'ont pas vu le stream.",
+  "Clipped by viewers": "Clippé par les viewers",
   "You asked for this clip by saying “{phrase}”.": "Vous avez demandé ce clip en disant « {phrase} ».",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {Le chat a demandé ce clip en tapant {command}.} other {Le chat a demandé ce clip en tapant {command} # fois.}}",
   "Compare": "Comparer",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "Un stream de 2 heures prend environ une minute. Gardez cette page ouverte jusqu'à la fin.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch connecté. Tape /mod {bot} dans ton chat pour que le bot puisse toujours répondre, puis {command} pendant ton live pour essayer.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Publie le lien du clip. Les clips apparaissent dans Stream Clipper dans tous les cas.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Tape <code>/mod {bot}</code> dans ton chat pour que le bot puisse encore répondre quand beaucoup de chaînes font des clips en même temps.",
-  "Do the first seconds stop the scroll?": "Les premières secondes arrêtent-elles le scroll ?",
-  "How big is the moment it builds to?": "Le moment vers lequel il mène est-il fort ?",
-  "How hard did chat and the streamer react?": "Le chat et le streamer ont-ils réagi fort ?",
-  "Clear to people who never saw the stream?": "Compréhensible sans avoir vu le stream ?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Tape <code>/mod {bot}</code> dans ton chat pour que le bot puisse encore répondre quand beaucoup de chaînes font des clips en même temps."
 }

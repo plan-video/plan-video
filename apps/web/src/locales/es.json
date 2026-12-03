@@ -817,6 +817,7 @@
   "Stream's reaction": "Reacción del stream",
   "Makes sense alone": "Se entiende solo",
   "Say what's going on in the hook title, for people who never saw the stream.": "Cuenta qué pasa en el título gancho, para quien no vio el stream.",
+  "Clipped by viewers": "Clipeado por los espectadores",
   "You asked for this clip by saying “{phrase}”.": "Pediste este clip diciendo «{phrase}».",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {El chat pidió este clip escribiendo {command}.} other {El chat pidió este clip escribiendo {command} # veces.}}",
   "Compare": "Comparar",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "Un directo de 2 horas tarda alrededor de un minuto. Mantén esta página abierta hasta que termine.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch conectado. Escribe /mod {bot} en tu chat para que el bot siempre pueda responder, y luego {command} mientras estás en directo para probarlo.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Publica el enlace del clip. Los clips aparecen en Stream Clipper de todos modos.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Escribe <code>/mod {bot}</code> en tu chat para que el bot pueda seguir respondiendo cuando muchos canales hagan clips a la vez.",
-  "Do the first seconds stop the scroll?": "¿Los primeros segundos frenan el scroll?",
-  "How big is the moment it builds to?": "¿Qué tan grande es el momento al que lleva?",
-  "How hard did chat and the streamer react?": "¿Cuánto reaccionaron el chat y el streamer?",
-  "Clear to people who never saw the stream?": "¿Se entiende sin haber visto el stream?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Escribe <code>/mod {bot}</code> en tu chat para que el bot pueda seguir respondiendo cuando muchos canales hagan clips a la vez."
 }

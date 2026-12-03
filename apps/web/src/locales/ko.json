@@ -817,6 +817,7 @@
   "Stream's reaction": "방송 반응",
   "Makes sense alone": "단독으로 이해됨",
   "Say what's going on in the hook title, for people who never saw the stream.": "방송을 못 본 사람도 알 수 있게 훅 제목에 상황을 적어 주세요.",
+  "Clipped by viewers": "시청자가 클립함",
   "You asked for this clip by saying “{phrase}”.": "“{phrase}”라고 말해서 이 클립을 요청했어요.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, other {채팅에서 {command}를 #번 입력해 이 클립을 요청했어요.}}",
   "Compare": "비교",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "2시간 방송은 약 1분 걸려요. 끝날 때까지 이 페이지를 열어 두세요.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch가 연결됐어요. 봇이 항상 답할 수 있도록 채팅에 /mod {bot}을(를) 입력한 다음, 방송 중에 {command}을(를) 입력해 확인해 보세요.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "클립 링크를 올립니다. 어느 쪽이든 클립은 Stream Clipper에 나타납니다.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "채팅에 <code>/mod {bot}</code>을(를) 입력하면 여러 채널이 동시에 클립을 만들어도 봇이 계속 답할 수 있어요.",
-  "Do the first seconds stop the scroll?": "첫 몇 초가 스크롤을 멈추게 하나요?",
-  "How big is the moment it builds to?": "향해 가는 순간이 얼마나 강한가요?",
-  "How hard did chat and the streamer react?": "채팅과 스트리머가 얼마나 크게 반응했나요?",
-  "Clear to people who never saw the stream?": "방송을 안 본 사람도 이해할까요?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "채팅에 <code>/mod {bot}</code>을(를) 입력하면 여러 채널이 동시에 클립을 만들어도 봇이 계속 답할 수 있어요."
 }

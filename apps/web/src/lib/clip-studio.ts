@@ -26,7 +26,7 @@ import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import type { Box, Crops, LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
-import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks } from "@/lib/stream-clips";
+import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 import { reportClips } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
@@ -141,6 +141,7 @@ export type ClipEdit = {
   title: string;
   caption: string;
   score: number | null;
+  parts?: ViralityParts;
   marks?: ViralityMarks;
   reason: string;
   /** The clip word the streamer said to ask for it. */
@@ -280,6 +281,7 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     title: moment.title,
     caption: moment.caption,
     score: moment.score,
+    ...(moment.parts ? { parts: moment.parts } : {}),
     ...(moment.marks ? { marks: moment.marks } : {}),
     reason: moment.reason,
     ...(moment.said ? { said: moment.said } : {}),

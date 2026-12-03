@@ -8,7 +8,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { FieldGroup } from "@/components/publish/controls";
 import type { ClipEdit } from "@/lib/clip-studio";
 import { msg, t } from "@/lib/i18n";
-import type { ViralityMarks } from "@/lib/stream-clips";
+import type { ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 
 type Part = {
   id: keyof ViralityMarks;
@@ -17,7 +17,7 @@ type Part = {
   tip?: string;
 };
 
-/** `max` is each part's share of the 100 points, as weighed by virality() in services/agent/moments.mjs. */
+/** Older clips' Virality: the model's marks alone, weighed out of 100 like this. */
 const PARTS: Part[] = [
   {
     id: "hook",
@@ -48,6 +48,17 @@ const PARTS: Part[] = [
   },
 ];
 
+/** Newer clips carry their parts, as viralityOf() in services/agent/moments.mjs adds them up. */
+const PART_LABELS: Record<keyof ViralityParts, string> = {
+  hook: msg("Hook"),
+  payoff: msg("Payoff"),
+  chat: msg("Stream's reaction"),
+  standalone: msg("Makes sense alone"),
+  viewers: msg("Clipped by viewers"),
+};
+
+type Row = { id: string; label: string; got: number; max: number };
+
 /** Below this mark out of 10, the weakest part with a tip gets one. */
 const WEAK = 5;
 
@@ -76,14 +87,22 @@ export function points(
 }
 
 export function Virality(props: { clip: ClipEdit }) {
-  const scored = () => {
+  const rows = (): Row[] | null => {
+    const parts = props.clip.parts;
+    if (parts) {
+      return (Object.keys(PART_LABELS) as (keyof ViralityParts)[]).flatMap((id) => {
+        const part = parts[id];
+        return part ? [{ id, label: PART_LABELS[id], got: part[0], max: part[1] }] : [];
+      });
+    }
     const marks = props.clip.marks;
     if (!marks) return null;
-    return points(
+    const got = points(
       marks,
       props.clip.score ??
         PARTS.reduce((sum, part) => sum + (marks[part.id] * part.max) / 10, 0),
     );
+    return PARTS.map((part) => ({ id: part.id, label: part.label, got: got[part.id], max: part.max }));
   };
   const tip = () => {
     const marks = props.clip.marks;
@@ -131,11 +150,11 @@ export function Virality(props: { clip: ClipEdit }) {
             {props.clip.reason}
           </p>
         </Show>
-        <Show when={scored()}>
-          {(got) => (
+        <Show when={rows()}>
+          {(list) => (
             <div class="flex flex-col gap-4">
               <div class="flex gap-0.5" aria-hidden="true">
-                <For each={PARTS}>
+                <For each={list()}>
                   {(part) => (
                     <div
                       class="h-1.5 overflow-hidden rounded-full bg-foreground/10"
@@ -144,7 +163,7 @@ export function Virality(props: { clip: ClipEdit }) {
                       <div
                         class="h-full rounded-full bg-primary"
                         style={{
-                          width: `${(got()[part.id] / part.max) * 100}%`,
+                          width: `${(part.got / part.max) * 100}%`,
                         }}
                       />
                     </div>
@@ -152,7 +171,7 @@ export function Virality(props: { clip: ClipEdit }) {
                 </For>
               </div>
               <dl class="flex flex-col gap-3">
-                <For each={PARTS}>
+                <For each={list()}>
                   {(part) => (
                     <div class="flex items-baseline justify-between gap-3">
                       <dt class="min-w-0 text-[13px] text-foreground">
@@ -160,7 +179,7 @@ export function Virality(props: { clip: ClipEdit }) {
                       </dt>
                       <dd class="shrink-0 tabular-nums">
                         <span class="text-[13px] font-medium text-foreground">
-                          {got()[part.id]}
+                          {part.got}
                         </span>
                         <span class="text-xs text-muted-foreground">
                           /{part.max}

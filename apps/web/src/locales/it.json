@@ -817,6 +817,7 @@
   "Stream's reaction": "Reazione della live",
   "Makes sense alone": "Si capisce da sola",
   "Say what's going on in the hook title, for people who never saw the stream.": "Spiega cosa succede nel titolo d'aggancio, per chi non ha visto la live.",
+  "Clipped by viewers": "Clippato dagli spettatori",
   "You asked for this clip by saying “{phrase}”.": "Hai chiesto questa clip dicendo “{phrase}”.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {La chat ha chiesto questa clip scrivendo {command}.} other {La chat ha chiesto questa clip scrivendo {command} # volte.}}",
   "Compare": "Confronta",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "Una live di 2 ore richiede circa un minuto. Tieni aperta questa pagina fino alla fine.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch collegato. Scrivi /mod {bot} nella tua chat così il bot può sempre rispondere, poi {command} mentre sei in diretta per provarlo.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Pubblica il link della clip. Le clip compaiono comunque in Stream Clipper.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Scrivi <code>/mod {bot}</code> nella tua chat, così il bot può rispondere anche quando molti canali creano clip nello stesso momento.",
-  "Do the first seconds stop the scroll?": "I primi secondi fermano lo scroll?",
-  "How big is the moment it builds to?": "Quanto è forte il momento a cui porta?",
-  "How hard did chat and the streamer react?": "Quanto hanno reagito la chat e lo streamer?",
-  "Clear to people who never saw the stream?": "Si capisce senza aver visto la live?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Scrivi <code>/mod {bot}</code> nella tua chat, così il bot può rispondere anche quando molti canali creano clip nello stesso momento."
 }

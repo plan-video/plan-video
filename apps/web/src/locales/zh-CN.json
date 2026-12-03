@@ -817,6 +817,7 @@
   "Stream's reaction": "直播反应",
   "Makes sense alone": "单独也看得懂",
   "Say what's going on in the hook title, for people who never saw the stream.": "在钩子标题里说明发生了什么，照顾没看过直播的人。",
+  "Clipped by viewers": "观众剪过",
   "You asked for this clip by saying “{phrase}”.": "你说了“{phrase}”，请求了这个片段。",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, other {聊天里有人输入 {command} # 次，请求了这个片段。}}",
   "Compare": "对比",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "2 小时的直播大约需要一分钟。在完成前请保持此页面打开。",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch 已连接。在聊天中输入 /mod {bot}，让机器人总能回复，然后在直播时输入 {command} 试试。",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "发送剪辑链接。无论开关与否，剪辑都会显示在 Stream Clipper 中。",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "在聊天中输入 <code>/mod {bot}</code>，这样即使很多频道同时剪辑，机器人也能继续回复。",
-  "Do the first seconds stop the scroll?": "开头几秒能让人停下滑动吗？",
-  "How big is the moment it builds to?": "它铺垫出的高潮有多强？",
-  "How hard did chat and the streamer react?": "弹幕和主播的反应有多大？",
-  "Clear to people who never saw the stream?": "没看过直播的人也能看懂吗？"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "在聊天中输入 <code>/mod {bot}</code>，这样即使很多频道同时剪辑，机器人也能继续回复。"
 }

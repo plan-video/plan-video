@@ -817,6 +817,7 @@
   "Stream's reaction": "Reação da live",
   "Makes sense alone": "Faz sentido sozinho",
   "Say what's going on in the hook title, for people who never saw the stream.": "Diga o que está acontecendo no título de gancho, para quem não viu a live.",
+  "Clipped by viewers": "Clipado pelos espectadores",
   "You asked for this clip by saying “{phrase}”.": "Você pediu este clipe dizendo “{phrase}”.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {O chat pediu este clipe digitando {command}.} other {O chat pediu este clipe digitando {command} # vezes.}}",
   "Compare": "Comparar",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "Uma live de 2 horas leva cerca de um minuto. Deixe esta página aberta até terminar.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch conectada. Digite /mod {bot} no seu chat para o bot sempre poder responder e depois {command} enquanto estiver ao vivo para testar.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Posta o link do clipe. Os clipes aparecem no Stream Clipper de qualquer jeito.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Digite <code>/mod {bot}</code> no seu chat para que o bot continue respondendo quando muitos canais fizerem clipes ao mesmo tempo.",
-  "Do the first seconds stop the scroll?": "Os primeiros segundos fazem parar de rolar?",
-  "How big is the moment it builds to?": "Quão forte é o momento a que ele leva?",
-  "How hard did chat and the streamer react?": "Quanto o chat e o streamer reagiram?",
-  "Clear to people who never saw the stream?": "Dá para entender sem ter visto a live?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Digite <code>/mod {bot}</code> no seu chat para que o bot continue respondendo quando muitos canais fizerem clipes ao mesmo tempo."
 }

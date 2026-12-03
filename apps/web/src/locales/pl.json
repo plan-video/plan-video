@@ -817,6 +817,7 @@
   "Stream's reaction": "Reakcja na streamie",
   "Makes sense alone": "Zrozumiały bez kontekstu",
   "Say what's going on in the hook title, for people who never saw the stream.": "Napisz w tytule-haczyku, co się dzieje, dla tych, którzy nie widzieli streamu.",
+  "Clipped by viewers": "Sklipowane przez widzów",
   "You asked for this clip by saying “{phrase}”.": "Poprosiłeś o ten klip, mówiąc „{phrase}”.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {Czat poprosił o ten klip, pisząc {command}.} other {Czat poprosił o ten klip, pisząc {command} # razy.}}",
   "Compare": "Porównaj",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "2-godzinny stream zajmuje około minuty. Nie zamykaj tej strony, dopóki się nie skończy.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch połączony. Wpisz /mod {bot} na czacie, żeby bot zawsze mógł odpowiadać, a potem {command} podczas transmisji, żeby to wypróbować.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Wysyła link do klipu. Klipy i tak pojawiają się w Stream Clipper.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Wpisz <code>/mod {bot}</code> na swoim czacie, żeby bot mógł odpowiadać nawet wtedy, gdy wiele kanałów robi klipy naraz.",
-  "Do the first seconds stop the scroll?": "Czy pierwsze sekundy zatrzymują przewijanie?",
-  "How big is the moment it builds to?": "Jak mocny jest moment, do którego prowadzi?",
-  "How hard did chat and the streamer react?": "Jak mocno zareagował czat i streamer?",
-  "Clear to people who never saw the stream?": "Zrozumiałe bez oglądania streama?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Wpisz <code>/mod {bot}</code> na swoim czacie, żeby bot mógł odpowiadać nawet wtedy, gdy wiele kanałów robi klipy naraz."
 }

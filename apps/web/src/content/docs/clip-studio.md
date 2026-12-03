@@ -14,7 +14,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
   </Step>
 </Steps>
 
-Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**. Each clip has a **Virality** score; click it to see how its hook, payoff, the stream's reaction and whether it makes sense alone were rated. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
+Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**. Each clip has a **Virality** score out of 100: how hard chat reacted, whether viewers clipped that moment themselves, and how strong its hook and payoff are and whether it makes sense alone. Click it to see each part. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
 
 ### Find a moment the scan missed
 

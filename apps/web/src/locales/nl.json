@@ -817,6 +817,7 @@
   "Stream's reaction": "Reactie in de stream",
   "Makes sense alone": "Snap je zonder context",
   "Say what's going on in the hook title, for people who never saw the stream.": "Zeg in de hooktitel wat er gebeurt, voor wie de stream niet zag.",
+  "Clipped by viewers": "Geclipt door kijkers",
   "You asked for this clip by saying “{phrase}”.": "Je vroeg om deze clip door “{phrase}” te zeggen.",
   "{count, plural, one {Chat asked for this clip by typing {command}.} other {Chat asked for this clip by typing {command} # times.}}": "{count, plural, one {De chat vroeg om deze clip met {command}.} other {De chat vroeg # keer om deze clip met {command}.}}",
   "Compare": "Vergelijken",
@@ -4450,9 +4451,5 @@
   "A 2-hour stream takes about a minute. Keep this page open until it’s done.": "Een stream van 2 uur duurt ongeveer een minuut. Houd deze pagina open tot het klaar is.",
   "Twitch connected. Type /mod {bot} in your chat so the bot can always reply, then {command} while you're live to try it.": "Twitch gekoppeld. Typ /mod {bot} in je chat zodat de bot altijd kan reageren, en daarna {command} terwijl je live bent om het te proberen.",
   "Posts the clip's link. Clips show up in Stream Clipper either way.": "Zet de link van de clip in de chat. Clips verschijnen hoe dan ook in Stream Clipper.",
-  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Typ <code>/mod {bot}</code> in je chat, zodat de bot ook kan reageren als veel kanalen tegelijk clippen.",
-  "Do the first seconds stop the scroll?": "Laten de eerste seconden mensen stoppen met scrollen?",
-  "How big is the moment it builds to?": "Hoe groot is het moment waar het naartoe bouwt?",
-  "How hard did chat and the streamer react?": "Hoe hard reageerden de chat en de streamer?",
-  "Clear to people who never saw the stream?": "Snap je het zonder de stream te kennen?"
+  "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Typ <code>/mod {bot}</code> in je chat, zodat de bot ook kan reageren als veel kanalen tegelijk clippen."
 }
