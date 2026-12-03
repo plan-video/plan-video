@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { learnPace } from "@/lib/scan-pace";
 import { ClipsRefused, scanStream, stopScanning, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
 import { templateForNewClips } from "./clip-templates";
-import { openStreamFromToast, setReadyStream } from "./scan-ready";
+import { openReadyStream, setReadyStream } from "./scan-ready";
 
 /** `since` is when the current step began. */
 export type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean; since: number };
@@ -100,7 +100,7 @@ export async function startScan(userId: string | undefined, request: ScanRequest
     if (page) page(stream);
     else {
       setReadyStream(stream.video.id);
-      toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openStreamFromToast(stream.video.id) } });
+      toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });
     }
   } catch (error) {
     if (controller.signal.aborted) return;

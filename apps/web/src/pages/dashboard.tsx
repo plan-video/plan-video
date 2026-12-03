@@ -95,7 +95,7 @@ import { isPhone } from "@/lib/phone";
 import { planOfLevel } from "@/lib/plans";
 
 import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/dashboard/types";
-import { readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
+import { openReadyStream, readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
@@ -643,7 +643,7 @@ export function DashboardPage() {
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
             <Show when={!CLOSED_VIEWS.includes("clips")}>
-              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => openRail("clips")} icon="clips" label="Clip Studio">
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => (readyStream() ? openReadyStream(readyStream()!) : openRail("clips"))} icon="clips" label="Clip Studio">
                 <Show when={readyStream()}>
                   <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
                 </Show>

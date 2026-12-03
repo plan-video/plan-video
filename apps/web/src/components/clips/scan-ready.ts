@@ -16,12 +16,12 @@ export const setReadyStream = setReady;
 
 let opener: ((id: string) => void) | null = null;
 
-/** How a "clips are ready" toast opens the stream. */
+/** How the "clips are ready" toast and the Clip Studio dot open the stream. */
 export function setStreamOpener(open: (id: string) => void) {
   opener = open;
 }
 
-export const openStreamFromToast = (id: string) => opener?.(id);
+export const openReadyStream = (id: string) => opener?.(id);
 
 let resumed: string | undefined;
 
