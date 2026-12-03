@@ -1227,6 +1227,9 @@ export function ClipEditor(props: ClipEditorProps) {
           onSeek={seekTo}
           captioning={captioning()}
           onCaption={() => void caption()}
+          finding={finding()}
+          onFindFacecam={() => void findFacecam()}
+          onCrops={() => setStage("crop")}
         />
       </aside>
     </div>

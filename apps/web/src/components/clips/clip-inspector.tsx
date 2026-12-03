@@ -62,7 +62,8 @@ import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture
 import { AudioTab } from "./clip-audio-tab";
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
 import { ExtensionsTab } from "./clip-extensions";
-import { TemplatesTab } from "./clip-templates";
+import { TemplatesTab, templateForNewClips } from "./clip-templates";
+import { CropEditor } from "./crop-editor";
 
 import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -102,6 +103,11 @@ type InspectorProps = {
   /** Words are being heard for the captions. */
   captioning: boolean;
   onCaption(): void;
+  /** The facecam is being looked for. */
+  finding: boolean;
+  onFindFacecam(): void;
+  /** Opens the big view of every crop. */
+  onCrops(): void;
 };
 
 const [tab, setTab] = createSignal<InspectorTab>("templates");
@@ -332,6 +338,51 @@ function LinesSection(props: InspectorProps) {
   );
 }
 
+const CAMS: CropId[] = ["facecam", "facecam2"];
+const showsFacecam = (layout: string) => !!findStreamLayout(layout)?.crops.some((crop) => crop.id === "facecam");
+
+/** Puts the facecam on the clip or takes it off, and shows where it sits in the stream so it can be dragged there. */
+function FacecamSection(props: InspectorProps & { pick(layout: StreamLayout): void }) {
+  const on = () => showsFacecam(props.clip.layout);
+  const toggle = (show: boolean) => {
+    const game = findStreamLayout(props.clip.layout)?.game;
+    const template = templateForNewClips()?.layout;
+    const id = show
+      ? game
+        ? `${game}-stacked`
+        : template && showsFacecam(template)
+          ? template
+          : "split"
+      : game
+        ? `${game}-game`
+        : "fullscreen";
+    props.pick(getStreamLayout(id));
+  };
+  const setCam = (id: CropId, box: { x: number; y: number; width: number; height: number }) =>
+    props.update((clip) => {
+      clip.crops = { ...clip.crops, [id]: box };
+    });
+  return (
+    <section class="flex flex-col gap-3">
+      <SwitchRow label={t("Facecam")} description={on() ? undefined : t("Add your camera to the clip.")} checked={on()} onChange={toggle} />
+      <Show when={on()}>
+        <CropEditor layout={props.clip.layout} crops={props.clip.crops} picture={props.clip.picture} source={props.source} only={CAMS} onChange={setCam} />
+        <p class="text-xs text-muted-foreground">{t("Drag the box onto your camera. Pull a corner to resize it.")}</p>
+        <div class="flex items-center gap-1">
+          <Button variant="secondary" class="h-7 gap-1.5 px-2.5 text-xs" disabled={props.finding} onClick={() => props.onFindFacecam()}>
+            <Icon name={props.finding ? "spinner-loader" : "user"} class={props.finding ? "size-3.5 animate-spin" : "size-3.5"} />
+            {props.finding ? t("Looking…") : t("Find facecam")}
+          </Button>
+          <Button variant="ghost" class="ml-auto h-7 gap-1.5 px-2 text-xs" onClick={() => props.onCrops()}>
+            <Icon name="crop" class="size-3.5" />
+            {t("Larger view")}
+          </Button>
+        </div>
+      </Show>
+    </section>
+  );
+}
+
 function LayoutTab(props: InspectorProps) {
   const streamGame = () => gameOf(props.video.game);
   const [picked, setPicked] = createSignal<string | undefined>();
@@ -388,6 +439,7 @@ function LayoutTab(props: InspectorProps) {
   // The stream's own game first.
   return (
     <>
+      <FacecamSection {...props} pick={pick} />
       <Show
         when={streamGame()}
         fallback={
