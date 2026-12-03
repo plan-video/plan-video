@@ -53,7 +53,7 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
-import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
+import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, feedArea, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
 
 import { drawLines, useFont } from "./clip-canvas";
 import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images";
@@ -62,6 +62,7 @@ import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture
 import { AudioTab } from "./clip-audio-tab";
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
 import { ExtensionsTab } from "./clip-extensions";
+import { findClipKills, killsProgress } from "./clip-killfeed-tab";
 import { TemplatesTab, templateForNewClips } from "./clip-templates";
 import { CropEditor } from "./crop-editor";
 
@@ -191,6 +192,11 @@ const THUMB_SHADES: Record<CropId, number> = { facecam: 0.62, facecam2: 0.42, ga
 /** A small 9:16 drawing of a layout's boxes, in one colour: the text's, or the brand's when `active`. */
 export function LayoutThumb(props: { id: string; class?: string; active?: boolean }) {
   const slots = () => thumbnailSlots(getStreamLayout(props.id));
+  /** Three kills in a killfeed band. */
+  const kills = () => {
+    const area = feedArea(slots());
+    return area ? [0, 1, 2].map((row) => ({ x: area.x + area.width * 0.15, y: area.y + 30 + row * 100, width: area.width * 0.7, height: 76 })) : [];
+  };
   return (
     <svg
       viewBox={`0 0 ${LAYOUT_WIDTH} ${LAYOUT_HEIGHT}`}
@@ -212,6 +218,7 @@ export function LayoutThumb(props: { id: string; class?: string; active?: boolea
           />
         )}
       </For>
+      <For each={kills()}>{(kill) => <rect {...kill} rx={kill.height / 4} fill="currentColor" fill-opacity={THUMB_SHADES.hud} />}</For>
     </svg>
   );
 }
@@ -390,13 +397,17 @@ function LayoutTab(props: InspectorProps) {
   const game = () => GAMES.find((entry) => entry.id === (picked() ?? findStreamLayout(props.clip.layout)?.game ?? streamGame()?.id)) ?? GAMES[0]!;
   const gameLayouts = () => GAME_LAYOUTS.filter((layout) => layout.game === game().id);
 
-  const pick = (layout: StreamLayout) =>
+  const pick = (layout: StreamLayout) => {
     props.update((clip) => {
       // A HUD box moved for one game would sit in the wrong place in another's.
       if (findStreamLayout(clip.layout)?.game !== layout.game) delete clip.crops.hud;
       if (layout.game && !clip.lines) clip.lines = { ...GAME_LINES };
+      if (layout.killfeed && clip.killfeed?.kills.length) clip.killfeed.on = true;
       clip.layout = layout.id;
     });
+    if (layout.killfeed && !props.clip.killfeed?.looked) void findClipKills(props.video, props.clip, props.update);
+  };
+  const progress = () => (findStreamLayout(props.clip.layout)?.killfeed ? killsProgress(props.clip.id) : null);
 
   const grid = (layouts: StreamLayout[]) => (
     <div class="grid grid-cols-3 gap-x-1 gap-y-0.5">
@@ -432,6 +443,12 @@ function LayoutTab(props: InspectorProps) {
       }
     >
       {grid(gameLayouts())}
+      <Show when={progress() !== null}>
+        <p class="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          <Icon name="spinner-loader" class="size-4 animate-spin" />
+          {t("Reading the video… {percent}%", { percent: Math.round((progress() ?? 0) * 100) })}
+        </p>
+      </Show>
     </FieldGroup>
   );
   const layouts = <FieldGroup label={t("All layouts")}>{grid(STREAM_LAYOUTS)}</FieldGroup>;

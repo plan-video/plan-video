@@ -9,7 +9,7 @@ import { getTextLook } from "@plan.video/runtime";
 import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, buildPost, captionsPlace, dropKeys, hookMiddle, killfeedBoxes, postLayout, type PostHook, type PostImage } from "./post-builder";
 import { tagWindow } from "./clip-tag";
 import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
-import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
+import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
 
 const source = { width: 1920, height: 1080 };
 
@@ -131,8 +131,10 @@ describe("captionsPlace", () => {
 describe("hook and captions placement", () => {
   const facecam = { x: 0, y: 0, width: 0.25, height: 0.25 };
   const overlaps = (top: number, bottom: number, box: Box) => top < box.y + box.height && bottom > box.y;
-  const clearOf = (slots: Slot[], float = false) =>
-    slots.filter((slot) => !slot.blur && ["facecam", "facecam2", "ui", "hud"].includes(slot.crop) && (!float || slot.float || slot.crop === "hud")).map((slot) => slot.box);
+  const clearOf = (slots: Slot[], float = false) => [
+    ...slots.filter((slot) => !slot.blur && ["facecam", "facecam2", "ui", "hud"].includes(slot.crop) && (!float || slot.float || slot.crop === "hud")).map((slot) => slot.box),
+    ...[feedArea(slots)].filter((box) => box !== null),
+  ];
 
   for (const layout of [...STREAM_LAYOUTS, ...GAME_LAYOUTS]) {
     it(`keeps the hook off faces and the game's UI, and the captions off both, on ${layout.id}`, () => {
@@ -295,6 +297,24 @@ describe("killfeedBoxes", () => {
     expect(under!.y).toBeGreaterThanOrEqual(game.y + 80);
   });
 
+  it("hangs the kills big and centred from the seam under the facecam in the Killfeed layout, however many are up at once", () => {
+    const { slots } = postLayout("valorant-killfeed", source);
+    const cam = slots.find((slot) => slot.crop === "facecam")!.box;
+    const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+    expect(game.y).toBe(cam.y + cam.height);
+    for (const count of [1, 2, 5]) {
+      const boxes = killfeedBoxes(slots, Array.from({ length: count }, (_, i) => kill(i * 0.5, 5 + i * 0.5)), { captions: { middle: game.y, size: 80 }, hook: null });
+      expect(boxes[0]!.y).toBe(game.y);
+      for (const box of boxes) {
+        expect(box.y + box.height).toBeLessThan(game.y + game.height / 3);
+        expect(box.x + box.width / 2).toBeCloseTo(LAYOUT_WIDTH / 2, 0);
+        expect(box.width / box.height).toBeCloseTo(8, 1);
+      }
+      for (let i = 1; i < count; i++) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y + boxes[i - 1]!.height);
+      if (count < 4) expect(boxes[0]!.height).toBeGreaterThan(KILL_HEIGHT);
+    }
+  });
+
   it("puts each kill in the post for its own time, under the captions", () => {
     const scene = buildPost({
       name: "Clip",
@@ -359,13 +379,19 @@ describe("layout lines", () => {
   });
 
   it("puts a game's HUD in its own band under the gameplay, outlined", () => {
-    for (const layout of ["deadlock-stacked", "deadlock-boxed", "deadlock-game", "valorant-stacked", "league-boxed"]) {
+    for (const layout of ["deadlock-stacked", "deadlock-boxed", "deadlock-game", "cs2-stacked", "league-boxed"]) {
       const { slots } = postLayout(layout, source, camLeft);
       const hud = slots.find((slot) => slot.crop === "hud")!.box;
       const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
       expect(hud.y).toBeGreaterThan(game.y + game.height);
       expect(hud.y + hud.height).toBeLessThan(LAYOUT_HEIGHT);
       expect(hud.x + hud.width / 2).toBeCloseTo(LAYOUT_WIDTH / 2, 0);
+    }
+  });
+
+  it("gives Valorant no box of the stream's own HUD: its kills are drawn from the video instead", () => {
+    for (const layout of GAME_LAYOUTS.filter((entry) => entry.game === "valorant")) {
+      expect(postLayout(layout.id, source, camLeft).slots.some((slot) => slot.crop === "hud" || slot.crop === "facecam2")).toBe(false);
     }
   });
 

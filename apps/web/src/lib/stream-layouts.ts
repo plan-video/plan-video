@@ -34,6 +34,8 @@ export type Slot = {
   blur?: number;
   /** Sits over the others at a size of its own, so a crop's shape reshapes it. */
   float?: boolean;
+  /** The killfeed made from the video stacks down from its top edge, big and centred. */
+  feed?: boolean;
 };
 
 export type StreamLayout = {
@@ -41,6 +43,8 @@ export type StreamLayout = {
   label: string;
   /** Made for one game's HUD; see `GAMES`. */
   game?: string;
+  /** Shows the killfeed Clip Studio reads off the video, so picking it reads the kills. */
+  killfeed?: boolean;
   crops: CropSpec[];
   /** Crops are in source pixels. */
   slots: (crops: Crops) => Slot[];
@@ -263,15 +267,18 @@ export type Game = {
   name: string;
   /** Lower-case category names the platforms give its streams. */
   categories: string[];
-  /** Where the game draws what's worth keeping in view, on a 16:9 stream at default HUD scale. */
-  hud: Omit<CropSpec, "id">;
+  /** Where the game draws what's worth keeping in view, on a 16:9 stream at default HUD scale; shown under the gameplay. */
+  hud?: Omit<CropSpec, "id">;
+  /** Has a layout with the killfeed Clip Studio draws from the video in a band across the top. */
+  killfeed?: boolean;
 };
 
 export const GAMES: Game[] = [
   { id: "deadlock", name: "Deadlock", categories: ["deadlock"], hud: { label: msg("Items"), aspect: 2.73, cx: 0.143, cy: 0.931, height: 0.122 } },
   { id: "league", name: "League of Legends", categories: ["league of legends"], hud: { label: msg("HUD"), aspect: 6.5, cx: 0.439, cy: 0.931, height: 0.139 } },
   { id: "dota", name: "Dota 2", categories: ["dota 2"], hud: { label: msg("HUD"), aspect: 5.15, cx: 0.503, cy: 0.923, height: 0.153 } },
-  { id: "valorant", name: "Valorant", categories: ["valorant"], hud: { label: msg("Minimap"), aspect: 0.76, cx: 0.163, cy: 0.245, height: 0.324 } },
+  // No minimap: streamers put their facecam over it.
+  { id: "valorant", name: "Valorant", categories: ["valorant"], killfeed: true },
   { id: "cs2", name: "Counter-Strike 2", categories: ["counter-strike", "counter-strike 2", "cs2"], hud: { label: msg("Radar"), aspect: 1.15, cx: 0.104, cy: 0.145, height: 0.27 } },
   { id: "fortnite", name: "Fortnite", categories: ["fortnite"], hud: { label: msg("Inventory"), aspect: 6.3, cx: 0.798, cy: 0.885, height: 0.081 } },
 ];
@@ -298,19 +305,49 @@ function hudFoot(crop: Box | undefined): { box: Box; height: number } | null {
 
 const backdrop: Slot = { crop: "gameplay", box: { x: -80, y: -80, width: W + 160, height: H + 160 }, blur: 48 };
 
+/** Four kills stacked, gaps included. */
+const FEED_HEIGHT = 352;
+
+/** Where a layout stacks the killfeed it draws: from its feed slot's top edge down. */
+export function feedArea(slots: Slot[]): Box | null {
+  const feed = slots.find((slot) => slot.feed);
+  if (!feed) return null;
+  const left = Math.max(0, feed.box.x);
+  return { x: left, y: feed.box.y, width: Math.min(W, feed.box.x + feed.box.width) - left, height: Math.min(FEED_HEIGHT, feed.box.height) };
+}
+
 function gameLayouts(game: Game): StreamLayout[] {
-  const hud: CropSpec = { id: "hud", ...game.hud };
-  const foot = (crops: Crops) => hudFoot(crops.hud);
+  const own: CropSpec[] = game.hud ? [{ id: "hud", ...game.hud }] : [];
+  const foot = (crops: Crops) => (game.hud ? hudFoot(crops.hud) : null);
   const hudSlot = (crops: Crops): Slot[] => {
     const placed = foot(crops);
     return placed ? [{ crop: "hud", box: placed.box, radius: 16, float: true }] : [];
   };
+  const killfeed: StreamLayout[] = game.killfeed
+    ? [
+        {
+          id: `${game.id}-killfeed`,
+          label: msg("Killfeed"),
+          game: game.id,
+          killfeed: true,
+          crops: [facecam(1.6), gameplay(1)],
+          // As streamers cut it: the kills hang from the seam under the facecam, over the gameplay's top.
+          slots: (crops) => {
+            const top = band(crops.facecam, W, 480, 720);
+            return [
+              { crop: "facecam", box: { x: 0, y: 0, width: W, height: top } },
+              { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top }, feed: true },
+            ];
+          },
+        },
+      ]
+    : [];
   return [
     {
       id: `${game.id}-stacked`,
       label: msg("Stacked"),
       game: game.id,
-      crops: [facecam(1.6), gameplay(1), hud],
+      crops: [facecam(1.6), gameplay(1), ...own],
       slots: (crops) => {
         const top = band(crops.facecam, W, 480, 720);
         const bottom = foot(crops)?.height ?? 0;
@@ -326,7 +363,7 @@ function gameLayouts(game: Game): StreamLayout[] {
       id: `${game.id}-boxed`,
       label: msg("Boxed"),
       game: game.id,
-      crops: [facecam(1.5), gameplay(1), hud],
+      crops: [facecam(1.5), gameplay(1), ...own],
       slots: (crops) => {
         const cam = crops.facecam;
         const aspect = cam && cam.height > 0 ? cam.width / cam.height : 1.5;
@@ -346,13 +383,14 @@ function gameLayouts(game: Game): StreamLayout[] {
       id: `${game.id}-game`,
       label: msg("No facecam"),
       game: game.id,
-      crops: [gameplay(1), hud],
+      crops: [gameplay(1), ...own],
       slots: (crops) => {
         const top = 300;
         const bottom = foot(crops)?.height ?? 0;
         return [backdrop, { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top - bottom } }, ...hudSlot(crops)];
       },
     },
+    ...killfeed,
   ];
 }
 

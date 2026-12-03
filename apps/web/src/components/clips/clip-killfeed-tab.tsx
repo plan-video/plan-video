@@ -32,15 +32,39 @@ type TabProps = {
 /** One clip is read at a time; the tab shows how far it is while it stays on that clip. */
 const [reading, setReading] = createSignal<{ id: string; progress: number } | null>(null);
 
+/** How far the clip's kills are read, 0 to 1; null when they aren't being read. */
+export const killsProgress = (id: string): number | null => (reading()?.id === id ? reading()!.progress : null);
+
+/** Reads the clip's kills off the video and turns its killfeed on when there are some; false when it didn't read. `me` names you. */
+export async function findClipKills(video: StreamVideo, clip: ClipEdit, update: TabProps["update"], me?: string): Promise<boolean> {
+  if (reading()) return false;
+  setReading({ id: clip.id, progress: 0 });
+  try {
+    const media = await clipMedia(video, clip);
+    const found = await findKillsInFile(media.file, media.at(clip.range.start), media.at(clip.range.end), (progress) => setReading({ id: clip.id, progress }));
+    const kills: ClipKill[] = found.map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
+    update((edited) => {
+      edited.killfeed = { ...edited.killfeed, on: kills.length > 0, looked: true, kills };
+    });
+    if (!kills.length) toast(t("No kills found"), { description: t("Kills are read from Valorant's killfeed in the top right of the video, so it has to show there.") });
+    return true;
+  } catch (error) {
+    toast.error(t("Could not read the video"), { description: (error as Error).message });
+    return false;
+  } finally {
+    setReading(null);
+  }
+}
+
 export function KillfeedTab(props: TabProps) {
   const [open, setOpen] = createSignal(false);
   const [version, setVersion] = createSignal(0);
   const shown = () => !!props.clip.killfeed?.on;
   const busy = () => reading()?.id === props.clip.id;
 
-  // The list edits a feed of its own, made again when another clip opens or new kills are read.
+  // The list edits a feed of its own, made again when another clip opens or new kills are read, here or by picking the Killfeed layout.
   const feed = createMemo(
-    on([() => props.clip.id, version], () => {
+    on([() => props.clip.id, version, () => props.clip.killfeed?.looked], () => {
       const kills = props.clip.killfeed?.kills ?? [];
       if (!kills.length) return null;
       const made = createKillfeedFeed<FeedKill>(plain(kills[0]!));
@@ -63,28 +87,11 @@ export function KillfeedTab(props: TabProps) {
   );
 
   const find = async () => {
-    if (reading()) return;
-    const { video, clip, update } = props;
-    setReading({ id: clip.id, progress: 0 });
-    try {
-      const media = await clipMedia(video, clip);
-      const found = await findKillsInFile(media.file, media.at(clip.range.start), media.at(clip.range.end), (progress) =>
-        setReading({ id: clip.id, progress }),
-      );
-      const me = feed() && props.clip.id === clip.id ? ownName(feed()!) : undefined;
-      const kills: ClipKill[] = found.map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
-      update((edited) => {
-        edited.killfeed = { ...edited.killfeed, on: kills.length > 0, looked: true, kills };
-      });
-      if (props.clip.id === clip.id) {
-        setOpen(false);
-        setVersion((n) => n + 1);
-      }
-      if (!kills.length) toast(t("No kills found"), { description: t("Kills are read from Valorant's killfeed in the top right of the video, so it has to show there.") });
-    } catch (error) {
-      toast.error(t("Could not read the video"), { description: (error as Error).message });
-    } finally {
-      setReading(null);
+    const { clip } = props;
+    const read = await findClipKills(props.video, clip, props.update, feed() ? ownName(feed()!) : undefined);
+    if (read && props.clip.id === clip.id) {
+      setOpen(false);
+      setVersion((n) => n + 1);
     }
   };
 

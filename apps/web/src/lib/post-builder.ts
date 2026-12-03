@@ -12,6 +12,7 @@ import {
   cropLabel,
   getStreamLayout,
   layoutLines,
+  feedArea,
   toPixels,
   type Box,
   type Crops,
@@ -478,6 +479,8 @@ export function killfeedBoxes(
   kills: { width: number; height: number; start: number; end: number }[],
   avoid: { captions: { middle: number; size: number } | null; hook: PostHook | null },
 ): KillBox[] {
+  const area = feedArea(slots);
+  if (area) return feedBoxes(area, kills);
   const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
   const right = Math.min(LAYOUT_WIDTH, game.x + game.width) - KILL_MARGIN;
   let top = Math.max(KILL_TOP, game.y + KILL_MARGIN);
@@ -493,6 +496,31 @@ export function killfeedBoxes(
     rows[row] = kill.end;
     const width = Math.round((KILL_HEIGHT * kill.width) / kill.height);
     return { x: Math.max(0, right - width), y: Math.round(top + row * (KILL_HEIGHT + KILL_GAP)), width, height: KILL_HEIGHT, start: kill.start, end: kill.end };
+  });
+}
+
+/** Most a kill grows to in a layout's own killfeed, and how much of the width it may take. */
+const FEED_KILL_HEIGHT = 80;
+const FEED_KILL_WIDTH = 0.8;
+
+/** In a layout's own killfeed: centred, stacked down from its top, as big as the most kills shown at once allow. */
+function feedBoxes(area: Box, kills: { width: number; height: number; start: number; end: number }[]): KillBox[] {
+  const rows: number[] = [];
+  const placed = kills.map((kill) => {
+    let row = rows.findIndex((until) => until <= kill.start);
+    if (row < 0) row = rows.length;
+    rows[row] = kill.end;
+    return row;
+  });
+  const top = Math.max(area.y, KILL_TOP);
+  const room = area.y + area.height - top;
+  const count = Math.max(1, rows.length);
+  const height = Math.min(FEED_KILL_HEIGHT, Math.floor((room - (count - 1) * KILL_GAP) / count));
+  return kills.map((kill, i) => {
+    const shown = Math.min(height, (area.width * FEED_KILL_WIDTH * kill.height) / kill.width);
+    const width = Math.round((shown * kill.width) / kill.height);
+    const y = top + placed[i]! * (height + KILL_GAP) + (height - shown) / 2;
+    return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(y), width, height: Math.round(shown), start: kill.start, end: kill.end };
   });
 }
 
@@ -514,8 +542,12 @@ const SAFE_BOTTOM = 1500;
 const HOOK_GAP = 56;
 const KEEP_CLEAR = new Set(["facecam", "facecam2", "ui", "hud"]);
 
-/** Faces, the game's UI and its HUD: words never go over them. */
-const keepClear = (slots: Slot[]): Box[] => slots.filter((slot) => !slot.blur && KEEP_CLEAR.has(slot.crop)).map((slot) => slot.box);
+/** Faces, the game's UI, its HUD and the killfeed's band: words never go over them. */
+const keepClear = (slots: Slot[]): Box[] => {
+  const boxes = slots.filter((slot) => !slot.blur && KEEP_CLEAR.has(slot.crop)).map((slot) => slot.box);
+  const feed = feedArea(slots);
+  return feed ? [...boxes, feed] : boxes;
+};
 
 const covers = (top: number, bottom: number, box: Box) => top < box.y + box.height && bottom > box.y && box.x < LAYOUT_WIDTH - 70 && box.x + box.width > 70;
 
@@ -568,6 +600,9 @@ const HOOK_CLEARANCE = 150;
 function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null {
   let at = layoutCaptionsAt(slots);
   if (at === null) return null;
+  // Off the seam when the killfeed hangs from it.
+  const feed = feedArea(slots);
+  if (feed && covers(at - CAPTION_HALF, at + CAPTION_HALF, feed)) at = Math.max(feed.y + feed.height + HOOK_GAP + CAPTION_HALF, Math.round(LAYOUT_HEIGHT * 0.72));
   if (hook) {
     const middle = hookMiddle(slots, hook);
     const half = hookHalf(hook);
