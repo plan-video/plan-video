@@ -15,9 +15,6 @@ export type Storyboard = { images: string[]; width: number; height: number; cols
 
 export type StreamSource = "twitch" | "kick" | "youtube";
 
-/** About what one stream's scan transcribes, whatever its length: the stretches that stood out. */
-export const STREAM_CAPTION_SECONDS = 35 * 60;
-
 /** A past broadcast. `id` is Twitch's number, or "kick:" or "yt:" and the platform's own id. */
 export type StreamVideo = {
   id: string;

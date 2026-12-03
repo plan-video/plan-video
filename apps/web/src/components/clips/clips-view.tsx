@@ -24,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
 import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
-import { captionTime } from "@/lib/caption-time";
+import { clipScans } from "@/lib/clip-scans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
 import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
@@ -35,7 +35,7 @@ import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
 import { loadPace, secondsLeft } from "@/lib/scan-pace";
-import { STREAM_CAPTION_SECONDS, fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
+import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
 import { isInputTarget } from "@/utils";
 
@@ -746,43 +746,40 @@ function resetDay() {
   return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
 }
 
-/** How many more streams this month's caption time still covers. */
-function CaptionsLeft() {
+/** How many more streams Clip Studio can find clips in. */
+function ScansLeft() {
   const auth = useAuth();
   const [, setParams] = useSearchParams();
-  const [time] = createResource(
+  const [scans] = createResource(
     () => {
       const id = auth.user()?.id;
       return id ? { id, level: auth.accessLevel() } : undefined;
     },
-    ({ id, level }) => captionTime(id, level).catch(() => null),
+    ({ id, level }) => clipScans(id, level).catch(() => null),
   );
-  const streams = () => Math.floor((time()?.left ?? 0) / STREAM_CAPTION_SECONDS);
-  const left = () => minutesOrHours(time()?.left ?? 0);
+  const seePlans = (label: string) => (
+    <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => setParams({ dashboard: "billing" })}>
+      {label}
+    </button>
+  );
   return (
     <span class="text-muted-foreground/60">
       <Switch fallback={listeningForClipWords() ? t(WHOLE_STREAM) : t(EACH_STREAM)}>
-        <Match when={time() && time()!.allowance < STREAM_CAPTION_SECONDS && !time()!.trial}>
-          {t("Your plan can only check part of each stream for clips.")}{" "}
-          <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => setParams({ dashboard: "billing" })}>
-            {t("Upgrade")}
-          </button>
+        <Match when={scans()?.monthly && scans()!.left > 0 && listeningForClipWords()}>
+          {t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more this month.", { left: minutesOrHours(scans()!.listenLeft) })}
         </Match>
-        <Match when={time() && listeningForClipWords()}>
-          {time()!.trial
-            ? t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more in your free trial.", { left: left() })
-            : t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more this month.", { left: left() })}
+        <Match when={scans()?.monthly && scans()!.left > 0}>
+          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} this month.", { count: scans()!.left })}
         </Match>
-        <Match when={time()?.trial && streams() > 0}>
-          {t("You can clip about {count, plural, one {# more stream} other {# more streams}} in your free trial.", { count: streams() })}
+        <Match when={scans()?.monthly}>{t("You've used this month's {count} streams. They come back on {date}.", { count: scans()!.allowance, date: resetDay() })}</Match>
+        <Match when={scans()?.trial && scans()!.left > 0}>
+          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} in your free trial.", { count: scans()!.left })}
         </Match>
-        <Match when={time()?.trial && time()!.left >= 60}>{t("Your free trial can only check part of your next stream. You get more when the trial ends.")}</Match>
-        <Match when={time()?.trial}>{t("Your free trial has no clipping left. You get more when the trial ends.")}</Match>
-        <Match when={time() && streams() > 0}>
-          {t("You can clip about {count, plural, one {# more stream} other {# more streams}} this month.", { count: streams() })}
+        <Match when={scans()?.trial}>{t("Your free trial has no stream scans left. You get your plan's streams when it ends.")}</Match>
+        <Match when={scans() && scans()!.left > 0}>{t("You can find clips in 1 stream for free.")}</Match>
+        <Match when={scans()}>
+          {t("You've used your free stream scan.")} {seePlans(t("Start a free trial"))}
         </Match>
-        <Match when={time() && time()!.left >= 60}>{t("This month, plan.video can only check part of your next stream. It's back to full on {date}.", { date: resetDay() })}</Match>
-        <Match when={time()}>{t("You've used this month's clipping. It comes back on {date}.", { date: resetDay() })}</Match>
       </Switch>
     </span>
   );
@@ -1040,7 +1037,7 @@ function Start(props: {
             </Button>
           </form>
           <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5 text-xs">
-            <Show when={props.error} fallback={<CaptionsLeft />}>
+            <Show when={props.error} fallback={<ScansLeft />}>
               <span class="text-destructive" role="alert">
                 {props.error}
               </span>
