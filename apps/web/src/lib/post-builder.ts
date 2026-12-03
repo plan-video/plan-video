@@ -2,21 +2,28 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getTextLook } from "@plan.video/runtime";
+import { getTextLook, type TextLook } from "@plan.video/runtime";
 
 import {
-  CROP_LABELS,
   LAYOUT_HEIGHT,
   LAYOUT_WIDTH,
   coverRect,
   defaultCrop,
+  cropLabel,
   getStreamLayout,
+  layoutLines,
+  feedArea,
   toPixels,
   type Box,
   type Crops,
+  type LayoutLine,
+  type LinePlaces,
   type Slot,
 } from "./stream-layouts";
+import { TAG_LEFT, TAG_Y } from "./clip-tag";
+import { EDITOR_EFFECT_NAMES, visualTracks, type EffectKey, type PostVisual } from "./clip-visual-effects";
 import { t } from "./i18n";
+import { KILL_SHINE_WGSL, VIBRATE_SECONDS } from "./killfeed-feed";
 
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 
@@ -26,8 +33,8 @@ export const HOOK_SIZE = 88;
 export const HOOK_Y = 340 / 1920;
 
 /** How the hook comes in. */
-export type HookMotion = "pop" | "slide" | "words" | "fade";
-const HOOK_IN: Record<Exclude<HookMotion, "words">, { type: string; seconds: number }> = {
+export type HookMotion = "drop" | "pop" | "slide" | "words" | "fade";
+const HOOK_IN: Record<Exclude<HookMotion, "words" | "drop">, { type: string; seconds: number }> = {
   pop: { type: "pop", seconds: 0.3 },
   slide: { type: "slideDown", seconds: 0.45 },
   fade: { type: "fade", seconds: 0.4 },
@@ -36,10 +43,45 @@ export const HOOK_OUT_SECONDS = 0.3;
 
 /** Seconds the hook takes to come in: word by word, a fifth of a second a word, done by half its time. */
 export function hookInSeconds(motion: HookMotion, text: string, seconds: number): number {
+  if (motion === "drop") return DROP_BLUR_SECONDS;
   if (motion !== "words") return HOOK_IN[motion].seconds;
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.round(Math.min(words * 0.2, seconds / 2) * 100) / 100;
 }
+
+const EASE_OUT_EXPO = "cubicBezier(0.16,1,0.3,1)";
+const EASE_IN_EXPO = "cubicBezier(0.7,0,0.84,0)";
+const DROP_BLUR_SECONDS = 0.18;
+
+export type HookKey = { time: number; value: number; easing?: string };
+export type DropTrack = "offsetY" | "offsetX" | "blur";
+
+/**
+ * The drop, as streamer edits do it: falls in from well above, blurred, slowing hard into place,
+ * then whips off to the right, blurring again. Keyframes on the hook's own clock.
+ */
+export function dropKeys(seconds: number): Record<DropTrack, HookKey[]> {
+  const end = Math.round(seconds * 1000) / 1000;
+  const settle = Math.round(Math.min(1.7, seconds * 0.55) * 1000) / 1000;
+  const leave = Math.round(Math.max(settle, seconds - 0.6) * 1000) / 1000;
+  const sharp = Math.round(Math.max(DROP_BLUR_SECONDS, seconds - 0.25) * 1000) / 1000;
+  return {
+    offsetY: [{ time: 0, value: -520, easing: EASE_OUT_EXPO }, { time: settle, value: 0 }],
+    offsetX: [{ time: leave, value: 0, easing: EASE_IN_EXPO }, { time: end, value: 1100 }],
+    blur: [
+      { time: 0, value: 22, easing: "cubicBezier(0,0,0.58,1)" },
+      { time: DROP_BLUR_SECONDS, value: 0 },
+      { time: sharp, value: 0, easing: "cubicBezier(0.42,0,1,1)" },
+      { time: end, value: 28 },
+    ],
+  };
+}
+
+/** The hook's sounds: the drop's swish in as it starts, and its whoosh out as it leaves. */
+export type HookSounds = { in: string; out: string };
+export const HOOK_SOUND_SECONDS = { in: 0.32, out: 0.46 };
+/** Half the files' own loudness (-6 dB). */
+export const HOOK_SOUND_VOLUME = 0.5;
 
 export type PostClip = {
   /** What `src` names. */
@@ -77,10 +119,17 @@ export type PostHook = {
   y?: number;
   /** The face, colour and outlines; the gaming look when left out. */
   look?: TextLookName;
-  /** The words' colour, in place of the look's. */
+  /** The words' colour in place of the look's; on a boxed look, the box's. */
   fill?: string;
   motion?: HookMotion;
+  /** Plays the motion's sounds. */
+  sounds?: boolean;
+  /** The sounds' loudness as a share of the files' own; HOOK_SOUND_VOLUME when left out. */
+  volume?: number;
 };
+
+/** A kill's picture, up from `start` to `end` seconds into the post. */
+export type PostKill = { src: string; width: number; height: number; start: number; end: number };
 
 export type PostSpec = {
   name: string;
@@ -92,9 +141,42 @@ export type PostSpec = {
   captionsSrc?: string;
   /** Crops found for the source, as fractions of it, in place of the layout's own. */
   crops?: Crops;
+  /** The source's picture inside its black bars, as fractions of it. */
+  picture?: Box;
   /** A line shown big over the first seconds, to stop the scroll. */
   hook?: PostHook | null;
+  /** Killfeed entries, stacked in the gameplay's top right. */
+  kills?: PostKill[];
+  /** How they come in and go, and whether they vibrate or shine; they slide in when left out. */
+  killMotion?: PostKillMotion;
+  /** Lines between the cams and around floating ones; none when left out. */
+  lines?: PostLines | null;
+  /** The hook's sounds, imported into the project. */
+  hookSounds?: HookSounds;
+  /** Pictures riding the hook or popping up over the captions. */
+  images?: PostImage[];
+  /** The clips' own sound, as a share of how loud they are; 1 when left out. */
+  sound?: number;
+  /** A sound of the person's own under the clips. */
+  music?: PostMusic;
+  /** The clips' own sound, cleaned up, as one file on the post's clock: played in place of the videos' sound. */
+  soundTrack?: { src: string };
+  /** Sound effects, each from `start` to `end` seconds into the post. */
+  effects?: PostEffect[];
+  /** Zooms, shakes and flashes on the stream's picture, never on the words over it. */
+  visuals?: PostVisual[];
 };
+
+/** Played from the post's start; `seconds`: the file's length. `volume`: a share of its own loudness. */
+export type PostMusic = { src: string; seconds: number; volume: number };
+
+/** `volume`: a share of the sound's own loudness. */
+export type PostEffect = { src: string; start: number; end: number; volume: number };
+
+/** `width` in px on the 1080-wide frame. */
+export type PostLines = { width: number; color: string; opacity?: number; places?: LinePlaces };
+
+export type PostKillMotion = { animation: "none" | "slide" | "fade"; vibrate: boolean; shine: boolean };
 
 export type PostNode = {
   tag: string;
@@ -110,7 +192,7 @@ export const POST_CAMERA = [0.25, 0, 0, 0.25, 235, 70] as const;
 const node = (tag: string, props: Record<string, unknown>, children: PostNode[] = []): PostNode => ({ tag, props, children });
 
 /** Scaled so the crop's visible part fills the slot exactly, with a mask keeping only the slot. */
-function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, muted: boolean, name: string): PostNode {
+function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, sound: number, name: string): PostNode {
   const { box } = slot;
   const shown = coverRect(crop, box.width / box.height);
   const scale = box.width / shown.width;
@@ -139,7 +221,7 @@ function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, muted: 
       start,
       end: start + clip.duration,
       ...(clip.sourceIn ? { sourceIn: clip.sourceIn } : {}),
-      ...(muted ? { muted: true } : {}),
+      ...(sound <= 0 ? { muted: true } : sound < 1 ? { volume: decibels(sound) } : {}),
     },
     [
       node("rect", mask),
@@ -148,40 +230,97 @@ function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, muted: 
   );
 }
 
-/** How far the gameplay crop may move off its middle to keep a found facecam out of it, as a share of the source. */
-const MOST_GAMEPLAY_SHIFT = 0.1;
-/** A camera's picture reaches past the person found in it, by up to this share of the source. */
-const CAMERA_EDGE = 0.04;
-
-/** The gameplay crop moved sideways off the facecam, so the camera doesn't show again at the game's edge. */
-function clearOfFacecam(gameplay: Box, facecam: Box): Box {
-  const camLeft = facecam.x - CAMERA_EDGE;
-  const camRight = facecam.x + facecam.width + CAMERA_EDGE;
-  if (gameplay.x >= camRight || gameplay.x + gameplay.width <= camLeft) return gameplay;
-  const left = facecam.x + facecam.width / 2 < gameplay.x + gameplay.width / 2;
-  const wanted = left ? camRight : camLeft - gameplay.width;
-  const x = Math.min(1 - gameplay.width, Math.max(0, Math.min(gameplay.x + MOST_GAMEPLAY_SHIFT, Math.max(gameplay.x - MOST_GAMEPLAY_SHIFT, wanted))));
-  return { ...gameplay, x };
-}
-
 /** A clip's slots and crops in source pixels, as the post draws them. */
-export function postLayout(layoutId: string, clip: { width: number; height: number }, found: Crops = {}): { slots: Slot[]; crops: Crops } {
-  return layoutFor(layoutId, clip, found);
+export function postLayout(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box): { slots: Slot[]; crops: Crops } {
+  return layoutFor(layoutId, clip, found, picture);
 }
 
-function layoutFor(layoutId: string, clip: { width: number; height: number }, found: Crops = {}): { slots: Slot[]; crops: Crops } {
+function layoutFor(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box): { slots: Slot[]; crops: Crops } {
   const layout = getStreamLayout(layoutId);
   const fractions: Crops = {};
   for (const spec of layout.crops) fractions[spec.id] = found[spec.id] ?? defaultCrop(spec, clip.width / clip.height);
-  if (found.facecam && fractions.gameplay && !found.gameplay) fractions.gameplay = clearOfFacecam(fractions.gameplay, found.facecam);
-  const crops = toPixels(fractions, clip.width, clip.height);
-  return { slots: layout.slots(crops).filter((slot) => crops[slot.crop]), crops };
+  let crops = toPixels(fractions, clip.width, clip.height);
+  const slots = layout.slots(crops).filter((slot) => crops[slot.crop]);
+  // Untouched, the gameplay is centred and as tall as the stream, so the crosshair and the score bar stay in view.
+  const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
+  if (game && fractions.gameplay && !found.gameplay) {
+    // Only a layout showing the facecam keeps it out of the gameplay; elsewhere it's the only view of the streamer.
+    const shown = slots.some((slot) => slot.crop === "facecam" && !slot.blur);
+    fractions.gameplay = gameplayBeside(shown ? found.facecam : undefined, (game.box.width / game.box.height) * (clip.height / clip.width), picture);
+    crops = toPixels(fractions, clip.width, clip.height);
+  }
+  return { slots, crops };
 }
+
+/** Kept off the camera's soft edge, as a share of the source. */
+const CAMERA_MARGIN = 0.005;
+/** Most of the crop a stream's facecam may cover at its edge before the crop moves: more shows a face twice. */
+const SLIVER = 0.025;
+/** The crop's middle, as a share of each side, that a facecam may never reach into. */
+const MIDDLE = 0.6;
+/** Most the crop zooms in to clear a facecam, before the picture goes soft. */
+const MOST_ZOOM = 1.6;
+
+const overlapOf = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/**
+ * The gameplay crop of `aspect` (as shares of the source) inside `picture`, centred on the crosshair and as
+ * tall as the picture. A sliver of facecam at its edge stays; more is cleared by zooming in a little and
+ * moving the crop as little as it takes, so the crosshair stays near the middle.
+ */
+function gameplayBeside(facecam: Box | undefined, aspect: number, picture: Box = { x: 0, y: 0, width: 1, height: 1 }): Box {
+  const middleX = picture.x + picture.width / 2;
+  const middleY = picture.y + picture.height / 2;
+  const fit = (area: Box): Box => {
+    const w = Math.max(0, Math.min(area.width, area.height * aspect));
+    const h = w / aspect;
+    return { x: clampShare(middleX - w / 2, area.x, area.x + area.width - w), y: clampShare(middleY - h / 2, area.y, area.y + area.height - h), width: w, height: h };
+  };
+  // Wider than the picture, it keeps the picture's height and the slot trims the sides.
+  const centred = aspect > picture.width / picture.height ? { ...picture } : fit(picture);
+  if (!facecam) return centred;
+  const cam = { x: facecam.x - CAMERA_MARGIN, y: facecam.y - CAMERA_MARGIN, width: facecam.width + 2 * CAMERA_MARGIN, height: facecam.height + 2 * CAMERA_MARGIN };
+  const inset = (1 - MIDDLE) / 2;
+  const middleOf = (box: Box): Box => ({ x: box.x + box.width * inset, y: box.y + box.height * inset, width: box.width * MIDDLE, height: box.height * MIDDLE });
+  if (overlapOf(centred, cam) <= SLIVER * centred.width * centred.height && !overlapOf(middleOf(centred), cam)) return centred;
+
+  const right = picture.x + picture.width;
+  const bottom = picture.y + picture.height;
+  const at = (width: number, height: number, cx: number, cy: number): Box => ({
+    x: clampShare(cx - width / 2, picture.x, right - width),
+    y: clampShare(cy - height / 2, picture.y, bottom - height),
+    width,
+    height,
+  });
+  let best: Box | null = null;
+  let cost = Infinity;
+  for (let zoom = 1; zoom <= MOST_ZOOM + 1e-9; zoom += 0.02) {
+    const width = centred.width / zoom;
+    const height = centred.height / zoom;
+    for (const box of [
+      at(width, height, middleX, middleY),
+      at(width, height, cam.x - width / 2, middleY),
+      at(width, height, cam.x + cam.width + width / 2, middleY),
+      at(width, height, middleX, cam.y - height / 2),
+      at(width, height, middleX, cam.y + cam.height + height / 2),
+    ]) {
+      if (overlapOf(box, cam) > 1e-9) continue;
+      // Moving off the crosshair shows more than zooming in does.
+      const off = Math.abs(box.x + width / 2 - middleX) / picture.width + Math.abs(box.y + height / 2 - middleY) / picture.height;
+      const price = 1.5 * (zoom - 1) + 8 * off;
+      if (price < cost) [best, cost] = [box, price];
+    }
+  }
+  return best ?? centred;
+}
+
+const clampShare = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 /** Slots are listed back to front, and so are the sequences made of them. */
 export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
-  const perClip = spec.clips.map((clip) => layoutFor(spec.layoutId, clip, spec.crops));
+  const perClip = spec.clips.map((clip) => layoutFor(spec.layoutId, clip, spec.crops, spec.picture));
   const slotCount = Math.max(0, ...perClip.map((entry) => entry.slots.length));
 
   const tracks: PostNode[] = [];
@@ -195,19 +334,32 @@ export function buildPost(spec: PostSpec): PostNode {
       if (slot) {
         // The main gameplay slot keeps the sound, as applying a layout does.
         const main = Math.max(0, slots.findIndex((entry) => entry.crop === "gameplay" && !entry.blur));
-        label ||= slot.blur ? t("Background") : t(CROP_LABELS[slot.crop]);
-        videos.push(slotVideo(clip, slot, crops[slot.crop]!, start, s !== main, `${label} ${i + 1}`));
+        label ||= slot.blur ? t("Background") : t(cropLabel(spec.layoutId, slot.crop));
+        videos.push(slotVideo(clip, slot, crops[slot.crop]!, start, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, `${label} ${i + 1}`));
       }
       start += clip.duration;
     });
     if (videos.length) tracks.push(node("sequence", { name: label || t(layout.label) }, videos));
   }
 
-  const children = [...tracks];
   const length = spec.clips.reduce((sum, clip) => sum + clip.duration, 0);
+  const picture = [...tracks];
+  if (spec.lines && perClip[0]) picture.push(...lineNodes(layoutLines(perClip[0].slots, spec.lines.width, spec.lines.places), spec.lines, length));
+  // Grouped, the cams, the game and the lines between them move as one picture.
+  const children = spec.visuals?.length ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals)] : picture;
   const captions = spec.captions;
+  const firstSlots = perClip[0]?.slots ?? [];
+  const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
+  const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : perClip[0] ? captionsAt(firstSlots, hookShown) : null;
+  if (spec.kills?.length) {
+    const boxes = killfeedBoxes(perClip[0]?.slots ?? [], spec.kills, {
+      captions: placed === null ? null : { middle: placed, size: captions?.fontSize ?? KILL_CAPTION_SIZE },
+      hook: hookShown,
+    });
+    const motion = spec.killMotion ?? { animation: "slide", vibrate: false, shine: false };
+    spec.kills.forEach((kill, i) => children.push(killNode(kill, boxes[i]!, i + 1, motion)));
+  }
   if (captions) {
-    const placed = captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : perClip[0] ? captionsAt(perClip[0].slots) : null;
     children.push(
       node("captions", {
         preset: captions.preset,
@@ -221,8 +373,34 @@ export function buildPost(spec: PostSpec): PostNode {
       }),
     );
   }
-  const hook = spec.hook;
-  if (hook?.text.trim() && length > 1) children.push(hookText({ ...hook, text: hook.text.trim(), seconds: Math.min(hook.seconds, length) }));
+  for (const image of spec.images ?? []) {
+    if (image.on !== "captions" || image.end <= image.start) continue;
+    children.push(imageNode(t("Picture"), image, captionImageBox(captions ? placed : null, image), image.start, image.end, pictureMotionNodes(image)));
+  }
+  if (hookShown && length > 1) {
+    const shown = { ...hookShown, text: hookShown.text.trim(), seconds: Math.min(hookShown.seconds, length) };
+    const picture = spec.images?.find((image) => image.on === "hook");
+    if (picture) children.push(imageNode(t("Hook picture"), picture, hookImageBox(firstSlots, shown, picture), 0, Math.round(shown.seconds * 1000) / 1000, hookMotionNodes(shown.motion ?? "pop", shown, true)));
+    children.push(hookText(shown));
+    if (shown.motion === "drop" && shown.sounds && spec.hookSounds) children.push(...hookSoundNodes(shown, spec.hookSounds));
+  }
+  const tag = spec.images?.find((image) => image.on === "tag");
+  if (tag && length > 0) {
+    const start = Math.max(0, tag.start ?? 0);
+    const end = Math.round(Math.min(length, tag.end ?? length) * 1000) / 1000;
+    const motion = [
+      ...(tag.in !== "none" ? [node("animation", { type: tag.in, duration: IMAGE_POP_SECONDS })] : []),
+      ...(tag.out && tag.out !== "none" ? [node("animation", { type: tag.out, phase: "out", duration: IMAGE_OUT_SECONDS })] : []),
+    ];
+    if (end > start) children.push(imageNode(t("Channel tag"), tag, tagBox(tag), start, end, motion));
+  }
+  const sound = spec.sound ?? 1;
+  if (spec.soundTrack && sound > 0 && length > 0) children.push(node("audio", { name: t("Clip sound"), src: spec.soundTrack.src, start: 0, end: Math.round(length * 1000) / 1000, ...(sound < 1 ? { volume: decibels(sound) } : {}) }));
+  if (spec.music) children.push(...musicNodes(spec.music, length));
+  for (const effect of spec.effects ?? []) {
+    const end = Math.min(length, effect.end);
+    if (effect.volume > 0 && end > effect.start) children.push(node("audio", { name: t("Sound effect"), src: effect.src, start: effect.start, end, volume: decibels(effect.volume) }));
+  }
 
   return node(
     "scene",
@@ -231,21 +409,241 @@ export function buildPost(spec: PostSpec): PostNode {
   );
 }
 
-/** Where the captions' middle goes on a layout, as a share of the frame's height. */
-export function captionsPlace(slots: Slot[]): number {
-  return (captionsAt(slots) ?? LAYOUT_HEIGHT / 2) / LAYOUT_HEIGHT;
+const keyNodes = (property: string, keys: EffectKey[]) =>
+  node(
+    "keyframeTrack",
+    { property },
+    keys.map((key) => node("keyframe", { time: key.time, value: key.value, ...(key.easing ? { easing: key.easing } : {}) })),
+  );
+
+/**
+ * Each effect as the editor draws its own: a layer over the picture that moves or filters it,
+ * pivoting on the frame's middle. Flashes go over every layer, so none of them moves a flash.
+ */
+function visualNodes(visuals: PostVisual[]): PostNode[] {
+  const layers: PostNode[] = [];
+  const flashes: PostNode[] = [];
+  for (const visual of visuals) {
+    const start = Math.round(visual.start * 1000) / 1000;
+    const end = Math.round(visual.end * 1000) / 1000;
+    if (end <= start) continue;
+    const tracks = visualTracks(visual.kind, visual.strength, Math.round((end - start) * 1000) / 1000);
+    const name = EDITOR_EFFECT_NAMES[visual.kind === "punchIn" ? "zoomIn" : visual.kind];
+    if (tracks.flash) {
+      flashes.push(node("rect", { name, x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, start, end, fill: "#FFFFFF", opacity: 0 }, [keyNodes("opacity", tracks.flash)]));
+      continue;
+    }
+    layers.push(
+      node("adjustmentLayer", { name, start, end, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, ...(tracks.scale !== undefined ? { scale: tracks.scale } : {}) }, [
+        ...Object.entries(tracks.moves).map(([property, keys]) => keyNodes(property, keys)),
+        ...(tracks.blur ? [node("effect", { type: "blur", value: 0 }, [keyNodes("value", tracks.blur)])] : []),
+        ...(tracks.gray ? [node("effect", { type: "grayscale", value: 1 })] : []),
+      ]),
+    );
+  }
+  return [...layers, ...flashes];
 }
 
-/** Where the captions' middle goes: on the seam under a facecam band, just under a game band, or low on a full frame. */
-function captionsAt(slots: Slot[]): number | null {
+/** Bars along the seams, then strokes around the floating cams, up for the whole post. */
+function lineNodes(lines: LayoutLine[], style: PostLines, length: number): PostNode[] {
+  const end = Math.round(length * 1000) / 1000;
+  const faded = style.opacity !== undefined && style.opacity < 1 ? { opacity: Math.round(style.opacity * 100) / 100 } : {};
+  return lines.map((line) => {
+    const box = { x: Math.round(line.box.x), y: Math.round(line.box.y), width: Math.round(line.box.width), height: Math.round(line.box.height) };
+    if (!line.outline) return node("rect", { name: t("Line"), ...box, fill: style.color, ...faded, start: 0, end });
+    return node("rect", { name: t("Outline"), ...box, ...(line.radius ? { cornerRadius: Math.round(line.radius) } : {}), ...faded, start: 0, end }, [
+      node("stroke", { color: style.color, width: style.width, join: "round" }),
+    ]);
+  });
+}
+
+/** A killfeed entry's height on the 1080-wide frame, as the editor places one. */
+export const KILL_HEIGHT = 64;
+const KILL_GAP = 8;
+const KILL_MARGIN = 32;
+/** Under the feed's own buttons at the top. */
+const KILL_TOP = 200;
+/** Captions' size when a post leaves it to the preset. */
+const KILL_CAPTION_SIZE = 80;
+export const KILL_IN_SECONDS = 0.25;
+export const KILL_OUT_SECONDS = 0.3;
+
+export type KillBox = Box & { start: number; end: number };
+
+/**
+ * Where each kill goes: in the gameplay's top right, under the hook and any captions there, each new
+ * one in the highest row free when it comes in. `kills` are in order; their size gives the shape.
+ */
+export function killfeedBoxes(
+  slots: Slot[],
+  kills: { width: number; height: number; start: number; end: number }[],
+  avoid: { captions: { middle: number; size: number } | null; hook: PostHook | null },
+): KillBox[] {
+  const area = feedArea(slots);
+  if (area) return feedBoxes(area, kills);
+  const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
+  const right = Math.min(LAYOUT_WIDTH, game.x + game.width) - KILL_MARGIN;
+  let top = Math.max(KILL_TOP, game.y + KILL_MARGIN);
+  if (avoid.hook) top = Math.max(top, hookBottom(slots, avoid.hook) + KILL_MARGIN);
+  const words = avoid.captions;
+  if (words && words.middle + words.size > top - KILL_GAP && words.middle - words.size < top + 3 * KILL_HEIGHT) {
+    top = words.middle + words.size + KILL_MARGIN;
+  }
+  const rows: number[] = [];
+  return kills.map((kill) => {
+    let row = rows.findIndex((until) => until <= kill.start);
+    if (row < 0) row = rows.length;
+    rows[row] = kill.end;
+    const width = Math.round((KILL_HEIGHT * kill.width) / kill.height);
+    return { x: Math.max(0, right - width), y: Math.round(top + row * (KILL_HEIGHT + KILL_GAP)), width, height: KILL_HEIGHT, start: kill.start, end: kill.end };
+  });
+}
+
+/** Most a kill grows to in a layout's own killfeed, and how much of the width it may take. */
+const FEED_KILL_HEIGHT = 80;
+const FEED_KILL_WIDTH = 0.8;
+
+/** In a layout's own killfeed: centred, stacked down from its top, as big as the most kills shown at once allow. */
+function feedBoxes(area: Box, kills: { width: number; height: number; start: number; end: number }[]): KillBox[] {
+  const rows: number[] = [];
+  const placed = kills.map((kill) => {
+    let row = rows.findIndex((until) => until <= kill.start);
+    if (row < 0) row = rows.length;
+    rows[row] = kill.end;
+    return row;
+  });
+  const top = Math.max(area.y, KILL_TOP);
+  const room = area.y + area.height - top;
+  const count = Math.max(1, rows.length);
+  const height = Math.min(FEED_KILL_HEIGHT, Math.floor((room - (count - 1) * KILL_GAP) / count));
+  return kills.map((kill, i) => {
+    const shown = Math.min(height, (area.width * FEED_KILL_WIDTH * kill.height) / kill.width);
+    const width = Math.round((shown * kill.width) / kill.height);
+    const y = top + placed[i]! * (height + KILL_GAP) + (height - shown) / 2;
+    return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(y), width, height: Math.round(shown), start: kill.start, end: kill.end };
+  });
+}
+
+/** Half the hook's height at two lines, its box included. */
+function hookHalf(hook: PostHook): number {
+  const look = getTextLook(hook.look) ?? getTextLook("hook")!;
+  const size = (hook.size ?? HOOK_SIZE) * look.size;
+  return (look.leading ? look.leading * 1.2 : 1.05) * size + (look.box ? 0.16 * size : 0);
+}
+
+/** How far down the hook's words reach, at two lines. */
+function hookBottom(slots: Slot[], hook: PostHook): number {
+  return hookMiddle(slots, hook) + hookHalf(hook);
+}
+
+/** Under the feeds' own buttons up top, over their caption and buttons at the foot. */
+const SAFE_TOP = 200;
+const SAFE_BOTTOM = 1500;
+const HOOK_GAP = 56;
+const KEEP_CLEAR = new Set(["facecam", "facecam2", "ui", "hud"]);
+
+/** Faces, the game's UI, its HUD and the killfeed's band: words never go over them. */
+const keepClear = (slots: Slot[]): Box[] => {
+  const boxes = slots.filter((slot) => !slot.blur && KEEP_CLEAR.has(slot.crop)).map((slot) => slot.box);
+  const feed = feedArea(slots);
+  return feed ? [...boxes, feed] : boxes;
+};
+
+const covers = (top: number, bottom: number, box: Box) => top < box.y + box.height && bottom > box.y && box.x < LAYOUT_WIDTH - 70 && box.x + box.width > 70;
+
+/**
+ * Where the hook's middle goes, in px: where it was put, else its spot up top, else the nearest spot
+ * above or below what it would cover, so it never sits on a face or the game's UI.
+ */
+export function hookMiddle(slots: Slot[], hook: PostHook): number {
+  if (hook.y !== undefined) return hook.y * LAYOUT_HEIGHT;
+  const half = hookHalf(hook);
+  const zones = keepClear(slots);
+  const clear = (middle: number) => middle - half >= SAFE_TOP && middle + half <= SAFE_BOTTOM && !zones.some((box) => covers(middle - half, middle + half, box));
+  // A drop lands in the middle of the frame; the rest sit up top.
+  const preferred = hook.motion === "drop" ? LAYOUT_HEIGHT / 2 : HOOK_Y * LAYOUT_HEIGHT;
+  if (clear(preferred)) return preferred;
+  const spots = zones.flatMap((box) => [box.y - HOOK_GAP - half, box.y + box.height + HOOK_GAP + half]).filter(clear);
+  return Math.round(spots.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred))[0] ?? preferred);
+}
+
+/** The hook's middle as a share of the frame's height. */
+export function hookPlace(slots: Slot[], hook: PostHook): number {
+  return hookMiddle(slots, hook) / LAYOUT_HEIGHT;
+}
+
+/** As the editor places a kill: the picture and its shine, its way in and out, then the vibrate riding on them. */
+function killNode(kill: PostKill, box: KillBox, n: number, motion: PostKillMotion): PostNode {
+  return node(
+    "rect",
+    { name: `${t("Killfeed")} ${n}`, keepAspectRatio: true, x: box.x, y: box.y, width: box.width, height: box.height, start: box.start, end: box.end },
+    [
+      node("imagePaint", { src: kill.src, objectFit: "fill" }),
+      ...(motion.shine ? [node("shaderPaint", { wgsl: KILL_SHINE_WGSL })] : []),
+      ...(motion.animation === "slide" ? [node("animation", { type: "slideRight", duration: KILL_IN_SECONDS })] : []),
+      ...(motion.animation === "fade" ? [node("animation", { type: "fade", duration: KILL_IN_SECONDS })] : []),
+      ...(motion.animation !== "none" ? [node("animation", { type: "fade", phase: "out", duration: KILL_OUT_SECONDS })] : []),
+      ...(motion.vibrate ? [node("animation", { type: "vibrate", phase: "loop", duration: VIBRATE_SECONDS })] : []),
+    ],
+  );
+}
+
+/** Where the captions' middle goes on a layout, as a share of the frame's height. */
+export function captionsPlace(slots: Slot[], hook: PostHook | null = null): number {
+  return (captionsAt(slots, hook) ?? LAYOUT_HEIGHT / 2) / LAYOUT_HEIGHT;
+}
+
+/** From the hook's foot to the captions' middle: half a two-line caption and a gap. */
+const HOOK_CLEARANCE = 150;
+
+/** Where the captions' middle goes: on the seam with a facecam band, just under a game band, or low on a full frame; clear of the hook and of boxes floating over the game. */
+function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null {
+  let at = layoutCaptionsAt(slots);
+  if (at === null) return null;
+  // Off the seam when the killfeed hangs from it.
+  const feed = feedArea(slots);
+  if (feed && covers(at - CAPTION_HALF, at + CAPTION_HALF, feed)) at = Math.max(feed.y + feed.height + HOOK_GAP + CAPTION_HALF, Math.round(LAYOUT_HEIGHT * 0.72));
+  if (hook) {
+    const middle = hookMiddle(slots, hook);
+    const half = hookHalf(hook);
+    const near = HOOK_CLEARANCE - CAPTION_HALF;
+    if (at + CAPTION_HALF + near > middle - half && at - CAPTION_HALF - near < middle + half) at = Math.round(middle + half + HOOK_CLEARANCE);
+  }
+  // A box floating over the game (a corner cam, the HUD) moves them up above it.
+  const floating = slots.filter((slot) => !slot.blur && KEEP_CLEAR.has(slot.crop) && (slot.float || slot.crop === "hud")).map((slot) => slot.box);
+  for (const box of floating.sort((a, b) => b.y - a.y)) {
+    if (covers(at - CAPTION_HALF, at + CAPTION_HALF, box)) at = Math.round(box.y - HOOK_GAP - CAPTION_HALF);
+  }
+  return at;
+}
+
+/** Half a two-line caption. */
+const CAPTION_HALF = 90;
+
+function layoutCaptionsAt(slots: Slot[]): number | null {
   const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
   if (!game) return null;
   const { y, height } = game.box;
   if (height >= LAYOUT_HEIGHT - 40) return Math.round(LAYOUT_HEIGHT * 0.72);
-  const camAbove = slots.some((slot) => slot.crop === "facecam" && !slot.float && Math.abs(slot.box.y + slot.box.height - y) < 2);
-  if (camAbove) return y;
+  const band = (edge: (box: Box) => number, at: number) => slots.some((slot) => slot.crop.startsWith("facecam") && !slot.float && Math.abs(edge(slot.box) - at) < 2);
+  if (band((box) => box.y + box.height, y)) return y;
+  if (band((box) => box.y, y + height)) return y + height;
   const under = y + height + 150;
   return under < LAYOUT_HEIGHT - 300 ? under : Math.round(LAYOUT_HEIGHT * 0.72);
+}
+
+/** Words on a light box go dark, on a dark one white. */
+const inkOn = (box: string) => {
+  const n = Number.parseInt(box.replace("#", "").slice(0, 6), 16);
+  const lightness = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return lightness > 0.6 ? "#111111" : "#FFFFFF";
+};
+
+/** A picked colour paints the words, or on a boxed look the box, its words staying readable. */
+export function hookColors(look: TextLook, picked: string | null | undefined): { fill: string; box?: string } {
+  const own = typeof look.fill === "string" ? look.fill : look.fill.from;
+  if (!look.box) return { fill: picked ?? own };
+  return picked ? { fill: inkOn(picked), box: picked } : { fill: own, box: look.box };
 }
 
 /** The hook in its look, its box wide enough for two lines. */
@@ -256,7 +654,7 @@ function hookText(hook: PostHook): PostNode {
   const height = Math.round(size * 3.9);
   const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
   const motion = hook.motion ?? "pop";
-  const fill = hook.fill ?? (typeof look.fill === "string" ? look.fill : look.fill.from);
+  const { fill, box } = hookColors(look, hook.fill);
   return {
     tag: "text",
     props: {
@@ -275,8 +673,9 @@ function hookText(hook: PostHook): PostNode {
       ...(look.textCase ? { textCase: look.textCase } : {}),
       textAlign: "center",
       textBaseline: "middle",
-      leading: 1.05,
+      leading: look.leading ?? 1.05,
       color: fill,
+      ...(box ? { box } : {}),
     },
     text: hook.text,
     children: [
@@ -290,10 +689,127 @@ function hookText(hook: PostHook): PostNode {
           ...(shadow.y ? { offsetY: em(shadow.y) } : {}),
         }),
       ),
-      node("animation", { type: motion === "words" ? "appearWord" : HOOK_IN[motion].type, duration: hookInSeconds(motion, hook.text, hook.seconds) }),
-      node("animation", { type: "fade", phase: "out", duration: HOOK_OUT_SECONDS }),
+      ...hookMotionNodes(motion, hook),
     ],
   };
+}
+
+/** How the hook, or its picture, comes in and goes. */
+function hookMotionNodes(motion: HookMotion, hook: PostHook, picture = false): PostNode[] {
+  if (motion === "drop") {
+    return [
+      ...Object.entries(dropKeys(hook.seconds)).map(([property, keys]) =>
+        node(
+          "keyframeTrack",
+          { property },
+          keys.map((key) => node("keyframe", { time: key.time, value: key.value, ...(key.easing ? { easing: key.easing } : {}) })),
+        ),
+      ),
+      ...(picture ? [node("animation", { type: "pop", duration: IMAGE_POP_SECONDS, delay: HOOK_IMAGE_DELAY })] : []),
+    ];
+  }
+  const comeIn = picture && motion === "words" ? "pop" : motion === "words" ? "appearWord" : HOOK_IN[motion].type;
+  return [
+    node("animation", { type: comeIn, duration: picture && motion === "words" ? IMAGE_POP_SECONDS : hookInSeconds(motion, hook.text, hook.seconds) }),
+    node("animation", { type: "fade", phase: "out", duration: HOOK_OUT_SECONDS }),
+  ];
+}
+
+/** How a caption's picture comes in, goes, and moves while it's up: runtime animation types, or none. */
+export type PictureIn = "none" | "pop" | "bounce" | "fade" | "slideUp" | "slideDown" | "slideLeft" | "slideRight" | "grow" | "spin" | "blur";
+export type PictureOut = "none" | "fade" | "pop" | "slideUp" | "slideDown" | "slideLeft" | "slideRight" | "spin" | "blur";
+export type PictureLoop = "none" | "float" | "pulse" | "wiggle" | "shake" | "breathe";
+
+/** Where a caption's picture sits (its middle, as shares of the frame; null = above the captions) and how it moves. */
+export type PictureMotion = { x: number | null; y: number | null; in: PictureIn; out: PictureOut; loop: PictureLoop };
+
+/**
+ * A picture on the post: riding the hook, or up over the captions from `start` to `end`.
+ * A caption's picture comes already styled, at its size in px on the 1080-wide frame.
+ */
+export type PostImage = { src: string; width: number; height: number } & ({ on: "hook" } | ({ on: "captions"; start: number; end: number } & PictureMotion) | PostTag);
+
+/** The channel tag over the whole post, drawn already; its middle at x and y as shares of the frame, null in the top left. */
+export type PostTag = { on: "tag"; x: number | null; y: number | null; in: PictureIn; start?: number; end?: number; out?: PictureOut };
+
+/** Px of a picture's longer side on the 1080-wide frame. */
+const HOOK_IMAGE_SIZE = 300;
+const IMAGE_GAP = 24;
+export const IMAGE_POP_SECONDS = 0.35;
+export const IMAGE_OUT_SECONDS = 0.25;
+/** One cycle of each loop, in seconds. */
+export const PICTURE_LOOP_SECONDS: Record<Exclude<PictureLoop, "none">, number> = { float: 2.4, pulse: 1.2, wiggle: 1, shake: 0.6, breathe: 2 };
+/** The hook's picture pops a beat after its words. */
+export const HOOK_IMAGE_DELAY = 0.08;
+
+function fitImage(image: { width: number; height: number }, most: number) {
+  const scale = most / Math.max(image.width, image.height, 1);
+  return { width: Math.round(image.width * scale), height: Math.round(image.height * scale) };
+}
+
+/** The hook's picture, where the hook rests: above its words when there's room, else under them. */
+export function hookImageBox(slots: Slot[], hook: PostHook, image: { width: number; height: number }): Box {
+  const { width, height } = fitImage(image, HOOK_IMAGE_SIZE);
+  const middle = hookMiddle(slots, hook);
+  const half = hookHalf(hook);
+  const above = middle - half - IMAGE_GAP - height;
+  return { x: Math.round((LAYOUT_WIDTH - width) / 2), y: Math.round(above >= SAFE_TOP - 80 ? above : middle + half + IMAGE_GAP), width, height };
+}
+
+/**
+ * A caption's picture, at its own size: where it was put, else centred just above the captions,
+ * under them when they sit high, or mid-frame without captions.
+ */
+export function captionImageBox(captionsMiddle: number | null, image: { width: number; height: number; x: number | null; y: number | null }): Box {
+  const { width, height } = image;
+  const at = captionsMiddle ?? LAYOUT_HEIGHT / 2;
+  const above = at - CAPTION_HALF - IMAGE_GAP - height;
+  const top = image.y !== null ? image.y * LAYOUT_HEIGHT - height / 2 : above >= SAFE_TOP ? above : at + CAPTION_HALF + IMAGE_GAP;
+  const left = image.x !== null ? image.x * LAYOUT_WIDTH - width / 2 : (LAYOUT_WIDTH - width) / 2;
+  return { x: Math.round(left), y: Math.round(top), width, height };
+}
+
+/** Where the channel tag goes, at its drawn size: where it was put, else in the top left. */
+export function tagBox(tag: { width: number; height: number; x: number | null; y: number | null }): Box {
+  const left = tag.x !== null ? tag.x * LAYOUT_WIDTH - tag.width / 2 : TAG_LEFT;
+  const top = (tag.y ?? TAG_Y) * LAYOUT_HEIGHT - tag.height / 2;
+  return { x: Math.round(left), y: Math.round(top), width: tag.width, height: tag.height };
+}
+
+/** A caption picture's in, out and loop, as the project plays them. */
+export function pictureMotionNodes(motion: Pick<PictureMotion, "in" | "out" | "loop">): PostNode[] {
+  return [
+    ...(motion.in !== "none" ? [node("animation", { type: motion.in, duration: IMAGE_POP_SECONDS })] : []),
+    ...(motion.out !== "none" ? [node("animation", { type: motion.out, phase: "out", duration: IMAGE_OUT_SECONDS })] : []),
+    ...(motion.loop !== "none" ? [node("animation", { type: motion.loop, phase: "loop", duration: PICTURE_LOOP_SECONDS[motion.loop] })] : []),
+  ];
+}
+
+function imageNode(name: string, image: PostImage, box: Box, start: number, end: number, motion: PostNode[]): PostNode {
+  return node("rect", { name, keepAspectRatio: true, ...box, start, end }, [node("imagePaint", { src: image.src, objectFit: "contain" }), ...motion]);
+}
+
+/** A share of a file's own loudness as the decibels the project plays it at. */
+const decibels = (share: number) => Math.round(20 * Math.log10(share) * 10) / 10;
+
+/** The music until the post or the file ends, whichever is first. Fades come baked into the file: exports set volume a frame at a time, behind the sound. */
+function musicNodes(music: PostMusic, length: number): PostNode[] {
+  const end = Math.round(Math.min(length, music.seconds) * 1000) / 1000;
+  if (music.volume <= 0 || end <= 0) return [];
+  return [node("audio", { name: t("Music"), src: music.src, start: 0, end, volume: decibels(music.volume) })];
+}
+
+/** The drop's swish as the hook starts, and its whoosh timed to end as the hook leaves. */
+function hookSoundNodes(hook: PostHook, sounds: HookSounds): PostNode[] {
+  const share = hook.volume ?? HOOK_SOUND_VOLUME;
+  if (share <= 0) return [];
+  const volume = decibels(share);
+  const leave = Math.max(0, hook.seconds - HOOK_SOUND_SECONDS.out);
+  const at = (value: number) => Math.round(value * 1000) / 1000;
+  return [
+    node("audio", { name: t("Hook sound"), src: sounds.in, start: 0, end: at(HOOK_SOUND_SECONDS.in), volume }),
+    node("audio", { name: t("Hook sound"), src: sounds.out, start: at(leave), end: at(leave + HOOK_SOUND_SECONDS.out), volume }),
+  ];
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;

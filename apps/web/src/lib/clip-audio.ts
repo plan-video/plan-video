@@ -41,6 +41,80 @@ export async function extractSpeechEnvelope(
   return audio ? { envelope: speechEnvelope(audio.samples, audio.sampleRate), mediaStart: audio.mediaStart } : null;
 }
 
+/** How loud a stretch is, as its loudest sample per `1 / perSecond` s, for drawing a waveform; null with no audio. */
+export async function audioPeaks(
+  file: Blob,
+  trimStart: number,
+  trimEnd: number,
+  perSecond = 100,
+): Promise<{ peaks: Float32Array; mediaStart: number; perSecond: number } | null> {
+  const audio = await readMono(file, trimStart, trimEnd);
+  if (!audio) return null;
+  const { samples, sampleRate, mediaStart } = audio;
+  const size = sampleRate / perSecond;
+  const peaks = new Float32Array(Math.ceil(samples.length / size));
+  for (let i = 0; i < peaks.length; i++) {
+    const end = Math.min(samples.length, Math.round((i + 1) * size));
+    let loudest = 0;
+    for (let j = Math.round(i * size); j < end; j++) loudest = Math.max(loudest, Math.abs(samples[j] ?? 0));
+    peaks[i] = loudest;
+  }
+  return { peaks, mediaStart, perSecond };
+}
+
+/** A sound file's length in seconds; null when it has no audio this browser can play. */
+export async function readSound(file: Blob): Promise<number | null> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const seconds = await input.computeDuration();
+    return seconds > 0 ? seconds : null;
+  } catch {
+    return null;
+  } finally {
+    input.dispose();
+  }
+}
+
+/** `seconds` of the file from `from`, placed by their timestamps, in up to two channels. Null when it has no audio this browser can play. */
+export async function readStretch(file: Blob, from: number, seconds: number): Promise<{ channels: Float32Array[]; sampleRate: number } | null> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const sampleRate = track.sampleRate;
+    const count = Math.min(2, track.numberOfChannels) || 1;
+    const length = Math.round(seconds * sampleRate);
+    const channels = Array.from({ length: count }, () => new Float32Array(length));
+    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(from, from + seconds)) {
+      const offset = Math.round((timestamp - from) * buffer.sampleRate);
+      for (let channel = 0; channel < count; channel++) {
+        const data = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
+        for (let i = Math.max(0, -offset); i < data.length && offset + i < length; i++) channels[channel]![offset + i] = data[i] ?? 0;
+      }
+    }
+    return { channels, sampleRate };
+  } finally {
+    input.dispose();
+  }
+}
+
+/**
+ * `seconds` of the file from `from`, each moment as loud as `level` says (0–1), as a WAV. Null when it
+ * has no audio this browser can play.
+ */
+export async function soundStretch(file: Blob, from: number, seconds: number, level: (at: number) => number): Promise<Blob | null> {
+  const read = await readStretch(file, from, seconds);
+  if (!read) return null;
+  const { channels, sampleRate } = read;
+  for (let i = 0; i < (channels[0]?.length ?? 0); i++) {
+    const share = level(i / sampleRate);
+    if (share !== 1) for (const channel of channels) channel[i]! *= share;
+  }
+  return encodeWav(channels, sampleRate);
+}
+
 async function readMono(
   file: Blob,
   trimStart: number,
@@ -125,7 +199,7 @@ function peak(samples: Float32Array): number {
   return max;
 }
 
-function wavHeader(dataSize: number, sampleRate: number): ArrayBuffer {
+function wavHeader(dataSize: number, sampleRate: number, channels = 1): ArrayBuffer {
   const buffer = new ArrayBuffer(44);
   const view = new DataView(buffer);
   const write = (offset: number, text: string) => {
@@ -138,10 +212,10 @@ function wavHeader(dataSize: number, sampleRate: number): ArrayBuffer {
   write(12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
+  view.setUint16(22, channels, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
+  view.setUint32(28, sampleRate * 2 * channels, true);
+  view.setUint16(32, 2 * channels, true);
   view.setUint16(34, 16, true);
   write(36, "data");
   view.setUint32(40, dataSize, true);
@@ -149,10 +223,18 @@ function wavHeader(dataSize: number, sampleRate: number): ArrayBuffer {
 }
 
 function encodeWavMono(samples: Float32Array, sampleRate: number): Blob {
-  const data = new DataView(new ArrayBuffer(samples.length * 2));
-  for (let i = 0; i < samples.length; i++) {
-    const sample = Math.max(-1, Math.min(1, samples[i] ?? 0));
-    data.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  return encodeWav([samples], sampleRate);
+}
+
+/** 16-bit PCM, the channels interleaved. */
+export function encodeWav(channels: Float32Array[], sampleRate: number): Blob {
+  const frames = channels[0]?.length ?? 0;
+  const data = new DataView(new ArrayBuffer(frames * channels.length * 2));
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels.length; c++) {
+      const sample = Math.max(-1, Math.min(1, channels[c]![i] ?? 0));
+      data.setInt16((i * channels.length + c) * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+    }
   }
-  return new Blob([wavHeader(data.byteLength, sampleRate), data.buffer], { type: "audio/wav" });
+  return new Blob([wavHeader(data.byteLength, sampleRate, channels.length), data.buffer], { type: "audio/wav" });
 }

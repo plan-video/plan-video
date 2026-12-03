@@ -133,7 +133,7 @@ test("the bot's settings are saved, checked and passed to it at once; connecting
   const { run, rows, calls } = setup({ channels: [{ ...old, broadcasterId: "b1" }] });
   const res = await run("/api/twitch/settings", { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true });
   assert.equal(res.status, 200);
-  const settings = { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true };
+  const settings = { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true, reply: "Clipped! {link}" };
   assert.deepEqual(res.body.channel.settings, settings);
   assert.deepEqual(rows.get("u1").settings, settings);
   assert.deepEqual(calls.updated.at(-1).settings, settings);
@@ -150,10 +150,69 @@ test("the bot's settings are saved, checked and passed to it at once; connecting
   assert.deepEqual(again.body.channel.settings, settings);
 });
 
+test("the bot's message is the streamer's own: one line, not too long, never a chat command, empty for the default", async () => {
+  const { run, rows } = setup({ channels: [{ ...old, broadcasterId: "b1" }] });
+  const saved = async (reply) => (await run("/api/twitch/settings", { reply })).body?.channel?.settings.reply;
+  assert.equal(await saved("  GG {user}!\n  here it is:   {link} "), "GG {user}! here it is: {link}");
+  assert.equal(await saved("Clipped, no link this time"), "Clipped, no link this time");
+  assert.equal(await saved("   "), "Clipped! {link}");
+  for (const wrong of ["/ban {user}", ".timeout x", "x".repeat(201), 42]) {
+    assert.equal((await run("/api/twitch/settings", { reply: wrong })).status, 400, String(wrong));
+  }
+  assert.equal(rows.get("u1").settings.reply, "Clipped! {link}");
+});
+
 test("chat commands are one word each, at most five, and !clip when there are none", () => {
   assert.deepEqual(commandsOf([" !clipthis ", "!ClipThis", "clip that", ""]), ["!clipthis"]);
   assert.deepEqual(commandsOf([]), ["!clip"]);
   assert.equal(commandsOf(Array.from({ length: 9 }, (_, i) => `!c${i}`)).length, 5);
+});
+
+test("the events stream sends a person only their own clips, caps open tabs, and lets go when a tab closes", async () => {
+  const { EventEmitter } = await import("node:events");
+  const store = { channel: async () => null };
+  const watchers = new Set();
+  const live = { watch: (watcher) => (watchers.add(watcher), () => watchers.delete(watcher)) };
+  const open = async (user, bot = live) => {
+    const { req } = request("/api/twitch/events", null, { user });
+    const res = Object.assign(new EventEmitter(), {
+      status: 0,
+      sent: "",
+      writeHead(status) {
+        this.status = status;
+      },
+      write(chunk) {
+        this.sent += chunk;
+      },
+      end() {
+        this.emit("close");
+      },
+    });
+    try {
+      await handleTwitch(req, res, "/api/twitch/events", { env, store, live: bot, fetchImpl: supabase });
+    } catch (error) {
+      return { status: error.status, req, res };
+    }
+    return { status: res.status, req, res };
+  };
+
+  const mine = await open("events-a");
+  await open("events-b");
+  assert.equal(mine.status, 200);
+  for (const watcher of watchers) watcher("events-a", { type: "clipping", id: "twclip:Slug1" });
+  for (const watcher of watchers) watcher("events-b", { type: "clipping", id: "twclip:Theirs" });
+  assert.match(mine.res.sent, /data: \{"type":"clipping","id":"twclip:Slug1"\}/);
+  assert.doesNotMatch(mine.res.sent, /Theirs/);
+
+  const tabs = [mine];
+  for (let i = 0; i < 4; i++) tabs.push(await open("events-a"));
+  assert.equal((await open("events-a")).status, 429);
+  tabs[0].req.emit("close");
+  assert.equal((await open("events-a")).status, 200);
+  assert.equal(watchers.size, 6, "the closed tab stopped listening");
+
+  assert.equal((await open("events-c", null)).status, 204, "no bot here: the dashboard only polls");
+  for (const tab of tabs) tab.res.end();
 });
 
 test("where no bot runs (a dev server), the channel names the bot from its saved login and doesn't claim it's a mod", async () => {

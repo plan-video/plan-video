@@ -115,6 +115,7 @@ export async function findKickVideo(link, fetchImpl = curlFetch) {
     game: stream.categories?.[0]?.name || "",
     createdAt: started ? new Date(started).toISOString() : null,
     recording: !!stream.is_live,
+    poster: broadcastThumb(video.source, Math.round((Number(stream.duration) || 0) / 1000)),
     // For the scan, not the browser.
     master: String(video.source),
     channelId: channel.id ?? stream.channel_id ?? null,
@@ -128,17 +129,23 @@ export async function findKickVideo(link, fetchImpl = curlFetch) {
  * chat is quiet; when a page covers less than `CHAT_STEP` seconds the rest of that stretch is skipped,
  * and its messages weigh for the whole stretch so busy stretches still read as busy.
  */
-export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_STEP, atOnce = CHAT_AT_ONCE, pause = wait } = {}) {
+export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_STEP, atOnce = CHAT_AT_ONCE, pause = wait, signal, onShare } = {}) {
   if (video.channelId === null || video.startedAt === null || !video.seconds) return [];
   step = Math.max(step, Math.ceil(video.seconds / CHAT_PAGES));
   const stretches = [];
   const part = Math.ceil(video.seconds / atOnce);
   for (let from = 0; from < video.seconds; from += part) stretches.push([from, Math.min(video.seconds, from + part)]);
-  const read = async ([from, to]) => {
+  const covered = stretches.map(() => 0);
+  const reached = (i, seconds) => {
+    covered[i] = seconds;
+    onShare?.(covered.reduce((sum, part) => sum + part, 0) / video.seconds);
+  };
+  const read = async ([from, to], i) => {
     const out = [];
     let at = from;
     let quiet = 0;
-    while (at < to && quiet < 3) {
+    while (at < to && quiet < 3 && !signal?.aborted) {
+      reached(i, at - from);
       const when = new Date(video.startedAt + at * 1000).toISOString();
       let page;
       try {
@@ -169,6 +176,7 @@ export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_S
       for (const message of messages) out.push(weight > 1.05 ? { ...message, weight } : message);
       at = next;
     }
+    reached(i, to - from);
     return out;
   };
   const results = await Promise.all(stretches.map(read));
@@ -176,10 +184,10 @@ export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_S
 }
 
 /**
- * Viewers' clips of this broadcast. Kick gives a clip's start in the broadcast only sometimes, so a
- * clip's end is taken from when it was made.
+ * Viewers' clips of this broadcast, most viewed first. Kick gives a clip's start in the broadcast only
+ * sometimes, so a clip's end is taken from when it was made.
  */
-export async function findKickClips(video, fetchImpl = curlFetch) {
+export async function kickStreamClips(video, fetchImpl = curlFetch) {
   if (!video.login || video.livestreamId === null) return [];
   const page = await kickJson(`/api/v2/channels/${encodeURIComponent(video.login)}/clips?sort=view&time=all`, fetchImpl).catch(() => null);
   return (page?.clips ?? []).flatMap((clip) => {
@@ -187,13 +195,25 @@ export async function findKickClips(video, fetchImpl = curlFetch) {
     const duration = Number(clip.duration) || 0;
     if (!(duration > 0)) return [];
     let start = Number(clip.vod_starts_at) || 0;
-    if (!start && video.startedAt !== null) {
-      const made = toTime(clip.created_at);
-      if (made !== null) start = (made - video.startedAt) / 1000 - duration;
-    }
+    const made = toTime(clip.created_at);
+    if (!start && video.startedAt !== null && made !== null) start = (made - video.startedAt) / 1000 - duration;
     if (!(start > 0) || start > video.seconds) return [];
-    return [{ start, duration, views: Number(clip.views ?? clip.view_count) || 0, title: String(clip.title ?? "").slice(0, 120) }];
+    return [{
+      id: CLIP_ID.test(clip.id ?? "") ? `kickclip:${clip.id}` : null,
+      title: String(clip.title ?? "").slice(0, 120),
+      start,
+      duration,
+      views: Number(clip.views ?? clip.view_count) || 0,
+      by: String(clip.creator?.username ?? ""),
+      createdAt: made ? new Date(made).toISOString() : null,
+      thumb: kickThumb(clip.thumbnail_url),
+    }];
   });
+}
+
+/** Viewers' clips of this broadcast, as the scan weighs them. */
+export async function findKickClips(video, fetchImpl = curlFetch) {
+  return (await kickStreamClips(video, fetchImpl)).map(({ start, duration, views, title }) => ({ start, duration, views, title }));
 }
 
 const CLIP_ID = /^clip_[0-9A-Z]{26}$/;

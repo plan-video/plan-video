@@ -8,7 +8,7 @@ import { msg } from "@/lib/i18n";
 
 export type Box ={ x: number; y: number; width: number; height: number };
 
-export type CropId = "facecam" | "facecam2" | "gameplay" | "ui";
+export type CropId = "facecam" | "facecam2" | "gameplay" | "ui" | "hud";
 
 export type Crops = Partial<Record<CropId, Box>>;
 
@@ -17,6 +17,8 @@ export const LAYOUT_HEIGHT = 1920;
 
 export type CropSpec = {
   id: CropId;
+  /** In place of the crop's own name, such as "Items" for a game's HUD. */
+  label?: string;
   /** Width / height of the crop a layout starts with. */
   aspect: number;
   /** As fractions of the source. */
@@ -32,11 +34,17 @@ export type Slot = {
   blur?: number;
   /** Sits over the others at a size of its own, so a crop's shape reshapes it. */
   float?: boolean;
+  /** The killfeed made from the video stacks down from its top edge, big and centred. */
+  feed?: boolean;
 };
 
 export type StreamLayout = {
   id: string;
   label: string;
+  /** Made for one game's HUD; see `GAMES`. */
+  game?: string;
+  /** Shows the killfeed Clip Studio reads off the video, so picking it reads the kills. */
+  killfeed?: boolean;
   crops: CropSpec[];
   /** Crops are in source pixels. */
   slots: (crops: Crops) => Slot[];
@@ -47,6 +55,7 @@ export const CROP_LABELS: Record<CropId, string> = {
   facecam2: msg("Facecam 2"),
   gameplay: msg("Gameplay"),
   ui: msg("Game UI"),
+  hud: msg("Game HUD"),
 };
 
 /** Its aspect is in output pixels. */
@@ -74,6 +83,7 @@ export const CROP_COLORS: Record<CropId, string> = {
   facecam2: "#9B6BFF",
   gameplay: "#2BC47D",
   ui: "#F5A524",
+  hud: "#F25C9A",
 };
 
 const W = LAYOUT_WIDTH;
@@ -252,8 +262,215 @@ export const STREAM_LAYOUTS: StreamLayout[] = [
   },
 ];
 
+export type Game = {
+  id: string;
+  name: string;
+  /** Lower-case category names the platforms give its streams. */
+  categories: string[];
+  /** Where the game draws what's worth keeping in view, on a 16:9 stream at default HUD scale; shown under the gameplay. */
+  hud?: Omit<CropSpec, "id">;
+  /** Has a layout with the killfeed Clip Studio draws from the video in a band across the top. */
+  killfeed?: boolean;
+};
+
+export const GAMES: Game[] = [
+  { id: "deadlock", name: "Deadlock", categories: ["deadlock"], hud: { label: msg("Items"), aspect: 2.73, cx: 0.143, cy: 0.931, height: 0.122 } },
+  { id: "league", name: "League of Legends", categories: ["league of legends"], hud: { label: msg("HUD"), aspect: 6.5, cx: 0.439, cy: 0.931, height: 0.139 } },
+  { id: "dota", name: "Dota 2", categories: ["dota 2"], hud: { label: msg("HUD"), aspect: 5.15, cx: 0.503, cy: 0.923, height: 0.153 } },
+  // No minimap: streamers put their facecam over it.
+  { id: "valorant", name: "Valorant", categories: ["valorant"], killfeed: true },
+  { id: "cs2", name: "Counter-Strike 2", categories: ["counter-strike", "counter-strike 2", "cs2"], hud: { label: msg("Radar"), aspect: 1.15, cx: 0.104, cy: 0.145, height: 0.27 } },
+  { id: "fortnite", name: "Fortnite", categories: ["fortnite"], hud: { label: msg("Inventory"), aspect: 6.3, cx: 0.798, cy: 0.885, height: 0.081 } },
+];
+
+/** The game a stream's category names, if it has layouts of its own. */
+export const gameOf = (category: string | null | undefined): Game | undefined => {
+  const name = category?.trim().toLowerCase();
+  return name ? GAMES.find((game) => game.categories.includes(name)) : undefined;
+};
+
+/** Around a floating box, so it doesn't touch the band's edges. */
+const BOX_PAD = 46;
+
+/** The HUD's box, and the band at the foot it floats in; none when its crop was deleted. */
+function hudFoot(crop: Box | undefined): { box: Box; height: number } | null {
+  if (!crop || crop.width <= 0 || crop.height <= 0) return null;
+  const aspect = crop.width / crop.height;
+  let height = clamp(700 / aspect, 120, 400);
+  const width = Math.min(960, height * aspect);
+  height = width / aspect;
+  const foot = Math.max(300, Math.round(height + 2 * BOX_PAD));
+  return { box: { x: Math.round((W - width) / 2), y: Math.round(H - foot + (foot - height) / 2), width: Math.round(width), height: Math.round(height) }, height: foot };
+}
+
+const backdrop: Slot = { crop: "gameplay", box: { x: -80, y: -80, width: W + 160, height: H + 160 }, blur: 48 };
+
+/** Four kills stacked, gaps included. */
+const FEED_HEIGHT = 352;
+
+/** Where a layout stacks the killfeed it draws: from its feed slot's top edge down. */
+export function feedArea(slots: Slot[]): Box | null {
+  const feed = slots.find((slot) => slot.feed);
+  if (!feed) return null;
+  const left = Math.max(0, feed.box.x);
+  return { x: left, y: feed.box.y, width: Math.min(W, feed.box.x + feed.box.width) - left, height: Math.min(FEED_HEIGHT, feed.box.height) };
+}
+
+function gameLayouts(game: Game): StreamLayout[] {
+  const own: CropSpec[] = game.hud ? [{ id: "hud", ...game.hud }] : [];
+  const foot = (crops: Crops) => (game.hud ? hudFoot(crops.hud) : null);
+  const hudSlot = (crops: Crops): Slot[] => {
+    const placed = foot(crops);
+    return placed ? [{ crop: "hud", box: placed.box, radius: 16, float: true }] : [];
+  };
+  const killfeed: StreamLayout[] = game.killfeed
+    ? [
+        {
+          id: `${game.id}-killfeed`,
+          label: msg("Killfeed"),
+          game: game.id,
+          killfeed: true,
+          crops: [facecam(1.6), gameplay(1)],
+          // As streamers cut it: the kills hang from the seam under the facecam, over the gameplay's top.
+          slots: (crops) => {
+            const top = band(crops.facecam, W, 480, 720);
+            return [
+              { crop: "facecam", box: { x: 0, y: 0, width: W, height: top } },
+              { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top }, feed: true },
+            ];
+          },
+        },
+      ]
+    : [];
+  return [
+    {
+      id: `${game.id}-stacked`,
+      label: msg("Stacked"),
+      game: game.id,
+      crops: [facecam(1.6), gameplay(1), ...own],
+      slots: (crops) => {
+        const top = band(crops.facecam, W, 480, 720);
+        const bottom = foot(crops)?.height ?? 0;
+        return [
+          backdrop,
+          { crop: "facecam", box: { x: 0, y: 0, width: W, height: top } },
+          { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top - bottom } },
+          ...hudSlot(crops),
+        ];
+      },
+    },
+    {
+      id: `${game.id}-boxed`,
+      label: msg("Boxed"),
+      game: game.id,
+      crops: [facecam(1.5), gameplay(1), ...own],
+      slots: (crops) => {
+        const cam = crops.facecam;
+        const aspect = cam && cam.height > 0 ? cam.width / cam.height : 1.5;
+        const height = clamp(640 / aspect, 240, 360);
+        const width = Math.min(900, height * aspect);
+        const top = cam ? Math.round(height + 2 * BOX_PAD) : 300;
+        const bottom = foot(crops)?.height ?? 0;
+        return [
+          backdrop,
+          { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top - bottom } },
+          { crop: "facecam", box: { x: Math.round((W - width) / 2), y: BOX_PAD, width: Math.round(width), height: Math.round(height) }, radius: 20, float: true },
+          ...hudSlot(crops),
+        ];
+      },
+    },
+    {
+      id: `${game.id}-game`,
+      label: msg("No facecam"),
+      game: game.id,
+      crops: [gameplay(1), ...own],
+      slots: (crops) => {
+        const top = 300;
+        const bottom = foot(crops)?.height ?? 0;
+        return [backdrop, { crop: "gameplay", box: { x: 0, y: top, width: W, height: H - top - bottom } }, ...hudSlot(crops)];
+      },
+    },
+    ...killfeed,
+  ];
+}
+
+/** Listed apart from `STREAM_LAYOUTS`, by game. */
+export const GAME_LAYOUTS: StreamLayout[] = GAMES.flatMap(gameLayouts);
+
+export const findStreamLayout = (id: string | null | undefined): StreamLayout | undefined =>
+  STREAM_LAYOUTS.find((layout) => layout.id === id) ?? GAME_LAYOUTS.find((layout) => layout.id === id);
+
 export function getStreamLayout(id: string): StreamLayout {
-  return STREAM_LAYOUTS.find((layout) => layout.id === id) ?? STREAM_LAYOUTS[0]!;
+  return findStreamLayout(id) ?? STREAM_LAYOUTS[0]!;
+}
+
+export function cropLabel(layoutId: string, id: CropId): string {
+  return getStreamLayout(layoutId).crops.find((spec) => spec.id === id)?.label ?? CROP_LABELS[id];
+}
+
+/** A line between cams (`outline` false: a filled bar) or around a floating one (a stroke along `box`). */
+export type LayoutLine = { box: Box; radius: number; outline: boolean };
+
+/** Which lines a layout draws: between its cams, around its floating ones, or both. */
+export type LinePlaces = "both" | "between" | "around";
+
+/**
+ * The lines a layout's cams get, `width` thick on the 1080-wide frame: one along each edge two cams share
+ * or a cam has inside the frame, and one around each floating cam. Lines stop at floating cams.
+ */
+export function layoutLines(slots: Slot[], width: number, places: LinePlaces = "both"): LayoutLine[] {
+  if (width <= 0) return [];
+  if (places !== "both") return layoutLines(slots, width).filter((line) => line.outline === (places === "around"));
+  const shown = slots.filter((slot) => !slot.blur && slot.box.width > 0 && slot.box.height > 0);
+  const floats = shown.filter((slot) => slot.float || (slot.radius ?? 0) > 0);
+  const edges = new Map<string, { across: boolean; at: number; spans: [number, number][] }>();
+  const edge = (across: boolean, at: number, from: number, to: number) => {
+    const key = `${across ? "h" : "v"}${Math.round(at)}`;
+    const entry = edges.get(key) ?? { across, at: Math.round(at), spans: [] };
+    entry.spans.push([Math.max(0, from), Math.min(across ? W : H, to)]);
+    edges.set(key, entry);
+  };
+  for (const slot of shown) {
+    if (floats.includes(slot)) continue;
+    const { x, y, width: w, height: h } = slot.box;
+    if (y > 1) edge(true, y, x, x + w);
+    if (y + h < H - 1) edge(true, y + h, x, x + w);
+    if (x > 1) edge(false, x, y, y + h);
+    if (x + w < W - 1) edge(false, x + w, y, y + h);
+  }
+  const lines: LayoutLine[] = [];
+  for (const { across, at, spans } of edges.values()) {
+    let pieces = mergeSpans(spans);
+    for (const slot of floats) {
+      const { x, y, width: w, height: h } = slot.box;
+      if (across ? at > y && at < y + h : at > x && at < x + w) pieces = pieces.flatMap((span) => cutSpan(span, across ? x : y, across ? x + w : y + h));
+    }
+    for (const [from, to] of pieces) {
+      if (to - from < 1) continue;
+      lines.push({
+        box: across ? { x: from, y: at - width / 2, width: to - from, height: width } : { x: at - width / 2, y: from, width, height: to - from },
+        radius: 0,
+        outline: false,
+      });
+    }
+  }
+  for (const slot of floats) lines.push({ box: slot.box, radius: slot.radius ?? 0, outline: true });
+  return lines;
+}
+
+function mergeSpans(spans: [number, number][]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [a, b] of [...spans].sort((p, q) => p[0] - q[0])) {
+    const last = merged.at(-1);
+    if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return merged;
+}
+
+function cutSpan([a, b]: [number, number], from: number, to: number): [number, number][] {
+  if (to <= a || from >= b) return [[a, b]];
+  return [...(from > a ? [[a, from] as [number, number]] : []), ...(to < b ? [[to, b] as [number, number]] : [])];
 }
 
 export function slotRounding(slot: Slot): number {

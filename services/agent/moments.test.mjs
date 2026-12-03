@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 
-import { answerFor, contentFor, handleMoments, promptFor, readRequest, virality } from "./moments.mjs";
+import { answerFor, contentFor, handleMoments, promptFor, readRequest, viralityOf } from "./moments.mjs";
 import { json, Refused } from "./handler.mjs";
 
 const words = (...list) => list.map(([text, start, end]) => ({ text, start, end }));
@@ -50,16 +50,36 @@ test("a moment the streamer marked is kept over better ones when the count is fu
   assert.deepEqual(moments.map((moment) => [moment.window, moment.title]), [[1, "t3"]]);
 });
 
-test("virality weighs the payoff and the hook above the rest, and stays within 0 to 100", () => {
-  assert.equal(virality(marks(10)), 100);
-  assert.equal(virality({ hook: 15, payoff: 12, standalone: 99, buzz: 10 }), 100);
-  assert.equal(virality({ hook: -3, payoff: "x", standalone: null }), 0);
-  const strongPayoff = virality({ hook: 5, payoff: 9, standalone: 5, buzz: 5 });
-  const loudChat = virality({ hook: 5, payoff: 5, standalone: 5, buzz: 9 });
-  assert.ok(strongPayoff > loudChat);
+test("a window can point at where chat reacted hardest, and a stretch outside the window is dropped", () => {
+  const request = readRequest({ windows: [{ ...window0, focus: { start: 12, end: 32 } }, { ...window0, focus: { start: 50, end: 90 } }, window0] });
+  assert.deepEqual(request.windows.map((window) => window.focus), [{ start: 12, end: 32 }, null, null]);
+  assert.match(promptFor(request), /Chat reacted hardest from \[12\.0\] to \[32\.0\]/);
+  assert.equal(promptFor(request).match(/Chat reacted hardest/g).length, 1);
+});
+
+test("virality adds up the model's read, chat's reaction and viewers' clips, in whole parts out of 100", () => {
+  const sum = (parts) => Object.values(parts).reduce((total, [points]) => total + points, 0);
+  const outOf = (parts) => Object.values(parts).reduce((total, [, of]) => total + of, 0);
+  // Without viewer clips on the stream, the model and chat share the 100.
+  const best = viralityOf(marks(10), { heat: 1 });
+  assert.equal(best.score, 100);
+  assert.deepEqual(Object.keys(best.parts), ["hook", "payoff", "standalone", "chat"]);
+  assert.equal(viralityOf({ hook: -3, payoff: "x", standalone: null }, { heat: 0.3 }).score, 0);
+  assert.equal(viralityOf({ hook: 15, payoff: 12, standalone: 99 }, { heat: 7 }).score, 100);
+  assert.ok(viralityOf(marks(5), { heat: 0.95 }).score > viralityOf(marks(8), { heat: 0.5 }).score);
+  // A clip viewers clipped most is worth more than the model's best read of one they didn't.
+  const clipped = viralityOf(marks(0), { heat: 0, views: 9000, mostViews: 9000 });
+  assert.deepEqual(clipped.parts.viewers, [40, 40]);
+  assert.equal(clipped.score, 75);
+  assert.ok(clipped.score > viralityOf(marks(10), { heat: 1, mostViews: 9000 }).score);
+  for (const { score, parts } of [best, clipped, viralityOf({ hook: 7, payoff: 8, standalone: 6 }, { heat: 0.9, views: 40, mostViews: 9000 })]) {
+    assert.equal(sum(parts), score);
+    assert.equal(outOf(parts), 100);
+  }
   const request = readRequest({ windows: [window0], count: 1 });
   const { moments } = answerFor({ moments: [{ window: 0, start: 2, end: 31, hook: 7, payoff: 8, standalone: 6, buzz: 9, title: "x", caption: "", reason: "" }] }, request);
-  assert.equal(moments[0].score, 76);
+  // window0 has a viewer clip, so the model's read is 25 of the 100.
+  assert.equal(moments[0].score, 18);
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
 });
 
@@ -75,6 +95,19 @@ test("a clip viewers already clipped comes first, most viewed first, then the re
   const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window}`, caption: "", reason: "" });
   const { moments } = answerFor({ moments: [pick(0, 2, 31, 10), pick(1, 2, 31, 3), pick(2, 30, 31, 2)] }, request);
   assert.deepEqual(moments.map((moment) => moment.window), [2, 1, 0]);
+});
+
+test("chat's heat outweighs the model's score, both in the order and in which picks the count keeps", () => {
+  // Chat is quiet for the window's first 30 s and goes off after.
+  const heat = [...Array(6).fill(0.1), ...Array(6).fill(0.9)];
+  const request = readRequest({ windows: [{ ...window0, clips: [], heat }, { ...window0, clips: [], heat }], count: 2 });
+  assert.equal(request.windows[0].heat.length, 12);
+  const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window} ${all}`, caption: "", reason: "" });
+  const { moments } = answerFor({ moments: [pick(0, 2, 20, 9), pick(1, 2, 20, 8), pick(1, 35, 55, 6)] }, request);
+  assert.deepEqual(moments.map((moment) => moment.title), ["w1 6", "w0 9"]);
+  // Heat that isn't a list of numbers from 0 to 1 is dropped rather than trusted.
+  assert.deepEqual(readRequest({ windows: [{ ...window0, heat: [0.5, "x", 7] }] }).windows[0].heat, [0.5, 0, 1]);
+  assert.deepEqual(readRequest({ windows: [window0] }).windows[0].heat, []);
 });
 
 test("a stream with nothing said is refused before the model is asked", () => {

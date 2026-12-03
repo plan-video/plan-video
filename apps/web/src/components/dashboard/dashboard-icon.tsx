@@ -52,6 +52,7 @@ import SquareTerminalLucide from "lucide-solid/icons/square-terminal";
 import GripVerticalLucide from "lucide-solid/icons/grip-vertical";
 import ShuffleLucide from "lucide-solid/icons/shuffle";
 import StarLucide from "lucide-solid/icons/star";
+import TvMinimalPlayLucide from "lucide-solid/icons/tv-minimal-play";
 import TriangleAlertLucide from "lucide-solid/icons/triangle-exclamation-point";
 import TypeLucide from "lucide-solid/icons/type";
 import UploadLucide from "lucide-solid/icons/upload";
@@ -103,6 +104,7 @@ const LUCIDE: Record<string, Glyph> = {
   "ask-chat": MessageCircleLucide,
   bell: BellLucide,
   bold: BoldLucide,
+  channel: TvMinimalPlayLucide,
   "circle-check": CircleCheckLucide,
   clipboard: CopyLucide,
   cloud: CloudLucide,
@@ -149,7 +151,7 @@ const LUCIDE: Record<string, Glyph> = {
   "volume-off": VolumeXLucide,
 };
 
-const FILLED = new Set(["favorited"]);
+const FILLED = new Set(["favorited", "play", "pause"]);
 
 // The dashboard's glyphs fill about this much of the box. `text-current` keeps
 // parents' `[&_svg]` color rules off the glyph, as they were off the editor's icon.

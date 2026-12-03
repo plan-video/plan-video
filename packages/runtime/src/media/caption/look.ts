@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { PaintType, StrokeCap, StrokeJoin } from '../../constants';
-import { Blur, Caption, ChildOf, Color, ColorStop, Offset, Opacity, Paint, Rotation, Scale, Shadow, Source, Stroke, StrokeStyle, TextStyle } from '../../traits';
+import { Blur, Caption, ChildOf, Color, ColorStop, Offset, Opacity, Paint, Rotation, Scale, Shadow, Source, Stroke, StrokeStyle, TextBox, TextStyle } from '../../traits';
 import { createEntity, deleteEntity } from '../../actions/entities';
 import { appendChild } from '../../actions/hierarchy';
 import { getTextLook } from '../../fonts/looks';
@@ -16,7 +16,12 @@ import type { Entity, World } from 'koota';
 /** The preset's own outlines and shadows go and the look's are made, sized to the font; what the file authors itself (having a Source) stays. */
 export function wearCaptionLook(world: World, entity: Entity): void {
 	const look = getTextLook(entity.get(Caption)?.look);
+	entity.remove(TextBox);
 	if (!look) return;
+	if (look.box) {
+		entity.add(TextBox);
+		entity.set(TextBox, { color: parseColor(look.box) ?? 0xFFFFFF });
+	}
 
 	for (const child of [...world.query(ChildOf(entity))]) {
 		if (child.has(Source)) continue;

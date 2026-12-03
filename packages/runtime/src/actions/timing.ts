@@ -10,7 +10,7 @@ import { DEFAULT_DURATION_FRAMES } from '../constants';
 import {
 	Geometry, Group, AdjustmentLayer, Paint, Caption, Cache, Computed,
 	Delay, Trim, PlaybackRate, CaptionDecoderHandle, AssetId, FrameRate,
-	FramePromises,
+	FramePromises, IsMask,
 } from '../traits';
 import { isGroupLike } from '../queries/predicates';
 import { getParentNode } from '../queries/hierarchy';
@@ -94,6 +94,14 @@ function resolveParentSpan(world: World, entity: Entity, origin: number, playbac
 
 /** Delay is parent-relative and Trim in source frames; Computed is absolute, so every comparison works in one space. The origin places source frame 0. */
 export function recomputeEntityTimeRange(world: World, entity: Entity, ignore?: Ignorable): void {
+	computeTimeRange(world, entity, ignore);
+	// A mask isn't one of the children a container fits, so it's re-timed against its holder's new range.
+	for (const mask of entity.get(Cache)?.masks ?? []) {
+		recomputeEntityTimeRange(world, mask);
+	}
+}
+
+function computeTimeRange(world: World, entity: Entity, ignore?: Ignorable): void {
 	const computed = store(world, Computed);
 	const eid = entity.id();
 
@@ -155,6 +163,16 @@ export function recomputeEntityTimeRange(world: World, entity: Entity, ignore?: 
 	const end = Math.max(start, Math.round(origin + (
 		curve.keys.length > 0 ? timelineOffsetAtSource(curve, sourceOut) : sourceOut / playbackRate
 	)));
+
+	// Without an end of its own a mask clips for its holder's whole window, however far into its source that is cut.
+	if (parent !== null && ignore !== IsMask && entity.has(IsMask) && (trim?.end ?? null) === null) {
+		const from = Math.max(start, computed.start[parent.id()] ?? start);
+		const to = Math.max(from, computed.end[parent.id()] ?? end);
+		computed.start[eid] = from;
+		computed.end[eid] = to;
+		computed.duration[eid] = to - from;
+		return;
+	}
 
 	computed.start[eid] = start;
 	computed.end[eid] = end;

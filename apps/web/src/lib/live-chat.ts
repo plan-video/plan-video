@@ -270,7 +270,8 @@ export function words(text: string): { text: string; space: boolean }[] {
   return (text.match(/\s+|\S+/g) ?? []).map((part) => (/^\s/.test(part) ? { text: " ", space: true } : { text: part, space: false }));
 }
 
-export async function renderChatMessage(platform: ChatPlatform, message: ChatMessage, background: ChatBackground, scale = 1): Promise<HTMLCanvasElement> {
+/** `maxWidth`: where lines wrap, in chat's own px before `scale`; the platform's own when left out. */
+export async function renderChatMessage(platform: ChatPlatform, message: ChatMessage, background: ChatBackground, scale = 1, maxWidth?: number): Promise<HTMLCanvasElement> {
   const look = LOOKS[platform];
   const badgeIds = message.badges.filter((badge) => badgeUrl(platform, badge));
   const [badgeImages, avatar] = await Promise.all([
@@ -313,7 +314,7 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
     tokens.push({ kind: "text", text: word.text, width: measure(word.text, textFont), font: textFont, color: look.textColor, space: word.space });
   }
 
-  const { placed, lines, width: textWidth } = wrapTokens(tokens, look.maxWidth * s, measure);
+  const { placed, lines, width: textWidth } = wrapTokens(tokens, (maxWidth ?? look.maxWidth) * s, measure);
   const line = look.line * s;
   const avatarSize = look.avatar * s;
   const left = look.padX * s + (avatar ? avatarSize + look.avatarGap * s : 0);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createContext, createEffect, createSignal, useContext } from "solid-js";
 import { createStore } from "solid-js/store";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
@@ -44,18 +44,17 @@ import {
   killfeedWeapon,
   killfeedWeapons,
 } from "@/lib/killfeed-assets";
-import { plain, USUAL_NAME } from "@/lib/killfeed-feed";
+import { plain, USUAL_NAME, type Feed } from "@/lib/killfeed-feed";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 export const KILLFEED_DRAG_TYPE = "application/x-plan-killfeed";
 
 /** A kill found in the video comes in when it happened there, in scene seconds. */
-type FeedKill = KillfeedSpec & { at?: number };
+export type FeedKill = KillfeedSpec & { at?: number };
 
 /** Kept across tab switches, so the next kill starts from the last one. */
 const feed = createKillfeedFeed<FeedKill>(structuredClone(DEFAULT_KILLFEED));
-const { spec, set: setSpec } = feed;
 const [placement, setPlacement] = createStore<KillfeedPlacement>(structuredClone(DEFAULT_PLACEMENT));
 /** Whether the picked kill shows its settings; kills found in a video start folded, so the whole list shows. */
 const [open, setOpen] = createSignal(true);
@@ -65,9 +64,9 @@ const LAYOUTS: { id: KillfeedLayout; label: string }[] = [
   { id: "valorant", label: msg("In game") },
 ];
 
-type NameShown = "players" | "agents";
+export type NameShown = "players" | "agents";
 
-const NAMES: { id: NameShown; label: string }[] = [
+export const NAMES: { id: NameShown; label: string }[] = [
   { id: "players", label: msg("Players") },
   { id: "agents", label: msg("Agents") },
 ];
@@ -83,7 +82,7 @@ function shown<T extends KillfeedSpec>(entry: T): T {
   return { ...entry, killer: { ...entry.killer, name: agentLabel(entry.killer) }, victim: { ...entry.victim, name: agentLabel(entry.victim) } };
 }
 
-const ANIMATIONS: { id: KillfeedAnimation; label: string }[] = [
+export const ANIMATIONS: { id: KillfeedAnimation; label: string }[] = [
   { id: "none", label: msg("None") },
   { id: "slide", label: msg("Slide") },
   { id: "fade", label: msg("Fade") },
@@ -97,11 +96,9 @@ const KILL_TYPES: { id: KillType; label: string }[] = [
   { id: "self", label: msg("Self") },
 ];
 
-const killType = (): KillType => (spec().suicide ? "self" : spec().enemyKill ? "enemy" : "team");
-
-function setKillType(type: KillType) {
-  setSpec({ suicide: type === "self", enemyKill: type === "enemy" });
-}
+/** The feed whose picked kill the fields edit, and whether it shows players' names or agents'. */
+const KillEditing = createContext<{ feed: Feed<FeedKill>; names: () => NameShown }>();
+const useKillEditing = () => useContext(KillEditing)!;
 
 type WeaponTab = "weapons" | "abilities";
 
@@ -125,7 +122,7 @@ const RED = "light-dark(#D63A37, #F05B58)";
 
 type Role = "killer" | "victim";
 
-const roleColor = (role: Role) => ((role === "killer") !== spec().enemyKill ? TEAL : RED);
+const roleColor = (spec: FeedKill, role: Role) => ((role === "killer") !== spec.enemyKill ? TEAL : RED);
 
 const nextKill = (copy: FeedKill) => {
   copy.kills = Math.min(KILLFEED_MAX_KILLS, copy.kills + 1);
@@ -133,7 +130,7 @@ const nextKill = (copy: FeedKill) => {
 };
 
 /** The name you gave yourself on a kill you made, if you did, so kills found in the video keep it. */
-function ownName(): string | undefined {
+export function ownName(feed: Feed<FeedKill>): string | undefined {
   for (const entry of feed.entries()) {
     // A found kill's names were read off the video, not typed.
     if (!entry.highlight || entry.suicide || entry.at !== undefined) continue;
@@ -144,7 +141,7 @@ function ownName(): string | undefined {
   return undefined;
 }
 
-function foundSpec(kill: SceneKill, me: string | undefined): FeedKill {
+export function foundSpec(kill: SceneKill, me: string | undefined): FeedKill {
   // A name you typed yourself wins over the one read off the video; one that couldn't be read is the agent's.
   const player = (agent: string, mine: boolean, read: string | undefined): KillfeedPlayer => ({ agent, name: (mine && me) || read || agent });
   return {
@@ -165,7 +162,6 @@ const timed = () => feed.entries().some((entry) => entry.at !== undefined);
 export function KillfeedPanel() {
   const world = useWorld();
   const [adding, setAdding] = createSignal(false);
-  const [picking, setPicking] = createSignal<Role | null>(null);
 
   const add = async () => {
     setAdding(true);
@@ -178,25 +174,6 @@ export function KillfeedPanel() {
     } finally {
       setAdding(false);
     }
-  };
-
-  // You are one player in every entry: renaming yourself in one renames you wherever you had that name.
-  const changePlayer = (role: Role, player: KillfeedPlayer) => {
-    const current = spec()[role];
-    const mine = spec().highlight && !spec().suicide && (role === "killer") !== spec().enemyKill;
-    if (!mine || player.agent !== current.agent || player.name === current.name) return setSpec(role, player);
-    const old = current.name;
-    feed.updateAll((entry) => {
-      if (!entry.highlight || entry.suicide) return;
-      const me = entry.enemyKill ? entry.victim : entry.killer;
-      if (me.name === old) me.name = player.name;
-    });
-  };
-
-  const swap = () => {
-    const killer = { ...spec().killer };
-    setSpec("killer", { ...spec().victim });
-    setSpec("victim", killer);
   };
 
   return (
@@ -218,44 +195,7 @@ export function KillfeedPanel() {
               next={nextKill}
               onDragStart={handleDragStart}
             >
-              <Section label={t("Kill")}>
-                <Segmented options={KILL_TYPES} value={killType()} onChange={setKillType} label={t("Kill")} />
-              </Section>
-
-              <Section label={t("Players")} action={<Show when={!spec().suicide}><SwapButton onClick={swap} /></Show>}>
-                <div class="flex flex-col gap-1.5">
-                  <PlayerRow
-                    role="killer"
-                    label={spec().suicide ? t("Player") : t("Killer")}
-                    player={spec().killer}
-                    open={picking() === "killer"}
-                    onOpenChange={(open) => setPicking(open ? "killer" : null)}
-                    onChange={(player) => changePlayer("killer", player)}
-                  />
-                  <Show when={!spec().suicide}>
-                    <PlayerRow
-                      role="victim"
-                      label={t("Victim")}
-                      player={spec().victim}
-                      open={picking() === "victim"}
-                      onOpenChange={(open) => setPicking(open ? "victim" : null)}
-                      onChange={(player) => changePlayer("victim", player)}
-                    />
-                  </Show>
-                </div>
-              </Section>
-
-              <WeaponPick />
-
-              <ToggleGrid count={3}>
-                <Toggle label={t("Headshot")} icon={killfeedUi("headshot")} on={spec().headshot} onChange={(on) => setSpec("headshot", on)} />
-                <Toggle label={t("Wallbang")} icon={killfeedUi("wallbang")} on={spec().wallbang} onChange={(on) => setSpec("wallbang", on)} />
-                <Toggle label={t("It's me")} swatch="#E7ED83" on={spec().highlight} onChange={(on) => setSpec("highlight", on)} />
-              </ToggleGrid>
-
-              <Row label={t("Kill streak")}>
-                <Stepper label={t("Kill streak")} value={spec().kills} min={1} max={KILLFEED_MAX_KILLS} onChange={(kills) => setSpec("kills", kills)} />
-              </Row>
+              <KillFields feed={feed} names={names} />
             </KillList>
           </div>
 
@@ -284,6 +224,77 @@ export function KillfeedPanel() {
         onClick={() => void add()}
       />
     </div>
+  );
+}
+
+/** The picked kill's settings: what kind of kill, who, with what. */
+export function KillFields(props: { feed: Feed<FeedKill>; names?: () => NameShown }) {
+  const spec = () => props.feed.spec();
+  const setSpec = props.feed.set;
+  const [picking, setPicking] = createSignal<Role | null>(null);
+  const killType = (): KillType => (spec().suicide ? "self" : spec().enemyKill ? "enemy" : "team");
+  const setKillType = (type: KillType) => setSpec({ suicide: type === "self", enemyKill: type === "enemy" });
+
+  // You are one player in every entry: renaming yourself in one renames you wherever you had that name.
+  const changePlayer = (role: Role, player: KillfeedPlayer) => {
+    const current = spec()[role];
+    const mine = spec().highlight && !spec().suicide && (role === "killer") !== spec().enemyKill;
+    if (!mine || player.agent !== current.agent || player.name === current.name) return setSpec(role, player);
+    const old = current.name;
+    props.feed.updateAll((entry) => {
+      if (!entry.highlight || entry.suicide) return;
+      const me = entry.enemyKill ? entry.victim : entry.killer;
+      if (me.name === old) me.name = player.name;
+    });
+  };
+
+  const swap = () => {
+    const killer = { ...spec().killer };
+    setSpec("killer", { ...spec().victim });
+    setSpec("victim", killer);
+  };
+
+  return (
+    <KillEditing.Provider value={{ feed: props.feed, names: () => props.names?.() ?? "players" }}>
+      <Section label={t("Kill")}>
+        <Segmented options={KILL_TYPES} value={killType()} onChange={setKillType} label={t("Kill")} />
+      </Section>
+
+      <Section label={t("Players")} action={<Show when={!spec().suicide}><SwapButton onClick={swap} /></Show>}>
+        <div class="flex flex-col gap-1.5">
+          <PlayerRow
+            role="killer"
+            label={spec().suicide ? t("Player") : t("Killer")}
+            player={spec().killer}
+            open={picking() === "killer"}
+            onOpenChange={(open) => setPicking(open ? "killer" : null)}
+            onChange={(player) => changePlayer("killer", player)}
+          />
+          <Show when={!spec().suicide}>
+            <PlayerRow
+              role="victim"
+              label={t("Victim")}
+              player={spec().victim}
+              open={picking() === "victim"}
+              onOpenChange={(open) => setPicking(open ? "victim" : null)}
+              onChange={(player) => changePlayer("victim", player)}
+            />
+          </Show>
+        </div>
+      </Section>
+
+      <WeaponPick />
+
+      <ToggleGrid count={3}>
+        <Toggle label={t("Headshot")} icon={killfeedUi("headshot")} on={spec().headshot} onChange={(on) => setSpec("headshot", on)} />
+        <Toggle label={t("Wallbang")} icon={killfeedUi("wallbang")} on={spec().wallbang} onChange={(on) => setSpec("wallbang", on)} />
+        <Toggle label={t("It's me")} swatch="#E7ED83" on={spec().highlight} onChange={(on) => setSpec("highlight", on)} />
+      </ToggleGrid>
+
+      <Row label={t("Kill streak")}>
+        <Stepper label={t("Kill streak")} value={spec().kills} min={1} max={KILLFEED_MAX_KILLS} onChange={(kills) => setSpec("kills", kills)} />
+      </Row>
+    </KillEditing.Provider>
   );
 }
 
@@ -319,7 +330,7 @@ function FindKills() {
         toast(t("No kills found"), { description: t("Kills are read from Valorant's killfeed in the top right of the video, so it has to show there.") });
         return;
       }
-      const me = ownName();
+      const me = ownName(feed);
       feed.replace(kills.map((kill) => foundSpec(kill, me)));
       setOpen(false);
       const deaths = kills.filter((kill) => kill.death).length;
@@ -381,6 +392,7 @@ function PlayerRow(props: {
   onOpenChange: (open: boolean) => void;
   onChange: (player: KillfeedPlayer) => void;
 }) {
+  const { feed: editing, names: shownNames } = useKillEditing();
   const agent = () => killfeedAgent(props.player.agent);
   let row: HTMLDivElement | undefined;
 
@@ -403,22 +415,22 @@ function PlayerRow(props: {
           <PopoverTrigger
             as="button"
             type="button"
-            aria-label={props.role === "victim" ? t("Choose the victim's agent") : spec().suicide ? t("Choose the player's agent") : t("Choose the killer's agent")}
+            aria-label={props.role === "victim" ? t("Choose the victim's agent") : editing.spec().suicide ? t("Choose the player's agent") : t("Choose the killer's agent")}
             title={agent()?.name ?? props.player.agent}
             class="relative size-8 shrink-0 overflow-hidden rounded-[5px] focus-ring"
-            style={{ "box-shadow": `inset 0 0 0 1.5px ${roleColor(props.role)}` }}
+            style={{ "box-shadow": `inset 0 0 0 1.5px ${roleColor(editing.spec(), props.role)}` }}
           >
             <Show when={agent()}>
               {(current) => <img src={current().icon} alt="" draggable={false} class="size-full object-cover object-top" />}
             </Show>
           </PopoverTrigger>
-          <span class="w-11 shrink-0 truncate text-xs font-450" style={{ color: roleColor(props.role) }}>
+          <span class="w-11 shrink-0 truncate text-xs font-450" style={{ color: roleColor(editing.spec(), props.role) }}>
             {props.label}
           </span>
           <input
             type="text"
-            value={names() === "agents" ? agentLabel(props.player) : props.player.name}
-            disabled={names() === "agents"}
+            value={shownNames() === "agents" ? agentLabel(props.player) : props.player.name}
+            disabled={shownNames() === "agents"}
             placeholder={t("Player name")}
             aria-label={t("{role} name", { role: props.label })}
             onInput={(event) => props.onChange({ ...props.player, name: event.currentTarget.value })}
@@ -444,6 +456,9 @@ function PlayerRow(props: {
 
 /** One row that opens every weapon and ability, grouped as the buy menu and the agents have them. */
 function WeaponPick() {
+  const { feed: editing } = useKillEditing();
+  const spec = () => editing.spec();
+  const setSpec = editing.set;
   const [tab, setTab] = createSignal<WeaponTab>("weapons");
   const selected = () => (spec().weapon ? killfeedWeapon(spec().weapon) : undefined);
 

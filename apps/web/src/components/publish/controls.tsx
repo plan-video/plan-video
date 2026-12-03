@@ -535,11 +535,13 @@ export function Segmented<T extends string>(props: {
   onChange(value: T): void;
   class?: string;
   label?: string;
+  /** Each option as wide as its words, not all the same: for long and short labels side by side. */
+  fit?: boolean;
 }) {
   return (
     <div
       class={cx("grid gap-0.5 rounded-md bg-accent p-0.5", props.class)}
-      style={{ "grid-template-columns": `repeat(${props.options.length}, minmax(0, 1fr))` }}
+      style={{ "grid-template-columns": `repeat(${props.options.length}, minmax(0, ${props.fit ? "auto" : "1fr"}))` }}
       role="radiogroup"
       aria-label={props.label}
     >

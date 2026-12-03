@@ -9,25 +9,35 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { measureLoudness, speechWav } from "./audio.mjs";
+import { measureLoudness, speechWav, usualLoudness, wavLoudness } from "./audio.mjs";
 import { contactSheet } from "./frames.mjs";
-import { joinSpans, keepSignals, keptSignals, MOST_QUERY, minuteLines, readHeard, unheard, wordsIn } from "./find.mjs";
+import { joinSpans, keepSignals, keptSignals, voiceOf } from "./find.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
-import { chatSummary, pickWindows, reactions, usual, withReaction } from "./signals.mjs";
-import { rankedWindows } from "./window-model.mjs";
-import { openSource, parseChannel, parseLink, readChannel, sourceOfId, writeStretch } from "./sources.mjs";
+import { apart, chatSummary, pickWindows, reactionIn, reactions, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
+import { quietSpeakers } from "./voices.mjs";
+import { heatAlong, rankedWindows } from "./window-model.mjs";
+import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
 const MAX_SECONDS = 14 * 3600;
 const WINDOWS = 36;
-const TRANSCRIBE_AT_ONCE = 3;
-const MOMENTS = 30;
+const TRANSCRIBE_AT_ONCE = 6;
+/** Past the first ten, viewers clipped under one in ten of what a scan found. */
+const MOMENTS = 10;
 /** What the agent takes at once. */
 const MOST_SENT = 40;
 const MAX_CLIP_SECONDS = 120;
-/** Each scan downloads a broadcast's sound and runs ffmpeg over it. */
-const SERVER_SCANS = 2;
+/** Scans and finds running at once; more wait their turn. Each holds its broadcast's chat in memory. */
+const SERVER_SCANS = 4;
+const MOST_WAITING = 30;
+/** Reading a whole broadcast's sound keeps a core busy for about a minute an 8-hour stream. */
+const WHOLE_SOUND_AT_ONCE = 1;
+/** Chat under one message a minute and fewer viewer clips than this say too little on their own. */
+const FEW_CLIPS = 3;
+/** Transcribe's line was full: asked again after this, then twice as long. */
+const BUSY_WAIT_MS = 2000;
+const BUSY_TRIES = 5;
 const RESULT_HOURS = 6;
 const CHANNEL_MINUTES = 5;
 /** Streams Free finds clips in, ever; FREE_CLIP_SCANS in apps/web/src/lib/plans.ts must match. */
@@ -48,10 +58,63 @@ export class Refused extends Error {
 
 const sessions = new Map();
 const windows = new Map();
-const scanning = new Set();
+/** Each person's one scan or find at a time, by its owner, so a stopped one's late finish frees no one else's. */
+const scanning = new Map();
 const results = new Map();
 const channels = new Map();
-let scans = 0;
+const viewerClips = new Map();
+
+/** Work that takes its turn, first come first served. */
+export class Line {
+  constructor(size, most = Infinity) {
+    this.size = size;
+    this.most = most;
+    this.busy = 0;
+    this.waiting = [];
+  }
+
+  /** Resolves on this one's turn; `onAhead` hears how many wait in front of it as the line moves. */
+  async take(signal, onAhead) {
+    if (this.busy < this.size && !this.waiting.length) {
+      this.busy += 1;
+      return;
+    }
+    if (this.waiting.length >= this.most) throw new Refused(503, "Lots of people are finding clips right now. Try again in a few minutes.");
+    await new Promise((resolve, reject) => {
+      const entry = { resolve, onAhead };
+      const leave = () => {
+        this.waiting.splice(this.waiting.indexOf(entry), 1);
+        this.tell();
+        reject(signal.reason ?? new Error("Stopped."));
+      };
+      entry.resolve = () => {
+        signal?.removeEventListener("abort", leave);
+        resolve();
+      };
+      this.waiting.push(entry);
+      signal?.addEventListener("abort", leave, { once: true });
+      onAhead?.(this.waiting.length - 1);
+    });
+  }
+
+  give() {
+    const next = this.waiting.shift();
+    if (!next) {
+      this.busy -= 1;
+      return;
+    }
+    next.resolve();
+    this.tell();
+  }
+
+  tell() {
+    this.waiting.forEach((entry, index) => entry.onAhead?.(index));
+  }
+}
+
+const scanLine = new Line(SERVER_SCANS, MOST_WAITING);
+const wholeSoundLine = new Line(WHOLE_SOUND_AT_ONCE);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function limit(name, max, seconds, message) {
   const now = Date.now();
@@ -179,19 +242,42 @@ async function errorOf(res) {
 }
 
 
+/** Words the person fixed in captions before, for the transcription to listen for; the transcribe service checks them again. */
+export function captionWordsOf(value) {
+  return (Array.isArray(value) ? value : [])
+    .flatMap((word) => (typeof word === "string" && word.trim() && word.length <= 50 ? [word.trim()] : []))
+    .slice(0, 100);
+}
+
 /**
- * [start, end) of the broadcast through /api/transcribe, as the person: `{ words }` timed from `start`,
- * `{ spent }` once their caption allowance has run out, or null when it couldn't be read.
+ * [start, end) of the broadcast through /api/transcribe, as the person: `{ words, quiet, loud }` timed from
+ * `start`, `{ spent }` once their caption allowance has run out, or null when it couldn't be read. `quiet`
+ * are the speakers well under the loudest voice, `loud` each second's loudness.
  */
-async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound }) {
+async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound, captionWords = [], pause = wait }) {
   try {
     const wav = await sound.speechWav(audio, start, end, { fetchImpl, ffmpeg: env.ffmpeg, signal });
-    if (!wav) return { words: [] };
-    // A trial's scans have their own listening time, apart from its captions.
-    const headers = { ...onBehalf(req, user, "audio/wav"), "X-Caption-Use": "scan" };
-    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
+    if (!wav) return { words: [], quiet: [] };
+    // Scans have their own listening time, apart from captions.
+    const headers = { ...onBehalf(req, user, "audio/wav"), "X-Caption-Use": "scan", ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}) };
+    let res;
+    for (let tries = 1; ; tries++) {
+      res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
+      if (res.status !== 503 || tries >= BUSY_TRIES) break;
+      await pause(BUSY_WAIT_MS * 2 ** (tries - 1));
+      if (signal?.aborted) throw signal.reason;
+    }
     if (res.status === 402) return { spent: await errorOf(res) };
-    if (res.ok) return { words: ((await res.json()) ?? []).flatMap((segment) => segment?.words ?? []) };
+    if (res.ok) {
+      const words = ((await res.json()) ?? []).flatMap((segment) => segment?.words ?? []);
+      // Speaker ids are per request: the stretch's start makes them the broadcast's.
+      const voice = (speaker) => `${Math.round(start)}.${String(speaker).replace(/^speaker_/, "").slice(0, 12)}`;
+      return {
+        words: words.map((word) => (word?.speaker ? { ...word, speaker: voice(word.speaker) } : word)),
+        quiet: quietSpeakers(words, wav).map(voice),
+        loud: wavLoudness(wav),
+      };
+    }
     console.warn(`clips: transcribing a stretch failed: ${await errorOf(res)}`);
   } catch (error) {
     if (signal?.aborted) throw error;
@@ -207,10 +293,10 @@ function withinSeconds(stretches, most) {
 }
 
 /** The window's words on the broadcast's timeline. */
-const onTimeline = (words, from) => words.map((word) => ({ text: word.text, start: +(from + word.start).toFixed(3), end: +(from + word.end).toFixed(3) }));
+const onTimeline = (words, from) => words.map((word) => ({ text: word.text, start: +(from + word.start).toFixed(3), end: +(from + word.end).toFixed(3), ...voiceOf(word) }));
 /** Words of the broadcast's timeline inside the window, timed from its start. */
 const inWindow = (timeline, window) =>
-  timeline.filter((word) => word.start >= window.start && word.end <= window.end + 1).map((word) => ({ text: word.text, start: +(word.start - window.start).toFixed(3), end: +(word.end - window.start).toFixed(3) }));
+  timeline.filter((word) => word.start >= window.start && word.end <= window.end + 1).map((word) => ({ text: word.text, start: +(word.start - window.start).toFixed(3), end: +(word.end - window.start).toFixed(3), ...voiceOf(word) }));
 
 /**
  * The scan itself. `say` sends one progress line. Returns the broadcast and its moments, best first:
@@ -225,7 +311,55 @@ export async function scan(link, options) {
   }
 }
 
-async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, trial = false, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav }, open = openSource, sheetOf = contactSheet }) {
+/**
+ * The broadcast's chat, viewers' clips and loudness, kept a while so a find or a scan of the same broadcast
+ * doesn't read them again. Its whole sound is only read when chat and viewers' clips say too little: elsewhere
+ * the benchmark found the same moments without it, and it is most of a scan's download and CPU. Then only the
+ * stretches heard get their loudness, against the usual level from a few samples (`loudBase`).
+ */
+async function signalsOf(source, id, audio, seconds, { env, fetchImpl, signal, sound, progress = () => {} }) {
+  const kept = keptSignals(id);
+  if (kept?.seconds === seconds) return { signals: kept, read: "kept" };
+  progress("chat", 0);
+  const [clips, messages, loudBase] = await Promise.all([
+    source.clips().catch(() => []),
+    source.chat(seconds, signal, (share) => progress("chat", share)).catch(() => []),
+    sound.usualLoudness(audio, seconds, { fetchImpl, ffmpeg: env.ffmpeg, signal }).catch(() => null),
+  ]);
+  // A sampled message stands for the stretch of chat that wasn't read.
+  const said = messages.reduce((sum, message) => sum + (message.weight ?? 1), 0);
+  let signals;
+  if (said < seconds / 60 && clips.length < FEW_CLIPS) {
+    await wholeSoundLine.take(signal);
+    progress("loudness", 0);
+    try {
+      signals = { seconds, messages, clips, loud: await sound.measureLoudness(audio, { fetchImpl, ffmpeg: env.ffmpeg, signal, seconds, onShare: (share) => progress("loudness", share) }) };
+    } finally {
+      wholeSoundLine.give();
+    }
+  } else signals = { seconds, messages, clips, loud: new Array(seconds).fill(null), loudBase };
+  // Chat cut short by a stop isn't kept for the next scan of this broadcast.
+  signal?.throwIfAborted();
+  keepSignals(id, signals);
+  return { signals, read: signals.loudBase === undefined ? "whole sound" : "chat" };
+}
+
+/**
+ * Says which part of listening a scan is on and how much of it is done, so the page can tell how long is left:
+ * the sound's download (YouTube), chat, or the whole sound's loudness. At most about once a second per part.
+ */
+function listeningProgress(say) {
+  let last = { part: "", share: 0, at: 0 };
+  return (part, share) => {
+    const now = Date.now();
+    if (part === last.part && share < 1 && (now - last.at < 1000 || share - last.share < 0.01)) return;
+    last = { part, share, at: now };
+    say({ type: "step", step: "listening", part, share: Math.round(Math.min(1, Math.max(0, share)) * 1000) / 1000 });
+  };
+}
+
+async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, captionWords, trial = false, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav, usualLoudness }, open = openSource, pause = wait, sheetOf = contactSheet }) {
+  const began = Date.now();
   const source = await open(link, { fetchImpl, env, dir, signal });
   const video = source.video;
   if (video.seconds < MIN_SECONDS) throw new Refused(422, "That broadcast is too short to clip.");
@@ -233,20 +367,20 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   say({ type: "video", video });
 
   say({ type: "step", step: "listening" });
-  const audio = await source.audio();
+  const progress = listeningProgress(say);
+  const audio = await source.audio((share) => progress("sound", share));
   const seconds = Math.min(video.seconds, Math.floor(audio.seconds ?? video.seconds));
-  const [clips, messages, loud] = await Promise.all([
-    source.clips().catch(() => []),
-    source.chat(seconds).catch(() => []),
-    sound.measureLoudness(audio, { fetchImpl, ffmpeg: env.ffmpeg, signal }),
-  ]);
+  const { signals, read } = await signalsOf(source, video.id, audio, seconds, { env, fetchImpl, signal, sound, progress });
+  const { messages, loud, clips } = signals;
+  const readAt = Date.now();
 
   const muted = new Uint8Array(seconds);
   for (const piece of audio.pieces ?? []) if (piece.muted) muted.fill(1, Math.floor(piece.start), Math.min(seconds, Math.ceil(piece.start + piece.duration)));
   const mostlyMuted = (window) => muted.subarray(window.start, window.end).reduce((a, b) => a + b, 0) > (window.end - window.start) / 2;
-  keepSignals(video.id, { seconds, messages, loud, clips });
   const typed = findTyped(messages, chatCommandsOf(chatCommands));
-  const hot = pickWindows(rankedWindows({ seconds, messages, loud }), { seconds, count: WINDOWS, clips, muted: mostlyMuted });
+  // Loudness not measured reads as none rather than as muted throughout, which the ranker never learned.
+  const ranked = rankedWindows({ seconds, messages, loud: signals.loudBase === undefined ? loud : [] });
+  const hot = pickWindows(ranked, { seconds, count: WINDOWS, clips, muted: mostlyMuted });
   if (!hot.length && !typed.length) throw new Refused(422, "Nothing stood out in that broadcast.");
   // What chat asked for with "!clip" is heard first. Listening for clip words hears the whole stream anyway.
   const asked = clipWords.length ? [] : markedWindows(typed, seconds);
@@ -259,25 +393,38 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const jobs = trial ? withinSeconds([...asked, ...found, ...rest], TRIAL_LISTEN_SECONDS) : [...asked, ...found, ...rest];
   const heard = new Array(jobs.length).fill(null);
   const finished = new Array(jobs.length).fill(false);
+  const quiet = new Set();
   let spent = null;
   let done = 0;
   let next = 0;
-  const whole = rest.length > 0 ? { whole: true } : {};
-  say({ type: "step", step: "transcribing", done, total: jobs.length, ...whole });
+  // Hearing the whole stream mixes minute-long stretches with ten-minute pieces, so its progress is in seconds heard.
+  const lengths = jobs.map((job) => job.end - job.start);
+  const of = Math.round(lengths.reduce((sum, length) => sum + length, 0));
+  let heardFor = 0;
+  const whole = () => (rest.length > 0 ? { whole: true, heard: Math.round(heardFor), of } : {});
+  say({ type: "step", step: "transcribing", done, total: jobs.length, ...whole() });
   const worker = async () => {
     while (next < jobs.length && !spent && !signal?.aborted) {
       const index = next++;
       const window = jobs[index];
-      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound });
+      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound, captionWords, pause });
       if (got?.spent) spent ??= got.spent;
       else if (got && !spent) {
         heard[index] = got.words;
+        for (const speaker of got.quiet) quiet.add(speaker);
         finished[index] = true;
       }
-      say({ type: "step", step: "transcribing", done: ++done, total: jobs.length, ...whole });
+      (got?.loud ?? []).forEach((value, i) => {
+        const s = window.start + i;
+        if (s < seconds && loud[s] === null && !muted[s]) loud[s] = value;
+      });
+      heardFor += lengths[index];
+      say({ type: "step", step: "transcribing", done: ++done, total: jobs.length, ...whole() });
     }
   };
   await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, worker));
+  signal?.throwIfAborted();
+  const heardAt = Date.now();
 
   const timeline = jobs
     .flatMap((job, index) => {
@@ -317,11 +464,12 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     }
   };
   await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, sheetWorker));
-  const base = usual({ seconds, messages, loud });
+  const base = usual(signals);
   const body = {
     stream: { title: video.title, channel: video.channel, game: video.game },
     count: MOMENTS,
     language,
+    mostViews: Math.max(0, ...clips.map((clip) => clip.views ?? 0)),
     windows: sent.map(({ window, words, said }, index) => {
       const summary = chatSummary(messages, window.start, window.end);
       return {
@@ -330,40 +478,83 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
         chat: summary.lines,
         chatTotal: summary.total,
         ...reactions(window, { messages, loud, clips }, base),
+        heat: heatAlong(ranked, window),
         ...(said ? { said } : {}),
         ...(sheets[index] ? { frames: sheets[index] } : {}),
       };
     }),
   };
-  const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify(body), signal: AbortSignal.timeout(300_000) });
-  if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
-  const picked = (await res.json())?.moments ?? [];
+  const askAgent = async (windows, count) => {
+    const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify({ ...body, count, windows }), signal: AbortSignal.timeout(300_000) });
+    if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
+    return (await res.json())?.moments ?? [];
+  };
+  const picked = await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages, clips }, (windows) => askAgent(windows, windows.length));
 
   const moments = picked.flatMap((moment) => {
     const entry = sent[moment.window];
     if (!entry) return [];
-    const { start, end } = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
+    const words = onTimeline(entry.words, entry.window.start);
+    const reacted = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
+    const { start, end } = wholeSentences(reacted, words, { from: entry.window.start, until: entry.window.end });
     // The whole stretch that was heard comes along, so the clip can be made longer or shorter and keep its captions.
     return [{
       start: +start.toFixed(2),
       end: +end.toFixed(2),
       score: moment.score,
+      parts: moment.parts,
       marks: moment.marks,
       title: moment.title,
       caption: moment.caption,
       reason: moment.reason,
       ...asksOf(entry.said),
       window: { start: entry.window.start, end: entry.window.end },
-      words: onTimeline(entry.words, entry.window.start),
+      ...withQuiet(words, quiet),
     }];
   });
+  // A second look can change a pick's score.
+  moments.sort((a, b) => b.score - a.score);
   // Streams without a storyboard get a frame of each moment instead.
   if (!video.storyboard && source.thumbs && moments.length) {
     const frames = await source.thumbs(audio, moments.map((moment) => (moment.start + moment.end) / 2));
     frames.forEach((frame, index) => frame && (moments[index].thumb = frame));
   }
   const chatAsked = marked.filter((entry) => entry.said.some((ask) => ask.by === "chat")).length;
-  return { video, moments, heard: { words: tuples(timeline), spans }, ...(listened ? { listened } : {}), ...(chatAsked ? { chatAsked } : {}), ...(spent ? { note: spent } : {}) };
+  const took = (from, to = Date.now()) => `${((to - from) / 1000).toFixed(1)} s`;
+  console.log(
+    `clips: scanned ${(seconds / 3600).toFixed(1)} h of ${link.source ?? "twitch"} in ${took(began)}: chat and sound ${took(began, readAt)} (${read}), ${jobs.length} stretches heard in ${took(readAt, heardAt)}, picked in ${took(heardAt)}`,
+  );
+  return { video, moments, heard: { words: tuples(timeline), spans, ...quietOf(timeline, quiet) }, ...(listened ? { listened } : {}), ...(chatAsked ? { chatAsked } : {}), ...(spent ? { note: spent } : {}) };
+}
+
+/**
+ * Picks cut well apart from chat's loudest reaction in their window, asked about again with the reaction
+ * pointed out: chat finds the moment more often than the model does, and joining the two makes a muddled
+ * clip. A new pick replaces the old only when it holds the reaction; if asking fails, the picks stay.
+ */
+export async function secondLook(picked, sent, windows, { messages, clips = [] }, ask) {
+  const again = picked.flatMap((moment, index) => {
+    const window = sent[moment.window]?.window;
+    if (!window) return [];
+    const clip = { start: window.start + moment.start, end: window.start + moment.end };
+    const reaction = reactionIn(window, messages);
+    return reaction && apart(clip, reaction) && !viewersCut(clip, clips) ? [{ index, window, reaction }] : [];
+  });
+  if (!again.length) return picked;
+  let answers;
+  try {
+    answers = await ask(again.map(({ index, window, reaction }) => ({ ...windows[picked[index].window], focus: { start: reaction.start - window.start, end: reaction.end - window.start } })));
+  } catch (error) {
+    console.error("clips: a second look failed:", error.message);
+    return picked;
+  }
+  const out = [...picked];
+  for (const answer of answers) {
+    const asked = again[answer.window];
+    if (!asked || apart({ start: asked.window.start + answer.start, end: asked.window.start + answer.end }, asked.reaction)) continue;
+    out[asked.index] = { ...answer, window: picked[asked.index].window };
+  }
+  return out;
 }
 
 /** Who asked for a moment: the clip word the streamer said, and the command chat typed and how often. */
@@ -374,154 +565,32 @@ function asksOf(said = []) {
   return { ...(spoken ? { said: spoken.phrase } : {}), ...(typed ? { typed, command: chat[0].command } : {}) };
 }
 
-/** Words as [text, start, end], about a third the size on the wire. */
-const tuples = (words) => words.map((word) => [word.text, word.start, word.end]);
-
-/**
- * Find moments: the moment the person described, looked for in the whole broadcast. `heard` is what the
- * browser already has of its transcript. Returns the matching clips, best match first, and what was newly
- * heard, for the browser to keep with the stream.
- */
-export async function find(vod, options) {
-  const dir = await mkdtemp(join(options.env.tmpDir || tmpdir(), "find-"));
-  try {
-    return await findIn(vod, { ...options, dir });
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
-async function findIn(vod, { req, user, env, say, query, language, heard, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav }, open = openSource }) {
-  const source = await open(sourceOfId(vod), { fetchImpl, env, dir, signal });
-  const video = source.video;
-  say({ type: "step", step: "looking" });
-  const audio = await source.audio();
-  const seconds = Math.min(video.seconds, Math.floor(audio.seconds ?? video.seconds));
-  let signals = keptSignals(video.id);
-  if (!signals || signals.seconds !== seconds) {
-    say({ type: "step", step: "listening" });
-    const [clips, messages, loud] = await Promise.all([
-      source.clips().catch(() => []),
-      source.chat(seconds).catch(() => []),
-      sound.measureLoudness(audio, { fetchImpl, ffmpeg: env.ffmpeg, signal }),
-    ]);
-    signals = { seconds, messages, loud, clips };
-    keepSignals(video.id, signals);
-    say({ type: "step", step: "looking" });
-  }
-
-  const known = readHeard(heard, seconds);
-  const stream = { title: video.title, channel: video.channel, game: video.game };
-  const ask = async (body) => {
-    const res = await fetchImpl(env.findUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify(body), signal: AbortSignal.timeout(300_000) });
-    if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
-    return res.json();
-  };
-  const stretches = (await ask({ step: "locate", query, seconds, stream, lines: minuteLines(signals, known) }))?.stretches ?? [];
-  const fresh = [];
-  const freshSpans = [];
-  const nothing = () => ({ moments: [], heard: { words: tuples(fresh), spans: freshSpans } });
-  if (!stretches.length) return nothing();
-
-  // Only what hasn't been heard yet costs caption time.
-  const gaps = stretches.flatMap((stretch) => unheard(stretch, known.spans));
-  let spent = null;
-  let done = 0;
-  if (gaps.length) say({ type: "step", step: "transcribing", done, total: gaps.length });
-  for (const gap of gaps) {
-    const got = await hear(audio, gap.start, gap.end, { req, user, env, fetchImpl, signal, sound });
-    if (got?.spent) {
-      spent = got.spent;
-      break;
-    }
-    if (got) {
-      fresh.push(...onTimeline(got.words, gap.start));
-      freshSpans.push([gap.start, gap.end]);
-    }
-    say({ type: "step", step: "transcribing", done: ++done, total: gaps.length });
-  }
-
-  const all = [...known.words, ...fresh];
-  const sent = stretches.map((window) => ({ window, words: wordsIn(all, window) })).filter((entry) => entry.words.length);
-  if (!sent.length) {
-    if (spent) throw new Refused(402, spent);
-    return nothing();
-  }
-
-  say({ type: "step", step: "picking" });
-  const base = usual(signals);
-  const picked =
-    (
-      await ask({
-        step: "pick",
-        query,
-        language,
-        stream,
-        windows: sent.map(({ window, words }) => {
-          const summary = chatSummary(signals.messages, window.start, window.end);
-          return { length: window.end - window.start, words, chat: summary.lines, chatTotal: summary.total, ...reactions(window, signals, base) };
-        }),
-      })
-    )?.moments ?? [];
-  const moments = picked.flatMap((moment) => {
-    const entry = sent[moment.window];
-    if (!entry) return [];
-    return [{
-      start: +(entry.window.start + moment.start).toFixed(2),
-      end: +(entry.window.start + moment.end).toFixed(2),
-      score: moment.score,
-      marks: moment.marks,
-      title: moment.title,
-      caption: moment.caption,
-      reason: moment.reason,
-      window: { start: entry.window.start, end: entry.window.end },
-      words: onTimeline(entry.words, entry.window.start),
-    }];
+/** Words as [text, start, end, speaker?, unsure?], about a third the size on the wire. */
+const tuples = (words) =>
+  words.map((word) => {
+    const tuple = [word.text, word.start, word.end];
+    if (word.speaker || word.unsure) tuple.push(word.speaker ?? "");
+    if (word.unsure) tuple.push(1);
+    return tuple;
   });
-  if (!video.storyboard && source.thumbs && moments.length) {
-    const frames = await source.thumbs(audio, moments.map((moment) => (moment.start + moment.end) / 2));
-    frames.forEach((frame, index) => frame && (moments[index].thumb = frame));
-  }
-  return { moments, heard: { words: tuples(fresh), spans: freshSpans }, ...(spent ? { note: spent } : {}) };
+
+/** The quiet speakers among `words`, for the browser to leave out of captions at first. */
+function quietOf(words, quiet) {
+  const said = [...new Set(words.flatMap((word) => (word.speaker && quiet.has(word.speaker) ? [word.speaker] : [])))];
+  return said.length ? { quiet: said } : {};
 }
 
-export async function handleFind(req, res, env, fetchImpl = fetch) {
-  if (req.method !== "POST") throw new Refused(405, "Use POST.");
-  const user = await userFor(req, env);
-  const body = await readJson(req, 4 * 1024 * 1024);
-  const vod = typeof body?.vod === "string" ? body.vod : "";
-  const of = sourceOfId(vod);
-  if (!of?.vod) throw new Refused(400, "Moments can only be found in a past broadcast.");
-  const query = typeof body.query === "string" ? body.query.replace(/\s+/g, " ").trim().slice(0, MOST_QUERY) : "";
-  if (!query) throw new Refused(400, "Describe the moment you're looking for.");
+const withQuiet = (words, quiet) => ({ words, ...quietOf(words, quiet) });
 
-  if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
-  const unpaid = await mayScan(env, user, vod);
-  limit(`find:${user.id}`, 30, 3600, "That's a lot of moments for one hour. Try again later.");
-  if (scans >= SERVER_SCANS) throw new Refused(503, "Lots of people are finding clips right now. Try again in a minute.");
-
-  scans += 1;
-  scanning.add(user.id);
-  const abort = new AbortController();
-  const stop = () => abort.abort(new Error("The page was closed."));
-  res.on("close", stop);
-  const say = ndjson(res);
-  try {
-    const result = await find(vod, { req, user, env, say, query, language: body.language, heard: body.heard, fetchImpl, signal: abort.signal });
-    if (unpaid) await countTrialScan(env, user, vod);
-    say({ type: "done", ...result });
-  } catch (error) {
-    if (!abort.signal.aborted) {
-      const known = error instanceof Refused || error instanceof StreamError;
-      if (!known) console.error("clips:", error);
-      say({ type: "error", status: known ? error.status : 500, error: known ? error.message : "Something went wrong looking for that moment. Try again." });
-    }
-  } finally {
-    res.off("close", stop);
-    scans -= 1;
-    scanning.delete(user.id);
-    res.end();
-  }
+/** Waits for a free spot among the scans, telling the person how many are ahead. */
+async function waitTurn(signal, say) {
+  const since = Date.now();
+  let waited = false;
+  await scanLine.take(signal, (ahead) => {
+    waited = true;
+    say({ type: "step", step: "waiting", ahead });
+  });
+  if (waited) console.log(`clips: waited ${((Date.now() - since) / 1000).toFixed(1)} s for a free spot`);
 }
 
 function ndjson(res) {
@@ -531,7 +600,14 @@ function ndjson(res) {
   };
 }
 
-export async function handleScan(req, res, env, fetchImpl = fetch, sound) {
+/**
+ * Starts a scan of the broadcast linked, or joins the person's scan of it already under way, as ndjson
+ * progress lines. A scan carries on when the page closes: GET says what the person's scan is, so a page
+ * opened later can join it or collect what it found, and DELETE stops it.
+ */
+export async function handleScan(req, res, env, fetchImpl = fetch, { sound, pause } = {}) {
+  if (req.method === "GET") return currentScan(req, res, env);
+  if (req.method === "DELETE") return stopScan(req, res, env);
   if (req.method !== "POST") throw new Refused(405, "Use POST.");
   const user = await userFor(req, env);
   const body = await readJson(req);
@@ -541,6 +617,11 @@ export async function handleScan(req, res, env, fetchImpl = fetch, sound) {
   const clipWords = clipWordsOf(body.clipWords);
   const chatCommands = chatCommandsOf(body.chatCommands);
   const key = `${user.id}:${link.source}:${link.vod ?? link.channel}:${clipWords.join("|")}:${chatCommands.join(" ")}`;
+  const job = jobs.get(user.id);
+  if (job?.key === key && (!job.done || body.again !== true)) {
+    follow(job, user, res);
+    return;
+  }
   const kept = results.get(key);
   if (kept && kept.until > Date.now() && body.again !== true) {
     const say = ndjson(res);
@@ -553,32 +634,94 @@ export async function handleScan(req, res, env, fetchImpl = fetch, sound) {
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
   const unpaid = await mayScan(env, user, broadcastOf(link));
   limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
-  if (scans >= SERVER_SCANS) throw new Refused(503, "Lots of people are finding clips right now. Try again in a minute.");
+  const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands }, (say, signal) =>
+    scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
+      if (unpaid) await countTrialScan(env, user, result.video.id);
+      return result;
+    }),
+  );
+  follow(started, user, res);
+}
 
-  scans += 1;
-  scanning.add(user.id);
-  const abort = new AbortController();
-  const stop = () => abort.abort(new Error("The page was closed."));
-  res.on("close", stop);
-  const say = ndjson(res);
-  try {
-    const result = await scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, trial: unpaid, fetchImpl, signal: abort.signal, sound });
-    if (unpaid) await countTrialScan(env, user, result.video.id);
-    if (results.size > 200) results.clear();
-    results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
-    say({ type: "done", ...result });
-  } catch (error) {
-    if (!abort.signal.aborted) {
-      const known = error instanceof Refused || error instanceof StreamError;
-      if (!known) console.error("clips:", error);
-      say({ type: "error", status: known ? error.status : 500, error: known ? error.message : "Something went wrong finding clips. Try again." });
+/** Each person's scan, running, or finished and not yet seen by a page. */
+const jobs = new Map();
+
+function startScan(user, key, request, run) {
+  const job = { key, request, video: null, step: null, end: null, done: false, seen: false, until: 0, listeners: new Set(), abort: new AbortController() };
+  const say = (line) => {
+    if (line.type === "video") job.video = line.video;
+    else if (line.type === "step") job.step = line;
+    else job.end = line;
+    for (const send of job.listeners) send(line);
+  };
+  jobs.set(user.id, job);
+  scanning.set(user.id, job);
+  void (async () => {
+    let turn = false;
+    try {
+      await waitTurn(job.abort.signal, say);
+      turn = true;
+      const result = await run(say, job.abort.signal);
+      job.abort.signal.throwIfAborted();
+      if (results.size > 200) results.clear();
+      results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
+      say({ type: "done", ...result });
+    } catch (error) {
+      if (!job.abort.signal.aborted) {
+        const known = error instanceof Refused || error instanceof StreamError;
+        if (!known) console.error("clips:", error);
+        say({ type: "error", status: known ? error.status : 500, error: known ? error.message : "Something went wrong finding clips. Try again." });
+      }
+    } finally {
+      if (turn) scanLine.give();
+      if (scanning.get(user.id) === job) scanning.delete(user.id);
+      job.done = true;
+      job.until = Date.now() + RESULT_HOURS * 3600_000;
+      if ((job.seen || job.abort.signal.aborted) && jobs.get(user.id) === job) jobs.delete(user.id);
     }
-  } finally {
-    res.off("close", stop);
-    scans -= 1;
-    scanning.delete(user.id);
+  })();
+  return job;
+}
+
+/** Sends the scan's progress so far, then each line as it comes, until it ends or the page leaves. */
+function follow(job, user, res) {
+  const say = ndjson(res);
+  if (job.video) say({ type: "video", video: job.video });
+  const finish = (line) => {
+    say(line);
+    job.seen = true;
+    if (job.done && jobs.get(user.id) === job) jobs.delete(user.id);
     res.end();
+  };
+  if (job.end) {
+    finish(job.end);
+    return;
   }
+  if (job.step) say(job.step);
+  const send = (line) => (line.type === "video" || line.type === "step" ? say(line) : finish(line));
+  job.listeners.add(send);
+  res.on("close", () => job.listeners.delete(send));
+}
+
+/** The person's scan, for a page to join or collect: what was asked, and whether it's finished. */
+async function currentScan(req, res, env) {
+  const user = await userFor(req, env);
+  const job = jobs.get(user.id);
+  if (job?.done && job.until <= Date.now()) jobs.delete(user.id);
+  const now = jobs.get(user.id);
+  json(res, 200, { scan: now ? { ...now.request, done: now.done, ...(now.video ? { video: now.video } : {}) } : null });
+}
+
+async function stopScan(req, res, env) {
+  const user = await userFor(req, env);
+  const job = jobs.get(user.id);
+  if (job && !job.done) {
+    job.abort.abort(new Error("Stopped."));
+    if (scanning.get(user.id) === job) scanning.delete(user.id);
+    for (const send of job.listeners) send({ type: "error", status: 409, error: "Finding clips was stopped." });
+  }
+  if (job) jobs.delete(user.id);
+  json(res, 200, { stopped: Boolean(job) });
 }
 
 /**
@@ -611,14 +754,35 @@ export async function handleChannel(req, res, env, fetchImpl = fetch) {
   }
 }
 
+/** Viewers' clips of a broadcast: `?vod=` and the id Stream Clipper keeps it by. */
+export async function handleViewers(req, res, env, fetchImpl = fetch) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const user = await userFor(req, env);
+  const vod = new URL(req.url, "http://clips").searchParams.get("vod") ?? "";
+  if (!sourceOfId(vod)?.vod) throw new Refused(400, "That isn't a broadcast.");
+  const kept = viewerClips.get(vod);
+  if (kept && kept.until > Date.now()) {
+    json(res, 200, { clips: kept.clips });
+    return;
+  }
+  limit(`viewers:${user.id}`, 240, 3600, "That's a lot of streams for one hour. Try again later.");
+  const clips = await readStreamClips(vod, { fetchImpl, env });
+  if (viewerClips.size > 2000) viewerClips.clear();
+  viewerClips.set(vod, { clips, until: Date.now() + CHANNEL_MINUTES * 60_000 });
+  json(res, 200, { clips });
+}
+
 /**
- * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines; `X-Clip-Offset` is where `start` falls in it.
+ * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 or 720 with `lines`); `X-Clip-Offset` is where `start` falls in it.
  */
 export async function handleVideo(req, res, env, fetchImpl = fetch) {
   if (req.method !== "GET") throw new Refused(405, "Use GET.");
   const user = await userFor(req, env);
-  limit(`video:${user.id}`, 120, 3600, "That's a lot of clips for one hour. Try again later.");
   const query = new URL(req.url, "http://clips").searchParams;
+  // A small picture to watch the stream by while picking a moment: a minute at a time, many more of them.
+  const preview = ["360", "720"].includes(query.get("lines") ?? "") ? Number(query.get("lines")) : 0;
+  if (preview) limit(`preview:${user.id}`, 1200, 3600, "That's a lot of watching for one hour. Try again later.");
+  else limit(`video:${user.id}`, 120, 3600, "That's a lot of clips for one hour. Try again later.");
   const vod = query.get("vod") ?? "";
   const start = Number(query.get("start"));
   const end = Number(query.get("end"));
@@ -631,7 +795,7 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
   res.on("close", stop);
   try {
     const file = join(dir, "clip.mp4");
-    const offset = await writeStretch(vod, start, end, 1080, file, {
+    const offset = await writeStretch(vod, start, end, preview || 1080, file, {
       fetchImpl,
       env,
       signal: abort.signal,

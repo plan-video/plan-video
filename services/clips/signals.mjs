@@ -111,16 +111,11 @@ export function windowScores({ seconds, messages = [], loud = [] }) {
 /** Seconds of a clip before chat's loudest reaction and after it. */
 const LEAD_UP = 15;
 const AFTER = 5;
+/** A reaction further than this from the clip is to something else; joining them makes one long, muddled clip. */
+const MOST_APART = 5;
 
-/**
- * The clip, stretched to take in the moment chat reacted most in its window: viewers clip what chat erupts
- * at, and a clip that stops before it misses its payoff. Stays inside the window, keeping the start the
- * clip had: a reaction comes after the play. A window where chat never really reacted, or a clip viewers
- * already cut, stays as it was.
- */
-export function withReaction(clip, window, messages, viewerClips = []) {
-  const cutBy = (viewer) => Math.min(viewer.start + viewer.duration, clip.end) - Math.max(viewer.start, clip.start) >= Math.min(viewer.duration, clip.end - clip.start) / 2;
-  if (viewerClips.some(cutBy)) return clip;
+/** The stretch of the window a clip needs to hold chat's loudest reaction, or null when chat never really reacted. */
+export function reactionIn(window, messages) {
   const counts = new Map();
   let total = 0;
   for (const message of messages) {
@@ -138,8 +133,27 @@ export function withReaction(clip, window, messages, viewerClips = []) {
     if (sum > best) [best, peak] = [sum, s];
   }
   const usualFive = (total / (window.end + 15 - window.start)) * 5;
-  if (peak === null || best < 3 || best < 1.5 * usualFive) return clip;
-  return { start: Math.max(window.start, Math.min(clip.start, peak - LEAD_UP)), end: Math.min(window.end, Math.max(clip.end, peak + AFTER)) };
+  if (peak === null || best < 3 || best < 1.5 * usualFive) return null;
+  return { start: Math.max(window.start, peak - LEAD_UP), end: Math.min(window.end, peak + AFTER) };
+}
+
+export const apart = (clip, reaction) => reaction.start - clip.end > MOST_APART || clip.start - reaction.end > MOST_APART;
+
+/** Whether viewers already clipped most of the same stretch: their cut is the one to keep. */
+export const viewersCut = (clip, viewerClips) =>
+  viewerClips.some((viewer) => Math.min(viewer.start + viewer.duration, clip.end) - Math.max(viewer.start, clip.start) >= Math.min(viewer.duration, clip.end - clip.start) / 2);
+
+/**
+ * The clip, stretched to take in the moment chat reacted most in its window: viewers clip what chat erupts
+ * at, and a clip that stops before it misses its payoff. Stays inside the window, keeping the start the
+ * clip had: a reaction comes after the play. A window where chat never really reacted, a reaction well
+ * apart from the clip, or a clip viewers already cut, stays as it was.
+ */
+export function withReaction(clip, window, messages, viewerClips = []) {
+  if (viewersCut(clip, viewerClips)) return clip;
+  const reaction = reactionIn(window, messages);
+  if (!reaction || apart(clip, reaction)) return clip;
+  return { start: Math.min(clip.start, reaction.start), end: Math.max(clip.end, reaction.end) };
 }
 
 /**
@@ -201,11 +215,11 @@ export function chatSummary(messages, from, to, top = 8) {
   return { total, lines: lines.map((entry) => (entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text)) };
 }
 
-/** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. */
-export function usual({ seconds, messages = [], loud = [] }) {
+/** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. `loudBase` is the usual loudness when `loud` holds only some stretches. */
+export function usual({ seconds, messages = [], loud = [], loudBase = null }) {
   let weight = 0;
   for (const message of messages) weight += message.weight ?? 1;
-  return { chat: (weight / Math.max(1, seconds)) * 10, loud: median(loud.slice(0, seconds)) };
+  return { chat: (weight / Math.max(1, seconds)) * 10, loud: loudBase ?? median(loud.slice(0, seconds)) };
 }
 
 /**
@@ -243,4 +257,53 @@ export function reactions({ start, end }, { messages = [], loud = [], clips = []
       .filter((clip) => clip.start < end && clip.start + clip.duration > start)
       .map((clip) => ({ title: clip.title, views: clip.views, start: round1(Math.max(0, clip.start - start)), end: round1(Math.min(length, clip.start + clip.duration - start)) })),
   };
+}
+
+/** A silence this long between words ends a sentence too: speech isn't always punctuated. */
+const PAUSE = 0.7;
+const STOP = /[.!?…]["'”’)\]]*$/;
+const SPOKEN_LEAD = 0.2;
+const SPOKEN_TAIL = 0.6;
+const MIN_LENGTH = 8;
+
+/**
+ * The clip with its edges moved to where sentences start and end, so nobody is cut off mid-sentence: the
+ * end runs on up to `reach` seconds to finish what's being said, or steps back to the last full stop when
+ * it runs longer; the start steps back up to `back` seconds to where the sentence began. `words` are times
+ * on the broadcast, in order, and only `from` to `until` was heard: speech may go on past it.
+ */
+export function wholeSentences(clip, words, { from = -Infinity, until = Infinity, reach = 8, back = 4 } = {}) {
+  const ends = (i) => STOP.test(words[i].text) || (i + 1 < words.length ? words[i + 1].start - words[i].end >= PAUSE : until - words[i].end >= PAUSE);
+  const begins = (i) => (i > 0 ? ends(i - 1) : words[0].start - from >= PAUSE);
+  let { start, end } = clip;
+
+  const last = words.findLastIndex((word) => word.start < end);
+  if (last >= Math.max(0, words.findIndex((word) => word.end > start)) && !(ends(last) && words[last].end <= end + 0.05)) {
+    const stopAt = (i) => Math.max(words[i].end, Math.min(words[i].end + SPOKEN_TAIL, words[i + 1]?.start ?? until, until));
+    let moved = false;
+    for (let i = last; i < words.length && words[i].end <= end + reach; i++) {
+      if (ends(i)) {
+        end = stopAt(i);
+        moved = true;
+        break;
+      }
+    }
+    for (let i = last - 1; !moved && i >= 0 && words[i].end >= end - reach && words[i].end + SPOKEN_TAIL - start >= MIN_LENGTH; i--) {
+      if (ends(i)) {
+        end = stopAt(i);
+        moved = true;
+      }
+    }
+  }
+
+  const first = words.findIndex((word) => word.end > start);
+  if (first >= 0 && words[first].start < end && !(begins(first) && words[first].start >= start - 0.05)) {
+    for (let i = first; i >= 0 && words[i].start >= start - back; i--) {
+      if (begins(i)) {
+        start = Math.min(words[i].start, Math.max(words[i].start - SPOKEN_LEAD, words[i - 1]?.end ?? from, from));
+        break;
+      }
+    }
+  }
+  return { start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100 };
 }

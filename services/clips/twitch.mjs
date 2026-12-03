@@ -8,6 +8,11 @@ const COMMENTS_QUERY = "b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044a
 const TIMEOUT_MS = 15_000;
 const EMPTY_RETRIES = 3;
 const EMPTY_SKIP = 30;
+/** Twitch answers chat replay with empty pages when one address asks too much at once, so every scan shares these. */
+const CHAT_AT_ONCE = 4;
+/** About how many chat pages a scan reads, so a busy chat takes seconds rather than minutes. */
+const CHAT_PAGES = 300;
+const MIN_CHAT_STEP = 10;
 
 import { StreamError as TwitchError, parseMaster } from "./hls.mjs";
 
@@ -50,7 +55,7 @@ async function gql(body, fetchImpl) {
   return payload;
 }
 
-const VIDEO_FIELDS = "id title lengthSeconds status broadcastType createdAt seekPreviewsURL owner { login displayName } game { name }";
+const VIDEO_FIELDS = "id title lengthSeconds status broadcastType createdAt seekPreviewsURL previewThumbnailURL(width: 1280, height: 720) owner { login displayName } game { name }";
 
 function toVideo(video) {
   if (!video?.id) return null;
@@ -64,6 +69,7 @@ function toVideo(video) {
     createdAt: video.createdAt || null,
     recording: video.status === "RECORDING",
     previews: typeof video.seekPreviewsURL === "string" ? video.seekPreviewsURL : null,
+    poster: typeof video.previewThumbnailURL === "string" && !video.previewThumbnailURL.includes("404_processing") ? video.previewThumbnailURL : null,
   };
 }
 
@@ -122,16 +128,17 @@ const smallThumb = (url) => (typeof url === "string" && url ? url.replace(/-\d+x
  * opens it: a clip's id is `twclip:` and its slug.
  */
 export async function twitchChannel(login, fetchImpl = fetch) {
-  const payload = await gql(
-    {
-      query: `{ user(login: ${JSON.stringify(login)}) { login displayName profileImageURL(width: 70)
-        videos(first: ${CHANNEL_LIST + 1}, type: ARCHIVE, sort: TIME) { edges { node { id title lengthSeconds createdAt status previewThumbnailURL(width: 320, height: 180) game { name } } } }
-        clips(first: ${CHANNEL_LIST}, criteria: { period: LAST_MONTH, sort: VIEWS_DESC }) { edges { node { slug title viewCount durationSeconds createdAt thumbnailURL game { name } } } } } }`,
-    },
-    fetchImpl,
-  );
-  const user = payload.data?.user;
-  if (!user?.login) throw new TwitchError(404, "There's no Twitch channel with that name.");
+  const query = `{ user(login: ${JSON.stringify(login)}) { login displayName profileImageURL(width: 70)
+    videos(first: ${CHANNEL_LIST + 1}, type: ARCHIVE, sort: TIME) { edges { node { id title lengthSeconds createdAt status previewThumbnailURL(width: 320, height: 180) game { name } } } }
+    clips(first: ${CHANNEL_LIST}, criteria: { period: LAST_MONTH, sort: VIEWS_DESC }) { edges { node { slug title viewCount durationSeconds createdAt thumbnailURL game { name } } } } } }`;
+  // Under load Twitch answers with the clips or broadcasts left out (null, with an error beside them).
+  let user;
+  for (let tries = 0; tries < 2; tries += 1) {
+    user = (await gql({ query }, fetchImpl)).data?.user;
+    if (!user?.login) throw new TwitchError(404, "There's no Twitch channel with that name.");
+    if (user.videos && user.clips) break;
+  }
+  if (!user.videos || !user.clips) throw new TwitchError(502, "Twitch didn't send this channel's streams and clips. Try again in a moment.");
   const name = user.displayName || user.login;
   const streams = (user.videos?.edges ?? []).flatMap(({ node }) => {
     if (!node?.id || node.status === "RECORDING") return [];
@@ -186,6 +193,47 @@ export async function twitchClipUrl(slug, lines, fetchImpl = fetch) {
   return `${chosen.url}?${new URLSearchParams({ sig: token.signature, token: token.value })}`;
 }
 
+const STREAM_CLIP_FIELDS = "slug title viewCount durationSeconds videoOffsetSeconds createdAt thumbnailURL curator { displayName }";
+const STREAM_CLIP_PERIODS = ["LAST_DAY", "LAST_WEEK", "LAST_MONTH", "ALL_TIME"];
+
+/**
+ * Viewers' clips of this broadcast as people see them, most viewed first. Twitch lists a broadcast's
+ * clips in time order and stops at 100, so the channel's most viewed of each period fill in the rest.
+ * `videoOffsetSeconds` is where a clip ends.
+ */
+export async function twitchStreamClips(vod, fetchImpl = fetch) {
+  const id = /^\d{1,15}$/.test(String(vod)) ? String(vod) : null;
+  if (!id) throw new TwitchError(400, "That isn't a Twitch broadcast.");
+  const ask = (query) => gql({ query }, fetchImpl).catch(() => null);
+  const [own, ...periods] = await Promise.all([
+    gql({ query: `{ video(id: ${JSON.stringify(id)}) { clips(first: 100) { edges { node { ${STREAM_CLIP_FIELDS} } } } } }` }, fetchImpl),
+    ...STREAM_CLIP_PERIODS.map((period) =>
+      ask(`{ video(id: ${JSON.stringify(id)}) { owner { clips(first: 100, criteria: { period: ${period}, sort: VIEWS_DESC }) { edges { node { ${STREAM_CLIP_FIELDS} video { id } } } } } } }`),
+    ),
+  ]);
+  const nodes = [
+    ...(own.data?.video?.clips?.edges ?? []).map(({ node }) => node),
+    ...periods.flatMap((answer) => (answer?.data?.video?.owner?.clips?.edges ?? []).map(({ node }) => node).filter((node) => String(node?.video?.id) === id)),
+  ];
+  const clips = new Map();
+  for (const node of nodes) {
+    const duration = Number(node?.durationSeconds);
+    const end = Number(node?.videoOffsetSeconds);
+    if (!CLIP_SLUG.test(node?.slug ?? "") || !(duration > 0) || !Number.isFinite(end) || clips.has(node.slug)) continue;
+    clips.set(node.slug, {
+      id: `twclip:${node.slug}`,
+      title: String(node.title ?? "").slice(0, 120),
+      start: Math.max(0, end - duration),
+      duration,
+      views: Number(node.viewCount) || 0,
+      by: String(node.curator?.displayName ?? ""),
+      createdAt: node.createdAt || null,
+      thumb: smallThumb(node.thumbnailURL),
+    });
+  }
+  return [...clips.values()].sort((a, b) => b.views - a.views || a.start - b.start);
+}
+
 /** The broadcast's playlists by name ("audio_only", "1080p60"…), with each's height. */
 export async function findPlaylists(vod, fetchImpl = fetch) {
   // A number, not the string: the id can come from Twitch's answer, and ends up in a URL.
@@ -216,44 +264,31 @@ export async function findPlaylists(vod, fetchImpl = fetch) {
   return parseMaster(await res.text());
 }
 
-const CLIP_FIELDS = "slug title viewCount durationSeconds videoOffsetSeconds";
-const CLIP_PERIODS = ["LAST_DAY", "LAST_WEEK", "LAST_MONTH", "ALL_TIME"];
-
-/**
- * Viewers' clips of this broadcast: their stretch of it, title and views. Twitch lists a broadcast's clips
- * in time order and stops at 100, so a busy stream's end early; the channel's most viewed clips of each
- * period fill in the rest. A period Twitch fails to answer is left out.
- */
+/** Viewers' clips of this broadcast: their stretch of it, title and views. */
 export async function findViewerClips(vod, fetchImpl = fetch) {
-  const id = JSON.stringify(vod);
-  const ask = (query) => gql({ query }, fetchImpl).catch(() => null);
-  const [own, ...periods] = await Promise.all([
-    ask(`{ video(id: ${id}) { clips(first: 100) { edges { node { ${CLIP_FIELDS} } } } } }`),
-    ...CLIP_PERIODS.map((period) => ask(`{ video(id: ${id}) { owner { clips(first: 100, criteria: { period: ${period}, sort: VIEWS_DESC }) { edges { node { ${CLIP_FIELDS} video { id } } } } } } }`)),
-  ]);
-  const nodes = [
-    ...(own?.data?.video?.clips?.edges ?? []),
-    ...periods.flatMap((payload) => (payload?.data?.video?.owner?.clips?.edges ?? []).filter(({ node }) => String(node?.video?.id) === String(vod))),
-  ].map(({ node }) => node);
-  const seen = new Set();
-  return nodes.flatMap((node) => {
-    const ends = Number(node?.videoOffsetSeconds);
-    const duration = Number(node?.durationSeconds);
-    if (!Number.isFinite(ends) || !(duration > 0)) return [];
-    const start = Math.max(0, ends - duration);
-    if (node.slug) {
-      if (seen.has(node.slug)) return [];
-      seen.add(node.slug);
-    }
-    return [{ start, duration, views: Number(node.viewCount) || 0, title: String(node.title ?? "").slice(0, 120) }];
-  });
+  return (await twitchStreamClips(vod, fetchImpl)).map(({ start, duration, views, title }) => ({ start, duration, views, title }));
+}
+
+let chatOpen = 0;
+const chatWaiting = [];
+
+async function inChatTurn(work) {
+  if (chatOpen < CHAT_AT_ONCE) chatOpen += 1;
+  else await new Promise((resolve) => chatWaiting.push(resolve));
+  try {
+    return await work();
+  } finally {
+    const next = chatWaiting.shift();
+    if (next) next();
+    else chatOpen -= 1;
+  }
 }
 
 async function commentsAt(vod, offset, fetchImpl) {
-  const payload = await gql(
+  const payload = await inChatTurn(() => gql(
     [{ operationName: "VideoCommentsByOffsetOrCursor", variables: { videoID: vod, contentOffsetSeconds: offset }, extensions: { persistedQuery: { version: 1, sha256Hash: COMMENTS_QUERY } } }],
     fetchImpl,
-  );
+  ));
   const comments = payload?.[0]?.data?.video?.comments;
   return (comments?.edges ?? []).map(({ node }) => ({
     id: node?.id,
@@ -268,43 +303,66 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Chat replay for [from, to). Twitch locks paging by cursor, so each request asks again from the last
  * message's second; a second with more messages than one page holds keeps only that page's. A busy
  * Twitch answers some requests with an empty page, so an empty one is asked again before moving on.
+ * When a page covers less than `step` seconds the rest of that step is skipped, and its messages weigh
+ * for the whole step so busy stretches still read as busy.
  */
-async function chatBetween(vod, from, to, fetchImpl, pause) {
+async function chatBetween(vod, from, to, step, fetchImpl, pause, signal, reached = () => {}) {
   const seen = new Set();
   const messages = [];
   let at = from;
-  while (at < to) {
+  while (at < to && !signal?.aborted) {
+    reached(at - from);
     let page = await commentsAt(vod, at, fetchImpl);
     for (let retry = 0; !page.length && retry < EMPTY_RETRIES; retry++) {
       await pause(500 * 2 ** retry);
       page = await commentsAt(vod, at, fetchImpl);
     }
     if (!page.length) {
-      at += EMPTY_SKIP;
+      at += Math.max(EMPTY_SKIP, step);
       continue;
     }
+    const fresh = [];
     let last = at;
-    let fresh = 0;
     for (const message of page) {
       if (message.t >= to) break;
-      // Twitch's page starts a little before the second asked for, which the stretch before this one read.
-      if (message.t < from) continue;
+      // Twitch's page starts a little before the second asked for, which was read or skipped already.
+      if (message.t < at) continue;
       last = Math.max(last, message.t);
       if (!message.id || seen.has(message.id)) continue;
       seen.add(message.id);
-      fresh += 1;
-      messages.push({ t: message.t, text: message.text });
+      fresh.push({ t: message.t, text: message.text });
     }
-    if (page.at(-1).t >= to) break;
-    at = fresh && last > at ? last : at + 1;
+    if (page.at(-1).t >= to || !fresh.length || last - at >= step) {
+      messages.push(...fresh);
+      if (page.at(-1).t >= to) break;
+      at = fresh.length && last > at ? last : at + 1;
+      continue;
+    }
+    // How fast chat runs comes from the whole page; its last second may be cut short, so it's left out.
+    const first = page[0].t;
+    const rate = last > first ? page.filter((message) => message.t < last).length / (last - first) : page.length;
+    const next = Math.min(to, Math.max(last + 1, at + step));
+    const weight = (rate * (next - at)) / fresh.length;
+    for (const message of fresh) messages.push(weight > 1.05 ? { ...message, weight } : message);
+    at = next;
   }
+  reached(to - from);
   return messages;
 }
 
-/** The whole broadcast's chat, read in `parts` stretches at once. */
-export async function readChat(vod, seconds, { parts = 4, fetchImpl = fetch, pause = wait } = {}) {
+/**
+ * The whole broadcast's chat, read in `parts` stretches at once in at most about `pages` requests: a quiet
+ * chat is read whole, a busy one in samples.
+ */
+export async function readChat(vod, seconds, { parts = 4, pages = CHAT_PAGES, fetchImpl = fetch, pause = wait, signal, onShare } = {}) {
+  const step = Math.max(MIN_CHAT_STEP, Math.ceil(seconds / pages));
   const size = Math.ceil(seconds / parts);
   const stretches = Array.from({ length: parts }, (_, i) => [i * size, Math.min(seconds, (i + 1) * size)]).filter(([a, b]) => b > a);
-  const results = await Promise.all(stretches.map(([a, b]) => chatBetween(vod, a, b, fetchImpl, pause)));
+  const read = stretches.map(() => 0);
+  const reached = (i) => (covered) => {
+    read[i] = covered;
+    onShare?.(read.reduce((sum, part) => sum + part, 0) / seconds);
+  };
+  const results = await Promise.all(stretches.map(([a, b], i) => chatBetween(vod, a, b, step, fetchImpl, pause, signal, reached(i))));
   return results.flat().sort((a, b) => a.t - b.t);
 }

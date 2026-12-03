@@ -53,6 +53,7 @@ import type { Rect } from "@plan.video/runtime";
 import type { Insets, NetworkPreview } from "@/lib/network-previews";
 
 const [previewId, setPreviewId] = createSignal<string | null>(null);
+const [safeZone, setSafeZone] = createSignal(true);
 
 const currentPreview = () => NETWORK_PREVIEWS.find((preview) => preview.id === previewId()) ?? null;
 
@@ -93,7 +94,17 @@ function showPreview(world: World, preview: NetworkPreview | null): void {
 
 export function NetworkPreviewMenu(props: { placement?: "bottom-end" | "top-end" }) {
   const world = useWorld();
-  const on = () => currentPreview();
+  return <NetworkPreviewPicker placement={props.placement} value={previewId()} onChange={(preview) => showPreview(world, preview)} />;
+}
+
+/** The phone button and its list of networks, for any view that draws the preview itself. */
+export function NetworkPreviewPicker(props: {
+  value: string | null;
+  onChange(preview: NetworkPreview | null): void;
+  placement?: "bottom-end" | "top-end";
+  class?: string;
+}) {
+  const on = () => NETWORK_PREVIEWS.find((preview) => preview.id === props.value) ?? null;
 
   return (
     <DropdownMenu placement={props.placement ?? "top-end"}>
@@ -110,6 +121,7 @@ export function NetworkPreviewMenu(props: { placement?: "bottom-end" | "top-end"
                   class={cx(
                     "h-8 gap-0.5 px-1.5 text-foreground hover:text-foreground data-[expanded]:text-foreground",
                     on() && "bg-secondary hover:bg-secondary-hover",
+                    props.class,
                   )}
                 >
                   <Show when={on()} fallback={<Smartphone class="size-4" stroke-width={2} />}>
@@ -137,10 +149,10 @@ export function NetworkPreviewMenu(props: { placement?: "bottom-end" | "top-end"
                   <DropdownMenuGroupLabel>{t(group.label)}</DropdownMenuGroupLabel>
                   <For each={NETWORK_PREVIEWS.filter((preview) => preview.group === group.id)}>
                     {(preview) => (
-                      <DropdownMenuItem class="gap-2" onSelect={() => showPreview(world, preview)}>
+                      <DropdownMenuItem class="gap-2" onSelect={() => props.onChange(preview)}>
                         <PlatformLogo id={preview.network} compact class="size-4 rounded-[4px]" />
                         <span class="min-w-0 flex-1 truncate">{previewName(preview)}</span>
-                        <Show when={previewId() === preview.id}>
+                        <Show when={props.value === preview.id}>
                           <Icon name="confirm-check" class="-my-1 -mr-1 shrink-0 text-foreground" />
                         </Show>
                       </DropdownMenuItem>
@@ -152,7 +164,13 @@ export function NetworkPreviewMenu(props: { placement?: "bottom-end" | "top-end"
           </For>
           <Show when={on()}>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => showPreview(world, null)}>{t("Turn off preview")}</DropdownMenuItem>
+            <DropdownMenuItem closeOnSelect={false} class="gap-2" onSelect={() => setSafeZone(!safeZone())}>
+              <span class="min-w-0 flex-1 truncate">{t("Safe zone")}</span>
+              <Show when={safeZone()}>
+                <Icon name="confirm-check" class="-my-1 -mr-1 shrink-0 text-foreground" />
+              </Show>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => props.onChange(null)}>{t("Turn off preview")}</DropdownMenuItem>
           </Show>
         </DropdownMenuContent>
       </DropdownMenuPortal>
@@ -193,56 +211,68 @@ function SceneFrame(props: { scene: Entity; preview: NetworkPreview }) {
     const { width = 0, height = 0 } = size() ?? {};
     return { x: e + a * x, y: f + d * y, width: a * width, height: d * height };
   });
-  const screen = createMemo(() => previewScreen(video(), props.preview.screen));
+
+  return (
+    <div class="pointer-events-none absolute inset-0 z-2 overflow-hidden select-none" aria-hidden="true">
+      <PreviewScreen preview={props.preview} video={video()} length={(value) => `${value}px`} />
+    </div>
+  );
+}
+
+/**
+ * The app's screen, buttons and words around a video. `video` is in any units `length` turns
+ * into a CSS length, measured from the caller's positioned box.
+ */
+export function PreviewScreen(props: { preview: NetworkPreview; video: Rect; length(value: number): string; class?: string }) {
+  const screen = createMemo(() => previewScreen(props.video, props.preview.screen));
   // The video inside the screen, in shares of the screen.
   const inner = createMemo(() => {
     const s = screen();
-    const v = video();
+    const v = props.video;
     if (s.width <= 0 || s.height <= 0) return { left: 0, top: 0, width: 1, height: 1 };
     return { left: (v.x - s.x) / s.width, top: (v.y - s.y) / s.height, width: v.width / s.width, height: v.height / s.height };
   });
 
-  const px = (value: number) => `${value}px`;
   const share = (value: number) => `${value * 100}%`;
   const post = () => props.preview.screen === null;
 
   return (
-    <div class="pointer-events-none absolute inset-0 z-2 overflow-hidden select-none" aria-hidden="true">
-      <Show when={screen().width > 1 && screen().height > 1}>
-        <div
-          class="absolute font-sans leading-tight text-white"
-          style={{
-            left: px(screen().x),
-            top: px(screen().y),
-            width: px(screen().width),
-            height: px(screen().height),
-            "--u": px(previewUnit(video(), props.preview)),
-          }}
-        >
-          <Show when={post()}>
-            <PostCard preview={props.preview} />
+    <Show when={screen().width > 1 && screen().height > 1}>
+      <div
+        class={cx("absolute font-sans leading-tight text-white", props.class)}
+        style={{
+          left: props.length(screen().x),
+          top: props.length(screen().y),
+          width: props.length(screen().width),
+          height: props.length(screen().height),
+          "--u": props.length(previewUnit(props.video, props.preview)),
+        }}
+      >
+        <Show when={post()}>
+          <PostCard preview={props.preview} />
+        </Show>
+        <div class="absolute inset-0 overflow-hidden rounded-[inherit]">
+          <Show when={!post()}>
+            <div
+              class="absolute"
+              style={{
+                left: share(inner().left),
+                top: share(inner().top),
+                width: share(inner().width),
+                height: share(inner().height),
+                "box-shadow": "0 0 0 100vmax #000",
+              }}
+            />
           </Show>
-          <div class="absolute inset-0 overflow-hidden">
-            <Show when={!post()}>
-              <div
-                class="absolute"
-                style={{
-                  left: share(inner().left),
-                  top: share(inner().top),
-                  width: share(inner().width),
-                  height: share(inner().height),
-                  "box-shadow": "0 0 0 100vmax #000",
-                }}
-              />
-            </Show>
+          <Show when={safeZone()}>
             <SafeArea safe={props.preview.safe} />
-          </div>
-          <div class="absolute inset-0 [text-shadow:0_0_calc(var(--u)*0.6)_rgb(0_0_0/0.45)] [&_svg]:drop-shadow-[0_0_calc(var(--u)*0.5)_rgb(0_0_0/0.35)]">
-            <Chrome preview={props.preview} />
-          </div>
+          </Show>
         </div>
-      </Show>
-    </div>
+        <div class="absolute inset-0 [text-shadow:0_0_calc(var(--u)*0.6)_rgb(0_0_0/0.45)] [&_svg]:drop-shadow-[0_0_calc(var(--u)*0.5)_rgb(0_0_0/0.35)]">
+          <Chrome preview={props.preview} />
+        </div>
+      </div>
+    </Show>
   );
 }
 

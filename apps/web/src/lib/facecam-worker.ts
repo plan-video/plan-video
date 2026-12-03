@@ -6,14 +6,14 @@
 
 import { RawImage, env, pipeline } from "@huggingface/transformers";
 
-import type { FoundPerson } from "./facecam-find";
+import { detectorSize, type FoundPerson } from "./facecam-find";
 
 export type FacecamFrame = { data: Uint8ClampedArray; width: number; height: number };
 export type FacecamRequest = { id: number; frames: FacecamFrame[] };
 export type FacecamAnswer = { id: number; people?: FoundPerson[][]; error?: string };
 
 type Detection = { score: number; label: string; box: { xmin: number; ymin: number; xmax: number; ymax: number } };
-type Detector = (image: RawImage, options: object) => Promise<Detection[]>;
+type Detector = ((image: RawImage, options: object) => Promise<Detection[]>) & { processor: { image_processor: { size: object } } };
 
 // transformers.js points ONNX Runtime at a CDN our CSP blocks; the build ships the files itself.
 if (import.meta.env.PROD && env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = undefined as never;
@@ -44,6 +44,7 @@ async function peopleIn(frames: FacecamFrame[]): Promise<FoundPerson[][]> {
   const run = await detector;
   const people: FoundPerson[][] = [];
   for (const frame of frames) {
+    run.processor.image_processor.size = detectorSize(frame.width, frame.height);
     const found = await run(new RawImage(frame.data, frame.width, frame.height, 4), { threshold: 0.5, percentage: true });
     people.push(found.filter((entry) => entry.label === "person").map(({ score, box }) => ({ score, x: box.xmin, y: box.ymin, width: box.xmax - box.xmin, height: box.ymax - box.ymin })));
   }

@@ -119,19 +119,63 @@ export class SecondLoudness {
  * Per-second loudness of the whole broadcast; seconds Twitch muted are null. `audio` is a stream's pieces
  * (`{ init, pieces, headers }`) or a downloaded `{ file }`.
  */
-export async function measureLoudness(audio, { fetchImpl, ffmpeg, signal } = {}) {
+export async function measureLoudness(audio, { fetchImpl, ffmpeg, signal, seconds = 0, onShare } = {}) {
   const meter = new SecondLoudness(LOUDNESS_RATE);
+  let samples = 0;
+  const push = (pcm) => {
+    meter.push(pcm);
+    samples += pcm.length;
+    if (seconds) onShare?.(Math.min(1, samples / LOUDNESS_RATE / seconds));
+  };
   if (audio.file) {
-    await decode(createReadStream(audio.file), LOUDNESS_RATE, (pcm) => meter.push(pcm), { ffmpeg, signal });
+    await decode(createReadStream(audio.file), LOUDNESS_RATE, push, { ffmpeg, signal });
     return meter.done();
   }
-  await decode(pieceBytes(audio.init, audio.pieces, { fetchImpl, signal, headers: audio.headers }), LOUDNESS_RATE, (pcm) => meter.push(pcm), { ffmpeg, signal });
+  await decode(pieceBytes(audio.init, audio.pieces, { fetchImpl, signal, headers: audio.headers }), LOUDNESS_RATE, push, { ffmpeg, signal });
   const loud = meter.done();
   for (const piece of audio.pieces) {
     if (!piece.muted) continue;
     for (let s = Math.floor(piece.start); s < Math.ceil(piece.start + piece.duration) && s < loud.length; s++) loud[s] = null;
   }
   return loud;
+}
+
+/** Each second's loudness of a 16-bit mono WAV, as `measureLoudness` gives it. */
+export function wavLoudness(file) {
+  if (file.length < 44 || file.toString("ascii", 0, 4) !== "RIFF") return [];
+  const rate = file.readUInt32LE(24);
+  if (!rate) return [];
+  const meter = new SecondLoudness(rate);
+  meter.push(new Int16Array(file.buffer.slice(file.byteOffset + 44, file.byteOffset + 44 + ((file.length - 44) & ~1))));
+  return meter.done();
+}
+
+const median = (values) => {
+  const sorted = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+/**
+ * The broadcast's usual loudness in dBFS, from `count` short stretches spread across it, without reading
+ * all of it. Measured at the rate speech is, so it compares with what `wavLoudness` reads of a stretch.
+ */
+export async function usualLoudness(audio, seconds, { fetchImpl, ffmpeg, signal, count = 24, length = 10 } = {}) {
+  const meter = new SecondLoudness(SPEECH_RATE);
+  if (audio.file) {
+    for (let i = 0; i < count; i++) {
+      const from = Math.floor(((i + 0.5) * seconds) / count);
+      await decode(null, SPEECH_RATE, (pcm) => meter.push(pcm), { ffmpeg, signal, input: fileInput(audio.file, from, length) });
+      meter.flush();
+    }
+  } else {
+    const open = audio.pieces.filter((piece) => !piece.muted);
+    const picked = [...new Set(Array.from({ length: Math.min(count, open.length) }, (_, i) => open[Math.floor(((i + 0.5) * open.length) / count)]))];
+    if (!picked.length) return null;
+    await decode(pieceBytes(audio.init, picked, { fetchImpl, signal, headers: audio.headers }), SPEECH_RATE, (pcm) => meter.push(pcm), { ffmpeg, signal });
+  }
+  return median(meter.done());
 }
 
 export function wav(samples, rate) {

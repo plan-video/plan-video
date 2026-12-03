@@ -262,7 +262,7 @@ export function ChannelGrid(props: {
               <ChannelCard
                 item={clip}
                 list={props.view === "list"}
-                detail={[views(clip.views), clock(clip.seconds), dated(clip.createdAt)]}
+                detail={[viewCount(clip.views), clock(clip.seconds), dated(clip.createdAt)]}
                 badge={found(clip.id) ? t("Opened") : undefined}
                 onClick={() => props.onOpenClip(clip)}
               />
@@ -294,7 +294,7 @@ export function ChannelGrid(props: {
 
 const dated = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
 
-function views(count: number) {
+export function viewCount(count: number) {
   const short = new Intl.NumberFormat(intlLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(count);
   return t("{count, plural, one {{views} view} other {{views} views}}", { count, views: short });
 }
@@ -308,7 +308,8 @@ function ChannelPicture(props: { channel: StreamChannel }) {
   );
 }
 
-function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: string; list: boolean; onClick(): void }) {
+/** `accent`: the badge is news (a clip not opened yet), in the brand colour. */
+export function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: string; accent?: boolean; list: boolean; active?: boolean; marqueeIndex?: number; onClick(event?: MouseEvent): void }) {
   const [broken, setBroken] = createSignal(false);
   const thumb = () => (
     <Show when={props.item.thumb && !broken()} fallback={<SourceMark id={props.item.source} class={cx("absolute top-1/2 left-1/2 -translate-1/2 rounded-lg", props.list ? "size-6" : "size-9")} />}>
@@ -319,11 +320,11 @@ function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: str
     <Show
       when={props.list}
       fallback={
-        <DashboardCardButton onClick={props.onClick}>
+        <DashboardCardButton active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
           <DashboardCardPreview>
             {thumb()}
             <Show when={props.badge}>
-              <span class="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{props.badge}</span>
+              <span class={cx("absolute top-2 left-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium", props.accent ? "bg-primary text-primary-foreground" : "bg-black/70 text-white")}>{props.badge}</span>
             </Show>
           </DashboardCardPreview>
           <div class="flex min-w-0 flex-col gap-0.5 px-2">
@@ -333,11 +334,16 @@ function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: str
         </DashboardCardButton>
       }
     >
-      <DashboardCardButton class="flex-row items-center gap-4 py-2" onClick={props.onClick}>
+      <DashboardCardButton class="flex-row items-center gap-4 py-2" active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
         <DashboardCardPreview class="w-28 shrink-0">{thumb()}</DashboardCardPreview>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <p class="truncate text-sm font-medium text-foreground">{props.item.title || t("Untitled")}</p>
-          <p class="truncate text-xs text-muted-foreground">{[props.badge, props.item.game].filter(Boolean).join(" · ")}</p>
+          <p class="truncate text-xs text-muted-foreground">
+            <Show when={props.badge && props.accent}>
+              <span class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />
+            </Show>
+            {[props.badge, props.item.game].filter(Boolean).join(" · ")}
+          </p>
         </div>
         <For each={props.detail}>
           {(value, index) => (
@@ -350,11 +356,13 @@ function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: str
 }
 
 /** The title and line every Stream Clipper start-page popover opens with. */
-export function PopoverHeading(props: { title: string; text: string }) {
+export function PopoverHeading(props: { title: string; text?: string }) {
   return (
     <div class="flex flex-col gap-1">
       <p class="text-sm font-medium text-foreground">{props.title}</p>
-      <p class="text-xs text-muted-foreground">{props.text}</p>
+      <Show when={props.text}>
+        <p class="text-xs text-muted-foreground">{props.text}</p>
+      </Show>
     </div>
   );
 }
@@ -409,7 +417,7 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
         }
       >
         <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1 pl-1.5 text-muted-foreground", open() && "bg-accent text-foreground")}>
-          <Icon name="plus-add" class="size-5" />
+          <Icon name="channel" class="size-5" />
           {t("Add your channel")}
         </PopoverTrigger>
       </Show>
@@ -422,7 +430,7 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
           }}
         >
           <form class="flex flex-col gap-4" onSubmit={(event) => void add(event)}>
-            <PopoverHeading title={t("Add your channel")} text={t("Its latest streams and clips show up here, ready to clip.")} />
+            <PopoverHeading title={t("Add your channel")} />
             <FieldGroup label={t("Platform")}>
               <Segmented options={PLATFORMS.map((id) => ({ id, label: SOURCE_NAMES[id] }))} value={source()} onChange={setSource} />
             </FieldGroup>

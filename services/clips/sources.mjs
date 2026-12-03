@@ -4,8 +4,8 @@
 import { spawn } from "node:child_process";
 
 import { StreamError, pickVideo, piecesBetween, readPieces } from "./hls.mjs";
-import { curlFetch, findKickClips, findKickVideo, kickChannel, kickClipUrl, kickHeaders, parseKickLink, readKickChat } from "./kick.mjs";
-import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard, twitchChannel, twitchClipUrl } from "./twitch.mjs";
+import { curlFetch, findKickClips, findKickVideo, kickChannel, kickClipUrl, kickHeaders, kickStreamClips, parseKickLink, readKickChat } from "./kick.mjs";
+import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard, twitchChannel, twitchClipUrl, twitchStreamClips } from "./twitch.mjs";
 import { findYouTubeVideo, heatmapClips, parseYouTubeLink, youtubeAudio, youtubeChannel, youtubeChat, youtubeStretch } from "./youtube.mjs";
 import { pieceBytes } from "./audio.mjs";
 import { parseMaster } from "./hls.mjs";
@@ -62,8 +62,20 @@ export function readChannel(channel, { fetchImpl = fetch, env = {}, signal } = {
   return twitchChannel(channel.login, fetchImpl);
 }
 
+/** Viewers' clips of a broadcast, most viewed first; YouTube keeps none anyone else can read. */
+export async function readStreamClips(id, { fetchImpl = fetch, env = {} } = {}) {
+  const found = sourceOfId(id);
+  if (!found?.vod) throw new StreamError(400, "That isn't a broadcast.");
+  if (found.source === "twitch") return twitchStreamClips(found.vod, fetchImpl);
+  if (found.source === "kick") {
+    const ask = env.kickFetch ?? curlFetch;
+    return kickStreamClips(await findKickVideo({ vod: found.vod }, ask), ask);
+  }
+  return [];
+}
+
 /** What the browser is told about a broadcast. */
-const shown = ({ id, source, title, seconds, channel, login, game, createdAt, recording }) => ({ id, source, title, seconds, channel, login, game, createdAt, recording });
+const shown = ({ id, source, title, seconds, channel, login, game, createdAt, recording, poster }) => ({ id, source, title, seconds, channel, login, game, createdAt, recording, poster: poster ?? null });
 
 async function readText(url, fetchImpl, headers) {
   let res;
@@ -111,7 +123,7 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
     return {
       video: { ...shown(video), storyboard: null },
       audio: async () => ({ ...(await readPieces(smallest.url, fetchImpl, kickHeaders)), headers: kickHeaders }),
-      chat: () => readKickChat(video, { fetchImpl: ask }),
+      chat: (seconds, stop, onShare) => readKickChat(video, { fetchImpl: ask, signal: stop, onShare }),
       clips: () => findKickClips(video, ask),
       thumbs: (audio, times) => Promise.all(times.map((time) => frameAt(audio, time, { fetchImpl, ffmpeg: env.ffmpeg, signal }).catch(() => null))),
     };
@@ -120,7 +132,7 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
     const video = await findYouTubeVideo(link, env, signal);
     return {
       video: { ...shown(video), storyboard: video.storyboard },
-      audio: async () => ({ file: await youtubeAudio(video.videoId, dir, env, signal) }),
+      audio: async (onShare) => ({ file: await youtubeAudio(video.videoId, dir, env, signal, onShare) }),
       chat: () => (video.hasChat ? youtubeChat(video.videoId, dir, env, signal) : Promise.resolve([])),
       clips: async () => heatmapClips(video.heatmap),
     };
@@ -134,7 +146,7 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
   return {
     video: { ...shown({ ...rest, source: "twitch" }), storyboard },
     audio: () => readPieces(audioList.url, fetchImpl),
-    chat: (seconds) => readChat(video.id, seconds, { fetchImpl }),
+    chat: (seconds, stop, onShare) => readChat(video.id, seconds, { fetchImpl, signal: stop, onShare }),
     clips: () => findViewerClips(video.id, fetchImpl),
   };
 }

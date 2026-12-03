@@ -203,9 +203,9 @@ function MediaFill(props: {
             </button>
             <Show when={paused()}>
               <span class="pointer-events-none absolute inset-0 grid place-items-center">
-                <span class="grid size-11 place-items-center rounded-full bg-black/55 text-white">
-                  <svg viewBox="0 0 24 24" class="size-5 translate-x-px" fill="currentColor" aria-hidden="true">
-                    <path d="M7 6.25 17 12 7 17.75Z" />
+                <span class="grid size-12 place-items-center rounded-full bg-black/35 text-white shadow-lg shadow-black/25 ring-1 ring-white/25 backdrop-blur-md">
+                  <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+                    <path d="M7.9 5.6v12.8a1.1 1.1 0 0 0 1.66.95l10.3-6.4a1.1 1.1 0 0 0 0-1.9l-10.3-6.4A1.1 1.1 0 0 0 7.9 5.6Z" />
                   </svg>
                 </span>
               </span>

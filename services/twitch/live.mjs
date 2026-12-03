@@ -3,7 +3,7 @@
 // clips the last 30 seconds with the streamer's login and replies with the link, with the Chat Bot badge.
 
 import * as twitch from "./twitch.mjs";
-import { SETTINGS } from "./store.mjs";
+import { DEFAULT_REPLY, SETTINGS } from "./store.mjs";
 
 export const WSS = "wss://eventsub.wss.twitch.tv/ws";
 const WSS_HOST = "eventsub.wss.twitch.tv";
@@ -17,13 +17,16 @@ export function reconnectTo(raw) {
     return null;
   }
   if (url.protocol !== "wss:" || url.hostname !== WSS_HOST || url.port || url.username) return null;
-  return `wss://${WSS_HOST}/${url.pathname.slice(1)}${url.search}`;
+  const path = url.pathname === "/ws" ? "ws" : url.pathname === "/" ? "" : null;
+  if (path === null) return null;
+  // Only the query comes from Twitch, after a literal "?", so CodeQL can see the address is fixed (js/request-forgery).
+  return `wss://${WSS_HOST}/${path}?${url.search.slice(1)}`;
 }
 /** One clip per channel in this many seconds unless the streamer chose otherwise; asks inside it are the same moment. */
 export const COOLDOWN_MS = SETTINGS.cooldown * 1000;
 /** Twitch: "If after 60 seconds Get Clips hasn't returned the clip, assume it failed." */
 const CLIP_WAIT_MS = 60_000;
-const CLIP_POLL_MS = 2_000;
+const CLIP_POLL_MS = 1_000;
 /** A bot that isn't a mod may send 20 messages in 30 seconds before Twitch ignores it for an hour. */
 const REPLIES = 18;
 /** Where it's a mod or VIP it may go on to 100, though those messages still count toward the 20. */
@@ -59,10 +62,20 @@ export function mayClip(event, who) {
 /** What chat typed after the command, as the clip's title. */
 export const titleAfter = (text, command) => String(text).trim().slice(command.length).replace(/\s+/g, " ").trim().slice(0, 100);
 
-export function replyFor(outcome) {
+/** The streamer's message with `{link}` and `{user}` filled in; just the link if nothing else is left. */
+export function fillReply(message, { link, user }) {
+  const text = String(message || DEFAULT_REPLY)
+    .replace(/\{(link|user)\}/gi, (_, key) => (key.toLowerCase() === "link" ? link : user))
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || link;
+}
+
+/** `message` is the streamer's own for a clip that was made; `user` is who asked. */
+export function replyFor(outcome, { message = DEFAULT_REPLY, user = "" } = {}) {
   switch (outcome.kind) {
     case "clipped":
-      return `Clipped! ${outcome.url}`;
+      return fillReply(message, { link: outcome.url, user });
     case "offline":
       return "plan.video can only clip while the stream is live.";
     case "restricted":
@@ -86,6 +99,17 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
   const seen = new Set();
   const sent = [];
   const pending = new Map();
+  /** Dashboards listening for their clips (handler.mjs /api/twitch/events), told as each one starts and lands. */
+  const watchers = new Set();
+  const tell = (userId, event) => {
+    for (const watcher of watchers) {
+      try {
+        watcher(userId, event);
+      } catch (error) {
+        log.error("twitch: a watcher failed", error?.message ?? error);
+      }
+    }
+  };
   let bot = null;
   let app = null;
   let socket = null;
@@ -210,7 +234,10 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
 
     let outcome;
     try {
-      const { id } = await createClip(channel, titleAfter(event.message.text, command));
+      const title = titleAfter(event.message.text, command);
+      const { id } = await createClip(channel, title);
+      const chatter = String(event.chatter_user_login ?? "");
+      tell(channel.userId, { type: "clipping", id: `twclip:${id}`, chatter, command, title, at: new Date(at).toISOString() });
       let clip = null;
       const appToken = await appAccess();
       for (let waited = 0; !clip && waited <= CLIP_WAIT_MS; waited += CLIP_POLL_MS) {
@@ -218,16 +245,20 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
         clip = await api.getClip(env, appToken, id).catch(() => null);
       }
       if (clip) {
-        await store.addClip({ ...clip, userId: channel.userId, broadcasterId: channel.broadcasterId, chatter: String(event.chatter_user_login ?? ""), command });
+        await store.addClip({ ...clip, userId: channel.userId, broadcasterId: channel.broadcasterId, chatter, command });
+        tell(channel.userId, { type: "clip", id: `twclip:${clip.id}` });
         outcome = { kind: "clipped", url: clip.url, id: clip.id };
-      } else outcome = { kind: "failed" };
+      } else {
+        tell(channel.userId, { type: "failed", id: `twclip:${id}` });
+        outcome = { kind: "failed" };
+      }
     } catch (error) {
       outcome = error.status === 404 ? { kind: "offline" } : error.status === 403 ? { kind: "restricted" } : error.status === 400 && /categor/i.test(error.message) ? { kind: "unclippable" } : { kind: "failed" };
       // A streamer who took plan.video's access away: say nothing in chat, they'll see it in Stream Clipper.
       if (error.status === 401) return { kind: "unauthorized" };
       log.error("twitch: clip not made", error?.message ?? error);
     }
-    if (channel.settings.replies) await reply(channel, replyFor(outcome), event.message_id);
+    if (channel.settings.replies) await reply(channel, replyFor(outcome, { message: channel.settings.reply, user: String(event.chatter_user_name || event.chatter_user_login || "") }), event.message_id);
     return outcome;
   }
 
@@ -425,6 +456,11 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       if (channel) Object.assign(channel, { commands, settings });
     },
     listening: (broadcasterId) => subscriptions.has(broadcasterId),
+    /** `watcher(userId, event)` hears every clip as it starts ("clipping"), lands ("clip") or doesn't ("failed"); returns the way to stop. */
+    watch(watcher) {
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
+    },
     /** Whether the bot's last reply in that chat carried a mod or VIP badge. */
     moderator: raisedIn,
     botLogin: () => bot?.login ?? "",

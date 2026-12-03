@@ -14,12 +14,15 @@ import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/compon
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
+import { CHAT_ID } from "@/lib/clip-chat";
 import { cx } from "@/lib/cva";
 import { MOST_CHAT_COMMANDS, MOST_CHAT_COMMAND_LETTERS, addChatCommand, chatCommands, loadClipWords, removeChatCommand } from "@/lib/clip-words";
 import { inGuestMode } from "@/lib/guest";
 import { rich, t } from "@/lib/i18n";
 import { ClipsRefused } from "@/lib/stream-clips";
 import {
+  DEFAULT_REPLY,
+  MOST_REPLY_LETTERS,
   disconnectTwitch,
   fetchLiveClips,
   finishTwitchLogin,
@@ -172,10 +175,10 @@ function CommandsEditor() {
   );
 }
 
-function ChannelPicture(props: { channel: TwitchChannel | null | undefined }) {
+function ChannelPicture(props: { channel: TwitchChannel | null | undefined; class?: string }) {
   return (
-    <Show when={props.channel?.picture} fallback={<SourceMark id="twitch" class="size-8" />}>
-      {(picture) => <img src={picture()} alt="" class="size-8 shrink-0 rounded-full" />}
+    <Show when={props.channel?.picture} fallback={<SourceMark id="twitch" class={props.class ?? "size-8"} />}>
+      {(picture) => <img src={picture()} alt="" class={cx("shrink-0 rounded-full", props.class ?? "size-8")} />}
     </Show>
   );
 }
@@ -206,27 +209,23 @@ function ChoiceSelect<T extends string | number>(props: { label: string; value: 
 
 const seconds = (count: number) => (count < 60 ? t("{count, plural, one {# second} other {# seconds}}", { count }) : t("{count, plural, one {# minute} other {# minutes}}", { count: count / 60 }));
 
-/** The bot's settings, each as `row` lays it out: a popover's compact one or Settings' own. */
+/** The bot's settings, as Settings → Twitch bot lays them out. */
 function SettingRows(props: {
   settings: TwitchBotSettings;
   row: (title: string, description: string, control: JSX.Element) => JSX.Element;
   toggle: (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => JSX.Element;
   selectClass?: string;
-  /** Off where the commands are already edited above the bot. */
-  commands?: boolean;
 }) {
   return (
     <>
       {props.toggle(t("Clip from chat"), t("When off, the bot ignores chat. Your channel stays connected."), !props.settings.paused, (on) => void change({ paused: !on }))}
-      <Show when={props.commands}>
-        <div class="flex flex-col gap-2 py-2.5">
-          <div>
-            <p class="text-xs text-foreground">{t("Commands")}</p>
-            <p class="mt-0.5 text-xxs text-muted-foreground">{t("What chat types to make a clip.")}</p>
-          </div>
-          <CommandsEditor />
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <p class="text-xs leading-4 text-foreground">{t("Commands")}</p>
+          <p class="text-xs leading-4 text-muted-foreground">{t("What chat types to make a clip.")}</p>
         </div>
-      </Show>
+        <CommandsEditor />
+      </div>
       {props.row(
         t("Who can clip"),
         t("You always can."),
@@ -266,10 +265,13 @@ function SettingRows(props: {
       )}
       {props.toggle(
         t("Reply in chat"),
-        t("Posts the clip's link. Clips show up in Stream Clipper either way."),
+        t("Answers in chat once the clip is made. Clips show up in Clip Studio either way."),
         props.settings.replies,
         (replies) => void change({ replies }),
       )}
+      <Show when={props.settings.replies}>
+        <ReplyEditor value={props.settings.reply} />
+      </Show>
       <Show when={props.settings.replies && !twitchChannel()?.moderator && twitchChannel()?.bot}>
         {(bot) => (
           <p class="pb-2.5 text-xxs text-muted-foreground">
@@ -281,6 +283,80 @@ function SettingRows(props: {
         )}
       </Show>
     </>
+  );
+}
+
+const LINK = "{link}";
+const USER = "{user}";
+
+/** The bot's message after a clip: written freely, `{link}` and `{user}` filled in, saved when the field is left. */
+function ReplyEditor(props: { value: string }) {
+  let field!: HTMLInputElement;
+  const [text, setText] = createSignal(props.value);
+  createEffect(on(() => props.value, (value) => setText(value), { defer: true }));
+  // One line, and never a chat command: Twitch would run a message starting with / or a dot.
+  const cleaned = () => text().replace(/\s+/g, " ").trim().replace(/^[/.]+\s*/, "");
+  const save = () => {
+    const next = cleaned() || DEFAULT_REPLY;
+    setText(next);
+    if (next !== props.value) void change({ reply: next });
+  };
+  const insert = (token: string) => {
+    const at = field.selectionStart ?? text().length;
+    const end = field.selectionEnd ?? at;
+    const before = text().slice(0, at);
+    const piece = `${before && !before.endsWith(" ") ? " " : ""}${token}`;
+    const next = `${before}${piece}${text().slice(end)}`.slice(0, MOST_REPLY_LETTERS);
+    setText(next);
+    field.focus();
+    field.setSelectionRange(at + piece.length, at + piece.length);
+    save();
+  };
+  const preview = () =>
+    (cleaned() || DEFAULT_REPLY)
+      .replace(/\{link\}/gi, "clips.twitch.tv/…")
+      .replace(/\{user\}/gi, "fan42");
+  const tokenClass = "h-6 rounded-md bg-(--plane-layer-2) px-1.5 font-mono text-xxs text-foreground outline-none hover:bg-(--plane-layer-3) focus-ring";
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-1">
+        <p class="text-xs leading-4 text-foreground">{t("Message")}</p>
+        <p class="text-xs leading-4 text-muted-foreground">{t("{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.", { link: LINK, user: USER })}</p>
+      </div>
+      <input
+        ref={field}
+        class={fieldControl}
+        value={text()}
+        maxLength={MOST_REPLY_LETTERS}
+        aria-label={t("Message")}
+        placeholder={DEFAULT_REPLY}
+        spellcheck={false}
+        onInput={(event) => setText(event.currentTarget.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          } else if (event.key === "Escape") setText(props.value);
+        }}
+      />
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" class={tokenClass} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(LINK)}>
+          {LINK}
+        </button>
+        <button type="button" class={tokenClass} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(USER)}>
+          {USER}
+        </button>
+        <Show when={props.value !== DEFAULT_REPLY}>
+          <button type="button" class="ml-auto rounded-sm text-xxs text-muted-foreground outline-none hover:text-foreground focus-ring" onClick={() => void change({ reply: DEFAULT_REPLY })}>
+            {t("Reset")}
+          </button>
+        </Show>
+      </div>
+      <p class="truncate text-xs leading-4 text-muted-foreground" title={preview()}>
+        {t("Chat sees: {message}", { message: preview() })}
+      </p>
+    </div>
   );
 }
 
@@ -319,20 +395,37 @@ export function LiveBotButton() {
             onOpenAutoFocus={(event: Event) => event.preventDefault()}
           >
             <TwitchBotBlock alone />
-            <Show when={twitchChannel() && clips()}>
+            <Show when={twitchChannel()}>
               <div class="flex items-center gap-2 border-t border-(--plane-border-subtle) pt-2.5">
-                <p class="min-w-0 flex-1 text-xs text-muted-foreground">
-                  {t("{count, plural, =0 {No clips from chat in the last 7 days} one {# clip from chat in the last 7 days} other {# clips from chat in the last 7 days}}", { count: thisWeek() })}
-                </p>
+                <Show
+                  when={thisWeek()}
+                  fallback={
+                    <p class="min-w-0 flex-1 text-xs text-muted-foreground">
+                      <Show when={clips()}>{t("{count, plural, =0 {No clips from chat in the last 7 days} one {# clip from chat in the last 7 days} other {# clips from chat in the last 7 days}}", { count: 0 })}</Show>
+                    </p>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="min-w-0 flex-1 rounded-sm text-left text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-ring"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate(`/dashboard?dashboard=clips&vod=${CHAT_ID}`);
+                    }}
+                  >
+                    {t("{count, plural, =0 {No clips from chat in the last 7 days} one {# clip from chat in the last 7 days} other {# clips from chat in the last 7 days}}", { count: thisWeek() })}
+                  </button>
+                </Show>
                 <Button
                   type="button"
                   variant="ghost"
+                  class="-mr-1 text-muted-foreground"
                   onClick={() => {
                     setOpen(false);
                     navigate("/dashboard?dashboard=twitch-bot");
                   }}
                 >
-                  {t("All settings")}
+                  {t("Settings")}
                 </Button>
               </div>
             </Show>
@@ -358,31 +451,9 @@ function ConnectIntro(props: { busy: boolean; onConnect: () => void }) {
   );
 }
 
-/** The Twitch bot inside Stream Clipper's Chat popover: connect the channel, then its settings. */
+/** The connected channel and what the bot does, or a way to connect; its settings live in Settings → Twitch bot. */
 export function TwitchBotBlock(props: { alone?: boolean }) {
-  const { busy, connect, disconnect } = useConnection();
-  const toggle = (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => (
-    <Toggle checked={checked} onChange={onChange} class="flex items-center gap-3 py-2.5">
-      <SwitchLabel class="min-w-0 flex-1 cursor-pointer text-xs font-normal">
-        <span class="block text-foreground">{title}</span>
-        <span class="mt-0.5 block text-xxs text-muted-foreground">{description}</span>
-      </SwitchLabel>
-      <SwitchInput aria-label={title} />
-      <SwitchControl variant="compact">
-        <SwitchThumb variant="compact" />
-      </SwitchControl>
-    </Toggle>
-  );
-  const row = (title: string, description: string, control: JSX.Element) => (
-    <div class="flex items-center gap-3 py-2.5">
-      <div class="min-w-0 flex-1">
-        <p class="text-xs text-foreground">{title}</p>
-        <p class="mt-0.5 text-xxs text-muted-foreground">{description}</p>
-      </div>
-      {control}
-    </div>
-  );
-
+  const { busy, connect } = useConnection();
   return (
     <Show when={!inGuestMode() && twitchAvailable() && twitchChannel() !== undefined}>
       <Show when={!props.alone || twitchChannel()} fallback={<ConnectIntro busy={busy()} onConnect={() => void connect()} />}>
@@ -394,37 +465,21 @@ export function TwitchBotBlock(props: { alone?: boolean }) {
             <ChannelPicture channel={twitchChannel()} />
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="truncate text-xs font-medium text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
-              <Show when={!props.alone}>
-                <p class="text-xxs text-muted-foreground">{describe(twitchChannel())}</p>
-              </Show>
+              <p class="text-xxs text-muted-foreground">{twitchChannel()?.settings.paused ? t("Paused. Chat commands won't make clips until you turn it back on in Settings.") : describe(twitchChannel())}</p>
             </div>
-            <Show
-              when={twitchChannel()}
-              fallback={
-                <Button type="button" variant="secondary" disabled={busy()} onClick={() => void connect()}>
-                  {t("Connect")}
-                </Button>
-              }
-            >
-              <Button type="button" variant="ghost" class="text-muted-foreground" disabled={busy()} onClick={() => void disconnect()}>
-                {t("Disconnect")}
+            <Show when={!twitchChannel()}>
+              <Button type="button" variant="secondary" disabled={busy()} onClick={() => void connect()}>
+                {t("Connect")}
               </Button>
             </Show>
           </div>
-          <Show when={twitchChannel()?.settings}>
-            {(settings) => (
-              <div class="flex flex-col divide-y divide-(--plane-border-subtle) border-t border-(--plane-border-subtle)">
-                <SettingRows settings={settings()} row={row} toggle={toggle} commands={props.alone} selectClass="w-36" />
-              </div>
-            )}
-          </Show>
         </div>
       </Show>
     </Show>
   );
 }
 
-/** Settings → Twitch bot: the same channel and settings as Stream Clipper's Chat popover. */
+/** Settings → Twitch bot: the one place the bot is set up, paused or disconnected. */
 export function TwitchBotSettingsView() {
   useTwitchLoginReturn();
   const { busy, connect, disconnect } = useConnection();
@@ -454,26 +509,28 @@ export function TwitchBotSettingsView() {
       >
         <DashboardSurfaceSection title={t("Twitch bot")}>
           <DashboardDividedStack>
-            <DashboardInfoActionRow
-              title={twitchChannel()?.name ?? t("Clip live on Twitch")}
-              leading={<ChannelPicture channel={twitchChannel()} />}
-              description={describe(twitchChannel())}
-              action={
-                <Show
-                  when={twitchChannel()}
-                  fallback={
-                    <Button type="button" variant="secondary" disabled={busy() || twitchChannel() === undefined} onClick={() => void connect()}>
-                      {t("Connect")}
-                    </Button>
-                  }
-                >
-                  <Button type="button" variant="secondary" disabled={busy()} onClick={() => void disconnect()}>
-                    {t("Disconnect")}
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div class="flex min-w-0 flex-1 items-center gap-3">
+                <ChannelPicture channel={twitchChannel()} class="size-10 rounded-[10px]" />
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                  <p class="truncate text-sm font-medium leading-5 text-foreground">{twitchChannel()?.name ?? t("Clip live on Twitch")}</p>
+                  <p class="text-xs leading-4 text-muted-foreground">{describe(twitchChannel())}</p>
+                </div>
+              </div>
+              <Show
+                when={twitchChannel()}
+                fallback={
+                  <Button type="button" variant="secondary" class="shrink-0" disabled={busy() || twitchChannel() === undefined} onClick={() => void connect()}>
+                    {t("Connect")}
                   </Button>
-                </Show>
-              }
-            />
-            <Show when={twitchChannel()?.settings}>{(settings) => <SettingRows settings={settings()} row={row} toggle={toggle} commands selectClass="w-52" />}</Show>
+                }
+              >
+                <Button type="button" variant="ghost" class="shrink-0 text-muted-foreground" disabled={busy()} onClick={() => void disconnect()}>
+                  {t("Disconnect")}
+                </Button>
+              </Show>
+            </div>
+            <Show when={twitchChannel()?.settings}>{(settings) => <SettingRows settings={settings()} row={row} toggle={toggle} selectClass="w-44" />}</Show>
           </DashboardDividedStack>
         </DashboardSurfaceSection>
       </Show>

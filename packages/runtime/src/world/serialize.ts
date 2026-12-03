@@ -11,7 +11,7 @@ import {
 	Constraint, KeepAspectRatio,
 	Opacity, BlendMode, Color, CornerRadius, MixedCornerRadius, Blur, MediaCrop, ScaleMode, Effect, Grade,
 	ColorStop, StrokeStyle, Shader,
-	Chars, TextStyle,
+	Chars, TextStyle, TextBox,
 	Delay, Trim, PlaybackRate, SourceFrameRate,
 	Playback, Sequential, Transition, TransitionIn, ClipHeight, Expanded,
 	Volume, Muted,
@@ -177,6 +177,7 @@ export interface EntityRecord {
 		phase?: number;
 	};
 	Chars?: string;
+	TextBox?: number;
 	TextStyle?: {
 		leading?: number;
 		fontSize?: number;
@@ -418,6 +419,9 @@ export function serializeEntity(entity: Entity): EntityRecord {
 	}
 	if (entity.has(Chars)) {
 		record.Chars = entity.get(Chars)!.value;
+	}
+	if (entity.has(TextBox)) {
+		record.TextBox = entity.get(TextBox)!.color;
 	}
 	if (entity.has(TextStyle)) {
 		const style = entity.get(TextStyle)!;
@@ -679,6 +683,10 @@ export function deserializeEntity(entity: Entity, e: Partial<EntityRecord>): voi
 	if (e.Chars !== undefined) {
 		entity.add(Chars);
 		entity.set(Chars, { value: e.Chars });
+	}
+	if (e.TextBox !== undefined) {
+		entity.add(TextBox);
+		entity.set(TextBox, { color: e.TextBox });
 	}
 	if (e.TextStyle !== undefined) {
 		entity.add(TextStyle);

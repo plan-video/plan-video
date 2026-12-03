@@ -146,6 +146,7 @@ const THUMB_FILLS: Record<CropId, string> = {
   facecam2: "rgba(155, 107, 255, 0.75)",
   gameplay: "light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14))",
   ui: "rgba(245, 165, 36, 0.7)",
+  hud: "rgba(242, 92, 154, 0.7)",
 };
 
 export function LayoutThumbnail(props: { layout: StreamLayout; active: boolean }) {

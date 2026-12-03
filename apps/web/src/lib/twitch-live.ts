@@ -13,7 +13,10 @@ import { ClipsRefused, refusal, token, type ChannelClip } from "@/lib/stream-cli
 import { t } from "@/lib/i18n";
 
 /** Who can clip, how often, how long, and whether the bot answers; services/twitch store.mjs keeps the same. */
-export type TwitchBotSettings = { who: "everyone" | "members" | "mods"; cooldown: 15 | 30 | 60 | 120; clipSeconds: 15 | 30 | 60; replies: boolean; paused: boolean };
+export type TwitchBotSettings = { who: "everyone" | "members" | "mods"; cooldown: 15 | 30 | 60 | 120; clipSeconds: 15 | 30 | 60; replies: boolean; paused: boolean; reply: string };
+/** What the bot says after a clip unless the streamer wrote their own; services/twitch store.mjs has the same. */
+export const DEFAULT_REPLY = "Clipped! {link}";
+export const MOST_REPLY_LETTERS = 200;
 /** `bot` is the bot account's name ("" when unknown); `moderator`, whether its last reply there carried a mod or VIP badge. */
 export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean; bot: string; moderator: boolean };
 /** A clip chat made, as Stream Clipper opens it; `chatter` typed `command`. */
@@ -103,7 +106,7 @@ export async function loadTwitch(userId: string | undefined) {
 
 const seenKey = (userId: string) => `plan.video.live-clips-seen.${userId}`;
 
-/** Clips chat made that this browser hasn't added to Recent streams yet; they're marked as added. */
+/** Clips chat made that this browser hasn't added to Clip Studio's chat page yet; they're marked as added. */
 export function unseenLiveClips(userId: string, clips: LiveClip[]): LiveClip[] {
   let seen: string[] = [];
   try {
@@ -123,4 +126,69 @@ export function unseenLiveClips(userId: string, clips: LiveClip[]): LiveClip[] {
     }
   }
   return fresh;
+}
+
+/** What the bot says as chat asks for a clip: it started ("clipping"), Twitch saved it ("clip"), or it couldn't ("failed"). */
+export type LiveClipEvent =
+  | { type: "clipping"; id: string; chatter: string; command: string; title: string; at: string }
+  | { type: "clip"; id: string }
+  | { type: "failed"; id: string };
+
+const RETRY_MS = [1_000, 2_000, 5_000, 15_000, 60_000];
+
+/**
+ * Hears the bot the moment chat asks for a clip, until the returned stop is called. `onOpen` runs each time
+ * the stream (re)opens, so clips made while it was down can be fetched. Stops by itself where no bot runs.
+ */
+export function watchLiveClips(onEvent: (event: LiveClipEvent) => void, onOpen: () => void): () => void {
+  const stopping = new AbortController();
+  let failures = 0;
+  const run = async () => {
+    while (!stopping.signal.aborted) {
+      try {
+        const response = await fetch("/api/twitch/events", { headers: { Authorization: `Bearer ${await token()}` }, signal: stopping.signal });
+        // 204: no bot on this server; 401/403/404/503: nothing to hear here.
+        if (response.status === 204 || [401, 403, 404, 503].includes(response.status)) return;
+        if (!response.ok || !response.body) throw new Error(String(response.status));
+        const opened = Date.now();
+        failures = 0;
+        onOpen();
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) {
+            // Ended at once: something between here and the server won't hold it open, so wait like a failure.
+            if (Date.now() - opened < 5_000) failures++;
+            break;
+          }
+          buffer += value;
+          let end: number;
+          while ((end = buffer.indexOf("\n\n")) >= 0) {
+            const block = buffer.slice(0, end);
+            buffer = buffer.slice(end + 2);
+            const data = block
+              .split("\n")
+              .filter((line) => line.startsWith("data: "))
+              .map((line) => line.slice(6))
+              .join("\n");
+            if (!data) continue;
+            try {
+              onEvent(JSON.parse(data) as LiveClipEvent);
+            } catch {
+              // Not one of ours: skip it.
+            }
+          }
+        }
+      } catch {
+        if (stopping.signal.aborted) return;
+        failures++;
+      }
+      if (stopping.signal.aborted) return;
+      // A stream the server ended on purpose reopens at once; one that failed waits longer each time.
+      if (failures) await new Promise((resolve) => setTimeout(resolve, RETRY_MS[Math.min(failures - 1, RETRY_MS.length - 1)]));
+    }
+  };
+  void run();
+  return () => stopping.abort();
 }

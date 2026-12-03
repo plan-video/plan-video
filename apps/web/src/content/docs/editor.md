@@ -39,7 +39,7 @@ A bar at the bottom of the canvas changes with your selection too: **Auto-Captio
 
 ## See it on each network
 
-The phone button next to the zoom shows your scene the way a network shows it. **Full screen** has **TikTok**, **Instagram Reels**, **Instagram Stories**, **YouTube Shorts** and **Facebook Reels**. **In the feed** has a YouTube player and a post on Facebook, X, Threads, LinkedIn, Bluesky or Pinterest. The app's buttons, name and caption sit over your video, and a dashed line marks the safe zone: keep text and faces inside it so nothing covers them. A video that's the wrong shape for the app shows with the black bars it would get.
+The phone button next to the zoom shows your scene the way a network shows it. **Full screen** has **TikTok**, **Instagram Reels**, **Instagram Stories**, **YouTube Shorts** and **Facebook Reels**. **In the feed** has a YouTube player and a post on Facebook, X, Threads, LinkedIn, Bluesky or Pinterest. The app's buttons, name and caption sit over your video, and a dashed line marks the safe zone: keep text and faces inside it so nothing covers them. Choose **Safe zone** in the same menu to hide the line, or show it again. A video that's the wrong shape for the app shows with the black bars it would get.
 
 You can keep editing while it's on. Choose **Turn off preview** to hide it. Nothing is added to your video.
 

@@ -6,14 +6,25 @@
 
 import { findProject } from "@/components/publish/project-picker";
 import { getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
-import { clipMade, clipPostOptions, type ClipEdit } from "@/lib/clip-studio";
+import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
+import { soundStretch } from "@/lib/clip-audio";
+import { clipEffects } from "@/lib/clip-sound-effects";
+import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
+import { chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
+import { clipLength } from "@/lib/clip-cuts";
+import { captionImages, clipMade, clipPostOptions, hookImage, killMotion, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { clipTagOf, tagIn, tagPng, tagWindow } from "@/lib/clip-tag";
+import { uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
 import { t } from "@/lib/i18n";
 import type { StreamVideo } from "@/lib/stream-clips";
 import { projectKey, type ProjectInfo } from "@/projects";
-import { createPostProject } from "@/projects/post";
+import { createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
+import { cleanSoundFile } from "./clean-sound";
+import { drawClipTag } from "./clip-canvas";
+import { clipKillFiles } from "./clip-killfeed";
 import { clipMedia } from "./clip-media";
 
 export type ClipProject = { project: ProjectInfo; key: string; fps: number | null };
@@ -45,11 +56,88 @@ export async function clipProject(
   const { file } = loaded;
   const offset = loaded.at(clip.start);
   const fps = await frameRateOf(file);
-  const project = await createPostProject([file], clipPostOptions(clip, offset));
+  const kills = await clipKillFiles(clip);
+  signal?.throwIfAborted();
+  const music = await clipMusicFile(clip);
+  signal?.throwIfAborted();
+  const soundTrack = await cleanSoundFile(clip, loaded);
+  signal?.throwIfAborted();
+  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   const key = projectKey(project);
   remember({ key, made, fps });
   return { project, key, fps };
+}
+
+/** The stretch of the music the clip plays, its fades already in it. */
+async function clipMusicFile(clip: ClipEdit): Promise<PostOptions["music"]> {
+  const { music } = clip;
+  if (!music) return undefined;
+  const length = clipLength(clip);
+  const seconds = musicSeconds(music, length);
+  if (seconds <= 0 || music.volume <= 0) return undefined;
+  const found = await uploadedFile(music.file).catch(() => {
+    throw new Error(t("This clip's music isn't on this device any more. Add it again in the Effects tab."));
+  });
+  const stretch = await soundStretch(found, music.from, seconds, (at) => musicFade(music, at, length));
+  if (!stretch) throw new Error(t("The music couldn't be read. Try another file."));
+  return { file: new File([stretch], "music.wav", { type: "audio/wav" }), volume: music.volume };
+}
+
+const imageFile = (image: ClipImage, name: string) => new File([image.blob], `${name}.${image.blob.type.split("/")[1]?.replace("jpeg", "jpg") || "png"}`, { type: image.blob.type });
+
+/** The clip's pictures as files for its project, on the post's clock; caption ones drawn in their style. */
+async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
+  const hook = hookImage(clip);
+  const captions = await Promise.all(
+    captionImages(clip).map(async ({ image, start, end }, i) => {
+      const style = pictureStyleOf(image.style);
+      const file = new File([await bakedPng(image.blob, style)], `picture-${i + 1}.png`, { type: "image/png" });
+      return { file, on: "captions" as const, start, end, ...pictureMotion(style) };
+    }),
+  );
+  return [...(hook ? [{ file: imageFile(hook, "hook"), on: "hook" as const }] : []), ...captions];
+}
+
+/** The clip's sound effects as files for its project, on the post's clock; one file per sound. */
+async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["effects"]>> {
+  const files = new Map<string, Promise<File>>();
+  const made = (sound: SoundFxId) => Promise.resolve(soundFxFile(sound));
+  const own = (id: string) =>
+    uploadedFile(id).catch(() => {
+      throw new Error(t("A sound effect on this clip isn't on this device any more. Add it again in the Effects tab."));
+    });
+  const fileOf = (key: string, read: () => Promise<File>) => files.get(key) ?? (files.set(key, read()), files.get(key)!);
+  return Promise.all(
+    clipEffects(clip).map(async ({ effect, start, end }) => {
+      const file = await ("sound" in effect ? fileOf(`fx:${effect.sound}`, () => made(effect.sound)) : fileOf(effect.file, () => own(effect.file)));
+      return { file, start, end, volume: effect.volume };
+    }),
+  );
+}
+
+/** The clip's chat messages as pictures for its project, on the post's clock, where they were put. */
+async function clipChatFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
+  const look = chatLookOf(clip);
+  const shown = await Promise.all(clipChats(clip).map(async (entry) => ({ ...entry, canvas: await drawChat(look, entry.chat.text) })));
+  const places = chatPlaces(shown.map((entry) => ({ ...entry, height: entry.canvas.height })));
+  return Promise.all(
+    shown.map(async ({ canvas, start, end }, i) => {
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+      if (!blob) throw new Error(t("A chat message couldn't be drawn."));
+      return { file: new File([blob], `chat-${i + 1}.png`, { type: "image/png" }), on: "captions" as const, start, end, ...places[i]!, ...chatMotion(look) };
+    }),
+  );
+}
+
+/** The channel tag, drawn, for its project; none when the clip shows none. */
+async function clipTagFile(clip: ClipEdit, video: StreamVideo): Promise<NonNullable<PostOptions["images"]>> {
+  const drawn = await drawClipTag(clip, video);
+  if (!drawn) return [];
+  const tag = clipTagOf(clip.tag);
+  const file = new File([await tagPng(drawn)], "channel-tag.png", { type: "image/png" });
+  const { start, end, leaves } = tagWindow(tag, clipLength(clip));
+  return [{ file, on: "tag", x: tag.x, y: tag.y, in: tagIn(tag.animation), start, end, ...(leaves ? { out: "fade" as const } : {}) }];
 }
 
 /** Renders the clip's project to an MP4 and hands it to the browser to save. */

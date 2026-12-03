@@ -15,12 +15,12 @@ Everything that needs a secret runs on your server as a small Node.js service. E
 | `mcp` | 8791 | `/mcp` | The MCP server AI agents connect to |
 | `agent` | 8796 | `/api/agent` | The dashboard's Assistant and the editor's caption tools, with Claude |
 | `transcribe` | 8792 | `/api/transcribe` | Auto-captions, with ElevenLabs speech-to-text |
-| `clips` | 8800 | `/api/clips/` | Finds clips in Twitch, Kick and YouTube streams for Stream Clipper. It asks `transcribe` and `agent` for each person, and needs ffmpeg, curl and yt-dlp. |
-| `twitch` | 8801 | `/api/twitch/` | Stream Clipper's live chat bot: clips on Twitch when chat types a command, and replies. See [Twitch app](/docs/twitch-app). |
+| `clips` | 8800 | `/api/clips/` | Finds clips in Twitch, Kick and YouTube streams for Clip Studio. It asks `transcribe` and `agent` for each person, and needs ffmpeg, curl and yt-dlp. |
+| `twitch` | 8801 | `/api/twitch/` | Clip Studio's live chat bot: clips on Twitch when chat types a command, and replies. See [Twitch app](/docs/twitch-app). |
 | `billing` | 8799 | `/api/billing/` | Paid plans, with Stripe |
 | `monitor` | | | Checks the server every minute and reports to Healthchecks.io |
 
-You need `publisher`, `gateway`, `photos` and `storage`, plus the service of each network you connect. The rest are optional: without `mcp` agents can't connect, without `agent` there's no Assistant, without `transcribe` there are no auto-captions, without `clips` there is no Stream Clipper, without `twitch` it doesn't clip live, and without `billing` everyone stays on the Free plan unless you [give them a plan](/docs/self-hosting#give-yourself-a-plan).
+You need `publisher`, `gateway`, `photos` and `storage`, plus the service of each network you connect. The rest are optional: without `mcp` agents can't connect, without `agent` there's no Assistant, without `transcribe` there are no auto-captions, without `clips` Clip Studio can't find clips in streams (uploaded videos still work), without `twitch` it doesn't clip live, and without `billing` everyone stays on the Free plan unless you [give them a plan](/docs/self-hosting#give-yourself-a-plan).
 
 ## Settings files
 

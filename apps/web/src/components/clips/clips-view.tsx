@@ -3,13 +3,18 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
+import { Portal } from "solid-js/web";
+import MessageCircle from "lucide-solid/icons/message-circle";
 import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { PlaneIcon } from "@/components/dashboard/plane-icons";
+import { ChatArt } from "@/components/dashboard/empty-art";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { createProjectMarquee } from "@/components/dashboard/project-marquee";
 import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
@@ -18,27 +23,33 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
-import { addedClip, clipFromMoment, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, mergeHeard, saveStream, viewerClipStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { captionTime } from "@/lib/caption-time";
+import { forgetUnusedMedia } from "@/lib/clip-media-store";
+import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
+import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
+import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/lib/clip-templates";
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
-import type { StreamLook } from "@/lib/facecam-find";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { ClipsRefused, STREAM_CAPTION_SECONDS, scanStream, type ChannelClip, type ChannelStream, type Heard, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
-import { fetchLiveClips, twitchChannel, unseenLiveClips } from "@/lib/twitch-live";
+import { inGuestMode } from "@/lib/guest";
+import { loadPace, secondsLeft } from "@/lib/scan-pace";
+import { STREAM_CAPTION_SECONDS, fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
+import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
+import { isInputTarget } from "@/utils";
 
 import { AddClip } from "./add-clip";
-import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
+import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
 import { ClipEditor, type ClipActions } from "./clip-editor";
+import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { fetchAhead } from "./clip-media";
-import { FindMoments } from "./find-moments";
-import { ClipList, StoryboardThumb } from "./clip-list";
+import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
-
-type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean };
+import { runningScan, scanFailure, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
+import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -61,17 +72,25 @@ export function DashboardClipsView() {
   const [streams, setStreams] = createSignal<ClipStream[]>([]);
   const [loaded, setLoaded] = createSignal(false);
   const [open, setOpen] = createStore<{ stream: ClipStream | null }>({ stream: null });
-  const [scan, setScan] = createSignal<Scan | null>(null);
+  const scan = runningScan;
   const [error, setError] = createSignal("");
   const [link, setLink] = createSignal("");
-  let abort: AbortController | null = null;
-  onCleanup(() => abort?.abort());
 
   createEffect(
     on(userId, (uid) =>
-      void loadStreams(uid).then((list) => {
+      void loadStreams(uid).then(async (saved) => {
+        const { streams: all, chat, folded } = foldChatStreams(saved);
+        if (chat) {
+          await saveStream(uid, chat).catch(() => {});
+          for (const id of folded) void deleteStream(uid, id);
+        }
+        // Uploads have no video of their own, so with every clip gone the list is an empty card.
+        const list = all.filter((stream) => !(isUploads(stream.video.id) && !stream.clips.length));
+        if (list.length < all.length) void deleteStream(uid, UPLOADS_ID);
         setStreams(list);
         setLoaded(true);
+        void forgetUnusedFiles(uid, list).catch(() => {});
+        void forgetUnusedMedia(uid, [...listedClipIds(list)]).catch(() => {});
       }),
     ),
   );
@@ -82,20 +101,65 @@ export function DashboardClipsView() {
     const uid = userId();
     if (!uid || !twitchChannel() || !loaded()) return;
     const clips = await fetchLiveClips().catch(() => []);
-    const fresh = unseenLiveClips(uid, clips).filter((clip) => !streams().some((stream) => stream.video.id === clip.id));
-    if (!fresh.length) return;
-    const made = fresh.map((clip) => {
-      const stream = viewerClipStream(clip, t("Clip"));
-      stream.clips = stream.clips.map((edit) => ({ ...edit, typed: 1, command: clip.command }));
-      return stream;
+    const listed = listedClipIds(open.stream ? [unwrap(open.stream), ...streams()] : streams());
+    const made = unseenLiveClips(uid, clips)
+      .filter((clip) => !listed.has(clip.id))
+      .map((clip) => styled(clipOfChat(clip, t("Clip"))));
+    if (!made.length) return;
+    if (isChat(open.stream?.video.id)) {
+      const { clips: sorted, video } = withChatClips(unwrap(open.stream!), made);
+      setOpen("stream", "video", video);
+      setOpen("stream", "clips", sorted);
+      saveNow();
+    } else {
+      if (saving) saveNow();
+      const stream = withChatClips(structuredClone(streams().find((entry) => isChat(entry.video.id)) ?? chatStream()), made);
+      await saveStream(uid, stream).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
+      setStreams((list) => [stream, ...list.filter((entry) => !isChat(entry.video.id))]);
+    }
+    toast(t("{count, plural, one {# new clip} other {# new clips}} from your Twitch chat", { count: made.length }), {
+      action: { label: t("Open"), onClick: () => setParams({ vod: CHAT_ID, clip: made[0]!.id }) },
     });
-    for (const stream of made) void saveStream(uid, stream).catch(() => {});
-    setStreams((list) => [...made, ...list]);
-    toast(t("{count, plural, one {# new clip} other {# new clips}} from your Twitch chat", { count: made.length }));
   };
   createEffect(on([twitchChannel, loaded], () => void pullLiveClips()));
+  // A backstop: the bot tells this page about each clip the moment it's asked for (below).
   const pulling = setInterval(() => document.visibilityState === "visible" && void pullLiveClips(), 60_000);
   onCleanup(() => clearInterval(pulling));
+
+  /** Clips chat just asked for that Twitch is still making; shown as they start, gone once they land or fail. */
+  const [clipping, setClipping] = createSignal<Clipping[]>([]);
+  const forget = (id: string) => setClipping((list) => list.filter((entry) => entry.id !== id));
+  const heard = (event: LiveClipEvent) => {
+    if (event.type === "clipping") {
+      setClipping((list) => [event, ...list.filter((entry) => entry.id !== event.id)]);
+      // Twitch gives up on a clip after a minute; so does this.
+      setTimeout(() => forget(event.id), 75_000);
+    } else if (event.type === "clip") void pullLiveClips().finally(() => forget(event.id));
+    else forget(event.id);
+  };
+  createEffect(
+    on([() => !!twitchChannel(), loaded], ([connected, ready]) => {
+      if (!connected || !ready || inGuestMode()) return;
+      onCleanup(watchLiveClips(heard, () => void pullLiveClips()));
+    }),
+  );
+
+  /** Changes the From chat clips from the start page, with the way back. */
+  const changeChat = (change: (clips: ClipEdit[]) => ClipEdit[], said: string) => {
+    const before = streams().find((entry) => isChat(entry.video.id));
+    if (!before) return;
+    const after: ClipStream = { ...structuredClone(before), updatedAt: Date.now() };
+    after.clips = change(after.clips);
+    const put = (stream: ClipStream) => {
+      void saveStream(userId(), stream).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
+      setStreams((list) => list.map((entry) => (isChat(entry.video.id) ? stream : entry)));
+    };
+    put(after);
+    toast(said, { action: { label: t("Undo"), onClick: () => put(before) } });
+  };
+  const chatLook = (ids: ReadonlySet<string>, look: ClipLook) =>
+    changeChat((clips) => clips.map((clip) => (ids.has(clip.id) ? applyLook(clip, look) : clip)), t("{count, plural, one {Template used on # clip} other {Template used on # clips}}", { count: ids.size }));
+  const chatRemove = (ids: ReadonlySet<string>) => changeChat((clips) => clips.filter((clip) => !ids.has(clip.id)), t("{count} removed", { count: ids.size }));
 
   const vod = () => (typeof params.vod === "string" ? params.vod : undefined);
   createEffect(
@@ -120,34 +184,68 @@ export function DashboardClipsView() {
     void saveStream(userId(), copy).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
     setStreams((list) => [copy, ...list.filter((stream) => stream.video.id !== copy.video.id)]);
   };
+  // A refresh or closed tab never fires the timer, so from pagehide on every change saves at once,
+  // and a field still being typed in is blurred so it commits like Enter would.
+  let leaving = false;
   const persist = () => {
     clearTimeout(saving);
-    saving = setTimeout(saveNow, SAVE_AFTER_MS);
+    if (leaving) saveNow();
+    else saving = setTimeout(saveNow, SAVE_AFTER_MS);
   };
-  onCleanup(() => saving && saveNow());
+  const flush = () => saving && saveNow();
+  const onHide = () => {
+    leaving = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    flush();
+  };
+  const onShow = () => (leaving = false);
+  const onHidden = () => document.visibilityState === "hidden" && flush();
+  window.addEventListener("pagehide", onHide);
+  window.addEventListener("pageshow", onShow);
+  document.addEventListener("visibilitychange", onHidden);
+  onCleanup(() => {
+    window.removeEventListener("pagehide", onHide);
+    window.removeEventListener("pageshow", onShow);
+    document.removeEventListener("visibilitychange", onHidden);
+    flush();
+  });
 
   const updateClip = (id: string) => (change: (clip: ClipEdit) => void) => {
     setOpen("stream", "clips", (clip) => clip.id === id, produce(change));
     persist();
   };
 
-  const lookEverywhere = (videoId: string, look: StreamLook) => {
-    if (open.stream?.video.id !== videoId) return;
-    setOpen(
-      "stream",
-      "clips",
-      (clip) => !clip.looked,
-      produce((clip) => {
-        clip.layout = look.layout;
-        clip.crops = structuredClone(look.crops);
-        clip.looked = true;
-      }),
-    );
+  createEffect(() => loadClipTemplates(userId()));
+  const styled = (clip: ClipEdit): ClipEdit => {
+    const template = templateForNewClips();
+    return template ? applyLook(clip, template) : clip;
+  };
+  const styledStream = (stream: ClipStream): ClipStream => ({ ...stream, clips: stream.clips.map(styled) });
+
+  const everyClip = (look: ClipLook) => {
+    const stream = open.stream;
+    if (!stream) return;
+    const before = structuredClone(unwrap(stream.clips));
+    setOpen("stream", "clips", () => true, produce((clip: ClipEdit) => void applyLook(clip, look)));
     persist();
+    toast(t("{count, plural, one {Template used on # clip} other {Template used on all # clips}}", { count: before.length }), {
+      action: {
+        label: t("Undo"),
+        onClick: () => {
+          setOpen("stream", "clips", before);
+          persist();
+        },
+      },
+    });
   };
 
   const clipId = () => (typeof params.clip === "string" ? params.clip : undefined);
   const selected = createMemo(() => open.stream?.clips.find((clip) => clip.id === clipId()));
+  // A clip from chat stops being new once it's been opened.
+  createEffect(() => {
+    const clip = selected();
+    if (clip?.fresh) updateClip(clip.id)((edit) => void delete edit.fresh);
+  });
   const wide = () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches;
   // On a wide screen a stream opens on its best clip; on a phone it opens on the list.
   createEffect(() => {
@@ -160,7 +258,21 @@ export function DashboardClipsView() {
   const openStream = (id: string) => setParams({ vod: id, clip: undefined });
   const closeStream = () => setParams({ vod: undefined, clip: undefined });
 
-  async function find(text: string, again = false) {
+  // A scan carries on when this page closes; while it's open, the streams found come straight here.
+  onMount(() => {
+    seenReadyStream();
+    onCleanup(
+      takeFoundStreams((stream) => {
+        seenReadyStream();
+        setStreams((list) => [stream, ...list.filter((entry) => entry.video.id !== stream.video.id)]);
+        if (open.stream?.video.id === stream.video.id) setOpen("stream", structuredClone(stream));
+        setLink("");
+        openStream(stream.video.id);
+      }),
+    );
+  });
+
+  function find(text: string, again = false) {
     const pasted = text.trim();
     if (!pasted || scan()) return;
     const known = vodOf(pasted);
@@ -169,49 +281,10 @@ export function DashboardClipsView() {
       return;
     }
     setError("");
-    abort = new AbortController();
-    const clipWords = listenedFor();
-    setScan({ link: pasted, video: null, step: null, whole: clipWords.length > 0 });
-    try {
-      const result = await scanStream(pasted, {
-        again,
-        clipWords,
-        chatCommands: chatCommands().map((command) => command.text),
-        signal: abort.signal,
-        onVideo: (video) => setScan((now) => now && { ...now, video }),
-        onStep: (step) => setScan((now) => now && { ...now, step }),
-      });
-      const now = Date.now();
-      const before = streams().find((entry) => entry.video.id === result.video.id);
-      const heard = result.heard && before ? mergeHeard(heardOf(before), result.heard) : result.heard;
-      const stream: ClipStream = {
-        video: result.video,
-        ...(result.note ? { note: result.note } : {}),
-        ...(result.listened ? { listened: result.listened } : {}),
-        ...(result.chatAsked ? { chatAsked: result.chatAsked } : {}),
-        ...(heard ? { heard } : {}),
-        clips: result.moments.map((moment) => clipFromMoment(moment, result.video)),
-        createdAt: now,
-        updatedAt: now,
-      };
-      await saveStream(userId(), stream).catch(() => {});
-      setStreams((list) => [stream, ...list.filter((entry) => entry.video.id !== stream.video.id)]);
-      if (open.stream?.video.id === stream.video.id) setOpen("stream", structuredClone(stream));
-      setLink("");
-      track("clips_found", { count: stream.clips.length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
-      openStream(stream.video.id);
-    } catch (failure) {
-      if (!abort.signal.aborted) setError(failure instanceof ClipsRefused ? failure.message : t("Finding clips failed. Try again."));
-    } finally {
-      setScan(null);
-      abort = null;
-    }
+    void startScan(userId(), { link: pasted, again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text) });
   }
 
-  const stop = () => {
-    abort?.abort();
-    setScan(null);
-  };
+  const stop = () => stopScan();
 
   const findStream = (stream: ChannelStream) => void find(sourceUrl(stream.id, stream.source));
 
@@ -220,23 +293,27 @@ export function DashboardClipsView() {
       openStream(clip.id);
       return;
     }
-    const stream = viewerClipStream(clip, t("Clip"));
+    const stream = styledStream(viewerClipStream(clip, t("Clip")));
     void saveStream(userId(), stream).catch(() => {});
     setStreams((list) => [stream, ...list]);
     track("clips_viewer_clip_opened", { source: clip.source });
     openStream(clip.id);
   };
 
-  const removeStream = (stream: ClipStream) => {
-    void deleteStream(userId(), stream.video.id);
-    setStreams((list) => list.filter((entry) => entry.video.id !== stream.video.id));
-    if (vod() === stream.video.id) closeStream();
-    toast(isViewerClip(stream.video.id) ? t("Clip removed") : t("Stream removed"), {
+  const removeStreams = (removed: ClipStream[], said?: string) => {
+    if (!removed.length) return;
+    const ids = new Set(removed.map((stream) => stream.video.id));
+    for (const id of ids) void deleteStream(userId(), id);
+    setStreams((list) => list.filter((entry) => !ids.has(entry.video.id)));
+    if (ids.has(vod() ?? "")) closeStream();
+    const [only] = removed;
+    said ??= removed.length > 1 ? t("{count} removed", { count: removed.length }) : isViewerClip(only.video.id) ? t("Clip removed") : isUploads(only.video.id) ? t("Uploads removed") : isChat(only.video.id) ? t("Clips from chat removed") : t("Stream removed");
+    toast(said, {
       action: {
         label: t("Undo"),
         onClick: () => {
-          void saveStream(userId(), stream);
-          setStreams((list) => [stream, ...list]);
+          for (const stream of removed) void saveStream(userId(), stream);
+          setStreams((list) => [...removed, ...list]);
         },
       },
     });
@@ -246,6 +323,12 @@ export function DashboardClipsView() {
     const stream = open.stream;
     const clip = stream?.clips.find((entry) => entry.id === id);
     if (!stream || !clip) return;
+    if (isUploads(stream.video.id) && stream.clips.length === 1) {
+      clearTimeout(saving);
+      saving = undefined;
+      removeStreams([{ ...structuredClone(unwrap(stream)), updatedAt: Date.now() }], t("Clip deleted"));
+      return;
+    }
     const index = stream.clips.indexOf(clip);
     const kept = structuredClone(unwrap(clip));
     setOpen("stream", "clips", (clips) => clips.filter((entry) => entry.id !== id));
@@ -275,26 +358,70 @@ export function DashboardClipsView() {
   const addClip = (at: number, length: number) => {
     const stream = open.stream;
     if (!stream) return;
-    const clip = addedClip(at, length, stream.video, t("Clip at {time}", { time: clock(at) }));
+    const clip = styled(withHeard(addedClip(at, length, stream.video, t("Clip at {time}", { time: clock(at) })), heardOf(unwrap(stream))));
     setOpen("stream", "clips", (clips) => [...clips, clip]);
     persist();
     setParams({ clip: clip.id });
   };
 
-  const addFound = (clip: ClipEdit) => {
-    setOpen("stream", "clips", (clips) => [...clips, clip]);
-    persist();
-    setParams({ clip: clip.id });
+  const [uploading, setUploading] = createSignal(0);
+  let uploads = Promise.resolve();
+  /** One batch at a time, so a second drop waits instead of racing the first. */
+  const addUploads = (files: File[]) => {
+    setUploading((count) => count + 1);
+    uploads = uploads
+      .then(() => addUploadsNow(files))
+      .catch((failure: unknown) => console.error("[clips] couldn't add uploads", failure))
+      .finally(() => setUploading((count) => count - 1));
   };
+  /** Newest first, in the one list of uploads, opened on the first of them. */
+  const addUploadsNow = async (files: File[]) => {
+    const added = (await clipsOfFiles(files)).map(styled);
+    if (!added.length) return;
+    track("clips_uploaded", { count: added.length });
+    if (isUploads(open.stream?.video.id)) {
+      setOpen("stream", "clips", (clips) => [...added, ...clips]);
+      saveNow();
+    } else {
+      if (saving) saveNow();
+      const saved = streams().find((stream) => isUploads(stream.video.id));
+      const stream: ClipStream = { ...(saved ? structuredClone(saved) : uploadsStream()), updatedAt: Date.now() };
+      stream.clips = [...added, ...stream.clips];
+      await saveStream(userId(), stream).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
+      setStreams((list) => [stream, ...list.filter((entry) => !isUploads(entry.video.id))]);
+    }
+    setParams({ vod: UPLOADS_ID, clip: added[0]!.id });
+  };
+  const drop = createFileDrop(addUploads);
 
-  const keepHeard = (heard: Heard) => {
+  // Twitch and Kick keep viewers' clips of a broadcast; YouTube's aren't readable.
+  const viewersOf = () => {
+    const video = open.stream?.video;
+    return video && !isViewerClip(video.id) && !isUploads(video.id) && !isChat(video.id) && (video.source ?? "twitch") !== "youtube" && !inGuestMode() ? video.id : null;
+  };
+  const [viewerList] = createResource(viewersOf, (id) => fetchViewerClips(id));
+  const viewerClips = (): ViewerClips =>
+    viewersOf() ? { loading: viewerList.loading, failed: !!viewerList.error, list: viewerList.state === "ready" || viewerList.state === "refreshing" ? viewerList.latest : [] } : undefined;
+
+  const openViewer = (viewer: ViewerClip) => {
     const stream = open.stream;
     if (!stream) return;
-    setOpen("stream", "heard", mergeHeard(heardOf(unwrap(stream)), heard));
+    const clip = styled(clipOfViewer(viewer, unwrap(stream), t("Clip")));
+    setOpen("stream", "clips", (clips) => [...clips, clip]);
     persist();
+    track("clips_viewer_clip_opened", { source: stream.video.source ?? "twitch", from: "stream" });
+    setParams({ clip: clip.id });
   };
 
   const [clipActions, setClipActions] = createSignal<ClipActions | null>(null);
+
+  /** What "Watch on" opens: the open clip's own clip on the chat page, nothing for uploads. */
+  const watched = () => {
+    const stream = open.stream;
+    if (!stream || isUploads(stream.video.id)) return null;
+    if (!isChat(stream.video.id)) return stream.video;
+    return selected()?.video ?? null;
+  };
 
   const backToChannel = (video: ClipStream["video"]) => {
     const source = video.source ?? "twitch";
@@ -310,87 +437,63 @@ export function DashboardClipsView() {
     // A viewer's clip is its own stream, so its title would show twice.
     const viewer = isViewerClip(stream.video.id);
     return [
-      { label: "Stream Clipper", icon: "clips" as const, onClick: closeStream },
-      { label: viewer && clip ? stream.video.channel : `${stream.video.channel} · ${stream.video.title}`, onClick: () => backToChannel(stream.video) },
+      { label: "Clip Studio", icon: "clips" as const, onClick: closeStream },
+      {
+        label: isUploads(stream.video.id) ? t("Uploads") : isChat(stream.video.id) ? t("Clips from chat") : viewer && clip ? stream.video.channel : `${stream.video.channel} · ${stream.video.title}`,
+        onClick: () => (isChat(stream.video.id) ? setParams({ clip: undefined }) : backToChannel(stream.video)),
+      },
       ...(clip ? [{ label: clip.title || t("Untitled clip") }] : []),
     ];
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div
+      class="relative flex min-h-0 flex-1 flex-col"
+      onDragEnter={drop.handlers.onDragEnter}
+      onDragOver={drop.handlers.onDragOver}
+      onDragLeave={drop.handlers.onDragLeave}
+      onDrop={drop.handlers.onDrop}
+    >
+      {/* The start page's link box takes the drop itself. */}
+      <Show when={drop.over() && (!loaded() || scan() || open.stream)}>
+        <DropHint />
+      </Show>
       <DashboardPageHeader crumbs={crumbs()} noPhoneCrumbs={!!selected()}>
-        <Show when={open.stream}>
-          {(stream) => (
-            <>
-              <Show when={!isViewerClip(stream().video.id) && stream().video.id} keyed>
-                <FindMoments stream={stream()} onAdd={addFound} onHeard={keepHeard} />
-                <AddClip video={stream().video} onAdd={addClip} />
-              </Show>
-              <DropdownMenu placement="bottom-end">
-                <DropdownMenuTrigger
-                  as="button"
-                  type="button"
-                  aria-label={t("More")}
-                  class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring"
-                >
-                  <Icon name="more-three-dots-small-horizontal" class="size-5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuContent>
-                    <Show when={clipActions()}>
-                      {(actions) => (
-                        <>
-                          <DropdownMenuItem tone="neutral" disabled={!!actions().busy()} onSelect={() => actions().openInEditor()}>
-                            {t("Open in editor")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      )}
-                    </Show>
-                    <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(stream().video.id, stream().video.source, stream().video.login), "_blank", "noopener")}>
-                      {t("Watch on {platform}", { platform: SOURCE_NAMES[stream().video.source ?? "twitch"] })}
-                    </DropdownMenuItem>
-                    <Show when={!isViewerClip(stream().video.id)}>
-                      <DropdownMenuItem tone="neutral" onSelect={() => void find(stream().video.id, true)}>
-                        {t("Find clips again")}
-                      </DropdownMenuItem>
-                    </Show>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem variant="destructive" onSelect={() => removeStream(unwrap(stream()))}>
-                      {isViewerClip(stream().video.id) ? t("Remove clip") : t("Remove stream")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenuPortal>
-              </DropdownMenu>
-              <Show when={clipActions()}>
-                {(actions) => (
-                  <Show
-                    when={actions().busy()}
-                    fallback={
-                      <>
-                        <Tooltip placement="bottom" openDelay={120}>
-                          <TooltipTrigger as={Button} variant="ghost" size="icon-square" onClick={() => actions().download()} aria-label={t("Download")}>
-                            <Icon name="download" class="size-4" />
-                          </TooltipTrigger>
-                          <TooltipContent>{t("Download")}</TooltipContent>
-                        </Tooltip>
-                        <Button class="px-2.5" onClick={() => actions().schedule()}>
-                          {t("Schedule")}
-                        </Button>
-                      </>
-                    }
+        <Show when={clipActions()}>
+          {(actions) => (
+            <Show
+              when={actions().busy()}
+              fallback={
+                <>
+                  <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
+                    <Icon name="download" class="size-4" />
+                  </Button>
+                  <Button variant="secondary" class="px-2.5" onClick={() => actions().openInEditor()}>
+                    {t("Open in editor")}
+                  </Button>
+                  <Button class="px-2.5" onClick={() => actions().schedule()}>
+                    {t("Schedule")}
+                  </Button>
+                </>
+              }
+            >
+              {(now) => (
+                <>
+                  <span
+                    role="status"
+                    class="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground tabular-nums shadow-(--button-secondary-shadow) max-sm:hidden"
                   >
-                    <span class="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:hidden">
-                      <Icon name="spinner-loader" class="size-4 animate-spin" />
-                      {actions().busyText()}
-                    </span>
-                    <Button variant="ghost" onClick={() => actions().cancel()}>
-                      {t("Cancel")}
-                    </Button>
-                  </Show>
-                )}
-              </Show>
-            </>
+                    <Show when={now().progress} fallback={<Icon name="spinner-loader" class="size-4 animate-spin text-muted-foreground" />}>
+                      {(progress) => <span aria-hidden="true" class="absolute inset-0 origin-left bg-primary/25" style={{ transform: `scaleX(${progress() / 100})` }} />}
+                    </Show>
+                    <span class="relative">{actions().busyText()}</span>
+                  </span>
+                  <Button variant="secondary" class="px-2.5" onClick={() => actions().cancel()}>
+                    {t("Cancel")}
+                  </Button>
+                </>
+              )}
+            </Show>
           )}
         </Show>
       </DashboardPageHeader>
@@ -432,28 +535,63 @@ export function DashboardClipsView() {
                     </p>
                   )}
                 </Show>
-                <Show when={stream().chatAsked}>
-                  {(count) => (
-                    <p class="flex gap-2 border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
-                      <Icon name="ask-chat" class="size-4 shrink-0" />
-                      <span>{t("Chat asked for {count, plural, one {# clip} other {# clips}} with a chat command.", { count: count() })}</span>
-                    </p>
-                  )}
-                </Show>
-                <Show
-                  when={stream().clips.length}
-                  fallback={<p class="px-4 py-8 text-center text-xs text-muted-foreground">{t("No clips here yet. Add one from the button above.")}</p>}
-                >
-                  <ClipList
-                    clips={stream().clips}
-                    board={stream().video.storyboard}
-                    active={clipId()}
-                    onOpen={(id) => setParams({ clip: id })}
-                    onDuplicate={duplicate}
-                    onDelete={removeClip}
-                    onUpNext={(open, next) => void fetchAhead(stream().video, open, next)}
-                  />
-                </Show>
+                <ClipList
+                  clips={stream().clips}
+                  board={stream().video.storyboard}
+                  active={clipId()}
+                  onOpen={(id) => setParams({ clip: id })}
+                  onDuplicate={duplicate}
+                  onRename={(id, title) =>
+                    updateClip(id)((clip) => {
+                      clip.title = title;
+                    })
+                  }
+                  onDelete={removeClip}
+                  onUpNext={(open, next) => void fetchAhead((clip) => videoOf(stream(), clip), open, next)}
+                  viewers={viewerClips()}
+                  onOpenViewer={openViewer}
+                  plain={isUploads(stream().video.id) || isChat(stream().video.id)}
+                  seconds={stream().video.seconds}
+                  onAdd={isViewerClip(stream().video.id) ? undefined : addClip}
+                  tools={
+                    <>
+                      <Show when={isUploads(stream().video.id)}>
+                        <UploadClipsButton look="list" busy={uploading() > 0} onFiles={addUploads} />
+                      </Show>
+                      <Show when={!isViewerClip(stream().video.id) && !isUploads(stream().video.id) && !isChat(stream().video.id) && stream().video.id} keyed>
+                        <AddClip stream={stream()} onAdd={addClip} />
+                      </Show>
+                      <DropdownMenu placement="bottom-end">
+                        <DropdownMenuTrigger as="button" type="button" class={LIST_TOOL} aria-label={t("More")} title={t("More")}>
+                          <PlaneIcon name="more" class="size-3.5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuContent class="w-44">
+                            <Show when={watched()}>
+                              {(video) => (
+                                <>
+                                  <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(video().id, video().source, video().login), "_blank", "noopener")}>
+                                    {t("Watch on {platform}", { platform: SOURCE_NAMES[video().source ?? "twitch"] })}
+                                  </DropdownMenuItem>
+                                  <Show when={!isViewerClip(video().id)}>
+                                    <DropdownMenuItem tone="neutral" onSelect={() => void find(video().id, true)}>
+                                      {t("Find clips again")}
+                                    </DropdownMenuItem>
+                                  </Show>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                            </Show>
+                            <DropdownMenuItem variant="destructive" onSelect={() => removeStreams([unwrap(stream())])}>
+                              {removeLabel(stream())}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenu>
+                    </>
+                  }
+                  empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
+                />
               </aside>
               <Show
                 when={selected()?.id}
@@ -464,16 +602,20 @@ export function DashboardClipsView() {
                   </div>
                 }
               >
-                {(id) => (
+                {(id) => {
+                  // Read once per change: the editor reads its clip thousands of times a frame.
+                  const clip = createMemo(() => stream().clips.find((entry) => entry.id === id)!);
+                  return (
                   <ClipEditor
-                    video={stream().video}
-                    clip={stream().clips.find((clip) => clip.id === id)!}
+                    video={videoOf(stream(), clip())}
+                    clip={clip()}
                     update={updateClip(id)}
-                    onStreamLook={(look) => lookEverywhere(stream().video.id, look)}
+                    everyClip={everyClip}
                     onActions={(next, gone) => setClipActions((now) => next ?? (now === gone ? null : now))}
                     onBack={() => setParams({ clip: undefined })}
                   />
-                )}
+                  );
+                }}
               </Show>
             </div>
           )}
@@ -482,13 +624,20 @@ export function DashboardClipsView() {
           <Start
             link={link()}
             onLink={setLink}
-            error={error()}
+            error={error() || scanFailure()}
             streams={streams()}
             onFind={() => void find(link())}
             onOpen={openStream}
-            onRemove={removeStream}
+            onRemove={removeStreams}
             onFindStream={findStream}
             onOpenClip={openClip}
+            onOpenChat={(clip) => setParams({ vod: CHAT_ID, clip })}
+            clipping={clipping()}
+            onChatLook={chatLook}
+            onChatRemove={chatRemove}
+            uploading={uploading() > 0}
+            dropping={drop.over()}
+            onUpload={addUploads}
           />
         </Match>
       </Switch>
@@ -545,6 +694,11 @@ function remember<T extends string>(set: (value: T) => void, key: string, value:
   }
 }
 
+const removeLabel = (stream: ClipStream) =>
+  isViewerClip(stream.video.id) ? t("Remove clip") : isUploads(stream.video.id) ? t("Remove all uploads") : isChat(stream.video.id) ? t("Remove all clips from chat") : t("Remove stream");
+
+const streamName = (stream: ClipStream) => (isUploads(stream.video.id) ? t("Your uploads") : isChat(stream.video.id) ? t("Clips from chat") : stream.video.title || stream.video.channel);
+
 /** How many clips a stream has; a viewer's clip, or one chat made live, says what it is. */
 function streamCount(stream: ClipStream) {
   if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length });
@@ -553,7 +707,8 @@ function streamCount(stream: ClipStream) {
   return command ? t("{command} in chat · {length}", { command, length }) : t("Viewer clip · {length}", { length });
 }
 
-function StreamMenu(props: { stream: ClipStream; onOpen(id: string): void; onRemove(stream: ClipStream): void; children: JSX.Element }) {
+/** `count` is how many selected streams the menu acts on, when this one is among several. */
+function StreamMenu(props: { stream: ClipStream; count: number; onOpen(id: string): void; onRemove(): void; children: JSX.Element }) {
   return (
     <ContextMenu modal={false}>
       <ContextMenuTrigger as="div" class="contents">
@@ -561,9 +716,14 @@ function StreamMenu(props: { stream: ClipStream; onOpen(id: string): void; onRem
       </ContextMenuTrigger>
       <ContextMenuPortal>
         <ContextMenuContent class="w-45 gap-0">
-          <ContextMenuItem onSelect={() => props.onOpen(props.stream.video.id)}>{t("Open")}</ContextMenuItem>
-          <ContextMenuSeparator class="my-2" />
-          <ContextMenuItem onSelect={() => props.onRemove(props.stream)}>{isViewerClip(props.stream.video.id) ? t("Remove clip") : t("Remove stream")}</ContextMenuItem>
+          <Show
+            when={props.count < 2}
+            fallback={<ContextMenuItem onSelect={() => props.onRemove()}>{t("Remove {count}", { count: props.count })}</ContextMenuItem>}
+          >
+            <ContextMenuItem onSelect={() => props.onOpen(props.stream.video.id)}>{t("Open")}</ContextMenuItem>
+            <ContextMenuSeparator class="my-2" />
+            <ContextMenuItem onSelect={() => props.onRemove()}>{removeLabel(props.stream)}</ContextMenuItem>
+          </Show>
         </ContextMenuContent>
       </ContextMenuPortal>
     </ContextMenu>
@@ -638,20 +798,79 @@ function Start(props: {
   streams: ClipStream[];
   onFind(): void;
   onOpen(id: string): void;
-  onRemove(stream: ClipStream): void;
+  onRemove(streams: ClipStream[]): void;
   onFindStream(stream: ChannelStream): void;
   onOpenClip(clip: ChannelClip): void;
+  onOpenChat(clipId: string): void;
+  clipping: Clipping[];
+  onChatLook(ids: ReadonlySet<string>, look: ClipLook): void;
+  onChatRemove(ids: ReadonlySet<string>): void;
+  uploading: boolean;
+  dropping: boolean;
+  onUpload(files: File[]): void;
 }) {
   const auth = useAuth();
   createEffect(() => loadStreamChannels(auth.user()?.id));
   createEffect(() => remember(() => {}, CLIPS_CHANNELS_KEY, String(streamChannels().length)));
-  // "recent", or a channel's id.
+  // "recent", "chat", or a channel's id.
   const [tab, setTab] = createSignal(storedText(CLIPS_TAB_KEY) ?? RECENT);
   const choose = (id: string) => remember(setTab, CLIPS_TAB_KEY, id);
-  const channel = createMemo(() => {
+  const chat = createMemo(() => props.streams.find((stream) => isChat(stream.video.id)));
+  const recent = createMemo(() => props.streams.filter((stream) => !isChat(stream.video.id)));
+  const chatOffered = () => !inGuestMode() && (!!twitchChannel() || !!chat()?.clips.length);
+  const current = createMemo(() => {
     const list = streamChannels();
-    return list.find((entry) => entry.id === tab()) ?? (props.streams.length ? undefined : list[0]);
+    const id = tab();
+    if (id === CHAT_ID && chatOffered()) return CHAT_ID;
+    if (list.some((entry) => entry.id === id)) return id;
+    if (recent().length) return RECENT;
+    return list[0]?.id ?? (chatOffered() ? CHAT_ID : RECENT);
   });
+  const channel = createMemo(() => streamChannels().find((entry) => entry.id === current()));
+  const onChat = () => current() === CHAT_ID;
+
+  // From chat: the clips picked to change together, in the order shown (newest first).
+  const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set());
+  let pickedFrom: string | null = null;
+  const chatIds = () => chat()?.clips.map((clip) => clip.id) ?? [];
+  const unpick = () => {
+    if (picked().size) setPicked(new Set<string>());
+  };
+  createEffect(on(onChat, unpick, { defer: true }));
+  const pickChat = (id: string, event?: MouseEvent) => {
+    const ids = chatIds();
+    if (event?.shiftKey && pickedFrom) {
+      const from = ids.indexOf(pickedFrom);
+      const to = ids.indexOf(id);
+      if (from >= 0 && to >= 0) {
+        setPicked(new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1)));
+        return;
+      }
+    }
+    if (event?.shiftKey || event?.metaKey || event?.ctrlKey) {
+      const next = new Set(picked());
+      if (!next.delete(id)) next.add(id);
+      setPicked(next);
+      pickedFrom = id;
+      return;
+    }
+    unpick();
+    props.onOpenChat(id);
+  };
+  const chatMarquee = createProjectMarquee({
+    selection: picked,
+    onChange: (indexes, base) => {
+      const ids = chatIds();
+      const hit = indexes.flatMap((index) => ids[Number(index)] ?? []);
+      setPicked(new Set([...base, ...hit]));
+      pickedFrom = hit.at(-1) ?? pickedFrom;
+    },
+    onRevert: (previous) => setPicked(previous),
+  });
+  const removePicked = () => {
+    props.onChatRemove(picked());
+    unpick();
+  };
   const [shows, setShows] = createSignal<Shows>(stored("plan.clips-channel-shows", ["streams", "clips"] as const, "streams"));
   const [filter, setFilter] = createSignal(stored("plan.clips-filter", SOURCE_FILTERS.map((option) => option.id), "all"));
   const [order, setOrder] = createSignal(stored("plan.clips-order", STREAM_ORDERS.map((option) => option.id), "opened"));
@@ -668,16 +887,102 @@ function Start(props: {
   };
   const dated = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
   const shown = createMemo(() => {
-    const list = props.streams.filter((stream) => filter() === "all" || (stream.video.source ?? "twitch") === filter());
+    const list = recent().filter((stream) => filter() === "all" || (!isUploads(stream.video.id) && (stream.video.source ?? "twitch") === filter()));
     if (order() === "newest") return list.sort((a, b) => Date.parse(b.video.createdAt ?? "") - Date.parse(a.video.createdAt ?? "") || 0);
     if (order() === "clips") return list.sort((a, b) => b.clips.length - a.clips.length);
-    if (order() === "name") return list.sort((a, b) => (a.video.title || a.video.channel).localeCompare(b.video.title || b.video.channel, intlLocale()));
+    if (order() === "name") return list.sort((a, b) => streamName(a).localeCompare(streamName(b), intlLocale()));
     return list;
   });
+
+  const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
+  let anchor: string | null = null;
+  const chosen = () => shown().filter((stream) => selected().has(stream.video.id));
+  const choosing = (stream: ClipStream) => (selected().has(stream.video.id) ? chosen() : [stream]);
+  const select = (ids: Iterable<string>, next: string | null) => {
+    setSelected(new Set(ids));
+    anchor = next;
+  };
+  const clearSelection = () => {
+    if (selected().size) select([], null);
+  };
+  createEffect(on([filter, order, () => channel()?.id], clearSelection, { defer: true }));
+
+  const pick = (stream: ClipStream, event?: MouseEvent) => {
+    const id = stream.video.id;
+    if (event?.shiftKey) {
+      const ids = shown().map((entry) => entry.video.id);
+      const from = ids.indexOf(anchor ?? id);
+      const to = ids.indexOf(id);
+      if (from >= 0 && to >= 0) {
+        setSelected(new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1)));
+        return;
+      }
+    }
+    if (event?.shiftKey || event?.metaKey || event?.ctrlKey) {
+      const next = new Set(selected());
+      if (!next.delete(id)) next.add(id);
+      select(next, id);
+      return;
+    }
+    clearSelection();
+    props.onOpen(id);
+  };
+  const remove = (streams: ClipStream[]) => {
+    clearSelection();
+    props.onRemove(streams);
+  };
+
+  let anchorBeforeDrag: string | null = null;
+  const marquee = createProjectMarquee({
+    selection: selected,
+    onBegin: () => {
+      anchorBeforeDrag = anchor;
+    },
+    onChange: (indexes, base) => {
+      const list = shown();
+      const ids = indexes.flatMap((index) => list[Number(index)]?.video.id ?? []);
+      select([...base, ...ids], ids.at(-1) ?? anchorBeforeDrag);
+    },
+    onRevert: (previous) => select(previous, anchorBeforeDrag),
+  });
+
+  // The link box keeps focus, so ⌘A and Delete reach the grid only from elsewhere on the page.
+  onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isInputTarget(event) || event.altKey) return;
+      if (onChat()) {
+        if (event.key === "Escape" && picked().size) {
+          event.preventDefault();
+          unpick();
+        } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "a" && chatIds().length) {
+          event.preventDefault();
+          setPicked(new Set(chatIds()));
+        } else if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && picked().size) {
+          event.preventDefault();
+          removePicked();
+        }
+        return;
+      }
+      if (channel()) return;
+      if (event.key === "Escape" && selected().size) {
+        event.preventDefault();
+        clearSelection();
+      } else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "a" && shown().length) {
+        event.preventDefault();
+        const ids = shown().map((stream) => stream.video.id);
+        select(ids, ids[0] ?? null);
+      } else if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey && selected().size) {
+        event.preventDefault();
+        remove(chosen());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+  });
   createEffect(() => {
-    if (channel()) return;
+    if (channel() || onChat()) return;
     try {
-      if (props.streams.length) localStorage.setItem(CLIPS_SHOWN_KEY, String(shown().length));
+      if (recent().length) localStorage.setItem(CLIPS_SHOWN_KEY, String(shown().length));
       else localStorage.removeItem(CLIPS_SHOWN_KEY);
     } catch {
       // Only the loading skeleton reads it.
@@ -685,31 +990,46 @@ function Start(props: {
   });
 
   const linked = createMemo(() => linkSource(props.link));
-  const alone = () => !props.streams.length && !streamChannels().length;
+  const alone = () => !recent().length && !streamChannels().length && !chatOffered();
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-28 max-md:pb-20")}>
+    <div
+      class="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      onPointerDown={(event) => {
+        if (onChat() && (event.target as Element).closest('[data-slot="chat-clips"]')) chatMarquee.onPointerDown(event);
+        else if (!channel() && !onChat() && (event.target as Element).closest('[data-slot="clip-streams"]')) marquee.onPointerDown(event);
+      }}
+      onClick={(event) => {
+        if ((event.target as Element).closest('[data-slot="card-button"], [data-slot="chat-picked"]')) return;
+        clearSelection();
+        unpick();
+      }}
+    >
+      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-[max(7rem,22vh)]")}>
         <LogoMark class="size-10 text-foreground max-md:size-8" />
         <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
-          {t("Turn a stream into clips")}
+          {t("Turn streams and videos into clips")}
         </h2>
 
         <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
           <form
-            class="flex h-14 items-center gap-2 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) pr-3 pl-6 transition-colors focus-within:border-(--plane-border-strong)"
+            class={cx(
+              "flex h-14 items-center gap-2 rounded-2xl border px-3 transition-colors",
+              props.dropping ? "border-primary bg-(--plane-layer-3)" : "border-(--plane-border-subtle-1) bg-(--plane-layer-2) focus-within:border-(--plane-border-strong)",
+            )}
             onSubmit={(event) => {
               event.preventDefault();
               if (props.link.trim()) props.onFind();
             }}
           >
+            <UploadClipsButton look="box" busy={props.uploading} onFiles={props.onUpload} />
             <input
               type="text"
               inputmode="url"
               class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
               value={props.link}
               onInput={(event) => props.onLink(event.currentTarget.value)}
-              placeholder={t("Paste a Twitch, Kick or YouTube link")}
+              placeholder={props.dropping ? t("Drop to add your videos") : t("Paste a stream link or add a video")}
               aria-label={t("Stream link")}
               spellcheck={false}
               autocomplete="off"
@@ -755,14 +1075,36 @@ function Start(props: {
           <LiveBotButton />
         </div>
 
-        <Show when={props.streams.length || streamChannels().length}>
-          <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
+        <Show when={recent().length || streamChannels().length || chatOffered()}>
+          <section data-slot="clip-streams" class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
-              <Show when={streamChannels().length} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Recent")}</h3>}>
+              <Show when={streamChannels().length || chatOffered()} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Recent")}</h3>}>
                 <div role="tablist" aria-label={t("Streams")} class="flex min-w-0 flex-wrap items-center gap-0.5">
-                  <Show when={props.streams.length}>
-                    <button type="button" role="tab" aria-selected={!channel()} class={cx(tabClass(!channel()), "px-2")} onClick={() => choose(RECENT)}>
+                  <Show when={recent().length}>
+                    <button type="button" role="tab" aria-selected={current() === RECENT} class={cx(tabClass(current() === RECENT), "px-2")} onClick={() => choose(RECENT)}>
                       {t("Recent")}
+                    </button>
+                  </Show>
+                  <Show when={chatOffered()}>
+                    <button type="button" role="tab" aria-selected={onChat()} class={cx(tabClass(onChat()), "gap-1.5 pr-2 pl-1")} onClick={() => choose(CHAT_ID)}>
+                      <span class="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <MessageCircle class="size-3" fill="currentColor" stroke-width={2} aria-hidden="true" />
+                      </span>
+                      {t("From chat")}
+                      <Show
+                        when={(chat()?.clips.filter((clip) => clip.fresh).length ?? 0) + props.clipping.filter((now) => !chat()?.clips.some((clip) => clip.video?.id === now.id)).length}
+                        fallback={
+                          <Show when={chat()?.clips.length}>
+                            {(count) => <span class="text-xs text-muted-foreground tabular-nums">{count()}</span>}
+                          </Show>
+                        }
+                      >
+                        {(fresh) => (
+                          <span class="rounded-full bg-primary px-1.5 text-[11px] leading-4 font-medium text-primary-foreground tabular-nums" title={t("{count, plural, one {# new clip} other {# new clips}} from your Twitch chat", { count: fresh() })}>
+                            {fresh()}
+                          </span>
+                        )}
+                      </Show>
                     </button>
                   </Show>
                   <For each={streamChannels()}>{(entry) => <ChannelTab channel={entry} active={channel()?.id === entry.id} onSelect={() => choose(entry.id)} />}</For>
@@ -772,6 +1114,7 @@ function Start(props: {
                 </div>
               </Show>
               <div class="ml-auto flex flex-wrap items-center gap-2">
+                <Show when={!onChat()}>
                 <Show
                   when={channel()}
                   fallback={
@@ -801,6 +1144,7 @@ function Start(props: {
                     </>
                   )}
                 </Show>
+                </Show>
                 <div role="group" aria-label={t("View")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
                   <For each={VIEWS}>
                     {(entry) => (
@@ -824,6 +1168,19 @@ function Start(props: {
                 </div>
               </div>
             </div>
+            <Show when={!onChat()} fallback={<ChatClips
+                  stream={chat()}
+                  list={view() === "list"}
+                  clipping={props.clipping.filter((now) => !chat()?.clips.some((clip) => clip.video?.id === now.id))}
+                  picked={picked()}
+                  onPick={pickChat}
+                  onUnpick={unpick}
+                  onLook={(look) => {
+                    props.onChatLook(picked(), look);
+                    unpick();
+                  }}
+                  onRemove={removePicked}
+                />}>
             <Show
               when={channel()?.id}
               keyed
@@ -837,9 +1194,14 @@ function Start(props: {
                 fallback={
                   <div class={CARD_GRID}>
                     <For each={shown()}>
-                      {(stream) => (
-                        <StreamMenu stream={stream} onOpen={props.onOpen} onRemove={props.onRemove}>
-                          <DashboardCardButton onClick={() => props.onOpen(stream.video.id)} onDelete={() => props.onRemove(stream)}>
+                      {(stream, index) => (
+                        <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
+                          <DashboardCardButton
+                            marqueeIndex={index()}
+                            active={selected().has(stream.video.id)}
+                            onClick={(event) => pick(stream, event)}
+                            onDelete={() => remove(choosing(stream))}
+                          >
                             <DashboardCardPreview>
                               <StoryboardThumb
                                 board={stream.video.storyboard}
@@ -849,7 +1211,7 @@ function Start(props: {
                               />
                             </DashboardCardPreview>
                             <div class="flex min-w-0 flex-col gap-0.5 px-2">
-                              <p class="truncate text-sm font-medium text-foreground">{stream.video.title || stream.video.channel}</p>
+                              <p class="truncate text-sm font-medium text-foreground">{streamName(stream)}</p>
                               <p class="truncate text-xs text-muted-foreground">
                                 {[stream.video.channel, streamCount(stream)].filter(Boolean).join(" · ")}
                               </p>
@@ -863,12 +1225,14 @@ function Start(props: {
               >
                 <div class="flex flex-col gap-0.5">
                   <For each={shown()}>
-                    {(stream) => (
-                      <StreamMenu stream={stream} onOpen={props.onOpen} onRemove={props.onRemove}>
+                    {(stream, index) => (
+                      <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
                         <DashboardCardButton
                           class="flex-row items-center gap-4 py-2"
-                          onClick={() => props.onOpen(stream.video.id)}
-                          onDelete={() => props.onRemove(stream)}
+                          marqueeIndex={index()}
+                          active={selected().has(stream.video.id)}
+                          onClick={(event) => pick(stream, event)}
+                          onDelete={() => remove(choosing(stream))}
                         >
                           <DashboardCardPreview class="w-28 shrink-0">
                             <StoryboardThumb
@@ -879,12 +1243,24 @@ function Start(props: {
                             />
                           </DashboardCardPreview>
                           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                            <p class="truncate text-sm font-medium text-foreground">{stream.video.title || stream.video.channel}</p>
+                            <p class="truncate text-sm font-medium text-foreground">{streamName(stream)}</p>
                             <p class="truncate text-xs text-muted-foreground">{stream.video.channel}</p>
                           </div>
                           <span class="flex w-28 shrink-0 items-center gap-2 text-xs text-muted-foreground max-md:hidden">
-                            <SourceMark id={stream.video.source ?? "twitch"} class="size-4 rounded-[4px]" />
-                            {SOURCE_NAMES[stream.video.source ?? "twitch"]}
+                            <Show
+                              when={!isUploads(stream.video.id)}
+                              fallback={
+                                <>
+                                  <span class="grid size-4 place-items-center rounded-[4px] bg-(--plane-layer-3)">
+                                    <Icon name="upload" class="size-3.5" />
+                                  </span>
+                                  {t("Uploaded")}
+                                </>
+                              }
+                            >
+                              <SourceMark id={stream.video.source ?? "twitch"} class="size-4 rounded-[4px]" />
+                              {SOURCE_NAMES[stream.video.source ?? "twitch"]}
+                            </Show>
                           </span>
                           <span class="w-20 shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
                             {streamCount(stream)}
@@ -911,16 +1287,195 @@ function Start(props: {
                 />
               )}
             </Show>
+            </Show>
           </section>
         </Show>
       </div>
+      <Show when={marquee.rect() ?? chatMarquee.rect()}>
+        {(box) => (
+          <Portal>
+            <div
+              class="pointer-events-none fixed z-50 border border-primary bg-primary/20"
+              style={{ left: `${box().x}px`, top: `${box().y}px`, width: `${box().width}px`, height: `${box().height}px` }}
+            />
+          </Portal>
+        )}
+      </Show>
     </div>
   );
 }
 
+/** A clip chat just asked for, while Twitch makes it. */
+type Clipping = Extract<LiveClipEvent, { type: "clipping" }>;
+
+/**
+ * The start page's From chat tab: every clip chat made, newest first, under a heading per stream, with the ones
+ * Twitch is still making on top. A click opens one; shift, ⌘/Ctrl or a drag picks several to change together.
+ */
+function ChatClips(props: {
+  stream: ClipStream | undefined;
+  list: boolean;
+  clipping: Clipping[];
+  picked: ReadonlySet<string>;
+  onPick(id: string, event?: MouseEvent): void;
+  onUnpick(): void;
+  onLook(look: ClipLook): void;
+  onRemove(): void;
+}) {
+  const groups = createMemo(() => {
+    const clips = props.stream?.clips ?? [];
+    const runs = chatRuns(clips).map((run) => ({ ...run, clipping: [] as Clipping[] }));
+    if (!props.clipping.length) return runs;
+    const newest = Date.parse(clips[0]?.video?.createdAt ?? "") || 0;
+    if (runs[0] && Date.now() - newest < BETWEEN_STREAMS_MS) runs[0].clipping = props.clipping;
+    else runs.unshift({ at: Date.now(), clips: [], clipping: props.clipping });
+    return runs;
+  });
+  const order = createMemo(() => new Map((props.stream?.clips ?? []).map((clip, index) => [clip.id, index])));
+  return (
+    <Show
+      when={groups().length}
+      fallback={
+        <div class="flex flex-col items-center gap-4 px-2 pt-8 pb-16 text-center">
+          <ChatArt />
+          <div class="flex flex-col gap-1">
+            <h2 class="text-sm font-medium text-foreground">{t("No clips from chat yet")}</h2>
+            <p class="max-w-sm text-xs text-balance text-muted-foreground">
+              {t("While you're live, anyone in chat can type {command}. plan.video clips that moment on Twitch, and the clip shows up here.", { command: chatCommands()[0]?.text ?? "!clip" })}
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <div data-slot="chat-clips" class="flex flex-col gap-6">
+        <For each={groups()}>
+          {(run) => (
+            <section class="flex flex-col gap-2">
+              <h4 class="flex items-baseline gap-2 px-2 text-sm font-medium text-foreground">
+                {streamDay(run.at)}
+                <span class="text-xs font-normal text-muted-foreground">{t("{count, plural, one {# clip} other {# clips}}", { count: run.clips.length + run.clipping.length })}</span>
+              </h4>
+              <div class={props.list ? "flex flex-col gap-0.5" : CARD_GRID}>
+                <For each={run.clipping}>{(now) => <ClippingCard now={now} list={props.list} />}</For>
+                <For each={run.clips}>
+                  {(clip) => (
+                    <ChannelCard
+                      item={{ id: clip.id, source: "twitch", title: clip.title, seconds: clip.end - clip.start, createdAt: clip.video?.createdAt ?? null, game: clip.video?.game ?? "", thumb: clip.thumb ?? null }}
+                      list={props.list}
+                      detail={[clip.by ? t("Clipped by {name}", { name: clip.by }) : (clip.command ?? "!clip"), clock(clip.end - clip.start)]}
+                      badge={clip.fresh ? t("New") : clip.scheduled ? t("Scheduled") : clip.downloaded ? t("Downloaded") : undefined}
+                      accent={clip.fresh}
+                      active={props.picked.has(clip.id)}
+                      marqueeIndex={order().get(clip.id)}
+                      onClick={(event) => props.onPick(clip.id, event)}
+                    />
+                  )}
+                </For>
+              </div>
+            </section>
+          )}
+        </For>
+      </div>
+      <Show when={props.picked.size}>
+        <div
+          data-slot="chat-picked"
+          class="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border bg-popover p-1.5 pl-3 text-popover-foreground shadow-[0px_4px_12px_8px_rgba(0,0,0,0.12)] max-md:bottom-20"
+        >
+          <span class="mr-1 text-sm whitespace-nowrap tabular-nums">{t("{count, plural, one {# selected} other {# selected}}", { count: props.picked.size })}</span>
+          <DropdownMenu placement="top">
+            <DropdownMenuTrigger as={Button} variant="ghost" class="gap-1 px-2.5">
+              {t("Templates")}
+              <Icon name="chevron-down" class="size-4 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuContent class="max-h-[min(420px,var(--kb-popper-content-available-height))] min-w-52 gap-0">
+                <Show when={myClipTemplates().length}>
+                  <p class="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{t("Your templates")}</p>
+                  <For each={myClipTemplates()}>
+                    {(template) => (
+                      <DropdownMenuItem tone="neutral" onSelect={() => props.onLook(template)}>
+                        {template.name}
+                      </DropdownMenuItem>
+                    )}
+                  </For>
+                  <DropdownMenuSeparator class="my-1.5" />
+                </Show>
+                <p class="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{t("plan.video templates")}</p>
+                <For each={BUILT_IN_TEMPLATES}>
+                  {(template) => (
+                    <DropdownMenuItem tone="neutral" onSelect={() => props.onLook(template)}>
+                      {t(template.name)}
+                    </DropdownMenuItem>
+                  )}
+                </For>
+              </DropdownMenuContent>
+            </DropdownMenuPortal>
+          </DropdownMenu>
+          <Button variant="ghost" class="px-2.5 text-destructive hover:text-destructive" onClick={() => props.onRemove()}>
+            {t("Remove")}
+          </Button>
+          <button
+            type="button"
+            aria-label={t("Deselect")}
+            title={t("Deselect")}
+            class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring"
+            onClick={() => props.onUnpick()}
+          >
+            <Icon name="close-remove-small" class="size-4" />
+          </button>
+        </div>
+      </Show>
+    </Show>
+  );
+}
+
+/** A clip Twitch is still making, in the shape of the card it turns into. */
+function ClippingCard(props: { now: Clipping; list: boolean }) {
+  const line = () => (props.now.chatter ? t("Clipped by {name}", { name: props.now.chatter }) : props.now.command);
+  const spinner = (size: string) => <Icon name="spinner-loader" class={cx(size, "animate-spin text-muted-foreground")} />;
+  return (
+    <Show
+      when={props.list}
+      fallback={
+        <DashboardCardButton aria-disabled>
+          <DashboardCardPreview>
+            <span class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+              {spinner("size-6")}
+              {t("Clipping…")}
+            </span>
+          </DashboardCardPreview>
+          <div class="flex min-w-0 flex-col gap-0.5 px-2">
+            <p class="truncate text-sm font-medium text-foreground">{props.now.title || t("Clipping…")}</p>
+            <p class="truncate text-xs text-muted-foreground">{line()}</p>
+          </div>
+        </DashboardCardButton>
+      }
+    >
+      <DashboardCardButton class="flex-row items-center gap-4 py-2" aria-disabled>
+        <DashboardCardPreview class="w-28 shrink-0">
+          <span class="absolute inset-0 grid place-items-center">{spinner("size-5")}</span>
+        </DashboardCardPreview>
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p class="truncate text-sm font-medium text-foreground">{props.now.title || t("Clipping…")}</p>
+          <p class="truncate text-xs text-muted-foreground">{line()}</p>
+        </div>
+      </DashboardCardButton>
+    </Show>
+  );
+}
+
+/** "Today", "Yesterday", or the day, as a stream's heading; 0 (no time known) shows nothing. */
+function streamDay(at: number) {
+  if (!at) return "";
+  const day = (time: number) => new Date(time).toDateString();
+  if (day(at) === day(Date.now())) return t("Today");
+  if (day(at) === day(Date.now() - 86_400_000)) return t("Yesterday");
+  return new Date(at).toLocaleDateString(intlLocale(), { weekday: "short", day: "numeric", month: "short" });
+}
+
 const STEPS = [
-  { id: "open", label: msg("Opening the stream") },
-  { id: "listening", label: msg("Listening to it and reading chat") },
+  { id: "open", label: msg("Opening the stream"), waiting: msg("Waiting for a free spot") },
+  { id: "listening", label: msg("Listening to it and reading chat"), sound: msg("Downloading the stream’s sound"), loudness: msg("Chat was quiet, so listening to the whole stream") },
   { id: "transcribing", label: msg("Writing down what was said in the best parts"), whole: msg("Writing down everything said, to hear your clip words") },
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
@@ -930,81 +1485,95 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
     const step = props.scan.step?.step;
     return step === "listening" ? 1 : step === "transcribing" ? 2 : step === "picking" ? 3 : 0;
   };
-  const counted = () => {
+  const within = () => {
     const step = props.scan.step;
-    return step?.step === "transcribing" && step.total ? `${step.done}/${step.total}` : "";
+    if (step?.step === "listening") return step.share ?? 0;
+    if (step?.step !== "transcribing") return 0;
+    return step.of ? (step.heard ?? 0) / step.of : step.total ? step.done / step.total : 0;
   };
-  const progress = () => {
+  const label = () => {
+    const step = STEPS[current()];
+    const now = props.scan.step;
+    if ("whole" in step && props.scan.whole) return t(step.whole);
+    if ("waiting" in step && now?.step === "waiting") return t(step.waiting);
+    if ("sound" in step && now?.step === "listening" && (now.part === "sound" || now.part === "loudness")) return t(step[now.part]);
+    return t(step.label);
+  };
+
+  const pace = loadPace();
+  const [now, setNow] = createSignal(Date.now());
+  const timer = setInterval(() => setNow(Date.now()), 1000);
+  onCleanup(() => clearInterval(timer));
+  // Rounded, and not ticking back up by a few seconds while the guess settles.
+  const left = createMemo<number | null>((shown) => {
+    const guess = secondsLeft(pace, { step: props.scan.step, ranFor: (now() - props.scan.since) / 1000, whole: props.scan.whole, seconds: props.scan.video?.seconds ?? 0 });
+    if (guess === null) return null;
+    const rounded = guess < 60 ? Math.ceil(guess / 5) * 5 : Math.round(guess / 60) * 60;
+    return shown == null || rounded < shown || rounded > shown + 10 ? rounded : shown;
+  }, null);
+  const leftText = () => {
+    const seconds = left();
     const step = props.scan.step;
-    const within = step?.step === "transcribing" && step.total ? step.done / step.total : 0;
-    return Math.max(0.04, (current() + within) / STEPS.length);
+    if (step?.step === "waiting") return step.ahead ? t("{count} ahead", { count: step.ahead }) : "";
+    if (seconds === null) return "";
+    if (seconds <= 5) return t("Almost done");
+    if (seconds < 60) return t("About {count, plural, one {# second} other {# seconds}} left", { count: seconds });
+    return t("About {count, plural, one {# minute} other {# minutes}} left", { count: Math.round(seconds / 60) });
   };
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-14 pb-16 max-md:pt-8">
-      <div class="flex w-full max-w-[440px] flex-col overflow-hidden rounded-xl border border-(--plane-border-subtle) bg-(--plane-surface-1)">
-        <div class="flex items-center gap-3.5 p-4">
-          <span class="relative shrink-0">
-            <StoryboardThumb board={props.scan.video?.storyboard} seconds={0} class="w-24" />
-            <Show when={props.scan.video}>
-              {(video) => <SourceMark id={video().source ?? "twitch"} class="absolute bottom-1 left-1 size-4 rounded-[4px]" />}
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10 max-md:py-6">
+      <div class="m-auto flex w-full max-w-[600px] flex-col md:-translate-y-[4vh]">
+        <div class="relative aspect-video w-full overflow-hidden rounded-xl bg-(--plane-fill-subtle)">
+          <Show
+            when={props.scan.video?.poster}
+            fallback={
+              <Show when={props.scan.video?.storyboard}>
+                {(board) => <StoryboardThumb board={board()} seconds={(props.scan.video?.seconds ?? 0) * 0.1} class="absolute inset-0 size-full rounded-none" />}
+              </Show>
+            }
+          >
+            {(poster) => <img src={poster()} alt="" class="absolute inset-0 size-full object-cover" />}
+          </Show>
+          <Show when={props.scan.video}>
+            {(video) => (
+              <>
+                <SourceMark id={video().source ?? "twitch"} class="absolute top-3 left-3 size-6 rounded-md" />
+                <span class="absolute right-3 bottom-3 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">{clock(video().seconds)}</span>
+              </>
+            )}
+          </Show>
+        </div>
+
+        <div class="mt-4 flex min-w-0 flex-col gap-0.5">
+          <h2 class="truncate text-base font-semibold text-foreground">{props.scan.video?.title || t("Finding clips…")}</h2>
+          <span class="truncate text-sm text-muted-foreground">{props.scan.video?.channel || props.scan.link}</span>
+        </div>
+
+        <div class="mt-7 flex flex-col gap-3" role="status">
+          <div class="flex items-center gap-2.5">
+            <Icon name="spinner-loader" class="size-4.5 shrink-0 animate-spin text-primary" />
+            <span class="min-w-0 flex-1 text-[15px] font-medium text-pretty text-foreground">{label()}</span>
+            <Show when={leftText()}>
+              <span class="shrink-0 text-sm text-muted-foreground tabular-nums">{leftText()}</span>
             </Show>
-          </span>
-          <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="truncate text-sm font-medium text-foreground">{props.scan.video?.title || t("Finding clips…")}</span>
-            <span class="truncate text-xs text-muted-foreground tabular-nums">
-              {props.scan.video ? `${props.scan.video.channel} · ${clock(props.scan.video.seconds)}` : props.scan.link}
-            </span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            <For each={STEPS}>
+              {(_, index) => (
+                <span class="h-1 overflow-hidden rounded-full bg-(--plane-fill-subtle)">
+                  <span
+                    class="block h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+                    style={{ width: `${index() < current() ? 100 : index() === current() ? Math.max(12, within() * 100) : 0}%` }}
+                  />
+                </span>
+              )}
+            </For>
           </div>
         </div>
-        <div class="h-0.5 bg-(--plane-layer-2)">
-          <div class="h-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${progress() * 100}%` }} />
-        </div>
-        <ol class="flex flex-col px-4 pt-4 pb-1">
-          <For each={STEPS}>
-            {(step, index) => (
-              <li class="relative flex gap-3 pb-3.5 last:pb-3">
-                <Show when={index() < STEPS.length - 1}>
-                  <span
-                    class={cx("absolute top-6 bottom-1 left-[9.5px] w-px", index() < current() ? "bg-primary" : "bg-(--plane-border-strong)")}
-                    aria-hidden="true"
-                  />
-                </Show>
-                <span class="grid size-5 shrink-0 place-items-center">
-                  <Switch>
-                    <Match when={index() < current()}>
-                      <span class="grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
-                        <Icon name="confirm-check" class="size-3.5" />
-                      </span>
-                    </Match>
-                    <Match when={index() === current()}>
-                      <Icon name="spinner-loader" class="size-5 animate-spin text-primary" />
-                    </Match>
-                    <Match when={true}>
-                      <span class="size-4.5 rounded-full border-[1.5px] border-(--plane-border-strong)" />
-                    </Match>
-                  </Switch>
-                </span>
-                <span
-                  class={cx(
-                    "flex min-w-0 flex-1 items-baseline gap-2 pt-px text-sm",
-                    index() === current() ? "font-medium text-foreground" : index() < current() ? "text-muted-foreground" : "text-(--plane-text-placeholder)",
-                  )}
-                >
-                  {"whole" in step && props.scan.whole ? t(step.whole) : t(step.label)}
-                  <Show when={index() === 2 && index() === current() && counted()}>
-                    <span class="ml-auto text-xs font-normal text-muted-foreground tabular-nums">{counted()}</span>
-                  </Show>
-                </span>
-              </li>
-            )}
-          </For>
-        </ol>
-        <div class="flex items-center gap-4 border-t border-(--plane-border-subtle) px-4 py-3">
-          <p class="flex-1 text-xs text-muted-foreground">
-            {props.scan.whole
-              ? t("Hearing the whole stream takes a few minutes. Keep this page open until it’s done.")
-              : t("A 2-hour stream takes about a minute. Keep this page open until it’s done.")}
-          </p>
+
+        <div class="mt-7 flex items-center gap-4 max-sm:flex-col max-sm:items-stretch">
+          <p class="flex-1 text-sm text-pretty text-muted-foreground">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
           <Button variant="secondary" class="shrink-0" onClick={props.onStop}>
             {t("Stop")}
           </Button>

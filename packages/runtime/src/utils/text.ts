@@ -9,7 +9,7 @@ import {
 } from '../constants';
 import {
 	Size, Hidden, Paint, Color, Blur, Offset, Opacity, BlendMode,
-	Chars, TextStyle, TextRange, TextCache, Cache, Computed, Camera,
+	Chars, TextStyle, TextBox, TextRange, TextCache, Cache, Computed, Camera,
 	RenderSurface, Root, WordTiming,
 } from '../traits';
 import { buildEffects } from './effects';
@@ -478,15 +478,76 @@ export function renderText(world: World, entity: Entity, underlay?: TextUnderlay
 	if (!ctx) return;
 	tokenizeText(world, entity);
 	shapeTokens(world, entity);
-	if (underlay) {
+	const box = entity.has(TextBox) ? entity.get(TextBox)!.color : null;
+	if (underlay || box !== null) {
 		const lines = store(world, TextCache).tokens[entity.id()];
 		if (lines) {
 			ctx.save();
-			underlay(ctx, lines);
+			if (box !== null) {
+				ctx.fillStyle = colorToHex(box);
+				for (const rect of textBoxes(lines, store(world, TextStyle).fontSize[entity.id()])) {
+					ctx.beginPath();
+					ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.radii);
+					ctx.fill();
+				}
+			}
+			underlay?.(ctx, lines);
 			ctx.restore();
 		}
 	}
 	renderTokens(ctx, world, entity);
+}
+
+export type TextBoxRect = TextRunBounds & { radii: [number, number, number, number] };
+
+/**
+ * One box per line around the words' ink, every line as tall as the tallest letters. Lines close
+ * together share an edge, and a corner meeting a wider line's box goes square, so they read as one shape.
+ */
+export function textBoxes(lines: readonly Token[][], fontSize?: number): TextBoxRect[] {
+	const inked = lines.map(line => line.filter(token => token.chars.trim())).filter(line => line.length);
+	if (!inked.length) return [];
+	const tokens = inked.flat();
+	const em = fontSize ?? Math.max(...tokens.map(token => token.height)) / 1.2;
+	const ascent = Math.max(...tokens.map(token => token.metrics.actualBoundingBoxAscent));
+	const descent = Math.max(...tokens.map(token => token.metrics.actualBoundingBoxDescent));
+	const padX = em * 0.3;
+	const padY = em * 0.16;
+	const radius = em * 0.22;
+	const boxes = inked.map(line => {
+		const baseline = line[0]!.line.offsetY + line[0]!.line.baseline;
+		const left = Math.min(...line.map(token => token.left)) - padX;
+		const right = Math.max(...line.map(token => token.right)) + padX;
+		return { left, right, top: baseline - ascent - padY, bottom: baseline + descent + padY };
+	});
+	const joined = boxes.map((box, i) => {
+		const above = boxes[i - 1];
+		const below = boxes[i + 1];
+		return {
+			above: above && box.top - above.bottom < em * 0.5 ? above : undefined,
+			below: below && below.top - box.bottom < em * 0.5 ? below : undefined,
+		};
+	});
+	for (let i = 1; i < boxes.length; i++) {
+		const upper = boxes[i - 1]!;
+		const lower = boxes[i]!;
+		if (joined[i]!.above && lower.top > upper.bottom) upper.bottom = lower.top = (upper.bottom + lower.top) / 2;
+	}
+	return boxes.map((box, i) => {
+		const { above, below } = joined[i]!;
+		const corner = (neighbour: typeof box | undefined, side: 'left' | 'right') => {
+			if (!neighbour) return radius;
+			const wider = side === 'left' ? neighbour.left <= box.left + radius : neighbour.right >= box.right - radius;
+			return wider ? 0 : radius;
+		};
+		return {
+			x: box.left,
+			y: box.top,
+			width: box.right - box.left,
+			height: box.bottom - box.top,
+			radii: [corner(above, 'left'), corner(above, 'right'), corner(below, 'right'), corner(below, 'left')],
+		};
+	});
 }
 
 /** The ink of its glyphs across, its line's height down. */

@@ -268,12 +268,12 @@ function ClipsSkeleton() {
       <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone && "my-auto pb-28 max-md:pb-20")}>
         <Bar class="size-10 rounded-xl max-md:size-8" />
         <p class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance max-md:mt-4 max-md:text-[28px]">
-          <Words>{t("Turn a stream into clips")}</Words>
+          <Words>{t("Turn streams and videos into clips")}</Words>
         </p>
         <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
           <div class="flex h-14 items-center gap-2 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) pr-3 pl-6">
             <p class="min-w-0 flex-1 truncate text-[15px]">
-              <Words>{t("Paste a Twitch, Kick or YouTube link")}</Words>
+              <Words>{t("Paste a stream link or add a video")}</Words>
             </p>
             <Bar class="size-8 shrink-0 rounded-full" />
           </div>

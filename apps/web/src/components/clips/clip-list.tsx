@@ -2,17 +2,20 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { clock, type ClipEdit } from "@/lib/clip-studio";
+import { clipLength } from "@/lib/clip-cuts";
+import { clock, viewerKey, type ClipEdit } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 
-import type { Storyboard } from "@/lib/stream-clips";
+import { viewCount } from "./channels";
+import { StreamMap, type MapClip } from "./stream-map";
+
+import type { Storyboard, ViewerClip } from "@/lib/stream-clips";
 
 /** The storyboard frame nearest `seconds`, drawn from its sheet, or `still` when there's no storyboard; else a dark box. */
 export function StoryboardThumb(props: { board: Storyboard | null | undefined; seconds: number; still?: string; class?: string }) {
@@ -37,7 +40,19 @@ export function StoryboardThumb(props: { board: Storyboard | null | undefined; s
 
 export type ClipOrder = "best" | "time";
 
-const orderLabel = (order: ClipOrder) => (order === "best" ? t("Most viral") : t("By time"));
+type ClipTab = "found" | "viewers";
+const TABS = [
+  { value: "found", label: msg("Found") },
+  { value: "viewers", label: msg("Viewers") },
+] as const;
+
+const orderLabel = (order: ClipOrder, tab: ClipTab) => (order === "time" ? t("By time") : tab === "viewers" ? t("Most viewed") : t("Most viral"));
+
+/** Viewers' clips of the stream, as far as they've been asked for; undefined where the platform has none. */
+export type ViewerClips = { loading: boolean; failed: boolean; list: ViewerClip[] } | undefined;
+
+/** A viewer's clip, with the clip made of it once it's been opened. */
+type ViewerRow = { key: string; viewer: ViewerClip | null; edit: ClipEdit | undefined; start: number; views: number };
 
 type ClipListProps = {
   clips: ClipEdit[];
@@ -45,18 +60,43 @@ type ClipListProps = {
   active: string | undefined;
   onOpen(id: string): void;
   onDuplicate(id: string): void;
+  onRename(id: string, title: string): void;
   onDelete(id: string): void;
   /** The open clip and the ones after it, in the order shown. */
   onUpNext?(open: ClipEdit, next: ClipEdit[]): void;
+  viewers?: ViewerClips;
+  onOpenViewer?(viewer: ViewerClip): void;
+  /** Uploads and clips from chat: listed as they came, with no stream time to sort by or show. */
+  plain?: boolean;
+  /** Said when there are no clips, in place of the usual line. */
+  empty?: string;
+  /** The stream's length, to map the clips along it. */
+  seconds?: number;
+  /** Adds a clip at a spot picked on the map. */
+  onAdd?(at: number, length: number): void;
+  /** The stream's own buttons, at the header's end. */
+  tools?: JSX.Element;
 };
+
+/** A small icon button in the list's header, beside the sort. */
+export const LIST_TOOL =
+  "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50 data-[expanded]:bg-accent data-[expanded]:text-foreground";
 
 /** How many clips after the open one are fetched ahead. */
 const UP_NEXT = 2;
 
 export function ClipList(props: ClipListProps) {
   const [order, setOrder] = createSignal<ClipOrder>("best");
+  const [tab, setTab] = createSignal<ClipTab>("found");
+  const [renaming, setRenaming] = createSignal<string | null>(null);
+  const tabOf = (id: string | undefined) => (props.clips.find((clip) => clip.id === id)?.viewer ? "viewers" : "found");
+  let lists!: HTMLDivElement;
+  createEffect(on(() => props.active, (id) => id && setTab(tabOf(id))));
+  // A clip opened from the stream map can be far down the list.
+  createEffect(on(() => props.active, () => queueMicrotask(() => lists.querySelector('ul:not(.hidden) [aria-current="true"]')?.scrollIntoView({ block: "nearest" }))));
   const sorted = createMemo(() => {
-    const clips = [...props.clips];
+    const clips = props.clips.filter((clip) => !clip.viewer);
+    if (props.plain) return clips;
     if (order() === "time") return clips.sort((a, b) => a.start - b.start);
     return clips.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.start - b.start);
   });
@@ -74,39 +114,107 @@ export function ClipList(props: ClipListProps) {
     if (now) props.onUpNext?.(now.open, now.next);
   });
 
+  // A clip made from a viewer's stays listed after the viewer's goes from the platform.
+  const viewerRows = createMemo(() => {
+    const made = new Map(props.clips.flatMap((clip) => (clip.viewer ? [[clip.viewer.id, clip] as const] : [])));
+    const rows: ViewerRow[] = (props.viewers?.list ?? []).map((viewer) => {
+      const key = viewerKey(viewer);
+      const edit = made.get(key);
+      made.delete(key);
+      return { key, viewer, edit, start: viewer.start, views: viewer.views };
+    });
+    for (const [key, edit] of made) rows.push({ key, viewer: null, edit, start: edit.start, views: edit.viewer?.views ?? 0 });
+    return order() === "time" ? rows.sort((a, b) => a.start - b.start) : rows.sort((a, b) => b.views - a.views || a.start - b.start);
+  });
+
+  const mapped = createMemo<MapClip[]>(() => {
+    if (tab() === "found") {
+      return sorted().map((clip) => ({ key: clip.id, start: clip.start, end: clip.end, length: clipLength(clip), title: clip.title || t("Untitled clip"), thumb: clip.thumb, weight: clip.score === null ? undefined : clip.score / 100, active: props.active === clip.id, open: () => props.onOpen(clip.id) }));
+    }
+    const most = Math.max(1, ...viewerRows().map((row) => row.views));
+    return viewerRows().map((row) => {
+      const length = row.edit ? clipLength(row.edit) : (row.viewer?.duration ?? 0);
+      return {
+        key: row.key,
+        start: row.start,
+        end: row.edit?.end ?? row.start + length,
+        length,
+        title: row.edit?.title || row.viewer?.title.trim() || t("Untitled clip"),
+        thumb: row.viewer?.thumb ?? undefined,
+        weight: row.views / most,
+        active: !!row.edit && props.active === row.edit.id,
+        open: () => (row.edit ? props.onOpen(row.edit.id) : row.viewer && props.onOpenViewer?.(row.viewer)),
+      };
+    });
+  });
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-(--plane-border-subtle) px-3">
-        <span class="text-xs text-muted-foreground">{t("{count, plural, one {# clip} other {# clips}}", { count: props.clips.length })}</span>
-        <DropdownMenu placement="bottom-end">
-          <DropdownMenuTrigger
-            as={PlaneButton}
-            variant="ghost"
-            size="lg"
-            aria-label={t("Sort clips: {order}", { order: orderLabel(order()) })}
-            class="gap-1 pr-1.5"
-          >
-            <PlaneIcon name="preferences" class="size-3.5 text-(--plane-text-placeholder)" />
-            {orderLabel(order())}
-            <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
-          </DropdownMenuTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuContent class="w-40">
-              <For each={["best", "time"] as const}>
-                {(option) => (
-                  <DropdownMenuItem tone="neutral" onSelect={() => setOrder(option)}>
-                    <span class="flex-1">{orderLabel(option)}</span>
-                    <Show when={order() === option}>
-                      <PlaneIcon name="check" class="size-3.5" />
+    <div ref={lists} class="flex min-h-0 flex-1 flex-col">
+      <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-(--plane-border-subtle) px-3.5">
+        <Show when={props.viewers} fallback={<span class="text-xs text-muted-foreground">{t("{count, plural, one {# clip} other {# clips}}", { count: sorted().length })}</span>}>
+          <div role="group" aria-label={t("Clips")} class="flex min-w-0 items-center gap-3">
+            <For each={TABS}>
+              {(entry) => {
+                const count = () => (entry.value === "found" ? sorted().length : props.viewers?.loading && !viewerRows().length ? null : viewerRows().length);
+                return (
+                  <button
+                    type="button"
+                    aria-pressed={tab() === entry.value}
+                    class="flex items-baseline gap-1 rounded-sm text-xs font-medium outline-none focus-ring"
+                    classList={{ "text-foreground": tab() === entry.value, "text-muted-foreground hover:text-foreground": tab() !== entry.value }}
+                    onClick={() => setTab(entry.value)}
+                  >
+                    {t(entry.label)}
+                    <Show when={count() !== null}>
+                      <span class="text-xxs font-normal text-muted-foreground tabular-nums">{count()}</span>
                     </Show>
-                  </DropdownMenuItem>
-                )}
-              </For>
-            </DropdownMenuContent>
-          </DropdownMenuPortal>
-        </DropdownMenu>
+                  </button>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+        <div class="-mr-1 flex shrink-0 items-center gap-0.5">
+        <Show when={!props.plain}>
+          <DropdownMenu placement="bottom-end">
+            <DropdownMenuTrigger
+              as="button"
+              type="button"
+              aria-label={t("Sort clips: {order}", { order: orderLabel(order(), tab()) })}
+              title={orderLabel(order(), tab())}
+              class={LIST_TOOL}
+            >
+              <PlaneIcon name="preferences" class="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuContent class="w-40">
+                <For each={["best", "time"] as const}>
+                  {(option) => (
+                    <DropdownMenuItem tone="neutral" onSelect={() => setOrder(option)}>
+                      <span class="flex-1">{orderLabel(option, tab())}</span>
+                      <Show when={order() === option}>
+                        <PlaneIcon name="check" class="size-3.5" />
+                      </Show>
+                    </DropdownMenuItem>
+                  )}
+                </For>
+              </DropdownMenuContent>
+            </DropdownMenuPortal>
+          </DropdownMenu>
+        </Show>
+        {props.tools}
+        </div>
       </div>
-      <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+      <Show when={!props.plain && props.seconds && (mapped().length || (tab() === "found" && props.onAdd))}>
+        <StreamMap clips={mapped()} seconds={props.seconds!} board={props.board} onAdd={tab() === "found" ? props.onAdd : undefined} />
+      </Show>
+      <Show when={tab() === "viewers"}>
+        <ViewerList rows={viewerRows()} viewers={props.viewers} board={props.board} active={props.active} order={order()} onOpen={props.onOpen} onOpenViewer={props.onOpenViewer} onDuplicate={props.onDuplicate} />
+      </Show>
+      <Show when={tab() === "found" && !sorted().length}>
+        <p class="px-4 py-8 text-center text-xs text-muted-foreground">{props.empty ?? (props.plain ? t("No uploads yet. Upload a video, or drop one here.") : t("No clips here yet. Add one from the button above."))}</p>
+      </Show>
+      <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2" classList={{ hidden: tab() !== "found" || !sorted().length }}>
         <For each={sorted()}>
           {(clip) => (
             <li class="group relative">
@@ -121,13 +229,13 @@ export function ClipList(props: ClipListProps) {
                 <span class="relative w-24 shrink-0">
                   <StoryboardThumb board={props.board} seconds={(clip.start + clip.end) / 2} still={clip.thumb} class="w-24" />
                   <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium tabular-nums text-white">
-                    {Math.round(clip.end - clip.start)}s
+                    {Math.round(clipLength(clip))}s
                   </span>
                 </span>
                 <span class="flex min-w-0 flex-1 flex-col justify-between gap-0.5 pb-1">
                   <span class="line-clamp-2 text-xs font-medium text-foreground">{clip.title || t("Untitled clip")}</span>
                   <span class="flex items-center gap-1.5 text-xxs text-muted-foreground tabular-nums">
-                    <Show when={order() === "best" && clip.score !== null} fallback={clock(clip.start)}>
+                    <Show when={order() === "best" && clip.score !== null} fallback={props.plain ? null : clock(clip.start)}>
                       {t("Virality {score}", { score: clip.score ?? 0 })}
                     </Show>
                     <Show when={clip.said}>
@@ -151,6 +259,28 @@ export function ClipList(props: ClipListProps) {
                   </span>
                 </span>
               </button>
+              <Show when={renaming() === clip.id}>
+                <input
+                  ref={(input) => requestAnimationFrame(() => {
+                    input.focus();
+                    input.select();
+                  })}
+                  aria-label={t("Rename")}
+                  maxLength={100}
+                  value={clip.title}
+                  class="absolute top-1 right-8 left-[108px] h-6 rounded-md border border-ring bg-background px-1 text-xs font-medium text-foreground outline-none"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                    if (event.key === "Escape") setRenaming(null);
+                  }}
+                  onBlur={(event) => {
+                    if (renaming() !== clip.id) return;
+                    const title = event.currentTarget.value.trim();
+                    setRenaming(null);
+                    if (title && title !== clip.title) props.onRename(clip.id, title);
+                  }}
+                />
+              </Show>
               <DropdownMenu placement="bottom-end">
                 <DropdownMenuTrigger
                   as="button"
@@ -161,7 +291,10 @@ export function ClipList(props: ClipListProps) {
                   <Icon name="more-three-dots-small-horizontal" class="size-5" />
                 </DropdownMenuTrigger>
                 <DropdownMenuPortal>
-                  <DropdownMenuContent class="w-40">
+                  <DropdownMenuContent class="w-40" onCloseAutoFocus={(event: Event) => renaming() === clip.id && event.preventDefault()}>
+                    <DropdownMenuItem tone="neutral" onSelect={() => setRenaming(clip.id)}>
+                      {t("Rename")}
+                    </DropdownMenuItem>
                     <DropdownMenuItem tone="neutral" onSelect={() => props.onDuplicate(clip.id)}>
                       {t("Duplicate")}
                     </DropdownMenuItem>
@@ -175,5 +308,93 @@ export function ClipList(props: ClipListProps) {
         </For>
       </ul>
     </div>
+  );
+}
+
+function ViewerList(props: {
+  rows: ViewerRow[];
+  viewers: ViewerClips;
+  board: Storyboard | null | undefined;
+  active: string | undefined;
+  order: ClipOrder;
+  onOpen(id: string): void;
+  onOpenViewer?(viewer: ViewerClip): void;
+  onDuplicate(id: string): void;
+}) {
+  return (
+    <Switch>
+      <Match when={!props.rows.length}>
+        <p class="px-4 py-8 text-center text-xs text-muted-foreground">
+          <Switch fallback={t("No one has clipped this stream yet.")}>
+            <Match when={props.viewers?.loading}>
+              <Icon name="spinner-loader" class="mx-auto size-4 animate-spin" aria-label={t("Loading…")} />
+            </Match>
+            <Match when={props.viewers?.failed}>{t("Viewers' clips couldn't be loaded. Try again in a moment.")}</Match>
+          </Switch>
+        </p>
+      </Match>
+      <Match when={true}>
+        <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          <For each={props.rows}>
+            {(row) => {
+              const title = () => row.edit?.title || row.viewer?.title.trim() || t("Untitled clip");
+              const by = () => row.viewer?.by || row.edit?.viewer?.by;
+              const seconds = () => (row.edit ? clipLength(row.edit) : (row.viewer?.duration ?? 0));
+              const current = () => !!row.edit && props.active === row.edit.id;
+              return (
+                <li class="group relative">
+                  <button
+                    type="button"
+                    aria-current={current() ? "true" : undefined}
+                    title={by() ? t("Clipped by {name}", { name: by()! }) : undefined}
+                    class="flex w-full items-stretch gap-2.5 rounded-lg p-1.5 pr-8 text-left outline-none press focus-ring"
+                    classList={{ "bg-(--plane-layer-2)": current(), "hover:bg-(--plane-layer-1)": !current() }}
+                    onClick={() => (row.edit ? props.onOpen(row.edit.id) : row.viewer && props.onOpenViewer?.(row.viewer))}
+                  >
+                    <span class="relative w-24 shrink-0">
+                      <StoryboardThumb board={row.viewer?.thumb ? null : props.board} seconds={row.start + seconds() / 2} still={row.viewer?.thumb ?? undefined} class="w-24" />
+                      <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium tabular-nums text-white">{Math.round(seconds())}s</span>
+                    </span>
+                    <span class="flex min-w-0 flex-1 flex-col justify-between gap-0.5 pb-1">
+                      <span class="line-clamp-2 text-xs font-medium text-foreground">{title()}</span>
+                      <span class="flex items-center gap-1.5 text-xxs text-muted-foreground tabular-nums">
+                        {props.order === "time" ? clock(row.start) : viewCount(row.views)}
+                        <Show when={row.edit?.scheduled}>
+                          <Icon name="circle-check" class="size-3.5 text-primary" aria-label={t("Sent to New post")} />
+                        </Show>
+                        <Show when={row.edit?.downloaded}>
+                          <Icon name="download" class="size-3.5" aria-label={t("Downloaded")} />
+                        </Show>
+                      </span>
+                    </span>
+                  </button>
+                  <Show when={row.edit}>
+                    {(edit) => (
+                      <DropdownMenu placement="bottom-end">
+                        <DropdownMenuTrigger
+                          as="button"
+                          type="button"
+                          aria-label={t("More")}
+                          class="absolute top-1.5 right-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 outline-none press group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-ring focus-visible:opacity-100 data-[expanded]:opacity-100 max-md:opacity-100"
+                        >
+                          <Icon name="more-three-dots-small-horizontal" class="size-5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuContent class="w-40">
+                            <DropdownMenuItem tone="neutral" onSelect={() => props.onDuplicate(edit().id)}>
+                              {t("Duplicate")}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenu>
+                    )}
+                  </Show>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </Match>
+    </Switch>
   );
 }
