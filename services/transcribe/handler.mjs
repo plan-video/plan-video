@@ -25,13 +25,15 @@ const MONTHLY_HOURS = { 1: 0.25, 2: 10, 3: 20, 4: 40 };
 /** During a paid plan's free trial (user_data.trial_until), whatever the plan; TRIAL_CAPTION_HOURS in apps/web/src/lib/plans.ts must match. */
 const TRIAL_HOURS = 1;
 /**
- * Clip Studio's listening before paying, kept apart from captions: Free's one stream scan, then a free
- * trial's 5 more, 36 minutes each. services/clips marks it `X-Caption-Use: scan`. Anyone could, but it
- * only moves unpaid hearing into this lifetime meter. On a paid plan a scan counts as captions.
+ * Clip Studio's listening, kept apart from captions and marked `X-Caption-Use: scan` by services/clips.
+ * Before paying it's a lifetime meter: Free's one stream scan, then a free trial's 5 more, 36 minutes
+ * each. On a paid plan it's monthly: 36 minutes for each stream in SCANS_BY_LEVEL in services/clips.
  */
 const SCAN_MINUTES = 36;
 const FREE_SCAN_SECONDS = SCAN_MINUTES * 60;
 const TRIAL_SCAN_SECONDS = (1 + 5) * SCAN_MINUTES * 60;
+const MONTHLY_SCANS_BY_LEVEL = { 2: 30, 3: 100, 4: 200 };
+const monthlyScanSeconds = (level) => MONTHLY_SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))] * SCAN_MINUTES * 60;
 const allowanceFor = (level, trial = false) => Math.min((MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR, trial ? TRIAL_HOURS * HOUR : Infinity);
 
 // Per person and server-wide. Each holds up to 100 MB of audio on disk while ElevenLabs
@@ -227,9 +229,10 @@ function thisMonth() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
 
-/** What a request counts against: the month's captions, or a trial's stream listening. */
+/** What a request counts against: the month's captions, or stream listening for Clip Studio. */
 const CAPTIONS = { table: "caption_usage", add: "add_caption_seconds", monthly: true };
-const SCANS = { table: "trial_scan_seconds", add: "add_trial_scan_seconds", monthly: false };
+const UNPAID_SCANS = { table: "trial_scan_seconds", add: "add_trial_scan_seconds", monthly: false };
+const MONTHLY_SCANS = { table: "scan_usage", add: "add_scan_seconds", monthly: true };
 
 const unheardKey = (user, meter) => `${user.id}:${meter.monthly ? thisMonth() : meter.table}`;
 
@@ -353,12 +356,15 @@ export async function handleTranscribe(req, res, env) {
 
 async function transcribe(req, res, env, user) {
   const unpaid = user.trial || !(user.level >= 2);
-  const meter = unpaid && req.headers["x-caption-use"] === "scan" ? SCANS : CAPTIONS;
-  const allowance = meter === SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : allowanceFor(user.level, user.trial);
-  const spent = { code: meter === SCANS ? "scans_spent" : "captions_spent", trial: user.trial, allowance };
+  const scanning = req.headers["x-caption-use"] === "scan";
+  const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
+  const allowance =
+    meter === UNPAID_SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : meter === MONTHLY_SCANS ? monthlyScanSeconds(user.level) : allowanceFor(user.level, user.trial);
+  const spent = { code: meter === CAPTIONS ? "captions_spent" : "scans_spent", trial: user.trial, allowance };
   const refuseSpent = () => {
-    if (meter === SCANS && user.trial) throw new Refused(402, `You've used the ${hours(allowance)} of stream listening in your free trial. Start your plan now to hear more.`, spent);
-    if (meter === SCANS) throw new Refused(402, `You've used your free scan's ${hours(allowance)} of stream listening. Start a free trial to hear more.`, spent);
+    if (meter === UNPAID_SCANS && user.trial) throw new Refused(402, `You've used the ${hours(allowance)} of stream listening in your free trial. Start your plan now to hear more.`, spent);
+    if (meter === UNPAID_SCANS) throw new Refused(402, `You've used your free scan's ${hours(allowance)} of stream listening. Start a free trial to hear more.`, spent);
+    if (meter === MONTHLY_SCANS) throw new Refused(402, `You've used this month's ${hours(allowance)} of stream listening. It comes back on ${resetDay()}.`, spent);
     if (user.trial) throw new Refused(402, `You've used the free trial's ${hours(allowance)} of captions. Your plan's full hours start when the trial ends.`, spent);
     throw new Refused(402, `You've used this month's ${hours(allowance)} of captions. They come back on ${resetDay()}.`, spent);
   };
@@ -384,7 +390,7 @@ async function transcribe(req, res, env, user) {
     const amount = Math.min(7200, Math.max(1, Math.ceil(seconds)));
     await oneAtATime(user.id, async () => {
       const used = await usedSeconds(env, user, meter);
-      if (used >= allowance || (meter === SCANS && used + amount > allowance)) refuseSpent();
+      if (used >= allowance || (meter !== CAPTIONS && used + amount > allowance)) refuseSpent();
       if (used + amount > allowance) {
         throw new Refused(
           402,

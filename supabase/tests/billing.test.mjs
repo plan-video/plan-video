@@ -112,3 +112,30 @@ test("trial clip scans count each stream once, are read by their owner only, and
   await call(`/rest/v1/trial_scan_seconds?user_id=eq.${person.id}`, { token: person.token, method: "PATCH", body: { seconds: 0 } });
   assert.equal(sql(`select seconds from public.trial_scan_seconds where user_id = '${person.id}';`), "90");
 });
+
+test("a paid plan's clip scans count each stream once a month, are read by their owner only, and can't be taken back", async () => {
+  const person = await makeUser("month-scans");
+  const other = await makeUser("month-scans-other");
+  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "111" }), 1);
+  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "111" }), 1);
+  // Last month's streams don't count towards this one.
+  sql(`insert into public.clip_scans (user_id, month, stream) values ('${person.id}', date_trunc('month', now() at time zone 'utc')::date - interval '1 month', '999');`);
+  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "kick:abc" }), 2);
+  await refuses(rpc(ANON, "count_clip_scan", { broadcast: "111" }), "42501");
+
+  const theirs = await call(`/rest/v1/clip_scans?select=stream&user_id=eq.${person.id}`, { token: other.token });
+  assert.deepEqual(theirs.data, []);
+  await call(`/rest/v1/clip_scans?user_id=eq.${person.id}`, { token: person.token, method: "DELETE" });
+  const added = await call("/rest/v1/clip_scans", { token: other.token, method: "POST", body: { user_id: other.id, month: "2026-12-01", stream: "222" } });
+  assert.ok(added.status >= 400, `a person added a row: ${added.status}`);
+  assert.equal(sql(`select count(*) from public.clip_scans where user_id = '${person.id}';`), "3");
+
+  assert.equal(Number(await rpc(person.token, "add_scan_seconds", { amount: 60 })), 60);
+  assert.equal(Number(await rpc(person.token, "add_scan_seconds", { amount: 30 })), 90);
+  await refuses(rpc(person.token, "add_scan_seconds", { amount: 7201 }), "P0001");
+  await refuses(rpc(ANON, "add_scan_seconds", { amount: 60 }), "42501");
+  const listened = await call(`/rest/v1/scan_usage?select=seconds&user_id=eq.${person.id}`, { token: other.token });
+  assert.deepEqual(listened.data, []);
+  await call(`/rest/v1/scan_usage?user_id=eq.${person.id}`, { token: person.token, method: "PATCH", body: { seconds: 0 } });
+  assert.equal(sql(`select seconds from public.scan_usage where user_id = '${person.id}';`), "90");
+});

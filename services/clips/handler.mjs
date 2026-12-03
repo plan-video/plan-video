@@ -40,12 +40,14 @@ const BUSY_WAIT_MS = 2000;
 const BUSY_TRIES = 5;
 const RESULT_HOURS = 6;
 const CHANNEL_MINUTES = 5;
-/** Streams Free finds clips in, ever; FREE_CLIP_SCANS in apps/web/src/lib/plans.ts must match. */
+/** Streams Free finds clips in, ever; the Free plan's clipScans in apps/web/src/lib/plans.ts must match. */
 const FREE_SCANS = 1;
 /** Streams a free trial finds clips in on top of Free's; TRIAL_CLIP_SCANS in apps/web/src/lib/plans.ts must match. */
 const TRIAL_SCANS = 5;
 /** What a scan before paying hears at most, so they fit SCAN_MINUTES in services/transcribe. */
 const TRIAL_LISTEN_SECONDS = 36 * 60;
+/** Streams each paid plan finds clips in a calendar month (UTC), by access level; clipScans in apps/web/src/lib/plans.ts must match. */
+const SCANS_BY_LEVEL = { 2: 30, 3: 100, 4: 200 };
 
 export class Refused extends Error {
   /** `details` ride along in the answer, so the dashboard can say it in the person's language. */
@@ -193,10 +195,26 @@ function broadcastOf(link) {
   return link.source === "twitch" ? link.vod : `${link.source === "kick" ? "kick" : "yt"}:${link.vod}`;
 }
 
+/** UTC months, as clip_scans keys them. */
+const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
+
+function nextMonth() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+}
+
+/** The streams counted at `path` for the person, or a 503 when they can't be read. */
+async function countedStreams(env, user, path) {
+  const res = await supabaseCall(env, path, user.token).catch(() => null);
+  if (!res?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+  return ((await res.json().catch(() => null)) ?? []).map((scanned) => scanned.stream);
+}
+
 /**
- * Finding clips comes with Creator and up. Before paying, Free finds them in FREE_SCANS streams and a
- * free trial in TRIAL_SCANS more; a stream already counted can be scanned again. An unreadable row
- * finds none, so an outage never grants scans. True when the stream is to be counted once it's done.
+ * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month. Before paying, Free finds
+ * them in FREE_SCANS streams and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
+ * again. An unreadable row finds none, so an outage never grants scans. Returns how the stream is counted
+ * once it's done: `unpaid` scans also hear less.
  */
 async function mayScan(env, user, broadcast) {
   const res = await supabaseCall(env, `/rest/v1/user_data?select=access_level,trial_until&id=eq.${user.id}`, user.token).catch(() => null);
@@ -204,11 +222,18 @@ async function mayScan(env, user, broadcast) {
   const level = Number(row?.access_level);
   if (!(level >= 1)) throw new Refused(402, "Finding clips comes with Creator and up.", { code: "clips_plan" });
   const inTrial = Date.parse(row.trial_until ?? "") > Date.now();
-  if (level >= 2 && !inTrial) return false;
-  const counted = await supabaseCall(env, `/rest/v1/trial_clip_scans?select=stream&user_id=eq.${user.id}`, user.token).catch(() => null);
-  if (!counted?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
-  const streams = ((await counted.json().catch(() => null)) ?? []).map((scanned) => scanned.stream);
-  if (streams.includes(broadcast)) return true;
+  if (level >= 2 && !inTrial) {
+    const allowance = SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))];
+    const streams = await countedStreams(env, user, `/rest/v1/clip_scans?select=stream&user_id=eq.${user.id}&month=eq.${thisMonth()}`);
+    if (!streams.includes(broadcast) && streams.length >= allowance) {
+      const resets = nextMonth();
+      throw new Refused(402, `You've found clips in this month's ${allowance} streams. They come back on ${resets.slice(0, 10)}.`, { code: "clips_month_spent", allowance, resets });
+    }
+    return { count: "count_clip_scan", unpaid: false };
+  }
+  const streams = await countedStreams(env, user, `/rest/v1/trial_clip_scans?select=stream&user_id=eq.${user.id}`);
+  const counter = { count: "count_trial_scan", unpaid: true };
+  if (streams.includes(broadcast)) return counter;
   if (inTrial && streams.length >= FREE_SCANS + TRIAL_SCANS) {
     throw new Refused(402, `You've found clips in the ${TRIAL_SCANS} streams your free trial includes. Start your plan now to keep going.`, {
       code: "clips_trial_spent",
@@ -219,12 +244,12 @@ async function mayScan(env, user, broadcast) {
   if (!inTrial && streams.length >= FREE_SCANS) {
     throw new Refused(402, "You've used your free stream scan. Start a free trial to find clips in more streams.", { code: "clips_free_spent", allowance: TRIAL_SCANS });
   }
-  return true;
+  return counter;
 }
 
-async function countTrialScan(env, user, broadcast) {
-  const res = await supabaseCall(env, "/rest/v1/rpc/count_trial_scan", user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
-  if (!res?.ok) console.error(`clips: ${user.id}'s trial scan of ${broadcast} wasn't counted`);
+async function countScan(env, user, counter, broadcast) {
+  const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
+  if (!res?.ok) console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted`);
 }
 
 /** Headers for the services this one asks on the person's behalf: their sign-in and where they are. */
@@ -632,11 +657,11 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
   }
 
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
-  const unpaid = await mayScan(env, user, broadcastOf(link));
+  const counter = await mayScan(env, user, broadcastOf(link));
   limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
   const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands }, (say, signal) =>
-    scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
-      if (unpaid) await countTrialScan(env, user, result.video.id);
+    scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: counter.unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
+      await countScan(env, user, counter, result.video.id);
       return result;
     }),
   );

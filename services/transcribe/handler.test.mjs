@@ -42,7 +42,8 @@ const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO } = {}) {
   const usage = new Map();
   const scans = new Map();
-  const state = { usage, scans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
+  const monthScans = new Map();
+  const state = { usage, scans, monthScans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
@@ -59,6 +60,15 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
     if (url === `${SUPABASE}/rest/v1/rpc/add_trial_scan_seconds`) {
       const total = (scans.get(idOf(token)) ?? 0) + JSON.parse(init.body).amount;
       scans.set(idOf(token), total);
+      return Response.json(total);
+    }
+    if (url.startsWith(`${SUPABASE}/rest/v1/scan_usage`)) {
+      const seconds = monthScans.get(idOf(token));
+      return Response.json(seconds === undefined ? [] : [{ seconds }]);
+    }
+    if (url === `${SUPABASE}/rest/v1/rpc/add_scan_seconds`) {
+      const total = (monthScans.get(idOf(token)) ?? 0) + JSON.parse(init.body).amount;
+      monthScans.set(idOf(token), total);
       return Response.json(total);
     }
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
@@ -381,12 +391,37 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
   try {
     over.fake.usage.set("over", 3600);
     assert.equal((await send(over.url, tokenFor("over"), 10)).status, 200);
-    // Outside a trial a scan is captions like any other.
-    assert.equal((await send(over.url, tokenFor("over"), 10, { "X-Caption-Use": "scan" })).status, 200);
-    assert.equal(over.fake.usage.get("over"), 3620);
-    assert.equal(over.fake.scans.size, 0);
+    assert.equal(over.fake.usage.get("over"), 3610);
   } finally {
     await over.close();
+  }
+});
+
+test("a paid plan's scans hear 36 minutes a stream each month, apart from its captions", async () => {
+  const scan = { "X-Caption-Use": "scan" };
+  const creator = await setup({ level: 2 });
+  try {
+    creator.fake.usage.set("creator", 10 * 3600);
+    assert.equal((await send(creator.url, tokenFor("creator"), 60, scan)).status, 200, "spent captions don't stop a scan");
+    assert.equal(creator.fake.monthScans.get("creator"), 60);
+    assert.equal(creator.fake.usage.get("creator"), 10 * 3600);
+    assert.equal(creator.fake.scans.size, 0);
+    creator.fake.monthScans.set("creator", 30 * 36 * 60 - 30);
+    const listened = await send(creator.url, tokenFor("creator"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(listened.body.allowance, 30 * 36 * 60);
+    assert.match(listened.body.error, /this month's 18 hours of stream listening/);
+    assert.equal(creator.fake.monthScans.get("creator"), 30 * 36 * 60 - 30);
+  } finally {
+    await creator.close();
+  }
+  const pro = await setup({ level: 3 });
+  try {
+    pro.fake.monthScans.set("pro", 30 * 36 * 60);
+    assert.equal((await send(pro.url, tokenFor("pro"), 60, scan)).status, 200, "Pro hears 100 streams' worth");
+  } finally {
+    await pro.close();
   }
 });
 
