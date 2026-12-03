@@ -11,7 +11,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts | 10 a month | Unlimited | Unlimited | Unlimited |
 | Export | 1080p | 4K | 4K | 4K |
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
-| Find clips in streams | 1 stream, once | Yes | Yes | Yes |
+| Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
 | X | No | Yes | Yes | Yes |
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
