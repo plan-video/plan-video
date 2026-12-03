@@ -29,21 +29,11 @@ const deviceQuery = typeof window !== "undefined" && typeof window.matchMedia ==
 const [deviceTheme, setDeviceTheme] = createSignal<DashboardTheme>(deviceQuery?.matches ? "light" : "dark");
 deviceQuery?.addEventListener("change", (event) => setDeviceTheme(event.matches ? "light" : "dark"));
 
-export type ThemeSurface = "site" | "app";
-
-/** Tested as index.html tests it before the first paint; EditorColorMode (app.tsx) keeps it right as the address changes. */
-const atSite = () => typeof window !== "undefined" && !/^\/(dashboard|try|projects)(\/|$)/.test(location.pathname) && !/^\/(p|connect)\/[^/]+\/?$/.test(location.pathname);
-const [surface, setSurface] = createSignal<ThemeSurface>(atSite() ? "site" : "app");
-
-export function setThemeSurface(next: ThemeSurface) {
-  setSurface(next);
-}
-
-/** Shared by the dashboard, the editor and the site; until one is picked, light on the site and dark in the app. */
+/** Shared by the dashboard, the editor and the site; dark until one is picked. */
 export const dashboardTheme = (): DashboardTheme => {
   const picked = choice();
   if (picked === "system") return deviceTheme();
-  return picked ?? (surface() === "site" ? "light" : "dark");
+  return picked ?? "dark";
 };
 
 /** What was picked, before "system" turns into this device's light or dark. */
