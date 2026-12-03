@@ -12,7 +12,7 @@ import { LoadingScreen, PageLoader } from "@/components/page-loader";
 import { AuthProvider, useAuth } from '@/context/auth';
 import { useColorMode } from "@kobalte/core";
 import { signedInUserId } from '@/lib/guest';
-import { dashboardTheme, setThemeSurface } from "@/lib/dashboard-theme";
+import { dashboardTheme } from "@/lib/dashboard-theme";
 import { AnalyticsConsent } from '@/components/analytics-consent';
 import { ScreenTooSmall, UnlessTooSmall } from '@/components/screen-too-small';
 import { UnlessUnsupported, UnsupportedBrowser } from '@/components/unsupported-browser';
@@ -150,14 +150,13 @@ function CloudSync() {
   return null;
 }
 
-/** `site-light` on <html> turns the site's own colours (index.css), as index.html does before the first paint. Until a theme is picked, the site is light and the app dark. */
+/** `site-light` on <html> turns the site's own colours (index.css), as index.html does before the first paint. Until a theme is picked, both are dark. */
 function EditorColorMode() {
   const location = useLocation();
   const { setColorMode } = useColorMode();
 
   createRenderEffect(() => {
     const site = isSitePath(location.pathname) || sitePagesInApp() > 0;
-    setThemeSurface(site ? 'site' : 'app');
     setColorMode(site || isEditorPath(location.pathname) ? dashboardTheme() : 'dark');
     document.documentElement.classList.toggle('site-light', site && dashboardTheme() === 'light');
   });

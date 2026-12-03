@@ -1892,7 +1892,12 @@ function MediaEditor(props: { slot: MediaSlot }) {
             <div class="@container">
             <div
               class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 rounded-xl border p-3 transition-colors"
-              classList={{ "border-primary bg-primary/5": dragging(), "border-(--border-input)": !dragging() }}
+              classList={{
+                "border-primary bg-primary/5": dragging(),
+                "border-(--border-input)": !dragging(),
+                // The tall thumbnail spans both rows; without this its height spreads into the gap under the buttons.
+                "@xl:grid-rows-[auto_1fr]": tall(item()) && hasMore(),
+              }}
               {...handlers}
             >
                 <div

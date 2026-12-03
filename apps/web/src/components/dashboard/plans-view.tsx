@@ -9,6 +9,7 @@ import { Segmented } from "@/components/publish/controls";
 import { CARD_COLORS, CARD_DEEP, cardColor, type CardColor } from "@/lib/card-colors";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { showPurchaseSuccess } from "@/components/purchase-success";
 import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
@@ -126,13 +127,15 @@ export function DashboardPlansView() {
     void go("confirm", async () => {
       const done = await startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan));
       if (!done) return;
-      if (done.updated) {
-        const sameBilling = choice.plan.id === summary()?.plan;
+      const sameBilling = choice.plan.id === summary()?.plan;
+      const upgraded = !!done.updated && !sameBilling && chargeNow();
+      if (done.updated && !upgraded) {
         toast.success(sameBilling ? (choice.billing === "yearly" ? t("Switched to yearly billing") : t("Switched to monthly billing")) : t("Switched to {plan}", { plan: t(choice.plan.name) }));
       }
       setPickedAccounts(undefined);
       await refetch();
       setConfirmOpen(false);
+      if (upgraded) showPurchaseSuccess();
     });
   };
 

@@ -24,10 +24,9 @@
           else localStorage.setItem("kb-color-mode", apply("dark"));
 
           // The theme, as src/lib/dashboard-theme.ts resolves it: the one
-          // picked in the dashboard or the site's footer, else light on the
-          // site's pages and dark in the app. The site's pages take it from
-          // the first paint (EditorColorMode in app.tsx keeps it after
-          // that). A shared post (/p/<id>, src/pages/post-preview.tsx) and a
+          // picked in the dashboard or the site's footer, else dark. The
+          // site's pages take it from the first paint (EditorColorMode in
+          // app.tsx keeps it after that). A shared post (/p/<id>, src/pages/post-preview.tsx) and a
           // client connect link (/connect/<link>, src/pages/connect.tsx) are
           // drawn in the dashboard's own palette, as the dashboard draws it
           // over the dark mode.
@@ -39,7 +38,7 @@
             document.documentElement.classList.add("dashboard-theme");
             document.documentElement.dataset.dashboardTheme = picked || "dark";
           } else if (!/^\/(dashboard|try|projects)(\/|$)/.test(location.pathname)) {
-            var site = picked || "light";
+            var site = picked || "dark";
             apply(site);
             if (site === "light") document.documentElement.classList.add("site-light");
           }
@@ -159,7 +158,7 @@
       }
     </style>
     <!-- Fetched with the page, not once the stylesheet asks for it, so the site's text is ready when the hero rises in. -->
-    <link rel="preload" href="/src/assets/fonts/Inter-Variable-Latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/assets/fonts/Inter-400-Latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/src/assets/fonts/Geist-Variable-Latin.woff2" as="font" type="font/woff2" crossorigin />
     <link href="/src/index.css" rel="stylesheet">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
