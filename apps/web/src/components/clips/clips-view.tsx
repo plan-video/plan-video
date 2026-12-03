@@ -11,6 +11,7 @@ import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { ChatArt } from "@/components/dashboard/empty-art";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { createProjectMarquee } from "@/components/dashboard/project-marquee";
@@ -43,7 +44,7 @@ import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelCard, ChannelGrid, Channe
 import { ClipEditor, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { fetchAhead } from "./clip-media";
-import { ClipList, StoryboardThumb, type ViewerClips } from "./clip-list";
+import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
@@ -458,87 +459,41 @@ export function DashboardClipsView() {
         <DropHint />
       </Show>
       <DashboardPageHeader crumbs={crumbs()} noPhoneCrumbs={!!selected()}>
-        <Show when={open.stream}>
-          {(stream) => (
-            <>
-              <Show when={isUploads(stream().video.id)}>
-                <UploadClipsButton look="header" busy={uploading() > 0} onFiles={addUploads} />
-              </Show>
-              <Show when={!isViewerClip(stream().video.id) && !isUploads(stream().video.id) && !isChat(stream().video.id) && stream().video.id} keyed>
-                <AddClip stream={stream()} onAdd={addClip} />
-              </Show>
-              <DropdownMenu placement="bottom-end">
-                <DropdownMenuTrigger as={Button} variant="secondary" size="icon-square" aria-label={t("More")}>
-                  <Icon name="more-three-dots-small-horizontal" class="size-5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuContent>
-                    <Show when={clipActions()}>
-                      {(actions) => (
-                        <>
-                          <DropdownMenuItem tone="neutral" disabled={!!actions().busy()} onSelect={() => actions().download()}>
-                            {t("Download")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      )}
-                    </Show>
-                    <Show when={watched()}>
-                      {(video) => (
-                        <>
-                          <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(video().id, video().source, video().login), "_blank", "noopener")}>
-                            {t("Watch on {platform}", { platform: SOURCE_NAMES[video().source ?? "twitch"] })}
-                          </DropdownMenuItem>
-                          <Show when={!isViewerClip(video().id)}>
-                            <DropdownMenuItem tone="neutral" onSelect={() => void find(video().id, true)}>
-                              {t("Find clips again")}
-                            </DropdownMenuItem>
-                          </Show>
-                          <DropdownMenuSeparator />
-                        </>
-                      )}
-                    </Show>
-                    <DropdownMenuItem variant="destructive" onSelect={() => removeStreams([unwrap(stream())])}>
-                      {removeLabel(stream())}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenuPortal>
-              </DropdownMenu>
-              <Show when={clipActions()}>
-                {(actions) => (
-                  <Show
-                    when={actions().busy()}
-                    fallback={
-                      <>
-                        <Button variant="secondary" class="px-2.5" onClick={() => actions().openInEditor()}>
-                          {t("Open in editor")}
-                        </Button>
-                        <Button class="px-2.5" onClick={() => actions().schedule()}>
-                          {t("Schedule")}
-                        </Button>
-                      </>
-                    }
+        <Show when={clipActions()}>
+          {(actions) => (
+            <Show
+              when={actions().busy()}
+              fallback={
+                <>
+                  <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
+                    <Icon name="download" class="size-4" />
+                  </Button>
+                  <Button variant="secondary" class="px-2.5" onClick={() => actions().openInEditor()}>
+                    {t("Open in editor")}
+                  </Button>
+                  <Button class="px-2.5" onClick={() => actions().schedule()}>
+                    {t("Schedule")}
+                  </Button>
+                </>
+              }
+            >
+              {(now) => (
+                <>
+                  <span
+                    role="status"
+                    class="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground tabular-nums shadow-(--button-secondary-shadow) max-sm:hidden"
                   >
-                    {(now) => (
-                      <>
-                        <span
-                          role="status"
-                          class="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground tabular-nums shadow-(--button-secondary-shadow) max-sm:hidden"
-                        >
-                          <Show when={now().progress} fallback={<Icon name="spinner-loader" class="size-4 animate-spin text-muted-foreground" />}>
-                            {(progress) => <span aria-hidden="true" class="absolute inset-0 origin-left bg-primary/25" style={{ transform: `scaleX(${progress() / 100})` }} />}
-                          </Show>
-                          <span class="relative">{actions().busyText()}</span>
-                        </span>
-                        <Button variant="secondary" class="px-2.5" onClick={() => actions().cancel()}>
-                          {t("Cancel")}
-                        </Button>
-                      </>
-                    )}
-                  </Show>
-                )}
-              </Show>
-            </>
+                    <Show when={now().progress} fallback={<Icon name="spinner-loader" class="size-4 animate-spin text-muted-foreground" />}>
+                      {(progress) => <span aria-hidden="true" class="absolute inset-0 origin-left bg-primary/25" style={{ transform: `scaleX(${progress() / 100})` }} />}
+                    </Show>
+                    <span class="relative">{actions().busyText()}</span>
+                  </span>
+                  <Button variant="secondary" class="px-2.5" onClick={() => actions().cancel()}>
+                    {t("Cancel")}
+                  </Button>
+                </>
+              )}
+            </Show>
           )}
         </Show>
       </DashboardPageHeader>
@@ -598,6 +553,43 @@ export function DashboardClipsView() {
                   plain={isUploads(stream().video.id) || isChat(stream().video.id)}
                   seconds={stream().video.seconds}
                   onAdd={isViewerClip(stream().video.id) ? undefined : addClip}
+                  tools={
+                    <>
+                      <Show when={isUploads(stream().video.id)}>
+                        <UploadClipsButton look="list" busy={uploading() > 0} onFiles={addUploads} />
+                      </Show>
+                      <Show when={!isViewerClip(stream().video.id) && !isUploads(stream().video.id) && !isChat(stream().video.id) && stream().video.id} keyed>
+                        <AddClip stream={stream()} onAdd={addClip} />
+                      </Show>
+                      <DropdownMenu placement="bottom-end">
+                        <DropdownMenuTrigger as="button" type="button" class={LIST_TOOL} aria-label={t("More")} title={t("More")}>
+                          <PlaneIcon name="more" class="size-3.5" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuContent class="w-44">
+                            <Show when={watched()}>
+                              {(video) => (
+                                <>
+                                  <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(video().id, video().source, video().login), "_blank", "noopener")}>
+                                    {t("Watch on {platform}", { platform: SOURCE_NAMES[video().source ?? "twitch"] })}
+                                  </DropdownMenuItem>
+                                  <Show when={!isViewerClip(video().id)}>
+                                    <DropdownMenuItem tone="neutral" onSelect={() => void find(video().id, true)}>
+                                      {t("Find clips again")}
+                                    </DropdownMenuItem>
+                                  </Show>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                            </Show>
+                            <DropdownMenuItem variant="destructive" onSelect={() => removeStreams([unwrap(stream())])}>
+                              {removeLabel(stream())}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenu>
+                    </>
+                  }
                   empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
                 />
               </aside>

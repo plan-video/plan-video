@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { MOST_UPLOAD_SECONDS, clipOfUpload, keepFile, readUpload, uploadTitle } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
 
+import { LIST_TOOL } from "./clip-list";
+
 import type { ClipEdit } from "@/lib/clip-studio";
 
 const ACCEPT = "video/*,.mp4,.mov,.m4v,.webm,.mkv";
@@ -41,7 +43,7 @@ export async function clipsOfFiles(files: File[]): Promise<ClipEdit[]> {
 }
 
 /** Opens the file picker; `box` sits in the link box, mirroring its send button; `header` beside the open clip's actions. */
-export function UploadClipsButton(props: { look: "box" | "header"; busy: boolean; onFiles(files: File[]): void }) {
+export function UploadClipsButton(props: { look: "box" | "list"; busy: boolean; onFiles(files: File[]): void }) {
   let input!: HTMLInputElement;
   return (
     <>
@@ -58,7 +60,7 @@ export function UploadClipsButton(props: { look: "box" | "header"; busy: boolean
         }}
       />
       <Show
-        when={props.look === "header"}
+        when={props.look === "list"}
         fallback={
           <Button
             variant="ghost"
@@ -72,10 +74,9 @@ export function UploadClipsButton(props: { look: "box" | "header"; busy: boolean
           </Button>
         }
       >
-        <Button variant="secondary" disabled={props.busy} class="gap-1.5 pr-2.5 pl-2 max-md:w-7 max-md:px-0" title={t("Add your own videos")} onClick={() => input.click()}>
+        <button type="button" disabled={props.busy} class={LIST_TOOL} aria-label={t("Add your own videos")} title={t("Add your own videos")} onClick={() => input.click()}>
           <Icon name={props.busy ? "spinner-loader" : "upload"} class={props.busy ? "size-4 animate-spin" : "size-4"} />
-          <span class="max-md:sr-only">{t("Upload")}</span>
-        </Button>
+        </button>
       </Show>
     </>
   );

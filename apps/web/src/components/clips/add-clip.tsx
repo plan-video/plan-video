@@ -4,11 +4,11 @@
 
 import { createSignal } from "solid-js";
 
-import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Button } from "@/components/ui/button";
+import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 
+import { LIST_TOOL } from "./clip-list";
 import { PickTime } from "./pick-time";
 
 import type { ClipStream } from "@/lib/clip-studio";
@@ -19,15 +19,9 @@ export function AddClip(props: { stream: ClipStream; onAdd(at: number, length: n
 
   return (
     <>
-      <Button
-        variant="secondary"
-        class={cx("gap-1.5 pr-2.5 pl-2 max-md:w-7 max-md:px-0", pick() && "bg-secondary-hover")}
-        aria-label={t("Add a clip")}
-        onClick={() => setPick(true)}
-      >
-        <Icon name="plus-add" class="size-4" />
-        <span class="max-md:sr-only">{t("Add a clip")}</span>
-      </Button>
+      <button type="button" class={cx(LIST_TOOL, pick() && "bg-accent text-foreground")} aria-label={t("Add a clip")} title={t("Add a clip")} onClick={() => setPick(true)}>
+        <PlaneIcon name="plus" class="size-3.5" />
+      </button>
       <PickTime video={props.stream.video} open={pick()} onOpenChange={setPick} onAdd={props.onAdd} />
     </>
   );

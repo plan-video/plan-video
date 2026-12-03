@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
@@ -74,7 +74,13 @@ type ClipListProps = {
   seconds?: number;
   /** Adds a clip at a spot picked on the map. */
   onAdd?(at: number, length: number): void;
+  /** The stream's own buttons, at the header's end. */
+  tools?: JSX.Element;
 };
+
+/** A small icon button in the list's header, beside the sort. */
+export const LIST_TOOL =
+  "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50 data-[expanded]:bg-accent data-[expanded]:text-foreground";
 
 /** How many clips after the open one are fetched ahead. */
 const UP_NEXT = 2;
@@ -168,6 +174,7 @@ export function ClipList(props: ClipListProps) {
             </For>
           </div>
         </Show>
+        <div class="-mr-1 flex shrink-0 items-center gap-0.5">
         <Show when={!props.plain}>
           <DropdownMenu placement="bottom-end">
             <DropdownMenuTrigger
@@ -175,7 +182,7 @@ export function ClipList(props: ClipListProps) {
               type="button"
               aria-label={t("Sort clips: {order}", { order: orderLabel(order(), tab()) })}
               title={orderLabel(order(), tab())}
-              class="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground"
+              class={LIST_TOOL}
             >
               <PlaneIcon name="preferences" class="size-3.5" />
             </DropdownMenuTrigger>
@@ -195,6 +202,8 @@ export function ClipList(props: ClipListProps) {
             </DropdownMenuPortal>
           </DropdownMenu>
         </Show>
+        {props.tools}
+        </div>
       </div>
       <Show when={!props.plain && props.seconds && (mapped().length || (tab() === "found" && props.onAdd))}>
         <StreamMap clips={mapped()} seconds={props.seconds!} board={props.board} onAdd={tab() === "found" ? props.onAdd : undefined} />

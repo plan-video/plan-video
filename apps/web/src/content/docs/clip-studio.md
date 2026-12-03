@@ -18,7 +18,7 @@ Clips your chat asked for are marked too: when someone typed one of your chat co
 
 ### Find a moment the scan missed
 
-Open **Add a clip** at the top of a stream, watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.
+Press **+** (Add a clip) above the stream's list of clips, watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.
 
 ### Your channels
 
@@ -85,7 +85,7 @@ Under the preview, the timeline shows the clip's sound and words, with a lane fo
 ### When it's ready
 
 - **Schedule** opens the clip in [New post](/docs/create-a-post) with its title and caption.
-- **Download**, under the **More** button beside it, saves it as an MP4.
+- **Download**, the arrow button beside it, saves it as an MP4.
 - **Open in editor** makes it a project in the [video editor](/docs/editor), where you can change it in every way.
 
 Your clips and the changes you make are kept on this device.
