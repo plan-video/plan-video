@@ -10,8 +10,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { budgetsFor, checkBudgets, clientFor, cost, holdBudgets, json, limit, mostCost, Refused, settleBudgets, userFor } from "./handler.mjs";
 
 export const MODEL = "claude-haiku-5-5";
-/** Spend is counted at Haiku 5.5's input price; Opus 5.5's (find.mjs) is 40 times that. */
-export const PRICE_VS_HAIKU = 40;
 /** Windows per call: given many more at once, Haiku sometimes stops after a few clips. */
 const WINDOWS_PER_CALL = 6;
 const MAX_TOKENS = 16000;
