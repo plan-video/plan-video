@@ -18,6 +18,7 @@ plan.video is the all-in-one social media scheduler, with a video editor built i
 ## What you can do
 
 - **Schedule posts** to TikTok, YouTube, Instagram, Facebook, Threads, X, LinkedIn and Bluesky from one calendar. Pinterest is [coming soon](/docs/coming-soon).
+- **Turn streams into clips** with [Clip Studio](/docs/clip-studio): paste a Twitch, Kick or YouTube stream and get vertical clips with captions, ready to post.
 - **Edit videos** in [the editor](/docs/editor), with auto-captions, transcript cutting, transitions, effects and colour grading.
 - **Post in bulk** with [Bulk tools](/docs/bulk-tools): drop in a batch of files and schedule them all at once.
 - **See what works** in [Analytics](/docs/analytics), and post at your best times.
