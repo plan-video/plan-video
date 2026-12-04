@@ -951,7 +951,7 @@ function roomNow(counted, at, most) {
 }
 
 // apps/web/src/components/dashboard/types.ts
-var CLOSED_VIEWS = import.meta.env.DEV ? [] : ["clips", "twitch-bot"];
+var CLOSED_VIEWS = import.meta.env.DEV ? [] : ["twitch-bot"];
 
 // apps/web/src/lib/plans.ts
 var clipStudio = (line) => CLOSED_VIEWS.includes("clips") ? [] : [line];
@@ -967,13 +967,14 @@ var PLANS = [
     price: { monthly: 0, yearly: 0 },
     accounts: 3,
     captionHours: 0.25,
+    clipScans: 1,
     features: [
       msg("3 social accounts"),
       msg("5 GB storage"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
-      ...clipStudio(msg("Clip Studio for clips you already have")),
+      ...clipStudio(msg("Clip Studio finds clips in 1 stream")),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network")
     ]
@@ -985,6 +986,7 @@ var PLANS = [
     price: { monthly: 19, yearly: 15 },
     accounts: 15,
     captionHours: 10,
+    clipScans: 30,
     builds: msg("Free"),
     features: [
       msg("15 social accounts"),
@@ -992,7 +994,7 @@ var PLANS = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
-      ...clipStudio(msg("Clip Studio finds clips in your streams")),
+      ...clipStudio(msg("Clip Studio finds clips in 30 streams a month")),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
@@ -1006,8 +1008,9 @@ var PLANS = [
     price: { monthly: 39, yearly: 31 },
     accounts: 40,
     captionHours: 20,
+    clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), msg("Unlimited team members")],
+    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 100 streams a month")), msg("Unlimited team members")],
     popular: true
   },
   {
@@ -1017,8 +1020,9 @@ var PLANS = [
     price: { monthly: 79, yearly: 63 },
     accounts: 100,
     captionHours: 40,
+    clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then \u20AC1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Unlimited team members")],
+    features: [msg("100 social accounts, then \u20AC1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 200 streams a month")), msg("Unlimited team members")],
     extraAccounts: { included: 100, price: 1 }
   }
 ];
