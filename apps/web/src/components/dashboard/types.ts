@@ -56,5 +56,5 @@ export type TemplateCard = {
   previewKind: TemplatePreviewKind;
 };
 
-/** Pages kept out of reach in production while they're built; a dev server opens them. */
-export const CLOSED_VIEWS: readonly DashboardView[] = import.meta.env.DEV ? [] : ["twitch-bot"];
+/** Dashboard pages kept out of reach while they're built. */
+export const CLOSED_VIEWS: readonly DashboardView[] = [];

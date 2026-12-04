@@ -951,7 +951,7 @@ function roomNow(counted, at, most) {
 }
 
 // apps/web/src/components/dashboard/types.ts
-var CLOSED_VIEWS = false ? [] : ["twitch-bot"];
+var CLOSED_VIEWS = [];
 
 // apps/web/src/lib/plans.ts
 var clipStudio = (line) => CLOSED_VIEWS.includes("clips") ? [] : [line];
