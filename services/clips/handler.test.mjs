@@ -355,7 +355,7 @@ function heldScan({ deaf = false } = {}) {
   const real = globalThis.fetch;
   // Signed in on Creator, with no streams counted yet this month.
   const database = { "/auth/v1/user": { id: "u-page" }, "/rest/v1/user_data": [{ access_level: 2, trial_until: null }], "/rest/v1/clip_scans": [], "/rest/v1/rpc/count_clip_scan": 1 };
-  globalThis.fetch = async (url, init) => (String(url).startsWith(supabase) ? Response.json(database[new URL(url).pathname]) : real(url, init));
+  globalThis.fetch = async (url, init) => (new URL(url).origin === supabase ? Response.json(database[new URL(url).pathname]) : real(url, init));
   const pageEnv = { ...env, supabaseUrl: supabase, supabaseAnonKey: "anon", requireInvite: false };
   const send = (method, body) => {
     const call = page(method, body);
