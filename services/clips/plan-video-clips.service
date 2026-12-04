@@ -15,6 +15,9 @@ WorkingDirectory=/opt/plan-video-clips
 ExecStart=/usr/bin/node server.mjs
 Restart=always
 RestartSec=2
+# yt-dlp writes refreshed cookies back to YTDLP_COOKIES, so the file lives in /var/lib/plan-video-clips.
+StateDirectory=plan-video-clips
+StateDirectoryMode=0700
 # Two scans at once, each holding a few windows of sound and one clip on disk.
 MemoryMax=768M
 NoNewPrivileges=true

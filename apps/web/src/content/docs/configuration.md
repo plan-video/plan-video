@@ -141,7 +141,7 @@ Optional: `clips` works without it.
 
 | Key | | What it does |
 | --- | --- | --- |
-| `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Give it to `planvideo-clips` with mode `600`. |
+| `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Put it at `/var/lib/plan-video-clips/cookies.txt`, the one folder the service can write to, owned by `planvideo-clips` with mode `600`. |
 
 ## twitch.env
 
