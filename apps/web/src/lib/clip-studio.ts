@@ -557,7 +557,7 @@ export const LINE_PLACES: { id: LinePlaces; label: string }[] = [
   { id: "around", label: msg("Boxes") },
 ];
 
-/** What lines start as: a game layout's, or the first switched on. */
+/** What lines start as when first switched on. */
 export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
