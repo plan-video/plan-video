@@ -38,6 +38,8 @@ await build({
   banner: { js: "// Built by scripts/build-posting.mjs from apps/web/src/dapi/server/posts.ts. Don't edit: run `npm run posting`." },
   // A dependency of this service, as it is of the MCP SDK.
   external: ["zod"],
+  // Node has no import.meta.env; this server is always a production build.
+  define: { "import.meta.env.DEV": "false" },
   plugins: [app],
   logLevel: "warning",
 });
