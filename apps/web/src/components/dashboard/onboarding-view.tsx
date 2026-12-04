@@ -25,7 +25,7 @@ import { LanguagePicker } from "./language-picker";
 import { OnboardingSky } from "./onboarding-preview";
 import { PlaneIcon, type PlaneIconName } from "./plane-icons";
 import { TimeZonePicker } from "./time-zone-picker";
-import type { DashboardView } from "./types";
+import { CLOSED_VIEWS, type DashboardView } from "./types";
 
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 0];
 
@@ -513,6 +513,9 @@ export function DashboardOnboardingView(props: { onDone(view?: DashboardView): v
 
               <Match when={step() === "done"}>
                 <div class={ROWS}>
+                  <Show when={!CLOSED_VIEWS.includes("clips")}>
+                    <NextRow icon="clips" title={t("Turn a stream into clips for free")} onClick={() => props.onDone("clips")} />
+                  </Show>
                   <NextRow icon="edit" title={t("Plan your first post")} onClick={() => props.onDone("new-post")} />
                   {/* The editor needs a computer. */}
                   <Show when={!isPhone()}>

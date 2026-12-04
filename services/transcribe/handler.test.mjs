@@ -41,7 +41,9 @@ const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 
 function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO } = {}) {
   const usage = new Map();
-  const state = { usage, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
+  const scans = new Map();
+  const monthScans = new Map();
+  const state = { usage, scans, monthScans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
@@ -51,6 +53,24 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
     if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/trial_scan_seconds`)) {
+      const seconds = scans.get(idOf(token));
+      return Response.json(seconds === undefined ? [] : [{ seconds }]);
+    }
+    if (url === `${SUPABASE}/rest/v1/rpc/add_trial_scan_seconds`) {
+      const total = (scans.get(idOf(token)) ?? 0) + JSON.parse(init.body).amount;
+      scans.set(idOf(token), total);
+      return Response.json(total);
+    }
+    if (url.startsWith(`${SUPABASE}/rest/v1/scan_usage`)) {
+      const seconds = monthScans.get(idOf(token));
+      return Response.json(seconds === undefined ? [] : [{ seconds }]);
+    }
+    if (url === `${SUPABASE}/rest/v1/rpc/add_scan_seconds`) {
+      const total = (monthScans.get(idOf(token)) ?? 0) + JSON.parse(init.body).amount;
+      monthScans.set(idOf(token), total);
+      return Response.json(total);
+    }
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
       const seconds = usage.get(idOf(token));
       return Response.json(seconds === undefined ? [] : [{ seconds }]);
@@ -351,6 +371,19 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     const { code, trial: inTrial, allowance } = refused.body;
     assert.deepEqual({ code, inTrial, allowance }, { code: "captions_spent", inTrial: true, allowance: 3600 });
     assert.equal(trial.fake.heard, 0);
+
+    // Clip Studio's listening has its own 3.6 hours (6 scans of 36 minutes), apart from the spent captions.
+    const scan = { "X-Caption-Use": "scan" };
+    assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200);
+    assert.equal(trial.fake.scans.get("trial"), 60);
+    assert.equal(trial.fake.usage.get("trial"), 3600);
+    trial.fake.scans.set("trial", 5 * 36 * 60);
+    assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200, "the sixth scan, after Free's, still hears");
+    trial.fake.scans.set("trial", 6 * 36 * 60 - 30);
+    const listened = await send(trial.url, tokenFor("trial"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(trial.fake.scans.get("trial"), 6 * 36 * 60 - 30);
   } finally {
     await trial.close();
   }
@@ -358,8 +391,56 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
   try {
     over.fake.usage.set("over", 3600);
     assert.equal((await send(over.url, tokenFor("over"), 10)).status, 200);
+    assert.equal(over.fake.usage.get("over"), 3610);
   } finally {
     await over.close();
+  }
+});
+
+test("a paid plan's scans hear 36 minutes a stream each month, apart from its captions", async () => {
+  const scan = { "X-Caption-Use": "scan" };
+  const creator = await setup({ level: 2 });
+  try {
+    creator.fake.usage.set("creator", 10 * 3600);
+    assert.equal((await send(creator.url, tokenFor("creator"), 60, scan)).status, 200, "spent captions don't stop a scan");
+    assert.equal(creator.fake.monthScans.get("creator"), 60);
+    assert.equal(creator.fake.usage.get("creator"), 10 * 3600);
+    assert.equal(creator.fake.scans.size, 0);
+    creator.fake.monthScans.set("creator", 30 * 36 * 60 - 30);
+    const listened = await send(creator.url, tokenFor("creator"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(listened.body.allowance, 30 * 36 * 60);
+    assert.match(listened.body.error, /this month's 18 hours of stream listening/);
+    assert.equal(creator.fake.monthScans.get("creator"), 30 * 36 * 60 - 30);
+  } finally {
+    await creator.close();
+  }
+  const pro = await setup({ level: 3 });
+  try {
+    pro.fake.monthScans.set("pro", 30 * 36 * 60);
+    assert.equal((await send(pro.url, tokenFor("pro"), 60, scan)).status, 200, "Pro hears 100 streams' worth");
+  } finally {
+    await pro.close();
+  }
+});
+
+test("Free's one stream scan hears 36 minutes on the scan meter, apart from its 15 minutes of captions", async () => {
+  const free = await setup({ level: 1 });
+  try {
+    const scan = { "X-Caption-Use": "scan" };
+    free.fake.usage.set("free", 900);
+    assert.equal((await send(free.url, tokenFor("free"), 60, scan)).status, 200);
+    assert.equal(free.fake.scans.get("free"), 60);
+    assert.equal(free.fake.usage.get("free"), 900);
+    free.fake.scans.set("free", 36 * 60 - 30);
+    const listened = await send(free.url, tokenFor("free"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+    assert.equal(listened.body.allowance, 36 * 60);
+    assert.equal(free.fake.scans.get("free"), 36 * 60 - 30);
+  } finally {
+    await free.close();
   }
 });
 

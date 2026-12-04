@@ -30,6 +30,8 @@ export type Plan = {
   accounts: number;
   /** Auto-captions a month. MONTHLY_HOURS in services/transcribe/handler.mjs must match. */
   captionHours: number;
+  /** Streams Clip Studio finds clips in: a month on paid plans, ever on Free. SCANS_BY_LEVEL in services/clips/handler.mjs must match. */
+  clipScans: number;
   extraAccounts?: { included: number; price: number };
 };
 
@@ -43,6 +45,10 @@ export const FREE_POSTS_PER_MONTH = 10;
 export const TRIAL_DAYS = 7;
 /** Auto-captions during a trial, whatever the plan. TRIAL_HOURS in services/transcribe/handler.mjs must match. */
 export const TRIAL_CAPTION_HOURS = 1;
+/** Streams a trial finds clips in on top of Free's, whatever the plan. TRIAL_SCANS in services/clips/handler.mjs must match. */
+export const TRIAL_CLIP_SCANS = 5;
+/** Posts to X during a trial, whatever the plan. X_TRIAL in services/publisher/plans.mjs must match. */
+export const TRIAL_X_POSTS = { posts: 25, links: 5 };
 
 const [scheduledLimit, setScheduledLimit] = createSignal<number | undefined>();
 
@@ -66,13 +72,14 @@ export const PLANS: Plan[] = [
     price: { monthly: 0, yearly: 0 },
     accounts: 3,
     captionHours: 0.25,
+    clipScans: 1,
     features: [
       msg("3 social accounts"),
       msg("5 GB storage"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
-      ...clipStudio(msg("Clip Studio for clips you already have")),
+      ...clipStudio(msg("Clip Studio finds clips in 1 stream")),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
     ],
@@ -84,6 +91,7 @@ export const PLANS: Plan[] = [
     price: { monthly: 19, yearly: 15 },
     accounts: 15,
     captionHours: 10,
+    clipScans: 30,
     builds: msg("Free"),
     features: [
       msg("15 social accounts"),
@@ -91,7 +99,7 @@ export const PLANS: Plan[] = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
-      ...clipStudio(msg("Clip Studio finds clips in your streams")),
+      ...clipStudio(msg("Clip Studio finds clips in 30 streams a month")),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
@@ -105,8 +113,9 @@ export const PLANS: Plan[] = [
     price: { monthly: 39, yearly: 31 },
     accounts: 40,
     captionHours: 20,
+    clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), msg("Unlimited team members")],
+    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 100 streams a month")), msg("Unlimited team members")],
     popular: true,
   },
   {
@@ -116,8 +125,9 @@ export const PLANS: Plan[] = [
     price: { monthly: 79, yearly: 63 },
     accounts: 100,
     captionHours: 40,
+    clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then €1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Unlimited team members")],
+    features: [msg("100 social accounts, then €1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 200 streams a month")), msg("Unlimited team members")],
     extraAccounts: { included: 100, price: 1 },
   },
 ];
@@ -147,6 +157,17 @@ export function formatPrice(amount: number): string {
 export function trialNote(plan: Plan, billing: Billing, accounts?: number): string {
   if (billing === "yearly") return t("Free for {count} days, then {price} billed yearly", { count: TRIAL_DAYS, price: formatPrice(planPrice(plan, billing, accounts) * 12) });
   return t("Free for {count} days, then billed monthly", { count: TRIAL_DAYS });
+}
+
+/** What a free trial holds back, said wherever the trial is offered. */
+export function trialLimits(): string {
+  const hours = new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "hour", unitDisplay: "long" }).format(TRIAL_CAPTION_HOURS);
+  return t("The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.", {
+    hours,
+    streams: TRIAL_CLIP_SCANS,
+    posts: TRIAL_X_POSTS.posts,
+    links: TRIAL_X_POSTS.links,
+  });
 }
 
 export function priceNote(plan: Plan, billing: Billing, accounts?: number): string {

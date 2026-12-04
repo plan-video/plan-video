@@ -1,0 +1,42 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { createSignal } from "solid-js";
+
+import { t } from "@/lib/i18n";
+
+/** As services/clips answers a 402: no plan that finds clips, Free's one scan used, a free trial's streams all used, or a paid plan's for the month. */
+export type ClipsOut =
+  | { code: "clips_plan" }
+  | { code: "clips_free_spent"; allowance: number }
+  | { code: "clips_trial_spent"; allowance: number; until: string }
+  | { code: "clips_month_spent"; allowance: number; resets: string };
+
+const [out, setOut] = createSignal<ClipsOut | null>(null);
+
+/** Drawn as a dialog by ClipsOutDialog. */
+export const clipsOut = out;
+export const closeClipsOut = () => setOut(null);
+
+export function clipsOutTitle(info: ClipsOut) {
+  if (info.code === "clips_plan") return t("Finding clips comes with Creator");
+  if (info.code === "clips_free_spent") return t("You've used your free stream scan");
+  if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
+  return t("You've used your trial's stream scans");
+}
+
+/** Opens the dialog when `body` is one of the refusals it explains, and returns what it opened. */
+export function showClipsOut(body: unknown): ClipsOut | null {
+  const refusal = body as { code?: unknown; allowance?: unknown; until?: unknown; resets?: unknown } | null;
+  let next: ClipsOut | null = null;
+  if (refusal?.code === "clips_plan") next = { code: "clips_plan" };
+  else if (refusal?.code === "clips_free_spent" && typeof refusal.allowance === "number") next = { code: "clips_free_spent", allowance: refusal.allowance };
+  else if (refusal?.code === "clips_trial_spent" && typeof refusal.allowance === "number" && typeof refusal.until === "string") {
+    next = { code: "clips_trial_spent", allowance: refusal.allowance, until: refusal.until };
+  } else if (refusal?.code === "clips_month_spent" && typeof refusal.allowance === "number" && typeof refusal.resets === "string") {
+    next = { code: "clips_month_spent", allowance: refusal.allowance, resets: refusal.resets };
+  }
+  if (next) setOut(next);
+  return next;
+}

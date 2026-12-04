@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
@@ -15,7 +15,7 @@ const seconds = 1800;
 /** Twitch with three viewer clips, transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
 let made = 0;
 
-function fakes({ allowance = Infinity, chat = [], viewerClips = true, words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
+function fakes({ allowance = Infinity, chat = [], length = seconds, viewerClips = true, words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
   const calls = { transcribe: 0, agent: null, agents: 0, headers: [], loudness: 0, chat: 0 };
   // Each its own broadcast, so no test reads another's kept chat.
   const id = String(Number(VOD) + ++made);
@@ -28,7 +28,7 @@ function fakes({ allowance = Infinity, chat = [], viewerClips = true, words = [{
       if (Array.isArray(body)) {
         calls.chat += 1;
         const from = body[0].variables.contentOffsetSeconds;
-        const lines = [...chat, { t: seconds + 60, text: "gg" }].filter((line) => line.t >= from).sort((a, b) => a.t - b.t);
+        const lines = [...chat, { t: length + 60, text: "gg" }].filter((line) => line.t >= from).sort((a, b) => a.t - b.t);
         const edges = lines.map((line, i) => ({ node: { id: `${line.t}-${i}`, contentOffsetSeconds: line.t, message: { fragments: [{ text: line.text }] } } }));
         return Response.json([{ data: { video: { comments: { edges } } } }]);
       }
@@ -38,12 +38,12 @@ function fakes({ allowance = Infinity, chat = [], viewerClips = true, words = [{
         const edges = [700, 1200, 300, 100, 500, 900, 1000, 1400, 1550, 1700, 200, 1300].map((start, i) => ({ node: { slug: `Clip-${i}-slug`, title: `clip ${i}`, viewCount: 1000 - i * 50, durationSeconds: 30, videoOffsetSeconds: start + 30 } }));
         return Response.json({ data: { video: { clips: { edges } } } });
       }
-      return Response.json({ data: { video: { id, title: "GTA", lengthSeconds: seconds, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: "GTA" } } } });
+      return Response.json({ data: { video: { id, title: "GTA", lengthSeconds: length, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: "GTA" } } } });
     }
     if (href.startsWith("https://usher.ttvnw.net/")) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO="audio_only"\nhttps://cdn.test/a/audio_only/index.m3u8\n');
     if (href === "https://cdn.test/a/audio_only/index.m3u8") {
       const lines = ["#EXTM3U", '#EXT-X-MAP:URI="init-0.mp4"'];
-      for (let i = 0; i < seconds / 10; i++) lines.push("#EXTINF:10.000,", `${i}.mp4`);
+      for (let i = 0; i < length / 10; i++) lines.push("#EXTINF:10.000,", `${i}.mp4`);
       return new Response(lines.join("\n"));
     }
     if (href === env.transcribeUrl) {
@@ -60,7 +60,7 @@ function fakes({ allowance = Infinity, chat = [], viewerClips = true, words = [{
     throw new Error(`unexpected fetch ${href}`);
   };
   const sound = {
-    measureLoudness: async () => (calls.loudness++, Array.from({ length: seconds }, () => -30)),
+    measureLoudness: async () => (calls.loudness++, Array.from({ length }, () => -30)),
     usualLoudness: async () => -30,
     speechWav: async () => Buffer.alloc(64),
   };
@@ -164,8 +164,8 @@ test("typing !clip in chat asks for a clip of that moment, without hearing the w
 });
 
 /** Transcription that hears "clip that" at `at` seconds into the broadcast, and nothing else. */
-function sayingAt(at, { allowance = Infinity, chat = [] } = {}) {
-  const { calls, fetchImpl, sound } = fakes({ chat });
+function sayingAt(at, { allowance = Infinity, chat = [], length } = {}) {
+  const { calls, fetchImpl, sound } = fakes({ chat, length });
   sound.speechWav = async (audio, from, to) => Buffer.from(JSON.stringify([from, to]));
   const heard = [];
   const withSpeech = async (url, init = {}) => {
@@ -174,6 +174,7 @@ function sayingAt(at, { allowance = Infinity, chat = [] } = {}) {
     if (calls.transcribe > allowance) return Response.json({ error: "You've used this month's 10 hours of captions." }, { status: 402 });
     const [from, to] = JSON.parse(init.body.toString());
     heard.push([from, to]);
+    calls.headers.push(init.headers);
     const words = from <= at && at + 1 < to ? [{ text: "clip", start: at - from, end: at - from + 0.3 }, { text: "that!", start: at - from + 0.3, end: at - from + 0.6 }] : [{ text: "hmm", start: 1, end: 1.5 }];
     return Response.json([{ text: "", words }]);
   };
@@ -207,6 +208,18 @@ test("with clip words on, chat's !clip and the streamer's words mark the same st
   assert.deepEqual(marked.map((window) => window.said), [[{ phrase: "!clip", at: 75, by: "chat", command: "!clip", count: 1 }], [{ phrase: "clip that", at: 75 }, { phrase: "!clip", at: 77, by: "chat", command: "!clip", count: 1 }]]);
   assert.equal(result.chatAsked, 2);
   assert.deepEqual(result.listened, { words: ["clip that"], found: 1, until: seconds });
+});
+
+test("a free trial's scan hears at most 36 minutes of a stream, and marks it as a scan", async () => {
+  const { heard, calls, fetchImpl, sound } = sayingAt(1100, { length: 3600 });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], trial: true, fetchImpl, sound });
+  const sent = (stretches) => stretches.reduce((sum, [from, to]) => sum + (to - from), 0);
+  assert.ok(sent(heard) <= 36 * 60, `${sent(heard)} seconds sent`);
+  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+
+  const paid = sayingAt(1100, { length: 3600 });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], fetchImpl: paid.fetchImpl, sound: paid.sound });
+  assert.ok(sent(paid.heard) >= 3600, `${sent(paid.heard)} seconds sent on a paid plan`);
 });
 
 test("without clip words only the stretches that stood out are heard", async () => {
@@ -340,7 +353,9 @@ function heldScan({ deaf = false } = {}) {
   const held = { ...sound, speechWav };
   const supabase = "http://supabase.test";
   const real = globalThis.fetch;
-  globalThis.fetch = async (url, init) => (String(url).startsWith(supabase) ? Response.json({ id: "u-page" }) : real(url, init));
+  // Signed in on Creator, with no streams counted yet this month.
+  const database = { "/auth/v1/user": { id: "u-page" }, "/rest/v1/user_data": [{ access_level: 2, trial_until: null }], "/rest/v1/clip_scans": [], "/rest/v1/rpc/count_clip_scan": 1 };
+  globalThis.fetch = async (url, init) => (new URL(url).origin === supabase ? Response.json(database[new URL(url).pathname]) : real(url, init));
   const pageEnv = { ...env, supabaseUrl: supabase, supabaseAnonKey: "anon", requireInvite: false };
   const send = (method, body) => {
     const call = page(method, body);
@@ -464,4 +479,120 @@ test("a pick cut well apart from chat's loudest reaction is asked about again, a
   asked.length = 0;
   await secondLook(first, sent, windows, { messages, clips: [{ start: 1040, duration: 18, views: 5 }] }, answer([]));
   assert.deepEqual(asked, []);
+});
+
+/**
+ * POSTs a scan of `link` through handleScan for someone with `row` in user_data, and `counted` streams
+ * in the table their plan counts in, and returns the answer and the streams it counted.
+ */
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords }) {
+  const counts = [];
+  const months = [];
+  const person = `u-${Math.random().toString(36).slice(2)}`;
+  const db = { supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    // A person of their own, so no earlier test's scan or result is kept for them.
+    if (pathname === "/auth/v1/user") return Response.json({ id: person });
+    if (pathname === "/rest/v1/user_data") return row ? Response.json([row]) : new Response("down", { status: 503 });
+    if (pathname === "/rest/v1/trial_clip_scans" || pathname === "/rest/v1/clip_scans") {
+      if (searchParams.has("month")) months.push(searchParams.get("month"));
+      return Response.json(counted.map((stream) => ({ stream })));
+    }
+    if (pathname === "/rest/v1/rpc/count_trial_scan" || pathname === "/rest/v1/rpc/count_clip_scan") {
+      counts.push([pathname.slice("/rest/v1/rpc/".length), JSON.parse(init.body).broadcast]);
+      return Response.json(counted.length + counts.length);
+    }
+    throw new Error(`unexpected database call ${pathname}`);
+  });
+  const { calls, fetchImpl, sound } = fakes({ length });
+  let heard = 0;
+  const speechWav = sound.speechWav;
+  sound.speechWav = async (audio, from, to, options) => ((heard += to - from), speechWav(audio, from, to, options));
+  const call = page("POST", { link, clipWords });
+  call.req.headers = { authorization: `Bearer ${Math.random().toString(36).slice(2)}` };
+  let refused = null;
+  await handleScan(call.req, call.res, { ...env, ...db }, fetchImpl, { sound, pause: async () => {} }).catch((error) => (refused = error));
+  if (!refused) await call.over;
+  return { refused, done: call.lines().find((line) => line.type === "done"), counts, months, scanned: calls.transcribe > 0, heard };
+}
+
+const trial = (level = 2) => ({ access_level: level, trial_until: new Date(Date.now() + 86_400_000).toISOString() });
+
+test("Free finds clips in one stream, hearing at most 36 minutes, and can scan that one again", async (t) => {
+  const free = { access_level: 1, trial_until: null };
+  const first = await scanAs(t, { row: free, length: 3600, clipWords: ["clip that"] });
+  assert.ok(first.done, "the first stream scans on Free");
+  assert.deepEqual(first.counts, [["count_trial_scan", first.done.video.id]]);
+  assert.ok(first.heard <= 36 * 60, `${first.heard} seconds heard`);
+
+  t.mock.restoreAll();
+  const second = await scanAs(t, { row: free, counted: ["1"] });
+  assert.equal(second.refused?.status, 402);
+  assert.equal(second.refused.body.code, "clips_free_spent");
+  assert.equal(second.scanned, false);
+
+  t.mock.restoreAll();
+  const again = await scanAs(t, { row: free, counted: [VOD] });
+  assert.ok(again.done, "the free stream scans again");
+});
+
+test("an unreadable plan finds no clips", async (t) => {
+  const down = await scanAs(t, { row: null });
+  assert.equal(down.refused?.status, 402);
+  assert.equal(down.refused.body.code, "clips_plan");
+  assert.equal(down.scanned, false);
+});
+
+test("a free trial finds clips in 5 streams on top of the free one, and can scan a counted one again", async (t) => {
+  const fifth = await scanAs(t, { row: trial(), counted: ["free", "1", "2", "3", "4"] });
+  assert.ok(fifth.done, "the trial's fifth stream scans after the free one");
+  assert.deepEqual(fifth.counts, [["count_trial_scan", fifth.done.video.id]]);
+
+  t.mock.restoreAll();
+  const spent = await scanAs(t, { row: trial(4), counted: ["free", "1", "2", "3", "4", "5"] });
+  assert.equal(spent.refused?.status, 402);
+  assert.equal(spent.refused.body.code, "clips_trial_spent");
+  assert.equal(spent.refused.body.allowance, 5);
+  assert.equal(spent.scanned, false);
+
+  t.mock.restoreAll();
+  const again = await scanAs(t, { row: trial(), counted: ["free", "1", "2", "3", "4", VOD] });
+  assert.ok(again.done, "a counted stream scans again");
+});
+
+test("a paid plan finds clips in its streams for the month, can scan a counted one again, and a trial that ended counts as paid", async (t) => {
+  const month = `${new Date().toISOString().slice(0, 7)}-01`;
+  const creator = { access_level: 2, trial_until: null };
+  const streams = (count) => Array.from({ length: count }, (_, i) => `s${i}`);
+  const last = await scanAs(t, { row: creator, counted: streams(29), length: 3600, clipWords: ["clip that"] });
+  assert.ok(last.done, "Creator's 30th stream scans");
+  assert.deepEqual(last.counts, [["count_clip_scan", last.done.video.id]]);
+  assert.deepEqual(last.months, [`eq.${month}`]);
+  assert.ok(last.heard > 36 * 60, "a paid scan isn't held to an unpaid scan's 36 minutes");
+
+  t.mock.restoreAll();
+  const spent = await scanAs(t, { row: creator, counted: streams(30) });
+  assert.equal(spent.refused?.status, 402);
+  assert.equal(spent.refused.body.code, "clips_month_spent");
+  assert.equal(spent.refused.body.allowance, 30);
+  const now = new Date();
+  assert.equal(spent.refused.body.resets, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString());
+  assert.equal(spent.scanned, false);
+
+  t.mock.restoreAll();
+  const again = await scanAs(t, { row: creator, counted: [...streams(29), VOD] });
+  assert.ok(again.done, "a stream counted this month scans again");
+
+  t.mock.restoreAll();
+  const pro = await scanAs(t, { row: { access_level: 3, trial_until: null }, counted: streams(99) });
+  assert.ok(pro.done, "Pro's 100th stream scans");
+  t.mock.restoreAll();
+  const proSpent = await scanAs(t, { row: { access_level: 3, trial_until: null }, counted: streams(100) });
+  assert.equal(proSpent.refused?.body.allowance, 100);
+
+  t.mock.restoreAll();
+  const ended = await scanAs(t, { row: { access_level: 2, trial_until: new Date(Date.now() - 1000).toISOString() }, counted: streams(5) });
+  assert.ok(ended.done);
+  assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);
 });

@@ -24,6 +24,16 @@ const HOUR = 3600;
 const MONTHLY_HOURS = { 1: 0.25, 2: 10, 3: 20, 4: 40 };
 /** During a paid plan's free trial (user_data.trial_until), whatever the plan; TRIAL_CAPTION_HOURS in apps/web/src/lib/plans.ts must match. */
 const TRIAL_HOURS = 1;
+/**
+ * Clip Studio's listening, kept apart from captions and marked `X-Caption-Use: scan` by services/clips.
+ * Before paying it's a lifetime meter: Free's one stream scan, then a free trial's 5 more, 36 minutes
+ * each. On a paid plan it's monthly: 36 minutes for each stream in SCANS_BY_LEVEL in services/clips.
+ */
+const SCAN_MINUTES = 36;
+const FREE_SCAN_SECONDS = SCAN_MINUTES * 60;
+const TRIAL_SCAN_SECONDS = (1 + 5) * SCAN_MINUTES * 60;
+const MONTHLY_SCANS_BY_LEVEL = { 2: 30, 3: 100, 4: 200 };
+const monthlyScanSeconds = (level) => MONTHLY_SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))] * SCAN_MINUTES * 60;
 const allowanceFor = (level, trial = false) => Math.min((MONTHLY_HOURS[level] ?? MONTHLY_HOURS[level > 4 ? 4 : 1]) * HOUR, trial ? TRIAL_HOURS * HOUR : Infinity);
 
 // Per person and server-wide. Each holds up to 100 MB of audio on disk while ElevenLabs
@@ -219,14 +229,20 @@ function thisMonth() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
 
-const unheardKey = (user) => `${user.id}:${thisMonth()}`;
+/** What a request counts against: the month's captions, or stream listening for Clip Studio. */
+const CAPTIONS = { table: "caption_usage", add: "add_caption_seconds", monthly: true };
+const UNPAID_SCANS = { table: "trial_scan_seconds", add: "add_trial_scan_seconds", monthly: false };
+const MONTHLY_SCANS = { table: "scan_usage", add: "add_scan_seconds", monthly: true };
+
+const unheardKey = (user, meter) => `${user.id}:${meter.monthly ? thisMonth() : meter.table}`;
 
 /** Refuses when the count can't be read, since every caption costs. */
-async function usedSeconds(env, user) {
-  const res = await supabaseCall(env, `/rest/v1/caption_usage?select=seconds&user_id=eq.${user.id}&month=eq.${thisMonth()}`, user.token).catch(() => null);
+async function usedSeconds(env, user, meter) {
+  const month = meter.monthly ? `&month=eq.${thisMonth()}` : "";
+  const res = await supabaseCall(env, `/rest/v1/${meter.table}?select=seconds&user_id=eq.${user.id}${month}`, user.token).catch(() => null);
   if (!res?.ok) throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
   const [row] = await res.json().catch(() => []);
-  return (Number(row?.seconds) || 0) - (unheard.get(unheardKey(user)) ?? 0);
+  return (Number(row?.seconds) || 0) - (unheard.get(unheardKey(user, meter)) ?? 0);
 }
 
 // One clip per person at a time, so checking what's left and counting a clip can't
@@ -246,8 +262,8 @@ async function oneAtATime(userId, work) {
   }
 }
 
-async function countSeconds(env, user, amount) {
-  const res = await supabaseCall(env, "/rest/v1/rpc/add_caption_seconds", user.token, {
+async function countSeconds(env, user, amount, meter) {
+  const res = await supabaseCall(env, `/rest/v1/rpc/${meter.add}`, user.token, {
     method: "POST",
     body: JSON.stringify({ amount }),
   }).catch(() => null);
@@ -256,11 +272,11 @@ async function countSeconds(env, user, amount) {
     console.error(`transcribe: couldn't count ${amount}s of captions for ${user.id} (${res?.status ?? "no answer"})`);
     throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
   }
-  return total - amount - (unheard.get(unheardKey(user)) ?? 0);
+  return total - amount - (unheard.get(unheardKey(user, meter)) ?? 0);
 }
 
-function giveBack(user, amount) {
-  const key = unheardKey(user);
+function giveBack(user, amount, meter) {
+  const key = unheardKey(user, meter);
   if (unheard.size > 5000) unheard.clear();
   unheard.set(key, (unheard.get(key) ?? 0) + amount);
 }
@@ -339,14 +355,21 @@ export async function handleTranscribe(req, res, env) {
 }
 
 async function transcribe(req, res, env, user) {
-  const allowance = allowanceFor(user.level, user.trial);
-  const spent = { code: "captions_spent", trial: user.trial, allowance };
+  const unpaid = user.trial || !(user.level >= 2);
+  const scanning = req.headers["x-caption-use"] === "scan";
+  const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
+  const allowance =
+    meter === UNPAID_SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : meter === MONTHLY_SCANS ? monthlyScanSeconds(user.level) : allowanceFor(user.level, user.trial);
+  const spent = { code: meter === CAPTIONS ? "captions_spent" : "scans_spent", trial: user.trial, allowance };
   const refuseSpent = () => {
+    if (meter === UNPAID_SCANS && user.trial) throw new Refused(402, `You've used the ${hours(allowance)} of stream listening in your free trial. Start your plan now to hear more.`, spent);
+    if (meter === UNPAID_SCANS) throw new Refused(402, `You've used your free scan's ${hours(allowance)} of stream listening. Start a free trial to hear more.`, spent);
+    if (meter === MONTHLY_SCANS) throw new Refused(402, `You've used this month's ${hours(allowance)} of stream listening. It comes back on ${resetDay()}.`, spent);
     if (user.trial) throw new Refused(402, `You've used the free trial's ${hours(allowance)} of captions. Your plan's full hours start when the trial ends.`, spent);
     throw new Refused(402, `You've used this month's ${hours(allowance)} of captions. They come back on ${resetDay()}.`, spent);
   };
   // Checked before the audio is read, so a spent allowance doesn't take an upload.
-  if ((await usedSeconds(env, user)) >= allowance) refuseSpent();
+  if ((await usedSeconds(env, user, meter)) >= allowance) refuseSpent();
 
   // The audio waits on disk, not in memory: a few uploads at once would fill the server's.
   const dir = await mkdtemp(join(env.tmpDir || tmpdir(), "transcribe-"));
@@ -366,8 +389,8 @@ async function transcribe(req, res, env, user) {
     // Counted by the file's length before ElevenLabs is asked, so it can't be heard for free.
     const amount = Math.min(7200, Math.max(1, Math.ceil(seconds)));
     await oneAtATime(user.id, async () => {
-      const used = await usedSeconds(env, user);
-      if (used >= allowance) refuseSpent();
+      const used = await usedSeconds(env, user, meter);
+      if (used >= allowance || (meter !== CAPTIONS && used + amount > allowance)) refuseSpent();
       if (used + amount > allowance) {
         throw new Refused(
           402,
@@ -376,8 +399,8 @@ async function transcribe(req, res, env, user) {
         );
       }
       // Another server on the same database could have counted a clip in between.
-      if ((await countSeconds(env, user, amount)) + amount > allowance) {
-        giveBack(user, amount);
+      if ((await countSeconds(env, user, amount, meter)) + amount > allowance) {
+        giveBack(user, amount, meter);
         refuseSpent();
       }
     });
@@ -393,14 +416,14 @@ async function transcribe(req, res, env, user) {
         signal: AbortSignal.timeout(300_000),
       });
     } catch {
-      giveBack(user, amount);
+      giveBack(user, amount, meter);
       json(res, 502, { error: "Couldn't reach the transcription service. Try again in a moment." });
       return;
     }
 
     const payload = await scribe.json().catch(() => null);
     if (!scribe.ok) {
-      giveBack(user, amount);
+      giveBack(user, amount, meter);
       console.error(`transcribe: ElevenLabs answered ${scribe.status}: ${errorOf(payload) ?? "no detail"}`);
       // 401 from ElevenLabs is our key, not the user's sign-in.
       if (scribe.status === 401 || scribe.status === 403) {

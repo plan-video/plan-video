@@ -52,7 +52,7 @@ const server = createServer((req, res) => {
     return;
   }
   handle(req, res, env).catch((error) => {
-    if (error instanceof Refused || error instanceof StreamError) json(res, error.status, { error: error.message });
+    if (error instanceof Refused || error instanceof StreamError) json(res, error.status, error.body ?? { error: error.message });
     else {
       console.error("clips:", error);
       json(res, 500, { error: "Finding clips isn't available right now." });

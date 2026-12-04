@@ -350,7 +350,12 @@ async function subscriptionsOf(env, customer) {
 
 /** Safe to run any number of times, in any order. */
 export async function syncCustomer(env, customer, knownUserId) {
-  const best = bestSubscription(await subscriptionsOf(env, customer));
+  const subscriptions = await subscriptionsOf(env, customer);
+  let best = bestSubscription(subscriptions);
+  if (best && isTrial(best.sub) && !(await firstTrialOfCard(env, best.sub))) {
+    await refuseTrial(env, best.sub);
+    best = bestSubscription(subscriptions.filter((sub) => sub !== best.sub));
+  }
   const level = best?.level ?? 1;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
@@ -381,6 +386,29 @@ async function setTrial(env, customer, best) {
   const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
 }
+
+// One free trial per card, on any account: Stripe gives the same card the same fingerprint. Trial
+// checkouts only take cards, so there is always one. The check runs again on every sync, so a
+// database that couldn't answer once doesn't let a trial through.
+async function firstTrialOfCard(env, sub) {
+  const card = sub.default_payment_method?.card?.fingerprint;
+  if (!card) return true;
+  try {
+    return (await rpc(env, "billing_claim_trial_card", { card, subscription: sub.id })) !== false;
+  } catch (error) {
+    console.error(`billing: the card of ${sub.id} couldn't be checked: ${error.message}`);
+    return true;
+  }
+}
+
+/** Nothing has been charged during a trial, so it's cancelled rather than charged early. */
+async function refuseTrial(env, sub) {
+  await stripe(env, "POST", `/subscriptions/${sub.id}`, { metadata: { trial_refused: "card" } });
+  await stripe(env, "DELETE", `/subscriptions/${sub.id}`, { prorate: false });
+}
+
+/** The newest subscription is a trial stopped because its card had one before. Stripe lists newest first. */
+export const trialRefused = (subscriptions) => subscriptions[0]?.metadata?.trial_refused === "card";
 
 async function liveSubscription(env, customer) {
   return bestSubscription(await subscriptionsOf(env, customer));
@@ -503,6 +531,8 @@ async function checkout(env, user, body) {
     mode: "subscription",
     customer,
     payment_method_collection: "always",
+    // A card has a fingerprint to allow one trial per card; Link and the others don't.
+    payment_method_types: trial ? ["card"] : undefined,
     client_reference_id: user.id,
     line_items: [{ price: price.id, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice.id, quantity: extras }] : [])],
     success_url: billingUrl(env, "&checkout=success"),
@@ -646,6 +676,23 @@ async function keep(env, user) {
   return { kept: true };
 }
 
+/** Ends the free trial now: the card is charged and the plan's full allowances start. */
+async function startNow(env, user) {
+  const customer = await existingCustomer(env, user.id);
+  const current = customer ? await liveSubscription(env, customer) : null;
+  if (!current || !isTrial(current.sub)) throw new Refused(409, "There's no free trial to end.");
+  await charging(() =>
+    stripe(env, "POST", `/subscriptions/${current.sub.id}`, {
+      trial_end: "now",
+      cancel_at: current.sub.cancel_at || current.sub.cancel_at_period_end ? "" : undefined,
+      proration_behavior: "none",
+      payment_behavior: "error_if_incomplete",
+    }),
+  );
+  await syncCustomer(env, customer, user.id);
+  return { started: true };
+}
+
 async function listAll(env, path, params) {
   const found = [];
   let after;
@@ -724,11 +771,14 @@ export async function handleBilling(req, res, path, env) {
   if (path === "/api/billing/checkout") return json(res, 200, await checkout(env, user, body));
   if (path === "/api/billing/portal") return json(res, 200, await portal(env, user, body));
   if (path === "/api/billing/keep") return json(res, 200, await keep(env, user));
+  if (path === "/api/billing/start") return json(res, 200, await startNow(env, user));
   if (path === "/api/billing/accounts") return json(res, 200, await setAccounts(env, user, body));
   if (path === "/api/billing/sync") {
     const customer = await existingCustomer(env, user.id);
-    const level = customer ? await syncCustomer(env, customer, user.id) : (await rowOf(env, user.id))?.access_level ?? 1;
-    return json(res, 200, { level });
+    if (!customer) return json(res, 200, { level: (await rowOf(env, user.id))?.access_level ?? 1 });
+    const level = await syncCustomer(env, customer, user.id);
+    const refused = level === 1 && trialRefused(await subscriptionsOf(env, customer));
+    return json(res, 200, refused ? { level, trialRefused: true } : { level });
   }
   if (path === "/api/billing/end") return json(res, 200, await endAll(env, user));
   throw new Refused(404, "Unknown billing route.");

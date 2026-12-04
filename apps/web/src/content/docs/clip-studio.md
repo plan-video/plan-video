@@ -33,7 +33,9 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### How much you can clip
 
-Finding clips writes down about 35 minutes of each stream, however long it is, and that time comes out of your monthly [auto-captions](/docs/captions). The line under the link box says how many more streams you can clip this month. On the Free plan, with 15 minutes of captions, plan.video checks the best part of each stream it has room for. **Generate captions** uses a few more minutes, and nothing for parts already written down.
+Each plan finds clips in a number of streams: Free in 1, Creator in 30 a month, Pro in 100 and Agency in 200. The count starts again on the 1st of each month, and a stream you already scanned that month doesn't count again. A [free trial](/docs/plans-and-billing) finds clips in 5 streams on top of Free's one. The line under the link box says how many you have left.
+
+Finding clips doesn't use your [auto-captions](/docs/captions). It listens to about 35 minutes of each stream, however long it is. With clip words on, it listens to the whole stream, so long streams use up more of the month's listening: 36 minutes for each stream your plan includes. **Generate captions** on a clip uses your auto-captions, and nothing for parts already written down.
 
 You can find clips in one stream at a time. When lots of people are clipping, yours waits in line and shows how many are ahead.
 

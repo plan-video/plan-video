@@ -4,6 +4,7 @@
 
 import type { TranscriptWord } from "@plan.video/assets";
 
+import { clipsOutTitle, showClipsOut } from "@/lib/clips-allowance";
 import { learnedCaptionWords } from "@/lib/caption-words";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { language, t } from "@/lib/i18n";
@@ -13,9 +14,6 @@ import { supabase } from "@/lib/supabase";
 export type Storyboard = { images: string[]; width: number; height: number; cols: number; rows: number; interval: number; count: number };
 
 export type StreamSource = "twitch" | "kick" | "youtube";
-
-/** About what one stream's scan transcribes, whatever its length: the stretches that stood out. */
-export const STREAM_CAPTION_SECONDS = 35 * 60;
 
 /** A past broadcast. `id` is Twitch's number, or "kick:" or "yt:" and the platform's own id. */
 export type StreamVideo = {
@@ -99,6 +97,8 @@ export async function token(): Promise<string> {
 
 export async function refusal(response: Response): Promise<ClipsRefused> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  const out = response.status === 402 ? showClipsOut(body) : null;
+  if (out) return new ClipsRefused(clipsOutTitle(out));
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }));
 }
 
