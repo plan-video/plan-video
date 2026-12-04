@@ -11,6 +11,8 @@ create table private.trial_cards (
   created_at timestamptz not null default now()
 );
 
+alter table private.trial_cards enable row level security;
+
 -- True when the card is new, or already belongs to this subscription's trial.
 create or replace function public.billing_claim_trial_card(key text, card text, subscription text)
 returns boolean
