@@ -3,12 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createSignal } from "solid-js";
-import { CLOSED_VIEWS } from "@/components/dashboard/types";
 
 import { intlLocale, msg, t } from "./i18n";
-
-/** Clip Studio's rows, listed only once its page is open. */
-const clipStudio = (line: string) => (CLOSED_VIEWS.includes("clips") ? [] : [line]);
 
 export type Billing = "monthly" | "yearly";
 
@@ -79,7 +75,7 @@ export const PLANS: Plan[] = [
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
-      ...clipStudio(msg("Clip Studio finds clips in 1 stream")),
+      msg("Clip Studio finds clips in 1 stream"),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
     ],
@@ -99,7 +95,7 @@ export const PLANS: Plan[] = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
-      ...clipStudio(msg("Clip Studio finds clips in 30 streams a month")),
+      msg("Clip Studio finds clips in 30 streams a month"),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
@@ -115,7 +111,7 @@ export const PLANS: Plan[] = [
     captionHours: 20,
     clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 100 streams a month")), msg("Unlimited team members")],
+    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 100 streams a month"), msg("Unlimited team members")],
     popular: true,
   },
   {
@@ -127,7 +123,7 @@ export const PLANS: Plan[] = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then €1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 200 streams a month")), msg("Unlimited team members")],
+    features: [msg("100 social accounts, then €1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
     extraAccounts: { included: 100, price: 1 },
   },
 ];

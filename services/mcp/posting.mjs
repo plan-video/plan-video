@@ -950,11 +950,7 @@ function roomNow(counted, at, most) {
   return Math.max(0, most - counted.filter((time) => time > at - MONTH_MS && time < at + MONTH_MS).length);
 }
 
-// apps/web/src/components/dashboard/types.ts
-var CLOSED_VIEWS = [];
-
 // apps/web/src/lib/plans.ts
-var clipStudio = (line) => CLOSED_VIEWS.includes("clips") ? [] : [line];
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
@@ -974,7 +970,7 @@ var PLANS = [
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
-      ...clipStudio(msg("Clip Studio finds clips in 1 stream")),
+      msg("Clip Studio finds clips in 1 stream"),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network")
     ]
@@ -994,7 +990,7 @@ var PLANS = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
-      ...clipStudio(msg("Clip Studio finds clips in 30 streams a month")),
+      msg("Clip Studio finds clips in 30 streams a month"),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
@@ -1010,7 +1006,7 @@ var PLANS = [
     captionHours: 20,
     clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 100 streams a month")), msg("Unlimited team members")],
+    features: [msg("40 social accounts"), msg("150 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 100 streams a month"), msg("Unlimited team members")],
     popular: true
   },
   {
@@ -1022,7 +1018,7 @@ var PLANS = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then \u20AC1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), ...clipStudio(msg("Clip Studio finds clips in 200 streams a month")), msg("Unlimited team members")],
+    features: [msg("100 social accounts, then \u20AC1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
     extraAccounts: { included: 100, price: 1 }
   }
 ];
