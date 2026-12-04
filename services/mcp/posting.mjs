@@ -417,7 +417,7 @@ var listMedia = defineTool({
   })
 });
 
-// node_modules/solid-js/dist/server.js
+// ../../plan.video/node_modules/solid-js/dist/server.js
 var ERROR = /* @__PURE__ */ Symbol("error");
 function castError(err) {
   if (err instanceof Error) return err;
@@ -950,7 +950,11 @@ function roomNow(counted, at, most) {
   return Math.max(0, most - counted.filter((time) => time > at - MONTH_MS && time < at + MONTH_MS).length);
 }
 
+// apps/web/src/components/dashboard/types.ts
+var CLOSED_VIEWS = import.meta.env.DEV ? [] : ["clips", "twitch-bot"];
+
 // apps/web/src/lib/plans.ts
+var clipStudio = (line) => CLOSED_VIEWS.includes("clips") ? [] : [line];
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
@@ -969,6 +973,7 @@ var PLANS = [
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
+      ...clipStudio(msg("Clip Studio for clips you already have")),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network")
     ]
@@ -987,6 +992,7 @@ var PLANS = [
       msg("Unlimited posts per month"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
+      ...clipStudio(msg("Clip Studio finds clips in your streams")),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
