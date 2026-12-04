@@ -332,15 +332,16 @@ export async function youtubeChat(id, seconds, { fetchImpl = fetch, signal, onSh
 
 /**
  * YouTube's HLS renditions: the sharpest H.264 picture up to `lines` tall and the best sound. They come in
- * six-second pieces whose lists line up, so a stretch is read piece by piece like Twitch's.
+ * six-second pieces whose lists line up, so a stretch is read piece by piece like Twitch's. Signed in, YouTube
+ * offers no sound on its own and the pictures carry it instead; then `sound` is null.
  */
 export function youtubeRenditions(formats, lines) {
   const list = (Array.isArray(formats) ? formats : []).filter((format) => format?.protocol === "m3u8_native" && format.url);
+  const sound = list.filter((format) => format.vcodec === "none" || !format.vcodec).sort((a, b) => (b.abr ?? b.tbr ?? 0) - (a.abr ?? a.tbr ?? 0))[0] ?? null;
   const picture = list
-    .filter((format) => String(format.vcodec ?? "").startsWith("avc1") && (format.height ?? 0) <= lines)
+    .filter((format) => String(format.vcodec ?? "").startsWith("avc1") && (format.height ?? 0) <= lines && (sound || (format.acodec && format.acodec !== "none")))
     .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || (b.fps ?? 0) - (a.fps ?? 0))[0];
-  const sound = list.filter((format) => format.vcodec === "none" || !format.vcodec).sort((a, b) => (b.abr ?? b.tbr ?? 0) - (a.abr ?? a.tbr ?? 0))[0];
-  return picture && sound ? { picture, sound } : null;
+  return picture ? { picture, sound } : null;
 }
 
 async function piecesOf(format, signal) {
@@ -363,7 +364,7 @@ export async function youtubeStretch(id, start, end, lines, out, env, signal) {
   const data = await info(id, env, signal);
   const chosen = youtubeRenditions(data.formats, lines);
   if (!chosen) throw new StreamError(502, "YouTube didn't offer that video's picture.");
-  const [pictures, sounds] = await Promise.all([piecesOf(chosen.picture, signal), piecesOf(chosen.sound, signal)]);
+  const [pictures, sounds] = await Promise.all([piecesOf(chosen.picture, signal), chosen.sound ? piecesOf(chosen.sound, signal) : []]);
   const wanted = piecesBetween(pictures, start, end);
   if (!wanted.length) throw new StreamError(416, "That stretch is past the end of the video.");
   const first = wanted[0].start;
@@ -371,8 +372,9 @@ export async function youtubeStretch(id, start, end, lines, out, env, signal) {
   const picture = `${out}.picture.ts`;
   const sound = `${out}.sound.aac`;
   try {
-    await Promise.all([writePieces(wanted, picture, chosen.picture.http_headers, signal), writePieces(heard, sound, chosen.sound.http_headers, signal)]);
-    await run(env.ffmpeg || "ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", picture, "-i", sound, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", out], { timeout: 120_000, signal });
+    await Promise.all([writePieces(wanted, picture, chosen.picture.http_headers, signal), chosen.sound && writePieces(heard, sound, chosen.sound.http_headers, signal)]);
+    const inputs = chosen.sound ? ["-i", picture, "-i", sound, "-map", "0:v:0", "-map", "1:a:0"] : ["-i", picture, "-map", "0:v:0", "-map", "0:a:0"];
+    await run(env.ffmpeg || "ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...inputs, "-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart", "-f", "mp4", out], { timeout: 120_000, signal });
     return start - first;
   } finally {
     await Promise.all([rm(picture, { force: true }), rm(sound, { force: true })]).catch(() => {});

@@ -266,6 +266,15 @@ test("YouTube's chat replay, storyboard, heatmap and pieces are read from what Y
   ];
   assert.deepEqual(Object.values(youtubeRenditions(formats, 1080)).map((format) => format.format_id), ["312", "234"]);
   assert.deepEqual(Object.values(youtubeRenditions(formats, 480)).map((format) => format.format_id), ["231", "234"]);
+  // Signed in there's no sound on its own: the sharpest picture that carries sound, and no separate sound.
+  const signedIn = [
+    { format_id: "301", protocol: "m3u8_native", url: "u301", vcodec: "avc1.64002A", acodec: "mp4a.40.2", height: 1080 },
+    { format_id: "300", protocol: "m3u8_native", url: "u300", vcodec: "avc1.640020", acodec: "mp4a.40.2", height: 720 },
+    { format_id: "312", protocol: "m3u8_native", url: "u312", vcodec: "avc1.64002A", acodec: "none", height: 1080 },
+  ];
+  assert.deepEqual(youtubeRenditions(signedIn, 1080), { picture: signedIn[0], sound: null });
+  assert.equal(youtubeRenditions(signedIn, 720).picture.format_id, "300");
+  assert.equal(youtubeRenditions([signedIn[2]], 1080), null);
 });
 
 test("how much of YouTube's sound is down is read from yt-dlp's progress, with its guess when the size isn't known", () => {
