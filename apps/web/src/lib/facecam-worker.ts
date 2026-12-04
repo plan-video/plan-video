@@ -16,7 +16,11 @@ type Detection = { score: number; label: string; box: { xmin: number; ymin: numb
 type Detector = ((image: RawImage, options: object) => Promise<Detection[]>) & { processor: { image_processor: { size: object } } };
 
 // transformers.js points ONNX Runtime at a CDN our CSP blocks; the build ships the files itself.
-if (import.meta.env.PROD && env.backends.onnx.wasm) env.backends.onnx.wasm.wasmPaths = undefined as never;
+if (import.meta.env.PROD && env.backends.onnx.wasm) {
+  env.backends.onnx.wasm.wasmPaths = undefined as never;
+  // Bundled, ONNX Runtime starts its threads from this worker's own file, and they never come up: one thread, no hang.
+  env.backends.onnx.wasm.numThreads = 1;
+}
 
 const MODEL = "Xenova/yolos-tiny";
 let detector: Promise<Detector> | null = null;
