@@ -22,6 +22,7 @@ import { WorkspaceBadge } from "./workspace-switcher";
 const RAIL: { icon: PlaneIconName; label: string }[] = [
   { icon: "calendar", label: msg({ message: "Schedule", context: "noun" }) },
   { icon: "project", label: msg("Projects") },
+  { icon: "clips", label: "Clip Studio" },
   { icon: "library", label: msg("Library") },
   { icon: "agent", label: msg("Assistant") },
   { icon: "plug", label: msg("Plugs") },
