@@ -15,9 +15,11 @@ export type ClipsEnv = {
 
 export class Refused extends Error {
   status: number;
+  body: { error: string } & Record<string, unknown>;
 }
 
 export function handleScan(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function handleVideo(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function handleChannel(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
+export function handleViewers(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function json(res: ServerResponse, status: number, body: unknown): void;
