@@ -107,6 +107,8 @@ async function info(id, env, signal) {
   if (kept && kept.until > Date.now()) return kept.info;
   const text = await run(env.ytdlp || "yt-dlp", [...ytArgs(env), "-J", "--no-playlist", `https://www.youtube.com/watch?v=${id}`], { timeout: 60_000, signal });
   const parsed = JSON.parse(text);
+  // Three quarters of a long video's details, and never read: kept, it ran the cache to hundreds of MB.
+  delete parsed.automatic_captions;
   if (infos.size > 200) infos.clear();
   infos.set(id, { info: parsed, until: Date.now() + INFO_MINUTES * 60_000 });
   return parsed;
