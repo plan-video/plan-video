@@ -401,7 +401,6 @@ function LayoutTab(props: InspectorProps) {
     props.update((clip) => {
       // A HUD box moved for one game would sit in the wrong place in another's.
       if (findStreamLayout(clip.layout)?.game !== layout.game) delete clip.crops.hud;
-      if (layout.game && !clip.lines) clip.lines = { ...GAME_LINES };
       if (layout.killfeed && clip.killfeed?.kills.length) clip.killfeed.on = true;
       clip.layout = layout.id;
     });
