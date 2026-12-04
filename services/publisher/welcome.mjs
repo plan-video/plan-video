@@ -13,7 +13,7 @@ const BATCH = 50;
  * The pictures' folder in /email/welcome. A changed picture goes in a new folder: Gmail keeps its own copy of each
  * address, and emails already sent still load the old ones.
  */
-const PICTURES = 3;
+const PICTURES = 4;
 
 const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const INK = "#0a0a0a";
@@ -21,34 +21,43 @@ const BODY = "#3f3f46";
 const MUTED = "#a1a1aa";
 const BLUE = "#2f6ff0";
 
-const HERO_ALT = "Welcome to plan.video. Plan every post on one calendar. We send it to every network, on time.";
+const HERO_ALT = "Welcome to plan.video. Turn your streams into clips. We post them everywhere, on time.";
 
 const STEPS = [
   {
     pill: "Step 1",
-    title: "Connect your accounts",
-    line: "YouTube, TikTok, Instagram, X and five more. Add the ones you post to, in a couple of clicks each.",
-    image: "connect.jpg",
-    alt: "The networks to post to in plan.video, with TikTok, Instagram and YouTube picked",
-    color: "#d4c2ff",
+    title: "Paste a stream link",
+    line: "A Twitch, Kick or YouTube link, or upload a video of your own. Long streams are fine.",
+    image: "link.jpg",
+    alt: "Clip Studio's link box with a Twitch stream link pasted in",
+    color: "#ffd88a",
   },
   {
     pill: "Step 2",
-    title: "Write it once",
-    line: "Add your video or pictures and one caption. The preview shows how it looks on each network before it goes out.",
-    image: "compose.jpg",
-    alt: "A post's preview on a phone, as it will look on TikTok",
+    title: "Get your best moments",
+    line: "It listens to what was said and watches what chat did, then scores every moment so the best come first.",
+    image: "moments.jpg",
+    alt: "The clips Clip Studio found in a stream, each with a virality score",
     color: "#ffbb8a",
   },
   {
     pill: "Step 3",
-    title: "Pick a time",
-    line: "Choose one yourself, or set your weekly posting times once in Auto-schedule and every new post fills the next one.",
-    image: "time.jpg",
-    alt: "The list of times to schedule a post",
-    color: "#addaff",
+    title: "Post them everywhere",
+    line: "Each clip comes framed for phones, with your facecam and captions. Change the layout if you like, then schedule it to TikTok, Shorts, Reels and more.",
+    image: "ready.jpg",
+    alt: "A clip framed for phones, with the layouts to choose from and the Schedule button",
+    color: "#b0ec9c",
   },
 ];
+
+const SCHEDULER = {
+  pill: "Scheduler",
+  title: "Plan every post on one calendar",
+  line: "Connect YouTube, TikTok, Instagram, X and four more. Write a post once, then pick a time or let Auto-schedule fill your week.",
+  image: "connect.jpg",
+  alt: "The networks to post to in plan.video, with TikTok, Instagram and YouTube picked",
+  color: "#d4c2ff",
+};
 
 const EDITOR = {
   pill: "Video editor",
@@ -112,9 +121,10 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
   const images = `${site}/email/welcome/${PICTURES}`;
   const dashboard = `${site}/dashboard`;
   const mcp = `${site}/mcp`;
+  const clips = `${dashboard}?dashboard=clips`;
   const mcpLabel = mcp.replace(/^https?:\/\//, "");
   const subject = "Welcome to plan.video";
-  const intro = "Thanks for joining. plan.video is built to stay simple: you plan a post once, and it goes out everywhere you post, right on time. Here's how to get your first one out.";
+  const intro = "Thanks for joining. plan.video is built to stay simple: give it a stream, and it finds your best moments, turns them into clips for phones and posts them everywhere you post, right on time. Here's how to get your first ones.";
   const agentsLine = `Use Claude, Codex or Cursor? Connect it at ${mcpLabel} and ask it to plan your week. It schedules the posts on your calendar.`;
   const agents = {
     pill: "AI agents",
@@ -143,16 +153,16 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
     </style>
   </head>
   <body class="body" style="margin:0;padding:0;background-color:#ffffff;-webkit-text-size-adjust:100%;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your first post, in three steps. It takes about two minutes.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your first clips, in three steps. It takes a couple of minutes.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;">
       <tr>
         <td align="center" style="padding:24px 12px 48px 12px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:${FONT};">${picture(`${images}/hero.jpg`, HERO_ALT, dashboard)}${spacer(28)}${button(dashboard, "Open your dashboard")}${spacer(48)}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:${FONT};">${picture(`${images}/hero.jpg`, HERO_ALT, clips)}${spacer(28)}${button(clips, "Make your first clips")}${spacer(48)}
             <tr>
               <td class="pad" style="padding:0 64px;text-align:center;font-size:17px;line-height:28px;color:${BODY};">
                 ${escape(intro)}
               </td>
-            </tr>${spacer(56)}${heading("Your first post.", "About two minutes.")}${spacer(40)}${STEPS.map((step) => section(step, images)).join(spacer(56))}${spacer(40)}${button(dashboard, "Schedule your first post")}${spacer(72)}${heading("When you're ready.", "Two more things to try.")}${spacer(40)}${section(EDITOR, images)}${spacer(56)}${section(agents, images)}${spacer(72)}
+            </tr>${spacer(56)}${heading("Your first clips.", "A couple of minutes.")}${spacer(40)}${STEPS.map((step) => section(step, images)).join(spacer(56))}${spacer(40)}${button(clips, "Make your first clips")}${spacer(72)}${heading("More than clips.", "Three more things to try.")}${spacer(40)}${section(SCHEDULER, images)}${spacer(56)}${section(EDITOR, images)}${spacer(56)}${section(agents, images)}${spacer(72)}
             <tr>
               <td align="center" style="padding:0;">
                 <img src="${images}/mark-tile.png" width="44" height="44" alt="" style="display:block;width:44px;height:44px;margin:0 auto;border:0;border-radius:12px;" />
@@ -192,7 +202,9 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
     intro,
     "",
     ...STEPS.flatMap((step) => [`${step.pill}: ${step.title}`, step.line, ""]),
-    `Open your dashboard: ${dashboard}`,
+    `Make your first clips: ${clips}`,
+    "",
+    `${SCHEDULER.title}: ${SCHEDULER.line}`,
     "",
     `${EDITOR.title}: ${EDITOR.line}`,
     "",
