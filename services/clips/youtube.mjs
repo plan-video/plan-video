@@ -1,13 +1,15 @@
 // Reads public YouTube videos and past livestreams with yt-dlp, which keeps up with YouTube's changes;
 // update it on the server now and then. A server YouTube asks to sign in can be given a cookies file.
+// Chat replay is read the way youtube.com's own chat frame reads it, in samples, as yt-dlp only reads it whole.
 
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { pieceBytes } from "./audio.mjs";
 import { StreamError, parsePieces, piecesBetween } from "./hls.mjs";
+import { readChatBy } from "./twitch.mjs";
 
 const ID = /^[A-Za-z0-9_-]{11}$/;
 const INFO_MINUTES = 30;
@@ -36,10 +38,20 @@ export function parseYouTubeLink(input) {
 
 function run(command, args, { timeout = 120_000, signal, onLine } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+    // Its own process group: the standalone yt-dlp is a launcher plus a worker, and only a polite stop
+    // to both lets the launcher delete the copy of itself it unpacked.
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], detached: true });
     let out = "";
     let err = "";
-    const kill = () => child.kill("SIGKILL");
+    const signalAll = (name) => {
+      try {
+        process.kill(-child.pid, name);
+      } catch {}
+    };
+    const kill = () => {
+      signalAll("SIGTERM");
+      setTimeout(() => signalAll("SIGKILL"), 5000).unref();
+    };
     const timer = setTimeout(kill, timeout);
     signal?.addEventListener("abort", kill, { once: true });
     let partial = "";
@@ -234,39 +246,86 @@ export async function youtubeAudio(id, dir, env, signal, onShare) {
   return path;
 }
 
-/** One line of yt-dlp's live chat file as a message, or null. */
-export function chatLine(line) {
-  let item;
-  try {
-    item = JSON.parse(line);
-  } catch {
-    return null;
-  }
+const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "accept-language": "en" };
+const CHAT_TIMEOUT_MS = 15_000;
+const PAGE_AHEAD = 20;
+
+/** The chat messages in one of YouTube's replay actions, as `{ id, t, text }`. */
+export function chatMessages(item) {
   const action = item?.replayChatItemAction;
   const t = Number(action?.videoOffsetTimeMsec) / 1000;
-  if (!Number.isFinite(t)) return null;
-  for (const entry of action.actions ?? []) {
+  if (!Number.isFinite(t)) return [];
+  return (action.actions ?? []).flatMap((entry) => {
     const renderer = entry?.addChatItemAction?.item?.liveChatTextMessageRenderer;
-    if (!renderer) continue;
-    const text = (renderer.message?.runs ?? []).map((run) => run.text ?? run.emoji?.shortcuts?.[0] ?? "").join("").slice(0, 200);
-    if (text) return { t, text };
-  }
-  return null;
+    const text = (renderer?.message?.runs ?? []).map((run) => run.text ?? run.emoji?.shortcuts?.[0] ?? "").join("").slice(0, 200);
+    return text ? [{ id: String(renderer.id ?? ""), t, text }] : [];
+  });
 }
 
-/** Chat replay, when the video was a livestream that kept it. */
-export async function youtubeChat(id, dir, env, signal) {
-  const base = join(dir, "chat");
-  try {
-    await run(env.ytdlp || "yt-dlp", [...ytArgs(env), "-q", "--skip-download", "--write-subs", "--sub-langs", "live_chat", "-o", base, `https://www.youtube.com/watch?v=${id}`], { timeout: 600_000, signal });
-    const text = await readFile(`${base}.live_chat.json`, "utf8");
-    return text.split("\n").map(chatLine).filter(Boolean);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return [];
-  } finally {
-    await rm(`${base}.live_chat.json`, { force: true }).catch(() => {});
+const REPLAY_URL = "https://www.youtube.com/youtubei/v1/live_chat/get_live_chat_replay?prettyPrint=false";
+const timeoutOr = (signal) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]) : AbortSignal.timeout(CHAT_TIMEOUT_MS));
+const replayRequest = (continuation, second, version, signal) => ({
+  method: "POST",
+  headers: { ...PAGE_HEADERS, "content-type": "application/json" },
+  body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: version, hl: "en" } }, continuation, currentPlayerState: { playerOffsetMs: String(Math.round(second * 1000)) } }),
+  signal: timeoutOr(signal),
+});
+
+/** The page after `continuation`, played from `second`: its messages and the next page's continuation. */
+async function replayPage(continuation, second, start, fetchImpl, signal) {
+  const res = await fetchImpl(REPLAY_URL, replayRequest(continuation, second, start.version, signal));
+  if (!res.ok) return { messages: [], next: null };
+  const chat = (await res.json())?.continuationContents?.liveChatContinuation;
+  return {
+    messages: (chat?.actions ?? []).flatMap(chatMessages).sort((a, b) => a.t - b.t),
+    next: chat?.continuations?.find((entry) => entry.liveChatReplayContinuationData)?.liveChatReplayContinuationData?.continuation ?? null,
+  };
+}
+
+async function pageText(url, fetchImpl, signal) {
+  const res = await fetchImpl(url, { headers: PAGE_HEADERS, signal: timeoutOr(signal) });
+  return res.ok ? res.text() : "";
+}
+
+const SEEK = /"playerSeekContinuationData":\{"continuation":"([^"]+)"/;
+
+/** What reading the video's chat replay at any second needs, as its own player gets it, or null. */
+async function chatStart(id, fetchImpl, signal) {
+  const watch = await pageText(`https://www.youtube.com/watch?v=${id}&hl=en`, fetchImpl, signal);
+  const version = watch.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1];
+  const reload = watch.match(/"reloadContinuationData":\{"continuation":"([^"]+)"/)?.[1];
+  if (!version || !reload) return null;
+  const frame = await pageText(`https://www.youtube.com/live_chat_replay?continuation=${reload}&hl=en`, fetchImpl, signal);
+  // The frame opens on "Top chat replay", which leaves messages out; its menu's "Live chat replay" has them all.
+  const live = frame.match(/"title":"Live chat replay","selected":(?:true|false),"continuation":\{"reloadContinuationData":\{"continuation":"([^"]+)"/)?.[1];
+  if (live) {
+    const res = await fetchImpl(REPLAY_URL, replayRequest(live, 0, version, signal));
+    const seek = res.ok ? JSON.stringify((await res.json())?.continuationContents?.liveChatContinuation?.continuations ?? []).match(SEEK)?.[1] : null;
+    if (seek) return { version, seek };
   }
+  const seek = frame.match(SEEK)?.[1];
+  return seek ? { version, seek } : null;
+}
+
+/**
+ * Chat replay, when the video was a livestream that kept it, read in samples like Twitch's. YouTube's page at a
+ * second mostly holds what came before it, so the pages after are followed until it reads on like Twitch's.
+ */
+export async function youtubeChat(id, seconds, { fetchImpl = fetch, signal, onShare, pause } = {}) {
+  const start = await chatStart(id, fetchImpl, signal);
+  if (!start) return [];
+  const pageAt = async (second) => {
+    let { messages, next } = await replayPage(start.seek, second, start, fetchImpl, signal);
+    for (let follow = 0; next && follow < 5 && messages.filter((message) => message.t >= second).length < PAGE_AHEAD; follow++) {
+      const after = await replayPage(next, second, start, fetchImpl, signal);
+      messages = [...messages, ...after.messages];
+      next = after.next;
+    }
+    // Past the last message YouTube still answers with the ones before it: a mark past every stretch ends the read.
+    if (!next && !messages.some((message) => message.t >= second)) messages.push({ id: "", t: Infinity, text: "" });
+    return messages;
+  };
+  return readChatBy(pageAt, seconds, { signal, onShare, ...(pause ? { pause } : {}) });
 }
 
 /**

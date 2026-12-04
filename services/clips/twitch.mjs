@@ -300,22 +300,22 @@ async function commentsAt(vod, offset, fetchImpl) {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Chat replay for [from, to). Twitch locks paging by cursor, so each request asks again from the last
- * message's second; a second with more messages than one page holds keeps only that page's. A busy
- * Twitch answers some requests with an empty page, so an empty one is asked again before moving on.
- * When a page covers less than `step` seconds the rest of that step is skipped, and its messages weigh
- * for the whole step so busy stretches still read as busy.
+ * Chat replay for [from, to), where `pageAt(second)` answers the page of `{ id, t, text }` around that second.
+ * Twitch locks paging by cursor, so each request asks again from the last message's second; a second with
+ * more messages than one page holds keeps only that page's. A busy Twitch answers some requests with an
+ * empty page, so an empty one is asked again before moving on. When a page covers less than `step` seconds
+ * the rest of that step is skipped, and its messages weigh for the whole step so busy stretches still read as busy.
  */
-async function chatBetween(vod, from, to, step, fetchImpl, pause, signal, reached = () => {}) {
+async function chatBetween(pageAt, from, to, step, pause, signal, reached = () => {}) {
   const seen = new Set();
   const messages = [];
   let at = from;
   while (at < to && !signal?.aborted) {
     reached(at - from);
-    let page = await commentsAt(vod, at, fetchImpl);
+    let page = await pageAt(at);
     for (let retry = 0; !page.length && retry < EMPTY_RETRIES; retry++) {
       await pause(500 * 2 ** retry);
-      page = await commentsAt(vod, at, fetchImpl);
+      page = await pageAt(at);
     }
     if (!page.length) {
       at += Math.max(EMPTY_SKIP, step);
@@ -325,7 +325,7 @@ async function chatBetween(vod, from, to, step, fetchImpl, pause, signal, reache
     let last = at;
     for (const message of page) {
       if (message.t >= to) break;
-      // Twitch's page starts a little before the second asked for, which was read or skipped already.
+      // A page starts a little before the second asked for, which was read or skipped already.
       if (message.t < at) continue;
       last = Math.max(last, message.t);
       if (!message.id || seen.has(message.id)) continue;
@@ -350,11 +350,16 @@ async function chatBetween(vod, from, to, step, fetchImpl, pause, signal, reache
   return messages;
 }
 
+/** The whole broadcast's chat; see `readChatBy`. */
+export function readChat(vod, seconds, { fetchImpl = fetch, ...options } = {}) {
+  return readChatBy((at) => commentsAt(vod, at, fetchImpl), seconds, options);
+}
+
 /**
- * The whole broadcast's chat, read in `parts` stretches at once in at most about `pages` requests: a quiet
- * chat is read whole, a busy one in samples.
+ * The whole broadcast's chat from `pageAt` (see `chatBetween`), read in `parts` stretches at once in at most
+ * about `pages` requests: a quiet chat is read whole, a busy one in samples.
  */
-export async function readChat(vod, seconds, { parts = 4, pages = CHAT_PAGES, fetchImpl = fetch, pause = wait, signal, onShare } = {}) {
+export async function readChatBy(pageAt, seconds, { parts = 4, pages = CHAT_PAGES, pause = wait, signal, onShare } = {}) {
   const step = Math.max(MIN_CHAT_STEP, Math.ceil(seconds / pages));
   const size = Math.ceil(seconds / parts);
   const stretches = Array.from({ length: parts }, (_, i) => [i * size, Math.min(seconds, (i + 1) * size)]).filter(([a, b]) => b > a);
@@ -363,6 +368,6 @@ export async function readChat(vod, seconds, { parts = 4, pages = CHAT_PAGES, fe
     read[i] = covered;
     onShare?.(read.reduce((sum, part) => sum + part, 0) / seconds);
   };
-  const results = await Promise.all(stretches.map(([a, b], i) => chatBetween(vod, a, b, step, fetchImpl, pause, signal, reached(i))));
+  const results = await Promise.all(stretches.map(([a, b], i) => chatBetween(pageAt, a, b, step, pause, signal, reached(i))));
   return results.flat().sort((a, b) => a.t - b.t);
 }

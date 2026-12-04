@@ -133,7 +133,7 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
     return {
       video: { ...shown(video), storyboard: video.storyboard },
       audio: async (onShare) => ({ file: await youtubeAudio(video.videoId, dir, env, signal, onShare) }),
-      chat: () => (video.hasChat ? youtubeChat(video.videoId, dir, env, signal) : Promise.resolve([])),
+      chat: (seconds, stop, onShare) => (video.hasChat ? youtubeChat(video.videoId, seconds, { fetchImpl, signal: stop, onShare }) : Promise.resolve([])),
       clips: async () => heatmapClips(video.heatmap),
     };
   }

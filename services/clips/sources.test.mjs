@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chatText, findKickClips, kickChannel, kickStreamClips, readKickChat } from "./kick.mjs";
 import { parseChannel, parseLink, sourceOfId } from "./sources.mjs";
 import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
-import { chatLine, downloadShare, heatmapClips, refusal, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
+import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
 const UUID = "db689b68-5d13-4eb7-8851-779ff19115ee";
 
@@ -193,11 +193,59 @@ test("a Kick clip is placed by when it was made, when Kick doesn't say where it 
   assert.equal(chatText("W [emote:2894538:adinW]"), "W adinW");
 });
 
-test("YouTube's chat replay, storyboard, heatmap and pieces are read from what yt-dlp gives", () => {
-  const line = JSON.stringify({ replayChatItemAction: { videoOffsetTimeMsec: "4890500", actions: [{ addChatItemAction: { item: { liveChatTextMessageRenderer: { message: { runs: [{ text: "gg " }, { emoji: { shortcuts: [":fire:"] } }] } } } } }] } });
-  assert.deepEqual(chatLine(line), { t: 4890.5, text: "gg :fire:" });
-  assert.equal(chatLine("{}"), null);
-  assert.equal(chatLine("not json"), null);
+/**
+ * A fake YouTube chat replay: a second's page is the 40 messages up to just after it, then pages follow on.
+ * Only the menu's "Live chat replay" reads them; the frame's own "Top chat replay" answers nothing.
+ */
+function fakeYouTubeChat(messages, { hasChat = true } = {}) {
+  const asked = [];
+  const item = (message) => ({ replayChatItemAction: { videoOffsetTimeMsec: String(message.t * 1000), actions: [{ addChatItemAction: { item: { liveChatTextMessageRenderer: { id: message.id, message: { runs: [{ text: "hi" }] } } } } }] } });
+  const page = (from) => Response.json({ continuationContents: { liveChatContinuation: { actions: messages.slice(from, from + 40).map(item), continuations: from + 40 < messages.length ? [{ liveChatReplayContinuationData: { continuation: `after:${from + 40}` } }] : [] } } });
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes("/watch?v=")) return new Response(hasChat ? '"INNERTUBE_CLIENT_VERSION":"2.1","reloadContinuationData":{"continuation":"reload"}' : '"INNERTUBE_CLIENT_VERSION":"2.1"');
+    if (String(url).includes("/live_chat_replay?")) return new Response('"title":"Live chat replay","selected":false,"continuation":{"reloadContinuationData":{"continuation":"live"}},"playerSeekContinuationData":{"continuation":"top"}');
+    const body = JSON.parse(init.body);
+    if (body.continuation === "live") return Response.json({ continuationContents: { liveChatContinuation: { actions: [], continuations: [{ playerSeekContinuationData: { continuation: "seek" } }] } } });
+    if (body.continuation === "top") return Response.json({ continuationContents: { liveChatContinuation: { actions: [] } } });
+    const second = Number(body.currentPlayerState.playerOffsetMs) / 1000;
+    asked.push(second);
+    if (body.continuation.startsWith("after:")) return page(Number(body.continuation.slice(6)));
+    const end = messages.findLastIndex((message) => message.t <= second + 5) + 1;
+    return page(Math.max(0, end - 40));
+  };
+  return { fetchImpl, asked };
+}
+
+test("a busy YouTube chat is read in samples that still weigh what chat said", async () => {
+  const messages = Array.from({ length: 18_000 }, (_, i) => ({ id: `m${i}`, t: i / 5 }));
+  const { fetchImpl, asked } = fakeYouTubeChat(messages);
+  const shares = [];
+  const read = await youtubeChat("abcdefghijk", 3600, { fetchImpl, pause: async () => {}, onShare: (share) => shares.push(share) });
+  const said = read.reduce((sum, message) => sum + (message.weight ?? 1), 0);
+  assert.ok(Math.abs(said / 18_000 - 1) < 0.15, `${said.toFixed(0)} said`);
+  assert.ok(asked.length <= 330, `${asked.length} requests`);
+  assert.equal(shares.at(-1), 1);
+});
+
+test("a quiet YouTube chat is read whole, following the pages over a silent hour", async () => {
+  const times = [...Array.from({ length: 10 }, (_, i) => i * 10), ...Array.from({ length: 100 }, (_, i) => 2000 + i * 10)];
+  const { fetchImpl, asked } = fakeYouTubeChat(times.map((t, i) => ({ id: `m${i}`, t })));
+  const read = await youtubeChat("abcdefghijk", 3600, { fetchImpl, pause: async () => {} });
+  assert.deepEqual(read.map((message) => message.t), times);
+  assert.ok(read.every((message) => !message.weight));
+  assert.ok(asked.length < 60, `${asked.length} requests`);
+});
+
+test("a YouTube video without chat replay is read as no chat, without asking for any", async () => {
+  const { fetchImpl, asked } = fakeYouTubeChat([], { hasChat: false });
+  assert.deepEqual(await youtubeChat("abcdefghijk", 3600, { fetchImpl }), []);
+  assert.equal(asked.length, 0);
+});
+
+test("YouTube's chat replay, storyboard, heatmap and pieces are read from what YouTube gives", () => {
+  const item = { replayChatItemAction: { videoOffsetTimeMsec: "4890500", actions: [{ addChatItemAction: { item: { liveChatTextMessageRenderer: { id: "a", message: { runs: [{ text: "gg " }, { emoji: { shortcuts: [":fire:"] } }] } } } } }] } };
+  assert.deepEqual(chatMessages(item), [{ id: "a", t: 4890.5, text: "gg :fire:" }]);
+  assert.deepEqual(chatMessages({}), []);
 
   const board = youtubeStoryboard([
     { format_id: "sb0", width: 320, height: 180, rows: 3, columns: 3, fragments: [{ url: "https://i.ytimg.com/a0.jpg", duration: 90 }] },

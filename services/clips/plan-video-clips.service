@@ -18,8 +18,10 @@ RestartSec=2
 # yt-dlp writes refreshed cookies back to YTDLP_COOKIES, so the file lives in /var/lib/plan-video-clips.
 StateDirectory=plan-video-clips
 StateDirectoryMode=0700
-# Two scans at once, each holding a few windows of sound and one clip on disk.
-MemoryMax=768M
+# /tmp is held in memory, and the standalone yt-dlp unpacks itself there on every run.
+Environment=TMPDIR=/var/tmp
+# Several scans at once, each holding chat, a few windows of sound and one clip; launch traffic outgrew 768M.
+MemoryMax=1536M
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=true
