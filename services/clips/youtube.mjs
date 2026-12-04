@@ -71,13 +71,12 @@ export function refusal(stderr) {
   if (/confirm your age|age-restricted/i.test(text)) return new StreamError(403, "That video is age-restricted, so it can't be read without a YouTube sign-in.");
   if (/members-only|join this channel|members only/i.test(text)) return new StreamError(403, "That video is for channel members only.");
   if (/private video/i.test(text)) return new StreamError(404, "That video is private.");
-  if (/not a bot|sign in to confirm/i.test(text)) return new StreamError(503, "YouTube asked this server to sign in. Try again later.");
+  if (/not a bot|sign in to confirm/i.test(text)) return new StreamError(503, "YouTube is blocking our server right now, so YouTube links can't be read. Twitch and Kick links still work.");
   if (/will begin|is live|live event/i.test(text)) return new StreamError(422, "That stream is still live. Try again once it has ended.");
   if (/unavailable|does not exist|not found|404/i.test(text)) return new StreamError(404, "That video isn't on YouTube any more.");
   return new StreamError(502, "YouTube couldn't be read. Try again in a moment.");
 }
 
-// The service has no home folder for yt-dlp's cache.
 const PROGRESS = "planvideo-progress";
 
 /** How much of the download is done, from a line of yt-dlp's progress as `youtubeAudio` asks for it; null for any other line. */
@@ -88,7 +87,8 @@ export function downloadShare(line) {
   return of && done >= 0 ? Math.min(1, done / of) : null;
 }
 
-const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
+// The service has no home folder for yt-dlp's cache. YouTube needs a JavaScript runtime, and yt-dlp only looks for deno itself.
+const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", "--js-runtimes", `node:${process.execPath}`, ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
 
 async function info(id, env, signal) {
   const kept = infos.get(id);

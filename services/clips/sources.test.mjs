@@ -230,6 +230,6 @@ test("how much of YouTube's sound is down is read from yt-dlp's progress, with i
 test("yt-dlp's refusals are said in words a person can act on", () => {
   assert.equal(refusal("ERROR: [youtube] x: Sign in to confirm your age.").status, 403);
   assert.match(refusal("ERROR: This live event will begin in 3 hours").message, /still live/);
-  assert.match(refusal("ERROR: Sign in to confirm you’re not a bot").message, /asked this server to sign in/);
+  assert.match(refusal("ERROR: Sign in to confirm you’re not a bot").message, /blocking our server/);
   assert.equal(refusal("ERROR: Video unavailable").status, 404);
 });
