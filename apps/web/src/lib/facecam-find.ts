@@ -42,6 +42,9 @@ const REACH_OUT = 0.8;
 const REACH_IN = 0.25;
 /** A pixel has changed between two frames when its brightness (0–255) moves by more than this. */
 const CHANGE_STEP = 16;
+/** A line across a camera's room has at most this share of moving pixels; one across a game, at least `MOVING_LINE`. */
+const STILL_LINE = 0.1;
+const MOVING_LINE = 0.5;
 /** Change is measured on the middle of a person's box: its edges take in whatever is around them. */
 const CHANGE_INSET = 0.2;
 /** A live camera changes at least this share of a person in some frame; a picture, a game's portrait or icon never does. */
@@ -104,9 +107,10 @@ const middleOf = (matches: FoundPerson[]): Box => ({
 /**
  * Per pixel, how sharp its step from the pixel above (`rows`) and to its left (`columns`) stays in
  * every frame: the second weakest, so one frame where both sides match doesn't hide it. A game moves
- * and its edges drop out; the border of a camera laid over it stays.
+ * and its edges drop out; the border of a camera laid over it stays. `moving` marks the pixels that
+ * change between most neighbouring frames, as a game does and a camera's room doesn't.
  */
-export type SteadyEdges = { width: number; height: number; rows: Float32Array; columns: Float32Array };
+export type SteadyEdges = { width: number; height: number; rows: Float32Array; columns: Float32Array; moving: Uint8Array };
 
 export function steadyEdges(frames: FacecamFrame[]): SteadyEdges | null {
   const first = frames[0];
@@ -121,23 +125,33 @@ export function steadyEdges(frames: FacecamFrame[]): SteadyEdges | null {
       weakest[i] = value;
     } else if (value < next[i]!) next[i] = value;
   };
-  const luma = new Float32Array(size);
-  for (const { data } of frames) {
+  let luma = new Float32Array(size);
+  let before = new Float32Array(size);
+  const changes = new Uint8Array(size);
+  frames.forEach(({ data }, f) => {
+    [luma, before] = [before, luma];
     for (let i = 0; i < size; i++) luma[i] = 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!;
     for (let i = 0; i < size; i++) {
       if (i >= width) keep(rows, i, Math.abs(luma[i]! - luma[i - width]!));
       if (i % width) keep(columns, i, Math.abs(luma[i]! - luma[i - 1]!));
+      if (f && Math.abs(luma[i]! - before[i]!) > CHANGE_STEP) changes[i]!++;
     }
-  }
+  });
   for (const map of [rows[1], columns[1]]) for (let i = 0; i < size; i++) if (map[i] === Infinity) map[i] = 0;
-  return { width, height, rows: rows[1], columns: columns[1] };
+  const pairs = frames.length - 1;
+  const moving = changes.map((count) => (count * 2 >= pairs ? 1 : 0));
+  return { width, height, rows: rows[1], columns: columns[1], moving };
 }
 
 type Sides = Record<"left" | "top" | "right" | "bottom", number | null>;
 
-/** The steadiest straight edge near each side of `person`, as a share of the frame: the border of the camera they sit in. Null where none is clear. */
+/**
+ * The steadiest straight edge near each side of `person`, as a share of the frame: the border of the camera they sit in.
+ * Null where none is clear. The camera is the still room around them, so a border past moving game is no border, and
+ * the frame's edge counts however far it is when the room stays still all the way to it.
+ */
 function borderOf(person: Box, edges: SteadyEdges): Sides {
-  const { width, height, rows, columns } = edges;
+  const { width, height, rows, columns, moving } = edges;
   const px = (share: number, size: number) => Math.round(clamp(share, 0, 1) * size);
   // Lines are measured along the person's middle, which lies inside the camera however wide it is.
   const x0 = px(person.x + person.width * 0.15, width);
@@ -156,10 +170,40 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
     for (let y = y0; y < y1; y++) if (columns[y * width + x]! >= EDGE_STEP) on++;
     return on / (y1 - y0);
   };
-  const strongest = (score: (at: number) => number, from: number, to: number, size: number) => {
+  const rowMoving = (y: number) => {
+    let on = 0;
+    for (let x = x0; x < x1; x++) on += moving[y * width + x]!;
+    return on / (x1 - x0);
+  };
+  const columnMoving = (x: number) => {
+    let on = 0;
+    for (let y = y0; y < y1; y++) on += moving[y * width + x]!;
+    return on / (y1 - y0);
+  };
+  /** Walking out from pixel line `start`: the first line of game past the still room, or the frame's edge when the room reaches it. */
+  const roomEnd = (lineMoving: (at: number) => number, start: number, step: 1 | -1, size: number): { game: number | null; edge: boolean } => {
+    let still = false;
+    for (let at = start; at >= 0 && at < size; at += step) {
+      const share = lineMoving(at);
+      if (share >= MOVING_LINE && still) return { game: at, edge: false };
+      if (share <= STILL_LINE) still = true;
+    }
+    return { game: null, edge: still };
+  };
+  /** Edge `at` lies between pixel lines `at - 1` and `at`. `outward` is -1 for the left and top. */
+  const strongest = (score: (at: number) => number, lineMoving: (at: number) => number, near: number, from: number, to: number, outward: 1 | -1, size: number) => {
+    const room = roomEnd(lineMoving, outward < 0 ? Math.floor(near * size) - 1 : Math.ceil(near * size), outward, size);
+    let low = Math.max(0, Math.round(from * size));
+    let high = Math.min(size, Math.round(to * size));
+    if (room.game !== null) {
+      if (outward < 0) low = Math.max(low, room.game + 1);
+      else high = Math.min(high, room.game);
+    }
+    const candidates = Array.from({ length: Math.max(0, high - low + 1) }, (_, i) => low + i);
+    if (room.edge) candidates.push(outward < 0 ? 0 : size);
     let best: number | null = null;
     let top = MIN_BORDER;
-    for (let at = Math.max(0, Math.round(from * size)); at <= Math.min(size, Math.round(to * size)); at++) {
+    for (const at of candidates) {
       const value = score(at);
       if (value > top) {
         top = value;
@@ -171,10 +215,10 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
   const right = person.x + person.width;
   const bottom = person.y + person.height;
   return {
-    left: strongest(columnScore, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, width),
-    top: strongest(rowScore, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, height),
-    right: strongest(columnScore, right - person.width * REACH_IN, right + person.width * REACH_OUT, width),
-    bottom: strongest(rowScore, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, height),
+    left: strongest(columnScore, columnMoving, person.x, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, -1, width),
+    top: strongest(rowScore, rowMoving, person.y, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, -1, height),
+    right: strongest(columnScore, columnMoving, right, right - person.width * REACH_IN, right + person.width * REACH_OUT, 1, width),
+    bottom: strongest(rowScore, rowMoving, bottom, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, 1, height),
   };
 }
 

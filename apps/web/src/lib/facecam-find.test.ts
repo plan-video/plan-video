@@ -52,6 +52,31 @@ describe("lookOf", () => {
     expect(crop.y + crop.height).toBeCloseTo(34 / height, 2);
   });
 
+  it("reaches the frame's edge across a still room, and stops at a top border the game washes out", () => {
+    // A camera at x 0–44, y 6–34; the person sits well in from its left edge, and in two frames the game
+    // above matches the camera along part of its top border.
+    const width = 160;
+    const height = 90;
+    const pictures = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x < 44 && y >= 6 && y < 34;
+          const inPerson = ((x - 28 - (f % 2)) / 6) ** 2 + ((y - 30) / 13) ** 2 < 1;
+          const game = f < 2 && y === 5 && x < 27 ? 170 + x : 60 + 40 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+          const value = inCamera ? (inPerson ? 50 : 170 + x) : game;
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const found = Array.from({ length: 6 }, () => [person(22 / width, 12 / height, 12 / width, 22 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+    expect(crop.y).toBeCloseTo(6 / height, 2);
+    expect(crop.x).toBeCloseTo(0, 2);
+    expect(crop.x + crop.width).toBeCloseTo(44 / width, 2);
+  });
+
   it("ends the camera at the person's cut-off when its bottom border is lost on a dark game", () => {
     // A dark hoodie at the camera's bottom edge, and the game under it as dark in two frames.
     const width = 160;
