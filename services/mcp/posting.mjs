@@ -1,11 +1,11 @@
 // Built by scripts/build-posting.mjs from apps/web/src/dapi/server/posts.ts. Don't edit: run `npm run posting`.
 
-// packages/dapi/src/tool.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tool.ts
 function defineTool(tool) {
   return tool;
 }
 
-// packages/dapi/src/tools/posts.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/posts.ts
 import { z } from "zod";
 var PlatformId = z.enum(["tiktok", "instagram", "youtube", "x", "facebook", "linkedin", "threads", "bluesky", "pinterest"]);
 var PostStatus = z.enum(["draft", "scheduled", "posted"]);
@@ -238,7 +238,7 @@ var publishPost = defineTool({
   output: ScheduledPost
 });
 
-// packages/dapi/src/catalog.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/catalog.ts
 var catalog = [
   socialAccounts,
   socialSchema,
@@ -256,7 +256,7 @@ function toolByName(name) {
   return byName.get(name);
 }
 
-// packages/dapi/src/errors.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/errors.ts
 var DapiError = class extends Error {
   code;
   constructor(code, message, options) {
@@ -269,7 +269,7 @@ function isDapiError(value) {
   return value instanceof DapiError;
 }
 
-// packages/dapi/src/social-accounts.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/social-accounts.ts
 function chooseAccounts(platforms, requested, connected2, nameOf = (platform) => platform) {
   const unique = [...new Set(platforms)];
   if (unique.length === 0) return { ok: false, message: "Pick at least one platform." };
@@ -322,7 +322,7 @@ function chooseAccounts(platforms, requested, connected2, nameOf = (platform) =>
   return { ok: true, choices, accounts };
 }
 
-// packages/dapi/src/tiktok.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tiktok.ts
 var TIKTOK_MUSIC_USAGE = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en";
 var TIKTOK_BRANDED_POLICY = "https://www.tiktok.com/legal/page/global/bc-policy/en";
 function tiktokConsent(branded) {
@@ -336,7 +336,7 @@ function promotionFlags(promotion) {
 }
 var PROMOTION_QUESTION = "TikTok needs to know whether the post promotes something. Ask the user, then pass tiktok.promotion: none; your_brand, when it promotes themselves or their own business (labelled Promotional content); branded_content, when it promotes another brand or a third party (labelled Paid partnership, and it can't be private); or both.";
 
-// packages/dapi/src/tools/analytics.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/analytics.ts
 import { z as z2 } from "zod";
 var Numbers = z2.object({
   views: z2.int(),
@@ -388,7 +388,7 @@ var analytics = defineTool({
   })
 });
 
-// packages/dapi/src/tools/library.ts
+// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/library.ts
 import { z as z3 } from "zod";
 var listMedia = defineTool({
   name: "list_media",
@@ -417,7 +417,7 @@ var listMedia = defineTool({
   })
 });
 
-// node_modules/solid-js/dist/server.js
+// ../../../../../../../Users/Smit/plan.video/node_modules/solid-js/dist/server.js
 var ERROR = /* @__PURE__ */ Symbol("error");
 function castError(err) {
   if (err instanceof Error) return err;
@@ -967,9 +967,9 @@ var PLANS = [
     clipScans: 1,
     features: [
       msg("3 social accounts"),
-      msg("5 GB storage"),
       msg("10 posts a month"),
       msg("Clip Studio, 1 stream to try"),
+      msg("5 GB storage"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
       msg("Built-in video editor, 1080p export"),
@@ -987,16 +987,17 @@ var PLANS = [
     builds: msg("Free"),
     features: [
       msg("15 social accounts"),
-      msg("50 GB storage"),
       msg("Unlimited posts per month"),
       msg("Clip Studio, 30 streams a month"),
+      msg("50 GB storage"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
       msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
       msg("Client connect links")
-    ]
+    ],
+    recommended: true
   },
   {
     id: "pro",
@@ -1007,8 +1008,7 @@ var PLANS = [
     captionHours: 20,
     clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("400 posts to X a month"), msg("Clip Studio, 100 streams a month"), msg("Unlimited team members")],
-    popular: true
+    features: [msg("40 social accounts"), msg("400 posts to X a month"), msg("Clip Studio, 100 streams a month"), msg("150 GB storage"), msg("Unlimited team members")]
   },
   {
     id: "agency",
@@ -1019,7 +1019,7 @@ var PLANS = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then {price} each"), msg("250 GB storage"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month")],
+    features: [msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month"), msg("250 GB storage")],
     extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE }
   }
 ];
