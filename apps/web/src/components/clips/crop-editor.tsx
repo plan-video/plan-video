@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Index, createEffect, onCleanup, onMount } from "solid-js";
+import { For, Index, Show, createEffect, onCleanup, onMount, type JSX } from "solid-js";
 
 import { postLayout } from "@/lib/post-builder";
 import { CROP_COLORS, CROP_LABELS, type Box, type CropId, type Crops } from "@/lib/stream-layouts";
@@ -20,6 +20,8 @@ type CropEditorProps = {
   maxHeight?: string;
   /** Shows only these boxes. */
   only?: CropId[];
+  /** Drawn over the picture's top right corner. */
+  corner?: JSX.Element;
 };
 
 const LEAST = 0.05;
@@ -81,6 +83,8 @@ export function CropEditor(props: CropEditorProps) {
     onCleanup(() => observer.disconnect());
   });
 
+  /** A lone box dims the rest of the picture, so what it holds stands out. */
+  const alone = () => boxes().length === 1;
   const size = (box: Box) => box.width * box.height;
   /** Smaller boxes sit on top, so one inside another can still be grabbed. */
   const layer = (box: Box) => 1 + boxes().filter((other) => size(other.box) > size(box)).length;
@@ -146,33 +150,37 @@ export function CropEditor(props: CropEditorProps) {
             tabIndex={0}
             aria-label={t("{name} crop", { name: t(CROP_LABELS[entry().id]) })}
             aria-valuetext={`${Math.round(entry().box.x * 100)}%, ${Math.round(entry().box.y * 100)}%`}
-            class="absolute cursor-move outline-none focus-visible:ring-2 focus-visible:ring-white"
+            class="absolute cursor-move outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             style={{
               left: `${entry().box.x * 100}%`,
               top: `${entry().box.y * 100}%`,
               width: `${entry().box.width * 100}%`,
               height: `${entry().box.height * 100}%`,
               "z-index": layer(entry().box),
-              "box-shadow": `inset 0 0 0 2px ${CROP_COLORS[entry().id]}`,
-              "background-color": `color-mix(in srgb, ${CROP_COLORS[entry().id]} 12%, transparent)`,
+              "box-shadow": `inset 0 0 0 1.5px ${CROP_COLORS[entry().id]}${alone() ? ", 0 0 0 100vmax rgb(0 0 0 / 0.55)" : ""}`,
+              "background-color": alone() ? undefined : `color-mix(in srgb, ${CROP_COLORS[entry().id]} 12%, transparent)`,
             }}
             onPointerDown={(event) => grab(entry().id, entry().box, "move")(event)}
             onKeyDown={(event) => nudge(entry().id, entry().box)(event)}
           >
-            <span class="absolute top-1 left-1 rounded px-1 py-px text-[10px] font-medium text-white" style={{ "background-color": CROP_COLORS[entry().id] }}>
-              {t(CROP_LABELS[entry().id])}
-            </span>
+            <Show when={!alone()}>
+              <span
+                class="absolute top-1 left-1 rounded-[4px] px-1.5 text-[10px] leading-4 font-semibold text-white"
+                style={{ "background-color": CROP_COLORS[entry().id] }}
+              >
+                {t(CROP_LABELS[entry().id])}
+              </span>
+            </Show>
             <For each={["nw", "ne", "sw", "se"] as const}>
               {(corner) => (
                 <span
-                  class="absolute size-3 rounded-full border-2 border-white before:absolute before:-inset-2 before:content-['']"
+                  class="absolute size-3 border-white drop-shadow-[0_0_1px_rgb(0_0_0/0.7)] before:absolute before:-inset-2.5 before:content-['']"
                   classList={{
-                    "-top-1.5 -left-1.5 cursor-nwse-resize": corner === "nw",
-                    "-top-1.5 -right-1.5 cursor-nesw-resize": corner === "ne",
-                    "-bottom-1.5 -left-1.5 cursor-nesw-resize": corner === "sw",
-                    "-bottom-1.5 -right-1.5 cursor-nwse-resize": corner === "se",
+                    "-top-px -left-px rounded-tl-[3px] border-t-[3px] border-l-[3px] cursor-nwse-resize": corner === "nw",
+                    "-top-px -right-px rounded-tr-[3px] border-t-[3px] border-r-[3px] cursor-nesw-resize": corner === "ne",
+                    "-bottom-px -left-px rounded-bl-[3px] border-b-[3px] border-l-[3px] cursor-nesw-resize": corner === "sw",
+                    "-bottom-px -right-px rounded-br-[3px] border-r-[3px] border-b-[3px] cursor-nwse-resize": corner === "se",
                   }}
-                  style={{ "background-color": CROP_COLORS[entry().id] }}
                   onPointerDown={(event) => grab(entry().id, entry().box, corner)(event)}
                 />
               )}
@@ -180,6 +188,11 @@ export function CropEditor(props: CropEditorProps) {
           </div>
         )}
       </Index>
+      <Show when={props.corner}>
+        <div class="absolute top-2 right-2" style={{ "z-index": boxes().length + 1 }}>
+          {props.corner}
+        </div>
+      </Show>
     </div>
   );
 }

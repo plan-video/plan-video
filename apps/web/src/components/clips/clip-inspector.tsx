@@ -373,18 +373,29 @@ function FacecamSection(props: InspectorProps & { pick(layout: StreamLayout): vo
     <section class="flex flex-col gap-3">
       <SwitchRow label={t("Facecam")} description={on() ? undefined : t("Add your camera to the clip.")} checked={on()} onChange={toggle} />
       <Show when={on()}>
-        <CropEditor layout={props.clip.layout} crops={props.clip.crops} picture={props.clip.picture} source={props.source} only={CAMS} onChange={setCam} />
-        <p class="text-xs text-muted-foreground">{t("Drag the box onto your camera. Pull a corner to resize it.")}</p>
-        <div class="flex items-center gap-1">
-          <Button variant="secondary" class="h-7 gap-1.5 px-2.5 text-xs" disabled={props.finding} onClick={() => props.onFindFacecam()}>
-            <Icon name={props.finding ? "spinner-loader" : "user"} class={props.finding ? "size-3.5 animate-spin" : "size-3.5"} />
-            {props.finding ? t("Looking…") : t("Find facecam")}
-          </Button>
-          <Button variant="ghost" class="ml-auto h-7 gap-1.5 px-2 text-xs" onClick={() => props.onCrops()}>
-            <Icon name="crop" class="size-3.5" />
-            {t("Larger view")}
-          </Button>
-        </div>
+        <CropEditor
+          layout={props.clip.layout}
+          crops={props.clip.crops}
+          picture={props.clip.picture}
+          source={props.source}
+          only={CAMS}
+          onChange={setCam}
+          corner={
+            <button
+              type="button"
+              aria-label={t("Larger view")}
+              title={t("Larger view")}
+              class="grid size-7 place-items-center rounded-md bg-black/60 text-white/90 outline-none press focus-ring hover:bg-black/80 hover:text-white"
+              onClick={() => props.onCrops()}
+            >
+              <Icon name="expand" class="size-4" />
+            </button>
+          }
+        />
+        <Button variant="secondary" class="h-8 w-full gap-1.5 text-xs" disabled={props.finding} onClick={() => props.onFindFacecam()}>
+          <Icon name={props.finding ? "spinner-loader" : "scan-face"} class={props.finding ? "size-4 animate-spin" : "size-4"} />
+          {props.finding ? t("Looking…") : t("Find facecam")}
+        </Button>
       </Show>
     </section>
   );

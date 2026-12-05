@@ -964,7 +964,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 </Button>
               </Show>
               <Button variant="ghost" class="h-7 gap-1.5 px-2 text-xs" disabled={finding()} onClick={() => void findFacecam()}>
-                <Icon name={finding() ? "spinner-loader" : "user"} class={finding() ? "size-3.5 animate-spin" : "size-3.5"} />
+                <Icon name={finding() ? "spinner-loader" : "scan-face"} class={finding() ? "size-3.5 animate-spin" : "size-3.5"} />
                 {finding() ? t("Looking…") : t("Find facecam")}
               </Button>
             </span>

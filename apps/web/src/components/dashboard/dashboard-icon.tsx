@@ -38,6 +38,7 @@ import ListLucide from "lucide-solid/icons/list";
 import LoaderCircleLucide from "lucide-solid/icons/loader-circle";
 import MicLucide from "lucide-solid/icons/mic";
 import MailLucide from "lucide-solid/icons/mail";
+import Maximize2Lucide from "lucide-solid/icons/maximize-2";
 import MessageCircleLucide from "lucide-solid/icons/message-circle";
 import PauseLucide from "lucide-solid/icons/pause";
 import PlayLucide from "lucide-solid/icons/play";
@@ -45,6 +46,7 @@ import RepeatLucide from "lucide-solid/icons/repeat";
 import RepeatOffLucide from "lucide-solid/icons/repeat-off";
 import RotateCcwLucide from "lucide-solid/icons/rotate-ccw-square";
 import RotateCwLucide from "lucide-solid/icons/rotate-cw-square";
+import ScanFaceLucide from "lucide-solid/icons/scan-face";
 import ScissorsLucide from "lucide-solid/icons/scissors";
 import SignatureLucide from "lucide-solid/icons/signature";
 import SmilePlusLucide from "lucide-solid/icons/face-slightly-smiling-plus";
@@ -119,6 +121,7 @@ const LUCIDE: Record<string, Glyph> = {
   emoji: SmilePlusLucide,
   "external-link": ExternalLinkLucide,
   "eye-on": EyeLucide,
+  expand: Maximize2Lucide,
   favorite: StarLucide,
   favorited: StarLucide,
   "flip-horizontal": FlipHorizontalLucide,
@@ -140,6 +143,7 @@ const LUCIDE: Record<string, Glyph> = {
   play: PlayLucide,
   "rotate-left": RotateCcwLucide,
   "rotate-right": RotateCwLucide,
+  "scan-face": ScanFaceLucide,
   scissors: ScissorsLucide,
   signature: SignatureLucide,
   "spinner-loader": LoaderCircleLucide,
