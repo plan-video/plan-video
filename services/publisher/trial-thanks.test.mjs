@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { composeTrialThanks, createTrialThanks, firstName } from "./trial-thanks.mjs";
+import { createWelcomes } from "./welcome.mjs";
+
+test("greets by first name only when the sign-in name looks like one", () => {
+  assert.equal(firstName("Alessandra Fragnito"), "Alessandra");
+  assert.equal(firstName("ahmad harun"), "Ahmad");
+  assert.equal(firstName("  Zoë-Anne  O'Neil "), "Zoë-Anne");
+  assert.equal(firstName("McKenzie"), "McKenzie");
+  for (const handle of ["100clippp@gmail.com", "snap_velocity", "xX420Xx", "", null, undefined, "a".repeat(40)]) assert.equal(firstName(handle), "");
+  assert.match(composeTrialThanks({ name: "snapvelocity@gmail.com" }).text, /^Hi there,\n/);
+  assert.match(composeTrialThanks({ name: "Areez Azad" }).text, /^Hi Areez,\n/);
+});
+
+test("a thank-you to someone who also gets the welcome isn't swallowed by its Resend key", async () => {
+  const sent = [];
+  // Resend sends the first email for each key and quietly drops a second one with the same key.
+  const mailer = { async send(email) { if (sent.some((other) => other.key === email.key)) return "sent"; sent.push(email); return "sent"; } };
+  const person = { user_id: "u1", email: "ada@example.com", name: "Ada Lovelace", attempts: 0 };
+  const db = { async rpc() { return [person]; }, async upsert() {} };
+  await createWelcomes({ db, mailer, log: { error() {} } }).send();
+  await createTrialThanks({ db, mailer, log: { error() {} } }).send();
+  assert.deepEqual(sent.map((email) => email.subject), ["Welcome to plan.video", "you're one of the first"]);
+});
+
+test("asks only for trials that started more than 2½ minutes and less than a day ago", async () => {
+  const now = Date.parse("2026-12-05T12:00:00Z");
+  let args;
+  const db = { async rpc(name, given) { assert.equal(name, "publisher_trial_thanks_due"); args = given; return []; }, async upsert() {} };
+  await createTrialThanks({ db, mailer: { send() {} }, now: () => now }).send();
+  assert.equal(args.ready_before, "2026-12-05T11:57:30.000Z");
+  assert.equal(args.since, "2026-12-04T12:00:00.000Z");
+});

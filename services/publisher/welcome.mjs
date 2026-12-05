@@ -4,11 +4,11 @@
 // Gmail's dark mode recolours an email's backgrounds and words but never its pictures, so every coloured
 // area is a picture and the words sit on the plain page, which it darkens cleanly.
 
+import { createOnceEmails } from "./once-emails.mjs";
+
 const DAY = 24 * 60 * 60_000;
 /** Accounts made longer ago than this get no welcome, so turning it on doesn't email everyone who signed up before. */
 export const WITHIN_MS = 2 * DAY;
-export const MAX_TRIES = 5;
-const BATCH = 50;
 /**
  * The pictures' folder in /email/welcome. A changed picture goes in a new folder: Gmail keeps its own copy of each
  * address, and emails already sent still load the old ones.
@@ -224,49 +224,14 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
 
 export function createWelcomes({ db, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const email = composeWelcome({ publicUrl });
-  const iso = (time) => new Date(time).toISOString();
-  let quietUntil = 0;
-  /** A function that isn't there yet is said once an hour, not every pass. */
-  const complain = (what, error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/PGRST20[25]/.test(message)) {
-      if (now() < quietUntil) return;
-      quietUntil = now() + 60 * 60_000;
-    }
-    log.error(`[publisher] ${what}`, message);
-  };
-
-  let sending = false;
-
-  return {
-    async send() {
-      if (sending) return 0;
-      sending = true;
-      try {
-        let due;
-        try {
-          due = await db.rpc("publisher_welcomes_due", { since: iso(now() - WITHIN_MS), max_attempts: MAX_TRIES, size: BATCH });
-        } catch (error) {
-          complain("couldn't read welcomes", error);
-          return 0;
-        }
-        let sent = 0;
-        for (const person of due ?? []) {
-          try {
-            // One key per person: if noting it fails after Resend took it, the next pass's try is the same email and isn't sent again.
-            const outcome = await mailer.send({ to: person.email, ...email, key: `welcome-${person.user_id}` });
-            const attempts = outcome === "refused" ? MAX_TRIES : (person.attempts ?? 0) + 1;
-            const done = outcome === "sent" || attempts >= MAX_TRIES;
-            await db.upsert("welcome_emails", { user_id: person.user_id, attempts, sent_at: done ? iso(now()) : null }, "user_id");
-            if (outcome === "sent") sent++;
-          } catch (error) {
-            complain("couldn't send a welcome", error);
-          }
-        }
-        return sent;
-      } finally {
-        sending = false;
-      }
-    },
-  };
+  return createOnceEmails({
+    db,
+    mailer,
+    name: "welcome",
+    table: "welcome_emails",
+    due: ({ now: at, max_attempts, size }) => db.rpc("publisher_welcomes_due", { since: new Date(at - WITHIN_MS).toISOString(), max_attempts, size }),
+    compose: () => email,
+    now,
+    log,
+  });
 }

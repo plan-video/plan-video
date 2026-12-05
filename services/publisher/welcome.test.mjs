@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MAX_TRIES, composeWelcome, createWelcomes } from "./welcome.mjs";
+import { MAX_TRIES } from "./once-emails.mjs";
+import { composeWelcome, createWelcomes } from "./welcome.mjs";
 
 const T0 = Date.parse("2026-11-28T12:00:00Z");
 
