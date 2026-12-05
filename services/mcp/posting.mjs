@@ -1,11 +1,11 @@
 // Built by scripts/build-posting.mjs from apps/web/src/dapi/server/posts.ts. Don't edit: run `npm run posting`.
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tool.ts
+// packages/dapi/src/tool.ts
 function defineTool(tool) {
   return tool;
 }
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/posts.ts
+// packages/dapi/src/tools/posts.ts
 import { z } from "zod";
 var PlatformId = z.enum(["tiktok", "instagram", "youtube", "x", "facebook", "linkedin", "threads", "bluesky", "pinterest"]);
 var PostStatus = z.enum(["draft", "scheduled", "posted"]);
@@ -238,7 +238,7 @@ var publishPost = defineTool({
   output: ScheduledPost
 });
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/catalog.ts
+// packages/dapi/src/catalog.ts
 var catalog = [
   socialAccounts,
   socialSchema,
@@ -256,7 +256,7 @@ function toolByName(name) {
   return byName.get(name);
 }
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/errors.ts
+// packages/dapi/src/errors.ts
 var DapiError = class extends Error {
   code;
   constructor(code, message, options) {
@@ -269,7 +269,7 @@ function isDapiError(value) {
   return value instanceof DapiError;
 }
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/social-accounts.ts
+// packages/dapi/src/social-accounts.ts
 function chooseAccounts(platforms, requested, connected2, nameOf = (platform) => platform) {
   const unique = [...new Set(platforms)];
   if (unique.length === 0) return { ok: false, message: "Pick at least one platform." };
@@ -322,7 +322,7 @@ function chooseAccounts(platforms, requested, connected2, nameOf = (platform) =>
   return { ok: true, choices, accounts };
 }
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tiktok.ts
+// packages/dapi/src/tiktok.ts
 var TIKTOK_MUSIC_USAGE = "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en";
 var TIKTOK_BRANDED_POLICY = "https://www.tiktok.com/legal/page/global/bc-policy/en";
 function tiktokConsent(branded) {
@@ -336,7 +336,7 @@ function promotionFlags(promotion) {
 }
 var PROMOTION_QUESTION = "TikTok needs to know whether the post promotes something. Ask the user, then pass tiktok.promotion: none; your_brand, when it promotes themselves or their own business (labelled Promotional content); branded_content, when it promotes another brand or a third party (labelled Paid partnership, and it can't be private); or both.";
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/analytics.ts
+// packages/dapi/src/tools/analytics.ts
 import { z as z2 } from "zod";
 var Numbers = z2.object({
   views: z2.int(),
@@ -388,7 +388,7 @@ var analytics = defineTool({
   })
 });
 
-// ../../../../../../../Users/Smit/plan.video/packages/dapi/src/tools/library.ts
+// packages/dapi/src/tools/library.ts
 import { z as z3 } from "zod";
 var listMedia = defineTool({
   name: "list_media",
@@ -417,7 +417,7 @@ var listMedia = defineTool({
   })
 });
 
-// ../../../../../../../Users/Smit/plan.video/node_modules/solid-js/dist/server.js
+// node_modules/solid-js/dist/server.js
 var ERROR = /* @__PURE__ */ Symbol("error");
 function castError(err) {
   if (err instanceof Error) return err;
