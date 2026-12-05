@@ -352,8 +352,8 @@ function PlanCard(props: {
       <div class="flex flex-col rounded-lg p-4 text-[#0a0a0a]" style={cardColor(props.color)}>
         <div class="flex h-6 items-center justify-between gap-3">
           <h2 class="text-[15px] leading-6 font-medium">{t(props.plan.name)}</h2>
-          <Show when={props.plan.popular}>
-            <span class="rounded-[5px] bg-[#000]/[0.08] px-1.5 text-[11px] leading-5 text-[#000]/70">{t("Popular")}</span>
+          <Show when={props.plan.recommended}>
+            <span class="rounded-[5px] bg-[#000]/[0.08] px-1.5 text-[11px] leading-5 text-[#000]/70">{t("Recommended")}</span>
           </Show>
         </div>
         <p class="mt-0.5 min-h-10 text-[13px] leading-5 text-[#000]/65">{t(props.plan.text)}</p>

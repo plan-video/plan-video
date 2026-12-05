@@ -34,6 +34,11 @@ export function dashboardRoute(view?: string): string {
   return dashboardAt(DASHBOARD_PATH, view);
 }
 
+/** Signed out, the dashboard's address shows the sign-in form, which greets people as returning. */
+export function startRoute(signedIn: boolean, view?: string): string {
+  return signedIn ? dashboardRoute(view) : "/signup";
+}
+
 /** For links inside the app: guest mode's own place for a guest. */
 export function appRoute(view?: string): string {
   return dashboardAt(inGuestMode() ? TRY_PATH : DASHBOARD_PATH, view);

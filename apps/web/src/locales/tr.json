@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "{current} {date} tarihine kadar sürer. Sonra {plan} yıllık faturalandırmayla {price}/ay olarak başlar.",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "{current} {date} tarihine kadar sürer. Sonra {plan} {price}/ay olarak başlar.",
   "Switch on {date}": "{date} tarihinde geç",
+  "Recommended": "Önerilen",
   "/mo": "/ay",
   "Everything in {plan}, plus:": "{plan} planındaki her şey, ek olarak:",
   "Includes:": "İçerir:",

@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "{current} zostaje do {date}. Potem zaczyna się {plan} za {price}/mies., rozliczane rocznie.",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "{current} zostaje do {date}. Potem zaczyna się {plan} za {price}/mies.",
   "Switch on {date}": "Przełącz {date}",
+  "Recommended": "Polecany",
   "/mo": "/mies.",
   "Everything in {plan}, plus:": "Wszystko z planu {plan}, a do tego:",
   "Includes:": "Zawiera:",

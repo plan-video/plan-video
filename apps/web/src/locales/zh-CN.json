@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "{current} 保留到 {date}。之后 {plan} 开始，按年付费，{price}/月。",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "{current} 保留到 {date}。之后 {plan} 开始，{price}/月。",
   "Switch on {date}": "{date} 切换",
+  "Recommended": "推荐",
   "/mo": "/月",
   "Everything in {plan}, plus:": "包含“{plan}”的全部功能，另加：",
   "Includes:": "包含：",

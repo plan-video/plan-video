@@ -4,6 +4,7 @@
 
 import { toast } from "somoto";
 
+import { track } from "./analytics";
 import { t } from "./i18n";
 import { currency, setCurrency, type Billing } from "./plans";
 import { supabase } from "./supabase";
@@ -106,6 +107,8 @@ export function listInvoices() {
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
 export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number): Promise<CheckoutResult | null> {
+  // Before the request: once it answers, the page leaves for Stripe and could drop the event.
+  track("checkout_started", { plan, billing });
   try {
     const answer = await call<{ url?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
     if (answer.url) {

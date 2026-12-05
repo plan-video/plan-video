@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "{date}までは{current}のままです。その後、{plan}が年払いで{price}/月から始まります。",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "{date}までは{current}のままです。その後、{plan}が{price}/月で始まります。",
   "Switch on {date}": "{date}に切り替え",
+  "Recommended": "おすすめ",
   "/mo": "/月",
   "Everything in {plan}, plus:": "{plan}プランのすべての機能に加えて：",
   "Includes:": "含まれるもの：",

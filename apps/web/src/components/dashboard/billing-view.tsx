@@ -8,6 +8,7 @@ import { toast } from "somoto";
 
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { useAuth } from "@/context/auth";
+import { track } from "@/lib/analytics";
 import { syncPlan } from "@/lib/billing";
 import { t } from "@/lib/i18n";
 import { playEnter } from "@/lib/motion";
@@ -51,6 +52,7 @@ export function DashboardBillingView() {
   const [params] = useSearchParams();
   onMount(() => {
     if (params.checkout !== "success") return;
+    track("checkout_completed");
     void syncPlan()
       .then(({ trialRefused }) => {
         if (trialRefused) toast.error(t("This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today."), { duration: 12_000 });

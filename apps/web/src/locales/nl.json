@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "Je houdt {current} tot {date}. Daarna begint {plan} voor {price}/mnd, jaarlijks gefactureerd.",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "Je houdt {current} tot {date}. Daarna begint {plan} voor {price}/mnd.",
   "Switch on {date}": "Overstappen op {date}",
+  "Recommended": "Aanbevolen",
   "/mo": "/mnd",
   "Everything in {plan}, plus:": "Alles uit {plan}, plus:",
   "Includes:": "Inclusief:",

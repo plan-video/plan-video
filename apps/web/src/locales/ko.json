@@ -1822,6 +1822,7 @@
   "You keep {current} until {date}. {plan} starts then at {price}/mo, billed yearly.": "{date}까지 {current}이(가) 유지돼요. 이후 {plan}이(가) 연간 결제로 {price}/월에 시작돼요.",
   "You keep {current} until {date}. {plan} starts then at {price}/mo.": "{date}까지 {current}이(가) 유지돼요. 이후 {plan}이(가) {price}/월에 시작돼요.",
   "Switch on {date}": "{date}에 전환",
+  "Recommended": "추천",
   "/mo": "/월",
   "Everything in {plan}, plus:": "{plan} 요금제의 모든 기능, 그리고:",
   "Includes:": "포함 항목:",

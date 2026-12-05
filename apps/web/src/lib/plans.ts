@@ -20,10 +20,10 @@ export type Plan = {
   builds?: string;
   /**
    * Each kind of line sits at the same index on every plan, as the pricing page sets them side by side:
-   * accounts, storage, posts, Clip Studio, then the rest. A plan lists only what it adds to the one below.
+   * accounts, posts, Clip Studio, storage, then the rest. A plan lists only what it adds to the one below.
    */
   features: string[];
-  popular?: boolean;
+  recommended?: boolean;
   /** Across all workspaces. services/publisher/accounts.mjs must match. */
   accounts: number;
   /** Auto-captions a month. MONTHLY_HOURS in services/transcribe/handler.mjs must match. */
@@ -73,9 +73,9 @@ export const PLANS: Plan[] = [
     clipScans: 1,
     features: [
       msg("3 social accounts"),
-      msg("5 GB storage"),
       msg("10 posts a month"),
       msg("Clip Studio, 1 stream to try"),
+      msg("5 GB storage"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
       msg("Built-in video editor, 1080p export"),
@@ -93,9 +93,9 @@ export const PLANS: Plan[] = [
     builds: msg("Free"),
     features: [
       msg("15 social accounts"),
-      msg("50 GB storage"),
       msg("Unlimited posts per month"),
       msg("Clip Studio, 30 streams a month"),
+      msg("50 GB storage"),
       msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
       msg("4K video export"),
@@ -103,6 +103,7 @@ export const PLANS: Plan[] = [
       msg("Client preview links"),
       msg("Client connect links"),
     ],
+    recommended: true,
   },
   {
     id: "pro",
@@ -113,8 +114,7 @@ export const PLANS: Plan[] = [
     captionHours: 20,
     clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("150 GB storage"), msg("400 posts to X a month"), msg("Clip Studio, 100 streams a month"), msg("Unlimited team members")],
-    popular: true,
+    features: [msg("40 social accounts"), msg("400 posts to X a month"), msg("Clip Studio, 100 streams a month"), msg("150 GB storage"), msg("Unlimited team members")],
   },
   {
     id: "agency",
@@ -125,7 +125,7 @@ export const PLANS: Plan[] = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then {price} each"), msg("250 GB storage"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month")],
+    features: [msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month"), msg("250 GB storage")],
     extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE },
   },
 ];
