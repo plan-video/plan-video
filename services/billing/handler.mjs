@@ -390,9 +390,9 @@ async function setTrial(env, customer, best) {
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
 }
 
-// One free trial per card, on any account: Stripe gives the same card the same fingerprint. Trial
-// checkouts only take cards, so there is always one. The check runs again on every sync, so a
-// database that couldn't answer once doesn't let a trial through.
+// One free trial per card, on any account: Stripe gives the same card the same fingerprint. Link
+// and other wallets show no fingerprint, so those trials pass. The check runs again on every sync,
+// so a database that couldn't answer once doesn't let a trial through.
 async function firstTrialOfCard(env, sub) {
   const card = sub.default_payment_method?.card?.fingerprint;
   if (!card) return true;
@@ -534,9 +534,7 @@ async function checkout(env, user, body) {
     mode: "subscription",
     customer,
     payment_method_collection: "always",
-    // A card has a fingerprint to allow one trial per card; Link and the others don't.
-    // Stripe's 2026-09-30.endive API refuses the older payment_method_types here with a 400.
-    allowed_payment_method_types: trial ? ["card"] : undefined,
+    // No limit on payment methods: Stripe's Managed Payments, which sells for us, refuses one with a 400.
     client_reference_id: user.id,
     line_items: [{ price: price.id, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice.id, quantity: extras }] : [])],
     success_url: billingUrl(env, "&checkout=success"),

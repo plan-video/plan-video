@@ -197,7 +197,8 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   assert.equal(session.get("subscription_data[metadata][trial]"), "true");
   assert.equal(session.get("subscription_data[trial_settings][end_behavior][missing_payment_method]"), "cancel");
   assert.equal(session.get("payment_method_collection"), "always");
-  assert.equal(session.get("allowed_payment_method_types[0]"), "card");
+  // Managed Payments refuses any limit on payment methods, and API version endive refuses the old field.
+  assert.equal(session.get("allowed_payment_method_types[0]"), null);
   assert.equal(session.get("payment_method_types[0]"), null);
 
   t.mock.restoreAll();
