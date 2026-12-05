@@ -181,11 +181,17 @@ async function asPerson(t, path, body, answer) {
   let status = 0;
   let answered = "";
   const res = { writableEnded: false, writeHead: (code) => (status = code), end: (text) => (answered = text) };
-  await handleBilling(req, res, path, { stripeKey: "sk", webhookSecret: "wh", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", databaseKey: "billing", publicUrl: "https://plan.test" });
+  await handleBilling(req, res, path, { stripeKey: "sk", webhookSecret: "wh", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", databaseKey: "billing", publicUrl: "https://plan.test" }).catch((error) => {
+    throw Object.assign(error, { sent });
+  });
   return { status, answer: JSON.parse(answered), sent };
 }
 
-const listed = (data) => (method, pathname) => (method === "GET" && pathname === "/v1/subscriptions" ? Response.json({ data, has_more: false }) : undefined);
+const listed = (data) => (method, pathname) => {
+  if (method === "GET" && pathname === "/v1/subscriptions") return Response.json({ data, has_more: false });
+  if (method === "GET" && pathname === "/v1/invoices") return Response.json({ data: [], has_more: false });
+  return undefined;
+};
 
 test("checkout gives a 7-day trial, card asked, only to someone who has never had a subscription", async (t) => {
   const first = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([]));
@@ -248,6 +254,47 @@ test("the plan is still written when the database can't take the trial yet", asy
   assert.deepEqual(answer, { level: 2 });
 });
 
+test("sync notes when the customer started a trial and first paid, and nothing for a gift", async (t) => {
+  const iso = (seconds) => new Date(seconds * 1000).toISOString();
+  const trial = { id: "sub_t", status: "active", created: 1_800_000_000, trial_end: 1_800_604_800, metadata: { trial: "true" }, items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] } };
+  const invoices = [
+    { amount_paid: 1900, created: 1_800_604_700, status_transitions: { paid_at: 1_800_604_900 } },
+    { amount_paid: 0, created: 1_800_000_000, status_transitions: { paid_at: 1_800_000_000 } },
+  ];
+  const { sent } = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
+    pathname === "/v1/invoices" ? Response.json({ data: invoices, has_more: false }) : listed([trial])(method, pathname),
+  );
+  assert.deepEqual(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_conversion").body, { key: "billing", customer: "cus_1", trial_started: iso(1_800_000_000), paid: iso(1_800_604_900) });
+
+  t.mock.restoreAll();
+  const gift = { ...trial, status: "trialing", metadata: { user_id: "user-1" } };
+  const gifted = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
+    pathname === "/v1/invoices" ? Response.json({ data: [invoices[1]], has_more: false }) : listed([gift])(method, pathname),
+  );
+  assert.deepEqual(gifted.sent.find((call) => call.path === "/rest/v1/rpc/billing_set_conversion").body, { key: "billing", customer: "cus_1", trial_started: null, paid: null });
+});
+
+test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  const refused = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+    method === "POST" && pathname === "/v1/checkout/sessions"
+      ? Response.json({ error: { message: "The `payment_method_types` parameter is no longer supported." } }, { status: 400 })
+      : listed([])(method, pathname),
+  ).catch((error) => error);
+  assert.equal(refused.status, 400);
+  assert.deepEqual(refused.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_failed").body, {
+    key: "billing",
+    person: "user-1",
+    plan: "pro",
+    message: "The `payment_method_types` parameter is no longer supported.",
+  });
+
+  t.mock.restoreAll();
+  const wrong = await asPerson(t, "/api/billing/checkout", { plan: "gold", billing: "monthly" }, listed([])).catch((error) => error);
+  assert.equal(wrong.status, 400);
+  assert.equal(wrong.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_failed"), undefined);
+});
+
 const trialOnCard = (fingerprint) => ({
   id: "sub_t",
   status: "trialing",
@@ -273,6 +320,7 @@ test("a trial on a card that had one before is cancelled without a charge, and t
   assert.equal(changes[0].body.get("trial_end"), null);
   assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_plan").body.level, 1);
   assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_trial").body.until, null);
+  assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_conversion").body.trial_started, null);
 });
 
 test("a trial on a new card goes on, and one the database couldn't check is checked again on the next sync", async (t) => {
