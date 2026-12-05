@@ -4,7 +4,7 @@
 
 import type { TranscriptWord } from "@plan.video/assets";
 
-import { clipsOutTitle, showClipsOut } from "@/lib/clips-allowance";
+import { clipsOutTitle, showClipsOut, type ClipsOut } from "@/lib/clips-allowance";
 import { learnedCaptionWords } from "@/lib/caption-words";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { language, t } from "@/lib/i18n";
@@ -84,7 +84,14 @@ type Line =
   | ({ type: "done" } & ScanResult)
   | { type: "error"; status: number; error: string };
 
-export class ClipsRefused extends Error {}
+export class ClipsRefused extends Error {
+  constructor(
+    message: string,
+    readonly out: ClipsOut | null = null,
+  ) {
+    super(message);
+  }
+}
 
 export async function token(): Promise<string> {
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
@@ -98,7 +105,7 @@ export async function token(): Promise<string> {
 export async function refusal(response: Response): Promise<ClipsRefused> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
   const out = response.status === 402 ? showClipsOut(body) : null;
-  if (out) return new ClipsRefused(clipsOutTitle(out));
+  if (out) return new ClipsRefused(clipsOutTitle(out), out);
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }));
 }
 
@@ -107,17 +114,18 @@ export async function stopScanning(): Promise<void> {
   await fetch("/api/clips/scan", { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
 }
 
-/** Reads the broadcast on the server and calls `onVideo` and `onStep` as it goes. */
+/** Reads the broadcast on the server and calls `onVideo` and `onStep` as it goes, after `onAccepted` once the server takes it. */
 export async function scanStream(
   link: string,
   {
+    onAccepted,
     onVideo,
     onStep,
     signal,
     again = false,
     clipWords = [],
     chatCommands = [],
-  }: { onVideo?: (video: StreamVideo) => void; onStep?: (step: ScanStep) => void; signal?: AbortSignal; again?: boolean; clipWords?: string[]; chatCommands?: string[] } = {},
+  }: { onAccepted?: () => void; onVideo?: (video: StreamVideo) => void; onStep?: (step: ScanStep) => void; signal?: AbortSignal; again?: boolean; clipWords?: string[]; chatCommands?: string[] } = {},
 ): Promise<ScanResult> {
   let response: Response;
   try {
@@ -132,6 +140,7 @@ export async function scanStream(
     throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
   }
   if (!response.ok || !response.body) throw await refusal(response);
+  onAccepted?.();
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffered = "";
