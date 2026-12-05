@@ -2,15 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createContext, createSignal, onCleanup, useContext, type JSX, type Signal } from "solid-js";
-import { useWorld } from "@plan.video/koota-solid";
-import { Expanded, getEntityTree, isMask, isSequence } from "@plan.video/runtime";
+import { createContext, createEffect, createSignal, onCleanup, useContext, type JSX, type Signal } from "solid-js";
+import { useQuery, useWorld } from "@plan.video/koota-solid";
+import { ClipDragOrigin, Computed, Expanded, getEntityTree, getTimelineOrigin, isMask, isSequence } from "@plan.video/runtime";
 
 import { useEditor, useTimelineIndex } from "@/engine/hooks";
 import { useTimeline } from "@/context/timeline";
+import { getEditHistory } from "@/engine/history";
 import { makeRoomInSequences } from "@/engine/overlap";
+import { authoredTime, moveEntityTo } from "@/engine/timing";
+import { TimelineSurface } from "@/engine/timeline/surface";
 import { assert, clamp } from "@/utils";
-import { flattenRows, getListBottom, hitRows, resolveGap } from "./drag";
+import { clipDropTarget, flattenRows, getListBottom, hitRows, homeRow, movingBottomFirst, resolveGap } from "./drag";
 
 import type { Entity } from "koota";
 import type { DropTarget, FlatRow, GapContext, LayerDrag } from "./drag";
@@ -27,6 +30,8 @@ type LayerContextValue = {
 
 const LayerContext = createContext<LayerContextValue>();
 
+type Held = { entity: Entity; forbidden: Set<Entity>; isMask: boolean };
+
 // Rows never move while the pointer is down; the document is only written on release, through
 // `editor.reparent`, so the drop is one undo step.
 export function LayerContextProvider(props: { children: JSX.Element }) {
@@ -40,7 +45,7 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
   const [target, setTarget] = createSignal<DropTarget | null>(null);
 
   let pending: { entity: Entity; startX: number; startY: number } | null = null;
-  let active: { entity: Entity; forbidden: Set<Entity>; isMask: boolean } | null = null;
+  let active: Held | null = null;
   let dwell: { entity: Entity; since: number } | null = null;
   let pointerX = 0;
   let pointerY = 0;
@@ -148,40 +153,41 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
     }
   };
 
-  const updateTarget = (): void => {
+  const measure = (held: Held) => {
     const layersEl = document.querySelector<HTMLElement>('[data-timeline-layers]');
     const viewportEl = document.querySelector<HTMLElement>('[data-timeline-layers-viewport]');
     const { root, layers } = index();
-
-    if (!layersEl || !viewportEl || root === null || active === null) {
-      dwell = null;
-      setTarget(null);
-      return;
-    }
+    if (!layersEl || !viewportEl || root === null) return null;
 
     const rowEls = layersEl.querySelectorAll<HTMLElement>('[data-layer-row]');
     const flat = flattenRows(layers, root);
 
     // The index rebuilding mid-frame can briefly disagree with the DOM: skip the frame rather than mis-pair rows and rects.
-    if (rowEls.length !== flat.length || flat.length === 0) {
-      dwell = null;
-      setTarget(null);
-      return;
-    }
+    if (rowEls.length !== flat.length || flat.length === 0) return null;
 
     const rows: FlatRow[] = flat.map((row, i) => ({ ...row, rect: rowEls[i]!.getBoundingClientRect() }));
     const containerRect = layersEl.getBoundingClientRect();
     const viewportRect = viewportEl.getBoundingClientRect();
-    const y = clamp(pointerY, viewportRect.top, viewportRect.bottom - 1);
-
     const context: GapContext = {
       root,
-      dragged: active.entity,
-      forbidden: active.forbidden,
-      draggedIsMask: active.isMask,
+      dragged: held.entity,
+      forbidden: held.forbidden,
+      draggedIsMask: held.isMask,
       containerRect,
       listBottom: getListBottom(layersEl, containerRect),
     };
+    return { rows, context, y: clamp(pointerY, viewportRect.top, viewportRect.bottom - 1) };
+  };
+
+  const updateTarget = (): void => {
+    const measured = active === null ? null : measure(active);
+    if (measured === null) {
+      dwell = null;
+      setTarget(null);
+      return;
+    }
+    const { rows, context, y } = measured;
+    const { containerRect } = context;
 
     const hit = hitRows(rows, y, context.forbidden);
 
@@ -220,10 +226,95 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
     if (!drop.parent.has(Expanded)) editor.editProperty(drop.parent, 'expanded', true);
   };
 
+  // Clips dragged along the timeline itself also go to the row they are let go over, as in other editors.
+  const clipDrags = useQuery(ClipDragOrigin);
+  const [wide, setWide] = createSignal(false);
+  let follow: Held | null = null;
+  let followRaf = 0;
+
+  createEffect(() => {
+    if (clipDrags().length === 0 || follow !== null || active !== null) return;
+    const entity = world.get(TimelineSurface)?.press?.clip;
+    if (!entity?.isAlive()) return;
+
+    follow = { entity, forbidden: new Set(), isMask: isMask(entity) };
+    setWide(true);
+    document.addEventListener('pointermove', handleFollowMove);
+    document.addEventListener('pointerup', handleFollowUp);
+    document.addEventListener('keydown', handleFollowKey, true);
+  });
+
+  const handleFollowMove = (event: PointerEvent): void => {
+    pointerX = event.clientX;
+    pointerY = event.clientY;
+    dirty = true;
+    if (followRaf === 0) followRaf = requestAnimationFrame(followTick);
+  };
+
+  const followTick = (): void => {
+    followRaf = requestAnimationFrame(followTick);
+    if (follow === null) return;
+    if (target() !== null) autoScroll();
+    if (!dirty) return;
+    dirty = false;
+
+    const held = heldClips(follow);
+    const measured = held === null ? null : measure(held);
+    if (measured === null) return void setTarget(null);
+    const { rows, context, y } = measured;
+    setTarget(clipDropTarget(rows, y, homeRow(rows, follow.entity), context));
+  };
+
+  // Masks stack apart from other clips, so a selection mixing the two has no one place to go.
+  const heldClips = (pressed: Held): Held | null => {
+    const clips = [...world.query(ClipDragOrigin)];
+    if (clips.some((clip) => isMask(clip) !== pressed.isMask)) return null;
+    return { ...pressed, forbidden: new Set(clips.flatMap((clip) => getEntityTree(world, clip))) };
+  };
+
+  const handleFollowUp = (): void => {
+    const pressed = follow;
+    const drop = target();
+    endFollow();
+    if (pressed === null || drop === null || heldClips(pressed) === null) return;
+
+    const clips = [...world.query(ClipDragOrigin)];
+    const moving = movingBottomFirst(measure(pressed)?.rows ?? [], clips);
+    // Where the drag left each in time, read before any moves, so going to another row keeps them there.
+    const times = moving.map((clip) => {
+      const authored = authoredTime(world, clip, 'start');
+      return authored === undefined ? (clip.get(Computed)?.start ?? 0) : getTimelineOrigin(clip) + authored;
+    });
+
+    getEditHistory(world).amendLast(() => {
+      moving.forEach((clip, i) => {
+        performDrop(clip, drop);
+        if (!isSequence(drop.parent)) moveEntityTo(world, clip, times[i]!);
+      });
+    });
+  };
+
+  const handleFollowKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') endFollow();
+  };
+
+  const endFollow = (): void => {
+    document.removeEventListener('pointermove', handleFollowMove);
+    document.removeEventListener('pointerup', handleFollowUp);
+    document.removeEventListener('keydown', handleFollowKey, true);
+    cancelAnimationFrame(followRaf);
+    followRaf = 0;
+    follow = null;
+    dirty = false;
+    setWide(false);
+    setTarget(null);
+  };
+
   onCleanup(cleanup);
+  onCleanup(endFollow);
 
   return (
-    <LayerContext.Provider value={{ resized, drag: { dragging, target, begin } }}>
+    <LayerContext.Provider value={{ resized, drag: { dragging, target, begin, wide } }}>
       {props.children}
     </LayerContext.Provider>
   );

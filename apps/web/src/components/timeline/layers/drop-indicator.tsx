@@ -14,6 +14,8 @@ function pick<K extends DropTarget['kind']>(target: DropTarget | null, kind: K) 
 /** Positioned in the list's own space, so it rides the scroll transform with the rows. */
 export function DropIndicator() {
   const { drag } = useLayerContext();
+  // Spills over the clips beside the row names; the panel's edge clips it.
+  const right = () => (drag.wide() ? '-100vw' : '0px');
 
   return (
     <>
@@ -25,8 +27,8 @@ export function DropIndicator() {
             style={{ transform: `translateY(${line().y}px)` }}
           >
             <div
-              class="absolute right-0 -top-px h-0.5 rounded-full bg-primary"
-              style={{ left: `${line().inset + 3}px` }}
+              class="absolute -top-px h-0.5 rounded-full bg-primary"
+              style={{ left: `${line().inset + 3}px`, right: right() }}
             />
             <div
               class="absolute -top-1 size-2 rounded-full border-2 border-primary"
@@ -39,8 +41,8 @@ export function DropIndicator() {
         {(box) => (
           <div
             data-drop-indicator
-            class="absolute inset-x-0 z-30 pointer-events-none ring-2 ring-inset ring-primary"
-            style={{ top: `${box().top}px`, height: `${box().height}px` }}
+            class="absolute left-0 z-30 pointer-events-none ring-2 ring-inset ring-primary"
+            style={{ top: `${box().top}px`, height: `${box().height}px`, right: right() }}
           />
         )}
       </Show>

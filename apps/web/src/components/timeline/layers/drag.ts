@@ -5,7 +5,7 @@
 // Read back from the DOM: rows render flat under `[data-timeline-layers]` in the timeline index's depth-first order,
 // so pairing the two by position gives every row its rect, depth and ancestors without the rows registering anything.
 
-import { isGroupLike, isMask, isSequence } from '@plan.video/runtime';
+import { getParentNode, isAdjustmentLayer, isGroupLike, isMask, isSequence } from '@plan.video/runtime';
 import { NESTED_INDENT_PX } from './config';
 
 import type { Accessor } from 'solid-js';
@@ -40,6 +40,8 @@ export type LayerDrag = {
   dragging: Accessor<Entity | null>;
   target: Accessor<DropTarget | null>;
   begin: (event: PointerEvent, entity: Entity) => void;
+  /** A clip is being dragged on the timeline, so the drop shows across it, not only beside the row names. */
+  wide: Accessor<boolean>;
 };
 
 export type FlatRow = {
@@ -163,6 +165,9 @@ export function resolveGap(gapIndex: number, rows: FlatRow[], x: number, context
       anchor = scanAnchor(rows, gapIndex, depth, parent, context);
     }
 
+    // An adjustment layer holds only the effects it carries: a clip in it would draw nothing.
+    if (isAdjustmentLayer(parent) && !isAdjustmentLayer(context.dragged)) continue;
+
     // Deeper wins a tie: iterating downwards, only a strictly closer depth
     // replaces the one found first.
     if (best === null || Math.abs(depth - desired) < Math.abs(best.depth - desired)) {
@@ -181,6 +186,51 @@ export function resolveGap(gapIndex: number, rows: FlatRow[], x: number, context
   };
 }
 
+/**
+ * Where a clip dragged on the timeline itself would land. None while the pointer stays on the clip's own row, where
+ * the drag only moves it in time. A line takes the depth of the row it is drawn above, so the clip joins that level.
+ */
+export function clipDropTarget(rows: FlatRow[], y: number, home: FlatRow | undefined, context: GapContext): DropTarget | null {
+  if (home && y >= home.rect.top && y < home.rect.bottom) return null;
+
+  const hit = hitRows(rows, y, context.forbidden);
+  if (hit.kind === 'inside') {
+    const { node, rect } = hit.row;
+    return { kind: 'inside', parent: node.entity, top: rect.top - context.containerRect.top, height: rect.height };
+  }
+
+  const level = (rows[hit.index] ?? rows[hit.index - 1])?.depth ?? 0;
+  return resolveGap(hit.index, rows, context.containerRect.left + DOT_CENTER_PX + level * NESTED_INDENT_PX, context);
+}
+
+/** The row a clip sits on: its own, or the nearest one holding it, such as a row of clips. */
+export function homeRow(rows: FlatRow[], entity: Entity): FlatRow | undefined {
+  for (let current: Entity | null = entity; current !== null; current = getParentNode(current)) {
+    const row = rows.find((candidate) => candidate.node.entity === current);
+    if (row) return row;
+  }
+  return undefined;
+}
+
+/**
+ * The clips to move to a drop, lowest row first: each lands on top of the one before, so they keep their order.
+ * A clip whose row or group is moving too goes along with it rather than on its own.
+ */
+export function movingBottomFirst(rows: FlatRow[], entities: Entity[]): Entity[] {
+  const moving = new Set(entities);
+  const tops = entities.filter((entity) => {
+    for (let parent = getParentNode(entity); parent !== null; parent = getParentNode(parent)) {
+      if (moving.has(parent)) return false;
+    }
+    return true;
+  });
+  const place = (entity: Entity) => {
+    const row = homeRow(rows, entity);
+    return row ? rows.indexOf(row) : -1;
+  };
+  return tops.map((entity) => ({ entity, at: place(entity) })).sort((a, b) => b.at - a.at).map(({ entity }) => entity);
+}
+
 // Restricted to the dragged layer's stacking bucket: masks and plain layers render as separate runs, so an
 // anchor from the other bucket would land the row somewhere the line never was.
 function scanAnchor(
@@ -195,8 +245,8 @@ function scanAnchor(
     if (row.depth < depth) break;
     if (row.depth > depth) continue;
     if (row.parent !== parent) break;
-    // The dragged row is about to leave its spot; it cannot be the anchor.
-    if (row.node.entity === context.dragged) continue;
+    // The dragged rows are about to leave their spots; none can be the anchor.
+    if (row.node.entity === context.dragged || context.forbidden.has(row.node.entity)) continue;
     if (isMask(row.node.entity) === context.draggedIsMask) return row.node.entity;
   }
 
