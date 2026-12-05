@@ -162,9 +162,9 @@ const ELEVENLABS_PROBLEMS = {
 } as const;
 
 function ElevenLabsSection(props: { report: AdminReport; plan: ElevenLabsPlan | null }) {
-  const hours = () => (Number(props.report.caption_seconds_month) / 3600).toFixed(1);
+  const hours = (seconds: number | undefined) => t("{hours} hours", { hours: (Number(seconds ?? 0) / 3600).toFixed(1) });
   return (
-    <DashboardSurfaceSection title="ElevenLabs" description={t("The plan behind Auto-captions, as ElevenLabs reports it. Credits are spent as audio is transcribed.")}>
+    <DashboardSurfaceSection title="ElevenLabs" description={t("The plan behind Auto-captions and Clip Studio, as ElevenLabs reports it. Credits are spent as audio is transcribed.")}>
       <Switch>
         <Match when={!props.plan}>
           <p class="text-xs text-muted-foreground">{t("The captions service didn't answer.")}</p>
@@ -185,7 +185,15 @@ function ElevenLabsSection(props: { report: AdminReport; plan: ElevenLabsPlan | 
         </Match>
       </Switch>
       <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
-        <Row label={t("Auto-captions this month")} hint={t("all accounts, as plan.video counted")} value={t("{hours} hours", { hours: hours() })} />
+        <Row label={t("Auto-captions this month")} hint={t("all accounts, as plan.video counted")} value={hours(props.report.caption_seconds_month)} />
+        <Show when={props.report.scans}>
+          {(scans) => (
+            <>
+              <Row label={t("Clip Studio scans this month")} hint={t("paid plans")} value={hours(scans().scan_seconds_month)} />
+              <Row label={t("Clip Studio scans before paying")} hint={t("Free and trials, all time")} value={hours(scans().trial_scan_seconds)} />
+            </>
+          )}
+        </Show>
       </div>
     </DashboardSurfaceSection>
   );
@@ -246,7 +254,7 @@ const HETZNER_STATUS: Record<string, string> = {
 function HetznerSection(props: { hetzner: HetznerServer | null }) {
   const money = (value: number, currency: string) => new Intl.NumberFormat(intlLocale(), { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
   return (
-    <DashboardSurfaceSection title="Hetzner" description={t("The server as Hetzner Cloud reports it: its plan, traffic, backups and monthly bill.")}>
+    <DashboardSurfaceSection title="Hetzner" description={t("The servers as Hetzner Cloud reports them: plans, traffic, backups and the monthly bill.")}>
       <Switch>
         <Match when={!props.hetzner}>
           <p class="text-xs text-muted-foreground">{t("Add a read-only Hetzner Cloud API token as HETZNER_API_TOKEN in publisher.env to see the server's plan, traffic, backups and bill.")}</p>
@@ -283,6 +291,25 @@ function HetznerSection(props: { hetzner: HetznerServer | null }) {
                   }
                 />
               </div>
+              <Show when={server().others?.length}>
+                <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
+                  <For each={server().others}>
+                    {(other) => (
+                      <Row
+                        label={other.name}
+                        hint={[other.type, other.location, other.status === "running" && other.cpu ? t("CPU, last 24 hours") : null].filter(Boolean).join(" · ")}
+                        value={
+                          other.status === "running" && other.cpu
+                            ? t("{average} average, {peak} peak", { average: `${Math.round(other.cpu.average)}%`, peak: `${Math.round(other.cpu.peak)}%` })
+                            : HETZNER_STATUS[other.status]
+                              ? t(HETZNER_STATUS[other.status])
+                              : other.status
+                        }
+                      />
+                    )}
+                  </For>
+                </div>
+              </Show>
               <Show when={server().price}>
                 {(price) => (
                   <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
@@ -296,7 +323,14 @@ function HetznerSection(props: { hetzner: HetznerServer | null }) {
                     <Show when={price().traffic}>
                       <Row label={t("Traffic past what's included")} value={money(price().traffic, price().currency)} />
                     </Show>
-                    <Row label={t("A month")} hint={t("at Hetzner's list price")} value={money(price().total, price().currency)} />
+                    <For each={(server().others ?? []).filter((other) => other.price !== null)}>
+                      {(other) => <Row label={other.name} value={money(other.price ?? 0, price().currency)} />}
+                    </For>
+                    <Row
+                      label={t("A month")}
+                      hint={t("at Hetzner's list price")}
+                      value={money(price().total + (server().others ?? []).reduce((total, other) => total + (other.price ?? 0), 0), price().currency)}
+                    />
                   </div>
                 )}
               </Show>

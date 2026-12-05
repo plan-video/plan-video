@@ -40,6 +40,8 @@ export type AdminReport = {
   publishing?: Record<string, { checked: number; failed: number; posts: Quota | null }> | null;
   /** Null before its migration (supabase/migrations/*_conversion.sql) is applied. */
   conversion?: Conversion | null;
+  /** Clip Studio's transcription; null before supabase/migrations/*_admin_scan_report.sql is applied. Free and trial seconds are a running total. */
+  scans?: { scan_seconds_month: number; trial_scan_seconds: number } | null;
 };
 
 export type Funnel = { signed_up: number; connected: number; posted: number; trial: number; paid: number };
@@ -85,6 +87,8 @@ export type HetznerServer =
       cpu: { average: number; peak: number } | null;
       backups: { window: string | null; count: number | null; latest: string | null; sizeGb: number };
       price: { currency: string; server: number; backups: number; ipv4: number; traffic: number; total: number } | null;
+      /** The project's other servers, such as Clip Studio's own; missing from a publisher older than them. */
+      others?: { name: string; status: string; type: string | null; cores: number | null; location: string | null; cpu: { average: number; peak: number } | null; price: number | null }[];
     }
   | { problem: "not-found" | "refused" | "limited" | "no-answer" };
 
