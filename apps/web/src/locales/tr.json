@@ -3997,7 +3997,7 @@
   "Unlimited team members": "Sınırsız ekip üyesi",
   "Agency": "Agency",
   "For agencies and clients.": "Ajanslar ve müşterileri için.",
-  "100 social accounts, then €1 each": "100 sosyal hesap, sonrası hesap başına 1 €",
+  "100 social accounts, then {price} each": "100 sosyal hesap, sonrası hesap başına {price}",
   "250 GB storage": "250 GB depolama",
   "Clip Studio finds clips in 200 streams a month": "Clip Studio ayda 200 yayında klip bulur",
   "Free for {count} days, then {price} billed yearly": "{count} gün ücretsiz, sonra yıllık {price}",

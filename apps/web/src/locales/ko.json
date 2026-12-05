@@ -3997,7 +3997,7 @@
   "Unlimited team members": "팀원 무제한",
   "Agency": "Agency",
   "For agencies and clients.": "에이전시와 클라이언트에게.",
-  "100 social accounts, then €1 each": "소셜 계정 100개, 이후 계정당 €1",
+  "100 social accounts, then {price} each": "소셜 계정 100개, 이후 계정당 {price}",
   "250 GB storage": "저장 공간 250 GB",
   "Clip Studio finds clips in 200 streams a month": "Clip Studio로 한 달에 방송 200개에서 클립 찾기",
   "Free for {count} days, then {price} billed yearly": "{count}일 무료, 그 후 연간 {price} 결제",

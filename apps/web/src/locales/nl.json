@@ -3997,7 +3997,7 @@
   "Unlimited team members": "Onbeperkt teamleden",
   "Agency": "Agency",
   "For agencies and clients.": "Voor bureaus en hun klanten.",
-  "100 social accounts, then €1 each": "100 accounts, daarna € 1 per stuk",
+  "100 social accounts, then {price} each": "100 accounts, daarna {price} per stuk",
   "250 GB storage": "250 GB opslag",
   "Clip Studio finds clips in 200 streams a month": "Clip Studio vindt clips in 200 streams per maand",
   "Free for {count} days, then {price} billed yearly": "{count} dagen gratis, daarna {price} per jaar gefactureerd",

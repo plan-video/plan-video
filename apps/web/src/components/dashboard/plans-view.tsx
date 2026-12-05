@@ -14,7 +14,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, priceNote, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { connectedAccountCount } from "@/lib/social-connections";
 import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
@@ -392,7 +392,7 @@ function PlanCard(props: {
           {(feature) => (
             <li class={`${LIST_LINE} flex items-start gap-2 py-1 text-[13px] leading-5 text-pretty text-(--plane-text-secondary)`}>
               <Check class="mt-[3px] text-(--plan-ink)" />
-              {t(feature)}
+              {planWords(feature)}
             </li>
           )}
         </For>
