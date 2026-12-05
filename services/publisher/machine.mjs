@@ -60,7 +60,18 @@ export function cpuOfDay(series, cores) {
   return { average: values.reduce((total, value) => total + value, 0) / values.length, peak: Math.max(...values) };
 }
 
-export function createHetzner({ token, serverId, host = os.hostname(), fetch = globalThis.fetch, now = () => Date.now(), keepFor = 60_000 }) {
+const ownAddresses = () =>
+  Object.values(os.networkInterfaces())
+    .flat()
+    .map((entry) => entry?.address)
+    .filter(Boolean);
+
+const addressesOf = (server) => [server.public_net?.ipv4?.ip, ...(server.private_net ?? []).map((net) => net.ip)].filter(Boolean);
+
+/** The project's other servers, at most this many, each with a day of CPU. */
+const OTHERS = 5;
+
+export function createHetzner({ token, serverId, host = os.hostname(), addresses = ownAddresses, fetch = globalThis.fetch, now = () => Date.now(), keepFor = 60_000 }) {
   let kept = null;
 
   async function get(path) {
@@ -71,14 +82,20 @@ export function createHetzner({ token, serverId, host = os.hostname(), fetch = g
 
   async function ask() {
     const { servers = [] } = await get("/servers?per_page=50");
-    const server = serverId ? servers.find((one) => String(one.id) === String(serverId)) : (servers.find((one) => one.name === host) ?? (servers.length === 1 ? servers[0] : null));
+    const mine = new Set(addresses());
+    const server = serverId
+      ? servers.find((one) => String(one.id) === String(serverId))
+      : (servers.find((one) => one.name === host) ?? servers.find((one) => addressesOf(one).some((ip) => mine.has(ip))) ?? (servers.length === 1 ? servers[0] : null));
     if (!server) return { problem: "not-found" };
     const end = new Date(now());
     const start = new Date(now() - DAY);
-    const [metrics, pricing, backups] = await Promise.all([
-      get(`/servers/${server.id}/metrics?type=cpu&start=${start.toISOString()}&end=${end.toISOString()}&step=300`).catch(() => null),
+    const cpuOf = (one) => get(`/servers/${one.id}/metrics?type=cpu&start=${start.toISOString()}&end=${end.toISOString()}&step=300`).catch(() => null);
+    const rest = servers.filter((one) => one.id !== server.id).slice(0, OTHERS);
+    const [metrics, pricing, backups, restMetrics] = await Promise.all([
+      cpuOf(server),
       get("/pricing").catch(() => null),
       get(`/images?type=backup&bound_to=${server.id}&per_page=50`).catch(() => null),
+      Promise.all(rest.map(cpuOf)),
     ]);
     const images = backups?.images ?? [];
     return {
@@ -98,6 +115,15 @@ export function createHetzner({ token, serverId, host = os.hostname(), fetch = g
         sizeGb: images.reduce((total, image) => total + (Number(image.image_size) || 0), 0),
       },
       price: monthlyPrice(server, pricing?.pricing),
+      others: rest.map((one, index) => ({
+        name: one.name,
+        status: one.status,
+        type: one.server_type?.name ?? null,
+        cores: one.server_type?.cores ?? null,
+        location: one.location?.city || one.location?.name || null,
+        cpu: restMetrics[index] ? cpuOfDay(restMetrics[index].metrics?.time_series?.cpu, one.server_type?.cores) : null,
+        price: monthlyPrice(one, pricing?.pricing)?.total ?? null,
+      })),
     };
   }
 
