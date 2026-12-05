@@ -22,6 +22,8 @@ StateDirectoryMode=0700
 Environment=TMPDIR=/var/tmp
 # Several scans at once, each holding chat, a few windows of sound and one clip; launch traffic outgrew 768M.
 MemoryMax=1536M
+# Scans run ffmpeg in bursts; the publisher and the site come first when the CPU is short (default weight 100).
+CPUWeight=20
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=true

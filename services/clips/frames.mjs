@@ -33,9 +33,10 @@ export async function contactSheet(id, start, end, { dir, env = {}, fetchImpl, s
   const out = `${file}.jpg`;
   try {
     const offset = await writeStretch(id, start, end, LINES, file, { fetchImpl, env, signal, remux });
+    // Six of these run at once per scan, so each keeps to one core.
     await run(
       env.ffmpeg || "ffmpeg",
-      ["-hide_banner", "-loglevel", "error", "-y", "-ss", offset.toFixed(3), "-t", String(end - start), "-i", file, "-vf", `fps=1/${every.toFixed(3)},scale=${WIDTH}:-2,tile=${COLUMNS}x${FRAMES / COLUMNS}`, "-frames:v", "1", "-q:v", "5", out],
+      ["-hide_banner", "-loglevel", "error", "-y", "-threads", "1", "-filter_threads", "1", "-ss", offset.toFixed(3), "-t", String(end - start), "-i", file, "-vf", `fps=1/${every.toFixed(3)},scale=${WIDTH}:-2,tile=${COLUMNS}x${FRAMES / COLUMNS}`, "-frames:v", "1", "-q:v", "5", out],
       signal,
     );
     return { image: (await readFile(out)).toString("base64"), every: Math.round(every * 100) / 100 };
