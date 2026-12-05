@@ -195,13 +195,15 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   assert.equal(session.get("subscription_data[metadata][trial]"), "true");
   assert.equal(session.get("subscription_data[trial_settings][end_behavior][missing_payment_method]"), "cancel");
   assert.equal(session.get("payment_method_collection"), "always");
-  assert.equal(session.get("payment_method_types[0]"), "card");
+  assert.equal(session.get("allowed_payment_method_types[0]"), "card");
+  assert.equal(session.get("payment_method_types[0]"), null);
 
   t.mock.restoreAll();
   const again = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([sub("canceled", "planvideo_pro_monthly", { metadata: { trial: "true" } })]));
   const paid = again.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
   assert.equal(paid.get("subscription_data[trial_period_days]"), null);
   assert.equal(paid.get("subscription_data[metadata][trial]"), null);
+  assert.equal(paid.get("allowed_payment_method_types[0]"), null);
   assert.equal(paid.get("payment_method_types[0]"), null);
 });
 

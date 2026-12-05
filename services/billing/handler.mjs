@@ -532,7 +532,8 @@ async function checkout(env, user, body) {
     customer,
     payment_method_collection: "always",
     // A card has a fingerprint to allow one trial per card; Link and the others don't.
-    payment_method_types: trial ? ["card"] : undefined,
+    // Stripe's 2026-09-30.endive API refuses the older payment_method_types here with a 400.
+    allowed_payment_method_types: trial ? ["card"] : undefined,
     client_reference_id: user.id,
     line_items: [{ price: price.id, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice.id, quantity: extras }] : [])],
     success_url: billingUrl(env, "&checkout=success"),
