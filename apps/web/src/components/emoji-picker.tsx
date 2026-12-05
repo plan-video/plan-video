@@ -9,7 +9,7 @@ import FlagLucide from "lucide-solid/icons/flag";
 import HeartLucide from "lucide-solid/icons/heart";
 import LightbulbLucide from "lucide-solid/icons/lightbulb";
 import PawLucide from "lucide-solid/icons/paw-print";
-import PersonLucide from "lucide-solid/icons/person-standing";
+import PersonLucide from "lucide-solid/icons/person-arms-spread";
 import PlaneLucide from "lucide-solid/icons/plane";
 import BallLucide from "lucide-solid/icons/volleyball";
 import { For, Match, Show, Switch, createMemo, createSignal, type Component, type JSX } from "solid-js";

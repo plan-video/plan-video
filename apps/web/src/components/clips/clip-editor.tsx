@@ -7,7 +7,7 @@ import Eraser from "lucide-solid/icons/eraser";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Scissors from "lucide-solid/icons/scissors";
-import SplitIcon from "lucide-solid/icons/square-split-horizontal";
+import SplitIcon from "lucide-solid/icons/square-axis-vertical";
 import Undo2 from "lucide-solid/icons/undo-2";
 import Volume1 from "lucide-solid/icons/volume-1";
 import Volume2 from "lucide-solid/icons/volume-2";
