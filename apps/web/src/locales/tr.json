@@ -2682,6 +2682,8 @@
   "Bump the shot in time with the beat.": "Görüntüyü ritimle birlikte zıplat.",
   "Slow motion": "Ağır çekim",
   "Slow a moment down, then back up to speed.": "Bir anı yavaşlatır, sonra normal hıza döner.",
+  "Motion blur": "Hareket bulanıklığı",
+  "Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.": "Hızlı harekette yumuşak bulanıklık; görüntünün içinde ve yakınlaştırma ile sarsıntılarda, gerçek bir kamera deklanşörü gibi.",
   "Moments": "Anlar",
   "Flash": "Flaş",
   "A flash of white or black, on a beat or a cut.": "Bir vuruşta ya da kesmede beyaz veya siyah bir parlama.",

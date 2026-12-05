@@ -2682,6 +2682,8 @@
   "Bump the shot in time with the beat.": "Fais vibrer le plan au rythme du beat.",
   "Slow motion": "Ralenti",
   "Slow a moment down, then back up to speed.": "Ralentit un moment, puis revient à la vitesse normale.",
+  "Motion blur": "Flou de mouvement",
+  "Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.": "Un flou doux sur les mouvements rapides, dans la vidéo comme sur les zooms et les secousses, comme un vrai obturateur.",
   "Moments": "Moments",
   "Flash": "Flash",
   "A flash of white or black, on a beat or a cut.": "Un flash blanc ou noir, sur un temps fort ou une coupe.",

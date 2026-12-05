@@ -13,16 +13,16 @@ import {
 	TransitionDirection, TransitionEasing, TransitionType,
 } from '../constants';
 import {
-	ChildOf, Hidden, Culled, Interactive, IsMask,
+	AdjustmentLayer, ChildOf, Hidden, Culled, Interactive, IsMask,
 	ClipsContent, Geometry, Group, Paint, Color, Caption, MediaCrop, ScaleMode, Shader,
 	BlendMode, Transition, TransitionIn, MixedCornerRadius,
 	LocalTransform, WorldTransform, Computed, Cache,
 	Host,
-	Mode, FrameRate, Camera, Background, DefaultBackground, DEFAULT_BACKGROUND, RenderSurface,
+	Mode, FrameRate, Playback, Camera, Background, DefaultBackground, DEFAULT_BACKGROUND, RenderSurface,
 	HitRegions,
 	Root,
 } from '../traits';
-import { getParentNode } from '../queries/hierarchy';
+import { getParentNode, getSceneAncestor } from '../queries/hierarchy';
 import { getPreviewScale, getViewMatrix } from '../queries/camera';
 import { colorToHex } from '../utils/color';
 import { sortByItemIndex } from '../utils/sort';
@@ -31,14 +31,18 @@ import { applyStrokeStyle } from '../utils/stroke';
 import { renderText } from '../utils/text';
 import { getEdgeTransition, getTransitionPartner, getTransitionWindow } from '../utils/transition';
 import { drawTransitionCut, drawTransitionEdge, posedDraw, transitionLook, type TransitionBox, type TransitionLook } from '../utils/transition-draw';
-import { buildEffects } from '../utils/effects';
+import { buildEffects, motionBlurAmount } from '../utils/effects';
 import { gradeFilter } from '../utils/grade';
 import { getIntrinsicPaint } from '../utils/time';
 import { createLinearGradient, createRadialGradient } from './gradients';
 import {
 	resolveImageDecoder, resolveVideoDecoder,
 	resolveCaptionDecoder, resolveShaderHost, resolveWaveformPeaks,
+	type VideoBuffer, type VideoExporter,
 } from '../media';
+import { blurMotion, type MotionBlurred, type Rect } from '../media/motion-blur';
+import { shutterTransforms } from '../utils/shutter';
+import { multiply2D, scale2D, translate2D, type Mat2D } from '../math';
 
 import type { Entity, World } from 'koota';
 import type { Quad } from '../math/aabb';
@@ -251,24 +255,37 @@ function renderMedia(world: World, entity: Entity, source: Entity, kind: MediaKi
 
 	let frame: MediaFrame | null | undefined;
 	let failed = false;
+	let decoder: object | null = null;
+	let video: VideoBuffer | VideoExporter | null = null;
 	if (kind === 'IMAGE') {
-		const decoder = resolveImageDecoder(world, source)?.decoder;
-		frame = decoder?.getBitmap(w, h);
-		failed = decoder?.failed ?? false;
+		const image = resolveImageDecoder(world, source)?.decoder;
+		frame = image?.getBitmap(w, h);
+		failed = image?.failed ?? false;
+		decoder = image ?? null;
 	} else {
-		const decoder = resolveVideoDecoder(world, source);
-		frame = decoder?.toBitmap();
-		failed = decoder?.errored ?? false;
+		const buffer = resolveVideoDecoder(world, source);
+		frame = buffer?.toBitmap();
+		failed = buffer?.errored ?? false;
+		// An image sequence can't say which frame its canvas holds yet, so its blur would lag behind it.
+		if (buffer && 'motionFrames' in buffer) decoder = video = buffer;
 	}
 
 	if (frame) {
-		ctx.save();
-		ctx.clip();
-
 		const mode = store(world, ScaleMode).value[source.id()] ?? 0;
 		const crop = mediaCropPixels(world, source, frame.width, frame.height);
 		const [dx, dy, sw, sh] = getScaledImageProps(mode, crop.width, crop.height, w, h);
-		if (crop.x === 0 && crop.y === 0 && crop.width === frame.width && crop.height === frame.height) {
+		const blurred = decoder ? motionBlurred(world, entity, decoder, frame, video, crop, mode) : null;
+
+		ctx.save();
+		// Blur spilling past the box is already cut to it, so only a rounded box still clips.
+		const square = store(world, Geometry).value[eid] === GeometryType.RECT && !entity.has(MixedCornerRadius) && !(computed.cornerRadius[eid]! > 0);
+		if (!blurred?.pad || !square) ctx.clip();
+		if (blurred) {
+			const sx = sw / crop.width;
+			const sy = sh / crop.height;
+			const { image, pad } = blurred;
+			ctx.drawImage(image, dx - (crop.x + pad) * sx, dy - (crop.y + pad) * sy, image.width * sx, image.height * sy);
+		} else if (crop.x === 0 && crop.y === 0 && crop.width === frame.width && crop.height === frame.height) {
 			ctx.drawImage(frame, dx, dy, sw, sh);
 		} else {
 			ctx.drawImage(frame, crop.x, crop.y, crop.width, crop.height, dx, dy, sw, sh);
@@ -279,6 +296,40 @@ function renderMedia(world: World, entity: Entity, source: Entity, kind: MediaKi
 		ctx.fillStyle = MISSING_ASSET_COLOR;
 		ctx.fill();
 	}
+}
+
+/** An image blurs only for the layer's own movement; footage also for what moves inside it. */
+function motionBlurred(
+	world: World, entity: Entity, owner: object, frame: MediaFrame,
+	video: VideoBuffer | VideoExporter | null, crop: Rect, mode: number,
+): MotionBlurred | null {
+	const amount = motionBlurAmount(world, entity);
+	if (amount <= 0) return null;
+
+	const computed = store(world, Computed);
+	const fit = (width: number, height: number): Mat2D => {
+		const [dx, dy, sw, sh] = getScaledImageProps(mode, crop.width, crop.height, width, height);
+		return multiply2D(multiply2D(translate2D(dx, dy), scale2D(sw / crop.width, sh / crop.height)), translate2D(-crop.x, -crop.y));
+	};
+	const transform = shutterTransforms(world, entity, amount, fit);
+
+	// The box, in the frame's pixels, cut to the crop.
+	const w = computed.width[entity.id()]!;
+	const h = computed.height[entity.id()]!;
+	const [dx, dy, sw, sh] = getScaledImageProps(mode, crop.width, crop.height, w, h);
+	const left = Math.max(crop.x, crop.x - (dx * crop.width) / sw);
+	const top = Math.max(crop.y, crop.y - (dy * crop.height) / sh);
+	const right = Math.min(crop.x + crop.width, crop.x + ((w - dx) * crop.width) / sw);
+	const bottom = Math.min(crop.y + crop.height, crop.y + ((h - dy) * crop.height) / sh);
+	const visible = { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+
+	// The shutter is `amount` of one project frame; the footage's flow is per source frame.
+	const fps = world.get(FrameRate)?.value ?? 30;
+	const rate = Math.abs(computed.playbackRate[entity.id()] || 1);
+	const footage = video ? amount * (video.asset.frameRate / fps) * rate : 0;
+	const realtime = world.get(Mode)?.value === 'realtime';
+	const playing = getSceneAncestor(entity)?.get(Playback)?.playing ?? false;
+	return blurMotion({ owner, current: frame, frames: video?.motionFrames() ?? null, footage, transform, visible, realtime, playing });
 }
 
 export function renderFills(world: World, entity: Entity): void {
@@ -681,6 +732,7 @@ export function renderNode(world: World, entity: Entity): void {
 	}
 
 	if (entity.has(IsMask) || entity.has(Hidden)) return;
+	if (entity.has(AdjustmentLayer)) return renderHeld(world, entity);
 
 	ctx.save();
 
@@ -764,6 +816,17 @@ export function renderNode(world: World, entity: Entity): void {
 		}
 	}
 
+	ctx.restore();
+}
+
+/** Its grade and effects belong to the clips beneath, so what is drawn inside it (a flash, a vignette) goes over those unfiltered. */
+function renderHeld(world: World, layer: Entity): void {
+	const ctx = getCtx(world);
+	const local = store(world, LocalTransform);
+	const id = layer.id();
+	ctx.save();
+	ctx.transform(local.a[id]!, local.b[id]!, local.c[id]!, local.d[id]!, local.e[id]!, local.f[id]!);
+	for (const child of store(world, Cache).children[id] ?? []) renderNode(world, child);
 	ctx.restore();
 }
 

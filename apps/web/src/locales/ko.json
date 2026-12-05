@@ -2682,6 +2682,8 @@
   "Bump the shot in time with the beat.": "비트에 맞춰 화면을 튕겨 줍니다.",
   "Slow motion": "슬로 모션",
   "Slow a moment down, then back up to speed.": "한 순간을 느리게 했다가 다시 원래 속도로 돌아옵니다.",
+  "Motion blur": "모션 블러",
+  "Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.": "빠른 움직임을 부드럽게 흐리게 합니다. 영상 속 움직임은 물론 줌과 흔들림에도, 실제 카메라 셔터처럼요.",
   "Moments": "순간",
   "Flash": "플래시",
   "A flash of white or black, on a beat or a cut.": "비트나 컷에 맞춘 흰색 또는 검은색 플래시.",

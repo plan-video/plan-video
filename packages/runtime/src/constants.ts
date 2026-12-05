@@ -91,6 +91,7 @@ export enum EffectType {
   SEPIA,
   RGB_SPLIT,
   GLOW,
+  MOTION_BLUR,
 }
 
 export enum MotionType {

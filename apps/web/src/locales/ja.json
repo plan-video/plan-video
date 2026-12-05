@@ -2682,6 +2682,8 @@
   "Bump the shot in time with the beat.": "ビートに合わせて映像を弾ませます。",
   "Slow motion": "スローモーション",
   "Slow a moment down, then back up to speed.": "一瞬だけ遅くして、元の速さに戻します。",
+  "Motion blur": "モーションブラー",
+  "Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.": "速い動きをなめらかにぼかします。映像の中の動きにも、ズームや揺れにも。本物のカメラのシャッターのように。",
   "Moments": "瞬間",
   "Flash": "フラッシュ",
   "A flash of white or black, on a beat or a cut.": "ビートやカットに合わせた白または黒のフラッシュ。",

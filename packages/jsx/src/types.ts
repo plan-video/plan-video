@@ -44,7 +44,8 @@ export type BlendMode =
 
 /**
  * Filters over the parent's rendered pixels: `blur` and `glow` take a radius in px, `rgbSplit` how far
- * red and blue part in px, `hueRotate` degrees, the rest 0–1.
+ * red and blue part in px, `hueRotate` degrees, the rest 0–1. `motionBlur` blurs the video and images
+ * inside along their own movement and the motion read from the footage, its value the shutter (0.5 = 180°).
  */
 export type EffectType =
   | "blur"
@@ -56,7 +57,8 @@ export type EffectType =
   | "saturate"
   | "sepia"
   | "rgbSplit"
-  | "glow";
+  | "glow"
+  | "motionBlur";
 
 /**
  * `cubicBezier(x1,y1,x2,y2)` takes CSS-style control points, `spring(bounce,duration)` a 0–1 bounce
@@ -537,7 +539,7 @@ export type ShadowProps = ColorProps & OpacityProps & Pick<CompositeProps, "hidd
  */
 export type EffectProps = Pick<CompositeProps, "hidden"> & TrackChildren & {
   type: EffectType;
-  /** The amount: px for "blur", "glow" and "rgbSplit", degrees for "hueRotate", 0–1 otherwise. */
+  /** The amount: px for "blur", "glow" and "rgbSplit", degrees for "hueRotate", 0–1 otherwise ("motionBlur": the shutter). */
   value: number;
 };
 

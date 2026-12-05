@@ -7,6 +7,7 @@ import { EffectType } from '../constants';
 import { Hidden, Effect, Computed, Cache } from '../traits';
 import { getPreviewScale } from '../queries/camera';
 import { adjustingLayers } from '../systems/transform';
+import { getParentNode } from '../queries/hierarchy';
 import { glowFilter, rgbSplitFilter } from './svg-filter';
 
 import type { Entity, World } from 'koota';
@@ -83,4 +84,26 @@ export function buildEffects(world: World, entity: Entity): string | null {
 	if (parts.length === 0) return null;
 
 	return parts.join(' ');
+}
+
+/**
+ * The motion blur shutter on `entity`'s footage, as a share of a frame (0.5 is a 180° shutter): the
+ * strongest among its own effects, the adjustment layers over it, and the same on every node around it.
+ */
+export function motionBlurAmount(world: World, entity: Entity): number {
+	const cache = store(world, Cache);
+	const types = store(world, Effect).type;
+	const values = store(world, Computed).value;
+	let amount = 0;
+	const take = (holder: Entity) => {
+		for (const effect of cache.effects[holder.id()] ?? []) {
+			if (effect.has(Hidden) || types[effect.id()] !== EffectType.MOTION_BLUR) continue;
+			amount = Math.max(amount, Math.min(1, values[effect.id()] ?? 0));
+		}
+	};
+	for (let node: Entity | null = entity; node !== null; node = getParentNode(node)) {
+		take(node);
+		for (const layer of adjustingLayers(world, node)) take(layer);
+	}
+	return amount;
 }

@@ -12,6 +12,8 @@ import { FrameCache } from './frame-cache';
 import { getKeyframeIndex } from './keyframe-index';
 import { SequenceDecoder } from './sequence';
 
+import type { MotionFrames, NeighbourFrame } from './motion-blur';
+
 import type { Entity, World } from 'koota';
 import type { KeyframeIndex } from './keyframe-index';
 import type { VideoAsset } from '@plan.video/assets';
@@ -100,6 +102,8 @@ export class VideoBuffer {
 	public readonly ctx = this.canvas.getContext('2d')!;
 
 	private currentFrame: number = -1;
+	/** Frame `canvas` holds. */
+	private shownFrame: number = -1;
 	private isDirty: boolean = true;
 	private keyframes: KeyframeIndex | null = null;
 
@@ -453,6 +457,7 @@ export class VideoBuffer {
 					tile.width,
 					tile.height,
 				);
+				this.shownFrame = nearest!;
 				this.isDirty = false;
 			}
 		}
@@ -462,6 +467,18 @@ export class VideoBuffer {
 		}
 
 		return this.canvas;
+	}
+
+	/** A neighbour is null while it isn't cached, as when scrubbing shows only keyframes. */
+	public motionFrames(): MotionFrames | null {
+		const shown = this.shownFrame;
+		if (shown < 0) return null;
+		const neighbour = (frame: number | undefined): NeighbourFrame | null => {
+			const tile = frame === undefined ? undefined : this.cache.findTile(frame);
+			return tile ? { ...tile, frame: frame! } : null;
+		};
+		const next = [shown + 1, shown + 2].find((frame) => this.cache.has(frame));
+		return { frame: shown, previous: neighbour(this.cache.findLatest(shown - 1, shown - 2)), next: neighbour(next) };
 	}
 
 	private touch() {
@@ -639,6 +656,8 @@ export class VideoExporter {
 	private canvasSink: CanvasSink | null = null;
 	private iterator: AsyncGenerator<WrappedCanvas, void, unknown> | null = null;
 	private currentCanvas: WrappedCanvas | null = null;
+	private previousCanvas: WrappedCanvas | null = null;
+	private nextCanvas: WrappedCanvas | null = null;
 	private firstTimestamp: number = 0;
 
 	public constructor(asset: VideoAsset) {
@@ -655,7 +674,8 @@ export class VideoExporter {
 			// See VideoBuffer.initialize: clamp so an edit-list head trim (negative first
 			// timestamp) doesn't offset every exported frame relative to the audio.
 			this.firstTimestamp = Math.max(0, await track.getFirstTimestamp() ?? 0);
-			this.canvasSink = new CanvasSink(track, { poolSize: 2 });
+			// Motion blur holds the frames either side of the one drawn, so they mustn't be reused under it.
+			this.canvasSink = new CanvasSink(track, { poolSize: 4 });
 		} catch (e) {
 			console.error('Error initializing video exporter', e);
 			this.errored = true;
@@ -675,17 +695,30 @@ export class VideoExporter {
 		if (targetFrame === lastFrame) return;
 
 		if (!this.iterator || targetFrame < lastFrame) {
-			this.iterator = this.canvasSink?.canvases(this.framesToSeconds(targetFrame)) ?? null;
+			// A frame early, so the first one drawn has its previous frame for motion blur.
+			this.iterator = this.canvasSink?.canvases(this.framesToSeconds(Math.max(0, targetFrame - 1))) ?? null;
+			this.currentCanvas = null;
+			this.previousCanvas = null;
+			this.nextCanvas = null;
 		}
-		if (!this.iterator) return;
+		const iterator = this.iterator;
+		if (!iterator) return;
+		const read = async () => {
+			const { value, done } = await iterator.next();
+			return done || !value ? null : value;
+		};
 
 		while (true) {
-			const { value, done } = await this.iterator.next();
-			if (done || !value) break;
+			const value = this.nextCanvas ?? (await read());
+			this.nextCanvas = null;
+			if (!value) break;
 
+			this.previousCanvas = this.currentCanvas;
 			this.currentCanvas = value;
 
 			if (this.secondsToFrames(value.timestamp) >= targetFrame) {
+				// One ahead, so motion blur sees where things go next.
+				this.nextCanvas = await read();
 				break;
 			}
 		}
@@ -705,6 +738,20 @@ export class VideoExporter {
 		}
 
 		return this.currentCanvas.canvas;
+	}
+
+	public motionFrames(): MotionFrames | null {
+		const current = this.currentCanvas;
+		if (!current) return null;
+		const frame = this.secondsToFrames(current.timestamp);
+		const neighbour = (wrapped: WrappedCanvas | null, before: boolean): NeighbourFrame | null => {
+			if (!wrapped) return null;
+			const at = this.secondsToFrames(wrapped.timestamp);
+			if (before ? at >= frame : at <= frame) return null;
+			const { canvas } = wrapped;
+			return { image: canvas, x: 0, y: 0, width: canvas.width, height: canvas.height, frame: at };
+		};
+		return { frame, previous: neighbour(this.previousCanvas, true), next: neighbour(this.nextCanvas, false) };
 	}
 
 	public idle(): void { }

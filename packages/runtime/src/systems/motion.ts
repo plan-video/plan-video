@@ -438,10 +438,6 @@ export function holdsAtRest(world: World, entity: Entity): boolean {
 
 export function motionSystem(world: World): void {
 	const computed = store(world, Computed);
-	const cache = store(world, Cache);
-	const animation = store(world, Animation);
-	const keyframeTrack = store(world, KeyframeTrack);
-	const worldProps = getPropertyPaths(world);
 
 	for (const entity of world.query(
 		Or(Geometry, Group, AdjustmentLayer), Not(Hidden), Not(Culled),
@@ -449,49 +445,58 @@ export function motionSystem(world: World): void {
 		const eid = entity.id();
 
 		if (computed.visibility[eid] === 0) continue;
+		animateEntity(world, entity, computed.localTime[eid]!);
+	}
+}
 
-		const animations = cache.animations[eid] ?? [];
-		const keyframeTracks = cache.keyframeTracks[eid] ?? [];
-		if (animations.length === 0 && keyframeTracks.length === 0) continue;
+/** Poses `entity` at `localFrame`, which may fall between frames; a no-op for one with nothing animated. */
+export function animateEntity(world: World, entity: Entity, localFrame: number): void {
+	const computed = store(world, Computed);
+	const cache = store(world, Cache);
+	const animation = store(world, Animation);
+	const keyframeTrack = store(world, KeyframeTrack);
+	const eid = entity.id();
 
-		resetAnimatedValues(world, entity);
+	const animations = cache.animations[eid] ?? [];
+	const keyframeTracks = cache.keyframeTracks[eid] ?? [];
+	if (animations.length === 0 && keyframeTracks.length === 0) return;
 
-		const source = getLocalWindow(entity);
+	const worldProps = getPropertyPaths(world);
+	resetAnimatedValues(world, entity);
 
-		const localFrame = computed.localTime[eid];
+	const source = getLocalWindow(entity);
 
-		for (const anim of holdsAtRest(world, entity) ? [] : animations) {
-			const aid = anim.id();
-			// Pop / bounce on a caption play per word (see animateCaptionWords).
-			if (entity.has(Caption) && isWordPop(animation.type[aid])) continue;
-			const progress = animationProgress(
-				animation.phase[aid],
-				animation.duration[aid] ?? 0,
-				animation.delay[aid] ?? 0,
-				source,
-				localFrame,
-			);
-			if (progress !== null) applyAnimation(world, entity, anim, progress);
-		}
+	for (const anim of holdsAtRest(world, entity) ? [] : animations) {
+		const aid = anim.id();
+		// Pop / bounce on a caption play per word (see animateCaptionWords).
+		if (entity.has(Caption) && isWordPop(animation.type[aid])) continue;
+		const progress = animationProgress(
+			animation.phase[aid],
+			animation.duration[aid] ?? 0,
+			animation.delay[aid] ?? 0,
+			source,
+			localFrame,
+		);
+		if (progress !== null) applyAnimation(world, entity, anim, progress);
+	}
 
-		let uniformScale = entity.has(UniformScale);
-		for (const track of keyframeTracks) {
-			const tid = track.id();
-			const property = keyframeTrack.property[tid] as PropertyPath;
-			const target = keyframeTrack.target[tid];
-			const keyframes = cache.keyframes[tid] ?? [];
-			const result = sampleTrack(world, keyframes, localFrame, property);
-			if (result === null || target == null) continue;
-			worldProps[property].computed[target.id()] = result;
-			// A 'scale' track is the uniform scale whether or not the node also
-			// authors the prop, so it scales both axes like UniformScale does.
-			if (property === 'scale' && target === entity) uniformScale = true;
-		}
+	let uniformScale = entity.has(UniformScale);
+	for (const track of keyframeTracks) {
+		const tid = track.id();
+		const property = keyframeTrack.property[tid] as PropertyPath;
+		const target = keyframeTrack.target[tid];
+		const keyframes = cache.keyframes[tid] ?? [];
+		const result = sampleTrack(world, keyframes, localFrame, property);
+		if (result === null || target == null) continue;
+		worldProps[property].computed[target.id()] = result;
+		// A 'scale' track is the uniform scale whether or not the node also
+		// authors the prop, so it scales both axes like UniformScale does.
+		if (property === 'scale' && target === entity) uniformScale = true;
+	}
 
-		// Uniform scale is authored/animated as scaleX only; mirror it onto scaleY.
-		if (uniformScale) {
-			computed.scaleY[eid] = computed.scaleX[eid];
-		}
+	// Uniform scale is authored/animated as scaleX only; mirror it onto scaleY.
+	if (uniformScale) {
+		computed.scaleY[eid] = computed.scaleX[eid];
 	}
 }
 

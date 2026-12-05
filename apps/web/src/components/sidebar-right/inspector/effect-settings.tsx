@@ -250,6 +250,15 @@ export function EffectSettings(props: { selection: Entity[] }) {
               )}
             </Match>
 
+            <Match when={effect().kind === "motionBlur" && (effect().options as EffectOptions["motionBlur"])}>
+              {(options) => (
+                <>
+                  <Row label={t("Strength")} options={STRENGTHS} value={options().strength} onChange={(strength) => change("motionBlur", { strength })} />
+                  <Row label={t("Length")} options={clipLengths([3, 5])} value={options().length} onChange={(length) => change("motionBlur", { length })} />
+                </>
+              )}
+            </Match>
+
             <Match when={effect().kind === "blackWhite" && (effect().options as EffectOptions["blackWhite"])}>
               {(options) => (
                 <Row label={t("Length")} options={clipLengths([3, 5])} value={options().length} onChange={(length) => change("blackWhite", { length })} />

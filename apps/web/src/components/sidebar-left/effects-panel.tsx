@@ -29,6 +29,7 @@ export const EFFECT_GROUPS: { label: string; effects: EffectInfo[] }[] = [
       { kind: "handheld", label: msg("Handheld"), summary: msg("A gentle drift, as if the camera were held by hand.") },
       { kind: "pulse", label: msg("Pulse"), summary: msg("Bump the shot in time with the beat.") },
       { kind: "slowMotion", label: msg("Slow motion"), summary: msg("Slow a moment down, then back up to speed.") },
+      { kind: "motionBlur", label: msg("Motion blur"), summary: msg("Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.") },
     ],
   },
   {

@@ -2682,6 +2682,8 @@
   "Bump the shot in time with the beat.": "让画面跟着节拍跳动。",
   "Slow motion": "慢动作",
   "Slow a moment down, then back up to speed.": "让某个瞬间慢下来，然后恢复正常速度。",
+  "Motion blur": "运动模糊",
+  "Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.": "让快速移动带上顺滑的模糊，画面里的运动和缩放、晃动都会模糊，就像真正的相机快门。",
   "Moments": "瞬间",
   "Flash": "闪白",
   "A flash of white or black, on a beat or a cut.": "在节拍或剪辑点上的一次白色或黑色闪光。",

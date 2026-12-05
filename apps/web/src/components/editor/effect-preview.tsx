@@ -28,6 +28,7 @@ const STILLS: Record<EffectKind, number> = {
   vignette: 1.2,
   blackWhite: 1.4,
   bars: 1.4,
+  motionBlur: 0.91,
 };
 
 const ZOOMS: EffectKind[] = ["zoomIn", "autoZoom", "slowZoom"];
@@ -50,6 +51,10 @@ export function EffectPreview(props: { kind: EffectKind }) {
       <Show when={props.kind === "glitch"}>
         <div class="fx-shot fx-slice fx-slice-a" />
         <div class="fx-shot fx-slice fx-slice-b" />
+      </Show>
+      <Show when={props.kind === "motionBlur"}>
+        <div class="fx-shot fx-trail fx-trail-a" />
+        <div class="fx-shot fx-trail fx-trail-b" />
       </Show>
       <Show when={props.kind === "glow"}>
         <div class="fx-shot fx-halo" />

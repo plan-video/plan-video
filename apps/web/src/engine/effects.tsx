@@ -53,7 +53,7 @@ import type { Entity, World } from 'koota';
 export type EffectKind =
 	| 'zoomIn' | 'slowZoom' | 'autoZoom' | 'zoomBlur' | 'shake' | 'handheld' | 'pulse' | 'slowMotion'
 	| 'flash' | 'fade' | 'glitch' | 'blur'
-	| 'rgbSplit' | 'glow' | 'lightLeak' | 'vignette' | 'blackWhite' | 'bars';
+	| 'rgbSplit' | 'glow' | 'lightLeak' | 'vignette' | 'blackWhite' | 'bars' | 'motionBlur';
 
 export type Strength = 'subtle' | 'medium' | 'strong';
 export type Tempo = 'slow' | 'normal' | 'fast';
@@ -79,6 +79,7 @@ export interface EffectOptions {
 	blackWhite: { length: Span };
 	lightLeak: { color: 'warm' | 'pink'; length: number };
 	vignette: { strength: Strength; length: number | 'scene' };
+	motionBlur: { strength: Strength; length: Span };
 }
 
 export const DEFAULT_EFFECTS: EffectOptions = {
@@ -100,6 +101,7 @@ export const DEFAULT_EFFECTS: EffectOptions = {
 	blackWhite: { length: 'clip' },
 	lightLeak: { color: 'warm', length: 2 },
 	vignette: { strength: 'medium', length: 'scene' },
+	motionBlur: { strength: 'medium', length: 'clip' },
 };
 
 export const [effectDefaults, setEffectDefaults] = createStore<EffectOptions>(structuredClone(DEFAULT_EFFECTS));
@@ -123,6 +125,7 @@ export const EFFECT_NAMES: Record<Exclude<EffectKind, 'slowMotion'>, string> = {
 	blackWhite: 'Black and white',
 	lightLeak: 'Light leak',
 	vignette: 'Vignette',
+	motionBlur: 'Motion blur',
 };
 
 const ZOOM_SCALES: Record<Strength, number> = { subtle: 1.12, medium: 1.25, strong: 1.45 };
@@ -158,6 +161,8 @@ const GLITCHES: Record<Strength, number> = { subtle: 8, medium: 16, strong: 30 }
 const RGB_SPLITS: Record<Strength, number> = { subtle: 3, medium: 6, strong: 12 };
 const GLOWS: Record<Strength, number> = { subtle: 6, medium: 12, strong: 24 };
 const VIGNETTES: Record<Strength, number> = { subtle: 0.45, medium: 0.7, strong: 0.95 };
+/** The shutter, as a share of a frame: 0.5 is the 180° most cameras shoot at. */
+const MOTION_BLURS: Record<Strength, number> = { subtle: 0.25, medium: 0.5, strong: 1 };
 /** Two soft lights each, one wide and one smaller, drifting past each other. */
 const LEAKS: Record<'warm' | 'pink', [string, string]> = { warm: ['#FF8A3D', '#FF4D6D'], pink: ['#FF5C8A', '#9D5CFF'] };
 const LEAK_NAMES: Record<'warm' | 'pink', string> = { warm: 'Warm light', pink: 'Pink light' };
@@ -245,7 +250,7 @@ const OVERLAYS: { [K in OverlayKind]: (world: World, options: EffectOptions[K], 
 	vignette: (world, options, place) => drawVignette(world, options, place),
 };
 
-type LayerKind = 'zoomIn' | 'slowZoom' | 'shake' | 'blur' | 'zoomBlur' | 'handheld' | 'pulse' | 'glitch' | 'rgbSplit' | 'glow' | 'blackWhite';
+type LayerKind = 'zoomIn' | 'slowZoom' | 'shake' | 'blur' | 'zoomBlur' | 'handheld' | 'pulse' | 'glitch' | 'rgbSplit' | 'glow' | 'blackWhite' | 'motionBlur';
 
 function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place): EffectResult {
 	const parent = getParentNode(slot);
@@ -387,6 +392,12 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 							<Effect type="grayscale" value={1} />
 						</AdjustmentLayer>
 					);
+				case 'motionBlur':
+					return (
+						<AdjustmentLayer {...props}>
+							<Effect type="motionBlur" value={MOTION_BLURS[(options as EffectOptions['motionBlur']).strength]} />
+						</AdjustmentLayer>
+					);
 			}
 		},
 		place ? place.anchor : layerAnchor(slot),
@@ -394,7 +405,7 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 	if (!layer) return { ok: false, reason: 'no-clip' };
 
 	// Expanded so the keyframes show on the timeline.
-	const still = (kind === 'zoomIn' && (options as EffectOptions['zoomIn']).motion === 'snap') || kind === 'rgbSplit' || kind === 'glow' || kind === 'blackWhite';
+	const still = (kind === 'zoomIn' && (options as EffectOptions['zoomIn']).motion === 'snap') || kind === 'rgbSplit' || kind === 'glow' || kind === 'blackWhite' || kind === 'motionBlur';
 	if (!still) editor.editProperty(layer, 'expanded', true);
 	editor.select(layer);
 	return { ok: true, entity: layer };
@@ -851,6 +862,11 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 				return { kind: 'glow', entity, options: { strength: nearest(GLOWS, effectAmount(false)), length: span() } };
 			case EFFECT_NAMES.blackWhite:
 				return { kind: 'blackWhite', entity, options: { length: span() } };
+			case EFFECT_NAMES.motionBlur: {
+				const effect = (entity.get(Cache)?.effects ?? [])[0];
+				const shutter = effect ? (store(world, Computed).value[effect.id()] ?? 0) : MOTION_BLURS.medium;
+				return { kind: 'motionBlur', entity, options: { strength: nearest(MOTION_BLURS, shutter), length: span() } };
+			}
 			case EFFECT_NAMES.autoZoom: {
 				const times = trackTimes(world, entity, 'scale');
 				const snap = times.length > 1 && times[1]! - times[0]! <= 1.5;

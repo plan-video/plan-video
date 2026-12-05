@@ -53,6 +53,7 @@ A filter over the parent's **rendered pixels** — its fills, strokes and childr
 | `"glow"` | Radius in px of the soft light around the brightest parts. |
 | `"rgbSplit"` | How far red and blue part, in px. |
 | `"hueRotate"` | Degrees. |
+| `"motionBlur"` | Shutter, `0`–`1`: how much of each frame's motion to blur, `0.5` being a 180° shutter. It blurs [`<video>`](./video.md) and [`<img>`](./image.md) layers inside the parent, and the clip under an [`<adjustmentLayer>`](./adjustment-layer.md), for two kinds of movement: the layer's own (keyframes, animations, adjustment layers and groups moving it, as After Effects does), and what moves inside the footage (optical flow to the frames before and after, like ReelSmart Motion Blur). A moving thing trails over a still background, a still HUD over moving footage stays sharp, and the blur spills past the layer's edges unless its corners are rounded. Needs WebGL2; without it the layer draws unblurred. |
 | `"brightness"`, `"contrast"`, `"grayscale"`, `"invert"`, `"saturate"`, `"sepia"` | Amount, `0`–`1`. |
 
 ```tsx

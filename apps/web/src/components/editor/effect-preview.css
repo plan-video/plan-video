@@ -212,3 +212,30 @@
 
 @keyframes fx-gray { 0%, 15% { filter: grayscale(0) } 45%, 85% { filter: grayscale(1) contrast(1.08) } 100% { filter: grayscale(0) } }
 .fx[data-kind="blackWhite"] .fx-shot { animation-name: fx-gray; }
+
+/* Two whip pans; at the fastest point, fading copies trail behind like a long shutter. */
+@keyframes fx-whip {
+  0%, 22% { transform: scale(1.3) translateX(9%); filter: blur(0); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45) }
+  38% { transform: scale(1.3) translateX(0); filter: blur(1px); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1) }
+  54%, 70% { transform: scale(1.3) translateX(-9%); filter: blur(0); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45) }
+  86% { transform: scale(1.3) translateX(0); filter: blur(1px); animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1) }
+  100% { transform: scale(1.3) translateX(9%); filter: blur(0) }
+}
+@keyframes fx-trail-a {
+  0%, 30% { opacity: 0; transform: scale(1.3) translateX(6%) }
+  38% { opacity: 0.45; transform: scale(1.3) translateX(2.5%) }
+  46%, 78% { opacity: 0; transform: scale(1.3) translateX(-6%) }
+  86% { opacity: 0.45; transform: scale(1.3) translateX(-2.5%) }
+  94%, 100% { opacity: 0; transform: scale(1.3) translateX(6%) }
+}
+@keyframes fx-trail-b {
+  0%, 30% { opacity: 0; transform: scale(1.3) translateX(9%) }
+  38% { opacity: 0.25; transform: scale(1.3) translateX(5%) }
+  46%, 78% { opacity: 0; transform: scale(1.3) translateX(-9%) }
+  86% { opacity: 0.25; transform: scale(1.3) translateX(-5%) }
+  94%, 100% { opacity: 0; transform: scale(1.3) translateX(9%) }
+}
+.fx[data-kind="motionBlur"] .fx-shot { transform-origin: 50% 50%; animation-name: fx-whip; }
+.fx[data-kind="motionBlur"] .fx-trail { opacity: 0; filter: blur(1.5px); animation-timing-function: linear; }
+.fx[data-kind="motionBlur"] .fx-trail-a { animation-name: fx-trail-a; }
+.fx[data-kind="motionBlur"] .fx-trail-b { animation-name: fx-trail-b; }

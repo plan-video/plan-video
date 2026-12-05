@@ -288,6 +288,7 @@ export const EFFECT_TYPES: Record<string, EffectType> = {
 	sepia: EffectType.SEPIA,
 	rgbSplit: EffectType.RGB_SPLIT,
 	glow: EffectType.GLOW,
+	motionBlur: EffectType.MOTION_BLUR,
 };
 
 const STROKE_JOINS: Record<string, StrokeJoin> = {
