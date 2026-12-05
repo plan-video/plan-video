@@ -102,6 +102,30 @@ describe("agent tools", () => {
     await refuses(rpc(agent, "agent_scope", { owner: owner.id, workspace: "default" }), "PT403");
   });
 
+  test("Clip Studio's allowance is read and counted for the agent's person, and their own sign-in sees it", async () => {
+    const plan = await rpc(agent, "agent_plan");
+    assert.equal(plan.person, owner.id);
+    assert.equal(plan.letIn, true);
+    assert.equal(plan.team, null);
+    assert.deepEqual(await rpc(agent, "agent_clip_scans"), { month: [], trial: [] });
+    assert.equal(await rpc(agent, "agent_count_clip_scan", { broadcast: "v1", trial: false }), 1);
+    assert.equal(await rpc(agent, "agent_count_clip_scan", { broadcast: "v1", trial: false }), 1, "a stream counts once a month");
+    assert.equal(await rpc(agent, "agent_count_clip_scan", { broadcast: "t1", trial: true }), 1);
+    assert.deepEqual(await rpc(agent, "agent_clip_scans"), { month: ["v1"], trial: ["t1"] });
+    const own = await call(`/rest/v1/clip_scans?select=stream&user_id=eq.${owner.id}`, { token: owner.token });
+    assert.deepEqual(own.data, [{ stream: "v1" }]);
+
+    assert.equal(Number(await rpc(agent, "agent_add_scan_seconds", { amount: 60, monthly: true })), 60);
+    assert.equal(Number(await rpc(agent, "agent_scan_seconds", { monthly: true })), 60);
+    assert.equal(Number(await rpc(agent, "agent_scan_seconds", { monthly: false })), 0);
+    await refuses(rpc(agent, "agent_add_scan_seconds", { amount: 9000, monthly: true }), "P0001");
+
+    await refuses(rpc(owner.token, "agent_plan"), "28000");
+    await refuses(rpc(owner.token, "agent_count_clip_scan", { broadcast: "v2", trial: false }), "28000");
+    await refuses(rpc(agent, "add_caption_seconds", { amount: 60 }), "PT403");
+    await refuses(rpc(agent, "count_clip_scan", { broadcast: "v2" }), "PT403");
+  });
+
   test("a post saved over the version read reaches the publisher; a stale one is a conflict", async () => {
     const made = await rpc(agent, "agent_save_post", { owner: owner.id, workspace: "default", post: post("p1") });
     assert.equal(made.version, 1);

@@ -147,10 +147,15 @@ async function supabaseCall(env, path, token, init = {}) {
   });
 }
 
-async function userFor(req, env) {
+/** `agent` lets in a connector's token too, for services/mcp's find_clips. */
+async function userFor(req, env, { agent = false } = {}) {
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token || token.length > 4096 || grantedToApp(token)) throw new Refused(401, "Sign in to find clips.");
+  if (!token || token.length > 4096) throw new Refused(401, "Sign in to find clips.");
+  if (grantedToApp(token)) {
+    if (!agent) throw new Refused(401, "Sign in to find clips.");
+    return agentFor(env, token);
+  }
   const cached = sessions.get(token);
   if (cached && cached.until > Date.now()) return cached.user;
   const res = await supabaseCall(env, "/auth/v1/user", token).catch(() => null);
@@ -162,6 +167,22 @@ async function userFor(req, env) {
     if (!access?.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
   }
   const known = { id: user.id, token };
+  if (sessions.size > 5000) sessions.clear();
+  sessions.set(token, { user: known, until: Date.now() + 60_000 });
+  return known;
+}
+
+/** A connector's token names nobody to Supabase (the connector_tokens migration): agent_plan says whose it is. */
+async function agentFor(env, token) {
+  const cached = sessions.get(token);
+  if (cached && cached.until > Date.now()) return cached.user;
+  const res = await supabaseCall(env, "/rest/v1/rpc/agent_plan", token, { method: "POST", body: "{}" }).catch(() => null);
+  if (!res) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+  const plan = await res.json().catch(() => null);
+  if (plan?.code === "PGRST202" || plan?.code === "PT403") throw new Refused(503, "plan.video is being updated. Try again in a few minutes.");
+  if (!res.ok || typeof plan?.person !== "string") throw new Refused(401, "Your plan.video sign-in has expired. Connect again.");
+  if (env.requireInvite && plan.letIn !== true) throw new Refused(403, "This account hasn't been let in yet.");
+  const known = { id: plan.person, token, agent: { level: plan.level, trialUntil: plan.trialUntil } };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -203,6 +224,20 @@ function nextMonth() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
 }
 
+async function planOf(env, user) {
+  const res = await supabaseCall(env, `/rest/v1/user_data?select=access_level,trial_until&id=eq.${user.id}`, user.token).catch(() => null);
+  const [row] = res?.ok ? await res.json().catch(() => []) : [];
+  return row;
+}
+
+/** An agent's counted streams: this month's and those before paying, or a 503 when they can't be read. */
+async function agentStreams(env, user) {
+  const res = await supabaseCall(env, "/rest/v1/rpc/agent_clip_scans", user.token, { method: "POST", body: "{}" }).catch(() => null);
+  const found = res?.ok ? await res.json().catch(() => null) : null;
+  if (!Array.isArray(found?.month) || !Array.isArray(found?.trial)) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+  return found;
+}
+
 /** The streams counted at `path` for the person, or a 503 when they can't be read. */
 async function countedStreams(env, user, path) {
   const res = await supabaseCall(env, path, user.token).catch(() => null);
@@ -217,21 +252,20 @@ async function countedStreams(env, user, path) {
  * once it's done: `unpaid` scans also hear less.
  */
 async function mayScan(env, user, broadcast) {
-  const res = await supabaseCall(env, `/rest/v1/user_data?select=access_level,trial_until&id=eq.${user.id}`, user.token).catch(() => null);
-  const [row] = res?.ok ? await res.json().catch(() => []) : [];
+  const row = user.agent ? { access_level: user.agent.level, trial_until: user.agent.trialUntil } : await planOf(env, user);
   const level = Number(row?.access_level);
   if (!(level >= 1)) throw new Refused(402, "Finding clips comes with Creator and up.", { code: "clips_plan" });
   const inTrial = Date.parse(row.trial_until ?? "") > Date.now();
   if (level >= 2 && !inTrial) {
     const allowance = SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))];
-    const streams = await countedStreams(env, user, `/rest/v1/clip_scans?select=stream&user_id=eq.${user.id}&month=eq.${thisMonth()}`);
+    const streams = user.agent ? (await agentStreams(env, user)).month : await countedStreams(env, user, `/rest/v1/clip_scans?select=stream&user_id=eq.${user.id}&month=eq.${thisMonth()}`);
     if (!streams.includes(broadcast) && streams.length >= allowance) {
       const resets = nextMonth();
       throw new Refused(402, `You've found clips in this month's ${allowance} streams. They come back on ${resets.slice(0, 10)}.`, { code: "clips_month_spent", allowance, resets });
     }
     return { count: "count_clip_scan", unpaid: false };
   }
-  const streams = await countedStreams(env, user, `/rest/v1/trial_clip_scans?select=stream&user_id=eq.${user.id}`);
+  const streams = user.agent ? (await agentStreams(env, user)).trial : await countedStreams(env, user, `/rest/v1/trial_clip_scans?select=stream&user_id=eq.${user.id}`);
   const counter = { count: "count_trial_scan", unpaid: true };
   if (streams.includes(broadcast)) return counter;
   if (inTrial && streams.length >= FREE_SCANS + TRIAL_SCANS) {
@@ -248,7 +282,9 @@ async function mayScan(env, user, broadcast) {
 }
 
 async function countScan(env, user, counter, broadcast) {
-  const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
+  const res = user.agent
+    ? await supabaseCall(env, "/rest/v1/rpc/agent_count_clip_scan", user.token, { method: "POST", body: JSON.stringify({ broadcast, trial: counter.unpaid }) }).catch(() => null)
+    : await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
   if (!res?.ok) console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted`);
 }
 
@@ -634,7 +670,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
   if (req.method === "GET") return currentScan(req, res, env);
   if (req.method === "DELETE") return stopScan(req, res, env);
   if (req.method !== "POST") throw new Refused(405, "Use POST.");
-  const user = await userFor(req, env);
+  const user = await userFor(req, env, { agent: true });
   const body = await readJson(req);
   const link = parseLink(body?.link);
   if (!link) throw new Refused(400, "Paste the link to a past broadcast on Twitch, Kick or YouTube, or a channel's link for its latest one.");
@@ -708,14 +744,19 @@ function startScan(user, key, request, run) {
   return job;
 }
 
-/** Sends the scan's progress so far, then each line as it comes, until it ends or the page leaves. */
+/**
+ * Sends the scan's progress so far, then each line as it comes, until it ends or the page leaves. Clips an
+ * agent saw found stay for the person's next page, which saves them to Clip Studio.
+ */
 function follow(job, user, res) {
   const say = ndjson(res);
   if (job.video) say({ type: "video", video: job.video });
   const finish = (line) => {
     say(line);
-    job.seen = true;
-    if (job.done && jobs.get(user.id) === job) jobs.delete(user.id);
+    if (!user.agent || line.type !== "done") {
+      job.seen = true;
+      if (job.done && jobs.get(user.id) === job) jobs.delete(user.id);
+    }
     res.end();
   };
   if (job.end) {

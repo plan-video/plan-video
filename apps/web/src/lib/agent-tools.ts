@@ -4,8 +4,9 @@
 
 // The same handlers as the MCP posting tools, so a post the agent schedules is the one the New post form would make.
 
-import { analyticsTool, DapiError, isDapiError, listMediaTool, toolByName, type ToolName } from "@plan.video/dapi";
+import { analyticsTool, DapiError, exportClipTool, findClipsTool, isDapiError, listClipsTool, listMediaTool, toolByName, type ToolName } from "@plan.video/dapi";
 import type { User } from "@supabase/supabase-js";
+import type { z } from "zod";
 
 import { readAnalytics } from "@/lib/agent-analytics";
 import { askForApproval, copyPost, deletePost, listPosts, publishPost, schedulePost, socialAccounts, socialSchema, tiktokCreator, updatePost } from "@/dapi/handlers/posts";
@@ -30,11 +31,23 @@ const HANDLERS = {
   delete_post: deletePost,
   publish_post: publishPost,
   list_media: listMedia,
+  find_clips: async (args: { link: string }, ctx: ToolContext) => (await clips()).findClips(ctx.app.requireUser("Sign in to find clips.").id, args.link),
+  list_clips: async (args: { search?: string; limit?: number }, ctx: ToolContext) => (await clips()).listClips(ctx.app.requireUser("Sign in to see your clips.").id, args),
+  export_clip: async (args: { clip: string }, ctx: ToolContext) => {
+    const made = await (await clips()).exportClip(ctx.app.requireUser("Sign in to make a clip.").id, args.clip, ctx.signal);
+    return { media: mediaReference(made.id), name: made.name, seconds: made.seconds, caption: made.caption };
+  },
 } as const;
 
-const OWN_SCHEMAS: Record<string, { input: typeof analyticsTool.input | typeof listMediaTool.input }> = {
+/** Clip Studio's code loads only when a clip tool runs. */
+const clips = () => import("@/components/clips/agent-clips");
+
+const OWN_SCHEMAS: Record<string, { input: z.ZodObject }> = {
   [analyticsTool.name]: analyticsTool,
   [listMediaTool.name]: listMediaTool,
+  [findClipsTool.name]: findClipsTool,
+  [listClipsTool.name]: listClipsTool,
+  [exportClipTool.name]: exportClipTool,
 };
 
 export type AgentToolName = keyof typeof HANDLERS;
@@ -42,7 +55,7 @@ export type AgentToolName = keyof typeof HANDLERS;
 export const isAgentTool = (name: string): name is AgentToolName => Object.hasOwn(HANDLERS, name);
 
 /** A turn that ran one isn't run again. */
-export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "delete_post", "publish_post"]);
+export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "delete_post", "publish_post", "find_clips", "export_clip"]);
 
 /** Always wait for the person's yes; the rest wait as lib/agent-confirm decides. */
 export const CONFIRM_TOOLS: ReadonlySet<string> = new Set(["publish_post", "delete_post"]);
@@ -62,6 +75,9 @@ const LABELS: Record<AgentToolName, { running: string; done: string; failed: str
   ask_for_approval: { running: msg("Asking for approval"), done: msg("Asked for approval"), failed: msg("Didn't ask for approval") },
   delete_post: { running: msg("Deleting a post"), done: msg("Deleted a post"), failed: msg("Didn't delete a post") },
   publish_post: { running: msg("Publishing a post"), done: msg("Published a post"), failed: msg("Didn't publish a post") },
+  find_clips: { running: msg("Finding clips in the stream"), done: msg("Found clips in the stream"), failed: msg("Couldn't find clips in the stream") },
+  list_clips: { running: msg("Reading your clips"), done: msg("Read your clips"), failed: msg("Couldn't read your clips") },
+  export_clip: { running: msg("Making the clip's video"), done: msg("Made the clip's video"), failed: msg("Couldn't make the clip's video") },
 };
 
 export function toolLabel(name: string, status: StepStatus): string {

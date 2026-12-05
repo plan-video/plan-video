@@ -16,6 +16,10 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
 
 Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**. Each clip has a **Virality** score out of 100: how hard chat reacted, whether viewers clipped that moment themselves, and how strong its hook and payoff are and whether it makes sense alone. Click it to see each part. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
 
+### Ask an AI to find them
+
+The [Assistant](/docs/assistant) can find clips for you too: give it a stream's link and ask for clips. It can then make a clip's video, with the layout and captions you set in Clip Studio, and schedule it. An [agent](/docs/agents) you connected, such as Claude, can find clips in a stream as well, and they wait in Clip Studio for when you next open plan.video, within 6 hours. Either way the stream counts toward your plan, as it does when you paste the link yourself.
+
 ### Find a moment the scan missed
 
 Press **+** (Add a clip) above the stream's list of clips, watch the stream, drag the window over the part you want, and press **Add clip**. A clip from a stream can be 3 seconds to 2 minutes long.

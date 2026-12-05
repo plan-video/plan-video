@@ -48,22 +48,11 @@ import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { fetchAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
-import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
+import { SOURCE_NAMES, linkSource, sourceUrl, vodOf } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
+import { lookAgain } from "./scan-ready";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
-
-/** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
-function vodOf(link: string): string | null {
-  const text = link.trim();
-  if (/^\d{6,12}$/.test(text)) return text;
-  const twitch = /twitch\.tv\/(?:[^/]+\/v\/|videos\/)(\d{6,12})/i.exec(text)?.[1];
-  if (twitch) return twitch;
-  const kick = /kick\.com\/(?:video|[^/]+\/videos)\/([0-9a-f-]{36})/i.exec(text)?.[1];
-  if (kick) return `kick:${kick.toLowerCase()}`;
-  const youtube = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.exec(text)?.[1];
-  return youtube ? `yt:${youtube}` : null;
-}
 
 const SAVE_AFTER_MS = 400;
 
@@ -266,6 +255,7 @@ export function DashboardClipsView() {
   // A scan carries on when this page closes; while it's open, the streams found come straight here.
   onMount(() => {
     seenReadyStream();
+    void lookAgain();
     onCleanup(
       takeFoundStreams((stream) => {
         seenReadyStream();

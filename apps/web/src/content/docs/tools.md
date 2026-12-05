@@ -14,13 +14,15 @@ These are the tools plan.video gives your agent. You don't need to call them you
 | `ask_for_approval` | Holds a post until a client or your team approves it, and gives the link to send them. |
 | `delete_post` | Deletes a draft or a scheduled post. |
 | `publish_post` | Sends a saved post now, to one account per network. |
+| `find_clips` | Finds the moments worth a short clip in a past Twitch, Kick or YouTube stream with [Clip Studio](/docs/clip-studio). The clips wait in Clip Studio for you to adjust and schedule. A long stream takes a few minutes, so your agent asks again until it's done. |
 
 ## What agents can't do
 
 - **Change or delete posts that have gone out.** The network already has them.
 - **Attach files from your computer.** Only files in your [media library](/docs/media-library) can be attached.
 - **See your logins.** Network tokens are never sent to agents.
-- **Edit videos.** Editing with an agent isn't available yet.
+- **Edit videos.** Editing with an agent isn't available yet, and that includes a clip's layout and captions: you change those in Clip Studio.
+- **Post a clip by itself.** A clip's video is made in your browser, so you schedule clips from Clip Studio. The [Assistant](/docs/assistant) can do that part for you.
 - **Give each network its own caption.** A post has one caption, so ask for one post per network instead.
 - **Use Auto-schedule.** Agents always give a day and time.
 - **Filter by failed posts.** `list_posts` shows draft, scheduled and posted, and says whether each send worked.

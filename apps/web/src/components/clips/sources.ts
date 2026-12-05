@@ -23,3 +23,15 @@ export function sourceUrl(id: string, source: StreamSource | undefined, login = 
   if (source === "youtube") return `https://www.youtube.com/watch?v=${id.replace(/^yt:/, "")}`;
   return `https://www.twitch.tv/videos/${id}`;
 }
+
+/** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
+export function vodOf(link: string): string | null {
+  const text = link.trim();
+  if (/^\d{6,12}$/.test(text)) return text;
+  const twitch = /twitch\.tv\/(?:[^/]+\/v\/|videos\/)(\d{6,12})/i.exec(text)?.[1];
+  if (twitch) return twitch;
+  const kick = /kick\.com\/(?:video|[^/]+\/videos)\/([0-9a-f-]{36})/i.exec(text)?.[1];
+  if (kick) return `kick:${kick.toLowerCase()}`;
+  const youtube = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.exec(text)?.[1];
+  return youtube ? `yt:${youtube}` : null;
+}

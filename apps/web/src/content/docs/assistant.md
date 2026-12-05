@@ -17,10 +17,11 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 - Write posts, and save them as drafts or schedule them
 - Copy, change and delete posts
 - Publish a post when you ask
+- Find clips in a past Twitch, Kick or YouTube stream with [Clip Studio](/docs/clip-studio), make a clip's video and schedule it
 
 ## What it can't do
 
-- Make pictures or videos, or edit them. Attach the files you want to use.
+- Make pictures or videos, or edit them, apart from making a Clip Studio clip's video as you set it up there. Attach the files you want to use.
 - Find files by itself. It only sees what you attach.
 - Change a post that has gone out. The network already has it.
 

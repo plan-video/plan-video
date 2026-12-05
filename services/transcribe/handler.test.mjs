@@ -34,6 +34,15 @@ function wavHeader(seconds) {
 
 const tokenFor = (id) => `h.${Buffer.from(JSON.stringify({ sub: id })).toString("base64url")}.s`;
 const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).sub;
+/** A connector's token names nobody (`sub` is all zeros) but the agent_* functions' person. */
+const connectorFor = (id) => `h.${Buffer.from(JSON.stringify({ sub: "00000000-0000-0000-0000-000000000000", client_id: "claude", plan_user: id })).toString("base64url")}.s`;
+const claimsOf = (token) => {
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  } catch {
+    return {};
+  }
+};
 
 // The usage count adds and answers in one step, as add_caption_seconds does. ElevenLabs reads
 // the whole upload as a stream, waits for `state.hold` when a test sets one, and answers `status`.
@@ -49,6 +58,19 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
     const url = String(input);
     if (url.startsWith("http://127.0.0.1")) return real(input, init);
     const token = (init.headers?.Authorization ?? "").replace("Bearer ", "");
+    const person = claimsOf(token).plan_user;
+    if (person) {
+      const meter = (monthly) => (monthly ? monthScans : scans);
+      if (url === `${SUPABASE}/rest/v1/rpc/agent_plan`) return Response.json({ person, level, trialUntil, letIn: true, team: null });
+      if (url === `${SUPABASE}/rest/v1/rpc/agent_scan_seconds`) return Response.json(meter(JSON.parse(init.body).monthly).get(person) ?? 0);
+      if (url === `${SUPABASE}/rest/v1/rpc/agent_add_scan_seconds`) {
+        const { amount, monthly } = JSON.parse(init.body);
+        const total = (meter(monthly).get(person) ?? 0) + amount;
+        meter(monthly).set(person, total);
+        return Response.json(total);
+      }
+      if (url.startsWith(SUPABASE)) return Response.json({ code: "PT403", message: "This token is only for the plan.video connector." }, { status: 403 });
+    }
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(token) });
     if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
@@ -578,4 +600,29 @@ test("a malformed or oversized keyterm list is no keyterms", () => {
   assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);
   assert.deepEqual(keytermsOf("x".repeat(20_000)), []);
   assert.equal(keytermsOf(encodeURIComponent(JSON.stringify(Array.from({ length: 300 }, (_, i) => `word${i}`)))).length, 100);
+});
+
+test("an agent's token hears a stream on the person's scan meter, and can't caption", async () => {
+  const scan = { "X-Caption-Use": "scan" };
+  const creator = await setup({ level: 2 });
+  try {
+    assert.equal((await send(creator.url, connectorFor("creator"), 60, scan)).status, 200);
+    assert.equal(creator.fake.monthScans.get("creator"), 60);
+    assert.equal((await send(creator.url, connectorFor("creator"), 60)).status, 401);
+    assert.equal(creator.fake.usage.size, 0);
+    creator.fake.monthScans.set("creator", 30 * 36 * 60 - 30);
+    const listened = await send(creator.url, connectorFor("creator"), 60, scan);
+    assert.equal(listened.status, 402);
+    assert.equal(listened.body.code, "scans_spent");
+  } finally {
+    await creator.close();
+  }
+  const free = await setup({ level: 1 });
+  try {
+    assert.equal((await send(free.url, connectorFor("free"), 60, scan)).status, 200);
+    assert.equal(free.fake.scans.get("free"), 60);
+    assert.equal(free.fake.monthScans.size, 0);
+  } finally {
+    await free.close();
+  }
 });

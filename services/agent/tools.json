@@ -720,5 +720,61 @@
         "id"
       ]
     }
+  },
+  {
+    "name": "find_clips",
+    "description": "Find the moments in a past Twitch, Kick or YouTube broadcast worth a short vertical clip, with plan.video's Clip Studio, from the broadcast's link or a channel's link (for its latest broadcast). It listens to the stream, reads its chat and viewers' clips, and picks up to 10 moments, best first, each with a hook title, captions and a suggested post caption. A long stream takes a few minutes. Each new stream counts once against the user's Clip Studio streams for the month (1 in all on Free); finding clips in the same stream again is free and returns what was found. The clips are saved to Clip Studio, where the user can change their layout, captions and length. When status is running, it's still at work: call find_clips again with the same link to wait for it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "A link to a past broadcast (a Twitch VOD, a Kick video or a YouTube video or live), or a channel's link for its latest broadcast."
+        }
+      },
+      "required": [
+        "link"
+      ]
+    }
+  },
+  {
+    "name": "list_clips",
+    "description": "List the streams in the user's Clip Studio, newest first, with the clips found or made in each. Use it to find a clip they mean (\"the best one from yesterday's stream\") without finding clips again.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "description": "Words the stream's title or channel contains.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "limit": {
+          "description": "How many streams to return (default 5).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      }
+    }
+  },
+  {
+    "name": "export_clip",
+    "description": "Render a Clip Studio clip as a vertical 1080×1920 video, with its layout, captions and hook as set in Clip Studio, and add it to the user's media library. Returns its media id to pass to schedule_post as media, with the clip's caption or your own. Takes about a minute.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "clip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The clip's id, from find_clips or list_clips."
+        }
+      },
+      "required": [
+        "clip"
+      ]
+    }
   }
 ]
