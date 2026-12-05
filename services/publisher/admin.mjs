@@ -1,4 +1,4 @@
-// The admin page's numbers: the database's counts (admin_usage_report, admin_conversion_report), the calls counted since the last
+// The admin page's numbers: the database's counts (admin_usage_report, admin_conversion_report, admin_scan_report), the calls counted since the last
 // flush, the limits networks reported, the sending's health, and the caps and prices the page measures
 // against. Only people in public.admins get it; anyone else is told the route doesn't exist.
 
@@ -39,10 +39,11 @@ export function createAdmin({ db, usage, networks, health, passes, publishing, y
   const allowed = async (userId) => !!(await db.selectOne("admins", { user_id: userId }, "user_id").catch(() => null));
 
   async function report() {
-    // Meta's own count can be slow or refused, and the conversion report needs its migration; the page goes on without either.
-    const [counted, conversion, live, box, cloud] = await Promise.all([
+    // Meta's own count can be slow or refused, and the conversion and scan reports need their migrations; the page goes on without them.
+    const [counted, conversion, scans, live, box, cloud] = await Promise.all([
       db.rpc("admin_usage_report"),
       db.rpc("admin_conversion_report").catch(() => null),
+      db.rpc("admin_scan_report").catch(() => null),
       publishing ? publishing.read().catch(() => null) : null,
       machine().catch(() => null),
       hetzner ? hetzner.read() : null,
@@ -50,6 +51,7 @@ export function createAdmin({ db, usage, networks, health, passes, publishing, y
     return {
       ...(counted ?? {}),
       conversion,
+      scans,
       publishing: live,
       at: new Date(now()).toISOString(),
       api_usage: withPending(counted?.api_usage ?? [], usage.pending()),

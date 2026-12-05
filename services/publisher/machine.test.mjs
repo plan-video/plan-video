@@ -92,8 +92,19 @@ test("picks the server by HETZNER_SERVER_ID, or the project's only one, and says
   const only = await createHetzner({ token: TOKEN, host: "elsewhere", fetch: hetznerFetch({ ...ROUTES, "/servers": { servers: [SERVER] } }).fetch, now: () => NOW }).read();
   assert.equal(only.name, "plan-video");
 
-  const none = await createHetzner({ token: TOKEN, host: "elsewhere", fetch: hetznerFetch(ROUTES).fetch, now: () => NOW }).read();
+  const none = await createHetzner({ token: TOKEN, host: "elsewhere", addresses: () => ["127.0.0.1"], fetch: hetznerFetch(ROUTES).fetch, now: () => NOW }).read();
   assert.deepEqual(none, { problem: "not-found" });
+
+  // The machine's own name needn't be the server's name in Hetzner: its addresses find it among several.
+  const servers = { servers: [{ ...SERVER, id: 7, name: "clips", public_net: { ipv4: { ip: "203.0.113.9" } } }, { ...SERVER, name: "plan.video", private_net: [{ ip: "10.0.0.2" }] }] };
+  const routes = { ...ROUTES, "/servers": servers, "/servers/7/metrics": { metrics: { time_series: { cpu: { values: [[1, "100"], [2, "140"]] } } } } };
+  const byPrivate = await createHetzner({ token: TOKEN, host: "plan", addresses: () => ["127.0.0.1", "10.0.0.2"], fetch: hetznerFetch(routes).fetch, now: () => NOW }).read();
+  assert.equal(byPrivate.name, "plan.video");
+  const [{ price, ...other }] = byPrivate.others;
+  assert.deepEqual(other, { name: "clips", status: "running", type: "cpx22", cores: 2, location: "Nuremberg", cpu: { average: 60, peak: 70 } });
+  assert.ok(Math.abs(price - (9.99 + 1.998 + 0.5 + 2.38)) < 1e-9, "the other server's whole monthly bill");
+  const byPublic = await createHetzner({ token: TOKEN, host: "plan", addresses: () => ["203.0.113.9"], fetch: hetznerFetch(routes).fetch, now: () => NOW }).read();
+  assert.equal(byPublic.name, "clips");
 });
 
 test("a refused token, a limit or no answer becomes a problem the page can show, and the server still shows without its extras", async () => {
