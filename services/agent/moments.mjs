@@ -199,7 +199,8 @@ export function readRequest(body) {
         const start = seconds(clip.start);
         const end = seconds(clip.end);
         const stretch = start !== null && end !== null && start >= 0 && end > start && end <= length + 1 ? { start, end } : {};
-        return title ? [{ title, views: Math.max(0, Math.trunc(Number(clip.views) || 0)), ...stretch }] : [];
+        // Untitled: YouTube's "most replayed" stretches, which stand in for viewer clips there.
+        return title || stretch.start !== undefined ? [{ title, views: Math.max(0, Math.trunc(Number(clip.views) || 0)), ...stretch }] : [];
       }),
     };
   });
@@ -260,10 +261,13 @@ function windowBlock(window) {
     if (entry.by === "chat") parts.push(`Marked: chat typed "${entry.phrase}" at ${at(entry.at)}${entry.count > 1 ? `, ${entry.count} times` : ""}, asking for a clip.`);
     else parts.push(`Marked: the streamer said "${entry.phrase}" at ${at(entry.at)}, asking for a clip.`);
   }
-  if (window.clips.length) {
-    const clipped = window.clips.map((clip) => `"${clip.title}" (${clip.views} views${clip.start === undefined ? "" : `, ${at(clip.start)} to ${at(clip.end)}`})`);
+  const titled = window.clips.filter((clip) => clip.title);
+  if (titled.length) {
+    const clipped = titled.map((clip) => `"${clip.title}" (${clip.views} views${clip.start === undefined ? "" : `, ${at(clip.start)} to ${at(clip.end)}`})`);
     parts.push(`Viewers clipped it as: ${clipped.join(", ")}`);
   }
+  const replayed = window.clips.filter((clip) => !clip.title);
+  if (replayed.length) parts.push(`Viewers replayed it most: ${replayed.map((clip) => `${at(clip.start)} to ${at(clip.end)}`).join(", ")}`);
   if (window.chatTotal) parts.push(`Chat, ${window.chatTotal} messages, most typed: ${window.chat.join(" | ") || "nothing repeated"}`);
   if (window.chatPeak) parts.push(`Chat was busiest from ${at(window.chatPeak.at)} for 10 seconds, at ${window.chatPeak.pace}× its usual pace.`);
   if (window.loudPeak) parts.push(`The stream was loudest at ${at(window.loudPeak.at)}, ${window.loudPeak.db} dB above its usual.`);

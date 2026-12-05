@@ -97,6 +97,16 @@ test("a clip viewers already clipped comes first, most viewed first, then the re
   assert.deepEqual(moments.map((moment) => moment.window), [2, 1, 0]);
 });
 
+test("a stretch viewers replayed most, untitled as YouTube gives it, counts like a viewer clip and reaches the model", () => {
+  const request = readRequest({ windows: [{ ...window0, clips: [{ title: "", views: 8520, start: 0, end: 60 }] }], mostViews: 10_000 });
+  const pick = { window: 0, start: 2, end: 31, ...marks(7), title: "alien", caption: "", reason: "" };
+  const [moment] = answerFor({ moments: [pick] }, request).moments;
+  assert.deepEqual(moment.parts.viewers, [39, 40]);
+  assert.deepEqual(moment.parts.chat, [35, 35]);
+  assert.match(contentFor(request)[1].text, /Viewers replayed it most: \[0\.0\] to \[60\.0\]/);
+  assert.doesNotMatch(contentFor(request)[1].text, /""/);
+});
+
 test("chat's heat outweighs the model's score, both in the order and in which picks the count keeps", () => {
   // Chat is quiet for the window's first 30 s and goes off after.
   const heat = [...Array(6).fill(0.1), ...Array(6).fill(0.9)];
