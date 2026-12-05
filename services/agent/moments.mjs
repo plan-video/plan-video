@@ -13,8 +13,8 @@ export const MODEL = "claude-haiku-5-5";
 /** Windows per call: given many more at once, Haiku sometimes stops after a few clips. */
 const WINDOWS_PER_CALL = 6;
 const MAX_TOKENS = 16000;
-/** Room for every window's frames: a sheet is about 60 KB of JPEG. */
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+/** Room for the most readRequest keeps: MAX_WINDOWS sheets of MAX_FRAMES_CHARS each, and MAX_WORDS words. */
+const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const MAX_FRAMES_CHARS = 200_000;
 /** What a 1024×432 sheet costs the model, in input tokens. */
 const FRAMES_TOKENS = 600;

@@ -184,6 +184,45 @@ test("windows go to Haiku six at a time, a group it refuses is left out, and eve
   assert.equal(asked.length, 2);
 });
 
+test("a full scan's request, every window with a busy frame sheet and a minute of talk, is read whole", async (t) => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.startsWith("http://127.0.0.1")) return real(input, init);
+    if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: "u-big-scan" });
+    if (url.startsWith(`${SUPABASE}/rest/v1/user_data?`)) return Response.json([{ access_level: 2 }]);
+    if (url.startsWith("https://api.anthropic.com/v1/messages")) {
+      const ids = [...JSON.stringify(JSON.parse(init.body).messages).matchAll(/<window id=\\"(\d+)\\"/g)].map((match) => Number(match[1]));
+      const moments = ids.map((window) => ({ window, start: 2, end: 31, ...marks(8), title: `Window ${window}`, caption: "", reason: "" }));
+      return Response.json({ id: "msg", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: JSON.stringify({ moments }) }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 0 } });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  t.after(() => (globalThis.fetch = real));
+  const env = { anthropicKey: "k", supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false };
+  const server = createServer((req, res) => {
+    handleMoments(req, res, env).catch((error) => json(res, error instanceof Refused ? error.status : 500, { error: String(error?.message ?? error) }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+
+  // A sheet of a busy game is up to ~120,000 base64 characters; the clips service sends up to 36 windows.
+  const talk = Array.from({ length: 300 }, (_, i) => ({ text: "word", start: i * 0.2, end: i * 0.2 + 0.15, speaker: "A" }));
+  const scan = { ...window0, words: talk, frames: { image: `/9j/${"A".repeat(120_000)}`, every: 5 } };
+  const body = JSON.stringify({ windows: Array.from({ length: 36 }, () => scan), count: 10 });
+  assert.ok(Buffer.byteLength(body) > 4 * 1024 * 1024);
+  const answer = await new Promise((resolve, reject) => {
+    const req = request(`http://127.0.0.1:${server.address().port}/api/agent/moments`, { method: "POST", headers: { authorization: `Bearer ${tokenFor("u-big-scan")}`, "content-type": "application/json" } }, (res) => {
+      let text = "";
+      res.on("data", (chunk) => (text += chunk));
+      res.on("end", () => resolve({ status: res.statusCode, text }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+  assert.equal(answer.status, 200, answer.text);
+});
+
 test("a window's frames reach the model as a picture right after it, and anything else is left out", () => {
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
   const request = readRequest({
