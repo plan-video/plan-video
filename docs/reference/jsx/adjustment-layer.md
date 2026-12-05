@@ -1,6 +1,6 @@
 # `<adjustmentLayer>`
 
-A layer that draws nothing of its own and transforms, and filters, **the clip below it**. While the layer's clip lasts, its transform composes onto that of the sibling directly beneath it in the stack, so a punch-in, a drift or a keyframed zoom is authored once, in a row of its own, and trimmed and slid along the timeline without the clip it acts on being touched.
+A layer that draws nothing of its own and transforms, and filters, **the clip below it**, or with `scope="all"` **everything below it**. While the layer's clip lasts, its transform composes onto that of the sibling directly beneath it in the stack, so a punch-in, a drift or a keyframed zoom is authored once, in a row of its own, and trimmed and slid along the timeline without the clip it acts on being touched.
 
 ```tsx
 <scene name="Interview" width={1920} height={1080}>
@@ -41,6 +41,38 @@ Layers **stack**: a layer over another layer skips past it to the clip under the
 </scene>
 ```
 
+With `scope="all"` it acts on **every** sibling beneath it, not only the nearest: an adjustment layer as desktop editors have it. Put it at the top of a scene and every clip under it takes its transform, grade and effects while it lasts; anything above it is left alone. Its transform pivots about its box, so give it the scene's size.
+
+```tsx
+<scene name="Interview" width={1080} height={1920}>
+  <video src="a-roll/interview.mp4" />
+  <image src="b-roll/street.jpg" start={3} end={5} />
+  <adjustmentLayer scope="all" start={2} end={7} width={1080} height={1920}>
+    <grade look="tealOrange" />
+    <effect type="glow" value={12} />
+  </adjustmentLayer>
+  <text start={0} end={8}>Left alone</text>
+</scene>
+```
+
+An adjustment layer can hold other adjustment layers. They act on whatever their host acts on, and only while the host lasts; their `start`/`end` run on the host's clock, so they move with it. The editor puts the moves from its Effects tab inside a selected layer this way.
+
+Shapes and groups inside it are drawn where the layer sits in the stack, over the clips it acts on and under anything above it, while the layer lasts. Its own grade and effects don't filter them. The editor puts its overlays (a flash, a vignette, a light leak) inside a selected layer this way, so deleting the layer deletes them too.
+
+```tsx
+<adjustmentLayer scope="all" start={2} end={7} width={1080} height={1920}>
+  <effect type="grayscale" value={1} />
+  <adjustmentLayer name="Shake" start={1} end={1.5} width={1080} height={1920}>
+    <keyframeTrack property="x">
+      <keyframe time={0} value={0} />
+      <keyframe time={0.1} value={12} />
+      <keyframe time={0.2} value={-8} />
+      <keyframe time={0.5} value={0} />
+    </keyframeTrack>
+  </adjustmentLayer>
+</adjustmentLayer>
+```
+
 Inside a [`<sequence>`](./sequences.md) the layer acts on what sits below the *sequence*, not on the clip before it inside one: a sequence is a row of clips over time, so "beneath" is measured against the row.
 
 ## Props
@@ -53,8 +85,9 @@ Inside a [`<sequence>`](./sequences.md) the layer acts on what sits below the *s
 | `scale` | `number` | `1` | Uniform scale about the box centre. Overrides `scaleX`/`scaleY` while set. |
 | `scaleX`, `scaleY` | `number` | `1` | Per-axis scale. |
 | `width`, `height` | `number` | `1920` × `1080` | **Never drawn**: the box the transform pivots around. Set them to the scene's own size on a frame shaped otherwise, so `rotation` and `scale` turn about its middle. |
+| `scope` | `"clip" \| "all"` | `"clip"` | `"clip"`: the nearest clip beneath. `"all"`: every clip beneath. |
 | `hidden` | `boolean` | absent | Excludes the layer without removing it: the clip below is left alone and the layer keeps its place in the timeline. |
 | `start`, `end` | `Time` | see [timing.md](./timing.md) | When the layer acts. A layer is sourceless, so with no `end` it takes the 16-second default. |
 | `id`, `name` | `string` | see [elements.md](./elements.md#common-props) | Address and label. |
 
-It has no `fill`, no `opacity` and no `blendMode`: it has no pixels of its own to give them to. Its children are [`<animation>`](./animations.md) and [`<keyframeTrack>`](./keyframes.md) elements — what the layer's transform is animated with — and [`<effect>`](./styles.md#effect) elements, which filter the clip it acts on while the layer lasts (a blur, a black-and-white moment). An effect's keyframes run on the layer's clock: `0` is the layer's start.
+It has no `fill`, no `opacity` and no `blendMode`: it has no pixels of its own to give them to. Its children are [`<animation>`](./animations.md) and [`<keyframeTrack>`](./keyframes.md) elements — what the layer's transform is animated with — [`<effect>`](./styles.md#effect) elements, which filter what it acts on while the layer lasts (a blur, a black-and-white moment), and a `<grade>`, which colours it, and other `<adjustmentLayer>`s, which act within it, and shapes and groups, which draw over what it acts on. An effect's keyframes run on the layer's clock: `0` is the layer's start.

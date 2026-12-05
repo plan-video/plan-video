@@ -8,6 +8,7 @@ import { Hidden, Effect, Computed, Cache } from '../traits';
 import { getPreviewScale } from '../queries/camera';
 import { adjustingLayers } from '../systems/transform';
 import { getParentNode } from '../queries/hierarchy';
+import { gradeFilter } from './grade';
 import { glowFilter, rgbSplitFilter } from './svg-filter';
 
 import type { Entity, World } from 'koota';
@@ -73,8 +74,10 @@ export function buildEffects(world: World, entity: Entity): string | null {
 		if (f) parts.push(f);
 	}
 
-	// An adjustment layer's effects filter the clip it acts on, while it lasts.
+	// An adjustment layer's grade and effects filter the clips it acts on, while it lasts.
 	for (const layer of adjustingLayers(world, entity)) {
+		const grade = gradeFilter(world, layer);
+		if (grade) parts.push(grade);
 		for (const effect of cache.effects[layer.id()] ?? []) {
 			const f = effectFilter(world, effect);
 			if (f) parts.push(f);

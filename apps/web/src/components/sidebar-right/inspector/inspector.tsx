@@ -44,6 +44,7 @@ import { EffectsSettings } from "./effects";
 import { GradeSettings } from "./grade";
 import { AnimationsSettings } from "./animations";
 import { TransitionSettings } from "./transition";
+import { AdjustmentIntro } from "./adjustment-intro";
 import { EffectSettings } from "./effect-settings";
 import { MasksSettings } from "./masks";
 import { AudioSettings } from "./audio";
@@ -185,6 +186,10 @@ export function Inspector() {
               <VariablesSettings />
             </Show>
 
+            <Show when={includesTarget("adjustment")}>
+              <AdjustmentIntro selection={selection()} />
+            </Show>
+
             <Show when={includesTarget("shape", "group", "adjustment")}>
               <EffectSettings selection={selection()} />
             </Show>
@@ -246,11 +251,11 @@ export function Inspector() {
               <ShadowsSettings selection={selection()} />
             </Show>
 
-            <Show when={includesTarget("shape", "scene", "group")}>
+            <Show when={includesTarget("shape", "scene", "group", "adjustment")}>
               <GradeSettings selection={selection()} />
             </Show>
 
-            <Show when={includesTarget("shape", "text", "scene", "caption")}>
+            <Show when={includesTarget("shape", "text", "scene", "caption", "adjustment")}>
               <EffectsSettings selection={selection()} />
             </Show>
 

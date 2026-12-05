@@ -6,7 +6,7 @@ import { Not, Or } from 'koota';
 
 import { store } from '../world/store';
 import {
-	ChildOf, Geometry, Group, Hidden, IsMask, Sequential, AdjustmentLayer,
+	ChildOf, Geometry, Group, Hidden, IsMask, Sequential, AdjustmentLayer, AdjustsAll,
 	Culled, Flip, Anchor, Computed, Cache, LocalTransform, WorldTransform,
 	WorldBounds, RenderSurface,
 	Root,
@@ -228,55 +228,28 @@ function adjustLayers(world: World, adjust: Entity): void {
 	const localStore = store(world, LocalTransform);
 	const aid = adjust.id();
 
-	if (computed.visibility[aid] === 0 || adjust.has(Hidden)) return;
-
-	let slot = adjust;
-	let parent = getParentNode(slot);
-	while (parent !== null && parent.has(Sequential)) {
-		slot = parent;
-		parent = getParentNode(slot);
+	const { slot, parent, hosts } = adjustSlot(adjust);
+	// Inside another adjustment layer, it acts only while that one does.
+	for (const layer of [adjust, ...hosts]) {
+		if (computed.visibility[layer.id()] === 0 || layer.has(Hidden)) return;
 	}
 	if (parent === null) return;
 
 	const siblings = parent.get(Cache)?.children;
 	if (!siblings) return;
-	// Layers stack: one over another acts on the clip under them all, so a
-	// zoom and a shake can each keep a row of their own.
-	let idx = siblings.indexOf(slot) - 1;
-	while (idx >= 0 && siblings[idx]!.has(AdjustmentLayer)) idx--;
-	if (idx < 0) return;
-
-	const target = siblings[idx];
-	if (target === undefined) return;
-
-	const layers = adjusting.get(world);
-	const acting = layers?.get(target.id());
-	if (acting) acting.push(adjust);
-	else layers?.set(target.id(), [adjust]);
+	const targets = adjustTargets(siblings, slot, (hosts.at(-1) ?? adjust).has(AdjustsAll));
+	if (targets.length === 0) return;
 
 	// adjust's own local matrix must be current; it is not visited by the walk
 	// (adjustment layers are neither Geometry nor Group) and reads only
 	// motion-resolved Computed values.
 	computeLocalMatrix(world, adjust);
-
-	const tid = target.id();
 	const adjustLocal: Mat2D = {
 		a: localStore.a[aid], b: localStore.b[aid], c: localStore.c[aid],
 		d: localStore.d[aid], e: localStore.e[aid], f: localStore.f[aid],
 	};
-	const clipLocal: Mat2D = {
-		a: localStore.a[tid], b: localStore.b[tid], c: localStore.c[tid],
-		d: localStore.d[tid], e: localStore.e[tid], f: localStore.f[tid],
-	};
 
-	const composed = multiply2D(adjustLocal, clipLocal);
-	localStore.a[tid] = composed.a;
-	localStore.b[tid] = composed.b;
-	localStore.c[tid] = composed.c;
-	localStore.d[tid] = composed.d;
-	localStore.e[tid] = composed.e;
-	localStore.f[tid] = composed.f;
-
+	const layers = adjusting.get(world);
 	const reworld = (entity: Entity, parentEntity: Entity | null) => {
 		computeWorldTransform(world, entity, parentEntity);
 		computeWorldBounds(world, entity);
@@ -287,7 +260,59 @@ function adjustLayers(world: World, adjust: Entity): void {
 		}
 	};
 
-	reworld(target, parent);
+	for (const target of targets) {
+		const acting = layers?.get(target.id());
+		if (acting) acting.push(adjust);
+		else layers?.set(target.id(), [adjust]);
+
+		const tid = target.id();
+		const clipLocal: Mat2D = {
+			a: localStore.a[tid], b: localStore.b[tid], c: localStore.c[tid],
+			d: localStore.d[tid], e: localStore.e[tid], f: localStore.f[tid],
+		};
+
+		const composed = multiply2D(adjustLocal, clipLocal);
+		localStore.a[tid] = composed.a;
+		localStore.b[tid] = composed.b;
+		localStore.c[tid] = composed.c;
+		localStore.d[tid] = composed.d;
+		localStore.e[tid] = composed.e;
+		localStore.f[tid] = composed.f;
+
+		reworld(target, parent);
+	}
+}
+
+/**
+ * Where a layer sits in its parent's stack: a sequence is a row of clips over time, and a layer inside
+ * another adjustment layer is one of that layer's effects, so both stand in for it. `hosts` are the
+ * adjustment layers around it, innermost first; the outermost one's scope decides what it reaches.
+ */
+export function adjustSlot(adjust: Entity): { slot: Entity; parent: Entity | null; hosts: Entity[] } {
+	const hosts: Entity[] = [];
+	let slot = adjust;
+	let parent = getParentNode(slot);
+	while (parent !== null && (parent.has(Sequential) || parent.has(AdjustmentLayer))) {
+		if (parent.has(AdjustmentLayer)) hosts.push(parent);
+		slot = parent;
+		parent = getParentNode(slot);
+	}
+	return { slot, parent, hosts };
+}
+
+/**
+ * The siblings a layer in `slot` acts on. Layers stack: one over another skips past it, so a zoom and a
+ * shake can each keep a row of their own. Without `all` it is only the nearest clip beneath.
+ */
+export function adjustTargets(siblings: readonly Entity[], slot: Entity, all: boolean): Entity[] {
+	const targets: Entity[] = [];
+	for (let index = siblings.indexOf(slot) - 1; index >= 0; index--) {
+		const sibling = siblings[index]!;
+		if (sibling.has(AdjustmentLayer)) continue;
+		targets.push(sibling);
+		if (!all) break;
+	}
+	return targets;
 }
 
 /** Call once per frame before the render system. */
@@ -302,6 +327,21 @@ export function transformSystem(world: World): void {
 		for (const child of world.query(Or(Geometry, Group), ChildOf(entity))) {
 			walk(child, entity);
 		}
+		for (const layer of world.query(AdjustmentLayer, ChildOf(entity))) {
+			holder(layer, entity);
+		}
+	};
+
+	// An adjustment layer draws nothing itself, but what is drawn inside it (a flash, a vignette) is placed through it.
+	const holder = (layer: Entity, parentEntity: Entity) => {
+		computeLocalMatrix(world, layer);
+		computeWorldTransform(world, layer, parentEntity);
+		for (const child of world.query(Or(Geometry, Group), ChildOf(layer))) {
+			walk(child, layer);
+		}
+		for (const inner of world.query(AdjustmentLayer, ChildOf(layer))) {
+			holder(inner, layer);
+		}
 	};
 
 	for (const entity of world.query(Or(Geometry, Group), ChildOf(world.get(Root)!))) {
@@ -310,18 +350,19 @@ export function transformSystem(world: World): void {
 
 	adjusting.set(world, new Map());
 	// Bottom first, so stacked layers compose and filter in the order they sit.
-	const layers = [...world.query(AdjustmentLayer)].sort((a, b) => stackIndex(a) - stackIndex(b));
-	for (const adjust of layers) {
+	const layers = [...world.query(AdjustmentLayer)].map((adjust) => ({ adjust, key: stackKey(adjust) }));
+	layers.sort((a, b) => a.key[0]! - b.key[0]! || a.key[1]! - b.key[1]! || a.key[2]! - b.key[2]!);
+	for (const { adjust } of layers) {
 		adjustLayers(world, adjust);
 	}
 }
 
-function stackIndex(adjust: Entity): number {
-	let slot = adjust;
-	let parent = getParentNode(slot);
-	while (parent !== null && parent.has(Sequential)) {
-		slot = parent;
-		parent = getParentNode(slot);
-	}
-	return parent?.get(Cache)?.children?.indexOf(slot) ?? 0;
+/** A layer's place in its parent's stack, then how deep inside other adjustment layers it is, then its place among them. */
+function stackKey(adjust: Entity): [number, number, number] {
+	const { slot, parent, hosts } = adjustSlot(adjust);
+	return [
+		parent?.get(Cache)?.children?.indexOf(slot) ?? 0,
+		hosts.length,
+		hosts[0]?.get(Cache)?.children?.indexOf(adjust) ?? 0,
+	];
 }

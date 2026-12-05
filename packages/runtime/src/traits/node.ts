@@ -26,6 +26,9 @@ export const Audio = trait();
 
 export const AdjustmentLayer = trait();
 
+// On an adjustment layer: it acts on every sibling beneath it, not only the nearest.
+export const AdjustsAll = trait();
+
 // Tag marking an entity as a mask. Masks are ChildOf their target;
 // Cache.masks on the target is derived from IsMask + ChildOf queries.
 export const IsMask = trait();

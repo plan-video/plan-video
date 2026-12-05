@@ -278,10 +278,10 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 	}
 }
 
-/** A cut in a sequence is left out, as the playhead picks which of those stands. */
+/** A cut in a sequence is left out, as the playhead picks which of those stands; so is an adjustment layer, which has nothing to drag and would put its effects where it doesn't reach. */
 function showsOutsideItsTime(world: World, entity: Entity): boolean {
 	const parent = getParentNode(entity);
-	return holdsAtRest(world, entity) && !(parent?.has(Sequential) ?? false);
+	return holdsAtRest(world, entity) && !entity.has(AdjustmentLayer) && !(parent?.has(Sequential) ?? false);
 }
 
 /** `frame` is the playhead's, or for a node held in view outside its time, the nearest frame that node is up. */

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Caption, Chars, ClipDragOrigin, Computed, Hidden, Name, Selected, TrimDragOrigin, fitsChildren, getGeneratingColor, getSourceFailure, isCaption, isGenerating, isGroup, isText, store } from '@plan.video/runtime';
+import { AdjustmentLayer, AdjustsAll, Cache, Caption, Chars, ClipDragOrigin, Computed, Hidden, Name, Selected, TrimDragOrigin, adjustSlot, adjustTargets, fitsChildren, getGeneratingColor, getParentNode, getSourceFailure, isAdjustmentLayer, isCaption, isGenerating, isGroup, isText, store } from '@plan.video/runtime';
 
 import { captionPresetOption } from '@/components/sidebar-right/inspector/caption-types';
 import { t } from '@/lib/i18n';
@@ -19,7 +19,7 @@ import {
 import { applyClipDrag, applyTrim, beginClipDrag, beginTrim } from '../drag';
 import { getRowBody } from '../layout';
 import { simpleClips } from '../simple-clips';
-import { getClipAsset, getClipFallbackName, getClipStyle } from '../style';
+import { adjustmentLabel, getClipAsset, getClipFallbackName, getClipStyle } from '../style';
 import { truncateText } from '../text';
 import { framesToPixels, getResolution, getViewport } from '../view';
 import { renderCaptionWords } from './caption';
@@ -98,13 +98,14 @@ export function renderClip(
 	ctx.clip();
 
 	const look = generating || error ? 'middle' : renderContent(world, scene, surface, entity, asset, style, body);
+	renderAdjusted(world, surface, entity, resolution, body);
 
 	{
 		let label = entity.get(Name)?.value ?? '';
 
 		if (isCaption(entity)) label = label || t('{preset} Captions', { preset: t(captionPresetOption(entity.get(Caption)?.type).label) });
 		else if (isText(entity)) label = entity.get(Chars)?.value ?? label ?? '';
-		if (!label) label = getClipFallbackName(world, entity);
+		if (!label) label = isAdjustmentLayer(entity) ? adjustmentLabel(world, entity) : getClipFallbackName(world, entity);
 		if (generating) label = t('Generating...');
 		if (error) label = error;
 
@@ -119,6 +120,42 @@ export function renderClip(
 	if (surface.replaceDrop?.includes(entity)) renderReplaceDrop(surface, left, width, body);
 
 	handleTrim(world, surface, entity, left, width, row, resolution);
+}
+
+/** While an adjustment layer is selected, the stretch of each clip it changes is washed in its colour. */
+function renderAdjusted(world: World, surface: TimelineSurfaceState, clip: Entity, resolution: number, body: RowBody): void {
+	const span = adjustedSpan(world, clip);
+	if (!span) return;
+	const ctx = surface.ctx!;
+	const left = framesToPixels(span[0], resolution);
+	ctx.save();
+	ctx.globalAlpha = 0.45;
+	ctx.fillStyle = surface.colors.clip.adjustment.background;
+	ctx.fillRect(left, body.top, framesToPixels(span[1], resolution) - left, body.height);
+	ctx.restore();
+}
+
+/** In frames: where a selected adjustment layer, and every one it sits inside, overlaps `clip` and reaches it. */
+export function adjustedSpan(world: World, clip: Entity): [number, number] | null {
+	const computed = store(world, Computed);
+	for (const layer of world.query(AdjustmentLayer, Selected)) {
+		if (layer === clip || layer.has(Hidden)) continue;
+		const { slot, parent, hosts } = adjustSlot(layer);
+		let reached: Entity | null = clip;
+		while (reached !== null && getParentNode(reached) !== parent) reached = getParentNode(reached);
+		if (reached === null || parent === null) continue;
+		const all = (hosts.at(-1) ?? layer).has(AdjustsAll);
+		if (!adjustTargets(parent.get(Cache)?.children ?? [], slot, all).includes(reached)) continue;
+
+		let start = computed.start[clip.id()] ?? 0;
+		let end = computed.end[clip.id()] ?? 0;
+		for (const around of [layer, ...hosts]) {
+			start = Math.max(start, computed.start[around.id()] ?? 0);
+			end = Math.min(end, computed.end[around.id()] ?? 0);
+		}
+		if (end > start) return [start, end];
+	}
+	return null;
 }
 
 /** `x` is where the clip starts on screen, so the name of a clip scrolled half out of view stays readable. */

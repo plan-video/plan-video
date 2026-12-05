@@ -4,7 +4,7 @@
 
 import {
 	ChildOf,
-	Geometry, Paint, Group, Scene, Audio, AdjustmentLayer, IsMask, Shadow, Stroke,
+	Geometry, Paint, Group, Scene, Audio, AdjustmentLayer, AdjustsAll, IsMask, Shadow, Stroke,
 	Hidden, ClipsContent, Name, Key, AssetId, ItemIndex, MountScript, MountPath,
 	Caption,
 	Position, Offset, Rotation, Scale, UniformScale, Anchor, Skew, Size, Flip,
@@ -31,7 +31,7 @@ export interface EntityRecord {
 	Group?: {};
 	Scene?: {};
 	Audio?: {};
-	AdjustmentLayer?: {};
+	AdjustmentLayer?: { all?: true };
 	Effect?: {
 		type?: number;
 		value?: number;
@@ -210,7 +210,7 @@ export function serializeEntity(entity: Entity): EntityRecord {
 		record.Audio = {};
 	}
 	if (entity.has(AdjustmentLayer)) {
-		record.AdjustmentLayer = {};
+		record.AdjustmentLayer = entity.has(AdjustsAll) ? { all: true } : {};
 	}
 	if (entity.has(Effect)) {
 		const effect = entity.get(Effect)!;
@@ -471,6 +471,7 @@ export function deserializeEntity(entity: Entity, e: Partial<EntityRecord>): voi
 	}
 	if (e.AdjustmentLayer !== undefined) {
 		entity.add(AdjustmentLayer);
+		if (e.AdjustmentLayer.all) entity.add(AdjustsAll);
 	}
 	if (e.Grade !== undefined) {
 		entity.add(Grade);

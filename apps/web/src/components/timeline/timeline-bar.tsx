@@ -44,6 +44,7 @@ import { CanvasTools, HistoryButtons } from '@/components/canvas/toolbar';
 import { ZoomMenu } from '@/components/sidebar-right/inspector/inspector-header';
 import { NetworkPreviewMenu } from '@/components/canvas/network-preview';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/components/ui/tooltip';
+import { addAdjustmentLayer } from '@/engine/effects';
 import { DEFAULT_CLIP_HEIGHT, setSimpleClips, simpleClips, TIMELINE_BAR_HEIGHT } from '@/engine/timeline';
 import { useDerived, useEditor, useTimelineIndex } from '@/engine/hooks';
 import { useTimeline } from '@/context/timeline';
@@ -131,6 +132,10 @@ export function TimelineBar(props: { toolsShift: number }) {
     if (layer) editor.select(layer);
   };
 
+  const addAdjustment = () => {
+    if (!addAdjustmentLayer(world).ok) toast(t("Open a scene first"));
+  };
+
   const mixerHidden = () => hiddenSections().includes('mixer');
 
   const handleDoubleClick = (e: MouseEvent) => {
@@ -216,6 +221,7 @@ export function TimelineBar(props: { toolsShift: number }) {
             <DropdownMenuPortal>
               <DropdownMenuContent class="w-[190px]">
                 <DropdownMenuItem onSelect={addLayer}>{t("Add layer")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={addAdjustment}>{t("Add adjustment layer")}</DropdownMenuItem>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>{t("Layer height")}</DropdownMenuSubTrigger>
                   <DropdownMenuPortal>

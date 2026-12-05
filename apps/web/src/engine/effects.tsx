@@ -10,8 +10,10 @@
 import { createStore } from 'solid-js/store';
 import { AdjustmentLayer, ColorStop, Effect, Group, Keyframe, KeyframeTrack, RadialGradientPaint, Rect, authoredElement } from '@plan.video/reconciler';
 import {
+	AdjustsAll,
 	Cache,
 	Computed,
+	Expanded,
 	FrameRate,
 	Geometry,
 	Keyframe as KeyframeTrait,
@@ -26,6 +28,7 @@ import {
 	parseColor,
 	rateAtSource,
 	readSpeedCurve,
+	Selected,
 	sourceFrameAtTimeline,
 	store,
 	timelineOffsetAtSource,
@@ -186,18 +189,21 @@ export function addEffect(world: World, kind: Exclude<EffectKind, 'autoZoom'>): 
 	const options = { ...effectDefaults[kind] };
 	switch (kind) {
 		case 'flash':
-			return drawFlash(world, options as EffectOptions['flash']);
+			return drawFlash(world, options as EffectOptions['flash'], undefined, selectedHost(world));
 		case 'bars':
-			return drawBars(world, options as EffectOptions['bars']);
+			return drawBars(world, options as EffectOptions['bars'], undefined, selectedHost(world));
 		case 'fade':
-			return drawFade(world, options as EffectOptions['fade']);
+			return drawFade(world, options as EffectOptions['fade'], undefined, selectedHost(world));
 		case 'lightLeak':
-			return drawLightLeak(world, options as EffectOptions['lightLeak']);
+			return drawLightLeak(world, options as EffectOptions['lightLeak'], undefined, selectedHost(world));
 		case 'vignette':
-			return drawVignette(world, options as EffectOptions['vignette']);
+			return drawVignette(world, options as EffectOptions['vignette'], undefined, selectedHost(world));
 		case 'slowMotion':
 			return addSlowMotion(world, options as EffectOptions['slowMotion']);
 		default: {
+			const host = selectedHost(world);
+			if (host && isLook(kind)) return addLook(world, host, kind, options as never);
+			if (host) return drawLayer(world, kind, options as never, host, undefined, true);
 			const target = autoZoomTarget(world);
 			if (!target) return { ok: false, reason: 'no-clip' };
 			return drawLayer(world, kind, options as never, slotOf(target));
@@ -221,14 +227,84 @@ export function updateEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: W
 
 	const overlay = OVERLAYS[found.kind as OverlayKind];
 	if (overlay) {
+		const host = hostOf(entity);
 		editor.remove(entity);
-		return overlay(world, options as never, place);
+		return overlay(world, options as never, place, host);
 	}
 
-	const clip = siblingBefore(entity);
+	const host = hostOf(entity);
+	const clip = host ?? siblingBefore(entity);
 	if (!clip) return { ok: false, reason: 'no-clip' };
 	editor.remove(entity);
-	return drawLayer(world, found.kind as LayerKind, options as never, slotOf(clip), place);
+	return drawLayer(world, found.kind as LayerKind, options as never, host ?? slotOf(clip), place, host !== null);
+}
+
+/** Adds a layer that every clip beneath it takes the effects of, for as long as it lasts. */
+export function addAdjustmentLayer(world: World): EffectResult {
+	const scene = activeScene(world);
+	if (!scene) return { ok: false, reason: 'no-scene' };
+
+	const fps = fpsOf(world);
+	const length = ADJUSTMENT_SECONDS * fps;
+	const total = sceneEnd(world, scene, playheadOf(world));
+	const start = Math.max(0, Math.min(playheadOf(world), total - length));
+	const end = Math.max(start + 2, Math.min(total, start + length));
+	const { width, height } = sceneSize(world, scene);
+
+	const editor = getDocumentEditor(world);
+	const [layer] = editor.insertElement(scene, () => (
+		<AdjustmentLayer scope="all" start={round(start / fps)} end={round(end / fps)} width={width} height={height} />
+	));
+	if (!layer) return { ok: false, reason: 'no-scene' };
+	editor.select(layer);
+	return { ok: true, entity: layer };
+}
+
+const ADJUSTMENT_SECONDS = 5;
+
+const EFFECT_LABELS = new Set<unknown>(Object.values(EFFECT_NAMES));
+
+/** An adjustment layer for everything beneath it that is not itself one of the effects here. */
+function isHost(entity: Entity): boolean {
+	return isAdjustmentLayer(entity) && entity.has(AdjustsAll) && !EFFECT_LABELS.has(authoredElement(entity)?.props.name);
+}
+
+/** The adjustment layer an effect was put inside. */
+function hostOf(entity: Entity): Entity | null {
+	const parent = getParentNode(entity);
+	return parent !== null && isHost(parent) ? parent : null;
+}
+
+type LookKind = 'rgbSplit' | 'glow' | 'blackWhite';
+const isLook = (kind: EffectKind): kind is LookKind => kind === 'rgbSplit' || kind === 'glow' || kind === 'blackWhite';
+
+/** A look goes on the adjustment layer itself, so it lasts exactly as long as the layer. */
+function addLook<K extends LookKind>(world: World, host: Entity, kind: K, options: EffectOptions[K]): EffectResult {
+	const computed = store(world, Computed);
+	const short = Math.min(computed.width[host.id()] || 1920, computed.height[host.id()] || 1080);
+	const table = kind === 'glow' ? GLOWS : RGB_SPLITS;
+	const amount = kind === 'blackWhite' ? 1 : Math.max(1, Math.round((table[(options as EffectOptions['glow']).strength] * short) / 1080));
+
+	const editor = getDocumentEditor(world);
+	const [effect] = editor.insertElement(host, () => <Effect type={kind === 'blackWhite' ? 'grayscale' : kind} value={amount} />);
+	if (!effect) return { ok: false, reason: 'no-clip' };
+	editor.select(host);
+	return { ok: true, entity: host };
+}
+
+/** With one selected, the Effects tab puts its effects on it rather than on a clip. */
+export function selectedHost(world: World): Entity | null {
+	for (const entity of world.query(Selected)) {
+		if (isHost(entity)) return entity;
+		const host = hostOf(entity);
+		if (host) return host;
+	}
+	return null;
+}
+
+/** What an effect layer spans and pivots on: the adjustment layer it is inside, else the clip under it. */
+function effectClip(layer: Entity): Entity | null {
+	return hostOf(layer) ?? siblingBefore(layer);
 }
 
 export function removeEffect(world: World, found: FoundEffect): void {
@@ -241,19 +317,38 @@ export function removeEffect(world: World, found: FoundEffect): void {
 
 type OverlayKind = 'flash' | 'bars' | 'fade' | 'lightLeak' | 'vignette';
 
-/** Drawn over the whole scene rather than over one clip. */
-const OVERLAYS: { [K in OverlayKind]: (world: World, options: EffectOptions[K], place?: Place) => EffectResult } = {
-	flash: (world, options, place) => drawFlash(world, options, place),
-	bars: (world, options, place) => drawBars(world, options, place),
-	fade: (world, options, place) => drawFade(world, options, place),
-	lightLeak: (world, options, place) => drawLightLeak(world, options, place),
-	vignette: (world, options, place) => drawVignette(world, options, place),
+/** Drawn over the whole scene, or inside an adjustment layer over what it covers, rather than over one clip. */
+const OVERLAYS: { [K in OverlayKind]: (world: World, options: EffectOptions[K], place: Place | undefined, host: Entity | null) => EffectResult } = {
+	flash: drawFlash,
+	bars: drawBars,
+	fade: drawFade,
+	lightLeak: drawLightLeak,
+	vignette: drawVignette,
 };
+
+type Room = { parent: Entity; width: number; height: number; start: number; end: number; origin: number };
+
+/** Where an overlay goes: inside the adjustment layer and timed against it, so it ends and is deleted with it, else over the scene. */
+function overlayRoom(world: World, place: Place | undefined, host: Entity | null): Room | null {
+	const scene = activeScene(world);
+	if (!scene) return null;
+	const { width, height } = sceneSize(world, scene);
+	const computed = store(world, Computed);
+	if (!host) {
+		const start = place?.start ?? playheadOf(world);
+		return { parent: scene, width, height, start, end: sceneEnd(world, scene, start), origin: computed.origin[scene.id()] ?? 0 };
+	}
+	const from = computed.start[host.id()] ?? 0;
+	const to = computed.end[host.id()] ?? 0;
+	const start = place?.start ?? Math.min(Math.max(playheadOf(world), from), Math.max(from, to - 2));
+	return { parent: host, width, height, start, end: to, origin: computed.origin[host.id()] ?? 0 };
+}
 
 type LayerKind = 'zoomIn' | 'slowZoom' | 'shake' | 'blur' | 'zoomBlur' | 'handheld' | 'pulse' | 'glitch' | 'rgbSplit' | 'glow' | 'blackWhite' | 'motionBlur';
 
-function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place): EffectResult {
-	const parent = getParentNode(slot);
+/** `inside`: `slot` is an adjustment layer and the effect goes in it, timed against it, so it moves and ends with it. */
+function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place, inside = false): EffectResult {
+	const parent = inside ? slot : getParentNode(slot);
 	if (!parent) return { ok: false, reason: 'no-clip' };
 
 	const fps = fpsOf(world);
@@ -262,7 +357,9 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 	const clipEnd = computed.end[slot.id()] ?? 0;
 	const toEnd = ('length' in options && options.length === 'clip') || (kind === 'blur' && (options as EffectOptions['blur']).direction === 'out');
 	const length = toEnd ? clipEnd - clipStart : Math.round((options.length as number) * fps);
-	const [start, end] = windowAt(place?.start ?? playheadOf(world), clipStart, clipEnd, length, toEnd);
+	// In an adjustment layer, an effect for the whole of it covers the whole of it.
+	const at = place?.start ?? (inside && toEnd ? clipStart : playheadOf(world));
+	const [start, end] = windowAt(at, clipStart, clipEnd, length, toEnd);
 	if (end - start < 2) return { ok: false, reason: 'too-short' };
 
 	const seconds = (end - start) / fps;
@@ -400,13 +497,15 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 					);
 			}
 		},
-		place ? place.anchor : layerAnchor(slot),
+		place ? place.anchor : inside ? undefined : layerAnchor(slot),
 	);
 	if (!layer) return { ok: false, reason: 'no-clip' };
 
-	// Expanded so the keyframes show on the timeline.
+	// Expanded so the keyframes show on the timeline; inside an adjustment layer, so the effect shows in it.
 	const still = (kind === 'zoomIn' && (options as EffectOptions['zoomIn']).motion === 'snap') || kind === 'rgbSplit' || kind === 'glow' || kind === 'blackWhite' || kind === 'motionBlur';
-	if (!still) editor.editProperty(layer, 'expanded', true);
+	if (inside) {
+		if (!slot.has(Expanded)) editor.editProperty(slot, 'expanded', true);
+	} else if (!still) editor.editProperty(layer, 'expanded', true);
 	editor.select(layer);
 	return { ok: true, entity: layer };
 }
@@ -508,19 +607,18 @@ function seeded(seed: number) {
 	};
 }
 
-function drawFlash(world: World, options: EffectOptions['flash'], place?: Place): EffectResult {
-	const scene = activeScene(world);
-	if (!scene) return { ok: false, reason: 'no-scene' };
+function drawFlash(world: World, options: EffectOptions['flash'], place?: Place, host: Entity | null = null): EffectResult {
+	const room = overlayRoom(world, place, host);
+	if (!room) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
-	const { width, height } = sceneSize(world, scene);
-	const start = place?.start ?? playheadOf(world);
+	const { width, height, start, origin } = room;
 	const seconds = options.length;
 	const peak = Math.min(2 / fps, seconds / 4);
 
 	const editor = getDocumentEditor(world);
 	const [flash] = editor.insertElement(
-		scene,
+		room.parent,
 		() => (
 			<Rect
 				name={EFFECT_NAMES.flash}
@@ -528,8 +626,8 @@ function drawFlash(world: World, options: EffectOptions['flash'], place?: Place)
 				y={0}
 				width={width}
 				height={height}
-				start={round(start / fps)}
-				end={round(start / fps + seconds)}
+				start={round((start - origin) / fps)}
+				end={round((start - origin) / fps + seconds)}
 				fill={options.color === 'white' ? '#FFFFFF' : '#000000'}
 				opacity={0}
 			>
@@ -545,15 +643,14 @@ function drawFlash(world: World, options: EffectOptions['flash'], place?: Place)
 	return { ok: true, entity: flash };
 }
 
-function drawBars(world: World, options: EffectOptions['bars'], place?: Place): EffectResult {
-	const scene = activeScene(world);
-	if (!scene) return { ok: false, reason: 'no-scene' };
+function drawBars(world: World, options: EffectOptions['bars'], place?: Place, host: Entity | null = null): EffectResult {
+	const room = overlayRoom(world, place, host);
+	if (!room) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
-	const { width, height } = sceneSize(world, scene);
-	const start = place?.start ?? playheadOf(world);
+	const { width, height, start, origin } = room;
 	const toEnd = options.length === 'scene';
-	const end = toEnd ? sceneEnd(world, scene, start) : start + Math.round((options.length as number) * fps);
+	const end = toEnd ? room.end : start + Math.round((options.length as number) * fps);
 	if (end - start < 2) return { ok: false, reason: 'too-short' };
 
 	const seconds = (end - start) / fps;
@@ -566,9 +663,9 @@ function drawBars(world: World, options: EffectOptions['bars'], place?: Place): 
 
 	const editor = getDocumentEditor(world);
 	const [group] = editor.insertElement(
-		scene,
+		room.parent,
 		() => (
-			<Group name={EFFECT_NAMES.bars} start={round(start / fps)}>
+			<Group name={EFFECT_NAMES.bars} start={round((start - origin) / fps)}>
 				<Rect name="Top bar" x={0} y={0} width={width} height={0} end={round(seconds)} fill="#000000">
 					<Track property="height" keys={grow} />
 				</Rect>
@@ -586,22 +683,21 @@ function drawBars(world: World, options: EffectOptions['bars'], place?: Place): 
 	return { ok: true, entity: group };
 }
 
-function drawFade(world: World, options: EffectOptions['fade'], place?: Place): EffectResult {
-	const scene = activeScene(world);
-	if (!scene) return { ok: false, reason: 'no-scene' };
+function drawFade(world: World, options: EffectOptions['fade'], place?: Place, host: Entity | null = null): EffectResult {
+	const room = overlayRoom(world, place, host);
+	if (!room) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
-	const { width, height } = sceneSize(world, scene);
-	const start = place?.start ?? playheadOf(world);
+	const { width, height, start, origin } = room;
 	const seconds = options.length;
 	const out = options.direction === 'out';
-	// A fade out stays faded to the end of the scene.
-	const end = out ? Math.max(sceneEnd(world, scene, start), start + Math.round(seconds * fps)) : start + Math.round(seconds * fps);
+	// A fade out stays faded to the end of the scene, or of the adjustment layer it is in.
+	const end = out ? Math.max(room.end, start + Math.round(seconds * fps)) : start + Math.round(seconds * fps);
 	const keys: TrackKey[] = out ? [[0, 0, 'easeInOut'], [seconds, 1]] : [[0, 1, 'easeInOut'], [seconds, 0]];
 
 	const editor = getDocumentEditor(world);
 	const [fade] = editor.insertElement(
-		scene,
+		room.parent,
 		() => (
 			<Rect
 				name={EFFECT_NAMES.fade}
@@ -609,8 +705,8 @@ function drawFade(world: World, options: EffectOptions['fade'], place?: Place): 
 				y={0}
 				width={width}
 				height={height}
-				start={round(start / fps)}
-				end={round(end / fps)}
+				start={round((start - origin) / fps)}
+				end={round((end - origin) / fps)}
 				fill={options.color === 'white' ? '#FFFFFF' : '#000000'}
 				opacity={keys[0]![1]}
 			>
@@ -626,13 +722,12 @@ function drawFade(world: World, options: EffectOptions['fade'], place?: Place): 
 	return { ok: true, entity: fade };
 }
 
-function drawLightLeak(world: World, options: EffectOptions['lightLeak'], place?: Place): EffectResult {
-	const scene = activeScene(world);
-	if (!scene) return { ok: false, reason: 'no-scene' };
+function drawLightLeak(world: World, options: EffectOptions['lightLeak'], place?: Place, host: Entity | null = null): EffectResult {
+	const room = overlayRoom(world, place, host);
+	if (!room) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
-	const { width, height } = sceneSize(world, scene);
-	const start = place?.start ?? playheadOf(world);
+	const { width, height, start, origin } = room;
 	const seconds = options.length;
 	const [main, second] = LEAKS[options.color];
 	const big = Math.round(Math.max(width, height) * 1.3);
@@ -652,9 +747,9 @@ function drawLightLeak(world: World, options: EffectOptions['lightLeak'], place?
 
 	const editor = getDocumentEditor(world);
 	const [group] = editor.insertElement(
-		scene,
+		room.parent,
 		() => (
-			<Group name={EFFECT_NAMES.lightLeak} start={round(start / fps)}>
+			<Group name={EFFECT_NAMES.lightLeak} start={round((start - origin) / fps)}>
 				<Light name={LEAK_NAMES[options.color]} size={big} color={main} y={Math.round(-big * 0.35)} from={Math.round(-big * 0.6)} to={Math.round(width - big * 0.45)} peak={1} />
 				<Light name={LEAK_NAMES[options.color]} size={small} color={second} y={Math.round(height - small * 0.6)} from={Math.round(width - small * 0.3)} to={Math.round(-small * 0.3)} peak={0.8} />
 			</Group>
@@ -667,21 +762,20 @@ function drawLightLeak(world: World, options: EffectOptions['lightLeak'], place?
 	return { ok: true, entity: group };
 }
 
-function drawVignette(world: World, options: EffectOptions['vignette'], place?: Place): EffectResult {
-	const scene = activeScene(world);
-	if (!scene) return { ok: false, reason: 'no-scene' };
+function drawVignette(world: World, options: EffectOptions['vignette'], place?: Place, host: Entity | null = null): EffectResult {
+	const room = overlayRoom(world, place, host);
+	if (!room) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
-	const { width, height } = sceneSize(world, scene);
-	const start = place?.start ?? playheadOf(world);
-	const end = options.length === 'scene' ? sceneEnd(world, scene, start) : start + Math.round(options.length * fps);
+	const { width, height, start, origin } = room;
+	const end = options.length === 'scene' ? room.end : start + Math.round(options.length * fps);
 	if (end - start < 2) return { ok: false, reason: 'too-short' };
 
 	// A circle reaching the corners, so wide and tall frames darken alike.
 	const size = Math.round(Math.hypot(width, height));
 	const editor = getDocumentEditor(world);
 	const [vignette] = editor.insertElement(
-		scene,
+		room.parent,
 		() => (
 			<Rect
 				name={EFFECT_NAMES.vignette}
@@ -689,8 +783,8 @@ function drawVignette(world: World, options: EffectOptions['vignette'], place?: 
 				y={Math.round((height - size) / 2)}
 				width={size}
 				height={size}
-				start={round(start / fps)}
-				end={round(end / fps)}
+				start={round((start - origin) / fps)}
+				end={round((end - origin) / fps)}
 				opacity={VIGNETTES[options.strength]}
 			>
 				<RadialGradientPaint>
@@ -812,7 +906,7 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 
 	if (isAdjustmentLayer(entity)) {
 		const scales = trackValues(world, entity, 'scale');
-		const clip = siblingBefore(entity);
+		const clip = effectClip(entity);
 		const span = (): number | 'clip' =>
 			clip !== null && Math.abs((computed.end[entity.id()] ?? 0) - (computed.end[slotOf(clip).id()] ?? 0)) <= 1 ? 'clip' : length;
 		const short = clip ? Math.min(...Object.values(pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip))) : 1080;
@@ -886,7 +980,6 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 				if (!effect) return null;
 				const values = trackValues(world, effect, 'value');
 				const times = trackTimes(world, effect, 'value');
-				const clip = siblingBefore(entity);
 				const short = clip ? Math.min(...Object.values(pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip))) : 1080;
 				const amount = (Math.max(0, ...values) * 1080) / short;
 				const ramp = times.length > 1 ? (times[times.length - 1]! - times[0]!) / fps : length;
@@ -919,8 +1012,10 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 
 	if (isShape(entity) && name === EFFECT_NAMES.vignette) {
 		const scene = activeScene(world);
+		const host = hostOf(entity);
 		const opacity = Number(authoredElement(entity)?.props.opacity ?? VIGNETTES.medium);
-		const toEnd = scene !== null && Math.abs((computed.end[entity.id()] ?? 0) - sceneEnd(world, scene, computed.start[entity.id()] ?? 0)) <= 1;
+		const last = host ? (computed.end[host.id()] ?? 0) : scene ? sceneEnd(world, scene, computed.start[entity.id()] ?? 0) : null;
+		const toEnd = last !== null && Math.abs((computed.end[entity.id()] ?? 0) - last) <= 1;
 		return { kind: 'vignette', entity, options: { strength: nearest(VIGNETTES, opacity), length: toEnd ? 'scene' : length } };
 	}
 

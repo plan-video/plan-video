@@ -37,6 +37,12 @@ Looking for one setting? Click the search icon at the top of the inspector and t
 
 A bar at the bottom of the canvas changes with your selection too: **Auto-Captions**, **Remove background** and **Fit scene to video**. Undo and redo sit in the timeline's bar, next to the tools.
 
+## Adjustment layers
+
+An adjustment layer puts effects on every clip under it, for as long as it lasts. Click **Add adjustment layer** at the top of the **Effects** tab, or in **Timeline options** in the timeline's bar. It goes on the top row from the playhead, five seconds long. Drag its ends to change how long it lasts. It changes every row below it and leaves the rows above it alone: to choose which, drag it up or down onto another row. While it's selected, the part of each clip it changes is shaded on the timeline, and its bar lists what's on it.
+
+With it selected, pick effects in the **Effects** tab and they go on the layer. Looks like **Glow** and **Black and white** show in the inspector under **Effects**. Moves like **Shake** and **Zoom in**, and overlays like **Flash**, **Vignette** and **Light leak**, go inside it: click the arrow on its row to see them, the way you open a group. Add as many as you like. Everything on the layer moves and stops with it. **Slow motion** changes the clip itself, so it stays on the clip. The inspector also has **Add color grade**, and the layer's position, size and rotation, with keyframes. To take an effect off, select it and press <kbd>Delete</kbd>. Deleting the layer deletes everything inside it too.
+
 ## See it on each network
 
 The phone button next to the zoom shows your scene the way a network shows it. **Full screen** has **TikTok**, **Instagram Reels**, **Instagram Stories**, **YouTube Shorts** and **Facebook Reels**. **In the feed** has a YouTube player and a post on Facebook, X, Threads, LinkedIn, Bluesky or Pinterest. The app's buttons, name and caption sit over your video, and a dashed line marks the safe zone: keep text and faces inside it so nothing covers them. Choose **Safe zone** in the same menu to hide the line, or show it again. A video that's the wrong shape for the app shows with the black bars it would get.

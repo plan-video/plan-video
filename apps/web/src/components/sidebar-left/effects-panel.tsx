@@ -2,14 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 
 import { SidebarTabs } from "@/agent-chat";
 import { EffectPreview } from "@/components/editor/effect-preview";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { PresetGrid, PresetSection, PresetTile } from "@/components/ui/preset-tile";
-import { addEffect, effectOf, type EffectFailure, type EffectKind } from "@/engine/effects";
+import { addAdjustmentLayer, addEffect, effectOf, selectedHost, type EffectFailure, type EffectKind } from "@/engine/effects";
 import { useDerived, useSelection } from "@/engine/hooks";
 import { msg, t } from "@/lib/i18n";
 import { runAutoZoom } from "./auto-zoom-panel";
@@ -72,6 +74,12 @@ export function EffectsPanel() {
     const nodes = selection.nodes();
     return nodes.length === 1 ? (effectOf(world, nodes[0]!)?.kind ?? null) : null;
   });
+  const onLayer = useDerived(() => selection.nodes().length > 0 && selectedHost(world) !== null);
+
+  const handleAdjustmentLayer = () => {
+    const result = addAdjustmentLayer(world);
+    if (!result.ok) effectFailed(result.reason);
+  };
 
   const handlePick = async (kind: EffectKind) => {
     if (busy()) return;
@@ -94,6 +102,20 @@ export function EffectsPanel() {
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col gap-5 p-4">
+          <div class="flex flex-col gap-2">
+            <Button
+              variant="secondary"
+              class="w-full gap-1.5"
+              title={t("Every clip under it takes the effects you put on it, for as long as it lasts.")}
+              onClick={handleAdjustmentLayer}
+            >
+              <Icon name="adjustment-layer" class="size-4" />
+              {t("Add adjustment layer")}
+            </Button>
+            <Show when={onLayer()}>
+              <p class="text-xs text-muted-foreground">{t("Effects you pick go on the selected adjustment layer.")}</p>
+            </Show>
+          </div>
           <For each={EFFECT_GROUPS}>
             {(group) => (
               <PresetSection title={t(group.label)}>

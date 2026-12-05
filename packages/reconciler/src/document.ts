@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { Active, AdjustmentLayer, Anchor, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, SUBTLE_CAPTION_TYPES, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, createEntity, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, Expanded, Grade, GRADE_LOOKS, NEUTRAL_GRADE, Flip, FontStyle, FramePromises, FrameRate, Generating, GenerationRequest, getActiveEntity, Loop, LoadRequest, loadWebFont, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, getTextLook, Hidden, Host, IsMask, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, MediaCrop, MixedCornerRadius, Mode, Muted, Name, Offset, Opacity, Paint, PaintType, parseColor, PendingSource, PendingSync, Playback, PlaybackRate, Position, removeChild, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Skew, Stage, Root, Rotation, Scene, Selected, Shadow, Source, SourceError, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeJoin, StrokeStyle, SyncRequest, TextAlign, TextBaseline, TextBox, TextCase, TextRange, TextStyle, TranscriptionRequest, Transition, TransitionDirection, TransitionEasing, TransitionIn, TransitionType, Trim, UniformScale, Volume, WebFonts, Workarea } from '@plan.video/runtime';
+import { Active, AdjustmentLayer, AdjustsAll, Anchor, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, SUBTLE_CAPTION_TYPES, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, createEntity, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, Expanded, Grade, GRADE_LOOKS, NEUTRAL_GRADE, Flip, FontStyle, FramePromises, FrameRate, Generating, GenerationRequest, getActiveEntity, Loop, LoadRequest, loadWebFont, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, getTextLook, Hidden, Host, IsMask, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, MediaCrop, MixedCornerRadius, Mode, Muted, Name, Offset, Opacity, Paint, PaintType, parseColor, PendingSource, PendingSync, Playback, PlaybackRate, Position, removeChild, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Skew, Stage, Root, Rotation, Scene, Selected, Shadow, Source, SourceError, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeJoin, StrokeStyle, SyncRequest, TextAlign, TextBaseline, TextBox, TextCase, TextRange, TextStyle, TranscriptionRequest, Transition, TransitionDirection, TransitionEasing, TransitionIn, TransitionType, Trim, UniformScale, Volume, WebFonts, Workarea } from '@plan.video/runtime';
 import { isAssetRef, isSerializedAssetRef, LOOP_ATTR, parseTime, reviveAssetRef, SOURCE_ATTR } from '@plan.video/jsx';
 import { createSignal } from 'solid-js';
 import { SVGElements } from 'solid-js/web';
@@ -1022,6 +1022,11 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			}
 			case 'keepAspectRatio': {
 				this.syncAspectLock(node);
+				return;
+			}
+			case 'scope': {
+				if (value === 'all' && entity.has(AdjustmentLayer)) entity.add(AdjustsAll);
+				else entity.remove(AdjustsAll);
 				return;
 			}
 			case 'hidden': {

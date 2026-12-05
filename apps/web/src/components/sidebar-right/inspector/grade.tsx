@@ -13,6 +13,7 @@ import {
   Paint,
   PaintType,
   getIntrinsicPaint,
+  isAdjustmentLayer,
   isGroup,
   isScene,
 } from "@plan.video/runtime";
@@ -56,7 +57,7 @@ export function GradeSettings(props: { selection: Entity[] }) {
 
   const gradable = useDerived(() => {
     const node = entity();
-    if (isScene(node) || isGroup(node)) return true;
+    if (isScene(node) || isGroup(node) || isAdjustmentLayer(node)) return true;
     if (isMedia(getIntrinsicPaint(node))) return true;
     return (node.get(Cache)?.fills ?? []).some((fill) => isMedia(fill.get(Paint)?.value));
   });

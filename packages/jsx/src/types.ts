@@ -479,8 +479,8 @@ export type GroupProps = CommonProps & FillProps & {
 
 /**
  * Draws nothing; while its clip lasts, its transform composes onto the sibling directly beneath it
- * (in a `<sequence>`, onto what sits below the sequence). `width`/`height` are only the pivot box:
- * default 1920x1080, so set them to the scene's size for other frames.
+ * (in a `<sequence>`, onto what sits below the sequence), or with `scope="all"` onto every sibling
+ * beneath it. `width`/`height` are only the pivot box: default 1920x1080, so set them to the scene's size for other frames.
  */
 export type AdjustmentLayerProps =
   & IdentityProps
@@ -489,7 +489,9 @@ export type AdjustmentLayerProps =
   & TimingProps
   & SequenceItemProps
   & {
-    /** `<Animation>`/`<KeyframeTrack>` children animate the transform; `<Effect>` children filter the clip it acts on. Layers stack. */
+    /** `"clip"` (default): the nearest clip beneath. `"all"`: every clip beneath, like an adjustment layer in a desktop editor. */
+    scope?: "clip" | "all";
+    /** `<Animation>`/`<KeyframeTrack>` children animate the transform; `<Effect>` and `<Grade>` children filter what it acts on; `<AdjustmentLayer>` children act within it; shapes and groups draw over what it acts on. Layers stack. */
     children?: SolidJSX.Element;
   };
 
