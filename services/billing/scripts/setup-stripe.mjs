@@ -3,7 +3,7 @@
 // /etc/plan-video/billing.env. --no-webhook for local testing with
 // `stripe listen --forward-to localhost:5173/api/billing/webhook`.
 
-import { BILLINGS, LEVELS, accountsKey, form, lookupKey } from "../handler.mjs";
+import { BILLINGS, LEVELS, STRIPE_VERSION, accountsKey, form, lookupKey } from "../handler.mjs";
 
 const key = process.env.STRIPE_SECRET_KEY;
 const publicUrl = (process.env.PUBLIC_URL || "https://plan.video").replace(/\/$/, "");
@@ -36,7 +36,7 @@ async function stripe(method, path, params = {}) {
   const body = form(params).toString();
   const response = await fetch(`https://api.stripe.com/v1${path}${method === "GET" && body ? `?${body}` : ""}`, {
     method,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { Authorization: `Bearer ${key}`, "Stripe-Version": STRIPE_VERSION, "Content-Type": "application/x-www-form-urlencoded" },
     body: method === "GET" ? undefined : body,
   });
   const payload = await response.json();
@@ -188,7 +188,7 @@ if (makeWebhook) {
     await stripe("POST", `/webhook_endpoints/${hook.id}`, { enabled_events: EVENTS, disabled: false });
     console.log(`  updated webhook ${hook.id}; its signing secret is in the Stripe dashboard (Developers > Webhooks).`);
   } else {
-    const made = await stripe("POST", "/webhook_endpoints", { url, enabled_events: EVENTS, description: "plan.video billing" });
+    const made = await stripe("POST", "/webhook_endpoints", { url, enabled_events: EVENTS, description: "plan.video billing", api_version: STRIPE_VERSION });
     console.log(`  made webhook ${made.id}\n\nSTRIPE_WEBHOOK_SECRET=${made.secret}`);
   }
 }

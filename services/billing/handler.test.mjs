@@ -169,7 +169,7 @@ async function asPerson(t, path, body, answer) {
     const { pathname, searchParams } = new URL(url);
     const method = init.method ?? "GET";
     const form = method === "GET" ? searchParams : new URLSearchParams(init.body);
-    sent.push({ method, path: pathname, body: method === "GET" ? form : pathname.startsWith("/rest/") ? JSON.parse(init.body) : form });
+    sent.push({ method, path: pathname, headers: init.headers ?? {}, body: method === "GET" ? form : pathname.startsWith("/rest/") ? JSON.parse(init.body) : form });
     if (pathname === "/auth/v1/user") return Response.json({ id: "user-1", email: "a@b.test" });
     if (pathname === "/rest/v1/rpc/billing_user") return Response.json([{ stripe_customer_id: "cus_1", access_level: 1 }]);
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
@@ -190,7 +190,9 @@ const listed = (data) => (method, pathname) => (method === "GET" && pathname ===
 test("checkout gives a 7-day trial, card asked, only to someone who has never had a subscription", async (t) => {
   const first = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([]));
   assert.equal(first.status, 200);
-  const session = first.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
+  const call = first.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions");
+  assert.equal(call.headers["Stripe-Version"], "2026-09-30.endive");
+  const session = call.body;
   assert.equal(session.get("subscription_data[trial_period_days]"), "7");
   assert.equal(session.get("subscription_data[metadata][trial]"), "true");
   assert.equal(session.get("subscription_data[trial_settings][end_behavior][missing_payment_method]"), "cancel");

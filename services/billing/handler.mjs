@@ -6,6 +6,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const STRIPE_URL = "https://api.stripe.com/v1";
+/** Every request names its API version, so a Stripe account's default can't change what's sent or read. */
+export const STRIPE_VERSION = "2026-09-30.endive";
 export const LEVELS = { creator: 2, pro: 3, agency: 4 };
 export const BILLINGS = ["monthly", "yearly"];
 /** past_due keeps the plan while Stripe retries the card. */
@@ -121,6 +123,7 @@ async function stripe(env, method, path, params = {}) {
       method,
       headers: {
         Authorization: `Bearer ${env.stripeKey}`,
+        "Stripe-Version": STRIPE_VERSION,
         ...(method === "GET" ? {} : { "Content-Type": "application/x-www-form-urlencoded" }),
       },
       body: method === "GET" ? undefined : body,
