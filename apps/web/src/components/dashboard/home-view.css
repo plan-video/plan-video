@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+.dash-home {
+  --dash-home-danger: color-mix(in oklch, var(--plane-danger-text) 11%, transparent);
+  --dash-home-danger-border: color-mix(in oklch, var(--plane-danger-text) 34%, transparent);
+  --dash-home-danger-tile: color-mix(in oklch, var(--plane-danger-text) 14%, transparent);
+}
+
+html.dashboard-theme[data-dashboard-theme="light"] .dash-home {
+  --dash-home-danger: #fdeaea;
+}
+
+/* The sign-in page's sky, fading into the page. */
+.dash-home-hero {
+  padding-bottom: 36px;
+  background:
+    radial-gradient(70% 60% at 50% 0%, rgb(77 133 255 / 38%), transparent 72%),
+    linear-gradient(180deg, #0b1a4a 0%, #0e2366 30%, #12285f 52%, color-mix(in oklch, #12285f 35%, var(--plane-surface-1)) 78%, var(--plane-surface-1) 100%);
+}
+
+html.dashboard-theme[data-dashboard-theme="light"] .dash-home-hero {
+  background:
+    radial-gradient(70% 60% at 50% 0%, rgb(255 255 255 / 22%), transparent 72%),
+    linear-gradient(180deg, #2563eb 0%, #3b7bf0 34%, #7aa7f8 60%, color-mix(in oklch, #7aa7f8 35%, var(--plane-surface-1)) 80%, var(--plane-surface-1) 100%);
+}
+
+.dash-home-sub {
+  color: #b8c7ee;
+}
+
+html.dashboard-theme[data-dashboard-theme="light"] .dash-home-sub {
+  color: rgb(255 255 255 / 85%);
+}
+
+.dash-home-box {
+  background: color-mix(in oklch, var(--plane-surface-1) 90%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 30px 60px -20px rgb(0 0 0 / 70%);
+}
+
+html.dashboard-theme[data-dashboard-theme="light"] .dash-home-box {
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%), 0 30px 60px -24px rgb(23 37 84 / 45%);
+}
+
+.dash-home-icon {
+  --fill: oklch(0.87 0.085 var(--hue));
+  --ink: oklch(0.3 0.06 var(--hue));
+}
+
+.dash-home-icon .s {
+  fill: var(--fill);
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+}
+
+.dash-home-icon .i {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dash-home-icon .i.fill {
+  fill: var(--ink);
+}
+
+.dash-home-icon .i.thick {
+  stroke-width: 2.5;
+}
+
+.dash-home-icon .halo * {
+  fill: var(--halo);
+  stroke: var(--halo);
+  stroke-width: 4.5;
+}
+
+.dash-home-icon {
+  --halo: oklch(0.94 0.035 var(--hue));
+}
+
+html.dashboard-theme[data-dashboard-theme="light"] .dash-home-icon .halo {
+  display: none;
+}
+
+.dash-home .dash-home-next {
+  background: var(--plane-accent-primary);
+  color: #fff;
+  box-shadow: none;
+}
+
+.dash-home .dash-home-next svg {
+  color: rgb(255 255 255 / 85%);
+}
+
+.dash-home .dash-home-caught {
+  box-shadow: inset 0 0 0 1px var(--plane-accent-primary), 0 0 0 4px color-mix(in oklch, var(--plane-accent-primary) 25%, transparent);
+}
+
+.dash-home-alert {
+  background: var(--dash-home-danger);
+  border-color: var(--dash-home-danger-border);
+}

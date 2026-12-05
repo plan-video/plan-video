@@ -51,7 +51,7 @@ import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
-import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
+import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop, takeHandedUploads } from "./upload-clips";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -288,6 +288,22 @@ export function DashboardClipsView() {
     setError("");
     void startScan(userId(), { link: pasted, again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text) });
   }
+
+  // A link pasted on Home comes in the address; it waits for the saved streams so a known one just opens.
+  createEffect(
+    on([() => (typeof params.link === "string" ? params.link : undefined), loaded], ([pasted, ready]) => {
+      if (!pasted || !ready) return;
+      setParams({ link: undefined }, { replace: true });
+      setLink(pasted);
+      find(pasted);
+    }),
+  );
+  createEffect(
+    on(loaded, (ready) => {
+      const files = ready ? takeHandedUploads() : [];
+      if (files.length) addUploads(files);
+    }),
+  );
 
   const stop = () => stopScan();
 

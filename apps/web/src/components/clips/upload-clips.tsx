@@ -15,6 +15,16 @@ import { LIST_TOOL } from "./clip-list";
 import type { ClipEdit } from "@/lib/clip-studio";
 
 const ACCEPT = "video/*,.mp4,.mov,.m4v,.webm,.mkv";
+export const UPLOAD_ACCEPT = ACCEPT;
+
+let handed: File[] = [];
+/** Files picked on Home, for Clip Studio to add once it opens. */
+export const handOffUploads = (files: File[]) => void (handed = files);
+export function takeHandedUploads(): File[] {
+  const files = handed;
+  handed = [];
+  return files;
+}
 
 /** Each file as a clip, kept on this device; ones that can't be used are said and left out. */
 export async function clipsOfFiles(files: File[]): Promise<ClipEdit[]> {

@@ -8,6 +8,7 @@ import { For, Match, Show, Suspense, Switch, createEffect, createRenderEffect, c
 import { toast } from "somoto";
 import { DashboardSectionView } from "@/components/dashboard/section-view";
 
+const DashboardHomeView = lazy(() => import("@/components/dashboard/home-view").then((module) => ({ default: module.DashboardHomeView })));
 const DashboardCalendarView = lazy(() => import("@/components/calendar/calendar-view").then((module) => ({ default: module.DashboardCalendarView })));
 const DashboardConnectionsView = lazy(() => import("@/components/dashboard/connections-view").then((module) => ({ default: module.DashboardConnectionsView })));
 const DashboardAnalyticsView = lazy(() => import("@/components/dashboard/analytics-view").then((module) => ({ default: module.DashboardAnalyticsView })));
@@ -98,6 +99,7 @@ import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/da
 import { openReadyStream, readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
+  "home",
   "projects",
   "clips",
   "twitch-bot",
@@ -179,16 +181,17 @@ const GUEST_HIDDEN: readonly DashboardView[] = ["account", "billing", "usage", "
 
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
-  return DASHBOARD_VIEWS.find((v) => v === raw) ?? "calendar";
+  return DASHBOARD_VIEWS.find((v) => v === raw) ?? "home";
 }
 
 function isSettingsView(view: DashboardView): boolean {
   return SETTINGS_VIEWS.includes(view);
 }
 
-type DashboardRail = "work" | "agent" | "projects" | "clips" | "library" | "analytics" | "plugs" | "settings";
+type DashboardRail = "home" | "work" | "agent" | "projects" | "clips" | "library" | "analytics" | "plugs" | "settings";
 
 const RAIL_LABELS: Record<DashboardRail, string> = {
+  home: msg("Home"),
   work: msg({ message: "Schedule", context: "noun" }),
   agent: msg("Assistant"),
   projects: msg("Projects"),
@@ -200,6 +203,7 @@ const RAIL_LABELS: Record<DashboardRail, string> = {
 };
 
 const RAIL_HOME: Record<DashboardRail, DashboardView> = {
+  home: "home",
   work: "calendar",
   agent: "agent",
   projects: "projects",
@@ -211,6 +215,7 @@ const RAIL_HOME: Record<DashboardRail, DashboardView> = {
 };
 
 const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName }>> = {
+  home: { label: msg("Home"), icon: "home" },
   calendar: { label: msg("Calendar"), icon: "calendar" },
   notifications: { label: msg("Inbox"), icon: "inbox" },
   "new-post": { label: msg("New post"), icon: "draft" },
@@ -262,6 +267,7 @@ function pageOf(view: DashboardView) {
 }
 
 const OWN_HEADER = new Set<DashboardView>([
+  "home",
   "calendar",
   "posts",
   "scheduled",
@@ -307,6 +313,7 @@ function ProjectMark(props: { name: string; dir: string; cover: Blob | null }) {
 }
 
 function railFor(view: DashboardView): DashboardRail {
+  if (view === "home") return "home";
   if (isSettingsView(view)) return "settings";
   if (view === "agent") return "agent";
   if (view === "projects" || view === "trash") return "projects";
@@ -371,10 +378,6 @@ export function DashboardPage() {
   // Projects and their folders belong to a person, not a workspace.
   createEffect(() => loadProjectFolders(auth.user()?.id));
 
-  createEffect(() => {
-    const raw = Array.isArray(params.dashboard) ? params.dashboard[0] : params.dashboard;
-    if (raw === "home") setView("calendar", { replace: true });
-  });
   createEffect(() => {
     const tab = POST_LISTS[view()];
     if (!tab) return;
@@ -573,7 +576,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" ? "hidden" : "grid")}
+          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" || rail() === "home" ? "hidden" : "grid")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -639,6 +642,7 @@ export function DashboardPage() {
             view() === "new-post" && "max-md:hidden",
           )}
         >
+          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "home"} onClick={() => openRail("home")} icon="home" label={t(RAIL_LABELS.home)} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
@@ -670,7 +674,7 @@ export function DashboardPage() {
               classList={{
                 "max-md:invisible max-md:-translate-x-full": !drawerOpen(),
                 // Its page lists the channels and streams itself, so it takes the sidebar's room.
-                hidden: rail() === "clips",
+                hidden: rail() === "clips" || rail() === "home",
               }}
             >
               <div class="flex h-11 shrink-0 items-center gap-2 px-5">
@@ -868,7 +872,7 @@ export function DashboardPage() {
                   <Suspense
                     fallback={
                       <>
-                        <Show when={OWN_HEADER.has(view())}>
+                        <Show when={OWN_HEADER.has(view()) && view() !== "home"}>
                           <DashboardPageHeader />
                         </Show>
                         <PageSkeleton kind={skeletonFor(view(), typeof params.view === "string" ? params.view : undefined)} />
@@ -876,6 +880,15 @@ export function DashboardPage() {
                     }
                   >
                     <Switch>
+                      <Match when={view() === "home"}>
+                        <DashboardHomeView
+                          projects={projectList()}
+                          clipsOpen={!CLOSED_VIEWS.includes("clips")}
+                          onOpen={setView}
+                          onOpenProject={openListedProject}
+                          onNewProject={() => void createFromSidebar()}
+                        />
+                      </Match>
                       <Match when={view() === "projects"}>
                         <DashboardProjectsView />
                       </Match>

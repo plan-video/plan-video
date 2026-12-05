@@ -212,6 +212,15 @@ function DashboardWindow(props: { workspace: Workspace; name: string; slots: rea
   );
 }
 
+/** The night sky's stars, for a box with the `onboarding-sky` background. */
+export function SkyStars() {
+  return (
+    <svg aria-hidden="true" class="pointer-events-none absolute inset-0 size-full" fill="#fff">
+      <For each={STARS}>{(star) => <circle cx={`${star.x}%`} cy={`${star.y}%`} r={star.r} opacity={star.opacity} />}</For>
+    </svg>
+  );
+}
+
 /** The sign-in page's sky, with the person's own dashboard on it. Sized as that one is: like a cover image, running off two edges. */
 export function OnboardingSky(props: { workspace: Workspace; name: string; slots: readonly QueueSlot[] }) {
   const [scale, setScale] = createSignal(1);
@@ -239,9 +248,7 @@ export function OnboardingSky(props: { workspace: Workspace; name: string; slots
   return (
     <div ref={card} aria-hidden="true" inert class="onboarding-sky pointer-events-none relative size-full overflow-hidden rounded-3xl select-none">
       <Show when={dashboardTheme() === "dark"}>
-        <svg class="absolute inset-0 size-full" fill="#fff">
-          <For each={STARS}>{(star) => <circle cx={`${star.x}%`} cy={`${star.y}%`} r={star.r} opacity={star.opacity} />}</For>
-        </svg>
+        <SkyStars />
       </Show>
       <div ref={frame} class="absolute origin-top-left" style={{ top: `${inset()}px`, left: `${inset()}px`, width: `${width()}px`, transform: `scale(${scale()})` }}>
         <DashboardWindow workspace={props.workspace} name={props.name} slots={props.slots} />
