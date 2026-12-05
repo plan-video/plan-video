@@ -26,6 +26,19 @@ test("bestSubscription keeps the highest plan still paid for", () => {
   assert.equal(best.level, 3);
 });
 
+test("checkout charges in the currency shown, unless the customer is already billed in one", async () => {
+  const { checkoutCurrency } = await import("./handler.mjs");
+  const both = { currency: "eur", currency_options: { eur: {}, usd: {} } };
+  const euroOnly = { currency: "eur" };
+  assert.equal(checkoutCurrency("usd", null, [both]), "usd");
+  assert.equal(checkoutCurrency("eur", null, [both]), "eur");
+  assert.equal(checkoutCurrency("usd", "eur", [both]), "eur");
+  assert.equal(checkoutCurrency("gbp", null, [both]), undefined);
+  assert.equal(checkoutCurrency(undefined, null, [both]), undefined);
+  // Every line has to exist in that currency, Agency's extra accounts too.
+  assert.equal(checkoutCurrency("usd", null, [both, euroOnly]), undefined);
+});
+
 test("verifySignature takes Stripe's signature and refuses others", () => {
   const secret = "whsec_test";
   const payload = '{"id":"evt_1"}';
@@ -163,21 +176,23 @@ test("checkout moving up to Agency with more accounts moves both lines at once, 
 });
 
 /** Calls a billing route as a signed-in person, with Stripe and the database answered by `answer`. */
-async function asPerson(t, path, body, answer) {
+async function asPerson(t, path, body, answer, verb = "POST") {
   const sent = [];
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     const method = init.method ?? "GET";
     const form = method === "GET" ? searchParams : new URLSearchParams(init.body);
     sent.push({ method, path: pathname, headers: init.headers ?? {}, body: method === "GET" ? form : pathname.startsWith("/rest/") ? JSON.parse(init.body) : form });
+    const answered = await answer?.(method, pathname, form);
+    if (answered) return answered;
     if (pathname === "/auth/v1/user") return Response.json({ id: "user-1", email: "a@b.test" });
     if (pathname === "/rest/v1/rpc/billing_user") return Response.json([{ stripe_customer_id: "cus_1", access_level: 1 }]);
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
     if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
     if (pathname === "/v1/prices") return Response.json({ data: ["creator_monthly", "pro_monthly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
-    return (await answer?.(method, pathname, form)) ?? Response.json({ id: "x", url: "https://stripe.test/x" });
+    return Response.json({ id: "x", url: "https://stripe.test/x" });
   });
-  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: "POST", headers: { authorization: `Bearer x.${Buffer.from("{}").toString("base64url")}.y` } });
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: verb, headers: { authorization: `Bearer x.${Buffer.from("{}").toString("base64url")}.y` } });
   let status = 0;
   let answered = "";
   const res = { writableEnded: false, writeHead: (code) => (status = code), end: (text) => (answered = text) };
@@ -293,6 +308,40 @@ test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't"
   const wrong = await asPerson(t, "/api/billing/checkout", { plan: "gold", billing: "monthly" }, listed([])).catch((error) => error);
   assert.equal(wrong.status, 400);
   assert.equal(wrong.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_failed"), undefined);
+});
+
+/** Prices as Stripe lists them once setup-stripe.mjs has added dollars to the euro prices. */
+const withDollars = (method, pathname) =>
+  pathname === "/v1/prices"
+    ? Response.json({
+        data: ["creator_monthly", "pro_monthly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, currency: "eur", currency_options: { eur: {}, usd: {} } })),
+      })
+    : undefined;
+
+test("checkout charges in dollars when the page showed them, and still opens if Stripe refuses the currency", async (t) => {
+  t.mock.method(console, "error", () => undefined);
+  // Past the 10-minute price cache, so these prices are read.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
+  const { status, answer, sent } = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly", currency: "usd" }, (method, pathname, form) => {
+    if (method === "POST" && pathname === "/v1/checkout/sessions" && form.get("currency")) return Response.json({ error: { message: "currency isn't supported here" } }, { status: 400 });
+    return withDollars(method, pathname) ?? listed([])(method, pathname);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { url: "https://stripe.test/x" });
+  const sessions = sent.filter((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").map((call) => call.body.get("currency"));
+  assert.deepEqual(sessions, ["usd", null]);
+});
+
+test("the account shows a customer billed in dollars what they pay in dollars", async (t) => {
+  const dollarSub = { ...sub("active", "planvideo_creator_monthly"), currency: "usd", items: { data: [{ price: { lookup_key: "planvideo_creator_monthly", currency: "eur", unit_amount: 1900 }, quantity: 1 }] } };
+  const { answer } = await asPerson(t, "/api/billing/account", {}, (method, pathname) => {
+    if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1", currency: "usd" });
+    if (pathname.startsWith("/v1/subscription_schedules")) return Response.json({});
+    return listed([dollarSub])(method, pathname);
+  }, "GET");
+  assert.equal(answer.summary.currency, "usd");
+  assert.equal(answer.summary.amount, 1900);
+  assert.equal(answer.currency, "usd");
 });
 
 const trialOnCard = (fingerprint) => ({

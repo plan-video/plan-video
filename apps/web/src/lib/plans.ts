@@ -8,12 +8,14 @@ import { intlLocale, msg, t } from "./i18n";
 
 export type Billing = "monthly" | "yearly";
 
+export const EXTRA_ACCOUNT_PRICE = 1;
+
 export type Plan = {
   /** As the billing service names it; the access level is the index in PLANS plus one. */
   id: "free" | "creator" | "pro" | "agency";
   name: string;
   text: string;
-  /** Dollars a month, for each billing period. */
+  /** A month, for each billing period, in dollars or euros: the same number in both. */
   price: Record<Billing, number>;
   builds?: string;
   /**
@@ -123,8 +125,8 @@ export const PLANS: Plan[] = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then €1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
-    extraAccounts: { included: 100, price: 1 },
+    features: [msg("100 social accounts, then {price} each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
+    extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE },
   },
 ];
 
@@ -144,9 +146,42 @@ export function planPrice(plan: Plan, billing: Billing, accounts?: number): numb
   return plan.price[billing] + added;
 }
 
-/** Plans are charged in euros: services/billing/scripts/setup-stripe.mjs makes the prices. */
+/** Plan text that names the price of one more account, which is "{price}" in the words. */
+export function planWords(source: string): string {
+  return t(source, { price: formatPrice(EXTRA_ACCOUNT_PRICE) });
+}
+
+export type Currency = "usd" | "eur";
+
+/** Europe's time zones, Cyprus's and the Atlantic islands that belong to European countries. */
+const EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
+
+/** Europe pays in euros and everyone else in dollars. Without a browser (the build), dollars. */
+export function currencyFor(timeZone: string | undefined): Currency {
+  return timeZone && EUROPE.test(timeZone) ? "eur" : "usd";
+}
+
+function startingCurrency(): Currency {
+  if (!(globalThis as { document?: unknown }).document) return "usd";
+  try {
+    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return "usd";
+  }
+}
+
+const [currency, setCurrencySignal] = createSignal<Currency>(startingCurrency());
+
+export { currency };
+
+/** Someone who has paid before keeps the currency Stripe bills them in. */
+export function setCurrency(code: string | null | undefined): void {
+  if (code === "usd" || code === "eur") setCurrencySignal(code);
+}
+
+/** Every price exists in both: services/billing/scripts/setup-stripe.mjs makes them. */
 export function formatPrice(amount: number): string {
-  return new Intl.NumberFormat(intlLocale("en"), { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+  return new Intl.NumberFormat(intlLocale("en"), { style: "currency", currency: currency().toUpperCase(), currencyDisplay: "narrowSymbol", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 }
 
 /** priceNote for someone who can still start a free trial. */

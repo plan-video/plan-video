@@ -4001,7 +4001,7 @@
   "Unlimited team members": "Miembros del equipo ilimitados",
   "Agency": "Agency",
   "For agencies and clients.": "Para agencias y sus clientes.",
-  "100 social accounts, then €1 each": "100 cuentas sociales, luego 1 € cada una",
+  "100 social accounts, then {price} each": "100 cuentas sociales, luego {price} cada una",
   "250 GB storage": "250 GB de almacenamiento",
   "Clip Studio finds clips in 200 streams a month": "Clip Studio encuentra clips en 200 streams al mes",
   "Free for {count} days, then {price} billed yearly": "Gratis durante {count} días, después {price} facturado anualmente",

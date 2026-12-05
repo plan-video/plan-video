@@ -4001,7 +4001,7 @@
   "Unlimited team members": "不限团队成员数",
   "Agency": "Agency",
   "For agencies and clients.": "适合机构及其客户。",
-  "100 social accounts, then €1 each": "100 个社交账号，超出后每个 €1",
+  "100 social accounts, then {price} each": "100 个社交账号，超出后每个 {price}",
   "250 GB storage": "250 GB 存储空间",
   "Clip Studio finds clips in 200 streams a month": "Clip Studio 每月可在 200 场直播中找到片段",
   "Free for {count} days, then {price} billed yearly": "免费 {count} 天，之后按年付费 {price}",
