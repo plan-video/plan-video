@@ -457,6 +457,8 @@ export function DashboardPage() {
 
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const railLabels = () => isPhone() || dashboardRailLabels();
+  // Free users reach the plans from every page; Home and Clip Studio hide the sidebar and its plan row.
+  const upgradeInRail = () => !auth.isGuest() && !auth.isPro();
   createEffect(on(() => [params.dashboard, params.folder, params.view], () => setDrawerOpen(false), { defer: true }));
 
   const notifications = createNotifications(setView);
@@ -628,7 +630,7 @@ export function DashboardPage() {
                 />
               </Show>
             </DashboardIconRailItem>
-            <DashboardSidebarUser onClick={openProfile} onConnections={() => setView("connections")} />
+            <DashboardSidebarUser onClick={openProfile} onConnections={() => setView("connections")} onBilling={() => setView("billing")} />
           </Show>
         </div>
       </header>
@@ -661,7 +663,12 @@ export function DashboardPage() {
           </div>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "analytics"} onClick={() => openRail("analytics")} icon="analytics" label={t("Analytics")} />
           <div class="min-h-0 flex-1 max-md:hidden" />
-          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "settings"} onClick={() => openRail("settings")} icon="settings" label={t("Settings")} />
+          <Show when={upgradeInRail()}>
+            <div class="contents max-md:hidden">
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={view() === "billing"} onClick={() => setView("billing")} icon="upgrade" label={t("Upgrade")} />
+            </div>
+          </Show>
+          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "settings" && !(upgradeInRail() && view() === "billing")} onClick={() => openRail("settings")} icon="settings" label={t("Settings")} />
         </nav>
 
         <div class="relative min-h-0 min-w-0 flex-grow overflow-hidden pr-2 pb-2 max-md:p-0">
@@ -845,7 +852,7 @@ export function DashboardPage() {
                   </Show>
                 </Show>
               </DashboardSidebarNav>
-              <Show when={auth.isGuest() || !auth.isPro()}>
+              <Show when={auth.isGuest() || (upgradeInRail() && isPhone())}>
                 <div class="flex h-12 shrink-0 items-center border-t border-(--plane-border-subtle) px-3">
                   <button
                     type="button"

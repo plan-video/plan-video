@@ -39,7 +39,7 @@ Open **Settings** → **Usage** to see how much of your plan you've used: your p
 
 ## Upgrade
 
-Open **Settings** → **Billing**, pick a plan, and pay through Stripe. Your new plan starts straight away.
+Click **Upgrade** at the bottom of the dashboard's left bar (or **Billing** in the menu under your picture, top right), pick a plan, and pay through Stripe. Your new plan starts straight away.
 
 ## Free trial
 

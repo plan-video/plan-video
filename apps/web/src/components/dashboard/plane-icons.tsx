@@ -13,6 +13,7 @@ import LibraryLucide from "lucide-solid/icons/library";
 import ArrowUpRightLucide from "lucide-solid/icons/arrow-up-right";
 import BookOpenLucide from "lucide-solid/icons/book-open";
 import CircleHelpLucide from "lucide-solid/icons/circle-question-mark";
+import CircleFadingArrowUpLucide from "lucide-solid/icons/circle-fading-arrow-up";
 import CreditCardLucide from "lucide-solid/icons/credit-card";
 import LifeBuoyLucide from "lucide-solid/icons/life-buoy";
 import MessagesSquareLucide from "lucide-solid/icons/messages-square";
@@ -71,6 +72,7 @@ const LUCIDE_ICONS = {
   gauge: GaugeLucide,
   settings: SettingsLucide,
   "credit-card": CreditCardLucide,
+  upgrade: CircleFadingArrowUpLucide,
   clock: ClockLucide,
   alert: CircleAlertLucide,
   queue: CalendarClockLucide,

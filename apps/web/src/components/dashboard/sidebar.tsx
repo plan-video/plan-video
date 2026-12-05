@@ -273,6 +273,7 @@ const THEMES: { value: DashboardTheme; label: string; icon: PlaneIconName }[] = 
 type DashboardSidebarUserProps = {
   onClick: () => void;
   onConnections: () => void;
+  onBilling: () => void;
 };
 
 export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
@@ -332,6 +333,10 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
           <DropdownMenuItem tone="neutral" class="gap-2" onSelect={props.onConnections}>
             <PlaneIcon name="plug" class="size-3.5" />
             <span class="flex-1">{t("Connections")}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem tone="neutral" class="gap-2" onSelect={props.onBilling}>
+            <PlaneIcon name="credit-card" class="size-3.5" />
+            <span class="flex-1">{t("Billing")}</span>
           </DropdownMenuItem>
           {/* Its halves are radio items, so arrow keys reach them. */}
           <div class="flex h-8 items-center gap-2 pr-0.5 pl-2 text-[13px] text-(--plane-text-secondary)">
