@@ -69,8 +69,6 @@ function sorted<T extends ChannelStream>(list: readonly T[], order: ChannelOrder
   return [...list].sort((a, b) => views(b) - views(a));
 }
 
-const NAME_HINTS: Record<StreamSource, string> = { twitch: "lirik", kick: "xqc", youtube: "@name" };
-
 /** The same grid as Recent. */
 export const CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1";
 
@@ -434,11 +432,11 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
             <FieldGroup label={t("Platform")}>
               <Segmented options={PLATFORMS.map((id) => ({ id, label: SOURCE_NAMES[id] }))} value={source()} onChange={setSource} />
             </FieldGroup>
-            <Field label={t("Channel name or link")}>
+            <Field label={t("Channel")}>
               <input
                 ref={field}
                 class={fieldControl}
-                placeholder={NAME_HINTS[source()]}
+                placeholder={t("Name or link")}
                 value={name()}
                 onInput={(event) => setName(event.currentTarget.value)}
                 spellcheck={false}
