@@ -21,10 +21,13 @@ export type Scan = { link: string; video: StreamVideo | null; step: ScanStep | n
 export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[] };
 
 const [scan, setScan] = createSignal<Scan | null>(null);
+const [starting, setStarting] = createSignal(false);
 const [failure, setFailure] = createSignal("");
 
 /** The scan under way, if any. */
 export const runningScan = scan;
+/** Sent and waiting for the server to take it: a refused scan never shows as running. */
+export const scanStarting = starting;
 /** Why the last scan failed, until another starts. */
 export const scanFailure = failure;
 export const seenReadyStream = () => setReadyStream(null);
@@ -44,11 +47,11 @@ export function takeFoundStreams(take: (stream: ClipStream) => void) {
 const stage = (step: ScanStep | null) => (step?.step === "listening" ? `listening:${step.part ?? ""}` : (step?.step ?? ""));
 
 export async function startScan(userId: string | undefined, request: ScanRequest) {
-  if (scan()) return;
+  if (scan() || starting()) return;
   setFailure("");
+  setStarting(true);
   const controller = new AbortController();
   abort = controller;
-  setScan({ link: request.link, video: null, step: null, whole: request.clipWords.length > 0, since: Date.now() });
   // When each step first began, to learn how long scans take; the waiting line isn't part of the scan.
   const began: Partial<Record<ScanStep["step"] | "open", number>> = { open: Date.now() };
   let stretches = 0;
@@ -59,6 +62,10 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       clipWords: request.clipWords,
       chatCommands: request.chatCommands,
       signal: controller.signal,
+      onAccepted: () => {
+        setStarting(false);
+        setScan({ link: request.link, video: null, step: null, whole: request.clipWords.length > 0, since: Date.now() });
+      },
       onVideo: (video) => setScan((now) => now && { ...now, video }),
       onStep: (step) => {
         if (step.step === "waiting") began.open = Date.now();
@@ -103,13 +110,15 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });
     }
   } catch (error) {
-    if (controller.signal.aborted) return;
+    // A plan limit is explained by ClipsOutDialog, and the line under the link box keeps the way on.
+    if (controller.signal.aborted || (error instanceof ClipsRefused && error.out)) return;
     const said = error instanceof ClipsRefused ? error.message : t("Finding clips failed. Try again.");
     setFailure(said);
     if (!page) toast.error(said);
   } finally {
     if (abort === controller) {
       abort = null;
+      setStarting(false);
       setScan(null);
     }
   }
@@ -119,6 +128,7 @@ export async function startScan(userId: string | undefined, request: ScanRequest
 export function stopScan() {
   abort?.abort();
   abort = null;
+  setStarting(false);
   setScan(null);
   void stopScanning().catch(() => {});
 }
