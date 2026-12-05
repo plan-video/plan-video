@@ -31,6 +31,8 @@ const app = {
 const result = await build({
   entryPoints: [resolve(web, "dapi/server/posts.ts")],
   outfile: out,
+  // Source comments are relative to this, so the output is the same from any folder.
+  absWorkingDir: resolve(here, "../../.."),
   bundle: true,
   format: "esm",
   platform: "node",
