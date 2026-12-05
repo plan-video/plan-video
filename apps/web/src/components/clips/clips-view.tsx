@@ -210,7 +210,9 @@ export function DashboardClipsView() {
     flush();
   });
 
+  // Editor work (transcribing, finding the look) can finish after its stream was closed.
   const updateClip = (id: string) => (change: (clip: ClipEdit) => void) => {
+    if (!open.stream) return;
     setOpen("stream", "clips", (clip) => clip.id === id, produce(change));
     persist();
   };
@@ -232,6 +234,7 @@ export function DashboardClipsView() {
       action: {
         label: t("Undo"),
         onClick: () => {
+          if (open.stream?.video.id !== stream.video.id) return;
           setOpen("stream", "clips", before);
           persist();
         },
@@ -338,6 +341,7 @@ export function DashboardClipsView() {
       action: {
         label: t("Undo"),
         onClick: () => {
+          if (open.stream?.video.id !== stream.video.id) return;
           setOpen("stream", "clips", (clips) => [...clips.slice(0, index), kept, ...clips.slice(index)]);
           persist();
         },
