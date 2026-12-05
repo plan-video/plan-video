@@ -4,6 +4,7 @@
 
 import { toast } from "somoto";
 
+import { track } from "./analytics";
 import { t } from "./i18n";
 import { currency, setCurrency, type Billing } from "./plans";
 import { supabase } from "./supabase";
@@ -34,6 +35,9 @@ export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
 
 /** `accounts` is for Agency with more than it includes. */
 export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number };
+
+/** Where the checkout was started, for analytics. */
+export type CheckoutFrom = "plans" | "site" | "clips_limit";
 
 export type CheckoutResult = { scheduled?: ScheduledChange; updated?: boolean };
 
@@ -105,7 +109,9 @@ export function listInvoices() {
  * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
-export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number): Promise<CheckoutResult | null> {
+export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom): Promise<CheckoutResult | null> {
+  // Before the request: once it answers, the page leaves for Stripe and could drop the event.
+  track("checkout_started", { plan, billing, from });
   try {
     const answer = await call<{ url?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
     if (answer.url) {

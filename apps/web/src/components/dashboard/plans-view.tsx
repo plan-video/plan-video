@@ -118,14 +118,14 @@ export function DashboardPlansView() {
       setConfirmOpen(true);
       return;
     }
-    void go(choice.plan.id, () => startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan)));
+    void go(choice.plan.id, () => startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans"));
   };
 
   const confirmSwitch = () => {
     const choice = confirming();
     if (!choice) return;
     void go("confirm", async () => {
-      const done = await startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan));
+      const done = await startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans");
       if (!done) return;
       const sameBilling = choice.plan.id === summary()?.plan;
       const upgraded = !!done.updated && !sameBilling && chargeNow();

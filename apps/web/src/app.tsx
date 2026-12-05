@@ -97,7 +97,7 @@ function ResumeCheckout() {
       if (!chosen) return;
       navigate(dashboardRoute('billing'), { replace: true });
       // Someone already paying picks the switch in Billing, where a downgrade is confirmed first.
-      if (!auth.isPro()) void startCheckout(chosen.plan, chosen.billing, chosen.accounts);
+      if (!auth.isPro()) void startCheckout(chosen.plan, chosen.billing, chosen.accounts, "site");
     });
   });
 

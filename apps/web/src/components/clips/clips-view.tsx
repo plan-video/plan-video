@@ -25,6 +25,8 @@ import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
 import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
+import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
+import { TRIAL_CLIP_SCANS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
 import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
@@ -48,7 +50,7 @@ import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-l
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
-import { runningScan, scanFailure, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
+import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
@@ -274,7 +276,7 @@ export function DashboardClipsView() {
 
   function find(text: string, again = false) {
     const pasted = text.trim();
-    if (!pasted || scan()) return;
+    if (!pasted || scan() || scanStarting()) return;
     const known = vodOf(pasted);
     if (!again && known && streams().some((stream) => stream.video.id === known)) {
       openStream(known);
@@ -625,6 +627,7 @@ export function DashboardClipsView() {
             link={link()}
             onLink={setLink}
             error={error() || scanFailure()}
+            starting={scanStarting()}
             streams={streams()}
             onFind={() => void find(link())}
             onOpen={openStream}
@@ -746,22 +749,26 @@ function resetDay() {
   return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
 }
 
+function StartTrialLink() {
+  return (
+    <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
+      {t("Start a free trial")}
+    </button>
+  );
+}
+
 /** How many more streams Clip Studio can find clips in. */
 function ScansLeft() {
   const auth = useAuth();
-  const [, setParams] = useSearchParams();
-  const [scans] = createResource(
+  const [scans, { refetch }] = createResource(
     () => {
       const id = auth.user()?.id;
       return id ? { id, level: auth.accessLevel() } : undefined;
     },
     ({ id, level }) => clipScans(id, level).catch(() => null),
   );
-  const seePlans = (label: string) => (
-    <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => setParams({ dashboard: "billing" })}>
-      {label}
-    </button>
-  );
+  // A refused scan means the count here was out of date, say from another tab.
+  createEffect(on(clipsOut, (out) => out && void refetch(), { defer: true }));
   return (
     <span class="text-muted-foreground/60">
       <Switch fallback={listeningForClipWords() ? t(WHOLE_STREAM) : t(EACH_STREAM)}>
@@ -778,7 +785,7 @@ function ScansLeft() {
         <Match when={scans()?.trial}>{t("Your free trial has no stream scans left. You get your plan's streams when it ends.")}</Match>
         <Match when={scans() && scans()!.left > 0}>{t("You can find clips in 1 stream for free.")}</Match>
         <Match when={scans()}>
-          {t("You've used your free stream scan.")} {seePlans(t("Start a free trial"))}
+          {t("You've used your free stream scan.")} <StartTrialLink />
         </Match>
       </Switch>
     </span>
@@ -792,6 +799,7 @@ function Start(props: {
   link: string;
   onLink(value: string): void;
   error: string;
+  starting: boolean;
   streams: ClipStream[];
   onFind(): void;
   onOpen(id: string): void;
@@ -1032,8 +1040,8 @@ function Start(props: {
               autocomplete="off"
               autofocus
             />
-            <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)" disabled={!props.link.trim()} aria-label={t("Find clips")} title={t("Find clips")}>
-              <Icon name="arrow-top" class="size-4" />
+            <Button type="submit" class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)" disabled={!props.link.trim()} aria-busy={props.starting} aria-label={t("Find clips")} title={t("Find clips")}>
+              <Icon name={props.starting ? "spinner-loader" : "arrow-top"} class={props.starting ? "size-4 animate-spin" : "size-4"} />
             </Button>
           </form>
           <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5 text-xs">

@@ -4,6 +4,7 @@
 
 import { createSignal } from "solid-js";
 
+import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 
 /** As services/clips answers a 402: no plan that finds clips, Free's one scan used, a free trial's streams all used, or a paid plan's for the month. */
@@ -37,6 +38,9 @@ export function showClipsOut(body: unknown): ClipsOut | null {
   } else if (refusal?.code === "clips_month_spent" && typeof refusal.allowance === "number" && typeof refusal.resets === "string") {
     next = { code: "clips_month_spent", allowance: refusal.allowance, resets: refusal.resets };
   }
-  if (next) setOut(next);
+  if (next) {
+    setOut(next);
+    track("clips_limit_shown", { code: next.code });
+  }
   return next;
 }
