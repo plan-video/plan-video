@@ -140,6 +140,32 @@ describe("lookOf", () => {
     expect(lookOf(found, { pictures: film(true) }).layout).toBe("split");
   });
 
+  it("keeps a camera whose streamer moves a lot under changing lights, or sits still most of the clip", () => {
+    // A camera at x 0–44, y 10–34 over a game that moves.
+    const width = 160;
+    const height = 90;
+    const film = (kind: "lively" | "still") =>
+      Array.from({ length: 6 }, (_, f) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        const shift = kind === "lively" ? (f % 2) * 2 : f === 0 ? 3 : 0;
+        const shade = kind === "lively" ? 40 + (f % 2) * 90 : 50;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const inCamera = x < 44 && y >= 10 && y < 34;
+            const inPerson = ((x - 23 - shift) / 11) ** 2 + ((y - 30) / 13) ** 2 < 1;
+            const value = inCamera ? (inPerson ? shade : 170 + x) : 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+            data.set([value, value, value, 255], (y * width + x) * 4);
+          }
+        }
+        return { data, width, height };
+      });
+    const found = Array.from({ length: 6 }, () => [person(12 / width, 17 / height, 23 / width, 17 / height)]);
+    for (const kind of ["lively", "still"] as const) {
+      const pictures = film(kind);
+      expect(lookOf(found, { pictures, edges: steadyEdges(pictures) }).layout).toBe("split");
+    }
+  });
+
   it("doesn't take a game's portrait that stays until the screen changes for a facecam", () => {
     // A killer's portrait on a death card for four frames, then a different screen, as a round ends.
     const width = 160;
@@ -173,7 +199,7 @@ describe("lookOf", () => {
       return { data, width, height };
     });
     const found = Array.from({ length: 6 }, () => [person(0.58, 0.58, 0.4, 0.41)]);
-    expect(lookOf(found, { pictures }).layout).toBe("fullscreen");
+    expect(lookOf(found, { pictures, edges: steadyEdges(pictures) }).layout).toBe("fullscreen");
   });
 
   it("doesn't take a game's small player portrait for a facecam, even over a moving game", () => {

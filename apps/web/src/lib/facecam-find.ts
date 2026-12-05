@@ -44,10 +44,15 @@ const REACH_IN = 0.25;
 const CHANGE_STEP = 16;
 /** Change is measured on the middle of a person's box: its edges take in whatever is around them. */
 const CHANGE_INSET = 0.2;
-/** A live camera changes at least this share of a person between frames; a picture, a game's portrait or icon doesn't. */
+/** A live camera changes at least this share of a person in some frame; a picture, a game's portrait or icon never does. */
 const MIN_CHANGING = 0.02;
-/** A person in a camera stays mostly the same; a gun in a player's hands is drawn over a game that keeps moving behind it. */
+/**
+ * A gun in a player's hands changes more than this, drawn over a game that keeps moving behind it. A lively
+ * streamer under changing lights does too, so past it a person counts only inside a camera's steady border.
+ */
 const MAX_CHANGING = 0.5;
+/** Sides of a camera's steady border that sit inside the picture: one in a corner shows two. */
+const MIN_FRAMED_SIDES = 2;
 /** In those, a person shorter than this share of the frame is a camera laid over what the stream watches. */
 const MAX_OVERLAY_HEIGHT = 0.5;
 /** Twitch and Kick categories where the camera is the stream. */
@@ -70,14 +75,16 @@ function overlap(a: Box, b: Box): number {
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
+type Seen = FoundPerson & { frame: number };
+
 /** The person who stays in one place the most frames, with where they were each time. */
-function steadiest(frames: FoundPerson[][], keep: (person: FoundPerson, frame: number) => boolean): FoundPerson[] {
-  const seen = frames.map((people, frame) => people.filter((person) => person.score >= MIN_SCORE && keep(person, frame)));
-  let best: { score: number; matches: FoundPerson[] } | null = null;
+function steadiest(frames: FoundPerson[][], keep: (person: FoundPerson) => boolean): Seen[] {
+  const seen = frames.map((people, frame) => people.filter((person) => person.score >= MIN_SCORE && keep(person)).map((person) => ({ ...person, frame })));
+  let best: { score: number; matches: Seen[] } | null = null;
   for (const people of seen) {
     for (const person of people) {
       const matches = seen.flatMap((others) => {
-        let match: FoundPerson | null = null;
+        let match: Seen | null = null;
         for (const other of others) if (overlap(person, other) >= SAME_PLACE && (!match || overlap(person, other) > overlap(person, match))) match = other;
         return match ? [match] : [];
       });
@@ -126,11 +133,10 @@ export function steadyEdges(frames: FacecamFrame[]): SteadyEdges | null {
   return { width, height, rows: rows[1], columns: columns[1] };
 }
 
-/**
- * Each side of `padded` moved to the steadiest straight edge near the same side of `person`: the
- * border of the camera they sit in. A side with no clear edge stays where it was.
- */
-export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box {
+type Sides = Record<"left" | "top" | "right" | "bottom", number | null>;
+
+/** The steadiest straight edge near each side of `person`, as a share of the frame: the border of the camera they sit in. Null where none is clear. */
+function borderOf(person: Box, edges: SteadyEdges): Sides {
   const { width, height, rows, columns } = edges;
   const px = (share: number, size: number) => Math.round(clamp(share, 0, 1) * size);
   // Lines are measured along the person's middle, which lies inside the camera however wide it is.
@@ -150,8 +156,8 @@ export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box 
     for (let y = y0; y < y1; y++) if (columns[y * width + x]! >= EDGE_STEP) on++;
     return on / (y1 - y0);
   };
-  const strongest = (score: (at: number) => number, from: number, to: number, size: number, fallback: number) => {
-    let best = Math.round(fallback * size);
+  const strongest = (score: (at: number) => number, from: number, to: number, size: number) => {
+    let best: number | null = null;
     let top = MIN_BORDER;
     for (let at = Math.max(0, Math.round(from * size)); at <= Math.min(size, Math.round(to * size)); at++) {
       const value = score(at);
@@ -160,16 +166,32 @@ export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box 
         best = at;
       }
     }
-    return best / size;
+    return best === null ? null : best / size;
   };
   const right = person.x + person.width;
   const bottom = person.y + person.height;
-  const left = strongest(columnScore, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, width, padded.x);
-  const top = strongest(rowScore, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, height, padded.y);
-  const end = strongest(columnScore, right - person.width * REACH_IN, right + person.width * REACH_OUT, width, padded.x + padded.width);
-  const foot = strongest(rowScore, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, height, padded.y + padded.height);
+  return {
+    left: strongest(columnScore, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, width),
+    top: strongest(rowScore, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, height),
+    right: strongest(columnScore, right - person.width * REACH_IN, right + person.width * REACH_OUT, width),
+    bottom: strongest(rowScore, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, height),
+  };
+}
+
+/** Each side of `padded` moved to the camera's border around `person`; a side with no clear edge stays where it was. */
+export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box {
+  const sides = borderOf(person, edges);
+  const or = (side: number | null, fallback: number, size: number) => side ?? Math.round(fallback * size) / size;
+  const left = or(sides.left, padded.x, edges.width);
+  const top = or(sides.top, padded.y, edges.height);
+  const end = or(sides.right, padded.x + padded.width, edges.width);
+  const foot = or(sides.bottom, padded.y + padded.height, edges.height);
   return { x: left, y: top, width: end - left, height: foot - top };
 }
+
+/** Whether a steady border runs around `person` inside the picture, away from its edges, as a camera laid over a game has. */
+const framed = (person: Box, edges: SteadyEdges) =>
+  Object.values(borderOf(person, edges)).filter((side) => side !== null && side > 0 && side < 1).length >= MIN_FRAMED_SIDES;
 
 /**
  * The share of the middle of `box` that changes between frame `at` and the frame next to it that
@@ -244,14 +266,17 @@ export function lookOf(
   frames: FoundPerson[][],
   { cameraOnly = false, edges = null, pictures = null }: { cameraOnly?: boolean; edges?: SteadyEdges | null; pictures?: FacecamFrame[] | null } = {},
 ): StreamLook {
-  const live = (person: FoundPerson, frame: number) => {
+  const facecam = (person: FoundPerson) =>
+    person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && (!cameraOnly || person.height < MAX_OVERLAY_HEIGHT);
+  // Judged across the clip: someone who sits still for a few frames, or moves a lot for a few, is still on camera.
+  const live = (track: Seen[]) => {
     if (!pictures) return true;
-    const share = changingShare(pictures, frame, person);
-    return share >= MIN_CHANGING && share <= MAX_CHANGING;
+    const shares = track.map((person) => changingShare(pictures, person.frame, person));
+    if (Math.max(...shares) < MIN_CHANGING) return false;
+    return shares.filter((share) => share <= MAX_CHANGING).length >= Math.ceil(frames.length * STAYS) || (!!edges && framed(middleOf(track), edges));
   };
-  const facecam = (person: FoundPerson, frame: number) =>
-    person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && (!cameraOnly || person.height < MAX_OVERLAY_HEIGHT) && live(person, frame);
-  const matches = steadiest(frames, facecam);
+  const track = steadiest(frames, facecam);
+  const matches = track.length && live(track) ? track : [];
   if (cameraOnly && !matches.length) {
     const person = steadiest(frames, () => true);
     const centre = person.length ? (() => { const box = middleOf(person); return box.x + box.width / 2; })() : 0.5;
