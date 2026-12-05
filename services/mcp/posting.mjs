@@ -951,6 +951,7 @@ function roomNow(counted, at, most) {
 }
 
 // apps/web/src/lib/plans.ts
+var EXTRA_ACCOUNT_PRICE = 1;
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
@@ -1018,10 +1019,23 @@ var PLANS = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then \u20AC1 each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
-    extraAccounts: { included: 100, price: 1 }
+    features: [msg("100 social accounts, then {price} each"), msg("250 GB storage"), msg("Unlimited posts per month"), msg("Clip Studio finds clips in 200 streams a month"), msg("Unlimited team members")],
+    extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE }
   }
 ];
+var EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
+function currencyFor(timeZone2) {
+  return timeZone2 && EUROPE.test(timeZone2) ? "eur" : "usd";
+}
+function startingCurrency() {
+  if (!globalThis.document) return "usd";
+  try {
+    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return "usd";
+  }
+}
+var [currency, setCurrencySignal] = createSignal(startingCurrency());
 
 // apps/web/src/lib/social.ts
 var POST_KINDS = [

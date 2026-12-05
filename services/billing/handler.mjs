@@ -570,7 +570,7 @@ async function checkout(env, user, body) {
   }
 
   const trial = trialAllowed(subscriptions);
-  const session = await stripe(env, "POST", "/checkout/sessions", {
+  const params = {
     mode: "subscription",
     customer,
     currency: checkoutCurrency(text(body, "currency"), billed, extras > 0 ? [price, extrasPrice] : [price]),
@@ -593,6 +593,11 @@ async function checkout(env, user, body) {
         }
       : { metadata: { user_id: user.id, plan } },
     metadata: { user_id: user.id },
+  };
+  // Managed Payments refuses some Checkout fields with a 400: a currency it won't take mustn't stop the sale.
+  const session = await stripe(env, "POST", "/checkout/sessions", params).catch((error) => {
+    if (!params.currency || !(error instanceof StripeError) || error.status !== 400) throw error;
+    return stripe(env, "POST", "/checkout/sessions", { ...params, currency: undefined });
   });
   return { url: session.url };
 }
@@ -636,7 +641,8 @@ async function account(env, user) {
         plan: best.plan,
         billingPeriod: best.billing === "yearly" ? "year" : "month",
         amount: items.reduce((sum, item) => sum + (item.price.unit_amount ?? 0) * (item.quantity ?? 1), 0),
-        currency: planItem(items).price.currency,
+        // A price's own currency is euros even where it bills in dollars; the subscription says which.
+        currency: best.sub.currency ?? planItem(items).price.currency,
         extraAccounts: best.extraAccounts,
         currentPeriodEnd: periodEnd(best.sub),
         cancelAtPeriodEnd: !!(best.sub.cancel_at_period_end || best.sub.cancel_at),
