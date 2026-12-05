@@ -43,6 +43,7 @@ import {
   type CaptionLine,
   type ClipCaptionStyle,
   type ClipEdit,
+  type ClipWord,
   type ClipImage,
   type ClipLines,
 } from "@/lib/clip-studio";
@@ -115,6 +116,27 @@ const [tab, setTab] = createSignal<InspectorTab>("templates");
 
 /** Opens a tab from outside the inspector, as a click on the preview does. */
 export const showInspectorTab = setTab;
+
+const CAPTION_DRAG_KEY = "plan.video.clips.caption-drag";
+/** What dragging a caption in the preview moves: all of them, or just the one shown. Remembered on this device. */
+const [captionDrag, setCaptionDragSignal] = createSignal<"all" | "one">(
+  (() => {
+    try {
+      return localStorage.getItem(CAPTION_DRAG_KEY) === "one" ? "one" : "all";
+    } catch {
+      return "all";
+    }
+  })(),
+);
+export { captionDrag };
+const setCaptionDrag = (value: "all" | "one") => {
+  setCaptionDragSignal(value);
+  try {
+    localStorage.setItem(CAPTION_DRAG_KEY, value);
+  } catch {
+    // Kept for this visit only.
+  }
+};
 export const inspectorTab = tab;
 
 export function ClipInspector(props: InspectorProps) {
@@ -537,7 +559,7 @@ const partsOf = (text: string) => /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exe
  * New words over the same stretch: same count keeps each one's time, otherwise they share it by length.
  * The line is checked once it's fixed, so none stay unsure; a line is one voice, so all keep its speaker.
  */
-function rewords(old: TranscriptWord[], text: string): TranscriptWord[] {
+function rewords(old: ClipWord[], text: string): ClipWord[] {
   const next = text.trim().split(/\s+/).filter(Boolean);
   if (!next.length) return [];
   if (next.length === old.length) return old.map(({ unsure: _, ...word }, index) => ({ ...word, text: next[index]! }));
@@ -548,7 +570,10 @@ function rewords(old: TranscriptWord[], text: string): TranscriptWord[] {
   let at = start;
   return next.map((word) => {
     const length = ((word.length + 1) / total) * (end - start);
-    const out = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000, ...(speaker ? { speaker } : {}) };
+    const out: ClipWord = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000, ...(speaker ? { speaker } : {}) };
+    // Keeps the place of the word said around then, if its caption was moved on its own.
+    const y = old.findLast((entry) => entry.start <= out.start)?.y;
+    if (y !== undefined) out.y = y;
     at += length;
     return out;
   });
@@ -883,6 +908,32 @@ function CaptionsTab(props: InspectorProps) {
                   clip.captions.words = Number(value);
                 })
               }
+            />
+          </FieldGroup>
+          <FieldGroup
+            label={t("Dragging moves")}
+            trailing={
+              <Show when={props.clip.words.some((word) => word.y !== undefined)}>
+                <AutoValue
+                  moved
+                  value={t("Some moved")}
+                  onReset={() =>
+                    props.update((clip) => {
+                      clip.words = clip.words.map(({ y: _, ...word }) => word);
+                    })
+                  }
+                />
+              </Show>
+            }
+          >
+            <Segmented
+              options={[
+                { id: "all", label: t("All captions") },
+                { id: "one", label: t("One caption") },
+              ]}
+              value={captionDrag()}
+              label={t("Dragging moves")}
+              onChange={(value) => setCaptionDrag(value === "one" ? "one" : "all")}
             />
           </FieldGroup>
           <ColorField

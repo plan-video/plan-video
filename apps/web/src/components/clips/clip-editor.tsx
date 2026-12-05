@@ -47,7 +47,7 @@ import {
   withCuts,
   type Cut,
 } from "@/lib/clip-cuts";
-import { clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
+import { clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
@@ -63,7 +63,7 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { CHAT_BOX, TAG_ID, captionLook, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
+import { CHAT_BOX, TAG_ID, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
 import { openExtension } from "./clip-extensions";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
 import { playHookSounds } from "./hook-sounds";
@@ -71,7 +71,7 @@ import { playEffects, stopEffects } from "./effect-sounds";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { useMusicPreview } from "./clip-audio-tab";
 import { useCleanPreview } from "./clean-sound";
-import { ClipInspector, showInspectorTab } from "./clip-inspector";
+import { ClipInspector, captionDrag, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
 import { templateForNewClips } from "./clip-templates";
@@ -264,6 +264,8 @@ export function ClipEditor(props: ClipEditorProps) {
   // Once open, its corners drag to resize it around its middle.
   let dragged: { id: string; dx: number; dy: number } | null = null;
   let resized: { id: string; middle: { x: number; y: number }; pivot: { x: number; y: number }; from: number; size: number; corner: number; box: Box } | null = null;
+  /** The caption being dragged up or down: from the pointer to its middle, and where it snaps back to the rest (all of them: to Auto). */
+  let movedCaptions: { dy: number; snap: number | null; one: { from: number; to: number; y: number | undefined } | null } | null = null;
   let grabbed = false;
   /** What was last grabbed on the clip, for Delete/Backspace to remove; a click anywhere else lets go. */
   const [chosenBox, setChosenBox] = createSignal<string | null>(null);
@@ -301,6 +303,8 @@ export function ClipEditor(props: ClipEditorProps) {
     const reach = (12 * LAYOUT_WIDTH) / Math.max(1, canvas.getBoundingClientRect().width);
     return id ? pictureCorner(ctx, id, at.x, at.y, reach) : null;
   };
+  /** Over the captions, with a little room around the words. */
+  const nearCaptions = (box: Box, at: { x: number; y: number }) => at.x >= box.x - 24 && at.x <= box.x + box.width + 24 && at.y >= box.y - 24 && at.y <= box.y + box.height + 24;
   const grabPicture = (event: PointerEvent) => {
     const ctx = canvas.getContext("2d");
     if (!ctx || event.button !== 0) return;
@@ -320,7 +324,19 @@ export function ClipEditor(props: ClipEditorProps) {
       return;
     }
     const hit = pictureAt(ctx, at.x, at.y);
-    if (!hit) return setChosenBox(null);
+    if (!hit) {
+      setChosenBox(null);
+      const { caption, auto } = captionsDrawn(ctx);
+      if (!caption || !nearCaptions(caption.box, at)) return;
+      grabbed = true;
+      setEditingPicture(null);
+      showInspectorTab("captions");
+      // One already moved on its own keeps moving on its own.
+      const one = captionDrag() === "one" || caption.own !== undefined;
+      movedCaptions = { dy: at.y - (caption.box.y + caption.box.height / 2), snap: one ? caption.shared : auto, one: one ? { from: caption.from, to: caption.to, y: caption.own } : null };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     grabbed = true;
     setChosenBox(hit.id);
     if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
@@ -363,10 +379,24 @@ export function ClipEditor(props: ClipEditorProps) {
       });
       return;
     }
+    if (movedCaptions) {
+      const { dy, snap, one } = movedCaptions;
+      const middle = at.y - dy;
+      // Back near Auto, all of them follow the layout again; one back near the rest rejoins them.
+      const y = snap !== null && Math.abs(middle - snap * LAYOUT_HEIGHT) < 16 ? null : Math.round(Math.min(0.95, Math.max(0.05, middle / LAYOUT_HEIGHT)) * 1000) / 1000;
+      if (one) {
+        if (one.y !== (y ?? undefined)) props.update((clip) => placeCaptionWords(clip, one.from, one.to, (one.y = y ?? undefined)));
+      } else if (props.clip.captions.y !== y)
+        props.update((clip) => {
+          clip.captions.y = y;
+        });
+      return;
+    }
     if (!dragged) {
       const ctx = canvas.getContext("2d");
       const corner = ctx && cornerAt(ctx, at);
-      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : "";
+      const captions = ctx && captionsDrawn(ctx).caption?.box;
+      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : captions && nearCaptions(captions, at) ? "ns-resize" : "";
       return;
     }
     const { id, dx, dy } = dragged;
@@ -1031,8 +1061,8 @@ export function ClipEditor(props: ClipEditorProps) {
               aria-label={t("Preview of the clip")}
               onPointerDown={grabPicture}
               onPointerMove={movePicture}
-              onPointerUp={() => (dragged = resized = null)}
-              onPointerCancel={() => (dragged = resized = null)}
+              onPointerUp={() => (dragged = resized = movedCaptions = null)}
+              onPointerCancel={() => (dragged = resized = movedCaptions = null)}
               onClick={() => {
                 if (grabbed) grabbed = false;
                 else toggle();

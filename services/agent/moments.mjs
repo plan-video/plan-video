@@ -22,7 +22,7 @@ const MAX_WINDOWS = 40;
 const MAX_WINDOW_SECONDS = 180;
 /** Seconds between a window's heat values: how strongly chat ranked each stretch of it, from 0 to 1. */
 export const HEAT_STEP = 5;
-/** Virality's points for each part, weighed on the clip bench; a stream without viewer clips spreads the 100 over the rest. */
+/** Virality's points for each part, weighed on the clip bench; a part a stream lacks (viewer clips, a chat to go by) spreads its points over the rest. */
 const PARTS = { hook: 9, payoff: 11, standalone: 5, chat: 35, viewers: 40 };
 /** Heat is a place among all of a stream's stretches, and the ones heard sit high, so chat's points start here. */
 const CHAT_FROM = 0.8;
@@ -123,7 +123,7 @@ function wholes(exact) {
 }
 
 /**
- * Virality, 0 to 100, and the parts it's made of as `{ id: [points, of] }`. `heat` is chat's, 0 to 1; `views` the
+ * Virality, 0 to 100, and the parts it's made of as `{ id: [points, of] }`. `heat` is chat's, 0 to 1, or null when chat is too thin to go by; `views` the
  * most a viewer clip of it got (null when none), out of `mostViews` on the stream. A viewer clip counts as chat's reaction too.
  */
 export function viralityOf(pick, { heat = 0, views = null, mostViews = 0 }) {
@@ -131,7 +131,7 @@ export function viralityOf(pick, { heat = 0, views = null, mostViews = 0 }) {
     hook: mark(pick.hook) / 10,
     payoff: mark(pick.payoff) / 10,
     standalone: mark(pick.standalone) / 10,
-    chat: views !== null ? 1 : Math.min(1, Math.max(0, (heat - CHAT_FROM) / (1 - CHAT_FROM))),
+    ...(heat !== null ? { chat: views !== null ? 1 : Math.min(1, Math.max(0, (heat - CHAT_FROM) / (1 - CHAT_FROM))) } : {}),
     ...(mostViews > 0 ? { viewers: views ? Math.min(1, Math.log1p(views) / Math.log1p(mostViews)) : 0 } : {}),
   };
   const scale = 100 / Object.keys(shares).reduce((sum, id) => sum + PARTS[id], 0);
@@ -214,7 +214,7 @@ export function readRequest(body) {
   const count = Math.min(MAX_MOMENTS, Math.max(1, Math.trunc(Number(body.count) || 8)));
   const language = LANGUAGES[body.language] ?? LANGUAGES.en;
   const mostViews = Math.max(0, Math.trunc(Number(body.mostViews) || 0));
-  return { stream, windows, count, language, mostViews };
+  return { stream, windows, count, language, mostViews, thinChat: body.thinChat === true };
 }
 
 /** A window's frames, `{ image, every }`: base64 JPEG and the seconds between frames; null when they aren't that. */
@@ -307,13 +307,13 @@ function snap(words, at, edge, reach = 1.5) {
 }
 
 /** The model's picks, kept to real windows and sane lengths, best first, none overlapping. */
-export function answerFor(output, { windows, count, mostViews: streamMost = 0 }) {
+export function answerFor(output, { windows, count, mostViews: streamMost = 0, thinChat = false }) {
   const mostViews = Math.max(streamMost, ...windows.flatMap((window) => window.clips.map((clip) => clip.views)));
   const viewed = (window, start, end) => {
     const inside = window.clips.filter((clip) => clip.end !== undefined && Math.min(clip.end, end) - Math.max(clip.start, start) >= Math.min(clip.end - clip.start, end - start) / 2);
     return inside.length ? Math.max(...inside.map((clip) => clip.views)) : null;
   };
-  const heatOf = (window, start, end) => window.heat[Math.floor((start + end) / 2 / HEAT_STEP)] ?? 0;
+  const heatOf = (window, start, end) => (thinChat ? null : window.heat[Math.floor((start + end) / 2 / HEAT_STEP)] ?? 0);
   const picks = (Array.isArray(output?.moments) ? output.moments : []).flatMap((pick) => {
     const window = windows[pick?.window];
     const start0 = seconds(pick?.start);

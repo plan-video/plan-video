@@ -236,6 +236,18 @@ describe("the drop hook", () => {
     ]);
   });
 
+  it("gives captions moved on their own a layer of their own where they were put, their pictures going with them", () => {
+    const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
+    const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", y: 0.7 }, captionsSrc: "captions/a.json", movedCaptions: [{ y: 0.3, src: "captions/b.json", starts: [5.2] }], images: [picture] });
+    const captions = scene.children.filter((child) => child.tag === "captions");
+    expect(captions.map((child) => [child.props.src, child.props.offsetY, child.props.preset])).toEqual([
+      ["captions/a.json", Math.round(0.7 * LAYOUT_HEIGHT - LAYOUT_HEIGHT / 2), "pop"],
+      ["captions/b.json", Math.round(0.3 * LAYOUT_HEIGHT - LAYOUT_HEIGHT / 2), "pop"],
+    ]);
+    const rect = scene.children.find((child) => child.props.name === "Picture")!;
+    expect((rect.props.y as number) + 210).toBeLessThan(0.3 * LAYOUT_HEIGHT - 60);
+  });
+
   it("keeps the channel tag up over the whole post, on top, in the top left or where it was put", () => {
     const tag = { src: "pictures/channel-tag.png", width: 400, height: 100, on: "tag" as const, x: null, y: null, in: "pop" as const };
     const scene = (images: PostImage[]) =>

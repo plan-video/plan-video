@@ -251,6 +251,20 @@ test("a stream with chat or viewers' clips to go by isn't read whole; one with a
   assert.deepEqual(parts, ["chat", "loudness"]);
 });
 
+test("a chat too thin to go by neither picks the stretches heard nor steers the clips, and loudness does", async () => {
+  const chat = [{ t: 308, text: "yo" }, { t: 908, text: "i got a new kitten today" }];
+  const { calls, fetchImpl, sound } = fakes({ viewerClips: false, chat });
+  const measureLoudness = async () => Array.from({ length: seconds }, (_, s) => (s >= 1500 && s < 1503 ? -10 : -30));
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound: { ...sound, measureLoudness } });
+  assert.equal(calls.agent.thinChat, true);
+  assert.ok(calls.agent.windows.slice(0, 2).some((window) => window.loudPeak), "the loudest stretch comes first");
+  for (const window of calls.agent.windows) {
+    assert.equal(window.chatPeak, null);
+    assert.deepEqual(window.chat, []);
+    assert.deepEqual(window.heat, []);
+  }
+});
+
 test("a stretch heard gets its loudness, measured against the stream's usual level", async () => {
   const { calls, fetchImpl, sound } = fakes();
   // Quiet at -40 dB, then three loud seconds at -12 from 10 s in; the stream usually sits at -30.

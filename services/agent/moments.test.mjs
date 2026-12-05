@@ -83,6 +83,13 @@ test("virality adds up the model's read, chat's reaction and viewers' clips, in 
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
 });
 
+test("a window sent without chat's heat, its chat too thin to go by, leaves the 100 to the model's read", () => {
+  const quiet = readRequest({ windows: [{ length: 60, words: window0.words }], count: 1, thinChat: true });
+  const { moments } = answerFor({ moments: [{ window: 0, start: 2, end: 31, ...marks(6), title: "x", caption: "", reason: "" }] }, quiet);
+  assert.equal(moments[0].score, 60);
+  assert.deepEqual(Object.keys(moments[0].parts), ["hook", "payoff", "standalone"]);
+});
+
 test("a clip viewers already clipped comes first, most viewed first, then the rest by score", () => {
   const request = readRequest({
     windows: [

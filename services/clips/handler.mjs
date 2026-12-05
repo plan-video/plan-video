@@ -14,7 +14,7 @@ import { contactSheet } from "./frames.mjs";
 import { joinSpans, keepSignals, keptSignals, voiceOf } from "./find.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
-import { apart, chatSummary, pickWindows, reactionIn, reactions, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
+import { apart, chatSummary, pickWindows, reactionIn, reactions, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
 import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
@@ -351,10 +351,8 @@ async function signalsOf(source, id, audio, seconds, { env, fetchImpl, signal, s
     source.chat(seconds, signal, (share) => progress("chat", share)).catch(() => []),
     sound.usualLoudness(audio, seconds, { fetchImpl, ffmpeg: env.ffmpeg, signal }).catch(() => null),
   ]);
-  // A sampled message stands for the stretch of chat that wasn't read.
-  const said = messages.reduce((sum, message) => sum + (message.weight ?? 1), 0);
   let signals;
-  if (said < seconds / 60 && clips.length < FEW_CLIPS) {
+  if (thinChat(messages, seconds) && clips.length < FEW_CLIPS) {
     await wholeSoundLine.take(signal);
     progress("loudness", 0);
     try {
@@ -397,6 +395,9 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const seconds = Math.min(video.seconds, Math.floor(audio.seconds ?? video.seconds));
   const { signals, read } = await signalsOf(source, video.id, audio, seconds, { env, fetchImpl, signal, sound, progress });
   const { messages, loud, clips } = signals;
+  // A thin chat's "!clip" still asks for a clip; nothing else it says counts.
+  const thin = thinChat(messages, seconds);
+  const chat = thin ? [] : messages;
   const readAt = Date.now();
 
   const muted = new Uint8Array(seconds);
@@ -404,7 +405,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const mostlyMuted = (window) => muted.subarray(window.start, window.end).reduce((a, b) => a + b, 0) > (window.end - window.start) / 2;
   const typed = findTyped(messages, chatCommandsOf(chatCommands));
   // Loudness not measured reads as none rather than as muted throughout, which the ranker never learned.
-  const ranked = rankedWindows({ seconds, messages, loud: signals.loudBase === undefined ? loud : [] });
+  const ranked = rankedWindows({ seconds, messages: chat, loud: signals.loudBase === undefined ? loud : [] });
   const hot = pickWindows(ranked, { seconds, count: WINDOWS, clips, muted: mostlyMuted });
   if (!hot.length && !typed.length) throw new Refused(422, "Nothing stood out in that broadcast.");
   // What chat asked for with "!clip" is heard first. Listening for clip words hears the whole stream anyway.
@@ -495,15 +496,16 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     count: MOMENTS,
     language,
     mostViews: Math.max(0, ...clips.map((clip) => clip.views ?? 0)),
+    ...(thin ? { thinChat: true } : {}),
     windows: sent.map(({ window, words, said }, index) => {
-      const summary = chatSummary(messages, window.start, window.end);
+      const summary = chatSummary(chat, window.start, window.end);
       return {
         length: window.end - window.start,
         words,
         chat: summary.lines,
         chatTotal: summary.total,
-        ...reactions(window, { messages, loud, clips }, base),
-        heat: heatAlong(ranked, window),
+        ...reactions(window, { messages: chat, loud, clips }, base),
+        heat: thin ? [] : heatAlong(ranked, window),
         ...(said ? { said } : {}),
         ...(sheets[index] ? { frames: sheets[index] } : {}),
       };
@@ -514,13 +516,13 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
     return (await res.json())?.moments ?? [];
   };
-  const picked = await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages, clips }, (windows) => askAgent(windows, windows.length));
+  const picked = await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages: chat, clips }, (windows) => askAgent(windows, windows.length));
 
   const moments = picked.flatMap((moment) => {
     const entry = sent[moment.window];
     if (!entry) return [];
     const words = onTimeline(entry.words, entry.window.start);
-    const reacted = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, messages, clips);
+    const reacted = withReaction({ start: entry.window.start + moment.start, end: entry.window.start + moment.end }, entry.window, chat, clips);
     const { start, end } = wholeSentences(reacted, words, { from: entry.window.start, until: entry.window.end });
     // The whole stretch that was heard comes along, so the clip can be made longer or shorter and keep its captions.
     return [{

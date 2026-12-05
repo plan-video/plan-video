@@ -133,7 +133,7 @@ export type ClipEdit = {
   /** `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". */
   captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean };
   /** Broadcast time; only words inside [start, end] are captioned. */
-  words: TranscriptWord[];
+  words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
@@ -435,21 +435,46 @@ export function trimmed(clip: ClipEdit, start: number, end: number): { start: nu
   return { start: round(a), end: round(b) };
 }
 
+/** `y`: where the word's caption was moved on its own, as a share of the height; unset, it sits with the rest. */
+export type ClipWord = TranscriptWord & { y?: number };
+
 export const insideClip = (clip: ClipEdit, word: TranscriptWord) => word.end > clip.start + 0.05 && word.start < clip.end - 0.05;
 
 /** Whether the word's voice is switched off. Words with no speaker always show. */
 export const voiceOff = (clip: ClipEdit, word: TranscriptWord) => !!word.speaker && !!clip.captions.off?.includes(word.speaker);
 
-const fromClipStart = (clip: ClipEdit, word: TranscriptWord): TranscriptWord => ({
+const fromClipStart = (clip: ClipEdit, word: ClipWord): ClipWord => ({
   ...word,
   start: round(toClipTime(clip, word.start)),
   end: round(toClipTime(clip, word.end)),
 });
 
 /** The words captioned inside the clip and not cut, on the clip's own clock. */
-export function clipWords(clip: ClipEdit): TranscriptWord[] {
-  const words = clip.words.filter((word) => insideClip(clip, word) && !wordCut(clip, word) && !voiceOff(clip, word)).map((word) => fromClipStart(clip, word));
+export function clipWords(clip: ClipEdit): ClipWord[] {
+  const words = clip.words.filter((word) => captioned(clip, word)).map((word) => fromClipStart(clip, word));
   return clip.captions.clean ? words.map((word) => ({ ...word, text: hideSwears(word.text) })) : words;
+}
+
+/** Moves the captioned words starting `from`–`to` on the clip's clock to `y`, or back with the rest when undefined. */
+export function placeCaptionWords(clip: ClipEdit, from: number, to: number, y: number | undefined) {
+  clip.words.forEach((word, index) => {
+    if (!captioned(clip, word)) return;
+    const at = round(toClipTime(clip, word.start));
+    if (at < from || at > to || word.y === y) return;
+    const { y: _, ...rest } = word;
+    clip.words[index] = y === undefined ? rest : { ...rest, y };
+  });
+}
+
+/** Where the caption said `start`–`end` on the clip's clock was moved on its own, if it was. */
+export const ownCaptionPlace = (clip: ClipEdit, start: number, end: number): number | undefined =>
+  clipWords(clip).find((word) => word.y !== undefined && word.start >= start && word.start < end)?.y;
+
+/** The captions moved on their own, one editor caption layer per place, on the clip's clock. */
+export function movedCaptions(clip: ClipEdit): { y: number; transcript: Transcript }[] {
+  const places = new Map<number, TranscriptWord[]>();
+  for (const { y, ...word } of clipWords(clip)) if (y !== undefined) places.set(y, [...(places.get(y) ?? []), word]);
+  return [...places].map(([y, words]) => ({ y, transcript: segmentWords(words) }));
 }
 
 /** The words of switched-off voices inside the clip, on its clock: the editor shows them as voices switched off. */
@@ -476,7 +501,7 @@ export function clipVoices(clip: ClipEdit): ClipVoice[] {
   }));
 }
 
-export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(clipWords(clip));
+export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(clipWords(clip).filter((word) => word.y === undefined).map(({ y: _, ...word }) => word));
 
 export function postCaptions(clip: ClipEdit): PostCaptions | null {
   if (!clip.captions.on) return null;
@@ -518,7 +543,7 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     captions: postCaptions(clip),
     hook: postHook(clip),
     trims: [clipCuts(clip).length ? keptPieces(clip).map(([a, b]) => ({ start: round(offset + a - clip.start), duration: round(b - a) })) : { start: offset, duration: round(clip.end - clip.start) }],
-    ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip), aside: clipAside(clip) } : {}),
+    ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip), aside: clipAside(clip), movedCaptions: movedCaptions(clip) } : {}),
     crops: clip.crops,
     ...(clip.picture ? { picture: clip.picture } : {}),
     lines: clipLines(clip),

@@ -9,7 +9,7 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, Token, WebFonts, getTextLook, poseAnimation, textBoxes, type AnimationPose, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
-import { captionImages, captionStyle, clipLines, clipWords, hookImage, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { captionImages, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImage, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBox, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
@@ -21,7 +21,6 @@ import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, t
 
 import type { DrawnKill } from "./clip-killfeed";
 
-import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
 
 const LINGER = 0.3;
@@ -59,12 +58,12 @@ export const captionLook = (clip: ClipEdit): TextLook => {
 
 export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookOf(clip.hook)) ?? getTextLook("hook")!;
 
-type Words = { words: TranscriptWord[]; start: number; end: number };
+type Words = { words: ClipWord[]; start: number; end: number };
 
 /** Groups of up to `most` words, a new one at each sentence mark and pause, as the captions read them. */
-export function captionGroups(words: TranscriptWord[], most: number): Words[] {
+export function captionGroups(words: ClipWord[], most: number): Words[] {
   const groups: Words[] = [];
-  let current: TranscriptWord[] = [];
+  let current: ClipWord[] = [];
   const flush = () => {
     if (current.length) groups.push({ words: current, start: current[0]!.start, end: current[current.length - 1]!.end });
     current = [];
@@ -168,13 +167,29 @@ function popScale(age: number): number {
 /** Caption groups by clip: the editor hands over a new plain copy on every edit, so one copy's groups never change. */
 const grouped = new WeakMap<ClipEdit, Words[]>();
 
-function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, middle: number) {
+/**
+ * The caption last drawn on a canvas, at rest in layout px, for dragging: `from`–`to` when its words start on the clip's clock,
+ * `own` where it was moved on its own. `shared` is the middle of the rest as a share of the height, `auto` where Auto puts it.
+ */
+export type DrawnCaption = { box: Box; from: number; to: number; own: number | undefined; shared: number };
+const drawnCaptions = new WeakMap<CanvasRenderingContext2D, { caption: DrawnCaption | null; auto: number | null }>();
+
+export function captionsDrawn(ctx: CanvasRenderingContext2D): { caption: DrawnCaption | null; auto: number | null } {
+  return drawnCaptions.get(ctx) ?? { caption: null, auto: null };
+}
+
+/** Where a caption moved on its own sits: its first moved word's place. */
+const ownPlace = (words: ClipWord[]) => words.find((word) => word.y !== undefined)?.y;
+
+function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, shared: number): DrawnCaption | null {
   const style = captionStyle(clip.captions.style);
   const look = captionLook(clip);
   let groups = grouped.get(clip);
   if (!groups) grouped.set(clip, (groups = captionGroups(clipWords(clip), Math.max(1, clip.captions.words))));
   const group = groupAt(groups, time);
-  if (!group) return;
+  if (!group) return null;
+  const own = ownPlace(group.words);
+  const middle = own === undefined ? shared : own * LAYOUT_HEIGHT * scale;
   const size = clip.captions.size * scale;
   setFont(ctx, look, size);
   ctx.textAlign = "center";
@@ -185,6 +200,10 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
   const cx = (LAYOUT_WIDTH / 2) * scale;
   const pop = style.preset === "pop" || style.preset === "classic" ? popScale(time - group.start) : 1;
   const accent = style.colors?.[0] ?? "#FFE14D";
+  const wide = Math.max(...lines.map((line) => ctx.measureText(line.join(" ")).width)) / scale;
+  const tall = (lines.length * leading) / scale;
+  const box = { x: LAYOUT_WIDTH / 2 - wide / 2, y: middle / scale - tall / 2, width: wide, height: tall };
+  const caption = { box, from: group.words[0]!.start, to: group.words[group.words.length - 1]!.start, own, shared: shared / scale / LAYOUT_HEIGHT };
 
   ctx.save();
   ctx.translate(cx, middle);
@@ -224,6 +243,7 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
     }
   });
   ctx.restore();
+  return caption;
 }
 
 /** The runtime's ease for fades and slides. */
@@ -400,7 +420,8 @@ function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: 
     const picture = images.get(image.id);
     if (!picture || time < start || time >= end) continue;
     const style = pictureMotion(pictureStyleOf(image.style));
-    const box = captionImageBox(captionsMiddle, { width: picture.width, height: picture.height, x: style.x, y: style.y });
+    const own = captionsMiddle === null ? undefined : ownCaptionPlace(clip, start, end);
+    const box = captionImageBox(own === undefined ? captionsMiddle : own * LAYOUT_HEIGHT, { width: picture.width, height: picture.height, x: style.x, y: style.y });
     boxes.push({ id: image.id, box });
     // As the runtime stacks them: the in, then the out (winning where they meet), then the loop on top.
     const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
@@ -669,10 +690,12 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   const sourceHeight = source?.videoHeight ?? 0;
   let middle = (clip.captions.y ?? 0.72) * LAYOUT_HEIGHT * scale;
   let shownSlots: Slot[] = [];
+  let auto: number | null = null;
   if (source && sourceWidth && sourceHeight) {
     const { slots, crops } = postLayout(clip.layout, { width: sourceWidth, height: sourceHeight }, clip.crops, clip.picture);
     shownSlots = slots;
-    if (clip.captions.y === null) middle = captionsPlace(slots, postHook(clip)) * LAYOUT_HEIGHT * scale;
+    auto = captionsPlace(slots, postHook(clip));
+    if (clip.captions.y === null) middle = auto * LAYOUT_HEIGHT * scale;
     const pose = clip.visuals?.length ? visualPose(clipVisuals(clip), time) : null;
     const filters = [pose?.blur ? `blur(${pose.blur * scale}px)` : "", pose?.gray ? "grayscale(1)" : ""].filter(Boolean).join(" ");
     ctx.save();
@@ -711,7 +734,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     }
   }
   if (kills.length) drawKills(ctx, clip, kills, shownSlots, time, scale, middle);
-  if (clip.captions.on && clip.heard) drawCaptions(ctx, clip, time, scale, middle);
+  drawnCaptions.set(ctx, { caption: clip.captions.on && clip.heard ? drawCaptions(ctx, clip, time, scale, middle) : null, auto });
   drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected);
   drawHook(ctx, clip, time, scale, shownSlots, images);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);

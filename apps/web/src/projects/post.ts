@@ -8,7 +8,7 @@ import { importFiles } from "@/engine/asset-actions";
 import { KILLFEED_FOLDER } from "@/engine/killfeed-picture";
 import { generateProjectName } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostClip, type PostHook, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
+import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
 import type { Box, Crops } from "@/lib/stream-layouts";
 
 import hookInUrl from "../../../../assets/sounds/hook-in.wav?url";
@@ -35,6 +35,8 @@ export type PostOptions = {
   transcript?: Transcript;
   /** Words of voices switched off, out of `transcript` but kept so they can be switched back on. */
   aside?: TranscriptWord[];
+  /** Captions moved on their own, out of `transcript`: each place gets its own caption layer, `y` a share of the height. */
+  movedCaptions?: { y: number; transcript: Transcript }[];
   /** Crops found for the clips, as fractions of the source. */
   crops?: Crops;
   /** The source's picture inside its black bars, as fractions of it. */
@@ -84,6 +86,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   const library = new AssetLibrary(createBrowserProjectFS(project.dir));
   const clips: PostClip[] = [];
   let captionsSrc: string | undefined;
+  const movedCaptions: PostMovedCaptions[] = [];
   const kills: PostKill[] = [];
   let hookSounds: HookSounds | undefined;
   const images: PostImage[] = [];
@@ -109,6 +112,11 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
         captionsSrc = asset.path;
         if (options.aside?.length) library.update(asset, { aside: options.aside });
       }
+    }
+    for (const [index, moved] of (clips.length ? (options.movedCaptions ?? []) : []).entries()) {
+      const file = new File([JSON.stringify(moved.transcript)], `${name} ${index + 2}.json`, { type: "application/json" });
+      const [asset] = await importFiles(library, [file], CAPTIONS_FOLDER);
+      if (asset?.type === "TRANSCRIPT") movedCaptions.push({ y: moved.y, src: asset.path, starts: moved.transcript.flatMap((segment) => segment.words.map((word) => word.start)) });
     }
     // One at a time: two of the same kill share a file name.
     for (const kill of clips.length ? (options.kills ?? []) : []) {
@@ -151,7 +159,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {

@@ -139,6 +139,8 @@ export type PostSpec = {
   captions: PostCaptions | null;
   /** A transcript file for the captions, so nothing is transcribed again. Its times are the scene's. */
   captionsSrc?: string;
+  /** Captions moved on their own, each its own layer; their words are out of `captionsSrc`. */
+  movedCaptions?: PostMovedCaptions[];
   /** Crops found for the source, as fractions of it, in place of the layout's own. */
   crops?: Crops;
   /** The source's picture inside its black bars, as fractions of it. */
@@ -317,6 +319,9 @@ function gameplayBeside(facecam: Box | undefined, aspect: number, picture: Box =
 
 const clampShare = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
+/** A caption layer of its own: `y` its middle as a share of the height, `starts` when its words are said. */
+export type PostMovedCaptions = { y: number; src: string; starts: number[] };
+
 /** Slots are listed back to front, and so are the sequences made of them. */
 export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
@@ -359,23 +364,30 @@ export function buildPost(spec: PostSpec): PostNode {
     const motion = spec.killMotion ?? { animation: "slide", vibrate: false, shine: false };
     spec.kills.forEach((kill, i) => children.push(killNode(kill, boxes[i]!, i + 1, motion)));
   }
+  const moved = captions ? (spec.movedCaptions ?? []) : [];
   if (captions) {
+    const look = {
+      preset: captions.preset,
+      ...(captions.look ? { look: captions.look } : {}),
+      ...(captions.colors?.length ? { colors: captions.colors } : {}),
+      ...(captions.fontSize ? { fontSize: Math.round(captions.fontSize) } : {}),
+      ...(captions.fill ? { fill: captions.fill } : {}),
+      ...(captions.words ? { words: Math.round(captions.words) } : {}),
+    };
     children.push(
       node("captions", {
-        preset: captions.preset,
-        ...(captions.look ? { look: captions.look } : {}),
-        ...(captions.colors?.length ? { colors: captions.colors } : {}),
-        ...(captions.fontSize ? { fontSize: Math.round(captions.fontSize) } : {}),
-        ...(captions.fill ? { fill: captions.fill } : {}),
-        ...(captions.words ? { words: Math.round(captions.words) } : {}),
+        ...look,
         ...(spec.captionsSrc ? { src: spec.captionsSrc } : {}),
         ...(placed !== null ? { verticalAlign: "center", offsetY: Math.round(placed - LAYOUT_HEIGHT / 2) } : {}),
       }),
     );
+    for (const entry of moved) children.push(node("captions", { ...look, src: entry.src, verticalAlign: "center", offsetY: Math.round(entry.y * LAYOUT_HEIGHT - LAYOUT_HEIGHT / 2) }));
   }
   for (const image of spec.images ?? []) {
     if (image.on !== "captions" || image.end <= image.start) continue;
-    children.push(imageNode(t("Picture"), image, captionImageBox(captions ? placed : null, image), image.start, image.end, pictureMotionNodes(image)));
+    // A picture beside a caption moved on its own goes with it.
+    const own = moved.find((entry) => entry.starts.some((start) => start >= image.start && start < image.end));
+    children.push(imageNode(t("Picture"), image, captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image), image.start, image.end, pictureMotionNodes(image)));
   }
   if (hookShown && length > 1) {
     const shown = { ...hookShown, text: hookShown.text.trim(), seconds: Math.min(hookShown.seconds, length) };

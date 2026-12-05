@@ -215,6 +215,11 @@ export function chatSummary(messages, from, to, top = 8) {
   return { total, lines: lines.map((entry) => (entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text)) };
 }
 
+/** Under a message a minute, one "hi" reads as many times chat's usual pace, so such a chat says nothing about the stream. */
+export function thinChat(messages, seconds) {
+  return messages.reduce((sum, message) => sum + (message.weight ?? 1), 0) < seconds / 60;
+}
+
 /** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. `loudBase` is the usual loudness when `loud` holds only some stretches. */
 export function usual({ seconds, messages = [], loud = [], loudBase = null }) {
   let weight = 0;

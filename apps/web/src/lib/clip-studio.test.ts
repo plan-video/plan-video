@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addedClip, captionImages, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { addedClip, captionImages, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
@@ -99,6 +99,18 @@ describe("clip studio", () => {
     expect(cut.trims).toEqual([[{ start: 4.5, duration: 0.6 }, { start: 5.4, duration: 24.1 }]]);
     expect(cut.transcript?.flatMap((line) => line.words.map((word) => [word.text, word.start]))).toEqual([["no", 0.2], ["way!", 0.7]]);
     expect(clipMade({ ...clip, cuts: [[1010.6, 1010.9]] })).not.toBe(clipMade(clip));
+  });
+
+  it("moves one caption on its own, handing it to the editor as a caption layer of its own, and back", () => {
+    const clip = clipFromMoment(moment, video);
+    placeCaptionWords(clip, 0.2, 0.2, 0.3);
+    expect(clip.words.map((word) => word.y)).toEqual([undefined, 0.3, undefined, undefined]);
+    const moved = clipPostOptions(clip, 0);
+    expect(moved.transcript?.flatMap((line) => line.words)).toEqual([{ text: "way!", start: 1, end: 1.6 }]);
+    expect(moved.movedCaptions).toEqual([{ y: 0.3, transcript: [{ text: "no", words: [{ text: "no", start: 0.2, end: 0.5 }] }] }]);
+    placeCaptionWords(clip, 0.2, 0.2, undefined);
+    expect(clip.words.some((word) => "y" in word)).toBe(false);
+    expect(clipPostOptions(clip, 0).movedCaptions).toEqual([]);
   });
 
   it("undoes moves, stretches and deletes on the lanes, not just the trim", () => {

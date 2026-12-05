@@ -491,6 +491,7 @@ async function fullReport() {
       const open = async (link, options) => ({ ...(await openSource(link, options)), chat: async () => signals.messages, clips: async () => (flags.viewers ? signals.clips : []) });
       const sound = {
         measureLoudness: async () => signals.loud,
+        usualLoudness: async () => signals.loud.filter((value) => value !== null).sort((x, y) => x - y)[signals.loud.filter((value) => value !== null).length >> 1] ?? null,
         speechWav: async (audio, from, to, options) => {
           const wav = await speechWav(audio, from, to, options);
           if (wav) wavPlaces.set(sha(wav), { vod: entry.vod, from, to });

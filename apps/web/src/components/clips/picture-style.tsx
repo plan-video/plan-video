@@ -12,7 +12,7 @@ import { FieldGroup, Segmented } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { PICTURE_ANIMATIONS, PICTURE_LOOKS, PICTURE_SIZE, bakePicture, pictureStyleOf, type PictureAnimation, type PictureLook, type PictureStyle } from "@/lib/clip-pictures";
-import { captionLines, onLine, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { captionImages, captionLines, onLine, ownCaptionPlace, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { captionImageBox, captionsPlace, postLayout } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
@@ -70,7 +70,9 @@ export function PictureStyleEditor(props: EditorProps) {
   const autoY = () => {
     const { clip, image } = props;
     const video = { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 };
-    const middle = clip.captions.on ? (clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
+    const shown = captionImages(clip).find((entry) => entry.image.id === image.id);
+    const own = shown && ownCaptionPlace(clip, shown.start, shown.end);
+    const middle = clip.captions.on ? (own ?? clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
     const size = style().size;
     const height = style().look === "circle" ? size : (image.height * size) / Math.max(image.width, image.height, 1);
     return (captionImageBox(middle, { width: size, height, x: null, y: null }).y + height / 2) / LAYOUT_HEIGHT;
