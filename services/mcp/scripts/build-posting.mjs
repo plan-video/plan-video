@@ -6,7 +6,7 @@
 // the same rules as the app. Run after changing it or lib/post-rules.ts and commit the result: the server only
 // imports the file, so deploying needs no build.
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -14,6 +14,7 @@ import { build } from "esbuild";
 const here = dirname(fileURLToPath(import.meta.url));
 const web = resolve(here, "../../../apps/web/src");
 const out = resolve(here, "../posting.mjs");
+const check = process.argv.includes("--check");
 
 const app = {
   name: "app",
@@ -27,7 +28,7 @@ const app = {
   },
 };
 
-await build({
+const result = await build({
   entryPoints: [resolve(web, "dapi/server/posts.ts")],
   outfile: out,
   bundle: true,
@@ -42,5 +43,17 @@ await build({
   define: { "import.meta.env.DEV": "false" },
   plugins: [app],
   logLevel: "warning",
+  write: false,
 });
-console.log(`Wrote ${out}`);
+const built = result.outputFiles[0].text;
+
+if (check) {
+  const current = await readFile(out, "utf8").catch(() => "");
+  if (current !== built) {
+    console.error("services/mcp/posting.mjs is out of date with the app. Run `npm run posting -w @plan.video/mcp` and commit it.");
+    process.exit(1);
+  }
+} else {
+  await writeFile(out, built);
+  console.log(`Wrote ${out}`);
+}

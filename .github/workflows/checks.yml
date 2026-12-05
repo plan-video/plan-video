@@ -36,7 +36,7 @@ jobs:
       - name: Build
         run: npm run build
       - name: MCP posting tools match the app
-        run: node services/mcp/scripts/build-posting.mjs && git diff --exit-code services/mcp/posting.mjs
+        run: node services/mcp/scripts/build-posting.mjs --check
 
   services:
     name: Services

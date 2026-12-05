@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "check": "tsc -p tsconfig.app.json --noEmit",
+    "check": "tsc -p tsconfig.app.json --noEmit && node ../../services/mcp/scripts/build-posting.mjs --check",
     "test": "vitest run",
     "lint": "eslint ."
   },
