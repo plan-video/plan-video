@@ -14,7 +14,6 @@ type Part = {
   id: keyof ViralityMarks;
   label: string;
   max: number;
-  tip?: string;
 };
 
 /** Older clips' Virality: the model's marks alone, weighed out of 100 like this. */
@@ -23,15 +22,11 @@ const PARTS: Part[] = [
     id: "hook",
     label: msg("Hook"),
     max: 30,
-    tip: msg(
-      "Start it closer to the action, so the first seconds grab people.",
-    ),
   },
   {
     id: "payoff",
     label: msg("Payoff"),
     max: 35,
-    tip: msg("End it right after the big moment, so it doesn't fade out."),
   },
   {
     id: "buzz",
@@ -42,9 +37,6 @@ const PARTS: Part[] = [
     id: "standalone",
     label: msg("Makes sense alone"),
     max: 15,
-    tip: msg(
-      "Say what's going on in the hook title, for people who never saw the stream.",
-    ),
   },
 ];
 
@@ -58,9 +50,6 @@ const PART_LABELS: Record<keyof ViralityParts, string> = {
 };
 
 type Row = { id: string; label: string; got: number; max: number };
-
-/** Below this mark out of 10, the weakest part with a tip gets one. */
-const WEAK = 5;
 
 /** Each part's whole points, rounded so they add up to the score shown above them. */
 export function points(
@@ -103,14 +92,6 @@ export function Virality(props: { clip: ClipEdit }) {
         PARTS.reduce((sum, part) => sum + (marks[part.id] * part.max) / 10, 0),
     );
     return PARTS.map((part) => ({ id: part.id, label: part.label, got: got[part.id], max: part.max }));
-  };
-  const tip = () => {
-    const marks = props.clip.marks;
-    if (!marks) return null;
-    const weakest = PARTS.filter(
-      (part) => part.tip && marks[part.id] <= WEAK,
-    ).sort((a, b) => marks[a.id] - marks[b.id])[0];
-    return weakest?.tip ?? null;
   };
   return (
     <FieldGroup
@@ -191,9 +172,6 @@ export function Virality(props: { clip: ClipEdit }) {
               </dl>
             </div>
           )}
-        </Show>
-        <Show when={tip()}>
-          {(text) => <p class="text-xs text-muted-foreground">{t(text())}</p>}
         </Show>
       </div>
     </FieldGroup>
