@@ -154,6 +154,7 @@ test("only admins get the report, which adds the calls not yet written", async (
   assert.deepEqual(report.networks, ["x", "youtube"]);
   assert.equal(report.api_usage.find((row) => row.network === "x").calls, 6);
   assert.deepEqual(report.server, { machine: null, hetzner: null }, "a server that can't be read doesn't stop the report");
+  assert.equal(report.conversion, null, "a database without the conversion report doesn't stop the page");
 });
 
 test("reads Instagram's and Threads' own publishing limits for the busiest accounts, and keeps them a few minutes", async () => {

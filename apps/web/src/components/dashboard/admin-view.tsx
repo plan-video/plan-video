@@ -22,7 +22,9 @@ import {
   xSpend,
   type AdminReport,
   type AgentUsage,
+  type Conversion,
   type ElevenLabsPlan,
+  type Funnel,
   type HetznerServer,
   type Machine,
   type Meter,
@@ -336,6 +338,83 @@ function CapsSection(props: { report: AdminReport }) {
   );
 }
 
+const weekOf = (day: string) => new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day));
+const dateTime = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+const FUNNEL = [
+  { key: "signed_up", label: msg("Signed up") },
+  { key: "connected", label: msg("Connected") },
+  { key: "posted", label: msg("Posted") },
+  { key: "trial", label: msg("Trial") },
+  { key: "paid", label: msg("Paid") },
+] as const;
+
+function FunnelRow(props: { label: string; funnel: Funnel; total?: boolean }) {
+  const part = (value: number) => (props.funnel.signed_up ? `${Math.round((value / props.funnel.signed_up) * 100)}%` : "");
+  return (
+    <tr class={props.total ? "border-t border-border-strong text-foreground" : "border-t border-border text-foreground"}>
+      <td class="py-1.5 pr-3 text-muted-foreground">{props.label}</td>
+      <For each={FUNNEL}>
+        {(step) => (
+          <td class="py-1.5 pl-3 text-right">
+            {count(props.funnel[step.key])}
+            <Show when={step.key !== "signed_up" && props.funnel[step.key]}>
+              <span class="ml-1 text-muted-foreground/70">{part(props.funnel[step.key])}</span>
+            </Show>
+          </td>
+        )}
+      </For>
+    </tr>
+  );
+}
+
+function ConversionSection(props: { conversion: Conversion | null | undefined }) {
+  return (
+    <DashboardSurfaceSection
+      title={t("Conversion")}
+      description={t("People by the week they signed up, and how many have since connected an account, had a post go out, started a free trial and paid. Weeks start on Monday, UTC. Admins aren't counted.")}
+    >
+      <Show when={props.conversion} fallback={<p class="text-xs text-muted-foreground">{t("Apply the conversion migration in Supabase to see sign-ups, trials and payments here.")}</p>}>
+        {(conversion) => (
+          <>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[460px] text-xs tabular-nums">
+                <thead>
+                  <tr class="text-muted-foreground">
+                    <th class="py-1.5 pr-3 text-left font-normal">{t("Week")}</th>
+                    <For each={FUNNEL}>{(step) => <th class="py-1.5 pl-3 text-right font-normal">{t(step.label)}</th>}</For>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={conversion().weeks}>{(week) => <FunnelRow label={weekOf(week.week)} funnel={week} />}</For>
+                  <FunnelRow label={t("All time")} funnel={conversion().total} total />
+                </tbody>
+              </table>
+            </div>
+            <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
+              <Row label={t("Paying now")} value={count(conversion().paying)} />
+              <Row
+                label={t("Trials running")}
+                hint={t("{count, plural, one {# ends} other {# end}} in the next 7 days", { count: conversion().trials_ending_week })}
+                value={count(conversion().trials_running)}
+              />
+              <Row label={t("Trials that ended without paying")} value={count(conversion().trials_ended_unpaid)} />
+              <Row
+                label={t("Checkouts that failed, last 7 days")}
+                hint={t("{count} in 30 days", { count: conversion().checkout_failures_month })}
+                value={count(conversion().checkout_failures_week)}
+              />
+              <Show when={conversion().checkout_failure_last}>
+                {(last) => <Row label={t("Last failed checkout")} hint={last().message ?? undefined} value={dateTime(last().at)} />}
+              </Show>
+            </div>
+          </>
+        )}
+      </Show>
+    </DashboardSurfaceSection>
+  );
+}
+
 function PeopleSection(props: { report: AdminReport }) {
   return (
     <DashboardSurfaceSection title={t("People")}>
@@ -365,6 +444,7 @@ function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLa
           </Show>
         </DashboardSurfaceCard>
       </DashboardTitledSection>
+      <ConversionSection conversion={props.report.conversion} />
       <DashboardSurfaceSection title={t("Closest to a limit")} description={t("Every limit on this page that's in use, fullest first.")}>
         <Show when={closest().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is using a limit yet.")}</p>}>
           <div class="flex flex-col gap-2.5">

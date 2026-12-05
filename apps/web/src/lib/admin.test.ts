@@ -75,6 +75,14 @@ describe("admin numbers", () => {
     expect(attention(busy, networkSummaries(busy), null, { ...credits, used: 10 }).some((warning) => warning.startsWith("ElevenLabs"))).toBe(false);
   });
 
+  it("puts a checkout Stripe refused this week first, since nobody else hears of it", () => {
+    const conversion = { checkout_failures_week: 2, checkout_failures_month: 2, checkout_failure_last: { at: "2026-11-21T02:00:00Z", plan: "pro", message: "No such price." } };
+    const failing = report({ conversion: conversion as AdminReport["conversion"] });
+    expect(attention(failing, networkSummaries(failing), null)[0]).toBe("Checkout: 2 failed in the last 7 days. Last: No such price.");
+    const quiet = report({ conversion: { ...conversion, checkout_failures_week: 0 } as AdminReport["conversion"] });
+    expect(attention(quiet, networkSummaries(quiet), null).some((warning) => warning.startsWith("Checkout"))).toBe(false);
+  });
+
   it("warns when the server's memory, disk, a service's memory cap or Hetzner's included traffic is nearly used", () => {
     const GB = 1e9;
     const machine = {
