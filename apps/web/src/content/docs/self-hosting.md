@@ -85,6 +85,8 @@ select id from auth.users where email = 'you@example.com';
 
 The publisher counts every call it makes to a network from the moment it runs this version, and keeps 90 days of them. Costs are worked out from what plan.video counted at each provider's list price; add your fixed costs, such as the server, with `ADMIN_MONTHLY_COSTS` in [publisher.env](/docs/configuration#publisherenv).
 
+The Conversion section counts the people who signed up each week and how many of them have since connected an account, had a post go out, started a free trial and paid, plus checkouts Stripe refused in the last 30 days. Trial and payment dates come from Stripe, and billing writes them each time it syncs a customer, so customers from before this version appear after their next change in Stripe.
+
 The Server section shows the machine's load, memory, disk and each service's memory, read from the machine itself. If the server is on Hetzner Cloud, add a read-only `HETZNER_API_TOKEN` to [publisher.env](/docs/configuration#publisherenv) to also see its plan, traffic, backups and monthly price.
 
 The ElevenLabs section reads your plan's credits with the key in `transcribe.env`. If that key's permissions are restricted, give it User: Read (`user_read`) in ElevenLabs.
