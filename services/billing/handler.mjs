@@ -353,17 +353,19 @@ async function subscriptionsOf(env, customer) {
 
 /** Safe to run any number of times, in any order. */
 export async function syncCustomer(env, customer, knownUserId) {
-  const subscriptions = await subscriptionsOf(env, customer);
+  let subscriptions = await subscriptionsOf(env, customer);
   let best = bestSubscription(subscriptions);
   if (best && isTrial(best.sub) && !(await firstTrialOfCard(env, best.sub))) {
     await refuseTrial(env, best.sub);
-    best = bestSubscription(subscriptions.filter((sub) => sub !== best.sub));
+    subscriptions = subscriptions.filter((sub) => sub !== best.sub);
+    best = bestSubscription(subscriptions);
   }
   const level = best?.level ?? 1;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
   if ((await rpc(env, "billing_set_plan", plan)) === true) {
     await setTrial(env, customer, best);
+    await setConversion(env, customer, subscriptions);
     return level;
   }
 
@@ -380,6 +382,7 @@ export async function syncCustomer(env, customer, knownUserId) {
   if (best) {
     await rpc(env, "billing_set_plan", { ...plan, person: userId });
     await setTrial(env, customer, best);
+    await setConversion(env, customer, subscriptions);
   }
   return level;
 }
@@ -388,6 +391,31 @@ export async function syncCustomer(env, customer, knownUserId) {
 async function setTrial(env, customer, best) {
   const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
+}
+
+/** When the customer first started a free trial and first paid anything: a gift or a 100% discount isn't paying. */
+export function conversionDates(subscriptions, invoices) {
+  const first = (times) => (times.length ? new Date(Math.min(...times) * 1000).toISOString() : null);
+  return {
+    trial_started: first(subscriptions.filter((sub) => sub.metadata?.trial === "true" && sub.metadata?.trial_refused !== "card").map((sub) => sub.created)),
+    paid: first(invoices.filter((invoice) => invoice.amount_paid > 0).map((invoice) => invoice.status_transitions?.paid_at ?? invoice.created)),
+  };
+}
+
+// For the admin page only, so a failure here never stops the plan being written.
+async function setConversion(env, customer, subscriptions) {
+  try {
+    const invoices = await listAll(env, "/invoices", { customer, status: "paid" });
+    await rpc(env, "billing_set_conversion", { customer, ...conversionDates(subscriptions, invoices) });
+  } catch (error) {
+    console.error(`billing: conversion for ${customer} not written: ${error.message}`);
+  }
+}
+
+/** The admin page counts these, as a checkout that fails tells nobody else. A wrong pick isn't counted. */
+async function noteFailedCheckout(env, user, body, error) {
+  if (error instanceof Refused && error.status < 500) return;
+  await rpc(env, "billing_checkout_failed", { person: user.id, plan: text(body, "plan").slice(0, 20), message: String(error.message).slice(0, 500) }).catch(() => undefined);
 }
 
 // One free trial per card, on any account: Stripe gives the same card the same fingerprint. Link
@@ -770,7 +798,13 @@ export async function handleBilling(req, res, path, env) {
   if (req.method !== "POST") throw new Refused(405, "That method isn't allowed here.");
 
   const body = await readJson(req);
-  if (path === "/api/billing/checkout") return json(res, 200, await checkout(env, user, body));
+  if (path === "/api/billing/checkout") {
+    const answer = await checkout(env, user, body).catch(async (error) => {
+      await noteFailedCheckout(env, user, body, error);
+      throw error;
+    });
+    return json(res, 200, answer);
+  }
   if (path === "/api/billing/portal") return json(res, 200, await portal(env, user, body));
   if (path === "/api/billing/keep") return json(res, 200, await keep(env, user));
   if (path === "/api/billing/start") return json(res, 200, await startNow(env, user));

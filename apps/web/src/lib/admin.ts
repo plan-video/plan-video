@@ -38,6 +38,23 @@ export type AdminReport = {
   server?: { machine: Machine | null; hetzner: HetznerServer | null };
   /** Instagram's and Threads' own count, for the fullest account asked about; null when Meta wasn't asked or didn't answer. */
   publishing?: Record<string, { checked: number; failed: number; posts: Quota | null }> | null;
+  /** Null before its migration (supabase/migrations/*_conversion.sql) is applied. */
+  conversion?: Conversion | null;
+};
+
+export type Funnel = { signed_up: number; connected: number; posted: number; trial: number; paid: number };
+
+/** admin_conversion_report: people by the week they signed up (Monday, UTC, newest first), admins left out. */
+export type Conversion = {
+  weeks: (Funnel & { week: string })[];
+  total: Funnel;
+  trials_running: number;
+  trials_ending_week: number;
+  trials_ended_unpaid: number;
+  paying: number;
+  checkout_failures_week: number;
+  checkout_failures_month: number;
+  checkout_failure_last: { at: string; plan: string | null; message: string | null } | null;
 };
 
 type Quota = { used: number; total: number };
@@ -215,6 +232,10 @@ export function attention(report: AdminReport, networks: NetworkSummary[], agent
   const found: { weight: number; text: string }[] = [];
   const name = (id: string) => NETWORK_NAMES[id] ?? id;
   for (const problem of report.health.problems) found.push({ weight: 3, text: t("Publisher: {problem}", { problem }) });
+  const failed = report.conversion?.checkout_failures_week ?? 0;
+  if (failed) {
+    found.push({ weight: 4, text: t("Checkout: {count} failed in the last 7 days. Last: {message}", { count: failed, message: report.conversion?.checkout_failure_last?.message ?? "" }) });
+  }
   for (const network of networks) {
     if (network.overdue) found.push({ weight: 3, text: t("{network}: {count, plural, one {# post is} other {# posts are}} over 15 minutes late", { network: name(network.id), count: network.overdue }) });
     for (const meter of network.meters) {

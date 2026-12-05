@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
 
-import { ANON, call, makeUser, refuses, rpc, sql } from "./helpers.mjs";
+import { ANON, SERVICE, call, makeUser, refuses, rpc, sql } from "./helpers.mjs";
 
 const KEY = randomBytes(32).toString("base64url");
 const hashOf = (key) => createHash("sha256").update(key).digest("hex");
@@ -46,6 +46,8 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_set_plan", { customer: "cus_thief", level: 4, extras: 900, person: person.id }],
     ["billing_set_trial", { customer: "cus_thief", until: "2099-01-01T00:00:00Z" }],
     ["billing_claim_trial_card", { card: "fp_thief", subscription: "sub_thief" }],
+    ["billing_set_conversion", { customer: "cus_thief", trial_started: null, paid: "2026-01-01T00:00:00Z" }],
+    ["billing_checkout_failed", { person: person.id, plan: "pro", message: "made up" }],
   ];
   for (const [name, args] of calls) {
     await refuses(rpc(ANON, name, { ...args, key: "wrong" }), "42501");
@@ -64,6 +66,46 @@ test("billing's key sets and clears a trial's end, which the person can read but
   await refuses(rpc(person.token, "billing_set_trial", { key: KEY, customer: "cus_trial", until: null }), "42501");
   assert.equal(await billing("billing_set_trial", { customer: "cus_trial", until: null }), true);
   assert.equal(sql(`select trial_until is null from public.user_data where id = '${person.id}';`), "t");
+});
+
+test("billing's key writes when a trial started and when someone first paid; a null keeps what's there", async () => {
+  const person = await makeUser("billing-conversion");
+  await billing("billing_link_customer", { person: person.id, previous: null, customer: "cus_conversion" });
+  const dates = () => sql(`select coalesce(trial_started_at::text, '-') || ' ' || coalesce(first_paid_at::text, '-') from public.user_data where id = '${person.id}';`);
+  assert.equal(await billing("billing_set_conversion", { customer: "cus_conversion", trial_started: "2026-12-01T10:00:00Z", paid: null }), true);
+  assert.equal(dates(), "2026-12-01 10:00:00+00 -");
+  assert.equal(await billing("billing_set_conversion", { customer: "cus_conversion", trial_started: null, paid: "2026-12-08T10:00:00Z" }), true);
+  assert.equal(dates(), "2026-12-01 10:00:00+00 2026-12-08 10:00:00+00");
+  assert.equal(await billing("billing_set_conversion", { customer: "cus_nobody", trial_started: null, paid: null }), false);
+  await refuses(billing("billing_set_conversion", { customer: "", trial_started: null, paid: null }), "22023");
+});
+
+test("the conversion report counts each week's sign-ups and how far they got, leaves admins out, and only the service reads it", async () => {
+  const report = async () => rpc(SERVICE, "admin_conversion_report");
+  const was = await report();
+  const thisWeek = (answer) => answer.weeks[0];
+
+  const connected = await makeUser("conversion-connected");
+  await call("/rest/v1/social_tokens", { method: "POST", body: { user_id: connected.id, connection_id: "c1", platform: "x", sealed: "x" } });
+  const paying = await makeUser("conversion-paying");
+  await billing("billing_link_customer", { person: paying.id, previous: null, customer: `cus_paying_${paying.id.slice(0, 8)}` });
+  await billing("billing_set_plan", { customer: `cus_paying_${paying.id.slice(0, 8)}`, level: 2, extras: 0 });
+  await billing("billing_set_conversion", { customer: `cus_paying_${paying.id.slice(0, 8)}`, trial_started: new Date().toISOString(), paid: new Date().toISOString() });
+  const admin = await makeUser("conversion-admin");
+  sql(`insert into public.admins (user_id) values ('${admin.id}');`);
+  await billing("billing_checkout_failed", { person: paying.id, plan: "pro", message: "No such price." });
+
+  const now = await report();
+  const grew = (key) => thisWeek(now)[key] - thisWeek(was)[key];
+  assert.equal(now.weeks.length, 8);
+  assert.deepEqual(["signed_up", "connected", "posted", "trial", "paid"].map(grew), [2, 1, 0, 1, 1]);
+  assert.equal(now.total.signed_up - was.total.signed_up, 2);
+  assert.equal(now.paying - was.paying, 1);
+  assert.equal(now.checkout_failures_week - was.checkout_failures_week, 1);
+  assert.equal(now.checkout_failure_last.message, "No such price.");
+
+  await refuses(rpc(paying.token, "admin_conversion_report"), "42501");
+  await refuses(rpc(ANON, "admin_conversion_report"), "42501");
 });
 
 test("a plan is a level from 1 to 4 with no fewer than 0 extra accounts", async () => {
