@@ -46,7 +46,10 @@ if (import.meta.env.PROD && sentryDsn) {
 
 // On `window`, not `document`: Solid delegates `contextmenu` to `document`, and
 // Kobalte's context menus ignore events that are already default-prevented.
-window.addEventListener('contextmenu', (e) => e.preventDefault())
+// The site's pages keep the browser's menu, like any website.
+window.addEventListener('contextmenu', (e) => {
+  if (!document.documentElement.classList.contains('site-page')) e.preventDefault()
+})
 
 initAnalytics()
 initGoogleAnalytics()

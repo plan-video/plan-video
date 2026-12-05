@@ -391,6 +391,11 @@
     -ms-overflow-style: none;
   }
 
+  /* The site's pages select text like any website; the app keeps it off. */
+  html.site-page * {
+    user-select: auto;
+  }
+
   *::-webkit-scrollbar {
     width: 0;
     height: 0;

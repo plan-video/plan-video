@@ -40,6 +40,7 @@
           } else if (!/^\/(dashboard|try|projects)(\/|$)/.test(location.pathname)) {
             var site = picked || "dark";
             apply(site);
+            document.documentElement.classList.add("site-page");
             if (site === "light") document.documentElement.classList.add("site-light");
           }
         } catch (e) {}

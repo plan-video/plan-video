@@ -161,6 +161,7 @@ function EditorColorMode() {
     const site = isSitePath(location.pathname) || sitePagesInApp() > 0;
     setColorMode(site || isEditorPath(location.pathname) ? dashboardTheme() : 'dark');
     document.documentElement.classList.toggle('site-light', site && dashboardTheme() === 'light');
+    document.documentElement.classList.toggle('site-page', site);
   });
 
   return null;
