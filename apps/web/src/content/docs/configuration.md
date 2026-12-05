@@ -143,6 +143,9 @@ Optional: `clips` works without it.
 | Key | | What it does |
 | --- | --- | --- |
 | `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Put it at `/var/lib/plan-video-clips/cookies.txt`, the one folder the service can write to, owned by `planvideo-clips` with mode `600`. |
+| `HOST` | | The address it listens on. Default `127.0.0.1`; a private address when `clips` has [a server of its own](/docs/services#clip-studio-on-a-server-of-its-own). |
+| `TRANSCRIBE_URL` | | Where it asks `transcribe`. Default `http://127.0.0.1:8792/api/transcribe`. |
+| `AGENT_URL` | | Where it asks `agent`. Default `http://127.0.0.1:8796/api/agent/moments`. |
 
 ## twitch.env
 
@@ -197,3 +200,4 @@ node services/billing/scripts/db-key.mjs
 | --- | --- | --- |
 | `HC_PING_URL` | | Your check's ping address from [Healthchecks.io](https://healthchecks.io). Without it, problems only go to `journalctl -u plan-video-monitor`. |
 | `PUBLIC_URL` | | Your site's address. The watchdog loads it and the publisher's health from outside, and checks its certificate. Default `https://plan.video`. |
+| `OTHER_PORTS` | | Services on other servers for the watchdog to check, as `name:host:port` separated by spaces, like `clips:10.0.0.3:8800`. |

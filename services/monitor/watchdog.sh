@@ -20,6 +20,8 @@ DOMAIN=${DOMAIN%%[/:]*}
 STATE=${STATE_DIRECTORY:-/var/lib/plan-video-monitor}
 # Each service answers on its own port; any HTTP answer, even a 404, means it's serving.
 PORTS="agent:8796 billing:8799 gateway:8798 linkedin:8795 mcp:8791 photos:8793 publisher:8794 storage:8788 tiktok:8789 transcribe:8792 x:8797 youtube:8790"
+# Services on other servers, as name:host:port (in monitor.env), such as OTHER_PORTS="clips:10.0.0.3:8800".
+OTHER_PORTS=${OTHER_PORTS:-}
 DISK_MAX_PCT=90
 MEM_MIN_MB=150
 CERT_MIN_DAYS=14
@@ -34,10 +36,11 @@ passing() {
     systemctl is-active --quiet "$unit" || out+=("${unit%.service} is $(systemctl is-active "$unit")")
   done
 
-  for pair in $PORTS; do
-    local name=${pair%%:*} port=${pair##*:} code
-    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$port/")
-    [ "$code" = 000 ] && out+=("$name doesn't answer on port $port")
+  for pair in $PORTS $OTHER_PORTS; do
+    local name=${pair%%:*} port=${pair##*:} host=127.0.0.1 code
+    [ "${pair#*:}" = "$port" ] || host=${pair#*:} host=${host%:*}
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://$host:$port/")
+    [ "$code" = 000 ] && out+=("$name doesn't answer on $host:$port")
   done
 
   local code

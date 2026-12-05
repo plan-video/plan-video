@@ -180,3 +180,36 @@ To set it up:
 2. Run `services/deploy.sh monitor`. It copies the script to `/opt/plan-video-monitor` and installs and starts the timer.
 
 The script checks every service in its `PORTS` list, so a service you skipped reports as a problem every minute.
+
+## Clip Studio on a server of its own
+
+Finding clips downloads and cuts video, so on a small server it competes with the publisher for the CPU. `clips` can run on a second server instead, on a private network shared with the first. Hetzner calls these Networks. The steps below assume the first server is `10.0.0.2` and the second `10.0.0.3`.
+
+1. On the second server, install what `clips` needs (see [Install a service](#install-a-service)), make the `planvideo-r2` group and the `planvideo-clips` user, and copy `r2.env` and `clips.env` across. Then run `services/deploy.sh clips` from a clone of the repository.
+2. In its `clips.env`, add `HOST=10.0.0.3`, `TRANSCRIBE_URL=http://10.0.0.2:8792/api/transcribe` and `AGENT_URL=http://10.0.0.2:8796/api/agent/moments`, and restart it.
+3. On the first server, add these to the Caddyfile. They pass on each person's own address, which `agent` uses to share out the Free plan's daily allowance. Through your public address, every request would carry the second server's address instead.
+
+   ```caddy
+   http://10.0.0.2:8792 {
+   	bind 10.0.0.2
+   	handle /api/transcribe {
+   		reverse_proxy 127.0.0.1:8792 {
+   			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+   		}
+   	}
+   	respond 404
+   }
+   http://10.0.0.2:8796 {
+   	bind 10.0.0.2
+   	handle /api/agent/moments {
+   		reverse_proxy 127.0.0.1:8796 {
+   			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+   		}
+   	}
+   	respond 404
+   }
+   ```
+
+   Then point `/api/clips/*` at `10.0.0.3:8800` instead of `127.0.0.1:8800`, and reload Caddy.
+4. Firewall: the second server takes port `8800` only from `10.0.0.2`, and the first takes `8792` and `8796` only from `10.0.0.3`. With ufw, for example, `ufw allow in on enp7s0 from 10.0.0.3 to 10.0.0.2 port 8792,8796 proto tcp`.
+5. On the first server, `systemctl disable --now plan-video-clips`, and add `OTHER_PORTS="clips:10.0.0.3:8800"` to `monitor.env` so the watchdog checks it there.

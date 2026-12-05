@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { handleChannel, handleScan, handleVideo, handleViewers, json, Refused } from "./handler.mjs";
 import { StreamError } from "./hls.mjs";
 
-const HOST = "127.0.0.1";
 const PORT = 8800;
 
 function loadEnv(path) {
@@ -32,9 +31,10 @@ const env = {
   supabaseUrl: shared.SUPABASE_URL || "",
   supabaseAnonKey: shared.SUPABASE_ANON_KEY || "",
   requireInvite: shared.REQUIRE_INVITE !== "false",
-  // The transcribe and agent services on this server, asked under the person's own sign-in.
-  transcribeUrl: process.env.TRANSCRIBE_URL || "http://127.0.0.1:8792/api/transcribe",
-  agentUrl: process.env.AGENT_URL || "http://127.0.0.1:8796/api/agent/moments",
+  // The transcribe and agent services, asked under the person's own sign-in. On another server, not through the
+  // public site: agent shares Free budgets by the last X-Forwarded-For hop, which would then be this server.
+  transcribeUrl: clips.TRANSCRIBE_URL || process.env.TRANSCRIBE_URL || "http://127.0.0.1:8792/api/transcribe",
+  agentUrl: clips.AGENT_URL || process.env.AGENT_URL || "http://127.0.0.1:8796/api/agent/moments",
   ffmpeg: process.env.FFMPEG || "ffmpeg",
   ffprobe: process.env.FFPROBE || "ffprobe",
   ytdlp: process.env.YTDLP || "yt-dlp",
@@ -63,4 +63,5 @@ const server = createServer((req, res) => {
 // A long broadcast takes a few minutes to listen to and pick from.
 server.requestTimeout = 900_000;
 server.headersTimeout = 15_000;
+const HOST = clips.HOST || "127.0.0.1";
 server.listen(PORT, HOST, () => console.log(`clips listening on ${HOST}:${PORT}`));
