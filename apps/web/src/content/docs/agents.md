@@ -23,6 +23,7 @@ plan.video runs an MCP server at `https://plan.video/mcp`. Any agent that suppor
 - write, schedule, move and delete posts
 - read your Analytics, for TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages, and pick good times
 - publish a post when you ask
+- find clips in a past stream with [Clip Studio](/docs/clip-studio), ready for you to schedule
 
 <Note>
 Your agent works with plan.video closed, on your phone too. Your agent's app asks you before it publishes, deletes or changes a post, the way it asks before any action it can't take back.

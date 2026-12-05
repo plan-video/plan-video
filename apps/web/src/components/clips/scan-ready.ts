@@ -24,11 +24,28 @@ export function setStreamOpener(open: (id: string) => void) {
 export const openReadyStream = (id: string) => opener?.(id);
 
 let resumed: string | undefined;
+let lookedAt = 0;
+/** Looking again is one request, at most this often. */
+const AGAIN_MS = 30_000;
 
-/** Joins a scan the person started before this page opened, or collects what it found. Once per person. */
+/**
+ * Joins a scan the person started before this page opened, or collects what it found. Once per person, then
+ * again when they come back to the tab or open Clip Studio: an agent may have found clips meanwhile.
+ */
 export async function resumeScan(userId: string | undefined) {
   if (!userId || resumed === userId || !supabase) return;
+  if (!resumed) document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void lookAgain());
   resumed = userId;
+  await collect(userId);
+}
+
+export async function lookAgain() {
+  if (resumed && Date.now() - lookedAt >= AGAIN_MS) await collect(resumed);
+}
+
+async function collect(userId: string) {
+  if (!supabase) return;
+  lookedAt = Date.now();
   const session = (await supabase.auth.getSession()).data.session;
   if (!session) return;
   const response = await fetch("/api/clips/scan", { headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => null);

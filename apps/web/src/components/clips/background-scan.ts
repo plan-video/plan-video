@@ -33,6 +33,7 @@ export const scanFailure = failure;
 export const seenReadyStream = () => setReadyStream(null);
 
 let abort: AbortController | null = null;
+let running: Promise<ClipStream | null> | null = null;
 let page: ((stream: ClipStream) => void) | null = null;
 
 /** Stream Clipper's page, while open, takes the found streams itself. Returns the way to stop. */
@@ -46,8 +47,18 @@ export function takeFoundStreams(take: (stream: ClipStream) => void) {
 /** A step, and listening's part: how long the scan has been at it is timed from when this changes. */
 const stage = (step: ScanStep | null) => (step?.step === "listening" ? `listening:${step.part ?? ""}` : (step?.step ?? ""));
 
-export async function startScan(userId: string | undefined, request: ScanRequest) {
-  if (scan() || starting()) return;
+/** The stream found and saved, or null when the scan failed or was stopped. With a scan under way, that one's. */
+export function startScan(userId: string | undefined, request: ScanRequest): Promise<ClipStream | null> {
+  if ((scan() || starting()) && running) return running;
+  const started = scanning(userId, request);
+  running = started;
+  void started.finally(() => {
+    if (running === started) running = null;
+  });
+  return started;
+}
+
+async function scanning(userId: string | undefined, request: ScanRequest): Promise<ClipStream | null> {
   setFailure("");
   setStarting(true);
   const controller = new AbortController();
@@ -109,12 +120,14 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       setReadyStream(stream.video.id);
       toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });
     }
+    return stream;
   } catch (error) {
     // A plan limit is explained by ClipsOutDialog, and the line under the link box keeps the way on.
-    if (controller.signal.aborted || (error instanceof ClipsRefused && error.out)) return;
+    if (controller.signal.aborted || (error instanceof ClipsRefused && error.out)) return null;
     const said = error instanceof ClipsRefused ? error.message : t("Finding clips failed. Try again.");
     setFailure(said);
     if (!page) toast.error(said);
+    return null;
   } finally {
     if (abort === controller) {
       abort = null;

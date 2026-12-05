@@ -212,4 +212,4 @@ Finding clips downloads and cuts video, so on a small server it competes with th
 
    Then point `/api/clips/*` at `10.0.0.3:8800` instead of `127.0.0.1:8800`, and reload Caddy.
 4. Firewall: the second server takes port `8800` only from `10.0.0.2`, and the first takes `8792` and `8796` only from `10.0.0.3`. With ufw, for example, `ufw allow in on enp7s0 from 10.0.0.3 to 10.0.0.2 port 8792,8796 proto tcp`.
-5. On the first server, `systemctl disable --now plan-video-clips`, and add `OTHER_PORTS="clips:10.0.0.3:8800"` to `monitor.env` so the watchdog checks it there.
+5. On the first server, `systemctl disable --now plan-video-clips`, and add `OTHER_PORTS="clips:10.0.0.3:8800"` to `monitor.env` so the watchdog checks it there. Add `CLIPS_URL=http://10.0.0.3:8800` to `mcp.env` too, so agents find clips there, and restart `mcp`.

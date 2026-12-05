@@ -147,10 +147,15 @@ async function supabaseCall(env, path, token, init = {}) {
   });
 }
 
-async function userFor(req, env) {
+/** `agent` lets in a connector's token too: services/clips hears a stream with it for services/mcp's find_clips. */
+async function userFor(req, env, { agent = false } = {}) {
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  if (!token || token.length > 4096 || grantedToApp(token)) throw new Refused(401, "Sign in to generate captions.");
+  if (!token || token.length > 4096) throw new Refused(401, "Sign in to generate captions.");
+  if (grantedToApp(token)) {
+    if (!agent) throw new Refused(401, "Sign in to generate captions.");
+    return agentFor(env, token);
+  }
 
   const cached = sessions.get(token);
   if (cached && cached.until > Date.now()) return cached.user;
@@ -167,6 +172,20 @@ async function userFor(req, env) {
 
   const [level, trial] = await Promise.all([levelOf(env, user.id, token), inTrial(env, user.id, token)]);
   const known = { id: user.id, token, level, trial };
+  if (sessions.size > 5000) sessions.clear();
+  sessions.set(token, { user: known, until: Date.now() + 60_000 });
+  return known;
+}
+
+/** A connector's token names nobody to Supabase (the connector_tokens migration): agent_plan says whose it is. */
+async function agentFor(env, token) {
+  const cached = sessions.get(token);
+  if (cached && cached.until > Date.now()) return cached.user;
+  const res = await supabaseCall(env, "/rest/v1/rpc/agent_plan", token, { method: "POST", body: "{}" }).catch(() => null);
+  const plan = res ? await res.json().catch(() => null) : null;
+  if (!res?.ok || typeof plan?.person !== "string") throw new Refused(401, "Sign in to generate captions.");
+  if (env.requireInvite && plan.letIn !== true) throw new Refused(403, "This account hasn't been let in yet.");
+  const known = { id: plan.person, token, level: Number(plan.level) || 1, trial: Date.parse(plan.trialUntil ?? "") > Date.now(), agent: true };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -239,10 +258,13 @@ const unheardKey = (user, meter) => `${user.id}:${meter.monthly ? thisMonth() : 
 /** Refuses when the count can't be read, since every caption costs. */
 async function usedSeconds(env, user, meter) {
   const month = meter.monthly ? `&month=eq.${thisMonth()}` : "";
-  const res = await supabaseCall(env, `/rest/v1/${meter.table}?select=seconds&user_id=eq.${user.id}${month}`, user.token).catch(() => null);
+  const res = user.agent
+    ? await supabaseCall(env, "/rest/v1/rpc/agent_scan_seconds", user.token, { method: "POST", body: JSON.stringify({ monthly: meter.monthly }) }).catch(() => null)
+    : await supabaseCall(env, `/rest/v1/${meter.table}?select=seconds&user_id=eq.${user.id}${month}`, user.token).catch(() => null);
   if (!res?.ok) throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
-  const [row] = await res.json().catch(() => []);
-  return (Number(row?.seconds) || 0) - (unheard.get(unheardKey(user, meter)) ?? 0);
+  const found = await res.json().catch(() => (user.agent ? null : []));
+  const seconds = user.agent ? found : found?.[0]?.seconds;
+  return (Number(seconds) || 0) - (unheard.get(unheardKey(user, meter)) ?? 0);
 }
 
 // One clip per person at a time, so checking what's left and counting a clip can't
@@ -263,9 +285,9 @@ async function oneAtATime(userId, work) {
 }
 
 async function countSeconds(env, user, amount, meter) {
-  const res = await supabaseCall(env, `/rest/v1/rpc/${meter.add}`, user.token, {
+  const res = await supabaseCall(env, `/rest/v1/rpc/${user.agent ? "agent_add_scan_seconds" : meter.add}`, user.token, {
     method: "POST",
-    body: JSON.stringify({ amount }),
+    body: JSON.stringify(user.agent ? { amount, monthly: meter.monthly } : { amount }),
   }).catch(() => null);
   const total = res?.ok ? Number(await res.json().catch(() => NaN)) : NaN;
   if (!Number.isFinite(total)) {
@@ -341,7 +363,8 @@ export async function handleTranscribe(req, res, env) {
     return;
   }
 
-  const user = await userFor(req, env);
+  // Agents only hear streams for Clip Studio: their scans have a meter of their own, captions don't.
+  const user = await userFor(req, env, { agent: req.headers["x-caption-use"] === "scan" });
   // A scene is sent once per audible clip, and once more as a mix if a clip can't be read. A stream scan
   // sends up to 36 stretches, or a long stream in 10-minute pieces when it listens for clip words.
   limit(`transcribe:${user.id}`, 240, 600);

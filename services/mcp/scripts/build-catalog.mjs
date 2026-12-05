@@ -36,11 +36,11 @@ const READ_ONLY = new Set([
 ]);
 /** Tools that change or take away what's there, sends that can't be taken back among them. */
 const DESTRUCTIVE = new Set(["delete_elements", "update_post", "ask_for_approval", "delete_post", "publish_post"]);
-/** Tools whose posts reach past plan.video: onto the networks, now or at their time, or to anyone with a link. */
-const OPEN_WORLD = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "publish_post"]);
+/** Tools that reach past plan.video: posts onto the networks, now or at their time, or to anyone with a link, and streams read on their platforms. */
+const OPEN_WORLD = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "publish_post", "find_clips"]);
 
 /** In the order an agent meets them. */
-const POSTING = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "list_media", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post"];
+const POSTING = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "list_media", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post", "find_clips"];
 
 /** On the website, media comes from the person's library, not a path on their machine. */
 const MEDIA =
@@ -57,6 +57,7 @@ How to work:
 - Posts that went out can't be changed, but copy_post makes a new post from any post, with its file and settings, on the day and time asked. When the user refers to posts they made, find them with list_posts rather than asking for the content again.
 - When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.
 - When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.
+- find_clips finds the moments worth a short vertical clip in a past Twitch, Kick or YouTube broadcast, with plan.video's Clip Studio. Each new stream uses one of the user's Clip Studio streams for the month, so only scan a stream they asked for. A long stream takes a few minutes: while status is running, tell the user it's at work and call find_clips again with the same link. When it's done, name the best few clips briefly (title, where in the stream, Virality). A clip's video is made in plan.video, not here: tell the user the clips wait in Clip Studio when they next open plan.video (within 6 hours), where they can change the layout, captions and length and schedule each one.
 - When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.
 - After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.`;
 
@@ -85,13 +86,13 @@ const annotate = (name) => ({ readOnlyHint: READ_ONLY.has(name), destructiveHint
 
 async function postingTools() {
   const { z, ...exported } = await load(
-    `export * from "./tools/posts"; export * from "./tools/analytics"; export * from "./tools/library"; export { z } from "zod";`,
+    `export * from "./tools/posts"; export * from "./tools/analytics"; export * from "./tools/library"; export * from "./tools/clips"; export { z } from "zod";`,
     dapi,
   );
   const byName = new Map(Object.values(exported).filter((tool) => tool?.name && tool.input).map((tool) => [tool.name, tool]));
   return POSTING.map((name) => {
     const tool = byName.get(name);
-    if (!tool) throw new Error(`No tool named ${name} in posts.ts, analytics.ts or library.ts`);
+    if (!tool) throw new Error(`No tool named ${name} in posts.ts, analytics.ts, library.ts or clips.ts`);
     const { $schema: _, ...inputSchema } = z.toJSONSchema(tool.input, { target: "draft-2020-12", io: "input" });
     if (inputSchema.properties?.media) inputSchema.properties.media = { ...inputSchema.properties.media, description: MEDIA };
     return {

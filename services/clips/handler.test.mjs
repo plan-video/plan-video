@@ -4,7 +4,7 @@ import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleScan, Line, scan, secondLook } from "./handler.mjs";
+import { handleChannel, handleScan, handleVideo, Line, scan, secondLook } from "./handler.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
@@ -595,4 +595,76 @@ test("a paid plan finds clips in its streams for the month, can scan a counted o
   const ended = await scanAs(t, { row: { access_level: 2, trial_until: new Date(Date.now() - 1000).toISOString() }, counted: streams(5) });
   assert.ok(ended.done);
   assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);
+});
+
+/** A connector's token: Supabase made it for an OAuth client, so it carries `client_id`. */
+const connectorToken = () => `h.${Buffer.from(JSON.stringify({ client_id: "claude", r: Math.random() })).toString("base64url")}.s`;
+
+test("an agent's token finds clips on the person's plan, and the clips wait for their next page", async (t) => {
+  const person = `u-${Math.random().toString(36).slice(2)}`;
+  const counts = [];
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const { pathname } = new URL(url);
+    asked.push(pathname);
+    // A connector's token names nobody to the tables: only the agent_* functions answer it.
+    if (pathname === "/rest/v1/rpc/agent_plan") return Response.json({ person, level: 2, trialUntil: null, letIn: true, team: null });
+    if (pathname === "/rest/v1/rpc/agent_clip_scans") return Response.json({ month: ["s1"], trial: [] });
+    if (pathname === "/rest/v1/rpc/agent_count_clip_scan") {
+      counts.push(JSON.parse(init.body));
+      return Response.json(2);
+    }
+    if (pathname === "/auth/v1/user") return Response.json({ id: person });
+    if (pathname === "/rest/v1/rpc/has_access") return Response.json(true);
+    throw new Error(`unexpected database call ${pathname}`);
+  });
+  const { calls, fetchImpl, sound } = fakes();
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: true };
+  const token = connectorToken();
+  const pageToken = `page-${person}`;
+  const as = (method, body, bearer) => {
+    const call = page(method, body);
+    call.req.headers = { authorization: `Bearer ${bearer}` };
+    return { ...call, done: handleScan(call.req, call.res, db, fetchImpl, { sound, pause: async () => {} }) };
+  };
+
+  const agent = as("POST", { link: `https://www.twitch.tv/videos/${VOD}` }, token);
+  await agent.over;
+  const done = agent.lines().find((line) => line.type === "done");
+  assert.ok(done, "the agent's scan finishes");
+  assert.deepEqual(counts, [{ broadcast: done.video.id, trial: false }]);
+  // Each stretch is heard, and the moments picked, under the agent's own token.
+  assert.equal(calls.headers[0].Authorization, `Bearer ${token}`);
+  assert.ok(!asked.includes("/rest/v1/user_data") && !asked.includes("/rest/v1/clip_scans"));
+
+  // The person's page collects them, once.
+  const look = as("GET", null, pageToken);
+  await look.over;
+  assert.equal(look.lines()[0].scan.done, true);
+  const collect = as("POST", { link: look.lines()[0].scan.link }, pageToken);
+  await collect.over;
+  assert.equal(collect.lines().at(-1).moments[0].title, "No way");
+  const after = as("GET", null, pageToken);
+  await after.over;
+  assert.equal(after.lines()[0].scan, null);
+});
+
+test("an agent's token only starts scans: it can't read, stop or cut one, and needs the person let in", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/rest/v1/rpc/agent_plan") return Response.json({ person: "u-waiting", level: 2, trialUntil: null, letIn: false, team: null });
+    throw new Error(`unexpected database call ${pathname}`);
+  });
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: true };
+  for (const method of ["GET", "DELETE"]) {
+    const call = page(method);
+    call.req.headers = { authorization: `Bearer ${connectorToken()}` };
+    await assert.rejects(handleScan(call.req, call.res, db), (error) => error.status === 401, method);
+  }
+  const video = page("GET");
+  Object.assign(video.req, { url: `/api/clips/video?vod=${VOD}&start=0&end=10`, headers: { authorization: `Bearer ${connectorToken()}` } });
+  await assert.rejects(handleVideo(video.req, video.res, db), (error) => error.status === 401);
+  const waiting = page("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
+  waiting.req.headers = { authorization: `Bearer ${connectorToken()}` };
+  await assert.rejects(handleScan(waiting.req, waiting.res, db), (error) => error.status === 403);
 });

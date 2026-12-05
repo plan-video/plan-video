@@ -399,7 +399,7 @@ export async function handleMoments(req, res, env) {
     return;
   }
 
-  const user = await userFor(req, env);
+  const user = await userFor(req, env, { agent: true });
   limit(`moments:${user.id}`, 20, 3600, "That's a lot of streams at once. Wait a while and try again.");
   const budgets = budgetsFor(
     { name: "moments", personBudget: env.momentsBudget || String(DEFAULT_MOMENTS_BUDGET), messages: MOMENTS_LIMITS },

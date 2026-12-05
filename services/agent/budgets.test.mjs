@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
-import { budgetsByLevel, clientIp, handleAgent, handleUsage, json, Refused } from "./handler.mjs";
+import { budgetsByLevel, budgetsFor, clientIp, handleAgent, handleUsage, json, Refused, userFor } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
 const DAY = 86_400_000;
@@ -313,4 +313,23 @@ test("admins see the site's spend for today; to anyone else the route doesn't ex
   // 30 in 10 minutes for each person, counted before the admin check.
   for (let done = 0; done < 29; done++) assert.equal((await usage("someone")).status, 404);
   assert.equal((await usage("someone")).status, 429);
+});
+
+test("an agent's token is let in only where asked, and spends from its person's day, or their team's on Free", async (t) => {
+  const connector = (id) => `h.${Buffer.from(JSON.stringify({ sub: "00000000-0000-0000-0000-000000000000", client_id: "claude", plan_user: id })).toString("base64url")}.s`;
+  const plans = { pro: { level: 3, team: null }, member: { level: 1, team: "owner-1" }, waiting: { level: 2, team: null, letIn: false } };
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const person = JSON.parse(Buffer.from(init.headers.Authorization.slice(7).split(".")[1], "base64url").toString("utf8")).plan_user;
+    // A connector's token names nobody to the tables: only agent_plan answers it.
+    if (url !== `${SUPABASE}/rest/v1/rpc/agent_plan`) return Response.json({ code: "PT403" }, { status: 403 });
+    return Response.json({ person, trialUntil: null, letIn: true, ...plans[person] });
+  });
+  const env = { supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: true, signingSecret: "s" };
+  const req = (id) => ({ headers: { authorization: `Bearer ${connector(id)}`, "x-forwarded-for": "203.0.113.1" }, socket: { remoteAddress: "127.0.0.1" } });
+
+  await assert.rejects(userFor(req("pro"), env), (error) => error.status === 401);
+  assert.deepEqual(await userFor(req("pro"), env, { agent: true }), { id: "pro", level: 3, team: null });
+  const member = await userFor(req("member"), env, { agent: true });
+  assert.equal(budgetsFor({ name: "moments", personBudget: "", messages: {} }, member, req("member"), env)[0].name, "moments-spend:owner-1");
+  await assert.rejects(userFor(req("waiting"), env, { agent: true }), (error) => error.status === 403);
 });

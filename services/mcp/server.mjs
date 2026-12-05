@@ -14,6 +14,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
 import { bearer, createAuth } from "./auth.mjs";
+import { findClips } from "./clips.mjs";
 import { createPostingTools } from "./posting.mjs";
 import { createStore } from "./store.mjs";
 
@@ -63,6 +64,7 @@ const RESOURCE = `${PUBLIC_URL}${MCP_PATH}`;
 const STORAGE_URL = (env.STORAGE_URL || "http://127.0.0.1:8788").replace(/\/$/, "");
 // The gateway in front of the publisher (services/gateway).
 const PUBLISHER_URL = (env.PUBLISHER_URL || "http://127.0.0.1:8798").replace(/\/$/, "");
+const CLIPS_URL = (env.CLIPS_URL || "http://127.0.0.1:8800").replace(/\/$/, "");
 const OPENAI_CHALLENGE = (env.OPENAI_APPS_CHALLENGE || "").trim();
 const METADATA_URL = `${PUBLIC_URL}/.well-known/oauth-protected-resource${MCP_PATH}`;
 
@@ -74,7 +76,7 @@ const TOOL_NAMES = new Set(catalog.tools.map((tool) => tool.name));
 const SERVER_INFO = { name: "plan-video", title: "plan.video", version };
 const SERVER_CARD = JSON.stringify({
   serverInfo: SERVER_INFO,
-  description: "Plan, schedule and publish posts to YouTube, TikTok, Instagram, X, LinkedIn and more.",
+  description: "Plan, schedule and publish posts to YouTube, TikTok, Instagram, X, LinkedIn and more, and find clips in your streams.",
   websiteUrl: PUBLIC_URL,
   transport: { type: "streamable-http", url: `${PUBLIC_URL}${MCP_PATH}` },
   authentication: { required: true, schemes: ["oauth2"] },
@@ -157,7 +159,7 @@ function unauthorized(res, description) {
 
 const toolError = (text) => ({ content: [{ type: "text", text }], isError: true });
 
-function mcpServer(userId, token) {
+function mcpServer(userId, token, forwardedFor) {
   const server = new Server(
     SERVER_INFO,
     { capabilities: { tools: {} }, instructions: catalog.instructions },
@@ -168,7 +170,7 @@ function mcpServer(userId, token) {
     if (!TOOL_NAMES.has(name)) return toolError(`Unknown tool: ${name}`);
     if (name === "get_authoring_reference") return { content: [{ type: "text", text: catalog.reference }] };
     if (!allow(`call:${userId}`, 120, 60)) return toolError("Too many calls in a minute. Wait a moment, then go on.");
-    const outcome = await postingFor(token).run(name, args);
+    const outcome = name === "find_clips" ? await findClips(args, { clipsUrl: CLIPS_URL, token, forwardedFor }) : await postingFor(token).run(name, args);
     return outcome.error ? toolError(outcome.text) : { content: [{ type: "text", text: outcome.text }] };
   });
   return server;
@@ -196,7 +198,7 @@ async function handleMcp(req, res) {
     return json(res, error.status ?? 400, { jsonrpc: "2.0", error: { code: -32700, message: error.status ? error.message : "Parse error." }, id: null });
   }
 
-  const server = mcpServer(who.userId, token);
+  const server = mcpServer(who.userId, token, req.headers["x-forwarded-for"]);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => {
     void transport.close();
