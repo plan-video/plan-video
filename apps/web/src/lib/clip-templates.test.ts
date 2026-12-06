@@ -196,6 +196,22 @@ describe("clip templates", () => {
     expect(preferredLayout({ ...clip, layout: "blurred" }, undefined)).toEqual({ layout: null, crops: {} });
   });
 
+  it("carry where the kills were moved and their size, and leave a clip's own place when the template has none", () => {
+    const placed = styledClip();
+    placed.killfeed = { ...placed.killfeed!, x: 0.3, y: 0.6, size: 1.5 };
+    const look = lookOf(placed);
+    expect(look.killfeed).toMatchObject({ x: 0.3, y: 0.6, size: 1.5 });
+    expect(applyLook(clipFromMoment(moment, video), look).killfeed).toMatchObject({ x: 0.3, y: 0.6, size: 1.5 });
+    const row = (killfeed: object) => isClipTemplateRow({ id: "t", name: "A", createdAt: "", updatedAt: "", ...look, killfeed: { ...look.killfeed, ...killfeed } });
+    expect(row({})).toBe(true);
+    expect(row({ size: 9 })).toBe(false);
+    expect(row({ x: -2 })).toBe(false);
+
+    const unmoved = lookOf(styledClip());
+    expect(unmoved.killfeed).not.toHaveProperty("x");
+    expect(applyLook(placed, unmoved).killfeed).toMatchObject({ x: 0.3, y: 0.6, size: 1.5 });
+  });
+
   it("refuse saved rows that don't hold up", () => {
     loadClipTemplates("u5");
     const template = saveClipTemplate("A", styledClip())!;

@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { msg, t } from "@/lib/i18n";
 
 import { CHAT_EXTENSION, ChatTab } from "./clip-chat-tab";
-import { KillfeedTab } from "./clip-killfeed-tab";
+import { KILLFEED_EXTENSION, KillfeedTab } from "./clip-killfeed-tab";
 import { PicturesTab } from "./clip-pictures-tab";
 import { ChannelTagCover, ChannelTagTab, TAG_EXTENSION } from "./clip-tag-tab";
 import { editingPicture, setEditingPicture } from "./picture-style";
@@ -34,7 +34,7 @@ type ClipExtension = { id: string; name: string; tag?: string; summary: string; 
 
 const CLIP_EXTENSIONS: ClipExtension[] = [
   {
-    id: "valorant-killfeed",
+    id: KILLFEED_EXTENSION,
     name: msg("Killfeed"),
     tag: "Valorant",
     summary: msg("Kills the way they look in game, dropped onto your clip."),

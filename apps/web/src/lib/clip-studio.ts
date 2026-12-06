@@ -11,7 +11,7 @@ import { clipVisuals, type ClipVisualEffect } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
 import { killfeedAgent } from "@/lib/killfeed-assets";
-import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
+import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
 
@@ -152,7 +152,7 @@ export type ClipEdit = {
   /** A frame of it, when the stream has no storyboard. */
   thumb?: string;
   /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
-  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean };
+  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Pictures added to it: one riding the hook, others popping up over the captions. */
   images?: ClipImage[];
   /** The look new caption pictures start with: the one last used on all of them. */
@@ -232,6 +232,18 @@ export const killMotion = (clip: ClipEdit): KillMotion => ({
   vibrate: !!clip.killfeed?.vibrate,
   shine: !!clip.killfeed?.shine,
 });
+
+/** Where the clip's kills were put and how big. */
+export const killPlace = (clip: ClipEdit): KillPlace => ({ x: clip.killfeed?.x ?? null, y: clip.killfeed?.y ?? null, size: clip.killfeed?.size ?? 1 });
+
+/** How small and big the kills can be made, against their usual size. */
+export const KILL_SIZE = { min: 0.5, max: 1.5 };
+
+/** Whether the kills were moved or resized from where they go by themselves. */
+export const placedKills = (clip: ClipEdit): boolean => {
+  const place = killPlace(clip);
+  return place.x !== null || place.y !== null || place.size !== 1;
+};
 
 export type ClipStream = {
   video: StreamVideo;
@@ -587,7 +599,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
@@ -756,16 +768,22 @@ export const newImageId = newId;
 
 /** The kills the post shows, as drawn, on its own clock: each up for as long as the game shows one, or until the clip ends. */
 export function clipKills(clip: ClipEdit): { kill: ClipKill; start: number; end: number }[] {
+  return shownKills(clip).map(({ index: _index, ...kill }) => kill);
+}
+
+/** As `clipKills`, each with its place in the clip's own list of kills. */
+export function shownKills(clip: ClipEdit): { kill: ClipKill; start: number; end: number; index: number }[] {
   if (!clip.killfeed?.on) return [];
   const length = clipLength(clip);
   const agents = clip.killfeed.names === "agents";
   const named = (player: KillfeedPlayer): KillfeedPlayer => (agents ? { ...player, name: killfeedAgent(player.agent)?.name ?? player.agent } : player);
   return clip.killfeed.kills
-    .filter((kill) => kill.at >= clip.start && kill.at < clip.end && !clipCuts(clip).some(([from, to]) => kill.at >= from && kill.at < to))
-    .sort((a, b) => a.at - b.at)
-    .map((kill) => {
+    .map((kill, index) => ({ kill, index }))
+    .filter(({ kill }) => kill.at >= clip.start && kill.at < clip.end && !clipCuts(clip).some(([from, to]) => kill.at >= from && kill.at < to))
+    .sort((a, b) => a.kill.at - b.kill.at)
+    .map(({ kill, index }) => {
       const start = toClipTime(clip, kill.at);
-      return { kill: { ...kill, killer: named(kill.killer), victim: named(kill.victim) }, start: round(start), end: round(Math.min(length, start + KILLFEED_SECONDS)) };
+      return { kill: { ...kill, killer: named(kill.killer), victim: named(kill.victim) }, start: round(start), end: round(Math.min(length, start + KILLFEED_SECONDS)), index };
     });
 }
 

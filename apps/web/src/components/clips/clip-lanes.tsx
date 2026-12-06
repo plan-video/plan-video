@@ -21,6 +21,7 @@ import { t } from "@/lib/i18n";
 
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
+import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { inspectorTab, showInspectorTab } from "./clip-inspector";
 import { TAG_EXTENSION } from "./clip-tag-tab";
 import { openVisualEffect } from "./clip-visual-effects-tab";
@@ -58,13 +59,12 @@ const ICON_WIDTH = 18;
 /** Pixels a press moves before it drags the block instead of opening it. */
 const DRAG_MOVE = 3;
 const HOOK_SECONDS = { least: 1, most: 8 };
-const KILLFEED_EXTENSION = "valorant-killfeed";
 
 const round = (value: number, step: number) => Math.round(value / step) * step;
 
 const freePicture = (item: LaneItem): item is Extract<LaneItem, { kind: "picture" }> => item.kind === "picture" && item.image.on === "free";
 /** Placed at a moment by the person, so it can be dragged to another. */
-const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || freePicture(item);
+const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || item.kind === "kill" || freePicture(item);
 const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || freePicture(item);
 
 /** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
@@ -214,7 +214,10 @@ export function ClipLanes(props: ClipLanesProps) {
       if (item.kind === "chat") clip.chats = clip.chats?.map((chat) => (chat.id === item.chat.id ? { ...chat, at: next } : chat));
       else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
       else if (item.kind === "sound") clip.effects = clip.effects?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
-      else if (item.kind === "picture") {
+      else if (item.kind === "kill") {
+        const kill = clip.killfeed?.kills[item.index];
+        if (kill) kill.at = next;
+      } else if (item.kind === "picture") {
         const image = clip.images?.find((entry) => entry.id === item.image.id);
         if (image) image.at = next;
       }
@@ -254,11 +257,15 @@ export function ClipLanes(props: ClipLanesProps) {
       } else if (item.kind === "sound") {
         clip.effects = clip.effects?.filter((effect) => effect.id !== item.effect.id);
         if (!clip.effects?.length) delete clip.effects;
+      } else if (item.kind === "kill") {
+        if (!clip.killfeed) return;
+        clip.killfeed.kills = clip.killfeed.kills.filter((_, index) => index !== item.index);
+        if (!clip.killfeed.kills.length) clip.killfeed.on = false;
       } else if (item.kind === "picture") clip.images = clip.images?.filter((entry) => entry.id !== item.image.id);
     });
   };
 
-  const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : freePicture(item) ? item.image.at : item.start);
+  const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : freePicture(item) ? item.image.at : item.kind === "kill" ? item.kill.at : item.start);
   const secondsOf = (item: LaneItem) =>
     item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : freePicture(item) ? (item.image.seconds ?? FREE_PICTURE_SECONDS) : 0;
 

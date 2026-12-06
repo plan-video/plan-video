@@ -346,6 +346,34 @@ describe("killfeedBoxes", () => {
     }
   });
 
+  it("stacks the kills down from where they were put, at the size picked, clear of nothing and inside the frame", () => {
+    const { slots } = postLayout("split", source);
+    const captions = { middle: 400, size: 80 };
+    const place = { x: 0.4, y: 0.2, size: 1.5 };
+    const boxes = killfeedBoxes(slots, [kill(0, 5), kill(1, 6)], { captions, hook: { text: "4K", seconds: 3, y: 0.2 } }, place);
+    const height = KILL_HEIGHT * 1.5;
+    expect(boxes.map((box) => box.height)).toEqual([height, height]);
+    expect(boxes[0]!.y).toBe(0.2 * LAYOUT_HEIGHT);
+    expect(boxes[1]!.y).toBe(boxes[0]!.y + height + 8);
+    expect(boxes[0]!.x + boxes[0]!.width / 2).toBeCloseTo(0.4 * LAYOUT_WIDTH, 0);
+
+    // Off the edge, a kill stays whole on the frame.
+    const [edge] = killfeedBoxes(slots, [kill(0, 5)], none, { x: 1, y: 1, size: 1 });
+    expect(edge!.x + edge!.width).toBeLessThanOrEqual(LAYOUT_WIDTH);
+    expect(edge!.y + edge!.height).toBeLessThanOrEqual(LAYOUT_HEIGHT);
+
+    // Grown past the frame's width, a kill is held to it.
+    const [wide] = killfeedBoxes(slots, [{ width: 1200, height: 80, start: 0, end: 5 }], none, { x: 0.5, y: 0.2, size: 1.5 });
+    expect(wide!.width).toBeLessThanOrEqual(LAYOUT_WIDTH);
+    expect(wide!.x).toBeGreaterThanOrEqual(0);
+
+    // Size alone keeps the usual place, the kills grown.
+    const [usual] = killfeedBoxes(slots, [kill(10, 15)], none);
+    const [grown] = killfeedBoxes(slots, [kill(10, 15)], none, { x: null, y: null, size: 1.5 });
+    expect(grown!.y).toBe(usual!.y);
+    expect(grown!.height).toBe(height);
+  });
+
   it("puts each kill in the post for its own time, under the captions", () => {
     const scene = buildPost({
       name: "Clip",

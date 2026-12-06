@@ -8,7 +8,7 @@ import { importFiles } from "@/engine/asset-actions";
 import { KILLFEED_FOLDER } from "@/engine/killfeed-picture";
 import { generateProjectName } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
+import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type KillPlace, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
 import type { Box, Crops } from "@/lib/stream-layouts";
 
 import hookInUrl from "../../../../assets/sounds/hook-in.wav?url";
@@ -44,6 +44,7 @@ export type PostOptions = {
   /** Killfeed pictures, each up from `start` to `end` seconds into the post. */
   kills?: { file: File; start: number; end: number }[];
   killMotion?: PostKillMotion;
+  killPlace?: KillPlace;
   lines?: PostLines | null;
   /** Pictures riding the hook, or up over the captions from `start` to `end` seconds into the post. */
   images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number } & PictureMotion) | ({ file: File } & PostTag))[];
@@ -159,7 +160,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, killPlace: options.killPlace, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {

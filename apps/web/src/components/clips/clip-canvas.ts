@@ -9,7 +9,7 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, Token, WebFonts, getTextLook, poseAnimation, textBoxes, type AnimationPose, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
-import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postHook, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
@@ -491,6 +491,12 @@ function drawSelection(ctx: CanvasRenderingContext2D, box: Box, scale: number, l
 
 /** The channel tag's id among the boxes that can be picked up in the preview. */
 export const TAG_ID = "channel-tag";
+/** The killfeed's id among them: its kills move and resize as one. */
+export const KILLFEED_ID = "killfeed";
+
+/** Where the killfeed's first kill was last drawn, the middle of its top, in layout px: what a drag moves. */
+const killAnchors = new WeakMap<CanvasRenderingContext2D, { x: number; y: number }>();
+export const killAnchor = (ctx: CanvasRenderingContext2D) => killAnchors.get(ctx) ?? null;
 
 export type DrawnTag = ReturnType<typeof bakeTag>;
 
@@ -622,15 +628,27 @@ function shined(picture: HTMLCanvasElement, middle: number, width: number, heigh
 }
 
 /** The killfeed where the post puts it, moving and shining as the project's animations and shader do. */
-function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKill[], slots: Slot[], time: number, scale: number, middle: number) {
+/** Returns the box around the kills up at `time`, null when none is; held still while `still`, so they can be seen and dragged. */
+function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKill[], slots: Slot[], time: number, scale: number, middle: number, still: boolean): Box | null {
   const motion = killMotion(clip);
   const boxes = killfeedBoxes(
     slots,
     kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end })),
     { captions: clip.captions.on ? { middle: middle / scale, size: clip.captions.size } : null, hook: postHook(clip) },
+    killPlace(clip),
   );
+  if (boxes[0]) killAnchors.set(ctx, { x: boxes[0].x + boxes[0].width / 2, y: boxes[0].y });
+  let around: Box | null = null;
   boxes.forEach((box, i) => {
     if (time < box.start || time >= box.end) return;
+    around = around ? unionBox(around, box) : { x: box.x, y: box.y, width: box.width, height: box.height };
+    if (still) {
+      ctx.save();
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(kills[i]!.picture, box.x * scale, box.y * scale, box.width * scale, box.height * scale);
+      ctx.restore();
+      return;
+    }
     const age = time - box.start;
     const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
     if (age < KILL_IN_SECONDS && motion.animation !== "none") {
@@ -655,7 +673,14 @@ function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKi
     ctx.drawImage(picture, -width / 2, -height / 2, width, height);
     ctx.restore();
   });
+  return around;
 }
+
+const unionBox = (a: Box, b: Box): Box => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+};
 
 /** As the post draws them: bars filled, outlines stroked along the cam's edge. */
 export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: PostLines, scale: number) {
@@ -735,9 +760,14 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       ctx.restore();
     }
   }
-  if (kills.length) drawKills(ctx, clip, kills, shownSlots, time, scale, middle);
+  const killBox = kills.length ? drawKills(ctx, clip, kills, shownSlots, time, scale, middle, selected === KILLFEED_ID && resting) : null;
   drawnCaptions.set(ctx, { caption: clip.captions.on && clip.heard ? drawCaptions(ctx, clip, time, scale, middle) : null, auto });
   drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected, resting);
+  // Under everything picked up after it, as it's drawn under them.
+  if (killBox) {
+    drawnBoxes.set(ctx, [{ id: KILLFEED_ID, box: killBox }, ...(drawnBoxes.get(ctx) ?? [])]);
+    if (selected === KILLFEED_ID) drawSelection(ctx, killBox, scale);
+  }
   drawHook(ctx, clip, time, scale, shownSlots, images);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);

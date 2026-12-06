@@ -49,7 +49,7 @@ import {
   withCuts,
   type Cut,
 } from "@/lib/clip-cuts";
-import { clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
+import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
@@ -65,19 +65,20 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { CHAT_BOX, TAG_ID, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
-import { openExtension } from "./clip-extensions";
+import { CHAT_BOX, KILLFEED_ID, TAG_ID, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
+import { openExtension, openedExtension } from "./clip-extensions";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
 import { playHookSounds } from "./hook-sounds";
 import { playEffects, stopEffects } from "./effect-sounds";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { useMusicPreview } from "./clip-audio-tab";
 import { useCleanPreview } from "./clean-sound";
-import { ClipInspector, captionDrag, showInspectorTab } from "./clip-inspector";
+import { ClipInspector, captionDrag, inspectorTab, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
 import { templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
+import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
 import { CropEditor } from "./crop-editor";
 import { FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
@@ -220,7 +221,10 @@ export function ClipEditor(props: ClipEditorProps) {
   const oppositeCorner = (box: Box, n: number) => ({ x: n === 1 || n === 2 ? box.x : box.x + box.width, y: n >= 2 ? box.y : box.y + box.height });
 
   /** The box outlined in the preview: the caption picture being styled, else the tag while its settings are open. */
-  const selectedBox = () => editingPicture() ?? (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null);
+  const selectedBox = () =>
+    editingPicture() ??
+    (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null) ??
+    (inspectorTab() === "extensions" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
 
   const draw = () => {
     const ctx = canvas?.getContext("2d");
@@ -283,7 +287,8 @@ export function ClipEditor(props: ClipEditorProps) {
   const removeChosenBox = () => {
     const id = chosenBox();
     setChosenBox(null);
-    if (!id) return;
+    // Its kills go one at a time, in the Killfeed panel or on the timeline.
+    if (!id || id === KILLFEED_ID) return;
     if (editingPicture() === id) setEditingPicture(null);
     const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images }));
     props.update((clip) => {
@@ -322,6 +327,13 @@ export function ClipEditor(props: ClipEditorProps) {
       setChosenBox(id);
       const { box } = corner;
       const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      if (id === KILLFEED_ID) {
+        // Grows from the middle of its top, where it hangs from.
+        const pivot = killAnchor(ctx) ?? { x: box.x + box.width / 2, y: box.y };
+        resized = { id, middle: pivot, pivot, from: Math.max(1, Math.hypot(at.x - pivot.x, at.y - pivot.y)), size: killPlace(props.clip).size, corner: corner.corner, box };
+        canvas.setPointerCapture(event.pointerId);
+        return;
+      }
       const size = id === TAG_ID ? clipTagOf(props.clip.tag).size : pictureStyleOf(props.clip.images?.find((entry) => entry.id === id)?.style).size;
       // A tag scales from the corner across from the one pulled; a picture from its middle.
       const pivot = id === TAG_ID ? oppositeCorner(box, corner.corner) : middle;
@@ -345,6 +357,14 @@ export function ClipEditor(props: ClipEditorProps) {
     }
     grabbed = true;
     setChosenBox(hit.id);
+    if (hit.id === KILLFEED_ID) {
+      showInspectorTab("extensions");
+      openExtension(KILLFEED_EXTENSION);
+      const anchor = killAnchor(ctx) ?? { x: hit.box.x + hit.box.width / 2, y: hit.box.y };
+      dragged = { id: hit.id, dx: at.x - anchor.x, dy: at.y - anchor.y };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
       showInspectorTab("extensions");
       openExtension(hit.id === TAG_ID ? TAG_EXTENSION : CHAT_EXTENSION);
@@ -362,6 +382,18 @@ export function ClipEditor(props: ClipEditorProps) {
   };
   const movePicture = (event: PointerEvent) => {
     const at = layoutPoint(event);
+    if (resized?.id === KILLFEED_ID) {
+      const { pivot, from, size } = resized;
+      const next = Math.round(Math.min(KILL_SIZE.max, Math.max(KILL_SIZE.min, (size * Math.hypot(at.x - pivot.x, at.y - pivot.y)) / from)) * 20) / 20;
+      const x = Math.round((pivot.x / LAYOUT_WIDTH) * 1000) / 1000;
+      const y = Math.round((pivot.y / LAYOUT_HEIGHT) * 1000) / 1000;
+      const place = killPlace(props.clip);
+      if (place.size !== next || place.x !== x || place.y !== y)
+        props.update((clip) => {
+          if (clip.killfeed) Object.assign(clip.killfeed, { size: next, x, y });
+        });
+      return;
+    }
     if (resized) {
       const { id, middle, pivot, from, size, corner, box } = resized;
       const range = id === TAG_ID ? TAG_SIZE : PICTURE_SIZE;
@@ -413,6 +445,10 @@ export function ClipEditor(props: ClipEditorProps) {
     const x = Math.abs(middle - LAYOUT_WIDTH / 2) < 16 ? 0.5 : Math.min(1, Math.max(0, middle / LAYOUT_WIDTH));
     const y = Math.min(1, Math.max(0, (at.y - dy) / LAYOUT_HEIGHT));
     props.update((clip) => {
+      if (id === KILLFEED_ID) {
+        if (clip.killfeed) Object.assign(clip.killfeed, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+        return;
+      }
       if (id === TAG_ID) {
         clip.tag = { ...clipTagOf(clip.tag), x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
         return;

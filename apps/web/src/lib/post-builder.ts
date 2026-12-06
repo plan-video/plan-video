@@ -151,6 +151,8 @@ export type PostSpec = {
   kills?: PostKill[];
   /** How they come in and go, and whether they vibrate or shine; they slide in when left out. */
   killMotion?: PostKillMotion;
+  /** Where the kills were put and how big; where they go by themselves when left out. */
+  killPlace?: KillPlace;
   /** Lines between the cams and around floating ones; none when left out. */
   lines?: PostLines | null;
   /** The hook's sounds, imported into the project. */
@@ -357,10 +359,12 @@ export function buildPost(spec: PostSpec): PostNode {
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
   const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : perClip[0] ? captionsAt(firstSlots, hookShown) : null;
   if (spec.kills?.length) {
-    const boxes = killfeedBoxes(perClip[0]?.slots ?? [], spec.kills, {
-      captions: placed === null ? null : { middle: placed, size: captions?.fontSize ?? KILL_CAPTION_SIZE },
-      hook: hookShown,
-    });
+    const boxes = killfeedBoxes(
+      perClip[0]?.slots ?? [],
+      spec.kills,
+      { captions: placed === null ? null : { middle: placed, size: captions?.fontSize ?? KILL_CAPTION_SIZE }, hook: hookShown },
+      spec.killPlace,
+    );
     const motion = spec.killMotion ?? { animation: "slide", vibrate: false, shine: false };
     spec.kills.forEach((kill, i) => children.push(killNode(kill, boxes[i]!, i + 1, motion)));
   }
@@ -492,15 +496,21 @@ export function killfeedBoxes(
   slots: Slot[],
   kills: { width: number; height: number; start: number; end: number }[],
   avoid: { captions: { middle: number; size: number } | null; hook: PostHook | null },
+  place?: KillPlace,
 ): KillBox[] {
+  // Grown, the widest kill still fits across the frame.
+  const widest = Math.max(1, ...kills.map((kill) => (KILL_HEIGHT * kill.width) / kill.height));
+  const size = Math.min(place?.size ?? 1, Math.max(1, LAYOUT_WIDTH / widest));
+  if (place && place.x !== null && place.y !== null) return placedBoxes(place.x, place.y, kills, Math.round(KILL_HEIGHT * size));
   const area = feedArea(slots);
-  if (area) return feedBoxes(area, kills);
+  if (area) return feedBoxes(area, kills, size);
+  const killHeight = Math.round(KILL_HEIGHT * size);
   const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
   const right = Math.min(LAYOUT_WIDTH, game.x + game.width) - KILL_MARGIN;
   let top = Math.max(KILL_TOP, game.y + KILL_MARGIN);
   if (avoid.hook) top = Math.max(top, hookBottom(slots, avoid.hook) + KILL_MARGIN);
   const words = avoid.captions;
-  if (words && words.middle + words.size > top - KILL_GAP && words.middle - words.size < top + 3 * KILL_HEIGHT) {
+  if (words && words.middle + words.size > top - KILL_GAP && words.middle - words.size < top + 3 * killHeight) {
     top = words.middle + words.size + KILL_MARGIN;
   }
   const rows: number[] = [];
@@ -508,8 +518,8 @@ export function killfeedBoxes(
     let row = rows.findIndex((until) => until <= kill.start);
     if (row < 0) row = rows.length;
     rows[row] = kill.end;
-    const width = Math.round((KILL_HEIGHT * kill.width) / kill.height);
-    return { x: Math.max(0, right - width), y: Math.round(top + row * (KILL_HEIGHT + KILL_GAP)), width, height: KILL_HEIGHT, start: kill.start, end: kill.end };
+    const width = Math.round((killHeight * kill.width) / kill.height);
+    return { x: Math.max(0, right - width), y: Math.round(top + row * (killHeight + KILL_GAP)), width, height: killHeight, start: kill.start, end: kill.end };
   });
 }
 
@@ -518,7 +528,7 @@ const FEED_KILL_HEIGHT = 80;
 const FEED_KILL_WIDTH = 0.8;
 
 /** In a layout's own killfeed: centred, stacked down from its top, as big as the most kills shown at once allow. */
-function feedBoxes(area: Box, kills: { width: number; height: number; start: number; end: number }[]): KillBox[] {
+function feedBoxes(area: Box, kills: { width: number; height: number; start: number; end: number }[], size: number): KillBox[] {
   const rows: number[] = [];
   const placed = kills.map((kill) => {
     let row = rows.findIndex((until) => until <= kill.start);
@@ -529,12 +539,29 @@ function feedBoxes(area: Box, kills: { width: number; height: number; start: num
   const top = Math.max(area.y, KILL_TOP);
   const room = area.y + area.height - top;
   const count = Math.max(1, rows.length);
-  const height = Math.min(FEED_KILL_HEIGHT, Math.floor((room - (count - 1) * KILL_GAP) / count));
+  const height = Math.min(Math.round(FEED_KILL_HEIGHT * size), Math.floor((room - (count - 1) * KILL_GAP) / count));
   return kills.map((kill, i) => {
     const shown = Math.min(height, (area.width * FEED_KILL_WIDTH * kill.height) / kill.width);
     const width = Math.round((shown * kill.width) / kill.height);
     const y = top + placed[i]! * (height + KILL_GAP) + (height - shown) / 2;
     return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(y), width, height: Math.round(shown), start: kill.start, end: kill.end };
+  });
+}
+
+/** Where the person put the killfeed: the middle of its top as shares of the frame (null where it goes by itself), and its size against the usual. */
+export type KillPlace = { x: number | null; y: number | null; size: number };
+
+/** Stacked down from (x, y), each new one in the highest row free when it comes in, every one whole on the frame. */
+function placedBoxes(x: number, y: number, kills: { width: number; height: number; start: number; end: number }[], height: number): KillBox[] {
+  const rows: number[] = [];
+  return kills.map((kill) => {
+    let row = rows.findIndex((until) => until <= kill.start);
+    if (row < 0) row = rows.length;
+    rows[row] = kill.end;
+    const width = Math.round((height * kill.width) / kill.height);
+    const left = Math.min(LAYOUT_WIDTH - width, Math.max(0, x * LAYOUT_WIDTH - width / 2));
+    const top = Math.min(LAYOUT_HEIGHT - height, Math.max(0, y * LAYOUT_HEIGHT + row * (height + KILL_GAP)));
+    return { x: Math.round(left), y: Math.round(top), width, height, start: kill.start, end: kill.end };
   });
 }
 

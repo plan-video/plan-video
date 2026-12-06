@@ -12,7 +12,7 @@ import { clipEffects } from "@/lib/clip-sound-effects";
 import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
 import { chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
 import { clipLength } from "@/lib/clip-cuts";
-import { clipPictures, clipMade, clipPostOptions, hookImages, killMotion, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { clipPictures, clipMade, clipPostOptions, hookImages, killMotion, killPlace, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { clipTagOf, tagIn, tagPng, tagWindow } from "@/lib/clip-tag";
 import { uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
@@ -62,7 +62,7 @@ export async function clipProject(
   signal?.throwIfAborted();
   const soundTrack = await cleanSoundFile(clip, loaded);
   signal?.throwIfAborted();
-  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
+  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   const key = projectKey(project);
   remember({ key, made, fps });

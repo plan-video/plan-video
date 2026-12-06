@@ -5,7 +5,7 @@
 // What's on a clip, laid out in rows under its timeline, in broadcast seconds like the rest of the bar.
 
 import { clipCuts, clipLength, keptPieces, toBroadcast, toClipTime } from "@/lib/clip-cuts";
-import { FREE_PICTURE_SECONDS, captionImages, clipKills, hookImages, musicSeconds, type ClipEdit, type ClipImage, type ClipKill, type ClipMusic } from "@/lib/clip-studio";
+import { FREE_PICTURE_SECONDS, captionImages, hookImages, shownKills, musicSeconds, type ClipEdit, type ClipImage, type ClipKill, type ClipMusic } from "@/lib/clip-studio";
 import { chatLookOf, type ClipChat } from "@/lib/clip-chat-messages";
 import { tagShown, tagWindow } from "@/lib/clip-tag";
 
@@ -24,7 +24,7 @@ export type LaneItem = { key: string; start: number; end: number; off?: boolean 
   | { kind: "visual"; effect: ClipVisualEffect }
   | { kind: "sound"; effect: ClipSoundEffect }
   | { kind: "music"; music: ClipMusic }
-  | { kind: "kill"; kill: ClipKill }
+  | { kind: "kill"; kill: ClipKill; index: number }
 );
 
 export type LaneKind = LaneItem["kind"];
@@ -74,7 +74,7 @@ export function laneItems(clip: ClipEdit, video: Pick<StreamVideo, "channel" | "
   for (const effect of clip.effects ?? []) items.push({ key: `sound:${effect.id}`, kind: "sound", effect, ...placed(effect.at, effect.seconds) });
   if (clip.music && musicSeconds(clip.music, length) > 0) items.push({ key: "music", kind: "music", music: clip.music, ...span(0, musicSeconds(clip.music, length)) });
 
-  clipKills(clip).forEach(({ kill, start, end }, i) => items.push({ key: `kill:${i}`, kind: "kill", kill, ...span(start, end) }));
+  shownKills(clip).forEach(({ kill, start, end, index }) => items.push({ key: `kill:${index}`, kind: "kill", kill, index, ...span(start, end) }));
   return items;
 }
 
