@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { chatText, findKickClips, kickChannel, kickStreamClips, readKickChat } from "./kick.mjs";
+import { chatText, findKickClips, findKickVideo, kickChannel, kickStreamClips, readKickChat } from "./kick.mjs";
 import { parseChannel, parseLink, sourceOfId } from "./sources.mjs";
 import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
 import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
@@ -9,8 +9,9 @@ import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtub
 const UUID = "db689b68-5d13-4eb7-8851-779ff19115ee";
 
 test("a link is read for the platform it's on, and a broadcast's id says which one it was", () => {
-  assert.deepEqual(parseLink(`https://kick.com/adinross/videos/${UUID}`), { source: "kick", vod: UUID });
-  assert.deepEqual(parseLink(`kick.com/video/${UUID}`), { source: "kick", vod: UUID });
+  assert.deepEqual(parseLink(`https://kick.com/AdinRoss/videos/${UUID}`), { source: "kick", channel: "adinross", vod: UUID });
+  // Kick's old page for a broadcast, without its channel, is gone.
+  assert.equal(parseLink(`kick.com/video/${UUID}`), null);
   assert.deepEqual(parseLink("https://kick.com/xQc"), { source: "kick", channel: "xqc" });
   assert.deepEqual(parseLink("https://www.youtube.com/watch?v=NIPrakjLo-U&t=40s"), { source: "youtube", vod: "NIPrakjLo-U" });
   assert.deepEqual(parseLink("https://youtu.be/NIPrakjLo-U"), { source: "youtube", vod: "NIPrakjLo-U" });
@@ -21,7 +22,8 @@ test("a link is read for the platform it's on, and a broadcast's id says which o
   assert.equal(parseLink("https://kick.com.evil.example/xqc"), null);
 
   assert.deepEqual(sourceOfId("2940471411"), { source: "twitch", vod: "2940471411" });
-  assert.deepEqual(sourceOfId(`kick:${UUID}`), { source: "kick", vod: UUID });
+  assert.deepEqual(sourceOfId(`kick:adin-ross-${UUID}`), { source: "kick", channel: "adin-ross", vod: UUID });
+  assert.equal(sourceOfId(`kick:${UUID}`), null);
   assert.deepEqual(sourceOfId("yt:NIPrakjLo-U"), { source: "youtube", vod: "NIPrakjLo-U" });
   assert.equal(sourceOfId("yt:../../etc"), null);
   assert.equal(sourceOfId("kick:nope"), null);
@@ -38,6 +40,7 @@ test("a channel is read from its link on any platform, or its name on the one pi
   assert.deepEqual(parseChannel("twitch", "https://www.youtube.com/@ludwig/streams"), { source: "youtube", login: "@ludwig" });
   assert.deepEqual(parseChannel("twitch", " Lirik "), { source: "twitch", login: "lirik" });
   assert.deepEqual(parseChannel("kick", "@adin-ross"), { source: "kick", login: "adin-ross" });
+  assert.equal(parseChannel("kick", `kick.com/xqc/videos/${UUID}`), null);
   assert.deepEqual(parseChannel("youtube", "LinusTechTips"), { source: "youtube", login: "@LinusTechTips" });
   // A stream's link isn't a channel, and a name has to fit the platform it's for.
   assert.equal(parseChannel("twitch", "https://www.twitch.tv/videos/2940471411"), null);
@@ -97,14 +100,17 @@ test("a Twitch broadcast's viewer clips end where Twitch says, with the busiest 
 });
 
 test("a Kick channel lists its finished broadcasts and its clips, and leaves out what it can't open", async () => {
-  const uuid = "6060da49-216a-4828-ac41-62d307ce8825";
+  const uuid = "01a247c3-f3d0-7b2c-91cd-21dc0a6251ff";
+  const thumb = "https://web.kick.com/api/v1/videos/01a247c3-f3d0-7b2c-91cd-21dc0a6251ff/thumbnails/27040000.jpeg?cwt=x";
   const answers = {
-    "/api/v2/channels/xqc": { slug: "xqc", user: { username: "xQc", profile_pic: "https://files.kick.com/p.webp" } },
-    "/api/v2/channels/xqc/videos": [
-      { is_live: true, session_title: "live now", duration: 0, video: { uuid: "ab50658c-3257-4bbc-a1a0-fa82a30c3f70" } },
-      { is_live: false, session_title: "yesterday", duration: 41_017_000, start_time: "2026-11-27 21:54:07", categories: [{ name: "Just Chatting" }], source: "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/11/27/21/54/grz1HiLuGURr/media/hls/master.m3u8", video: { uuid: uuid.toUpperCase() } },
-      { is_live: false, session_title: "short", duration: 90_000, source: "https://evil.example/media/hls/master.m3u8", video: { uuid: "ab50658c-3257-4bbc-a1a0-fa82a30c3f71" } },
-    ],
+    "/api/v2/channels/xqc": { id: 668, slug: "xqc", user: { username: "xQc", profile_pic: "https://files.kick.com/p.webp" } },
+    "web.kick.com/api/v1/channels/668/videos": {
+      data: [
+        { is_live: true, title: "live now", duration: 0, id: "01a247c3-f3d0-7b2c-91cd-21dc0a6251f0" },
+        { is_live: false, title: "yesterday", duration: 41_017, start_time: "2026-11-27T21:54:07Z", category: { name: "Just Chatting" }, recording_url: "", thumbnail: { src: thumb }, id: uuid.toUpperCase() },
+        { is_live: false, title: "short", duration: 90, thumbnail: { src: "https://evil.example/t.jpeg" }, id: "01a247c3-f3d0-7b2c-91cd-21dc0a6251f1" },
+      ],
+    },
     "/api/v2/channels/xqc/clips": {
       clips: [
         { id: "clip_01M7QZ864DK0K76T3Q16X01S9B", title: "lmlml", duration: 30, views: 32322, created_at: "2026-11-18T18:38:41.637663Z", thumbnail_url: "https://clips.kick.com/t.webp", category: { name: "Just Chatting" } },
@@ -112,20 +118,17 @@ test("a Kick channel lists its finished broadcasts and its clips, and leaves out
       ],
     },
   };
-  const fetchImpl = async (url) => {
-    const body = answers[new URL(url).pathname];
-    return body ? { ok: true, status: 200, json: async () => body } : { ok: false, status: 404, json: async () => null };
-  };
+  const fetchImpl = kickAnswers(answers);
   const listing = await kickChannel("xqc", fetchImpl);
   assert.deepEqual(listing.channel, { source: "kick", login: "xqc", name: "xQc", picture: "https://files.kick.com/p.webp" });
   assert.deepEqual(listing.streams[0], {
-    id: `kick:${uuid}`,
+    id: `kick:xqc-${uuid}`,
     source: "kick",
     title: "yesterday",
     seconds: 41017,
     createdAt: "2026-11-27T21:54:07.000Z",
     game: "Just Chatting",
-    thumb: "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/11/27/21/54/grz1HiLuGURr/media/thumbnails/thumb5.jpg",
+    thumb,
   });
   assert.equal(listing.streams[1].thumb, null);
   assert.deepEqual(listing.clips.map((clip) => [clip.id, clip.channel, clip.login]), [["kickclip:clip_01M7QZ864DK0K76T3Q16X01S9B", "xQc", "xqc"]]);
@@ -133,8 +136,40 @@ test("a Kick channel lists its finished broadcasts and its clips, and leaves out
   await assert.rejects(kickChannel("nobody", fetchImpl), { status: 404 });
 });
 
+/** Kick answering from `answers`, keyed by path on kick.com or by host and path elsewhere. */
+function kickAnswers(answers) {
+  return async (url) => {
+    const { host, pathname } = new URL(url);
+    const body = answers[host === "kick.com" ? pathname : `${host}${pathname}`];
+    return body ? { ok: true, status: 200, json: async () => body } : { ok: false, status: 404, json: async () => null };
+  };
+}
+
+test("a Kick broadcast is found under its channel, from its link or as the channel's latest", async () => {
+  const uuid = "01a247c3-f3d0-7b2c-91cd-21dc0a6251ff";
+  const master = "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/12/5/19/52/u2mImHYI74Fp/media/hls/master.m3u8";
+  const video = { id: uuid, is_live: false, title: "yesterday", duration: 54_080, start_time: "2026-12-05T19:52:34Z", recording_url: master, category: { name: "Just Chatting" }, channel: { id: 668, slug: "xqc", username: "xQc" } };
+  const fetchImpl = kickAnswers({
+    "/api/v2/channels/xqc": { id: 668, slug: "xqc", user: { username: "xQc" } },
+    "web.kick.com/api/v1/channels/668/videos": { data: [{ id: "01a247c3-f3d0-7b2c-91cd-21dc0a6251f0", is_live: true }, { ...video, recording_url: "" }] },
+    [`web.kick.com/api/v1/channels/668/videos/${uuid}`]: { data: video },
+    "web.kick.com/api/v1/channels/668/videos/01a247c3-f3d0-7b2c-91cd-21dc0a6251f1": { data: { ...video, recording_url: "https://evil.example/media/hls/master.m3u8" } },
+  });
+  const found = await findKickVideo({ channel: "xqc", vod: uuid }, fetchImpl);
+  assert.equal(found.id, `kick:xqc-${uuid}`);
+  assert.equal(found.master, master);
+  assert.equal(found.seconds, 54_080);
+  assert.equal(found.channelId, 668);
+  assert.equal(found.startedAt, Date.parse("2026-12-05T19:52:34Z"));
+  assert.equal(found.poster, master.replace("hls/master.m3u8", "thumbnails/thumb5.jpg"));
+  assert.deepEqual(sourceOfId(found.id), { source: "kick", channel: "xqc", vod: uuid });
+  assert.equal((await findKickVideo({ channel: "xqc" }, fetchImpl)).id, found.id);
+  await assert.rejects(findKickVideo({ channel: "xqc", vod: "01a247c3-f3d0-7b2c-91cd-21dc0a6251f1" }, fetchImpl), { status: 404 });
+  await assert.rejects(findKickVideo({ channel: "nobody", vod: uuid }, fetchImpl), { status: 404 });
+});
+
 const started = Date.parse("2026-11-26T18:00:00Z");
-const kickVideo = { channelId: 1, startedAt: started, seconds: 600, login: "adinross", livestreamId: 77 };
+const kickVideo = { channelId: 1, startedAt: started, seconds: 600, login: "adinross" };
 const at = (seconds) => new Date(started + seconds * 1000).toISOString();
 
 /** Kick's history: `perSecond` messages a second; a page is the 16 after the time asked; the first ask is refused as busy. */
@@ -171,16 +206,17 @@ test("busy Kick chat is sampled, and each sample weighs for the stretch it stand
 });
 
 test("a Kick clip is placed by when it was made, when Kick doesn't say where it starts", async () => {
-  const fetchImpl = async () => ({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      clips: [
-        { livestream_id: 77, duration: 30, vod_starts_at: 0, created_at: at(330), views: 900, title: "no way" },
-        { livestream_id: 77, duration: 20, vod_starts_at: 100, created_at: at(999), views: 10, title: "given" },
-        { livestream_id: 12, duration: 30, created_at: at(200), views: 5000, title: "another stream" },
-      ],
-    }),
+  const clips = {
+    clips: [
+      { livestream_id: 77, duration: 30, vod_starts_at: 0, created_at: at(330), views: 900, title: "no way" },
+      { livestream_id: 77, duration: 20, vod_starts_at: 100, created_at: at(999), views: 10, title: "given" },
+      { livestream_id: 12, duration: 30, created_at: at(200), views: 5000, title: "another stream" },
+    ],
+  };
+  // Clips name their broadcast by the old list's number, found by when it started.
+  const fetchImpl = kickAnswers({
+    "/api/v2/channels/adinross/clips": clips,
+    "/api/v2/channels/adinross/videos": [{ id: 12, start_time: "2026-11-25 18:00:00" }, { id: 77, start_time: "2026-11-26 18:00:00" }],
   });
   assert.deepEqual(await findKickClips(kickVideo, fetchImpl), [
     { start: 300, duration: 30, views: 900, title: "no way" },
@@ -190,6 +226,9 @@ test("a Kick clip is placed by when it was made, when Kick doesn't say where it 
     [null, 300, at(330)],
     [null, 100, at(999)],
   ]);
+  // A broadcast past the old list keeps the clips made while it ran.
+  const unlisted = await findKickClips(kickVideo, kickAnswers({ "/api/v2/channels/adinross/clips": clips }));
+  assert.deepEqual(unlisted.map((clip) => clip.title), ["no way", "another stream"]);
   assert.equal(chatText("W [emote:2894538:adinW]"), "W adinW");
 });
 

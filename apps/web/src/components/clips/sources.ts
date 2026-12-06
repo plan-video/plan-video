@@ -19,7 +19,10 @@ export function linkSource(link: string): StreamSource | undefined {
 export function sourceUrl(id: string, source: StreamSource | undefined, login = ""): string {
   if (id.startsWith("twclip:")) return `https://clips.twitch.tv/${id.slice(7)}`;
   if (id.startsWith("kickclip:")) return `https://kick.com/${login}/clips/${id.slice(9)}`;
-  if (source === "kick") return `https://kick.com/video/${id.replace(/^kick:/, "")}`;
+  if (source === "kick") {
+    const [, channel, video] = /^kick:(.+)-([0-9a-f-]{36})$/.exec(id) ?? [];
+    return channel ? `https://kick.com/${channel}/videos/${video}` : `https://kick.com/${login}`;
+  }
   if (source === "youtube") return `https://www.youtube.com/watch?v=${id.replace(/^yt:/, "")}`;
   return `https://www.twitch.tv/videos/${id}`;
 }

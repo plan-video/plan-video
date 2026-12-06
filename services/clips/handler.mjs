@@ -14,6 +14,7 @@ import { contactSheet } from "./frames.mjs";
 import { joinSpans, keepSignals, keptSignals, voiceOf } from "./find.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
+import { kickVideoId } from "./kick.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
@@ -192,7 +193,8 @@ function readJson(req, max = 8 * 1024) {
 /** A broadcast link's id as the browser keeps it (see sourceOfId); null for a channel's latest broadcast. */
 function broadcastOf(link) {
   if (!link.vod) return null;
-  return link.source === "twitch" ? link.vod : `${link.source === "kick" ? "kick" : "yt"}:${link.vod}`;
+  if (link.source === "kick") return kickVideoId(link.channel, link.vod);
+  return link.source === "twitch" ? link.vod : `yt:${link.vod}`;
 }
 
 /** UTC months, as clip_scans keys them. */

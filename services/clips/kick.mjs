@@ -1,4 +1,4 @@
-// Reads public Kick broadcasts through kick.com's own API, the one its site uses; no keys needed.
+// Reads public Kick broadcasts through the APIs kick.com's own site uses; no keys needed.
 // Kick's video is Amazon IVS, the same HLS as Twitch's, so the pieces are read the same way.
 
 import { spawn } from "node:child_process";
@@ -6,6 +6,8 @@ import { spawn } from "node:child_process";
 import { StreamError } from "./hls.mjs";
 
 const SITE = "https://kick.com";
+/** Past broadcasts moved here in December 2026, asked by the channel's number and given new ids. */
+const VIDEOS = "https://web.kick.com/api/v1/channels";
 const TIMEOUT_MS = 15_000;
 // kick.com answers browsers; a bare client is often turned away by its firewall.
 const HEADERS = { Accept: "application/json", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" };
@@ -20,7 +22,7 @@ const CHAT_AT_ONCE = 4;
 const BUSY_TRIES = 4;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** `{ vod }` for a past broadcast (its uuid), `{ channel }` for a channel's latest, or null. */
+/** `{ channel, vod }` for a past broadcast, `{ channel }` for a channel's latest, or null. */
 export function parseKickLink(input) {
   let url;
   try {
@@ -31,8 +33,7 @@ export function parseKickLink(input) {
   }
   if (!/^(www\.)?kick\.com$/i.test(url.hostname)) return null;
   const parts = url.pathname.split("/").filter(Boolean);
-  const uuid = parts.find((part) => UUID.test(part));
-  if (uuid && (parts[0] === "video" || parts[1] === "videos")) return { vod: uuid.toLowerCase() };
+  if (parts.length === 3 && parts[1] === "videos" && SLUG.test(parts[0]) && UUID.test(parts[2])) return { channel: parts[0].toLowerCase(), vod: parts[2].toLowerCase() };
   if (parts.length === 1 && SLUG.test(parts[0]) && !NOT_CHANNELS.has(parts[0].toLowerCase())) return { channel: parts[0].toLowerCase() };
   if (parts.length === 2 && parts[1] === "videos" && SLUG.test(parts[0])) return { channel: parts[0].toLowerCase() };
   return null;
@@ -62,12 +63,12 @@ export function curlFetch(url, { headers = {}, signal } = {}) {
   });
 }
 
-/** kick.com's JSON at `path`; null when it isn't there. A "slow down" is waited out a few times. */
+/** Kick's JSON at `path` on kick.com, or a full address; null when it isn't there. A "slow down" is waited out a few times. */
 async function kickJson(path, fetchImpl, pause = wait) {
   for (let attempt = 0; ; attempt++) {
     let res;
     try {
-      res = await fetchImpl(`${SITE}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetchImpl(path.startsWith("https://") ? path : `${SITE}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       throw new StreamError(502, "Kick couldn't be reached. Try again in a moment.");
     }
@@ -90,36 +91,55 @@ const toTime = (value) => {
   return Number.isFinite(ms) ? ms : null;
 };
 
+/** A broadcast's id as the browser keeps it: Kick's video ids are only found under their channel. */
+export const kickVideoId = (login, uuid) => `kick:${login}-${uuid}`;
+
+async function findChannel(slug, fetchImpl) {
+  const channel = await kickJson(`/api/v2/channels/${encodeURIComponent(slug)}`, fetchImpl);
+  if (!channel?.slug || channel.id == null) throw new StreamError(404, "There's no Kick channel with that name.");
+  return channel;
+}
+
+const onKick = (url) => {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && /(^|\.)kick\.com$/.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+
 /** The broadcast, with what the scan needs to read it. */
 export async function findKickVideo(link, fetchImpl = curlFetch) {
+  const channel = await findChannel(link.channel, fetchImpl);
+  const videos = `${VIDEOS}/${encodeURIComponent(channel.id)}/videos`;
   let uuid = link.vod;
   if (!uuid) {
-    const list = await kickJson(`/api/v2/channels/${encodeURIComponent(link.channel)}/videos`, fetchImpl);
-    if (!Array.isArray(list)) throw new StreamError(404, "There's no Kick channel with that name.");
-    const latest = list.find((entry) => entry?.video?.uuid && !entry.is_live);
+    const list = await kickJson(videos, fetchImpl);
+    const latest = (Array.isArray(list?.data) ? list.data : []).find((entry) => UUID.test(entry?.id ?? "") && !entry.is_live);
     if (!latest) throw new StreamError(404, "That channel has no past broadcasts on Kick.");
-    uuid = latest.video.uuid;
+    uuid = latest.id;
   }
-  const video = await kickJson(`/api/v1/video/${encodeURIComponent(uuid)}`, fetchImpl);
-  const stream = video?.livestream;
-  if (!video?.source || !stream) throw new StreamError(404, "That broadcast isn't on Kick any more, or it's private.");
-  const channel = stream.channel ?? {};
-  const started = toTime(stream.start_time) ?? toTime(stream.created_at);
+  const video = (await kickJson(`${videos}/${encodeURIComponent(uuid)}`, fetchImpl))?.data;
+  const master = String(video?.recording_url ?? "");
+  if (!onKick(master)) throw new StreamError(404, "That broadcast isn't on Kick any more, or it's private.");
+  const login = video.channel?.slug || channel.slug;
+  const started = toTime(video.start_time);
+  const seconds = Math.round(Number(video.duration) || 0);
   return {
-    id: `kick:${String(video.uuid ?? uuid).toLowerCase()}`,
+    id: kickVideoId(login, String(video.id ?? uuid).toLowerCase()),
     source: "kick",
-    title: String(stream.session_title ?? ""),
-    seconds: Math.round((Number(stream.duration) || 0) / 1000),
-    channel: channel.user?.username || channel.slug || "",
-    login: channel.slug || "",
-    game: stream.categories?.[0]?.name || "",
+    title: String(video.title ?? ""),
+    seconds,
+    channel: video.channel?.username || channel.user?.username || login,
+    login,
+    game: video.category?.name || "",
     createdAt: started ? new Date(started).toISOString() : null,
-    recording: !!stream.is_live,
-    poster: broadcastThumb(video.source, Math.round((Number(stream.duration) || 0) / 1000)),
+    recording: !!video.is_live,
+    poster: broadcastThumb(master, seconds),
     // For the scan, not the browser.
-    master: String(video.source),
-    channelId: channel.id ?? stream.channel_id ?? null,
-    livestreamId: stream.id ?? null,
+    master,
+    channelId: channel.id,
     startedAt: started,
   };
 }
@@ -188,10 +208,21 @@ export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_S
  * sometimes, so a clip's end is taken from when it was made.
  */
 export async function kickStreamClips(video, fetchImpl = curlFetch) {
-  if (!video.login || video.livestreamId === null) return [];
-  const page = await kickJson(`/api/v2/channels/${encodeURIComponent(video.login)}/clips?sort=view&time=all`, fetchImpl).catch(() => null);
+  if (!video.login || video.startedAt === null) return [];
+  const [page, old] = await Promise.all([
+    kickJson(`/api/v2/channels/${encodeURIComponent(video.login)}/clips?sort=view&time=all`, fetchImpl).catch(() => null),
+    kickJson(`/api/v2/channels/${encodeURIComponent(video.login)}/videos`, fetchImpl).catch(() => null),
+  ]);
+  // Clips still name their broadcast by the old list's number; past that list, by when they were made.
+  const livestreamId = (Array.isArray(old) ? old : []).find((entry) => Math.abs((toTime(entry?.start_time) ?? -Infinity) - video.startedAt) < 60_000)?.id;
+  const ended = video.startedAt + (video.seconds + 120) * 1000;
+  const ofThis = (clip) => {
+    if (livestreamId != null) return String(clip?.livestream_id) === String(livestreamId);
+    const made = toTime(clip?.created_at);
+    return made !== null && made >= video.startedAt && made <= ended;
+  };
   return (page?.clips ?? []).flatMap((clip) => {
-    if (String(clip?.livestream_id) !== String(video.livestreamId)) return [];
+    if (!ofThis(clip)) return [];
     const duration = Number(clip.duration) || 0;
     if (!(duration > 0)) return [];
     let start = Number(clip.vod_starts_at) || 0;
@@ -225,9 +256,8 @@ const kickThumb = (value) => {
 };
 
 /**
- * A frame from a broadcast's recording: IVS keeps one a minute beside the HLS, public and stable. Kick's
- * list only offers the channel's live picture, the same for every broadcast. A few minutes in skips most
- * "starting soon" screens.
+ * A frame from a broadcast's recording: IVS keeps one a minute beside the HLS, public and stable. A few
+ * minutes in skips most "starting soon" screens.
  */
 const broadcastThumb = (source, seconds) => {
   const match = /^(https:\/\/stream\.kick\.com\/[\w/.-]+\/media)\/hls\/master\.m3u8$/.exec(String(source ?? ""));
@@ -239,26 +269,26 @@ const broadcastThumb = (source, seconds) => {
  * opens it: a clip's id is `kickclip:` and Kick's own.
  */
 export async function kickChannel(slug, fetchImpl = curlFetch) {
-  const [channel, videos, page] = await Promise.all([
-    kickJson(`/api/v2/channels/${encodeURIComponent(slug)}`, fetchImpl),
-    kickJson(`/api/v2/channels/${encodeURIComponent(slug)}/videos`, fetchImpl).catch(() => null),
+  const channel = await findChannel(slug, fetchImpl);
+  const [videos, page] = await Promise.all([
+    kickJson(`${VIDEOS}/${encodeURIComponent(channel.id)}/videos`, fetchImpl).catch(() => null),
     kickJson(`/api/v2/channels/${encodeURIComponent(slug)}/clips?sort=view&time=month`, fetchImpl).catch(() => null),
   ]);
-  if (!channel?.slug) throw new StreamError(404, "There's no Kick channel with that name.");
   const name = channel.user?.username || channel.slug;
-  const streams = (Array.isArray(videos) ? videos : []).flatMap((entry) => {
-    const uuid = String(entry?.video?.uuid ?? "").toLowerCase();
+  const streams = (Array.isArray(videos?.data) ? videos.data : []).flatMap((entry) => {
+    const uuid = String(entry?.id ?? "").toLowerCase();
     if (!UUID.test(uuid) || entry.is_live) return [];
-    const started = toTime(entry.start_time) ?? toTime(entry.created_at);
-    const seconds = Math.round((Number(entry.duration) || 0) / 1000);
+    const started = toTime(entry.start_time);
+    const seconds = Math.round(Number(entry.duration) || 0);
+    const thumb = kickThumb(entry.thumbnail);
     return [{
-      id: `kick:${uuid}`,
+      id: kickVideoId(channel.slug, uuid),
       source: "kick",
-      title: String(entry.session_title ?? ""),
+      title: String(entry.title ?? ""),
       seconds,
       createdAt: started ? new Date(started).toISOString() : null,
-      game: entry.categories?.[0]?.name || "",
-      thumb: broadcastThumb(entry.source, seconds),
+      game: entry.category?.name || "",
+      thumb: thumb && onKick(thumb) ? thumb : null,
     }];
   });
   const clips = (page?.clips ?? []).flatMap((clip) => {

@@ -21,19 +21,19 @@ export function parseLink(input) {
   return null;
 }
 
-const KICK_ID = /^kick:([0-9a-f-]{36})$/;
+const KICK_ID = /^kick:([a-z0-9_-]{2,30})-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const YOUTUBE_ID = /^yt:([A-Za-z0-9_-]{11})$/;
 const TWITCH_CLIP_ID = /^twclip:([A-Za-z0-9_-]{4,100})$/;
 const KICK_CLIP_ID = /^kickclip:(clip_[0-9A-Z]{26})$/;
 
 /**
- * A broadcast's id as the browser keeps it: Twitch's number, or "kick:" / "yt:" and the platform's own id.
+ * A broadcast's id as the browser keeps it: Twitch's number, "kick:" and the channel and video, or "yt:" and the video.
  * A viewer's clip is "twclip:" or "kickclip:" and the clip's own id, and opens like a short broadcast.
  */
 export function sourceOfId(id) {
   if (/^\d{6,12}$/.test(id)) return { source: "twitch", vod: id };
   const kick = KICK_ID.exec(id);
-  if (kick) return { source: "kick", vod: kick[1] };
+  if (kick) return { source: "kick", channel: kick[1], vod: kick[2] };
   const youtube = YOUTUBE_ID.exec(id);
   if (youtube) return { source: "youtube", vod: youtube[1] };
   const twitchClip = TWITCH_CLIP_ID.exec(id);
@@ -49,7 +49,7 @@ const CHANNEL_NAMES = { twitch: /^[a-zA-Z0-9_]{2,25}$/, kick: /^[a-zA-Z0-9_-]{2,
 export function parseChannel(source, input) {
   const text = String(input ?? "").trim();
   const linked = parseLink(text);
-  if (linked) return linked.channel ? { source: linked.source, login: linked.channel } : null;
+  if (linked) return linked.channel && !linked.vod ? { source: linked.source, login: linked.channel } : null;
   const name = text.replace(/^@/, "");
   if (!Object.hasOwn(CHANNEL_NAMES, source) || !CHANNEL_NAMES[source].test(name)) return null;
   return { source, login: source === "youtube" ? `@${name}` : name.toLowerCase() };
@@ -69,7 +69,7 @@ export async function readStreamClips(id, { fetchImpl = fetch, env = {} } = {}) 
   if (found.source === "twitch") return twitchStreamClips(found.vod, fetchImpl);
   if (found.source === "kick") {
     const ask = env.kickFetch ?? curlFetch;
-    return kickStreamClips(await findKickVideo({ vod: found.vod }, ask), ask);
+    return kickStreamClips(await findKickVideo(found, ask), ask);
   }
   return [];
 }
@@ -213,7 +213,7 @@ export async function writeStretch(id, start, end, lines, out, { fetchImpl = fet
   if (which.source === "kick") {
     headers = kickHeaders;
     lists = await cachedLists(id, async () => {
-      const video = await findKickVideo({ vod: which.vod }, env.kickFetch ?? curlFetch);
+      const video = await findKickVideo(which, env.kickFetch ?? curlFetch);
       return parseMaster(await readText(video.master, fetchImpl, kickHeaders), video.master);
     });
   } else lists = await cachedLists(id, () => findPlaylists(which.vod, fetchImpl));
