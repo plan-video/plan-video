@@ -259,6 +259,8 @@ export class DocumentEditor {
 
 	/** Writes a prop to the document and reports it. */
 	public editProperty(entity: Entity, name: string, value: PropValue | AssetRef): void {
+		// A number field commits on blur, which can land after its layer is gone.
+		if (!entity.isAlive()) return;
 		const node = this.document.node(entity);
 		let previous = node.props[name];
 		// The stage keeps no authored record (see RuntimeDocument.setProperty), so its
@@ -284,6 +286,7 @@ export class DocumentEditor {
 
 	/** Settled first: one iteration of a loop cannot say something the others do not. */
 	public editText(entity: Entity, text: string): void {
+		if (!entity.isAlive()) return;
 		const previous = entity.get(Chars)?.value ?? '';
 		this.document.setText(entity, text);
 		this.settle(entity);
