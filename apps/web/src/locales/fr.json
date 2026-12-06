@@ -4484,5 +4484,14 @@
   "This post isn't saved yet. Wait a moment and try again.": "Cette publication n'est pas encore enregistrée. Patientez un instant et réessayez.",
   "None of this post's networks can publish from plan.video.": "Aucun des réseaux de cette publication ne peut publier depuis plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "La vidéo du projet n'a pas été exportée, la publication n'a donc pas de vidéo. Ouvrez-la, relancez l'export ou joignez une vidéo, puis republiez.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la.",
+  "Elements": "Éléments",
+  "{count, plural, one {Picture added to # line} other {Picture added to # lines}}": "{count, plural, one {Image ajoutée à # ligne} other {Image ajoutée à # lignes}}",
+  "{count, plural, one {# picture removed} other {# pictures removed}}": "{count, plural, one {# image retirée} other {# images retirées}}",
+  "Pick lines to give them the same picture": "Choisis des lignes pour leur donner la même image",
+  "Select every line of a voice": "Sélectionner toutes les lignes d’une voix",
+  "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {# ligne sélectionnée} other {# lignes sélectionnées}}",
+  "Pick the lines to use": "Choisis les lignes",
+  "Remove their pictures": "Retirer leurs images",
+  "Back to pictures": "Retour aux images"
 }

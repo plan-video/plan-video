@@ -56,7 +56,7 @@ import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
-import { PICTURE_SIZE, bakeKey, pictureStyleOf } from "@/lib/clip-pictures";
+import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
 import { handPostVideo } from "@/projects/post-export";
 import { isInputTarget } from "@/utils";
@@ -199,7 +199,7 @@ export function ClipEditor(props: ClipEditorProps) {
     () => drawClipKills(props.clip).catch(() => []),
   );
   const [drawnImages] = createResource(
-    () => (props.clip.images ?? []).map((image) => `${image.id}:${image.on === "captions" ? bakeKey(pictureStyleOf(image.style)) : ""}`).join() || null,
+    () => bakedImagesKey(props.clip.images ?? []) || null,
     () => drawClipImages(props.clip),
   );
   const [drawnTag] = createResource(
@@ -231,7 +231,7 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null);
+    drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing());
   };
 
   // Drawn at most once a frame, from the copy, however fast the playhead moves.
@@ -253,6 +253,7 @@ export function ClipEditor(props: ClipEditorProps) {
     settled(drawnTag);
     settled(drawnChats);
     selectedBox();
+    playing();
     paint();
   });
 
@@ -350,7 +351,10 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.setPointerCapture(event.pointerId);
       return;
     }
-    showInspectorTab("captions");
+    if (props.clip.images?.find((image) => image.id === hit.id)?.on === "free") {
+      showInspectorTab("extensions");
+      openExtension(null);
+    } else showInspectorTab("captions");
     setEditingPicture(hit.id);
     dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
     canvas.setPointerCapture(event.pointerId);

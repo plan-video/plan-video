@@ -12,7 +12,7 @@ import { clipEffects } from "@/lib/clip-sound-effects";
 import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
 import { chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
 import { clipLength } from "@/lib/clip-cuts";
-import { captionImages, clipMade, clipPostOptions, hookImage, killMotion, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { clipPictures, clipMade, clipPostOptions, hookImages, killMotion, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { clipTagOf, tagIn, tagPng, tagWindow } from "@/lib/clip-tag";
 import { uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
@@ -88,15 +88,15 @@ const imageFile = (image: ClipImage, name: string) => new File([image.blob], `${
 
 /** The clip's pictures as files for its project, on the post's clock; caption ones drawn in their style. */
 async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
-  const hook = hookImage(clip);
+  const hook = hookImages(clip).map((image, i) => ({ file: imageFile(image, `hook-${i + 1}`), on: "hook" as const }));
   const captions = await Promise.all(
-    captionImages(clip).map(async ({ image, start, end }, i) => {
+    clipPictures(clip).map(async ({ image, start, end, x }, i) => {
       const style = pictureStyleOf(image.style);
       const file = new File([await bakedPng(image.blob, style)], `picture-${i + 1}.png`, { type: "image/png" });
-      return { file, on: "captions" as const, start, end, ...pictureMotion(style) };
+      return { file, on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}) };
     }),
   );
-  return [...(hook ? [{ file: imageFile(hook, "hook"), on: "hook" as const }] : []), ...captions];
+  return [...hook, ...captions];
 }
 
 /** The clip's sound effects as files for its project, on the post's clock; one file per sound. */

@@ -13,6 +13,7 @@ import { FieldGroup, Segmented, fieldControl } from "@/components/publish/contro
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { newImageId, readImage, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { HOOK_PICTURES } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { PICTURE_SHELVES, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
 
@@ -55,6 +56,27 @@ function drawnEmoji(emoji: string): Promise<Blob | null> {
   return new Promise((resolve) => cut.toBlob(resolve, "image/png"));
 }
 
+/** A library picture ready to put on the clip, or null once the person is told it couldn't be loaded. */
+export async function libraryPicture(picture: LibraryPicture): Promise<Picked | null> {
+  const drawn = APPLE_EMOJI && picture.emoji ? await drawnEmoji(picture.emoji) : null;
+  const blob = drawn ?? (await fetch(picture.url).then((response) => (response.ok ? response.blob() : null), () => null));
+  const size = blob && (await readImage(blob));
+  if (blob && size) return { blob, ...size };
+  toast(t("That picture couldn't be loaded"));
+  return null;
+}
+
+/** A reaction as the picker shows it: the device's own emoji where it has Apple's, the file elsewhere. */
+export function ReactionFace(props: { picture: LibraryPicture; class?: string }) {
+  return (
+    <Show when={APPLE_EMOJI && props.picture.emoji} fallback={<img src={props.picture.url} alt="" class={`object-contain ${props.class ?? ""}`} />}>
+      <span class={`grid place-items-center font-[Apple_Color_Emoji] leading-none ${props.class ?? ""}`} aria-hidden="true">
+        {props.picture.emoji}
+      </span>
+    </Show>
+  );
+}
+
 function openFile(onPicked: (image: Picked) => void) {
   const input = document.createElement("input");
   input.type = "file";
@@ -91,17 +113,9 @@ export function PicturePicker(props: { open: boolean; game?: string | null; onOp
   };
   const pick = async (picture: LibraryPicture) => {
     setLoading(picture.id);
-    try {
-      const drawn = APPLE_EMOJI && picture.emoji ? await drawnEmoji(picture.emoji) : null;
-      if (drawn) return void (await checked(drawn, done));
-      const response = await fetch(picture.url);
-      if (!response.ok) throw new Error(String(response.status));
-      await checked(await response.blob(), done);
-    } catch {
-      toast(t("That picture couldn't be loaded"));
-    } finally {
-      setLoading(null);
-    }
+    const picked = await libraryPicture(picture);
+    setLoading(null);
+    if (picked) done(picked);
   };
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -151,8 +165,24 @@ export function PicturePicker(props: { open: boolean; game?: string | null; onOp
                         disabled={!!loading()}
                         onClick={() => void pick(picture)}
                       >
-                        <span class="grid aspect-square w-full place-items-center overflow-hidden">
-                          <Show when={APPLE_EMOJI && picture.emoji} fallback={<img src={picture.url} alt="" loading="lazy" decoding="async" class="size-full object-contain" />}>
+                        {/* Character art is cut flat at its edges, so it fills a tile where those cuts land on the tile's own edges. */}
+                        <span
+                          class="grid aspect-square w-full place-items-center overflow-hidden"
+                          classList={{ "rounded-md bg-(--plane-layer-2)": current().labelled }}
+                        >
+                          <Show
+                            when={APPLE_EMOJI && picture.emoji}
+                            fallback={
+                              <img
+                                src={picture.url}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
+                                class="size-full"
+                                classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
+                              />
+                            }
+                          >
                             <span class="font-[Apple_Color_Emoji] text-[40px] leading-none" aria-hidden="true">
                               {picture.emoji}
                             </span>
@@ -188,51 +218,67 @@ export function Thumb(props: { image: ClipImage; class?: string }) {
   );
 }
 
-/** The hook's picture: added, replaced or taken off. */
+/** The hook's pictures, up to a few side by side: each replaced or taken off, more added while there's room. */
 export function HookImageField(props: ImagesProps) {
-  const [picking, setPicking] = createSignal(false);
-  const image = () => props.clip.images?.find((entry) => entry.on === "hook");
-  const put = (picked: Picked) =>
+  /** The picture being replaced, or "new" while adding one. */
+  const [picking, setPicking] = createSignal<string | null>(null);
+  const pictures = () => (props.clip.images ?? []).filter((entry) => entry.on === "hook");
+  const put = (picked: Picked) => {
+    const replacing = picking();
     props.update((clip) => {
-      clip.images = [...(clip.images ?? []).filter((entry) => entry.on !== "hook"), { ...picked, id: newImageId(), on: "hook", at: 0 }];
+      const fresh: ClipImage = { ...picked, id: newImageId(), on: "hook", at: 0 };
+      const images = clip.images ?? [];
+      clip.images = images.some((entry) => entry.id === replacing) ? images.map((entry) => (entry.id === replacing ? fresh : entry)) : [...images, fresh];
     });
+  };
   return (
     <FieldGroup label={t("Picture")}>
-      <div class="flex h-9 items-center rounded-md border border-(--border-input) bg-input transition-colors focus-within:border-primary hover:border-(--plane-border-strong)">
-        <button
-          type="button"
-          class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1.5 pr-2 text-left text-xs outline-none"
-          onClick={() => setPicking(true)}
-        >
-          <Show
-            when={image()}
-            fallback={
-              <span class="grid size-6 shrink-0 place-items-center text-muted-foreground">
+      <div class="flex flex-col gap-1.5">
+        <Show
+          when={pictures().length}
+          fallback={
+            <button type="button" class={`${HOOK_ROW} pl-1.5 pr-2 text-left text-xs text-muted-foreground outline-none focus-ring`} onClick={() => setPicking("new")}>
+              <span class="grid size-6 shrink-0 place-items-center">
                 <Icon name="image" class="size-4" />
               </span>
-            }
-          >
-            {(shown) => <Thumb image={shown()} class="size-6" />}
+              {t("Add a picture")}
+            </button>
+          }
+        >
+          <For each={pictures()}>
+            {(image) => (
+              <div class={HOOK_ROW}>
+                <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1.5 pr-2 text-left text-xs outline-none" onClick={() => setPicking(image.id)}>
+                  <Thumb image={image} class="size-6" />
+                  <span class="text-foreground">{t("Replace")}</span>
+                </button>
+                <button
+                  type="button"
+                  class="mr-1 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                  aria-label={t("Remove picture")}
+                  title={t("Remove picture")}
+                  onClick={() =>
+                    props.update((clip) => {
+                      clip.images = clip.images?.filter((entry) => entry.id !== image.id);
+                    })
+                  }
+                >
+                  <Icon name="trash" class="size-4" />
+                </button>
+              </div>
+            )}
+          </For>
+          <Show when={pictures().length < HOOK_PICTURES}>
+            <Button variant="ghost" class="gap-1.5 self-start pl-1.5 text-xs text-muted-foreground hover:text-foreground" onClick={() => setPicking("new")}>
+              <Icon name="plus-add" class="size-3.5" />
+              {t("Add a picture")}
+            </Button>
           </Show>
-          <span class={image() ? "text-foreground" : "text-muted-foreground"}>{image() ? t("Replace") : t("Add a picture")}</span>
-        </button>
-        <Show when={image()}>
-          <button
-            type="button"
-            class="mr-1 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-            aria-label={t("Remove picture")}
-            title={t("Remove picture")}
-            onClick={() =>
-              props.update((clip) => {
-                clip.images = clip.images?.filter((entry) => entry.on !== "hook");
-              })
-            }
-          >
-            <Icon name="trash" class="size-4" />
-          </button>
         </Show>
       </div>
-      <PicturePicker open={picking()} game={props.game} onOpenChange={setPicking} onPicked={put} />
+      <PicturePicker open={picking() !== null} game={props.game} onOpenChange={(open) => !open && setPicking(null)} onPicked={put} />
     </FieldGroup>
   );
 }
+
+const HOOK_ROW = "flex h-9 items-center gap-2 rounded-md border border-(--border-input) bg-input transition-colors focus-within:border-primary hover:border-(--plane-border-strong)";

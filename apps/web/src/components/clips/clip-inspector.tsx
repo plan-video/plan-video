@@ -5,8 +5,8 @@
 import ClosedCaption from "lucide-solid/icons/closed-caption";
 import FishingHook from "lucide-solid/icons/fishing-hook";
 import Palette from "lucide-solid/icons/palette";
-import Puzzle from "lucide-solid/icons/puzzle";
 import Sparkles from "lucide-solid/icons/sparkles";
+import Sticker from "lucide-solid/icons/sticker";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
@@ -36,10 +36,10 @@ import {
   hookMotionOf,
   hookVolumeOf,
   hookYOf,
-  lineImage,
-  newImageId,
-  onLine,
+  LINE_PICTURES,
+  lineImages,
   postHook,
+  setLinePictures,
   type CaptionLine,
   type ClipCaptionStyle,
   type ClipEdit,
@@ -80,7 +80,7 @@ const TABS: { id: InspectorTab; label: string; icon: TabIcon; tint: string }[] =
   { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption, tint: "bg-yellow-500/20 text-yellow-700 dark:bg-yellow-400/15 dark:text-yellow-400" },
   { id: "hook", label: msg("Hook"), icon: FishingHook, tint: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400" },
   { id: "effects", label: msg("Effects"), icon: Sparkles, tint: "bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400" },
-  { id: "extensions", label: msg("Extras"), icon: Puzzle, tint: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400" },
+  { id: "extensions", label: msg("Elements"), icon: Sticker, tint: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400" },
 ];
 
 /** A tall clip split in two: the cam stacked over the game. */
@@ -743,17 +743,50 @@ function CaptionsTab(props: InspectorProps) {
       },
     });
   };
-  /** The broadcast start of the line a picture is being picked for. */
-  const [pictureFor, setPictureFor] = createSignal<number | null>(null);
-  const putPicture = (at: number, picked: Picked | null) =>
-    props.update((clip) => {
-      const line = captionLines(clip).find((entry) => onLine(clip, entry, at));
-      if (!line) return;
-      const kept = (clip.images ?? []).filter((image) => image.on !== "captions" || !onLine(clip, line, image.at));
-      clip.images = picked ? [...kept, { ...picked, id: newImageId(), on: "captions", at: clip.words[line.from]!.start, ...(clip.pictureStyle ? { style: { ...clip.pictureStyle } } : {}) }] : kept;
+  const lineStart = (line: CaptionLine) => props.clip.words[line.from]!.start;
+  /** The lines ticked to share one picture, by their broadcast start; null while not choosing. */
+  const [chosen, setChosen] = createSignal<number[] | null>(null);
+  const chosenLines = createMemo(() => lines().filter((line) => chosen()?.includes(lineStart(line))));
+  let anchor = -1;
+  /** Ticks or unticks the line, or with shift every line from the last one ticked. */
+  const choose = (index: number, range: boolean) => {
+    const all = lines();
+    const starts = (range && anchor >= 0 ? all.slice(Math.min(anchor, index), Math.max(anchor, index) + 1) : [all[index]!]).map(lineStart);
+    const now = chosen() ?? [];
+    setChosen(now.includes(lineStart(all[index]!)) ? now.filter((at) => !starts.includes(at)) : [...new Set([...now, ...starts])]);
+    anchor = index;
+  };
+  const voices = createMemo(() => clipVoices(props.clip).map((voice, index) => ({ ...voice, number: index + 1 })).filter((voice) => !voice.off));
+  const voiceStarts = (speaker: string) => lines().filter((line) => props.clip.words[line.from]!.speaker === speaker).map(lineStart);
+  const voiceChosen = (speaker: string) => voiceStarts(speaker).every((at) => chosen()?.includes(at));
+  const chooseVoice = (speaker: string) => {
+    const starts = voiceStarts(speaker);
+    const now = chosen() ?? [];
+    setChosen(voiceChosen(speaker) ? now.filter((at) => !starts.includes(at)) : [...new Set([...now, ...starts])]);
+  };
+  const startChoosing = (on: boolean) => {
+    anchor = -1;
+    setChosen(on ? [] : null);
+  };
+  /** The broadcast starts of the lines a picture is being picked for. */
+  const [pictureFor, setPictureFor] = createSignal<number[] | null>(null);
+  const putPictures = (starts: number[], picked: Picked | null) => {
+    const before = structuredClone(unwrap(props.clip.images ?? []));
+    props.update((clip) => setLinePictures(clip, starts, picked));
+    const after = new Set((props.clip.images ?? []).map((image) => image.id));
+    const added = (props.clip.images ?? []).filter((image) => !before.some((entry) => entry.id === image.id)).map((image) => image.id);
+    const removed = before.filter((image) => !after.has(image.id));
+    if (starts.length < 2 || (!added.length && !removed.length)) return;
+    const undo = () =>
+      props.update((clip) => {
+        clip.images = [...(clip.images ?? []).filter((image) => !added.includes(image.id)), ...removed];
+      });
+    toast(picked ? t("{count, plural, one {Picture added to # line} other {Picture added to # lines}}", { count: added.length }) : t("{count, plural, one {# picture removed} other {# pictures removed}}", { count: removed.length }), {
+      action: { label: t("Undo"), onClick: undo },
     });
-  const removePicture = (line: CaptionLine) => {
-    const image = lineImage(props.clip, line);
+  };
+  const removePicture = (id: string) => {
+    const image = props.clip.images?.find((entry) => entry.id === id);
     if (!image) return;
     const removed = structuredClone(unwrap(image));
     props.update((clip) => {
@@ -770,10 +803,8 @@ function CaptionsTab(props: InspectorProps) {
     });
   };
   /** Opens the line's picture to style it, with the playhead where it shows. */
-  const openPicture = (line: CaptionLine) => {
-    const image = lineImage(props.clip, line);
-    if (!image) return;
-    setEditingPicture(image.id);
+  const openPicture = (line: CaptionLine, id: string) => {
+    setEditingPicture(id);
     props.onSeek(Math.min(props.clip.words[line.from]!.start + 0.4, props.clip.words[line.to]!.end));
   };
   const still = useStill(() => props.source);
@@ -950,17 +981,29 @@ function CaptionsTab(props: InspectorProps) {
           <Section
             title={t("Transcript")}
             trailing={
-              <Show when={unsure().length}>
-                <button
-                  type="button"
-                  class="flex h-6 items-center gap-1.5 rounded-full bg-amber-500/12 px-2 text-xs text-foreground outline-none transition-colors hover:bg-amber-500/20 focus-ring"
-                  title={t("Go to the next word that might be misheard")}
-                  onClick={checkNext}
-                >
-                  <span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
-                  {t("{count} to check", { count: unsure().length })}
-                </button>
-              </Show>
+              <div class="flex items-center gap-1">
+                <Show when={unsure().length && chosen() === null}>
+                  <button
+                    type="button"
+                    class="flex h-6 items-center gap-1.5 rounded-full bg-amber-500/12 px-2 text-xs text-foreground outline-none transition-colors hover:bg-amber-500/20 focus-ring"
+                    title={t("Go to the next word that might be misheard")}
+                    onClick={checkNext}
+                  >
+                    <span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                    {t("{count} to check", { count: unsure().length })}
+                  </button>
+                </Show>
+                <Show when={lines().length > 1}>
+                  <button
+                    type="button"
+                    class="h-6 rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                    title={chosen() === null ? t("Pick lines to give them the same picture") : undefined}
+                    onClick={() => startChoosing(chosen() === null)}
+                  >
+                    {chosen() === null ? t("Select") : t("Done")}
+                  </button>
+                </Show>
+              </div>
             }
           >
             <Show when={lines().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is said in this part.")}</p>}>
@@ -984,10 +1027,13 @@ function CaptionsTab(props: InspectorProps) {
                         });
                         if (fixed.length === old.length) offerFixAll(old, fixed);
                       }}
-                      picture={lineImage(props.clip, line)}
-                      onPicture={() => setPictureFor(props.clip.words[line.from]!.start)}
-                      onEditPicture={() => openPicture(line)}
-                      onRemovePicture={() => removePicture(line)}
+                      pictures={lineImages(props.clip, line)}
+                      choosing={chosen() !== null}
+                      chosen={chosenLines().includes(line)}
+                      onChoose={(range) => choose(index(), range)}
+                      onPicture={() => setPictureFor([lineStart(line)])}
+                      onEditPicture={(id) => openPicture(line, id)}
+                      onRemovePicture={removePicture}
                       onCut={() => cutLine(line)}
                       onRemove={() => removeLine(line)}
                     />
@@ -995,13 +1041,59 @@ function CaptionsTab(props: InspectorProps) {
                 </For>
               </div>
             </Show>
+            <Show when={chosen() !== null}>
+              <div class="sticky bottom-0 z-10 -mx-1.5 -mt-2 flex flex-col gap-2 rounded-lg border border-(--plane-border-subtle) bg-(--plane-surface-1) p-2">
+                <Show when={voices().length > 1}>
+                  <div class="flex flex-wrap gap-1.5" role="group" aria-label={t("Select every line of a voice")}>
+                    <For each={voices()}>
+                      {(voice) => (
+                        <button
+                          type="button"
+                          aria-pressed={voiceChosen(voice.speaker)}
+                          class="h-6 rounded-full px-2.5 text-xs outline-none transition-colors focus-ring"
+                          classList={{ "bg-primary text-primary-foreground": voiceChosen(voice.speaker), "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": !voiceChosen(voice.speaker) }}
+                          onClick={() => chooseVoice(voice.speaker)}
+                        >
+                          {t("Voice {number}", { number: voice.number })}
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+                <div class="flex items-center gap-1">
+                  <span class="min-w-0 flex-1 truncate pl-1 text-xs text-muted-foreground">
+                    {chosenLines().length ? t("{count, plural, one {# line selected} other {# lines selected}}", { count: chosenLines().length }) : t("Pick the lines to use")}
+                  </span>
+                  <Show when={chosenLines().some((line) => lineImages(props.clip, line).length)}>
+                    <Button
+                      variant="ghost"
+                      size="icon-square"
+                      title={t("Remove their pictures")}
+                      aria-label={t("Remove their pictures")}
+                      onClick={() => {
+                        putPictures(chosenLines().map(lineStart), null);
+                        startChoosing(false);
+                      }}
+                    >
+                      <Icon name="trash" class="size-4" />
+                    </Button>
+                  </Show>
+                  <Button class="gap-1.5" disabled={!chosenLines().length} onClick={() => setPictureFor(chosenLines().map(lineStart))}>
+                    <Icon name="image" class="size-3.5" />
+                    {t("Add a picture")}
+                  </Button>
+                </div>
+              </div>
+            </Show>
             <PicturePicker
               open={pictureFor() !== null}
               game={props.video.game}
               onOpenChange={(open) => !open && setPictureFor(null)}
               onPicked={(picked) => {
-                const at = pictureFor();
-                if (at !== null) putPicture(at, picked);
+                const starts = pictureFor();
+                if (!starts) return;
+                putPictures(starts, picked);
+                if (starts.length > 1) startChoosing(false);
               }}
             />
             <SwitchRow
@@ -1035,12 +1127,16 @@ function LineRow(props: {
   /** Places in the line of the words that might be misheard. */
   unsure: number[];
   spoken: boolean;
-  picture?: ClipImage;
+  pictures: ClipImage[];
+  /** Ticking lines to give them one picture: a tap ticks the line instead of editing it. */
+  choosing: boolean;
+  chosen: boolean;
+  onChoose(range: boolean): void;
   onSeek(): void;
   onText(text: string): void;
   onPicture(): void;
-  onEditPicture(): void;
-  onRemovePicture(): void;
+  onEditPicture(id: string): void;
+  onRemovePicture(id: string): void;
   onCut(): void;
   onRemove(): void;
 }) {
@@ -1062,12 +1158,36 @@ function LineRow(props: {
     return parts.map((part, index) => ({ text: part, unsure: index % 2 === 0 && part !== "" && marked.has(++word) }));
   });
   return (
-    <div class="group relative flex items-start gap-0.5 rounded-md p-0.5 transition-colors" classList={{ "bg-(--plane-layer-1)": props.spoken, "hover:bg-(--plane-layer-transparent-hover)": !props.spoken }}>
+    <div
+      class="group relative flex items-start gap-0.5 rounded-md p-0.5 transition-colors"
+      classList={{ "bg-primary/12": props.chosen, "bg-(--plane-layer-1)": props.spoken && !props.chosen, "hover:bg-(--plane-layer-transparent-hover)": !props.spoken && !props.chosen }}
+    >
+      <Show when={props.choosing}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={props.chosen}
+          aria-label={props.shown}
+          class="absolute inset-0 z-[1] rounded-md outline-none focus-ring"
+          onClick={(event) => props.onChoose(event.shiftKey)}
+        />
+        <span class="grid h-7 w-5 shrink-0 place-items-center" aria-hidden="true">
+          <span
+            class="grid size-4 place-items-center rounded border transition-colors"
+            classList={{ "border-primary bg-primary text-primary-foreground": props.chosen, "border-(--plane-border-strong)": !props.chosen }}
+          >
+            <Show when={props.chosen}>
+              <Icon name="confirm-check" class="size-3" />
+            </Show>
+          </span>
+        </span>
+      </Show>
       <button
         type="button"
         class="flex h-7 w-11 shrink-0 items-center gap-1 rounded-md px-1.5 text-xxs tabular-nums outline-none hover:text-foreground focus-ring"
         classList={{ "text-foreground": props.spoken, "text-(--plane-text-placeholder)": !props.spoken }}
         title={t("Play from here")}
+        tabIndex={props.choosing ? -1 : undefined}
         onClick={() => props.onSeek()}
       >
         {props.time}
@@ -1084,6 +1204,7 @@ function LineRow(props: {
         <textarea
           ref={props.input}
           rows={1}
+          tabIndex={props.choosing ? -1 : undefined}
           spellcheck={false}
           class={cx(
             LINE_TEXT,
@@ -1115,50 +1236,63 @@ function LineRow(props: {
           onBlur={() => setDraft(null)}
         />
       </div>
-      <Show when={props.picture}>
-        {(picture) => (
-          <div class="group/picture relative shrink-0">
-            <button
-              type="button"
-              class="grid size-7 place-items-center rounded-md outline-none focus-ring"
-              title={t("Edit picture")}
-              aria-label={t("Edit picture")}
-              onClick={() => props.onEditPicture()}
-            >
-              <Thumb image={picture()} class="size-7" />
-            </button>
-            <button
-              type="button"
-              class="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/picture:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
-              title={t("Remove picture")}
-              aria-label={t("Remove picture")}
-              onClick={() => props.onRemovePicture()}
-            >
-              <Icon name="close-remove-small" class="size-3" />
-            </button>
-          </div>
-        )}
+      <Show when={props.pictures.length && props.choosing}>
+        <div class="flex shrink-0 gap-1">
+          <For each={props.pictures}>{(picture) => <Thumb image={picture} class="m-0.5 size-6" />}</For>
+        </div>
+      </Show>
+      <Show when={!props.choosing && props.pictures.length}>
+        <div class="flex shrink-0 gap-1">
+          <For each={props.pictures}>
+            {(picture) => (
+              <div class="group/picture relative">
+                <button
+                  type="button"
+                  class="grid size-7 place-items-center rounded-md outline-none focus-ring"
+                  title={t("Edit picture")}
+                  aria-label={t("Edit picture")}
+                  onClick={() => props.onEditPicture(picture.id)}
+                >
+                  <Thumb image={picture} class="size-7" />
+                </button>
+                <button
+                  type="button"
+                  class="absolute -top-1.5 -right-1.5 grid size-4 place-items-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/picture:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
+                  title={t("Remove picture")}
+                  aria-label={t("Remove picture")}
+                  onClick={() => props.onRemovePicture(picture.id)}
+                >
+                  <Icon name="close-remove-small" class="size-3" />
+                </button>
+              </div>
+            )}
+          </For>
+        </div>
       </Show>
       {/* Floats over the line's end on hover in the row's own colour, so the words get the full width; touch screens give it room. */}
-      <div
-        class="pointer-events-none absolute top-0.5 flex pl-6 opacity-0 [background:var(--line-bg)] [mask-image:linear-gradient(to_right,transparent,black_1.5rem)] focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:static [@media(hover:none)]:pl-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:[background:none] [@media(hover:none)]:[mask-image:none]"
-        classList={{ "right-0.5": !props.picture, "right-8": !!props.picture, "group-hover:pointer-events-auto group-hover:opacity-100": draft() === null }}
-        style={{
-          "--line-bg": props.spoken ? "var(--plane-layer-1)" : "linear-gradient(var(--plane-layer-transparent-hover), var(--plane-layer-transparent-hover)) var(--plane-surface-1)",
-        }}
-      >
-        <Show when={!props.picture}>
-          <button type="button" class={LINE_ACTION} title={t("Add a picture")} aria-label={t("Add a picture")} onClick={() => props.onPicture()}>
-            <Icon name="image" class="size-4" />
+      <Show when={!props.choosing}>
+        <div
+          class="pointer-events-none absolute top-0.5 flex pl-6 opacity-0 [background:var(--line-bg)] [mask-image:linear-gradient(to_right,transparent,black_1.5rem)] focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:static [@media(hover:none)]:pl-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:[background:none] [@media(hover:none)]:[mask-image:none]"
+          classList={{ "group-hover:pointer-events-auto group-hover:opacity-100": draft() === null }}
+          style={{
+            // Clear of the line's pictures, each 28 px with a 4 px gap.
+            right: `${props.pictures.length ? props.pictures.length * 32 + 2 : 2}px`,
+            "--line-bg": props.spoken ? "var(--plane-layer-1)" : "linear-gradient(var(--plane-layer-transparent-hover), var(--plane-layer-transparent-hover)) var(--plane-surface-1)",
+          }}
+        >
+          <Show when={props.pictures.length < LINE_PICTURES}>
+            <button type="button" class={LINE_ACTION} title={t("Add a picture")} aria-label={t("Add a picture")} onClick={() => props.onPicture()}>
+              <Icon name="image" class="size-4" />
+            </button>
+          </Show>
+          <button type="button" class={LINE_ACTION} title={t("Cut from the video")} aria-label={t("Cut from the video")} onClick={() => props.onCut()}>
+            <Icon name="scissors" class="size-4" />
           </button>
-        </Show>
-        <button type="button" class={LINE_ACTION} title={t("Cut from the video")} aria-label={t("Cut from the video")} onClick={() => props.onCut()}>
-          <Icon name="scissors" class="size-4" />
-        </button>
-        <button type="button" class={LINE_ACTION} title={t("Remove from captions")} aria-label={t("Remove from captions")} onClick={() => props.onRemove()}>
-          <Icon name="trash" class="size-4" />
-        </button>
-      </div>
+          <button type="button" class={LINE_ACTION} title={t("Remove from captions")} aria-label={t("Remove from captions")} onClick={() => props.onRemove()}>
+            <Icon name="trash" class="size-4" />
+          </button>
+        </div>
+      </Show>
     </div>
   );
 }

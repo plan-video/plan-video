@@ -4484,5 +4484,14 @@
   "This post isn't saved yet. Wait a moment and try again.": "Questo post non è ancora salvato. Attendi un momento e riprova.",
   "None of this post's networks can publish from plan.video.": "Nessuna delle reti di questo post può pubblicare da plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Il video del progetto non è stato esportato, quindi il post non ha un video. Aprilo, riprova l'esportazione o allega un video, poi pubblicalo di nuovo.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo.",
+  "Elements": "Elementi",
+  "{count, plural, one {Picture added to # line} other {Picture added to # lines}}": "{count, plural, one {Immagine aggiunta a # riga} other {Immagine aggiunta a # righe}}",
+  "{count, plural, one {# picture removed} other {# pictures removed}}": "{count, plural, one {# immagine rimossa} other {# immagini rimosse}}",
+  "Pick lines to give them the same picture": "Scegli le righe a cui dare la stessa immagine",
+  "Select every line of a voice": "Seleziona tutte le righe di una voce",
+  "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {# riga selezionata} other {# righe selezionate}}",
+  "Pick the lines to use": "Scegli le righe",
+  "Remove their pictures": "Rimuovi le loro immagini",
+  "Back to pictures": "Torna alle immagini"
 }

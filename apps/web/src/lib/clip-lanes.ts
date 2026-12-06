@@ -5,7 +5,7 @@
 // What's on a clip, laid out in rows under its timeline, in broadcast seconds like the rest of the bar.
 
 import { clipCuts, clipLength, keptPieces, toBroadcast, toClipTime } from "@/lib/clip-cuts";
-import { captionImages, clipKills, hookImage, musicSeconds, type ClipEdit, type ClipImage, type ClipKill, type ClipMusic } from "@/lib/clip-studio";
+import { FREE_PICTURE_SECONDS, captionImages, clipKills, hookImages, musicSeconds, type ClipEdit, type ClipImage, type ClipKill, type ClipMusic } from "@/lib/clip-studio";
 import { chatLookOf, type ClipChat } from "@/lib/clip-chat-messages";
 import { tagShown, tagWindow } from "@/lib/clip-tag";
 
@@ -66,9 +66,9 @@ export function laneItems(clip: ClipEdit, video: Pick<StreamVideo, "channel" | "
   const { seconds } = chatLookOf(clip);
   for (const chat of clip.chats ?? []) if (chat.text.trim()) items.push({ key: `chat:${chat.id}`, kind: "chat", chat, ...placed(chat.at, seconds) });
 
-  const hookPicture = hookImage(clip);
-  if (hookPicture) items.push({ key: `picture:${hookPicture.id}`, kind: "picture", image: hookPicture, ...span(0, clip.hook.seconds) });
+  for (const image of hookImages(clip)) items.push({ key: `picture:${image.id}`, kind: "picture", image, ...span(0, clip.hook.seconds) });
   for (const { image, start, end } of captionImages(clip)) items.push({ key: `picture:${image.id}`, kind: "picture", image, ...span(start, end) });
+  for (const image of clip.images ?? []) if (image.on === "free") items.push({ key: `picture:${image.id}`, kind: "picture", image, ...placed(image.at, image.seconds ?? FREE_PICTURE_SECONDS) });
 
   for (const effect of clip.visuals ?? []) items.push({ key: `visual:${effect.id}`, kind: "visual", effect, ...placed(effect.at, effect.seconds) });
   for (const effect of clip.effects ?? []) items.push({ key: `sound:${effect.id}`, kind: "sound", effect, ...placed(effect.at, effect.seconds) });

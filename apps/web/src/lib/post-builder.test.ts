@@ -219,6 +219,25 @@ describe("the drop hook", () => {
     expect((rect.props.y as number) + (rect.props.height as number)).toBeLessThanOrEqual(top);
   });
 
+  it("lines several hook pictures up in a row inside the frame, apart and clear of the words", () => {
+    const pictures = [
+      { src: "pictures/jett.png", width: 400, height: 400, on: "hook" as const },
+      { src: "pictures/banner.png", width: 900, height: 300, on: "hook" as const },
+      { src: "pictures/skull.png", width: 160, height: 160, on: "hook" as const },
+    ];
+    const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: null, hook, images: pictures });
+    const rects = scene.children.filter((child) => child.props.name === "Hook picture");
+    expect(rects.map((rect) => rect.children[0]!.props.src)).toEqual(pictures.map((picture) => picture.src));
+    const boxes = rects.map((rect) => rect.props as { x: number; y: number; width: number; height: number });
+    expect(boxes[0]!.x).toBeGreaterThanOrEqual(0);
+    expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(LAYOUT_WIDTH);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x + boxes[i - 1]!.width);
+    expect(boxes[0]!.x).toBeCloseTo(LAYOUT_WIDTH - (boxes[2]!.x + boxes[2]!.width), -1);
+    const text = scene.children.find((child) => child.tag === "text")!;
+    const top = (text.props.y as number) + (text.props.height as number) / 2 - 1.2 * 0.78 * 88 * 0.85;
+    for (const box of boxes) expect(box.y + box.height).toBeLessThanOrEqual(top);
+  });
+
   it("shows caption pictures at their own size for their stretch, above the words or where they were put, moving as asked", () => {
     const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
     const scene = (images: PostImage[]) =>

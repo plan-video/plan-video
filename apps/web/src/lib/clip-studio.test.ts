@@ -4,9 +4,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { addedClip, captionImages, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
+import { clipLength } from "./clip-cuts";
+import { PICTURE_STYLE, bakedImagesKey } from "./clip-pictures";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
 import { clipEffects, soundFxSeconds } from "./clip-sound-effects";
 import { clipVisuals } from "./clip-visual-effects";
@@ -328,7 +331,8 @@ describe("clip studio", () => {
     expect(shown()).toEqual([
       // Up until the next line starts, or a breath after its last word.
       ["no way", 0.2, 1.7],
-      // A line holds one picture: the last one put on it.
+      // A line holds a few pictures, in the order they were put on it.
+      ["old one", 1.7, 2.8],
       ["one", 1.7, 2.8],
       // 1023 sits 1 s after the 2 s cut: 13 s into the broadcast clip, 11 s into the post.
       ["go", 11, 12.2],
@@ -336,5 +340,88 @@ describe("clip studio", () => {
     expect(clipMade(clip)).not.toBe(clipMade({ ...clip, images: clip.images.slice(1) }));
     clip.captions.on = false;
     expect(shown()).toEqual([]);
+  });
+
+  it("lines up a caption line's pictures side by side, leaving ones put somewhere where they were", () => {
+    const clip = clipFromMoment(moment, video);
+    clip.words = [{ text: "nice.", start: 1010, end: 1010.5 }];
+    const image = (id: string, style?: { x: number; y: number }) => ({ id, blob: new Blob(), width: 100, height: 100, on: "captions" as const, at: 1010, style: { ...PICTURE_STYLE, size: 200, ...style } });
+    clip.images = [image("a"), image("moved", { x: 0.2, y: 0.3 }), image("b")];
+    const xs = () => Object.fromEntries(captionImages(clip).map(({ image, x }) => [image.id, x]));
+    const row = xs();
+    expect(row.moved).toBeUndefined();
+    expect(row.a! * LAYOUT_WIDTH + 100).toBeLessThan(row.b! * LAYOUT_WIDTH - 100);
+    expect((row.a! + row.b!) / 2).toBeCloseTo(0.5);
+    clip.images = [image("a")];
+    expect(xs().a).toBeUndefined();
+  });
+
+  it("shows a picture put anywhere from its moment for its length, moved by cuts, never from a cut or outside the trim", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
+    clip.captions.on = false;
+    const free = (id: string, at: number, seconds: number) => ({ id, blob: new Blob(), width: 100, height: 100, on: "free" as const, at, seconds, style: { ...PICTURE_STYLE, x: 0.5, y: 0.4 } });
+    clip.images = [free("start", 1010, 2), free("after cut", 1023, 1.5), free("in cut", 1021, 2), free("before", 1000, 2), free("past the end", clip.end - 1, 4)];
+    expect(clipPictures(clip).map(({ image, start, end }) => [image.id, start, end])).toEqual([
+      ["start", 0, 2],
+      ["after cut", 11, 12.5],
+      ["past the end", clipLength(clip) - 1, clipLength(clip)],
+    ]);
+    const before = clipMade(clip);
+    clip.images[0]!.seconds = 3;
+    expect(clipMade(clip)).not.toBe(before);
+  });
+
+  it("adds a picture where it's put, under one already showing there", () => {
+    const clip = clipFromMoment(moment, video);
+    const picked = { blob: new Blob(), width: 64, height: 64 };
+    const first = addFreePicture(clip, picked, 1012);
+    const second = addFreePicture(clip, picked, 1012.5);
+    expect([first.on, first.at, first.seconds]).toEqual(["free", 1012, FREE_PICTURE_SECONDS]);
+    const tall = PICTURE_STYLE.size / LAYOUT_HEIGHT;
+    expect(Math.abs(second.style!.y! - first.style!.y!)).toBeGreaterThanOrEqual(tall);
+    expect(second.style!.y! + tall / 2).toBeLessThanOrEqual(1);
+    expect(clip.images).toHaveLength(2);
+  });
+
+  it("draws a free picture again when its size or look changes", () => {
+    const free = { id: "a", on: "free", style: { ...PICTURE_STYLE, x: 0.5, y: 0.4 } };
+    const key = bakedImagesKey([free]);
+    expect(bakedImagesKey([{ ...free, style: { ...free.style, size: 600 } }])).not.toBe(key);
+    expect(bakedImagesKey([{ ...free, style: { ...free.style, look: "circle" as const } }])).not.toBe(key);
+    expect(bakedImagesKey([{ ...free, style: { ...free.style, y: 0.7 } }])).toBe(key);
+  });
+
+  it("puts one picture on many caption lines at once beside theirs, keeping a few a line, and takes them off again", () => {
+    const clip = clipFromMoment(moment, video);
+    const word = (text: string, start: number, end: number) => ({ text, start, end });
+    clip.words = [word("one.", 1010, 1010.5), word("two.", 1011, 1011.5), word("three.", 1012, 1012.5)];
+    const image = (id: string, at: number, on: "captions" | "hook" = "captions") => ({ id, blob: new Blob(), width: 100, height: 100, on, at });
+    clip.images = [image("old two", 1011), image("three", 1012), image("hook", 0, "hook")];
+    clip.pictureStyle = { look: "circle", size: 200, x: null, y: null, animation: "pop" };
+    const agent = { blob: new Blob(["agent"]), width: 64, height: 64 };
+    setLinePictures(clip, [1010, 1011.2], agent);
+    const shown = () => captionImages(clip).map(({ image }) => [image.width, image.at]);
+    expect(shown()).toEqual([
+      [64, 1010],
+      [100, 1011],
+      [64, 1011],
+      [100, 1012],
+    ]);
+    setLinePictures(clip, [1011], agent);
+    setLinePictures(clip, [1011], agent);
+    expect(shown().filter(([, at]) => at === 1011)).toEqual([
+      [64, 1011],
+      [64, 1011],
+      [64, 1011],
+    ]);
+    expect(clip.images.filter((entry) => entry.on === "captions" && entry.width === 64).every((entry) => entry.style?.look === "circle" && entry.blob === agent.blob)).toBe(true);
+    expect(new Set(clip.images.map((entry) => entry.id)).size).toBe(clip.images.length);
+    setLinePictures(clip, [1010, 1012], null);
+    expect(shown()).toEqual([
+      [64, 1011],
+      [64, 1011],
+      [64, 1011],
+    ]);
+    expect(clip.images.some((entry) => entry.on === "hook")).toBe(true);
   });
 });

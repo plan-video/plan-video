@@ -391,8 +391,10 @@ export function buildPost(spec: PostSpec): PostNode {
   }
   if (hookShown && length > 1) {
     const shown = { ...hookShown, text: hookShown.text.trim(), seconds: Math.min(hookShown.seconds, length) };
-    const picture = spec.images?.find((image) => image.on === "hook");
-    if (picture) children.push(imageNode(t("Hook picture"), picture, hookImageBox(firstSlots, shown, picture), 0, Math.round(shown.seconds * 1000) / 1000, hookMotionNodes(shown.motion ?? "pop", shown, true)));
+    const pictures = (spec.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES);
+    hookImageBoxes(firstSlots, shown, pictures).forEach((box, i) =>
+      children.push(imageNode(t("Hook picture"), pictures[i]!, box, 0, Math.round(shown.seconds * 1000) / 1000, hookMotionNodes(shown.motion ?? "pop", shown, true))),
+    );
     children.push(hookText(shown));
     if (shown.motion === "drop" && shown.sounds && spec.hookSounds) children.push(...hookSoundNodes(shown, spec.hookSounds));
   }
@@ -744,8 +746,11 @@ export type PostImage = { src: string; width: number; height: number } & ({ on: 
 /** The channel tag over the whole post, drawn already; its middle at x and y as shares of the frame, null in the top left. */
 export type PostTag = { on: "tag"; x: number | null; y: number | null; in: PictureIn; start?: number; end?: number; out?: PictureOut };
 
-/** Px of a picture's longer side on the 1080-wide frame. */
-const HOOK_IMAGE_SIZE = 300;
+/** Px of each hook picture's longer side on the 1080-wide frame, by how many share the row. */
+const HOOK_IMAGE_SIZES = [300, 260, 220];
+/** The most pictures a hook carries. */
+export const HOOK_PICTURES = HOOK_IMAGE_SIZES.length;
+const HOOK_ROW_WIDTH = LAYOUT_WIDTH - 160;
 const IMAGE_GAP = 24;
 export const IMAGE_POP_SECONDS = 0.35;
 export const IMAGE_OUT_SECONDS = 0.25;
@@ -759,13 +764,27 @@ function fitImage(image: { width: number; height: number }, most: number) {
   return { width: Math.round(image.width * scale), height: Math.round(image.height * scale) };
 }
 
-/** The hook's picture, where the hook rests: above its words when there's room, else under them. */
-export function hookImageBox(slots: Slot[], hook: PostHook, image: { width: number; height: number }): Box {
-  const { width, height } = fitImage(image, HOOK_IMAGE_SIZE);
+/** The hook's pictures in one centred row where the hook rests: above its words when there's room, else under them. */
+export function hookImageBoxes(slots: Slot[], hook: PostHook, images: { width: number; height: number }[]): Box[] {
+  if (!images.length) return [];
+  const most = HOOK_IMAGE_SIZES[Math.min(images.length, HOOK_PICTURES) - 1]!;
+  let sizes = images.map((image) => fitImage(image, most));
+  const wide = sizes.reduce((sum, size) => sum + size.width, 0) + IMAGE_GAP * (images.length - 1);
+  if (wide > HOOK_ROW_WIDTH) {
+    const shrink = (HOOK_ROW_WIDTH - IMAGE_GAP * (images.length - 1)) / (wide - IMAGE_GAP * (images.length - 1));
+    sizes = sizes.map(({ width, height }) => ({ width: Math.round(width * shrink), height: Math.round(height * shrink) }));
+  }
+  const row = Math.max(...sizes.map((size) => size.height));
   const middle = hookMiddle(slots, hook);
   const half = hookHalf(hook);
-  const above = middle - half - IMAGE_GAP - height;
-  return { x: Math.round((LAYOUT_WIDTH - width) / 2), y: Math.round(above >= SAFE_TOP - 80 ? above : middle + half + IMAGE_GAP), width, height };
+  const above = middle - half - IMAGE_GAP - row;
+  const top = above >= SAFE_TOP - 80 ? above : middle + half + IMAGE_GAP;
+  let x = (LAYOUT_WIDTH - (sizes.reduce((sum, size) => sum + size.width, 0) + IMAGE_GAP * (sizes.length - 1))) / 2;
+  return sizes.map(({ width, height }) => {
+    const box = { x: Math.round(x), y: Math.round(top + (row - height) / 2), width, height };
+    x += width + IMAGE_GAP;
+    return box;
+  });
 }
 
 /**

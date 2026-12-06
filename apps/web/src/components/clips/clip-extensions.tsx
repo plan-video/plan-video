@@ -13,7 +13,9 @@ import { msg, t } from "@/lib/i18n";
 
 import { CHAT_EXTENSION, ChatTab } from "./clip-chat-tab";
 import { KillfeedTab } from "./clip-killfeed-tab";
+import { PicturesTab } from "./clip-pictures-tab";
 import { ChannelTagCover, ChannelTagTab, TAG_EXTENSION } from "./clip-tag-tab";
+import { editingPicture, setEditingPicture } from "./picture-style";
 
 import type { ClipEdit } from "@/lib/clip-studio";
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -25,6 +27,7 @@ type TabProps = {
   /** The playhead, in broadcast seconds. */
   at?: number;
   onSeek?(at: number): void;
+  source?: HTMLVideoElement | null;
 };
 
 type ClipExtension = { id: string; name: string; tag?: string; summary: string; Cover: Component; Tab: Component<TabProps> };
@@ -56,19 +59,25 @@ const CLIP_EXTENSIONS: ClipExtension[] = [
 
 const [openId, setOpenId] = createSignal<string | null>(null);
 
-/** Opens one extension, as picking its box in the preview does. */
-export const openExtension = (id: string) => setOpenId(id);
+/** Opens one extension, as picking its box in the preview does, or with null the tab's first page, where pictures are. */
+export const openExtension = (id: string | null) => setOpenId(id);
 export const openedExtension = openId;
 
 export function ExtensionsTab(props: TabProps) {
   const open = () => CLIP_EXTENSIONS.find((extension) => extension.id === openId());
+  const editingFree = () => props.clip.images?.some((image) => image.id === editingPicture() && image.on === "free");
   return (
     <Show
       when={open()}
       keyed
       fallback={
-        <div class="flex min-w-0 flex-col gap-3">
-          <For each={CLIP_EXTENSIONS}>{(extension) => <ExtensionCard extension={extension} onOpen={() => setOpenId(extension.id)} />}</For>
+        <div class="flex min-w-0 flex-col gap-5">
+          <PicturesTab {...props} />
+          <Show when={!editingFree()}>
+            <div class="flex min-w-0 flex-col gap-3">
+              <For each={CLIP_EXTENSIONS}>{(extension) => <ExtensionCard extension={extension} onOpen={() => setOpenId(extension.id)} />}</For>
+            </div>
+          </Show>
         </div>
       }
     >
@@ -80,7 +89,10 @@ export function ExtensionsTab(props: TabProps) {
               aria-label={t("Back to extensions")}
               title={t("All extensions")}
               class="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
-              onClick={() => setOpenId(null)}
+              onClick={() => {
+                setOpenId(null);
+                setEditingPicture(null);
+              }}
             >
               <Icon name="chevron-left" />
             </button>

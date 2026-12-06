@@ -11,12 +11,12 @@ import { clipVisuals, type ClipVisualEffect } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
 import { killfeedAgent } from "@/lib/killfeed-assets";
-import { HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
+import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
 
 import type { CleanSettings } from "@/lib/clean-sound";
-import type { PictureStyle } from "@/lib/clip-pictures";
+import { pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
 import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
 import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
@@ -24,7 +24,7 @@ import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { KillfeedAnimation } from "@/engine/killfeed";
-import type { Box, Crops, LinePlaces } from "@/lib/stream-layouts";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
 import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 import { reportClips } from "@/lib/clip-feedback";
@@ -589,10 +589,21 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 export const clipMade = (clip: ClipEdit): string =>
   JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
 
-/** A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word; a hook's picture has none. */
-export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions"; at: number; style?: PictureStyle };
+/**
+ * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
+ * or for one put anywhere ("free") the moment it comes up, staying `seconds` of the post; a hook's picture has none.
+ */
+export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions" | "free"; at: number; seconds?: number; style?: PictureStyle };
 
-export const hookImage = (clip: ClipEdit): ClipImage | undefined => (clip.hook.on && clip.hook.text.trim() ? clip.images?.find((image) => image.on === "hook") : undefined);
+/** The most pictures one caption line carries. */
+export const LINE_PICTURES = 3;
+export const FREE_PICTURE_SECONDS = 2;
+export const FREE_PICTURE_LENGTH = { least: 0.5, most: 15 };
+/** Where a picture put anywhere first goes: its middle, as shares of the frame. */
+export const FREE_PICTURE_SPOT = { x: 0.5, y: 0.4 };
+
+/** The pictures riding the hook, in the order they were added. */
+export const hookImages = (clip: ClipEdit): ClipImage[] => (clip.hook.on && clip.hook.text.trim() ? (clip.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES) : []);
 
 /** A caption line: words `from`–`to` of the clip's word list, said by one voice. `unsure`: the ones the transcription may have misheard, by place in the line. */
 export type CaptionLine = { from: number; to: number; text: string; unsure: number[] };
@@ -627,26 +638,107 @@ export function captionLines(clip: ClipEdit): CaptionLine[] {
 /** Whether a picture at broadcast time `at` belongs to the line. */
 export const onLine = (clip: ClipEdit, line: CaptionLine, at: number) => at >= clip.words[line.from]!.start - 0.01 && at <= clip.words[line.to]!.end;
 
-/** The line's picture: the last one put on it. */
-export const lineImage = (clip: ClipEdit, line: CaptionLine): ClipImage | undefined => clip.images?.findLast((image) => image.on === "captions" && onLine(clip, line, image.at));
+/** The line's pictures, in the order they were put on it: the latest few. */
+export const lineImages = (clip: ClipEdit, line: CaptionLine): ClipImage[] => (clip.images ?? []).filter((image) => image.on === "captions" && onLine(clip, line, image.at)).slice(-LINE_PICTURES);
+
+type Picked = Omit<ClipImage, "id" | "on" | "at" | "seconds" | "style">;
+
+/** Adds the picture to each line that starts at one of the broadcast times `starts`, beside its own (a full line lets its oldest go); null takes theirs off. */
+export function setLinePictures(clip: ClipEdit, starts: number[], picked: Picked | null) {
+  const lines = captionLines(clip).filter((line) => starts.some((at) => onLine(clip, line, at)));
+  if (!picked) {
+    clip.images = (clip.images ?? []).filter((image) => image.on !== "captions" || !lines.some((line) => onLine(clip, line, image.at)));
+    return;
+  }
+  const full = new Set(lines.flatMap((line) => (lineImages(clip, line).length >= LINE_PICTURES ? [lineImages(clip, line)[0]!.id] : [])));
+  const style = () => (clip.pictureStyle ? { style: { ...clip.pictureStyle } } : {});
+  clip.images = [...(clip.images ?? []).filter((image) => !full.has(image.id)), ...lines.map((line) => ({ ...picked, id: newImageId(), on: "captions" as const, at: clip.words[line.from]!.start, ...style() }))];
+}
+
+/** Adds a picture anywhere on the clip from broadcast second `at`, set a little aside from any already in that spot then. */
+export function addFreePicture(clip: ClipEdit, picked: Picked, at: number): ClipImage {
+  const base = pictureStyleOf(clip.pictureStyle);
+  const now = toClipTime(clip, at);
+  const halfOf = (size: { width: number; height: number }, style: PictureStyle) => drawnSize(size, style).height / LAYOUT_HEIGHT / 2;
+  const showing = clipPictures(clip)
+    .filter(({ image, start, end }) => image.on === "free" && now >= start && now < end)
+    .map(({ image }) => {
+      const style = pictureStyleOf(image.style);
+      return { y: style.y ?? FREE_PICTURE_SPOT.y, half: halfOf(image, style) };
+    });
+  const half = halfOf(picked, base);
+  const gap = ROW_GAP / LAYOUT_HEIGHT;
+  let y = FREE_PICTURE_SPOT.y;
+  const covered = () => showing.find((other) => Math.abs(other.y - y) < other.half + half);
+  for (let clash = covered(); clash && y + half <= 1; clash = covered()) y = clash.y + clash.half + half + gap;
+  if (y + half > 1) y = FREE_PICTURE_SPOT.y;
+  y = Math.round(y * 1000) / 1000;
+  const image: ClipImage = { ...picked, id: newImageId(), on: "free", at, seconds: FREE_PICTURE_SECONDS, style: { ...base, x: FREE_PICTURE_SPOT.x, y } };
+  clip.images = [...(clip.images ?? []), image];
+  return image;
+}
 
 /** A breath after a line's last word before its picture goes, as the captions linger. */
 const LINE_LINGER = 0.3;
 
+/** A picture on the post's clock; `x` places a caption line's picture in its row when the line has a few and it wasn't put anywhere. */
+export type TimedPicture = { image: ClipImage; start: number; end: number; x?: number };
+
+const ROW_GAP = 24;
+
+/** A picture's size in px on the 1080 frame at its style: its longer side at the style's size, a circle as wide as it is tall. */
+function drawnSize(image: { width: number; height: number }, style: PictureStyle): { width: number; height: number } {
+  if (style.look === "circle") return { width: style.size, height: style.size };
+  const longer = Math.max(image.width, image.height, 1);
+  return { width: (image.width * style.size) / longer, height: (image.height * style.size) / longer };
+}
+
+/** Middles, as shares of the frame's width, of pictures in one row centred across it, at their styled sizes. */
+function rowShares(images: ClipImage[]): number[] {
+  const widths = images.map((image) => drawnSize(image, pictureStyleOf(image.style)).width);
+  let left = (LAYOUT_WIDTH - widths.reduce((sum, width) => sum + width, 0) - ROW_GAP * (widths.length - 1)) / 2;
+  return widths.map((width) => {
+    const middle = left + width / 2;
+    left += width + ROW_GAP;
+    return Math.round((middle / LAYOUT_WIDTH) * 1000) / 1000;
+  });
+}
+
 /** The caption lines' pictures on the post's clock: each up from its line's first word until the next line starts or a breath after its last. */
-export function captionImages(clip: ClipEdit): { image: ClipImage; start: number; end: number }[] {
+export function captionImages(clip: ClipEdit): TimedPicture[] {
   if (!clip.captions.on || !clip.images?.some((image) => image.on === "captions")) return [];
   const lines = captionLines(clip);
   const length = clipLength(clip);
   return lines.flatMap((line, i) => {
-    const image = lineImage(clip, line);
-    if (!image) return [];
+    const images = lineImages(clip, line);
+    if (!images.length) return [];
     const next = lines[i + 1];
     const start = toClipTime(clip, clip.words[line.from]!.start);
     const end = Math.min(length, toClipTime(clip, clip.words[line.to]!.end) + LINE_LINGER, next ? toClipTime(clip, clip.words[next.from]!.start) : Infinity);
+    if (end <= start) return [];
+    const row = images.filter((image) => pictureStyleOf(image.style).x === null);
+    const shares = row.length > 1 ? rowShares(row) : [];
+    return images.map((image) => {
+      const place = row.indexOf(image);
+      return { image, start: round(start), end: round(end), ...(shares[place] !== undefined ? { x: shares[place] } : {}) };
+    });
+  });
+}
+
+/** The pictures put anywhere, on the post's clock; one placed in a cut or outside the trim doesn't show. */
+export function freeImages(clip: ClipEdit): TimedPicture[] {
+  const length = clipLength(clip);
+  const cuts = clipCuts(clip);
+  return (clip.images ?? []).flatMap((image) => {
+    if (image.on !== "free" || image.at < clip.start || image.at >= clip.end || cuts.some(([from, to]) => image.at >= from && image.at < to)) return [];
+    const start = toClipTime(clip, image.at);
+    const end = Math.min(length, start + (image.seconds ?? FREE_PICTURE_SECONDS));
     return end > start ? [{ image, start: round(start), end: round(end) }] : [];
   });
 }
+
+/** Every picture over the clip but the hook's, as the post shows them: caption lines' first, then ones put anywhere on top. */
+export const clipPictures = (clip: ClipEdit): TimedPicture[] => [...captionImages(clip), ...freeImages(clip)];
 
 /** Reads a picture's size; null when it isn't one the browser can draw. */
 export async function readImage(file: Blob): Promise<{ width: number; height: number } | null> {

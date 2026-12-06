@@ -9,9 +9,9 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, Token, WebFonts, getTextLook, poseAnimation, textBoxes, type AnimationPose, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
-import { captionImages, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImage, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, postHook, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
-import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBox, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
+import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { clipLength } from "@/lib/clip-cuts";
@@ -286,12 +286,12 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   }
   ctx.globalAlpha = alpha;
   ctx.translate((LAYOUT_WIDTH / 2) * scale + shift, middle + offset);
-  const image = hookImage(clip);
-  const bitmap = image && images.get(image.id);
-  if (image && bitmap) {
-    const box = hookImageBox(slots, placed, image);
-    const age = motion === "drop" ? time - HOOK_IMAGE_DELAY : time;
-    if (age >= 0) {
+  const pictures = hookImages(clip);
+  const age = motion === "drop" ? time - HOOK_IMAGE_DELAY : time;
+  if (age >= 0)
+    hookImageBoxes(slots, placed, pictures).forEach((box, i) => {
+      const bitmap = images.get(pictures[i]!.id);
+      if (!bitmap) return;
       const grow = motion === "drop" || motion === "pop" || motion === "words" ? popScale(age) : 1;
       const x = box.x * scale - (LAYOUT_WIDTH / 2) * scale;
       const y = box.y * scale - middle;
@@ -300,8 +300,7 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
       ctx.scale(grow, grow);
       ctx.drawImage(bitmap, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
       ctx.restore();
-    }
-  }
+    });
   const pop = motion === "pop" ? popScale(time) : 1;
   ctx.scale(pop, pop);
   const colors = hookColors(look, hook.color);
@@ -385,8 +384,8 @@ const ANIMATIONS: Record<Exclude<PictureIn | PictureOut | PictureLoop, "none">, 
   breathe: AnimationType.BREATHE,
 };
 
-/** Caption pictures by clip, like `grouped`. */
-const pictured = new WeakMap<ClipEdit, ReturnType<typeof captionImages>>();
+/** The clip's pictures by clip, like `grouped`. */
+const pictured = new WeakMap<ClipEdit, ReturnType<typeof clipPictures>>();
 
 /** Where each caption picture was last drawn on a canvas, at rest, in layout px: for picking one up. */
 const drawnBoxes = new WeakMap<CanvasRenderingContext2D, { id: string; box: Box }[]>();
@@ -412,25 +411,28 @@ export function pictureCorner(ctx: CanvasRenderingContext2D, id: string, x: numb
 }
 
 /** The pictures over the captions, placed, moving and styled as the project has them. */
-function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, captionsMiddle: number | null, images: DrawnImages, selected: string | null) {
+function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, captionsMiddle: number | null, images: DrawnImages, selected: string | null, resting: boolean) {
   let shown = pictured.get(clip);
-  if (!shown) pictured.set(clip, (shown = captionImages(clip)));
+  if (!shown) pictured.set(clip, (shown = clipPictures(clip)));
   const boxes: { id: string; box: Box }[] = [];
-  for (const { image, start, end } of shown) {
+  for (const { image, start, end, x } of shown) {
     const picture = images.get(image.id);
     if (!picture || time < start || time >= end) continue;
-    const style = pictureMotion(pictureStyleOf(image.style));
+    const style = { ...pictureMotion(pictureStyleOf(image.style)), ...(x !== undefined ? { x } : {}) };
     const own = captionsMiddle === null ? undefined : ownCaptionPlace(clip, start, end);
     const box = captionImageBox(own === undefined ? captionsMiddle : own * LAYOUT_HEIGHT, { width: picture.width, height: picture.height, x: style.x, y: style.y });
     boxes.push({ id: image.id, box });
     // As the runtime stacks them: the in, then the out (winning where they meet), then the loop on top.
     const pose: AnimationPose = { opacity: 1, volume: 0, scaleX: 1, scaleY: 1, rotation: 0, offsetX: 0, offsetY: 0, blur: 0, chars: "" };
     const age = time - start;
-    if (style.in !== "none" && age < IMAGE_POP_SECONDS) poseAnimation(pose, ANIMATIONS[style.in], AnimationPhase.IN, age / IMAGE_POP_SECONDS, "");
-    if (style.out !== "none" && end - time < IMAGE_OUT_SECONDS) poseAnimation(pose, ANIMATIONS[style.out], AnimationPhase.OUT, 1 - (end - time) / IMAGE_OUT_SECONDS, "");
-    if (style.loop !== "none") {
-      const cycle = PICTURE_LOOP_SECONDS[style.loop];
-      poseAnimation(pose, ANIMATIONS[style.loop], AnimationPhase.LOOP, (age % cycle) / cycle, "");
+    // The picture being styled holds still while paused, so one just added at the playhead can be seen and dragged.
+    if (image.id !== selected || !resting) {
+      if (style.in !== "none" && age < IMAGE_POP_SECONDS) poseAnimation(pose, ANIMATIONS[style.in], AnimationPhase.IN, age / IMAGE_POP_SECONDS, "");
+      if (style.out !== "none" && end - time < IMAGE_OUT_SECONDS) poseAnimation(pose, ANIMATIONS[style.out], AnimationPhase.OUT, 1 - (end - time) / IMAGE_OUT_SECONDS, "");
+      if (style.loop !== "none") {
+        const cycle = PICTURE_LOOP_SECONDS[style.loop];
+        poseAnimation(pose, ANIMATIONS[style.loop], AnimationPhase.LOOP, (age % cycle) / cycle, "");
+      }
     }
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, pose.opacity));
@@ -680,7 +682,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: P
  * Draws `clip` at `time` seconds into it onto `ctx`, sized `width` across (9:16). `source` is the
  * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
  */
-export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null) {
+export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false) {
   const scale = width / LAYOUT_WIDTH;
   const height = LAYOUT_HEIGHT * scale;
   ctx.save();
@@ -735,7 +737,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   }
   if (kills.length) drawKills(ctx, clip, kills, shownSlots, time, scale, middle);
   drawnCaptions.set(ctx, { caption: clip.captions.on && clip.heard ? drawCaptions(ctx, clip, time, scale, middle) : null, auto });
-  drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected);
+  drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected, resting);
   drawHook(ctx, clip, time, scale, shownSlots, images);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// One caption picture: its look, size and animation, dragged into place in the preview.
+// One picture on a caption line or put anywhere: its look, size and animation, dragged into place in the preview.
 
 import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
@@ -12,7 +12,7 @@ import { FieldGroup, Segmented } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { PICTURE_ANIMATIONS, PICTURE_LOOKS, PICTURE_SIZE, bakePicture, pictureStyleOf, type PictureAnimation, type PictureLook, type PictureStyle } from "@/lib/clip-pictures";
-import { captionImages, captionLines, onLine, ownCaptionPlace, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, FREE_PICTURE_SPOT, captionLines, clipPictures, clock, onLine, ownCaptionPlace, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { captionImageBox, captionsPlace, postLayout } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
@@ -20,7 +20,7 @@ import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 import { PicturePicker, Thumb, type Picked } from "./clip-images";
 import { AutoValue, Section, Tile, useStill } from "./inspector-parts";
 
-/** The caption picture being changed, by id: the preview outlines it and lets it be dragged. */
+/** The picture being changed, by id: the preview outlines it and lets it be dragged. */
 export const [editingPicture, setEditingPicture] = createSignal<string | null>(null);
 
 type EditorProps = {
@@ -62,16 +62,20 @@ export function PictureStyleEditor(props: EditorProps) {
       const image = clip.images?.find((entry) => entry.id === props.image.id);
       if (image) image.style = { ...pictureStyleOf(image.style), ...change };
     });
-  const line = () => captionLines(props.clip).find((entry) => onLine(props.clip, entry, props.image.at))?.text ?? "";
-  const moved = () => style().x !== null || style().y !== null;
+  const free = () => props.image.on === "free";
+  const shown = () => clipPictures(props.clip).find((entry) => entry.image.id === props.image.id);
+  const line = () =>
+    free()
+      ? shown() && `${clock(shown()!.start, true)}–${clock(shown()!.end, true)}`
+      : (captionLines(props.clip).find((entry) => onLine(props.clip, entry, props.image.at))?.text ?? "");
+  const moved = () => (free() ? style().x !== FREE_PICTURE_SPOT.x || style().y !== FREE_PICTURE_SPOT.y : style().x !== null || style().y !== null);
   const still = useStill(() => props.source);
   const startSize = () => pictureStyleOf(props.clip.pictureStyle).size;
   /** Where the picture sits by itself, as a share of the frame's height: just above the captions, as the preview draws it. */
   const autoY = () => {
     const { clip, image } = props;
     const video = { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 };
-    const shown = captionImages(clip).find((entry) => entry.image.id === image.id);
-    const own = shown && ownCaptionPlace(clip, shown.start, shown.end);
+    const own = shown() && ownCaptionPlace(clip, shown()!.start, shown()!.end);
     const middle = clip.captions.on ? (own ?? clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
     const size = style().size;
     const height = style().look === "circle" ? size : (image.height * size) / Math.max(image.width, image.height, 1);
@@ -88,7 +92,11 @@ export function PictureStyleEditor(props: EditorProps) {
     const chosen = { ...style() };
     props.update((clip) => {
       clip.pictureStyle = chosen;
-      for (const image of clip.images ?? []) if (image.on === "captions") image.style = { ...chosen };
+      for (const image of clip.images ?? []) {
+        if (image.on === "captions") image.style = { ...chosen };
+        // One put anywhere stays where it was put.
+        if (image.on === "free") image.style = { ...chosen, x: pictureStyleOf(image.style).x, y: pictureStyleOf(image.style).y };
+      }
     });
     toast(t("All pictures look like this now"), { description: t("New ones will too.") });
   };
@@ -100,7 +108,7 @@ export function PictureStyleEditor(props: EditorProps) {
   return (
     <>
       <div class="-mt-1 flex items-center gap-2" ref={(element) => queueMicrotask(() => element.closest(".overflow-y-auto")?.scrollTo({ top: 0 }))}>
-        <Button variant="ghost" size="icon-square" aria-label={t("Back to captions")} title={t("Back to captions")} onClick={() => setEditingPicture(null)}>
+        <Button variant="ghost" size="icon-square" aria-label={free() ? t("Back to pictures") : t("Back to captions")} title={free() ? t("Back to pictures") : t("Back to captions")} onClick={() => setEditingPicture(null)}>
           <Icon name="chevron-left" class="size-4" />
         </Button>
         <Thumb image={props.image} class="size-8" />
@@ -142,10 +150,26 @@ export function PictureStyleEditor(props: EditorProps) {
             value={Math.round((style().y ?? autoY()) * 100)}
             min={5}
             max={95}
-            values={<AutoValue moved={moved()} value={style().y === null ? t("Auto") : `${Math.round(style().y! * 100)}%`} onReset={() => set({ x: null, y: null })} />}
+            values={<AutoValue moved={moved()} value={style().y === null ? t("Auto") : `${Math.round(style().y! * 100)}%`} onReset={() => set(free() ? { ...FREE_PICTURE_SPOT } : { x: null, y: null })} />}
             onChange={(value) => set({ y: value / 100 })}
           />
         </div>
+        <Show when={free()}>
+          <SliderRow
+            label={t("Length")}
+            value={props.image.seconds ?? FREE_PICTURE_SECONDS}
+            min={FREE_PICTURE_LENGTH.least}
+            max={FREE_PICTURE_LENGTH.most}
+            step={0.1}
+            values={<span class="text-xs tabular-nums text-foreground">{t("{seconds} s", { seconds: (props.image.seconds ?? FREE_PICTURE_SECONDS).toFixed(1) })}</span>}
+            onChange={(seconds) =>
+              props.update((clip) => {
+                const image = clip.images?.find((entry) => entry.id === props.image.id);
+                if (image) image.seconds = Math.round(seconds * 10) / 10;
+              })
+            }
+          />
+        </Show>
         <FieldGroup label={t("Animation")}>
           <Segmented options={ANIMATIONS} value={style().animation} label={t("Animation")} onChange={(animation) => set({ animation })} />
         </FieldGroup>

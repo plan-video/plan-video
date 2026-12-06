@@ -13,7 +13,7 @@ import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-
 
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
 import { effectLabel } from "@/lib/clip-sound-effects";
-import { clock, type ClipEdit } from "@/lib/clip-studio";
+import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, type ClipEdit } from "@/lib/clip-studio";
 import { clipTagOf, tagWords } from "@/lib/clip-tag";
 import { VISUAL_SECONDS, visualEffectInfo } from "@/lib/clip-visual-effects";
 import { cx } from "@/lib/cva";
@@ -62,9 +62,10 @@ const KILLFEED_EXTENSION = "valorant-killfeed";
 
 const round = (value: number, step: number) => Math.round(value / step) * step;
 
+const freePicture = (item: LaneItem): item is Extract<LaneItem, { kind: "picture" }> => item.kind === "picture" && item.image.on === "free";
 /** Placed at a moment by the person, so it can be dragged to another. */
-const movable = (item: LaneItem): item is Extract<LaneItem, { kind: "chat" | "visual" | "sound" }> => item.kind === "chat" || item.kind === "visual" || item.kind === "sound";
-const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook";
+const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || freePicture(item);
+const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || freePicture(item);
 
 /** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
 function inFocus(item: LaneItem): boolean {
@@ -77,7 +78,7 @@ function inFocus(item: LaneItem): boolean {
       return item.kind === "visual" || item.kind === "sound" || item.kind === "music";
     case "extensions": {
       const open = openedExtension();
-      return (item.kind === "chat" && open === CHAT_EXTENSION) || (item.kind === "tag" && open === TAG_EXTENSION) || (item.kind === "kill" && open === KILLFEED_EXTENSION);
+      return (item.kind === "chat" && open === CHAT_EXTENSION) || (item.kind === "tag" && open === TAG_EXTENSION) || (item.kind === "kill" && open === KILLFEED_EXTENSION) || (freePicture(item) && open === null);
     }
     default:
       return false;
@@ -186,7 +187,10 @@ export function ClipLanes(props: ClipLanesProps) {
         return showInspectorTab("hook");
       case "picture":
         if (item.image.on === "hook") return showInspectorTab("hook");
-        showInspectorTab("captions");
+        if (item.image.on === "free") {
+          showInspectorTab("extensions");
+          openExtension(null);
+        } else showInspectorTab("captions");
         return setEditingPicture(item.image.id);
       case "visual":
         showInspectorTab("effects");
@@ -206,11 +210,14 @@ export function ClipLanes(props: ClipLanesProps) {
   const place = (item: LaneItem, at: number) => {
     if (!movable(item)) return;
     const next = round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, at)), 0.01);
-    const id = item.kind === "chat" ? item.chat.id : item.effect.id;
     props.update((clip) => {
-      if (item.kind === "chat") clip.chats = clip.chats?.map((chat) => (chat.id === id ? { ...chat, at: next } : chat));
-      else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === id ? { ...effect, at: next } : effect));
-      else clip.effects = clip.effects?.map((effect) => (effect.id === id ? { ...effect, at: next } : effect));
+      if (item.kind === "chat") clip.chats = clip.chats?.map((chat) => (chat.id === item.chat.id ? { ...chat, at: next } : chat));
+      else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
+      else if (item.kind === "sound") clip.effects = clip.effects?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
+      else if (item.kind === "picture") {
+        const image = clip.images?.find((entry) => entry.id === item.image.id);
+        if (image) image.at = next;
+      }
     });
   };
 
@@ -225,29 +232,35 @@ export function ClipLanes(props: ClipLanesProps) {
       props.update((clip) => {
         clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, seconds: next } : effect));
       });
+    } else if (freePicture(item)) {
+      const next = round(Math.min(FREE_PICTURE_LENGTH.most, Math.max(FREE_PICTURE_LENGTH.least, seconds)), 0.1);
+      props.update((clip) => {
+        const image = clip.images?.find((entry) => entry.id === item.image.id);
+        if (image) image.seconds = next;
+      });
     }
   };
 
   const remove = (item: LaneItem) => {
     if (!movable(item)) return;
-    const id = item.kind === "chat" ? item.chat.id : item.effect.id;
     setChosen(null);
     props.update((clip) => {
       if (item.kind === "chat") {
-        clip.chats = clip.chats?.filter((chat) => chat.id !== id);
+        clip.chats = clip.chats?.filter((chat) => chat.id !== item.chat.id);
         if (!clip.chats?.length) delete clip.chats;
       } else if (item.kind === "visual") {
-        clip.visuals = clip.visuals?.filter((effect) => effect.id !== id);
+        clip.visuals = clip.visuals?.filter((effect) => effect.id !== item.effect.id);
         if (!clip.visuals?.length) delete clip.visuals;
-      } else {
-        clip.effects = clip.effects?.filter((effect) => effect.id !== id);
+      } else if (item.kind === "sound") {
+        clip.effects = clip.effects?.filter((effect) => effect.id !== item.effect.id);
         if (!clip.effects?.length) delete clip.effects;
-      }
+      } else if (item.kind === "picture") clip.images = clip.images?.filter((entry) => entry.id !== item.image.id);
     });
   };
 
-  const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : item.start);
-  const secondsOf = (item: LaneItem) => (item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : 0);
+  const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : freePicture(item) ? item.image.at : item.start);
+  const secondsOf = (item: LaneItem) =>
+    item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : freePicture(item) ? (item.image.seconds ?? FREE_PICTURE_SECONDS) : 0;
 
   /** A drag moves the block, or stretches it from its end; a press without one opens it. */
   let dragged = false;

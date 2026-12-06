@@ -4484,5 +4484,14 @@
   "This post isn't saved yet. Wait a moment and try again.": "Deze post is nog niet opgeslagen. Wacht even en probeer het opnieuw.",
   "None of this post's networks can publish from plan.video.": "Geen van de netwerken van deze post kan vanuit plan.video posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "De video van het project is niet geëxporteerd, dus de post heeft geen video. Open hem, probeer de export opnieuw of voeg een video toe en plaats de post opnieuw.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw.",
+  "Elements": "Elementen",
+  "{count, plural, one {Picture added to # line} other {Picture added to # lines}}": "{count, plural, one {Afbeelding toegevoegd aan # regel} other {Afbeelding toegevoegd aan # regels}}",
+  "{count, plural, one {# picture removed} other {# pictures removed}}": "{count, plural, one {# afbeelding verwijderd} other {# afbeeldingen verwijderd}}",
+  "Pick lines to give them the same picture": "Kies regels om ze dezelfde afbeelding te geven",
+  "Select every line of a voice": "Alle regels van een stem selecteren",
+  "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {# regel geselecteerd} other {# regels geselecteerd}}",
+  "Pick the lines to use": "Kies de regels",
+  "Remove their pictures": "Hun afbeeldingen verwijderen",
+  "Back to pictures": "Terug naar afbeeldingen"
 }

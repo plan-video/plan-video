@@ -60,6 +60,10 @@ export function pictureMotion(style: PictureStyle): PictureMotion {
 /** What changes the drawn picture; moving it or changing its animation doesn't redraw it. */
 export const bakeKey = (style: PictureStyle): string => `${style.size}:${style.look}`;
 
+/** Changes whenever one of the clip's pictures needs drawing again; the hook's are drawn as they are. */
+export const bakedImagesKey = (images: { id: string; on: string; style?: Partial<PictureStyle> }[]): string =>
+  images.map((image) => `${image.id}:${image.on === "hook" ? "" : bakeKey(pictureStyleOf(image.style))}`).join();
+
 type Canvas = OffscreenCanvas | HTMLCanvasElement;
 type Context = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
