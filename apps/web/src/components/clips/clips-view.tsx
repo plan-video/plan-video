@@ -26,6 +26,7 @@ import { track } from "@/lib/analytics";
 import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
+import { billingAccount } from "@/lib/billing";
 import { TRIAL_CLIP_SCANS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
@@ -452,6 +453,17 @@ export function DashboardClipsView() {
     closeStream();
   };
 
+  const findsAgain = () => {
+    const video = open.stream?.video;
+    return video && !isViewerClip(video.id) && !isUploads(video.id) && !isChat(video.id) ? video : undefined;
+  };
+  const [billing] = createResource(
+    () => (!inGuestMode() && auth.user() && !auth.isPro() ? auth.user()!.id : undefined),
+    () => billingAccount().catch(() => null),
+  );
+  /** Free with a trial still to take, offered under the clips one stream gave them. */
+  const trialDays = () => (auth.isPro() ? 0 : (billing()?.trialDays ?? 0));
+
   const crumbs = () => {
     const stream = open.stream;
     if (!stream) return undefined;
@@ -614,6 +626,11 @@ export function DashboardClipsView() {
                   }
                   empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
                 />
+                <Show when={trialDays() > 0 && findsAgain()}>
+                  <div class="shrink-0 border-t border-(--plane-border-subtle) p-2">
+                    <TrialNudge days={trialDays()} />
+                  </div>
+                </Show>
               </aside>
               <Show
                 when={selected()?.id}
@@ -774,6 +791,25 @@ function StartTrialLink() {
     <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
       {t("Start a free trial")}
     </button>
+  );
+}
+
+/** Under the clips a Free scan found: the trial, offered while they're looking at what one stream gave them. */
+function TrialNudge(props: { days: number }) {
+  const open = () => {
+    track("clips_trial_nudge_clicked");
+    showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS });
+  };
+  return (
+    <div class="flex items-center gap-3 px-1.5 py-1">
+      <div class="min-w-0 flex-1">
+        <p class="text-[13px] leading-5 font-medium text-foreground">{t("Got more streams?")}</p>
+        <p class="text-xs leading-[18px] text-muted-foreground">{t("Clip them too, free for {days} days.", { days: props.days })}</p>
+      </div>
+      <Button class="shrink-0" onClick={open}>
+        {t("Try free")}
+      </Button>
+    </div>
   );
 }
 
