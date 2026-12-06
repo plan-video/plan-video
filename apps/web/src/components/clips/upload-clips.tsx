@@ -8,23 +8,12 @@ import { toast } from "somoto";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
 import { MOST_UPLOAD_SECONDS, clipOfUpload, keepFile, readUpload, uploadTitle } from "@/lib/clip-uploads";
+import { UPLOAD_ACCEPT } from "@/lib/handed-uploads";
 import { t } from "@/lib/i18n";
 
 import { LIST_TOOL } from "./clip-list";
 
 import type { ClipEdit } from "@/lib/clip-studio";
-
-const ACCEPT = "video/*,.mp4,.mov,.m4v,.webm,.mkv";
-export const UPLOAD_ACCEPT = ACCEPT;
-
-let handed: File[] = [];
-/** Files picked on Home, for Clip Studio to add once it opens. */
-export const handOffUploads = (files: File[]) => void (handed = files);
-export function takeHandedUploads(): File[] {
-  const files = handed;
-  handed = [];
-  return files;
-}
 
 /** Each file as a clip, kept on this device; ones that can't be used are said and left out. */
 export async function clipsOfFiles(files: File[]): Promise<ClipEdit[]> {
@@ -60,7 +49,7 @@ export function UploadClipsButton(props: { look: "box" | "list"; busy: boolean; 
       <input
         ref={input}
         type="file"
-        accept={ACCEPT}
+        accept={UPLOAD_ACCEPT}
         multiple
         class="hidden"
         onChange={(event) => {

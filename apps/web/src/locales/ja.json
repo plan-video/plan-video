@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, other {#行を選択中}}",
   "Pick the lines to use": "行を選んでください",
   "Remove their pictures": "それらの画像を削除",
-  "Back to pictures": "画像に戻る"
+  "Back to pictures": "画像に戻る",
+  "Upload clips": "クリップをアップロード",
+  "Paste a Twitch, Kick or YouTube link": "Twitch、Kick、YouTube のリンクを貼り付けてください"
 }

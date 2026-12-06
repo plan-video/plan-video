@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {# riga selezionata} other {# righe selezionate}}",
   "Pick the lines to use": "Scegli le righe",
   "Remove their pictures": "Rimuovi le loro immagini",
-  "Back to pictures": "Torna alle immagini"
+  "Back to pictures": "Torna alle immagini",
+  "Upload clips": "Carica clip",
+  "Paste a Twitch, Kick or YouTube link": "Incolla un link di Twitch, Kick o YouTube"
 }

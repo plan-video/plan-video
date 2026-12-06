@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {Zaznaczono # wiersz} few {Zaznaczono # wiersze} many {Zaznaczono # wierszy} other {Zaznaczono # wiersza}}",
   "Pick the lines to use": "Wybierz wiersze",
   "Remove their pictures": "Usuń ich obrazy",
-  "Back to pictures": "Wróć do zdjęć"
+  "Back to pictures": "Wróć do zdjęć",
+  "Upload clips": "Prześlij klipy",
+  "Paste a Twitch, Kick or YouTube link": "Wklej link z Twitcha, Kicka lub YouTube"
 }

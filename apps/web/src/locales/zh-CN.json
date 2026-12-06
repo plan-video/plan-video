@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, other {已选择 # 行}}",
   "Pick the lines to use": "选择要用的行",
   "Remove their pictures": "移除这些行的图片",
-  "Back to pictures": "返回图片"
+  "Back to pictures": "返回图片",
+  "Upload clips": "上传片段",
+  "Paste a Twitch, Kick or YouTube link": "粘贴 Twitch、Kick 或 YouTube 链接"
 }

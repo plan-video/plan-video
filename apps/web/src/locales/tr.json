@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, other {# satır seçildi}}",
   "Pick the lines to use": "Satırları seç",
   "Remove their pictures": "Resimlerini kaldır",
-  "Back to pictures": "Görsellere dön"
+  "Back to pictures": "Görsellere dön",
+  "Upload clips": "Klip yükle",
+  "Paste a Twitch, Kick or YouTube link": "Twitch, Kick veya YouTube bağlantısı yapıştır"
 }

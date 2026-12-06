@@ -16,7 +16,7 @@ import { PLATFORMS, colorHex, formatDayParts, localDateKey, shiftDay } from "@/c
 import type { CalendarEvent, StoredEvent } from "@/components/calendar/types";
 import { SourceMark } from "@/components/clips/source-mark";
 import { linkSource } from "@/components/clips/sources";
-import { UPLOAD_ACCEPT, handOffUploads } from "@/components/clips/upload-clips";
+import { UPLOAD_ACCEPT, handOffUploads } from "@/lib/handed-uploads";
 import { DashboardProjectThumbnail } from "@/components/dashboard/shared";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { useAuth } from "@/context/auth";

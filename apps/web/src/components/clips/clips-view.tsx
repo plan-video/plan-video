@@ -30,6 +30,7 @@ import { billingAccount } from "@/lib/billing";
 import { TRIAL_CLIP_SCANS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
+import { takeHandedUploads } from "@/lib/handed-uploads";
 import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
 import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/lib/clip-templates";
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
@@ -52,7 +53,7 @@ import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
-import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop, takeHandedUploads } from "./upload-clips";
+import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {

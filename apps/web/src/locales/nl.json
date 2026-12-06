@@ -4493,5 +4493,7 @@
   "{count, plural, one {# line selected} other {# lines selected}}": "{count, plural, one {# regel geselecteerd} other {# regels geselecteerd}}",
   "Pick the lines to use": "Kies de regels",
   "Remove their pictures": "Hun afbeeldingen verwijderen",
-  "Back to pictures": "Terug naar afbeeldingen"
+  "Back to pictures": "Terug naar afbeeldingen",
+  "Upload clips": "Clips uploaden",
+  "Paste a Twitch, Kick or YouTube link": "Plak een Twitch-, Kick- of YouTube-link"
 }
