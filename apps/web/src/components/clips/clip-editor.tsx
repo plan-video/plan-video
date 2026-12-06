@@ -5,6 +5,7 @@
 import { useNavigate } from "@solidjs/router";
 import Check from "lucide-solid/icons/check";
 import Eraser from "lucide-solid/icons/eraser";
+import Gauge from "lucide-solid/icons/gauge";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Scissors from "lucide-solid/icons/scissors";
@@ -1194,8 +1195,16 @@ export function ClipEditor(props: ClipEditorProps) {
             <div class="flex items-center justify-end">
               <div class="flex items-center gap-0.5">
                 <DropdownMenu placement="top-end">
-                  <DropdownMenuTrigger as={Button} variant="ghost" class="button-type w-11 px-0 text-[13px] tabular-nums" title={t("Speed")} aria-label={`${t("Speed")}: ${speed()}×`}>
-                    {speed()}×
+                  <DropdownMenuTrigger
+                    as={Button}
+                    variant="ghost"
+                    size={speed() === 1 ? "icon-square" : "default"}
+                    class={cx(speed() !== 1 && "button-type gap-1 pr-2 pl-1.5 tabular-nums")}
+                    title={t("Speed")}
+                    aria-label={`${t("Speed")}: ${speed()}×`}
+                  >
+                    <Gauge class={GLYPH} aria-hidden="true" />
+                    <Show when={speed() !== 1}>{speed()}×</Show>
                   </DropdownMenuTrigger>
                   <DropdownMenuPortal>
                     <DropdownMenuContent class="min-w-24">
