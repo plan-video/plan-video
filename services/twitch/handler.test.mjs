@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 
 import { commandsOf, handleTwitch } from "./handler.mjs";
-import { DEFAULT_REPLY, SETTINGS } from "./store.mjs";
+import { SETTINGS } from "./store.mjs";
 
 const env = { clientId: "c", clientSecret: "s", publicUrl: "https://plan.video", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
 const REDIRECT = "https://plan.video/twitch/callback";
@@ -133,7 +133,7 @@ test("the bot's settings are saved, checked and passed to it at once; connecting
   const { run, rows, calls } = setup({ channels: [{ ...old, broadcasterId: "b1" }] });
   const res = await run("/api/twitch/settings", { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true });
   assert.equal(res.status, 200);
-  const settings = { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true, reply: DEFAULT_REPLY };
+  const settings = { who: "mods", cooldown: 60, clipSeconds: 15, replies: false, paused: true, reply: "Clipped! {link}" };
   assert.deepEqual(res.body.channel.settings, settings);
   assert.deepEqual(rows.get("u1").settings, settings);
   assert.deepEqual(calls.updated.at(-1).settings, settings);
@@ -155,11 +155,11 @@ test("the bot's message is the streamer's own: one line, not too long, never a c
   const saved = async (reply) => (await run("/api/twitch/settings", { reply })).body?.channel?.settings.reply;
   assert.equal(await saved("  GG {user}!\n  here it is:   {link} "), "GG {user}! here it is: {link}");
   assert.equal(await saved("Clipped, no link this time"), "Clipped, no link this time");
-  assert.equal(await saved("   "), DEFAULT_REPLY);
+  assert.equal(await saved("   "), "Clipped! {link}");
   for (const wrong of ["/ban {user}", ".timeout x", "x".repeat(201), 42]) {
     assert.equal((await run("/api/twitch/settings", { reply: wrong })).status, 400, String(wrong));
   }
-  assert.equal(rows.get("u1").settings.reply, DEFAULT_REPLY);
+  assert.equal(rows.get("u1").settings.reply, "Clipped! {link}");
 });
 
 test("chat commands are one word each, at most five, and !clip when there are none", () => {

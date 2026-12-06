@@ -800,7 +800,7 @@
   "Answers in chat once the clip is made. Clips show up in Clip Studio either way.": "剪辑完成后在聊天里回复。无论如何，剪辑都会出现在 Clip Studio 中。",
   "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "在聊天中输入 <code>/mod {bot}</code>，这样即使很多频道同时剪辑，机器人也能继续回复。",
   "Message": "消息",
-  "{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.": "{link} 是剪辑的链接，{tiktok} 是把它做成 TikTok 的免费页面，{user} 是请求的人。去掉链接就不会发链接。",
+  "{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.": "{link} 是剪辑的链接，{user} 是请求的人。去掉 {link} 就不会发链接。",
   "Chat sees: {message}": "聊天里显示：{message}",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "直播时有人在聊天中输入 {commands}，plan.video 就会把那一刻剪成 Twitch 剪辑。",
   "Clips the moment a command is typed and replies in chat with the link.": "有人输入命令的那一刻就剪辑，并在聊天里回复链接。",

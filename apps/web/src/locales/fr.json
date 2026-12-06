@@ -800,7 +800,7 @@
   "Answers in chat once the clip is made. Clips show up in Clip Studio either way.": "Répond dans le chat une fois le clip créé. Les clips apparaissent dans Clip Studio dans tous les cas.",
   "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Tape <code>/mod {bot}</code> dans ton chat pour que le bot puisse encore répondre quand beaucoup de chaînes font des clips en même temps.",
   "Message": "Message",
-  "{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.": "{link} est le lien du clip, {tiktok} une page gratuite qui en fait un TikTok, {user} la personne qui l'a demandé. Retirez les liens pour n'en publier aucun.",
+  "{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.": "{link} est le lien du clip, {user} la personne qui l'a demandé. Retirez {link} pour ne publier aucun lien.",
   "Chat sees: {message}": "Le chat voit : {message}",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "Quand quelqu'un tape {commands} dans ton chat pendant ton live, plan.video crée un clip Twitch de ce moment.",
   "Clips the moment a command is typed and replies in chat with the link.": "Fait un clip dès qu’une commande est tapée et répond dans le chat avec le lien.",

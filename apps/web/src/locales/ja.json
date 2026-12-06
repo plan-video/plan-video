@@ -800,7 +800,7 @@
   "Answers in chat once the clip is made. Clips show up in Clip Studio either way.": "クリップができたらチャットで返信します。クリップはどちらの場合もClip Studioに表示されます。",
   "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "チャットで <code>/mod {bot}</code> と入力すると、多くのチャンネルが同時にクリップしてもボットが返信できます。",
   "Message": "メッセージ",
-  "{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.": "{link} はクリップのリンク、{tiktok} はそれを TikTok にする無料ページ、{user} はリクエストした人です。リンクを消すとリンクなしで投稿します。",
+  "{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.": "{link} はクリップのリンク、{user} はリクエストした人です。リンクを投稿しない場合は {link} を消してください。",
   "Chat sees: {message}": "チャットに表示: {message}",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "配信中に誰かがチャットで {commands} と入力すると、plan.video がその場面を Twitch クリップにします。",
   "Clips the moment a command is typed and replies in chat with the link.": "コマンドが打たれた瞬間にクリップを作り、チャットにリンクで返信します。",
