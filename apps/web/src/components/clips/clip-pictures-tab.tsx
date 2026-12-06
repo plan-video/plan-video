@@ -54,45 +54,48 @@ export function PicturesTab(props: PicturesTabProps) {
     setLoading(false);
     if (picked) add(picked);
   };
-  const tile = "grid aspect-square place-items-center rounded-lg border border-foreground/8 bg-secondary outline-none transition-colors hover:border-foreground/16 hover:bg-secondary-hover focus-ring disabled:opacity-50";
+  const at = () => Math.max(0, (props.at ?? props.clip.start) - props.clip.start);
+  const cell = "grid h-10 min-w-0 flex-1 place-items-center rounded-md outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring disabled:opacity-50";
   return (
     <Show
       when={editing()}
       fallback={
-        <FieldGroup label={t("Pictures")}>
-          <div class="grid grid-cols-6 gap-1.5 pt-0.5">
+        <FieldGroup label={t("Pictures")} trailing={<span class="text-xxs tabular-nums">{t("Adds at {time}", { time: clock(at(), true) })}</span>} class="gap-2">
+          <div class="flex items-center gap-0.5 rounded-lg bg-(--plane-layer-1) p-1">
             <For each={QUICK}>
               {(picture) => (
-                <button type="button" class={tile} aria-label={picture.name} title={picture.words ?? picture.name} disabled={loading()} onClick={() => void quick(picture)}>
-                  <ReactionFace picture={picture} class="size-6 text-2xl" />
+                <button type="button" class={cell} aria-label={picture.name} title={picture.words ?? picture.name} disabled={loading()} onClick={() => void quick(picture)}>
+                  <ReactionFace picture={picture} class="size-6 text-[22px]" />
                 </button>
               )}
             </For>
-            <button type="button" class={`${tile} text-muted-foreground hover:text-foreground`} aria-label={t("Add a picture")} title={t("Add a picture")} onClick={() => setPicking(true)}>
-              <Icon name="plus-add" class="size-5" />
+            <span class="mx-0.5 h-5 w-px shrink-0 bg-(--plane-border-subtle)" aria-hidden="true" />
+            <button type="button" class={`${cell} text-muted-foreground hover:text-foreground`} aria-label={t("Add a picture")} title={t("Add a picture")} onClick={() => setPicking(true)}>
+              <Icon name="plus-add" class="size-4" />
             </button>
           </div>
           <Show when={pictures().length}>
             <ul class="flex flex-col gap-1">
               <For each={pictures()}>
                 {(image) => (
-                  <li class="flex h-10 items-center gap-2 rounded-md pr-1 hover:bg-(--plane-layer-1)">
+                  <li class="flex h-9 items-center gap-1 rounded-md bg-accent pr-1">
                     <button
                       type="button"
                       class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1 text-left text-xs outline-none focus-ring"
+                      title={t("Edit picture")}
                       onClick={() => {
                         props.onSeek?.(image.at);
                         setEditingPicture(image.id);
                       }}
                     >
-                      <Thumb image={image} class="size-8" />
-                      <span class="tabular-nums text-foreground" classList={{ "text-muted-foreground": !shownAt(image.id) }}>
-                        {shownAt(image.id) ? `${clock(shownAt(image.id)!.start, true)}–${clock(shownAt(image.id)!.end, true)}` : t("Not in the clip: it's in a cut or outside the trim.")}
+                      <Thumb image={image} class="size-7" />
+                      <span class="min-w-0 truncate tabular-nums" classList={{ "text-foreground": !!shownAt(image.id), "text-muted-foreground": !shownAt(image.id) }}>
+                        {shownAt(image.id) ? `${clock(shownAt(image.id)!.start, true)} – ${clock(shownAt(image.id)!.end, true)}` : t("Not in the clip: it's in a cut or outside the trim.")}
                       </span>
                     </button>
                     <button
                       type="button"
-                      class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                      class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
                       aria-label={t("Remove picture")}
                       title={t("Remove picture")}
                       onClick={() =>
@@ -101,7 +104,7 @@ export function PicturesTab(props: PicturesTabProps) {
                         })
                       }
                     >
-                      <Icon name="trash" class="size-4" />
+                      <Icon name="trash" class="size-3.5" />
                     </button>
                   </li>
                 )}
