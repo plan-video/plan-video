@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate } from "@solidjs/router";
+import Check from "lucide-solid/icons/check";
 import Eraser from "lucide-solid/icons/eraser";
 import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Redo2 from "lucide-solid/icons/redo-2";
@@ -118,6 +119,9 @@ const [networkPreview, setNetworkPreview] = createSignal<string | null>(null);
 const [volume, setVolume] = createSignal(1);
 const [muted, setMuted] = createSignal(false);
 const silent = () => muted() || volume() === 0;
+const SPEEDS = [0.5, 1, 1.5, 2];
+/** How fast the preview plays; the made clip always plays at its own speed. */
+const [speed, setSpeed] = createSignal(1);
 const CLIP = { x: 0, y: 0, width: 9, height: 16 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 const ZOOM_STEP = 1.5;
@@ -488,9 +492,16 @@ export function ClipEditor(props: ClipEditorProps) {
     else requestAnimationFrame(tick);
   };
 
-  const cleanPlaying = useCleanPreview({ clip: () => props.clip, media, player: () => player, time, playing, volume: () => (silent() ? 0 : volume() * soundOf(props.clip)) });
-  createEffect(() => (player.volume = cleanPlaying() ? 0 : volume() * soundOf(props.clip)));
-  useMusicPreview({ clip: () => props.clip, time, playing, length, volume: () => (silent() ? 0 : volume()) });
+  // The cleaned sound plays at its own pitch only, so away from 1× the video's own sound plays instead.
+  const cleaned = () => speed() === 1;
+  const cleanPlaying = useCleanPreview({ clip: () => props.clip, media, player: () => player, time, playing: () => playing() && cleaned(), volume: () => (silent() ? 0 : volume() * soundOf(props.clip)) });
+  createEffect(() => (player.volume = cleanPlaying() && cleaned() ? 0 : volume() * soundOf(props.clip)));
+  createEffect(() => {
+    // A newly loaded video starts at its default rate.
+    player.defaultPlaybackRate = speed();
+    player.playbackRate = speed();
+  });
+  useMusicPreview({ clip: () => props.clip, time, playing, length, speed, volume: () => (silent() ? 0 : volume()) });
 
   // The hook's sounds play as the playhead passes them; starting from the top counts as passing 0.
   let heard = 0;
@@ -1178,6 +1189,23 @@ export function ClipEditor(props: ClipEditorProps) {
             </div>
             <div class="flex items-center justify-end">
               <div class="flex items-center gap-0.5">
+                <DropdownMenu placement="top-end">
+                  <DropdownMenuTrigger as={Button} variant="ghost" class="button-type w-11 px-0 text-[13px] tabular-nums" title={t("Speed")} aria-label={`${t("Speed")}: ${speed()}×`}>
+                    {speed()}×
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent class="min-w-24">
+                      {SPEEDS.map((rate) => (
+                        <DropdownMenuItem tone="neutral" class="tabular-nums" onSelect={() => setSpeed(rate)}>
+                          {rate}×
+                          <Show when={speed() === rate}>
+                            <Check class="ml-auto size-3.5" aria-hidden="true" />
+                          </Show>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenu>
                 <Button variant="ghost" size="icon-square" aria-label={t("Zoom out")} title={`${t("Zoom out")} (-)`} disabled={(bar()?.zoom() ?? 1) <= 1} onClick={() => bar()?.zoomBy(1 / ZOOM_STEP)}>
                   <ZoomOut class={GLYPH} aria-hidden="true" />
                 </Button>

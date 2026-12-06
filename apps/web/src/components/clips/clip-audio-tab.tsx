@@ -193,7 +193,7 @@ function FadeSlider(props: { label: string; value: number; onChange(seconds: num
 }
 
 /** Plays the clip's music with the preview, from where the playhead is, as loud as the post will. */
-export function useMusicPreview(props: { clip(): ClipEdit; time(): number; playing(): boolean; length(): number; volume(): number }) {
+export function useMusicPreview(props: { clip(): ClipEdit; time(): number; playing(): boolean; length(): number; speed(): number; volume(): number }) {
   const audio = new Audio();
   audio.preload = "auto";
   const [src, setSrc] = createSignal<string | null>(null);
@@ -230,6 +230,7 @@ export function useMusicPreview(props: { clip(): ClipEdit; time(): number; playi
       return;
     }
     audio.volume = Math.max(0, Math.min(1, music.volume * musicFade(music, at, props.length()) * props.volume()));
+    audio.defaultPlaybackRate = audio.playbackRate = props.speed();
     const wanted = music.from + at;
     // The picture leads: the music only jumps when it's audibly off, as after a seek.
     if (Math.abs(audio.currentTime - wanted) > 0.2) audio.currentTime = wanted;
