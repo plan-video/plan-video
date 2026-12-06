@@ -393,7 +393,7 @@ function FacecamSection(props: InspectorProps & { pick(layout: StreamLayout): vo
     });
   return (
     <section class="flex flex-col gap-3">
-      <SwitchRow label={t("Facecam")} description={on() ? undefined : t("Add your camera to the clip.")} checked={on()} onChange={toggle} />
+      <SwitchRow label={t("Facecam")} checked={on()} onChange={toggle} />
       <Show when={on()}>
         <CropEditor
           layout={props.clip.layout}
