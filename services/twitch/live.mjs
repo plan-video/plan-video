@@ -62,10 +62,14 @@ export function mayClip(event, who) {
 /** What chat typed after the command, as the clip's title. */
 export const titleAfter = (text, command) => String(text).trim().slice(command.length).replace(/\s+/g, " ").trim().slice(0, 100);
 
-/** The streamer's message with `{link}` and `{user}` filled in; just the link if nothing else is left. */
-export function fillReply(message, { link, user }) {
+// The free clip-to-TikTok page lives on plan.video's own site, which isn't in this repository.
+const TIKTOK_TOOL = "https://plan.video/tools/twitch-clip-to-tiktok";
+
+/** The streamer's message with `{link}`, `{tiktok}` and `{user}` filled in; just the link if nothing else is left. */
+export function fillReply(message, { link, tiktok, user }) {
+  const values = { link, tiktok, user };
   const text = String(message || DEFAULT_REPLY)
-    .replace(/\{(link|user)\}/gi, (_, key) => (key.toLowerCase() === "link" ? link : user))
+    .replace(/\{(link|tiktok|user)\}/gi, (_, key) => values[key.toLowerCase()])
     .replace(/\s+/g, " ")
     .trim();
   return text || link;
@@ -75,7 +79,7 @@ export function fillReply(message, { link, user }) {
 export function replyFor(outcome, { message = DEFAULT_REPLY, user = "" } = {}) {
   switch (outcome.kind) {
     case "clipped":
-      return fillReply(message, { link: outcome.url, user });
+      return fillReply(message, { link: outcome.url, tiktok: `${TIKTOK_TOOL}?clip=${encodeURIComponent(outcome.id)}`, user });
     case "offline":
       return "plan.video can only clip while the stream is live.";
     case "restricted":

@@ -801,7 +801,7 @@
   "Answers in chat once the clip is made. Clips show up in Clip Studio either way.": "Klip hazır olunca sohbette yanıt verir. Klipler her durumda Clip Studio'da görünür.",
   "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "Sohbetine <code>/mod {bot}</code> yaz, böylece birçok kanal aynı anda klip aldığında da bot yanıt verebilir.",
   "Message": "Mesaj",
-  "{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.": "{link} klibin bağlantısı, {user} onu isteyen kişi. Bağlantı paylaşmamak için {link} öğesini çıkar.",
+  "{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.": "{link} klibin bağlantısı, {tiktok} onu TikTok'a çeviren ücretsiz bir sayfa, {user} onu isteyen kişi. Bağlantı paylaşmamak için bağlantıları çıkarın.",
   "Chat sees: {message}": "Sohbette görünen: {message}",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "Yayındayken biri sohbetine {commands} yazdığında plan.video o anın Twitch klibini yapar.",
   "Clips the moment a command is typed and replies in chat with the link.": "Bir komut yazıldığı anda klip çıkarır ve sohbete bağlantıyla yanıt verir.",

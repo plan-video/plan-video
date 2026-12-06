@@ -15,7 +15,7 @@ import { t } from "@/lib/i18n";
 /** Who can clip, how often, how long, and whether the bot answers; services/twitch store.mjs keeps the same. */
 export type TwitchBotSettings = { who: "everyone" | "members" | "mods"; cooldown: 15 | 30 | 60 | 120; clipSeconds: 15 | 30 | 60; replies: boolean; paused: boolean; reply: string };
 /** What the bot says after a clip unless the streamer wrote their own; services/twitch store.mjs has the same. */
-export const DEFAULT_REPLY = "Clipped! {link}";
+export const DEFAULT_REPLY = "Clipped! {link} · As a TikTok: {tiktok}";
 export const MOST_REPLY_LETTERS = 200;
 /** `bot` is the bot account's name ("" when unknown); `moderator`, whether its last reply there carried a mod or VIP badge. */
 export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean; bot: string; moderator: boolean };

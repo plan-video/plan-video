@@ -287,9 +287,10 @@ function SettingRows(props: {
 }
 
 const LINK = "{link}";
+const TIKTOK = "{tiktok}";
 const USER = "{user}";
 
-/** The bot's message after a clip: written freely, `{link}` and `{user}` filled in, saved when the field is left. */
+/** The bot's message after a clip: written freely, `{link}`, `{tiktok}` and `{user}` filled in, saved when the field is left. */
 function ReplyEditor(props: { value: string }) {
   let field!: HTMLInputElement;
   const [text, setText] = createSignal(props.value);
@@ -315,13 +316,14 @@ function ReplyEditor(props: { value: string }) {
   const preview = () =>
     (cleaned() || DEFAULT_REPLY)
       .replace(/\{link\}/gi, "clips.twitch.tv/…")
+      .replace(/\{tiktok\}/gi, "plan.video/tools/…")
       .replace(/\{user\}/gi, "fan42");
   const tokenClass = "h-6 rounded-md bg-(--plane-layer-2) px-1.5 font-mono text-xxs text-foreground outline-none hover:bg-(--plane-layer-3) focus-ring";
   return (
     <div class="flex flex-col gap-3">
       <div class="flex flex-col gap-1">
         <p class="text-xs leading-4 text-foreground">{t("Message")}</p>
-        <p class="text-xs leading-4 text-muted-foreground">{t("{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.", { link: LINK, user: USER })}</p>
+        <p class="text-xs leading-4 text-muted-foreground">{t("{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.", { link: LINK, tiktok: TIKTOK, user: USER })}</p>
       </div>
       <input
         ref={field}
@@ -343,6 +345,9 @@ function ReplyEditor(props: { value: string }) {
       <div class="flex flex-wrap items-center gap-1.5">
         <button type="button" class={tokenClass} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(LINK)}>
           {LINK}
+        </button>
+        <button type="button" class={tokenClass} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(TIKTOK)}>
+          {TIKTOK}
         </button>
         <button type="button" class={tokenClass} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(USER)}>
           {USER}

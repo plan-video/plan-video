@@ -801,7 +801,7 @@
   "Answers in chat once the clip is made. Clips show up in Clip Studio either way.": "클립이 만들어지면 채팅에 답해요. 클립은 어느 쪽이든 Clip Studio에 나타나요.",
   "Type <code>/mod {bot}</code> in your chat so the bot can still reply when many channels clip at once.": "채팅에 <code>/mod {bot}</code>을(를) 입력하면 여러 채널이 동시에 클립을 만들어도 봇이 계속 답할 수 있어요.",
   "Message": "메시지",
-  "{link} is the clip's link, {user} who asked for it. Leave out {link} to post no link.": "{link}는 클립 링크, {user}는 요청한 사람이에요. 링크를 올리지 않으려면 {link}를 빼세요.",
+  "{link} is the clip's link, {tiktok} a free page that makes it a TikTok, {user} who asked for it. Leave out the links to post none.": "{link}는 클립 링크, {tiktok}는 클립을 TikTok으로 만들어 주는 무료 페이지, {user}는 요청한 사람이에요. 링크를 빼면 링크 없이 올려요.",
   "Chat sees: {message}": "채팅에 보이는 내용: {message}",
   "When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.": "방송 중에 누군가 채팅에 {commands}을(를) 입력하면 plan.video가 그 장면을 Twitch 클립으로 만듭니다.",
   "Clips the moment a command is typed and replies in chat with the link.": "명령어가 입력되는 순간 클립을 만들고 채팅에 링크로 답해요.",

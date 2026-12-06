@@ -27,8 +27,8 @@ export function sealer(base64Key) {
 
 const CLIP_DAYS = 30;
 
-/** What the bot says once a clip is made, unless the streamer wrote their own: `{link}` and `{user}` are filled in. */
-export const DEFAULT_REPLY = "Clipped! {link}";
+/** What the bot says once a clip is made, unless the streamer wrote their own: `{link}`, `{tiktok}` and `{user}` are filled in. */
+export const DEFAULT_REPLY = "Clipped! {link} · As a TikTok: {tiktok}";
 export const MOST_REPLY_LETTERS = 200;
 /** How the bot behaves in a channel; these defaults are the database's too (a null reply is DEFAULT_REPLY). */
 export const SETTINGS = { who: "everyone", cooldown: 30, clipSeconds: 30, replies: true, paused: false, reply: DEFAULT_REPLY };

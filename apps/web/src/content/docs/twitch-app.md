@@ -50,7 +50,7 @@ To try it from the dev server, put the same keys in `apps/web/server.env`, with 
 
 ## Limits
 
-- Each channel gets one clip every 30 seconds by default; typing a command again inside that time doesn't make another or reply again. Each streamer can change this, the clip length, who can clip, whether the bot replies and what it says (`{link}` is the clip's link, `{user}` who asked) under **Clip live from Twitch chat** in Clip Studio or in **Settings → Twitch bot**.
+- Each channel gets one clip every 30 seconds by default; typing a command again inside that time doesn't make another or reply again. Each streamer can change this, the clip length, who can clip, whether the bot replies and what it says (`{link}` is the clip's link, `{tiktok}` plan.video's free page that turns it into a TikTok, `{user}` who asked) under **Clip live from Twitch chat** in Clip Studio or in **Settings → Twitch bot**.
 - The bot replies at most 18 times in 30 seconds across every channel, under Twitch's limit for bots that aren't moderators. In a channel where the bot is a moderator or VIP it can go on to 90, so Clip Studio suggests streamers type `/mod <bot>` in their chat. It sees its role from the badges on its own replies there.
 - There's no cap on how many channels connect. The bot listens through one EventSub conduit with the app's token, and channels whose streamer allowed `channel:bot` don't count toward Twitch's 100-channel limit. Twitch keeps the conduit for 72 hours while the service is down; after that the service makes a new one when it starts.
 - A Twitch clip is the last 15, 30 or 60 seconds of the stream, and only while it's live.

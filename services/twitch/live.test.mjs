@@ -94,7 +94,7 @@ test("a chat command clips the moment with the streamer's login and replies from
   const outcome = await live.onChat(chat("!CLIPTHIS what a flick"));
   assert.deepEqual(outcome, { kind: "clipped", url: "https://clips.twitch.tv/Slug1", id: "Slug1" });
   assert.deepEqual(calls.clips, [{ token: "streamer", broadcasterId: "b1", title: "what a flick", seconds: 30 }]);
-  assert.deepEqual(calls.replies, [{ token: "app", broadcasterId: "b1", botId: "bot1", message: "Clipped! https://clips.twitch.tv/Slug1", replyTo: "m1" }]);
+  assert.deepEqual(calls.replies, [{ token: "app", broadcasterId: "b1", botId: "bot1", message: "Clipped! https://clips.twitch.tv/Slug1 · As a TikTok: https://plan.video/tools/twitch-clip-to-tiktok?clip=Slug1", replyTo: "m1" }]);
   assert.equal(calls.saved.at(-1).chatter, "viewer");
   assert.equal(calls.saved.at(-1).command, "!clipThis");
   assert.equal(calls.saved.at(-1).userId, "u1");
@@ -268,9 +268,12 @@ test("the bot says the streamer's own message, with the link and who asked fille
   rows[0].settings.reply = "{link}";
   clock.at += COOLDOWN_MS;
   await live.onChat(chat("!clip", { message_id: "m3" }));
+  rows[0].settings.reply = "TikTok it: {TikTok}";
+  clock.at += COOLDOWN_MS;
+  await live.onChat(chat("!clip", { message_id: "m4" }));
   assert.deepEqual(
     calls.replies.map((entry) => entry.message),
-    ["GG Viewer, it's saved: https://clips.twitch.tv/Slug1", "Got it viewer!", "https://clips.twitch.tv/Slug1"],
+    ["GG Viewer, it's saved: https://clips.twitch.tv/Slug1", "Got it viewer!", "https://clips.twitch.tv/Slug1", "TikTok it: https://plan.video/tools/twitch-clip-to-tiktok?clip=Slug1"],
   );
   live.stop();
 });

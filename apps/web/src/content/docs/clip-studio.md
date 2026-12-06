@@ -122,7 +122,7 @@ Open the bot button and **Settings**, or go to **Settings → Twitch bot**:
 | **Time between clips** | 15 seconds to 2 minutes. A chat typing the command all at once gets one clip. |
 | **Clip length** | 15, 30 or 60 seconds, counted back from when the command was typed. |
 | **Reply in chat** | Whether the bot answers once the clip is made. Clips show up in Clip Studio either way. |
-| **Message** | What the bot says, up to 200 characters. `{link}` is the clip's link and `{user}` who asked for it. Leave out `{link}` to post no link. |
+| **Message** | What the bot says, up to 200 characters. `{link}` is the clip's link, `{tiktok}` a free plan.video page that turns the clip into a TikTok, and `{user}` who asked for it. The default is `Clipped! {link} · As a TikTok: {tiktok}`. Leave out the links to post none. |
 
 **Disconnect** stops the bot. To remove plan.video from your Twitch account as well, remove it under **Connections** in Twitch's settings.
 
