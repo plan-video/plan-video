@@ -14,10 +14,12 @@ export const watermarkFont = () => document.fonts.load(fontAt(40)).then(() => un
 
 const [boxX, boxY, boxWidth, boxHeight] = MARK_BOX.split(" ").map(Number) as [number, number, number, number];
 let mark: Path2D | undefined;
+const WORDS = "plan.video";
 
 /**
  * The plan.video mark in the frame's top right: under the feeds' own icons in that corner, above their
- * buttons down the right side, and clear of Clip Studio's channel tag (top left), hook and killfeed.
+ * buttons down the right side, inside the safe area the network previews draw, and clear of Clip Studio's
+ * channel tag (top left), hook and killfeed.
  */
 export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   const unit = Math.min(width, height);
@@ -36,15 +38,11 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.letterSpacing = `${-0.03 * size}px`;
   ctx.textBaseline = "alphabetic";
 
-  // The squirrel stands on the text's baseline, one cap high, as in the app's own logo.
+  // The squirrel stands on the text's baseline, one cap high, as in the app's own logo. The words keep a plain
+  // dot rather than the logo's play button, so they read as the address to type.
   const scale = (size * 0.73 * 1.1) / boxHeight;
   const squirrel = boxWidth * scale + size * 0.3;
-  const plan = ctx.measureText("plan").width + size * 0.09;
-  const playHeight = size * 0.4;
-  const playWidth = size * 0.38;
-  const play = playWidth + size * 0.11;
-  // Inside the safe area the network previews draw, which keeps 13% clear on the right.
-  let at = width * (height > width ? 0.87 : 0.95) - (squirrel + plan + play + ctx.measureText("video").width);
+  const at = width * (height > width ? 0.87 : 0.95) - (squirrel + ctx.measureText(WORDS).width);
 
   ctx.save();
   ctx.translate(at, baseline - boxHeight * scale);
@@ -52,18 +50,7 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.translate(-boxX, -boxY);
   ctx.fill((mark ??= new Path2D(MARK_PATH)));
   ctx.restore();
-  at += squirrel;
-  ctx.fillText("plan", at, baseline);
-  at += plan;
-  // The play triangle that stands for the dot.
-  ctx.beginPath();
-  ctx.moveTo(at, baseline);
-  ctx.lineTo(at, baseline - playHeight);
-  ctx.lineTo(at + playWidth, baseline - playHeight / 2);
-  ctx.closePath();
-  ctx.fill();
-  at += play;
-  ctx.fillText("video", at, baseline);
+  ctx.fillText(WORDS, at + squirrel, baseline);
   ctx.restore();
 }
 
