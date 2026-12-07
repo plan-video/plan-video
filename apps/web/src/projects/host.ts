@@ -30,6 +30,8 @@ import {
 	browserDuplicateProject,
 	browserGetProject,
 	browserMarkTrashed,
+	browserProjectMaker,
+	browserSetProjectMaker,
 	browserReadConfig,
 	browserRenameProject,
 	browserWriteConfig,
@@ -38,10 +40,11 @@ import {
 import { onFilesChangedElsewhere } from './browser-store';
 import { browserProjectsRoot, claimSharedProjects, isProjectIn } from './owners';
 
+import type { ProjectMaker } from './browser';
 import type { CompileResult, ProjectInfo, SourceEdit, WriteResult } from './types';
 import type { ProjectRecord } from '@/lib/db';
 
-export type { CompileResult, ProjectInfo, ProjectRecord, SourceEdit, WriteResult };
+export type { CompileResult, ProjectInfo, ProjectMaker, ProjectRecord, SourceEdit, WriteResult };
 
 export const projectsRoot = browserProjectsRoot;
 
@@ -104,16 +107,19 @@ export async function forgetProject(dir: string): Promise<void> {
 	setProjectsRevision((revision) => revision + 1);
 }
 
-export async function createProject(displayName: string): Promise<ProjectInfo> {
+export async function createProject(displayName: string, madeIn?: ProjectMaker): Promise<ProjectInfo> {
 	const root = projectsRoot();
 	if (!root) throw new Error('No projects folder selected.');
 
 	keepBrowserStorage();
-	const project = await browserCreateProject(root, displayName);
+	const project = await browserCreateProject(root, displayName, madeIn);
 	claimForGuest(project);
 	await remember(project);
 	return project;
 }
+
+export const projectMaker = (dir: string): Promise<ProjectMaker | null> => browserProjectMaker(dir);
+export const setProjectMaker = (dir: string, madeIn: ProjectMaker): Promise<void> => browserSetProjectMaker(dir, madeIn);
 
 // `ref` is an id or, for older links, a folder name.
 export async function resolveProject(ref: string): Promise<ProjectInfo | null> {

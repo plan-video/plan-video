@@ -16,10 +16,10 @@ vi.mock("./browser-store", () => ({
   readBlob: vi.fn(),
   removeTree: vi.fn(),
   writeBytes: vi.fn(),
-  writeText: vi.fn(),
+  writeText: async (path: string, text: string) => void files.set(path, { text, mtime: Date.now() }),
 }));
 
-const { BROWSER_PROJECTS_ROOT, browserGetProject } = await import("./browser");
+const { BROWSER_PROJECTS_ROOT, browserGetProject, browserProjectMaker, browserSetProjectMaker } = await import("./browser");
 
 const dir = `${BROWSER_PROJECTS_ROOT}/@guest/night-market`;
 const made = Date.parse("2026-11-27T10:00:00Z");
@@ -41,5 +41,18 @@ describe("browserGetProject", () => {
 
   it("dates a project nobody has edited by when it was made", async () => {
     expect((await browserGetProject(dir))?.modifiedAt).toBe(new Date(made).toISOString());
+  });
+});
+
+describe("the page that made a project", () => {
+  // Free exports a project Clip Studio made with the watermark, from Clip Studio or the editor alike.
+  it("is none for a project made in the editor", async () => {
+    expect(await browserProjectMaker(dir)).toBeNull();
+  });
+
+  it("is written into an older project without losing what else it holds", async () => {
+    await browserSetProjectMaker(dir, "clip-studio");
+    expect(await browserProjectMaker(dir)).toBe("clip-studio");
+    expect(await browserGetProject(dir)).toMatchObject({ id: "p1", displayName: "Night Market" });
   });
 });

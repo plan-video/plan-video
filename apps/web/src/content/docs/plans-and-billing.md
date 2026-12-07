@@ -12,6 +12,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Export | 1080p | 4K | 4K | 4K |
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
 | Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
+| Clip Studio watermark | Yes | No | No | No |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
 | X | No | Yes | Yes | Yes |
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
@@ -62,7 +63,7 @@ Agency includes 100 social accounts, and each one more is $1 a month (€1 in Eu
 - **Cancel:** choose **Downgrade to Free**. You keep your plan until the end of the period you paid for.
 - **Card and invoices:** update your card from **Billing**, and find past invoices under **Invoices**.
 
-If you move to Free, nothing you made goes away. Your templates and Vault items stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again. Scheduled posts still go out up to Free's 10 a month, and any past that fail with a note to upgrade.
+If you move to Free, nothing you made goes away. Your templates and Vault items stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again, and Clip Studio's clips carry the watermark again. Scheduled posts still go out up to Free's 10 a month, and any past that fail with a note to upgrade.
 
 <Info>
 Questions about a charge? Email [hello@plan.video](mailto:hello@plan.video).

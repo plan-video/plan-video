@@ -18,7 +18,7 @@ import { uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
 import { t } from "@/lib/i18n";
 import type { StreamVideo } from "@/lib/stream-clips";
-import { projectKey, type ProjectInfo } from "@/projects";
+import { projectKey, setProjectMaker, type ProjectInfo } from "@/projects";
 import { createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
@@ -49,7 +49,11 @@ export async function clipProject(
   const made = clipMade(clip);
   if (clip.project?.made === made) {
     const found = await findProject(clip.project.key);
-    if (found) return { project: found, key: clip.project.key, fps: clip.project.fps ?? null };
+    if (found) {
+      // Projects made before Clip Studio named its own.
+      await setProjectMaker(found.dir, "clip-studio");
+      return { project: found, key: clip.project.key, fps: clip.project.fps ?? null };
+    }
   }
   const loaded = await clipMedia(video, clip);
   signal?.throwIfAborted();
@@ -62,7 +66,7 @@ export async function clipProject(
   signal?.throwIfAborted();
   const soundTrack = await cleanSoundFile(clip, loaded);
   signal?.throwIfAborted();
-  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
+  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), madeIn: "clip-studio", kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   const key = projectKey(project);
   remember({ key, made, fps });

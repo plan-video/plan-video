@@ -16,6 +16,7 @@ import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { ExportProgress, ExportSaved, type ExportConfig } from "@/components/sidebar-right/inspector/export-progress";
 import { renderScene, renderOverlay, cancelRender } from "@/context/render";
 import { postableExport } from "@/lib/social-media";
+import { watermarkFor } from "@/lib/watermark";
 import { sceneCredits, sceneWords } from "@/projects/post-export";
 import { collectTimeline } from "@/engine/timeline-export";
 import { buildPremiereXml } from "@/lib/timeline-xml";
@@ -111,7 +112,7 @@ export function ExportProvider(props: { children: JSX.Element }) {
     if (!target) return;
 
     try {
-      const result = await renderScene(engine, { scene, target, config, source: "ui" });
+      const result = await renderScene(engine, { scene, target, config, source: "ui", overlay: await watermarkFor(project.dir()) });
 
       if (result.type === "error") {
         console.error("Export failed:", result.error);

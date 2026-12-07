@@ -1,0 +1,72 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { MARK_BOX, MARK_PATH } from "@/components/brand/logo";
+import { clipsWatermarked } from "@/lib/paid-tools";
+import { projectMaker } from "@/projects/host";
+
+const FONT_FAMILY = "Inter, system-ui, sans-serif";
+const fontAt = (size: number) => `600 ${size}px ${FONT_FAMILY}`;
+
+/** Canvas text falls back to another font until Inter is loaded, so draw after this settles. */
+export const watermarkFont = () => document.fonts.load(fontAt(40)).then(() => undefined, () => undefined);
+
+const [boxX, boxY, boxWidth, boxHeight] = MARK_BOX.split(" ").map(Number) as [number, number, number, number];
+let mark: Path2D | undefined;
+
+/**
+ * The plan.video mark in the frame's top left, under where TikTok, Reels and Shorts put their tabs and
+ * clear of their buttons on the right and the caption at the bottom.
+ */
+export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  const unit = Math.min(width, height);
+  const size = unit * 0.036;
+  const x = width * 0.05;
+  const top = height > width ? height * 0.1 : height * 0.06;
+  const baseline = top + size;
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = size * 0.35;
+  ctx.shadowOffsetY = size * 0.04;
+
+  // The squirrel stands on the text's baseline, one cap high, as in the app's own logo.
+  const capHeight = size * 0.73;
+  const scale = (capHeight * 1.1) / boxHeight;
+  ctx.save();
+  ctx.translate(x, baseline - boxHeight * scale);
+  ctx.scale(scale, scale);
+  ctx.translate(-boxX, -boxY);
+  ctx.fill((mark ??= new Path2D(MARK_PATH)));
+  ctx.restore();
+
+  ctx.font = fontAt(size);
+  ctx.letterSpacing = `${-0.03 * size}px`;
+  ctx.textBaseline = "alphabetic";
+  let at = x + boxWidth * scale + size * 0.3;
+  ctx.fillText("plan", at, baseline);
+  at += ctx.measureText("plan").width + size * 0.09;
+  // The play triangle that stands for the dot.
+  const playHeight = size * 0.4;
+  const playWidth = size * 0.38;
+  ctx.beginPath();
+  ctx.moveTo(at, baseline);
+  ctx.lineTo(at, baseline - playHeight);
+  ctx.lineTo(at + playWidth, baseline - playHeight / 2);
+  ctx.closePath();
+  ctx.fill();
+  at += playWidth + size * 0.11;
+  ctx.fillText("video", at, baseline);
+  ctx.restore();
+}
+
+/** What an export of the project in `dir` draws over its frames: the mark, for a clip Clip Studio made, on Free. */
+export async function watermarkFor(dir: string): Promise<typeof drawWatermark | undefined> {
+  if (!clipsWatermarked() || (await projectMaker(dir)) !== "clip-studio") return undefined;
+  await watermarkFont();
+  return drawWatermark;
+}

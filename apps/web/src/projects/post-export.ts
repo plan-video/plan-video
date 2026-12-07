@@ -28,6 +28,7 @@ import { MIME_TYPES, getDefaultExportTemplate, type ExportConfig } from "@/compo
 import { t } from "@/lib/i18n";
 import { postableExport } from "@/lib/social-media";
 import { allowedExport } from "@/lib/paid-tools";
+import { watermarkFor } from "@/lib/watermark";
 import { attachAi } from "@/utils/gen-ai";
 import { version } from "../../package.json";
 
@@ -83,7 +84,7 @@ export async function exportProjectVideo(project: ProjectInfo, options: PostExpo
   let mounted: { dispose(): void } | undefined;
   let capture: Capture | undefined;
   try {
-    const [result] = await Promise.all([compileProject(dir), library.load()]);
+    const [result, , overlay] = await Promise.all([compileProject(dir), library.load(), watermarkFor(dir)]);
     if (!result.ok) throw new Error(result.error);
     if (signal?.aborted) throw canceled();
 
@@ -100,6 +101,7 @@ export async function exportProjectVideo(project: ProjectInfo, options: PostExpo
       video: settings.video,
       audio: settings.audio,
       comment: `Made with Plan Video v${version}`,
+      overlay,
       onProgress: (progress) => onProgress?.(Math.round((progress.progress / progress.total) * 100)),
     });
     signal?.addEventListener("abort", () => encoder.cancel(), { once: true });

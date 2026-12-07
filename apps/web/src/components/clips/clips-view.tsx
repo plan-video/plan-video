@@ -37,7 +37,8 @@ import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-wor
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { inGuestMode } from "@/lib/guest";
+import { askForAccount, inGuestMode } from "@/lib/guest";
+import { clipsWatermarked } from "@/lib/paid-tools";
 import { loadPace, secondsLeft } from "@/lib/scan-pace";
 import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
@@ -481,6 +482,12 @@ export function DashboardClipsView() {
     ];
   };
 
+  const removeWatermark = () => {
+    track("watermark_remove_clicked");
+    if (inGuestMode()) askForAccount({ reason: "watermark" });
+    else showClipsOut({ code: "clips_watermark" });
+  };
+
   return (
     <div
       class="relative flex min-h-0 flex-1 flex-col"
@@ -500,6 +507,11 @@ export function DashboardClipsView() {
               when={actions().busy()}
               fallback={
                 <>
+                  <Show when={clipsWatermarked()}>
+                    <Button variant="ghost" class="px-2.5" onClick={removeWatermark}>
+                      {t("Remove watermark")}
+                    </Button>
+                  </Show>
                   <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
                     <Icon name="download" class="size-4" />
                   </Button>

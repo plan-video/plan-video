@@ -44,11 +44,12 @@ export type RenderSceneOptions = {
   target: NonNullable<EncoderConfig["target"]>;
   config?: Partial<EncoderConfig>;
   source: "ui" | "agent";
+  overlay?: EncoderConfig["overlay"];
 };
 
 export async function renderScene(
   engine: Engine,
-  { scene, target, config: asked, source }: RenderSceneOptions,
+  { scene, target, config: asked, source, overlay }: RenderSceneOptions,
 ): Promise<ExportResult> {
   const config = allowedExport(asked);
   const world = engine.world;
@@ -111,6 +112,7 @@ export async function renderScene(
       ...config,
       target,
       comment: `Made with Plan Video v${version}`,
+      overlay,
       onProgress(p) {
         const percent = Math.round((p.progress / p.total) * 100);
         logProgress(percent);

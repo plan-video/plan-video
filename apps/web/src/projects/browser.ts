@@ -81,6 +81,8 @@ setBundleReader((code, require) => {
   return readCompositionBundle(code, jsx);
 });
 
+export type ProjectMaker = "clip-studio";
+
 const EMPTY_MANIFEST: Manifest = { version: 1, folders: [], assets: [] };
 
 interface PackageJson {
@@ -91,6 +93,8 @@ interface PackageJson {
   private?: boolean;
   type?: string;
   planvideo?: unknown;
+  /** The page that made the project, when it plays by that page's rules. */
+  madeIn?: ProjectMaker;
   /** Read once, from before the rename. */
   diffusion?: unknown;
 }
@@ -141,7 +145,7 @@ async function describe(dir: string): Promise<ProjectInfo | null> {
   };
 }
 
-export async function browserCreateProject(root: string, displayName: string): Promise<ProjectInfo> {
+export async function browserCreateProject(root: string, displayName: string, madeIn?: ProjectMaker): Promise<ProjectInfo> {
   const name = displayName.trim() || t("Untitled");
   const folder = await freeFolder(root, folderSlug(name));
   const dir = `${root}/${folder}`;
@@ -153,6 +157,7 @@ export async function browserCreateProject(root: string, displayName: string): P
     private: true,
     type: "module",
     main: "index.tsx",
+    ...(madeIn ? { madeIn } : {}),
   };
   await writeText(`${dir}/package.json`, `${JSON.stringify(pkg, null, 2)}\n`);
   await writeText(`${dir}/index.tsx`, STARTER);
@@ -162,6 +167,16 @@ export async function browserCreateProject(root: string, displayName: string): P
   if (!project) throw new Error("Failed to scaffold the project.");
   project.createdAt = now;
   return project;
+}
+
+export async function browserProjectMaker(dir: string): Promise<ProjectMaker | null> {
+  return (await readPackage(dir))?.madeIn ?? null;
+}
+
+export async function browserSetProjectMaker(dir: string, madeIn: ProjectMaker): Promise<void> {
+  const pkg = await readPackage(dir);
+  if (!pkg || pkg.madeIn === madeIn) return;
+  await writeText(`${dir}/package.json`, `${JSON.stringify({ ...pkg, madeIn }, null, 2)}\n`);
 }
 
 export async function browserGetProject(dir: string): Promise<ProjectInfo | null> {

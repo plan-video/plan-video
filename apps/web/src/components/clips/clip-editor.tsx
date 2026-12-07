@@ -54,9 +54,11 @@ import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
+import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
+import { drawWatermark, watermarkFont } from "@/lib/watermark";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
 import { handPostVideo } from "@/projects/post-export";
@@ -237,6 +239,7 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.height = Math.round((width * 16) / 9);
     }
     drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing());
+    if (clipsWatermarked()) drawWatermark(ctx, width, canvas.height);
   };
 
   // Drawn at most once a frame, from the copy, however fast the playhead moves.
@@ -259,8 +262,10 @@ export function ClipEditor(props: ClipEditorProps) {
     settled(drawnChats);
     selectedBox();
     playing();
+    clipsWatermarked();
     paint();
   });
+  onMount(() => void watermarkFont().then(paint));
 
   onMount(() => {
     const observer = new ResizeObserver(draw);
@@ -938,7 +943,7 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.scheduled = true;
       });
-      track("clip_scheduled");
+      track("clip_scheduled", { watermark: clipsWatermarked() });
       navigate(`${appRoute("new-post")}&project=${encodeURIComponent(made.key)}`);
     });
 
@@ -949,7 +954,7 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.downloaded = true;
       });
-      track("clip_downloaded");
+      track("clip_downloaded", { watermark: clipsWatermarked() });
     });
 
   const openInEditor = () =>

@@ -16,7 +16,7 @@ import hookOutUrl from "../../../../assets/sounds/hook-out.wav?url";
 
 import { writeBrowserComposition, type SavedNode } from "./composition";
 import { createBrowserProjectFS } from "./browser";
-import { createProject, ensureProjectsRoot } from "./host";
+import { createProject, ensureProjectsRoot, type ProjectMaker } from "./host";
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { PostVisual } from "@/lib/clip-visual-effects";
@@ -25,6 +25,7 @@ import type { ProjectInfo } from "./types";
 export type PostOptions = {
   /** The project's name; one is made up when left out. */
   name?: string;
+  madeIn?: ProjectMaker;
   layoutId: string;
   captions: PostCaptions | null;
   /** A line shown big over the first seconds. */
@@ -82,7 +83,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   if (!(await ensureProjectsRoot())) return null;
 
   const name = options.name?.trim() || generateProjectName();
-  const project = await createProject(name);
+  const project = await createProject(name, options.madeIn);
 
   const library = new AssetLibrary(createBrowserProjectFS(project.dir));
   const clips: PostClip[] = [];
