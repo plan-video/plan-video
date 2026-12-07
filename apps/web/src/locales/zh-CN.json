@@ -622,7 +622,6 @@
   "Hook picture": "开头图片",
   "Not in the clip: it's in a cut or outside the trim.": "不在片段中：它在剪掉的部分里或在修剪范围之外。",
   "Drag to move it. Delete removes it.": "拖动可移动。按 Delete 删除。",
-  "Drag to change how long it lasts": "拖动以更改持续时间",
   "Found": "已找到",
   "Viewers": "观众",
   "By time": "按时间",
@@ -688,7 +687,6 @@
   "Strong": "强烈",
   "Strength": "强度",
   "Length": "时长",
-  "Effects move the stream's picture. Captions and the hook stay put.": "特效只移动直播画面，字幕和钩子保持不动。",
   "said on stream\u0004Voice": "语音",
   "Listen for clip words": "监听剪辑口令",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "直播时说出口令，比如“clip that”，plan.video 就会把那一刻做成片段。",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "这条帖子还没有保存。请稍等片刻再试。",
   "None of this post's networks can publish from plan.video.": "这条帖子的平台都无法从 plan.video 发布。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "项目的视频没有导出，所以这条帖子没有视频。打开它，重试导出或添加视频，然后再发一次。",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。"
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。",
+  "Drag it onto the timeline, or click to add it at the playhead.": "拖到时间线上，或点击在播放头处添加。",
+  "Drag an end to change how long it lasts.": "拖动一端可更改持续时间。"
 }

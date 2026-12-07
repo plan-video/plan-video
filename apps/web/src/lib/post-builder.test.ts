@@ -552,6 +552,13 @@ describe("the post's effects", () => {
     expect(rest[1]!.props.scale).toBe(1.25);
     expect(rest[0]!.children[0]!.children.map((key) => key.props.value)).toEqual([1, 1.25, 1.25, 1]);
     expect(rest[2]!.children).toEqual([{ tag: "effect", props: { type: "grayscale", value: 1 }, children: [] }]);
+
+    // A grade colours that same picture, and only it: the words over it keep their colours.
+    const graded = buildPost({ ...spec, hook: { text: "no way", seconds: 2 }, grade: { look: "moody", contrast: 12 } }).children;
+    expect(graded[0]!.tag).toBe("group");
+    expect(graded[0]!.children.slice(0, -1)).toEqual(plain.filter((child) => child.tag === "sequence" || child.tag === "rect"));
+    expect(graded[0]!.children.at(-1)).toEqual({ tag: "grade", props: { look: "moody", contrast: 12 }, children: [] });
+    expect(graded.filter((child) => child.tag === "grade")).toEqual([]);
   });
 
   it("starts and ends every move at rest, and the preview poses the picture as the project keys it", () => {

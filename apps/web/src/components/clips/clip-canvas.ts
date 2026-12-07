@@ -6,10 +6,10 @@
 // project, the captions' look and the hook. The project itself renders the final video.
 
 import { cubicBezier } from "animejs";
-import { AnimationPhase, AnimationType, Token, WebFonts, getTextLook, poseAnimation, textBoxes, type AnimationPose, type TextLook } from "@plan.video/runtime";
+import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
-import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
@@ -747,6 +747,15 @@ function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[
   return boxes;
 }
 
+let lastGrade: { grade: Partial<GradeValues>; filter: string } | null = null;
+
+/** The grade as a canvas filter, kept while the grade is the same so playback doesn't rebuild it each frame. */
+function gradeFilter(grade: Partial<GradeValues> | null): string {
+  if (!grade) return "";
+  if (lastGrade?.grade !== grade) lastGrade = { grade, filter: gradeFilterUrl({ ...NEUTRAL_GRADE, ...grade }) ?? "" };
+  return lastGrade.filter;
+}
+
 /**
  * Draws `clip` at `time` seconds into it onto `ctx`, sized `width` across (9:16). `source` is the
  * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
@@ -769,7 +778,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     auto = captionsPlace(slots, postHook(clip));
     if (clip.captions.y === null) middle = auto * LAYOUT_HEIGHT * scale;
     const pose = clip.visuals?.length ? visualPose(clipVisuals(clip), time) : null;
-    const filters = [pose?.blur ? `blur(${pose.blur * scale}px)` : "", pose?.gray ? "grayscale(1)" : ""].filter(Boolean).join(" ");
+    const filters = [gradeFilter(postGrade(clip)), pose?.blur ? `blur(${pose.blur * scale}px)` : "", pose?.gray ? "grayscale(1)" : ""].filter(Boolean).join(" ");
     ctx.save();
     // The project stacks each effect over the last, so the last one added moves the picture last.
     for (const move of [...(pose?.moves ?? [])].reverse()) {

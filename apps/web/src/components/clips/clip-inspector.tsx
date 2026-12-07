@@ -62,6 +62,7 @@ import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-part
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
 import { AudioTab } from "./clip-audio-tab";
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
+import { ColorSection } from "./clip-color";
 import { ExtensionsTab } from "./clip-extensions";
 import { findClipKills, killsProgress } from "./clip-killfeed-tab";
 import { TemplatesTab, templateForNewClips } from "./clip-templates";
@@ -175,6 +176,7 @@ export function ClipInspector(props: InspectorProps) {
           </Match>
           <Match when={tab() === "effects"}>
             <VisualEffectsTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+            <ColorSection clip={props.clip} update={props.update} source={props.source} />
             <AudioTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
           </Match>
           <Match when={tab() === "extensions"}>

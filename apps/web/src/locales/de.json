@@ -622,7 +622,6 @@
   "Hook picture": "Hook-Bild",
   "Not in the clip: it's in a cut or outside the trim.": "Nicht im Clip: Es liegt in einem Schnitt oder außerhalb des Zuschnitts.",
   "Drag to move it. Delete removes it.": "Zum Verschieben ziehen. Entf entfernt es.",
-  "Drag to change how long it lasts": "Ziehen, um die Dauer zu ändern",
   "Found": "Gefunden",
   "Viewers": "Zuschauer",
   "By time": "Nach Zeit",
@@ -688,7 +687,6 @@
   "Strong": "Kräftig",
   "Strength": "Stärke",
   "Length": "Länge",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Effekte bewegen das Bild des Streams. Untertitel und Hook bleiben, wo sie sind.",
   "said on stream\u0004Voice": "Stimme",
   "Listen for clip words": "Auf Clip-Wörter hören",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Sag eins während deines Streams, etwa „clip that“, und plan.video macht einen Clip von diesem Moment.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Dieser Beitrag ist noch nicht gespeichert. Warte kurz und versuch es noch einmal.",
   "None of this post's networks can publish from plan.video.": "Keines der Netzwerke dieses Beitrags kann von plan.video aus posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Das Video des Projekts wurde nicht exportiert, der Beitrag hat also kein Video. Öffne ihn, wiederhole den Export oder hänge ein Video an und poste ihn dann erneut.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Die Medien des Beitrags sind nie im Speicher von plan.video angekommen. Öffne plan.video in dem Browser, in dem er erstellt wurde, und poste ihn dann erneut."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Die Medien des Beitrags sind nie im Speicher von plan.video angekommen. Öffne plan.video in dem Browser, in dem er erstellt wurde, und poste ihn dann erneut.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Zieh es auf die Zeitleiste oder klicke, um es am Abspielkopf hinzuzufügen.",
+  "Drag an end to change how long it lasts.": "Zieh an einem Ende, um die Dauer zu ändern."
 }

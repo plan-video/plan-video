@@ -622,7 +622,6 @@
   "Hook picture": "Immagine del gancio",
   "Not in the clip: it's in a cut or outside the trim.": "Non è nella clip: è in un taglio o fuori dal ritaglio.",
   "Drag to move it. Delete removes it.": "Trascina per spostarlo. Canc lo rimuove.",
-  "Drag to change how long it lasts": "Trascina per cambiare quanto dura",
   "Found": "Trovati",
   "Viewers": "Spettatori",
   "By time": "Per tempo",
@@ -688,7 +687,6 @@
   "Strong": "Forte",
   "Strength": "Intensità",
   "Length": "Durata",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Gli effetti muovono l'immagine della live. Sottotitoli e gancio restano fermi.",
   "said on stream\u0004Voice": "Voce",
   "Listen for clip words": "Ascolta le parole clip",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Dinne una mentre sei in live, come “clip that”, e plan.video crea una clip di quel momento.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Questo post non è ancora salvato. Attendi un momento e riprova.",
   "None of this post's networks can publish from plan.video.": "Nessuna delle reti di questo post può pubblicare da plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Il video del progetto non è stato esportato, quindi il post non ha un video. Aprilo, riprova l'esportazione o allega un video, poi pubblicalo di nuovo.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Trascinalo sulla timeline o fai clic per aggiungerlo all'indicatore di riproduzione.",
+  "Drag an end to change how long it lasts.": "Trascina un'estremità per cambiare quanto dura."
 }

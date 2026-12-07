@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getTextLook, type TextLook } from "@plan.video/runtime";
+import { getTextLook, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import {
   LAYOUT_HEIGHT,
@@ -169,6 +169,8 @@ export type PostSpec = {
   effects?: PostEffect[];
   /** Zooms, shakes and flashes on the stream's picture, never on the words over it. */
   visuals?: PostVisual[];
+  /** The colour grade on the stream's picture, as `<grade>` takes it. */
+  grade?: Partial<GradeValues>;
 };
 
 /** Played from the post's start; `seconds`: the file's length. `volume`: a share of its own loudness. */
@@ -353,7 +355,8 @@ export function buildPost(spec: PostSpec): PostNode {
   const picture = [...tracks];
   if (spec.lines && perClip[0]) picture.push(...lineNodes(layoutLines(perClip[0].slots, spec.lines.width, spec.lines.places), spec.lines, length));
   // Grouped, the cams, the game and the lines between them move as one picture.
-  const children = spec.visuals?.length ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals)] : picture;
+  if (spec.grade) picture.push(node("grade", { ...spec.grade }));
+  const children = spec.visuals?.length || spec.grade ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals ?? [])] : picture;
   const captions = spec.captions;
   const firstSlots = perClip[0]?.slots ?? [];
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;

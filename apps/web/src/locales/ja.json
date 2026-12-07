@@ -622,7 +622,6 @@
   "Hook picture": "フックの画像",
   "Not in the clip: it's in a cut or outside the trim.": "クリップに入っていません：カットの中かトリムの外にあります。",
   "Drag to move it. Delete removes it.": "ドラッグで移動。Delete で削除します。",
-  "Drag to change how long it lasts": "ドラッグで長さを変更",
   "Found": "見つかった",
   "Viewers": "視聴者",
   "By time": "時間順",
@@ -688,7 +687,6 @@
   "Strong": "強め",
   "Strength": "強さ",
   "Length": "長さ",
-  "Effects move the stream's picture. Captions and the hook stay put.": "エフェクトは配信の映像だけを動かします。字幕とフックはそのままです。",
   "said on stream\u0004Voice": "声",
   "Listen for clip words": "クリップワードを聞き取る",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "配信中に「clip that」などと言うと、plan.video がその場面をクリップにします。",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "この投稿はまだ保存されていません。少し待ってからもう一度お試しください。",
   "None of this post's networks can publish from plan.video.": "この投稿のネットワークはどれもplan.videoから投稿できません。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "プロジェクトの動画が書き出されなかったため、投稿に動画がありません。投稿を開いて書き出しをやり直すか動画を添付してから、もう一度投稿してください。",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。"
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。",
+  "Drag it onto the timeline, or click to add it at the playhead.": "タイムラインにドラッグするか、クリックして再生ヘッドの位置に追加します。",
+  "Drag an end to change how long it lasts.": "端をドラッグして長さを変更します。"
 }

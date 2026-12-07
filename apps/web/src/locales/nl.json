@@ -622,7 +622,6 @@
   "Hook picture": "Hookafbeelding",
   "Not in the clip: it's in a cut or outside the trim.": "Niet in de clip: het staat in een knip of buiten de trim.",
   "Drag to move it. Delete removes it.": "Sleep om het te verplaatsen. Delete haalt het weg.",
-  "Drag to change how long it lasts": "Sleep om te veranderen hoe lang het duurt",
   "Found": "Gevonden",
   "Viewers": "Kijkers",
   "By time": "Op tijd",
@@ -688,7 +687,6 @@
   "Strong": "Krachtig",
   "Strength": "Sterkte",
   "Length": "Lengte",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Effecten bewegen het beeld van de stream. Ondertiteling en hook blijven staan.",
   "said on stream\u0004Voice": "Stem",
   "Listen for clip words": "Luister naar clipwoorden",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Zeg er een tijdens je stream, zoals ‘clip that’, en plan.video maakt een clip van dat moment.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Deze post is nog niet opgeslagen. Wacht even en probeer het opnieuw.",
   "None of this post's networks can publish from plan.video.": "Geen van de netwerken van deze post kan vanuit plan.video posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "De video van het project is niet geëxporteerd, dus de post heeft geen video. Open hem, probeer de export opnieuw of voeg een video toe en plaats de post opnieuw.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Sleep het naar de tijdlijn, of klik om het bij de afspeelkop toe te voegen.",
+  "Drag an end to change how long it lasts.": "Sleep aan een uiteinde om te veranderen hoe lang het duurt."
 }

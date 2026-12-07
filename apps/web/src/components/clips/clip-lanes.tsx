@@ -9,7 +9,7 @@ import Music from "lucide-solid/icons/eighth-notes";
 import FishingHook from "lucide-solid/icons/fishing-hook";
 import MessageSquare from "lucide-solid/icons/message-square";
 import Sparkles from "lucide-solid/icons/sparkles";
-import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
 import { effectLabel } from "@/lib/clip-sound-effects";
@@ -24,7 +24,7 @@ import { openExtension, openedExtension } from "./clip-extensions";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { inspectorTab, showInspectorTab } from "./clip-inspector";
 import { TAG_EXTENSION } from "./clip-tag-tab";
-import { openVisualEffect } from "./clip-visual-effects-tab";
+import { carriedEffect, effectDropAt, openVisualEffect, setEffectDropAt } from "./clip-visual-effects-tab";
 import { setEditingPicture } from "./picture-style";
 
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -51,7 +51,7 @@ const TINT: Record<LaneId, { block: string; icon: string }> = {
 const MARK: Record<LaneId, string> = { text: "bg-violet-500", pictures: "bg-sky-500", effects: "bg-amber-500", audio: "bg-emerald-500", killfeed: "bg-rose-500" };
 /** Bottom up: the sound nearest the waveform, the words on top. */
 const MARK_ORDER: LaneId[] = ["audio", "effects", "killfeed", "pictures", "text"];
-const ROW = 18;
+const ROW = 22;
 const GAP = 2;
 /** Narrower than these in pixels, a block leaves out its name, then its icon too; hovering still names it. */
 const NAME_WIDTH = 44;
@@ -60,12 +60,17 @@ const ICON_WIDTH = 18;
 const DRAG_MOVE = 3;
 const HOOK_SECONDS = { least: 1, most: 8 };
 
-const round = (value: number, step: number) => Math.round(value / step) * step;
+const round = (value: number, step: number) => Math.round(value / step) / Math.round(1 / step);
 
 const freePicture = (item: LaneItem): item is Extract<LaneItem, { kind: "picture" }> => item.kind === "picture" && item.image.on === "free";
 /** Placed at a moment by the person, so it can be dragged to another. */
 const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || item.kind === "kill" || freePicture(item);
 const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || freePicture(item);
+/** Its start can be dragged too, keeping its end where it is. */
+const startStretchable = (item: LaneItem) => item.kind === "visual" || freePicture(item);
+
+/** How short and long a stretchable thing can be, in seconds. */
+const lengthsOf = (item: LaneItem) => (item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : FREE_PICTURE_LENGTH);
 
 /** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
 function inFocus(item: LaneItem): boolean {
@@ -115,6 +120,11 @@ export function ClipLanes(props: ClipLanesProps) {
       lane.rows.forEach((row, index) => row.forEach((item) => byKey.set(item.key, { item, lane: lane.id, row: index })));
       return { id: lane.id, rows: lane.rows.length };
     });
+    // An effect carried from its tab gets a lane to land in, even on a clip with none yet.
+    if (carriedEffect() && !lanes.some((lane) => lane.id === "effects")) {
+      const after = lanes.findIndex((lane) => ["audio", "killfeed"].includes(lane.id));
+      lanes.splice(after < 0 ? lanes.length : after, 0, { id: "effects", rows: 1 });
+    }
     return { byKey, lanes };
   });
   const laneIds = () => placed().lanes.map((lane) => lane.id);
@@ -122,6 +132,24 @@ export function ClipLanes(props: ClipLanesProps) {
   const keysOf = (id: LaneId) => [...placed().byKey].flatMap(([key, entry]) => (entry.lane === id ? [key] : []));
   const [chosen, setChosen] = createSignal<string | null>(null);
   const [held, setHeld] = createSignal<string | null>(null);
+
+  createEffect(
+    on(carriedEffect, (carried) => {
+      if (carried) setEffectDropAt(props.view.over(carried.event));
+      else {
+        setEffectDropAt(null);
+        props.view.out();
+      }
+    }, { defer: true }),
+  );
+  /** Where a carried effect would land, as long as it lasts when added. */
+  const ghost = createMemo(() => {
+    const carried = carriedEffect();
+    const at = effectDropAt();
+    if (!carried || at === null) return null;
+    const start = Math.min(props.clip.end - 0.05, at);
+    return { kind: carried.kind, start, end: Math.min(props.clip.end, start + visualEffectInfo(carried.kind).seconds) };
+  });
 
   // One address per picture, kept while the picture is.
   const thumbs = createMemo((previous: Map<string, { blob: Blob; url: string }> | undefined) => {
@@ -224,24 +252,29 @@ export function ClipLanes(props: ClipLanesProps) {
     });
   };
 
-  const stretch = (item: LaneItem, seconds: number) => {
-    if (item.kind === "hook") {
-      const next = round(Math.min(HOOK_SECONDS.most, Math.max(HOOK_SECONDS.least, seconds)), 0.1);
-      props.update((clip) => {
-        clip.hook.seconds = next;
-      });
-    } else if (item.kind === "visual") {
-      const next = round(Math.min(VISUAL_SECONDS.most, Math.max(VISUAL_SECONDS.least, seconds)), 0.1);
-      props.update((clip) => {
-        clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, seconds: next } : effect));
-      });
-    } else if (freePicture(item)) {
-      const next = round(Math.min(FREE_PICTURE_LENGTH.most, Math.max(FREE_PICTURE_LENGTH.least, seconds)), 0.1);
-      props.update((clip) => {
+  /** Sets how long it lasts and, for one placed at a moment, where it starts. */
+  const resize = (item: LaneItem, seconds: number, at?: number) => {
+    const lengths = lengthsOf(item);
+    const next = round(Math.min(lengths.most, Math.max(lengths.least, seconds)), 0.01);
+    props.update((clip) => {
+      if (item.kind === "hook") clip.hook.seconds = round(next, 0.1);
+      else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, seconds: next, ...(at !== undefined ? { at } : {}) } : effect));
+      else if (freePicture(item)) {
         const image = clip.images?.find((entry) => entry.id === item.image.id);
-        if (image) image.seconds = next;
-      });
-    }
+        if (image) {
+          image.seconds = next;
+          if (at !== undefined) image.at = at;
+        }
+      }
+    });
+  };
+
+  /** Moves its start to broadcast second `at`, its end staying put. */
+  const resizeStart = (item: LaneItem, at: number) => {
+    const end = atOf(item) + secondsOf(item);
+    const lengths = lengthsOf(item);
+    const next = round(Math.min(end - lengths.least, Math.max(props.clip.start, end - lengths.most, at)), 0.01);
+    resize(item, end - next, next);
   };
 
   const remove = (item: LaneItem) => {
@@ -269,13 +302,13 @@ export function ClipLanes(props: ClipLanesProps) {
   const secondsOf = (item: LaneItem) =>
     item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : freePicture(item) ? (item.image.seconds ?? FREE_PICTURE_SECONDS) : 0;
 
-  /** A drag moves the block, or stretches it from its end; a press without one opens it. */
+  /** A drag moves the block, or stretches it from either end; a press without one opens it. */
   let dragged = false;
-  const press = (item: LaneItem, how: "move" | "stretch") => (event: PointerEvent) => {
+  const press = (item: LaneItem, how: "move" | "start" | "end") => (event: PointerEvent) => {
     if (event.button !== 0) return;
     (event.currentTarget as HTMLElement).closest("button")?.focus({ preventScroll: true });
     const x = event.clientX;
-    const from = how === "move" ? atOf(item) : secondsOf(item);
+    const from = how === "end" ? atOf(item) + secondsOf(item) : atOf(item);
     dragged = false;
     if (how === "move" && !movable(item)) {
       event.stopPropagation();
@@ -287,9 +320,10 @@ export function ClipLanes(props: ClipLanesProps) {
         if (!dragged && Math.abs(next.clientX - x) < DRAG_MOVE) return;
         dragged = true;
         setHeld(item.key);
-        const moved = from + (next.clientX - x) * props.view.perPixel();
-        if (how === "move") place(item, props.view.snap(moved, next, [from]));
-        else stretch(item, moved);
+        const moved = props.view.snap(from + (next.clientX - x) * props.view.perPixel(), next, [from]);
+        if (how === "move") place(item, moved);
+        else if (how === "start") resizeStart(item, moved);
+        else resize(item, moved - atOf(item));
       },
       () => setHeld(null),
     );
@@ -313,6 +347,7 @@ export function ClipLanes(props: ClipLanesProps) {
     [
       `${label(item)} · ${clock(Math.max(0, item.start - props.clip.start), true)}`,
       item.off ? t("Not in the clip: it's in a cut or outside the trim.") : movable(item) ? t("Drag to move it. Delete removes it.") : null,
+      stretchable(item) && !item.off ? t("Drag an end to change how long it lasts.") : null,
     ]
       .filter(Boolean)
       .join("\n");
@@ -321,6 +356,19 @@ export function ClipLanes(props: ClipLanesProps) {
     const entry = () => placed().byKey.get(key);
     return <Show when={entry()}>{(shown) => blockOf(() => shown().item, shown().lane, () => shown().row)}</Show>;
   };
+
+  /** A grip on one end of a block, shown on hover or while it's picked, that stretches it from there. */
+  const edge = (item: () => LaneItem, side: "start" | "end") => (
+    <span
+      class={cx("absolute inset-y-0 z-[1] flex w-[min(10px,30%)] cursor-ew-resize items-center justify-center", side === "start" ? "left-0" : "right-0")}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        press(item(), side)(event);
+      }}
+    >
+      <span class={cx("h-2.5 w-0.5 rounded-full bg-foreground/70 transition-opacity", chosen() === item().key || held() === item().key ? "opacity-100" : "opacity-0 group-hover/block:opacity-100")} />
+    </span>
+  );
 
   /** One thing's block; its kind and lane never change, its times and words follow the clip. */
   const blockOf = (item: () => LaneItem, lane: LaneId, row: () => number) => {
@@ -342,7 +390,7 @@ export function ClipLanes(props: ClipLanesProps) {
       <button
         type="button"
         class={cx(
-          "absolute flex min-w-1.5 items-center gap-1 overflow-hidden rounded-[4px] px-1 text-left text-[11px] leading-none whitespace-nowrap text-foreground inset-ring-1 outline-none focus-ring",
+          "group/block absolute flex min-w-1.5 items-center gap-1 overflow-hidden rounded-[4px] px-1.5 text-left text-[11px] leading-none whitespace-nowrap text-foreground inset-ring-1 outline-none focus-ring",
           TINT[lane].block,
           movable(item()) ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
           item().off && "opacity-45",
@@ -371,16 +419,8 @@ export function ClipLanes(props: ClipLanesProps) {
             <span class="pointer-events-none min-w-0 truncate">{label(item())}</span>
           </Show>
         </Show>
-        <Show when={stretchable(item()) && !item().off}>
-          <span
-            class="absolute inset-y-0 right-0 w-1.5 cursor-ew-resize hover:bg-foreground/30"
-            title={t("Drag to change how long it lasts")}
-            onPointerDown={(event) => {
-              event.stopPropagation();
-              press(item(), "stretch")(event);
-            }}
-          />
-        </Show>
+        <Show when={startStretchable(item()) && !item().off}>{edge(item, "start")}</Show>
+        <Show when={stretchable(item()) && !item().off}>{edge(item, "end")}</Show>
       </button>
     );
   };
@@ -395,6 +435,17 @@ export function ClipLanes(props: ClipLanesProps) {
                 {(row) => <div class="absolute inset-x-0 rounded-[4px] bg-(--plane-layer-1)/60" style={{ top: `${row * (ROW + GAP)}px`, height: `${ROW}px` }} />}
               </For>
               <For each={keysOf(id)}>{block}</For>
+              <Show when={id === "effects" && ghost()}>
+                {(shown) => (
+                  <span
+                    class={cx("pointer-events-none absolute z-[3] flex items-center gap-1 overflow-hidden rounded-[4px] border border-dashed border-amber-500 px-1.5 text-[11px] leading-none whitespace-nowrap text-foreground", TINT.effects.block)}
+                    style={{ top: "0px", height: `${ROW}px`, left: `${props.view.at(shown().start)}%`, width: `${props.view.at(shown().end) - props.view.at(shown().start)}%` }}
+                  >
+                    <Sparkles class={cx("size-3 shrink-0", TINT.effects.icon)} aria-hidden="true" />
+                    <span class="min-w-0 truncate">{t(visualEffectInfo(shown().kind).label)}</span>
+                  </span>
+                )}
+              </Show>
             </div>
           )}
         </For>

@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Zooms, shakes and flashes to drop at the playhead, and the ones on the clip, in order.
+// Zooms, shakes and flashes to drag onto the timeline or add at the playhead, and the ones on the clip, in order.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { Portal } from "solid-js/web";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Segmented } from "@/components/publish/controls";
@@ -35,20 +36,68 @@ const [open, setOpen] = createSignal<string | null>(null);
 /** Opens one effect's settings, as a click on it in the timeline does. */
 export const openVisualEffect = setOpen;
 
+/** An effect being dragged from its tile, and the pointer carrying it. */
+export type CarriedEffect = { kind: VisualKind; event: PointerEvent };
+const [carried, setCarried] = createSignal<CarriedEffect | null>(null);
+/** Broadcast seconds the timeline would drop it at, or null when it's not over the timeline. */
+const [dropAt, setDropAt] = createSignal<number | null>(null);
+export { carried as carriedEffect, dropAt as effectDropAt, setDropAt as setEffectDropAt };
+
+/** Pixels a press on a tile moves before it carries the effect instead of adding it at the playhead. */
+const CARRY_MOVE = 4;
+
 export function VisualEffectsTab(props: EffectsProps) {
   const effects = createMemo(() => [...(props.clip.visuals ?? [])].sort((a, b) => a.at - b.at));
-  const at = () => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at)) * 100) / 100;
+  const inClip = (seconds: number) => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, seconds)) * 100) / 100;
 
-  const add = (kind: VisualKind) => {
+  const add = (kind: VisualKind, where = props.at) => {
     const id = newImageId();
+    const at = inClip(where);
     props.update((clip) => {
       // Last strength picked, so a run of punch-ins all hit the same.
       const strength = clip.visuals?.findLast((effect) => effect.kind === kind)?.strength ?? "medium";
-      const seconds = Math.min(visualEffectInfo(kind).seconds, Math.max(VISUAL_SECONDS.least, clip.end - at()));
-      clip.visuals = [...(clip.visuals ?? []), { id, kind, at: at(), seconds: Math.round(seconds * 100) / 100, strength }];
+      const seconds = Math.min(visualEffectInfo(kind).seconds, Math.max(VISUAL_SECONDS.least, clip.end - at));
+      clip.visuals = [...(clip.visuals ?? []), { id, kind, at, seconds: Math.round(seconds * 100) / 100, strength }];
     });
     setOpen(id);
   };
+
+  /** A drag from a tile carries the effect to the timeline and drops it where it's let go; a click adds it at the playhead. */
+  let carriedOff = false;
+  let stop: (() => void) | undefined;
+  const carry = (kind: VisualKind) => (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    const x = event.clientX;
+    const y = event.clientY;
+    carriedOff = false;
+    const move = (next: PointerEvent) => {
+      if (!carriedOff && Math.hypot(next.clientX - x, next.clientY - y) < CARRY_MOVE) return;
+      if (!carriedOff) document.body.style.cursor = "grabbing";
+      carriedOff = true;
+      next.preventDefault();
+      setCarried({ kind, event: next });
+    };
+    const done = (last: PointerEvent) => {
+      stop?.();
+      const where = last.type === "pointerup" ? dropAt() : null;
+      setCarried(null);
+      if (carriedOff && where !== null) add(kind, where);
+    };
+    stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", done);
+      window.removeEventListener("pointercancel", done);
+      document.body.style.cursor = "";
+      stop = undefined;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", done);
+    window.addEventListener("pointercancel", done);
+  };
+  onCleanup(() => {
+    stop?.();
+    setCarried(null);
+  });
 
   const change = (id: string, next: Partial<ClipVisualEffect>) =>
     props.update((clip) => {
@@ -66,16 +115,37 @@ export function VisualEffectsTab(props: EffectsProps) {
   const iconButton = "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring";
 
   return (
-    <Section title={t("Effects")} trailing={<span class="text-xxs tabular-nums text-muted-foreground">{t("Adds at {time}", { time: clock(Math.max(0, at() - props.clip.start), true) })}</span>}>
+    <Section title={t("Effects")}>
       <div class="grid grid-cols-2 gap-1.5">
         <For each={VISUAL_EFFECTS}>
           {(entry) => (
-            <button type="button" class={tile} title={t(entry.summary)} onClick={() => add(entry.kind)}>
+            <button
+              type="button"
+              class={cx(tile, "cursor-grab select-none")}
+              title={`${t(entry.summary)}\n${t("Drag it onto the timeline, or click to add it at the playhead.")}`}
+              onPointerDown={carry(entry.kind)}
+              onClick={() => {
+                if (carriedOff) carriedOff = false;
+                else add(entry.kind);
+              }}
+            >
               <span class="truncate">{t(entry.label)}</span>
             </button>
           )}
         </For>
       </div>
+      <Show when={carried() && dropAt() === null ? carried() : null}>
+        {(shown) => (
+          <Portal>
+            <span
+              class="pointer-events-none fixed z-[100] rounded-md bg-(--plane-surface-1) px-2 py-1 text-xs text-foreground shadow-md ring-1 ring-(--plane-border-subtle)"
+              style={{ left: `${shown().event.clientX + 12}px`, top: `${shown().event.clientY + 12}px` }}
+            >
+              {t(visualEffectInfo(shown().kind).label)}
+            </span>
+          </Portal>
+        )}
+      </Show>
       <Show when={effects().length}>
         <ul class="flex flex-col gap-1">
           <For each={effects()}>
@@ -99,7 +169,7 @@ export function VisualEffectsTab(props: EffectsProps) {
                       onClick={() => setOpen(shown() ? null : effect.id)}
                     >
                       <span class="min-w-0 truncate">{t(visualEffectInfo(effect.kind).label)}</span>
-                      <span class="shrink-0 tabular-nums text-muted-foreground">{t("{seconds} s", { seconds: effect.seconds })}</span>
+                      <span class="shrink-0 tabular-nums text-muted-foreground">{t("{seconds} s", { seconds: Math.round(effect.seconds * 100) / 100 })}</span>
                       <Icon name="chevron-down" class={cx("ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform", shown() && "rotate-180")} />
                     </button>
                     <button type="button" class={iconButton} aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(effect.id)}>
@@ -117,7 +187,7 @@ export function VisualEffectsTab(props: EffectsProps) {
                         min={VISUAL_SECONDS.least}
                         max={VISUAL_SECONDS.most}
                         step={0.1}
-                        values={<span class="text-xs tabular-nums text-foreground">{t("{seconds} s", { seconds: effect.seconds })}</span>}
+                        values={<span class="text-xs tabular-nums text-foreground">{t("{seconds} s", { seconds: Math.round(effect.seconds * 100) / 100 })}</span>}
                         onChange={(next) => change(effect.id, { seconds: Math.round(next * 10) / 10 })}
                       />
                     </div>
@@ -127,9 +197,6 @@ export function VisualEffectsTab(props: EffectsProps) {
             }}
           </For>
         </ul>
-      </Show>
-      <Show when={!effects().length}>
-        <p class="text-xs text-muted-foreground">{t("Effects move the stream's picture. Captions and the hook stay put.")}</p>
       </Show>
     </Section>
   );

@@ -21,6 +21,7 @@ import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
 import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
 
+import { NEUTRAL_GRADE, gradePrimitives, type GradeValues } from "@plan.video/runtime";
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { KillfeedAnimation } from "@/engine/killfeed";
@@ -185,6 +186,8 @@ export type ClipEdit = {
   effects?: ClipSoundEffect[];
   /** Zooms, shakes and flashes dropped on it; see `clip-visual-effects.ts`. */
   visuals?: ClipVisualEffect[];
+  /** The colour grade on the stream's picture, as the editor's `<grade>` takes it: only what isn't neutral. */
+  grade?: Partial<GradeValues>;
   /** Chat messages typed onto it, and how they all look; see `clip-chat-messages.ts`. */
   chats?: ClipChat[];
   chatLook?: Partial<ClipChatLook>;
@@ -561,6 +564,7 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     lines: clipLines(clip),
     ...(soundOf(clip) !== 1 ? { sound: soundOf(clip) } : {}),
     ...(clipVisuals(clip).length ? { visuals: clipVisuals(clip) } : {}),
+    ...(postGrade(clip) ? { grade: postGrade(clip)! } : {}),
   };
 }
 
@@ -599,7 +603,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
@@ -767,6 +771,10 @@ export async function readImage(file: Blob): Promise<{ width: number; height: nu
 export const newImageId = newId;
 
 /** The kills the post shows, as drawn, on its own clock: each up for as long as the game shows one, or until the clip ends. */
+/** The clip's grade, or null when it leaves the picture as it was. */
+export const postGrade = (clip: ClipEdit): Partial<GradeValues> | null =>
+  clip.grade && gradePrimitives({ ...NEUTRAL_GRADE, ...clip.grade }) ? clip.grade : null;
+
 export function clipKills(clip: ClipEdit): { kill: ClipKill; start: number; end: number }[] {
   return shownKills(clip).map(({ index: _index, ...kill }) => kill);
 }

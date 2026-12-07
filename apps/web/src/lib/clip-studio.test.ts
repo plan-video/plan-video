@@ -102,6 +102,14 @@ describe("clip studio", () => {
     expect(cut.trims).toEqual([[{ start: 4.5, duration: 0.6 }, { start: 5.4, duration: 24.1 }]]);
     expect(cut.transcript?.flatMap((line) => line.words.map((word) => [word.text, word.start]))).toEqual([["no", 0.2], ["way!", 0.7]]);
     expect(clipMade({ ...clip, cuts: [[1010.6, 1010.9]] })).not.toBe(clipMade(clip));
+
+    // A grade goes to the project only when it changes the picture, and a new one makes a new project.
+    expect(clipPostOptions(clip, 0).grade).toBeUndefined();
+    expect(clipPostOptions({ ...clip, grade: { lookAmount: 40 } }, 0).grade).toBeUndefined();
+    const graded = { ...clip, grade: { look: "warm", lookAmount: 60, contrast: 10 } };
+    expect(clipPostOptions(graded, 0).grade).toEqual({ look: "warm", lookAmount: 60, contrast: 10 });
+    expect(clipMade(graded)).not.toBe(clipMade(clip));
+    expect(clipMade({ ...graded, grade: { ...graded.grade, contrast: 20 } })).not.toBe(clipMade(graded));
   });
 
   it("moves one caption on its own, handing it to the editor as a caption layer of its own, and back", () => {

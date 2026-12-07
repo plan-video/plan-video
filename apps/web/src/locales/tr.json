@@ -622,7 +622,6 @@
   "Hook picture": "Kanca resmi",
   "Not in the clip: it's in a cut or outside the trim.": "Klipte değil: bir kesimde ya da kırpmanın dışında.",
   "Drag to move it. Delete removes it.": "Taşımak için sürükleyin. Delete kaldırır.",
-  "Drag to change how long it lasts": "Ne kadar süreceğini değiştirmek için sürükleyin",
   "Found": "Bulunanlar",
   "Viewers": "İzleyiciler",
   "By time": "Zamana göre",
@@ -688,7 +687,6 @@
   "Strong": "Güçlü",
   "Strength": "Yoğunluk",
   "Length": "Süre",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Efektler yayının görüntüsünü hareket ettirir. Altyazılar ve kanca yerinde kalır.",
   "said on stream\u0004Voice": "Ses",
   "Listen for clip words": "Klip sözcüklerini dinle",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Yayındayken “clip that” gibi birini söyle, plan.video o anın klibini yapsın.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Bu gönderi henüz kaydedilmedi. Biraz bekle ve yeniden dene.",
   "None of this post's networks can publish from plan.video.": "Bu gönderinin ağlarından hiçbiri plan.video'dan yayın yapamıyor.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Projenin videosu dışa aktarılmadı, bu yüzden gönderide video yok. Gönderiyi aç, dışa aktarmayı yeniden dene veya video ekle, sonra yeniden yayınla.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Zaman çizelgesine sürükle ya da oynatma kafasına eklemek için tıkla.",
+  "Drag an end to change how long it lasts.": "Ne kadar süreceğini değiştirmek için bir ucunu sürükle."
 }

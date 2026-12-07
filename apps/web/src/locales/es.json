@@ -622,7 +622,6 @@
   "Hook picture": "Imagen del gancho",
   "Not in the clip: it's in a cut or outside the trim.": "No está en el clip: está en un corte o fuera del recorte.",
   "Drag to move it. Delete removes it.": "Arrástralo para moverlo. Supr lo quita.",
-  "Drag to change how long it lasts": "Arrastra para cambiar cuánto dura",
   "Found": "Encontrados",
   "Viewers": "Espectadores",
   "By time": "Por tiempo",
@@ -688,7 +687,6 @@
   "Strong": "Intenso",
   "Strength": "Intensidad",
   "Length": "Duración",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Los efectos mueven la imagen del directo. Los subtítulos y el gancho no se mueven.",
   "said on stream\u0004Voice": "Voz",
   "Listen for clip words": "Escuchar palabras de clip",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Di una mientras estás en directo, como «clip that», y plan.video hace un clip de ese momento.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Esta publicación aún no se ha guardado. Espera un momento e inténtalo de nuevo.",
   "None of this post's networks can publish from plan.video.": "Ninguna de las redes de esta publicación puede publicar desde plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "El video del proyecto no se exportó, así que la publicación no tiene video. Ábrela, reintenta la exportación o adjunta un video y vuelve a publicarla.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "El contenido de la publicación nunca llegó al almacenamiento de plan.video. Abre plan.video en el navegador donde se creó y vuelve a publicarla."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "El contenido de la publicación nunca llegó al almacenamiento de plan.video. Abre plan.video en el navegador donde se creó y vuelve a publicarla.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Arrástralo a la línea de tiempo o haz clic para añadirlo en el cabezal.",
+  "Drag an end to change how long it lasts.": "Arrastra un extremo para cambiar cuánto dura."
 }

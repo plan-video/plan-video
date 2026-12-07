@@ -622,7 +622,6 @@
   "Hook picture": "Image de l'accroche",
   "Not in the clip: it's in a cut or outside the trim.": "Pas dans le clip : c'est dans une coupe ou hors du découpage.",
   "Drag to move it. Delete removes it.": "Faites glisser pour le déplacer. Suppr le retire.",
-  "Drag to change how long it lasts": "Faites glisser pour changer sa durée",
   "Found": "Trouvés",
   "Viewers": "Spectateurs",
   "By time": "Par heure",
@@ -688,7 +687,6 @@
   "Strong": "Fort",
   "Strength": "Intensité",
   "Length": "Durée",
-  "Effects move the stream's picture. Captions and the hook stay put.": "Les effets bougent l'image du live. Les sous-titres et l'accroche restent en place.",
   "said on stream\u0004Voice": "Voix",
   "Listen for clip words": "Écouter les mots de clip",
   "Say one while you stream, like “clip that”, and plan.video makes a clip of that moment.": "Dites-en un pendant votre live, comme « clip that », et plan.video fait un clip de ce moment.",
@@ -4501,5 +4499,7 @@
   "This post isn't saved yet. Wait a moment and try again.": "Cette publication n'est pas encore enregistrée. Patientez un instant et réessayez.",
   "None of this post's networks can publish from plan.video.": "Aucun des réseaux de cette publication ne peut publier depuis plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "La vidéo du projet n'a pas été exportée, la publication n'a donc pas de vidéo. Ouvrez-la, relancez l'export ou joignez une vidéo, puis republiez.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Le média de la publication n'est jamais arrivé dans le stockage de plan.video. Ouvrez plan.video dans le navigateur où elle a été créée, puis republiez-la.",
+  "Drag it onto the timeline, or click to add it at the playhead.": "Faites-le glisser sur la timeline, ou cliquez pour l'ajouter à la tête de lecture.",
+  "Drag an end to change how long it lasts.": "Faites glisser une extrémité pour changer sa durée."
 }

@@ -32,6 +32,10 @@ export type TrimView = {
   follow(event: PointerEvent, move: (next: PointerEvent) => void, up?: (last: PointerEvent) => void): void;
   /** A press on empty space: moves the playhead, as on the ruler. */
   seek(event: PointerEvent): void;
+  /** The broadcast second inside the clip a pointer carrying something from outside is over, snapped; null off the bar. */
+  over(event: PointerEvent): number | null;
+  /** Lets go of the guide `over` showed. */
+  out(): void;
 };
 
 /** What the toolbar can do to the bar. */
@@ -93,6 +97,8 @@ const LEAST_PICK = 0.1;
 const RESTORE_WIDTH = 28;
 /** Pixels within which an edge snaps to the playhead, a cut, a split or a word. Alt places freely. */
 const SNAP = 7;
+/** Pixels under the bar that still count as over it for a drop. */
+const DROP_BELOW = 24;
 /** The narrowest stretch the bar zooms in to show, in seconds. */
 const LEAST_VIEW = 2;
 const FRAMES_HEIGHT = 48;
@@ -520,7 +526,17 @@ export function TrimBar(props: TrimBarProps) {
     </span>
   );
 
-  const view: TrimView = { at, perPixel: () => span() / Math.max(1, width()), snap: (seconds, event, except) => snap(seconds, event, except), follow, seek: drag("seek") };
+  const over = (event: PointerEvent) => {
+    const box = track.getBoundingClientRect();
+    // A little below the lanes too, so a drop just under them still lands.
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom + DROP_BELOW) {
+      setGuide(null);
+      return null;
+    }
+    return inClip(snap(secondsAt(event.clientX), event));
+  };
+
+  const view: TrimView = { at, perPixel: () => span() / Math.max(1, width()), snap: (seconds, event, except) => snap(seconds, event, except), follow, seek: drag("seek"), over, out: () => setGuide(null) };
 
   return (
     <div class="flex flex-col gap-1.5">

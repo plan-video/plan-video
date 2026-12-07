@@ -19,6 +19,7 @@ import { createBrowserProjectFS } from "./browser";
 import { createProject, ensureProjectsRoot, type ProjectMaker } from "./host";
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
+import type { GradeValues } from "@plan.video/runtime";
 import type { PostVisual } from "@/lib/clip-visual-effects";
 import type { ProjectInfo } from "./types";
 
@@ -59,6 +60,8 @@ export type PostOptions = {
   effects?: { file: File; start: number; end: number; volume: number }[];
   /** Zooms, shakes and flashes on the picture. */
   visuals?: PostVisual[];
+  /** The colour grade on the picture, as `<grade>` takes it. */
+  grade?: Partial<GradeValues>;
 };
 
 type Trim = { start: number; duration: number };
@@ -161,7 +164,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, killPlace: options.killPlace, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, killPlace: options.killPlace, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals, grade: options.grade });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {
