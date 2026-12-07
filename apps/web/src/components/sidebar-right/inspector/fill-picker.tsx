@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Icon } from "@/components/ui/icon";
@@ -30,7 +30,7 @@ import {
   SolidPaint,
   VideoPaint,
 } from "@plan.video/reconciler";
-import { BlendMode, BlendModeType, Cache, Paint, PaintType, Rotation, ScaleMode, ScaleModeType } from "@plan.video/runtime";
+import { BlendMode, BlendModeType, Cache, Paint, PaintType, Rotation, ScaleMode, ScaleModeType, isText } from "@plan.video/runtime";
 import { useEditor } from "@/engine/hooks";
 import { msg, t } from "@/lib/i18n";
 import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, blendModeName, displayBlendMode } from "./blend-modes";
@@ -73,7 +73,6 @@ export type FillPickerProps = {
   fill: Entity;
   onClose(): void;
   onReplace(next: Entity): void;
-  tabs?: FillTab[];
 };
 
 export function getFillTab(paint: PaintType): FillTab {
@@ -161,13 +160,10 @@ export function FillPicker(props: FillPickerProps) {
       return;
     }
 
-    replaceFill(() => (plays ? <VideoPaint src={asset.path} /> : <ImagePaint src={asset.path} />));
+    // Stretched over a text's letters by default, so a flag's stripes all land on the words.
+    const fit = isText(props.node) ? { objectFit: "fill" as const } : {};
+    replaceFill(() => (plays ? <VideoPaint src={asset.path} {...fit} /> : <ImagePaint src={asset.path} {...fit} />));
   };
-
-  const availableTabs = createMemo(() => {
-    if (props.tabs) return TABS.filter((tab) => props.tabs?.includes(tab.value as FillTab));
-    return TABS;
-  });
 
   return (
     <FloatingInspector open anchorRef={props.anchorRef}>
@@ -200,7 +196,7 @@ export function FillPicker(props: FillPickerProps) {
             <SegmentedIconTabs
               value={currentTab}
               onChange={(tab) => handleTabChange(tab as FillTab)}
-              items={availableTabs().map((tab) => ({ ...tab, label: t(tab.label) }))}
+              items={TABS.map((tab) => ({ ...tab, label: t(tab.label) }))}
             />
           </div>
 

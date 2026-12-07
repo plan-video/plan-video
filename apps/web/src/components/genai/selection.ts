@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo } from "solid-js";
-import { AssetId, Cache, Paint, PaintType, getIntrinsicPaint } from "@plan.video/runtime";
+import { AssetId, Cache, Paint, PaintType, getIntrinsicPaint, isText } from "@plan.video/runtime";
 import { useSelection } from "@/engine/hooks";
 import { useLibrary } from "@/engine/library";
 
@@ -27,7 +27,9 @@ function isMediaPaint(paint: PaintType | undefined): paint is MediaPaint {
 }
 
 // A node that paints no media is still its own source element: an `<audio>` carries its `src` like any other.
+// A text's picture fill only colours its letters, so the text is not a picture clip.
 function resolve(entity: Entity): SelectedNode {
+  if (isText(entity)) return { entity, source: entity };
   const intrinsic = getIntrinsicPaint(entity);
   if (isMediaPaint(intrinsic)) return { entity, source: entity, paint: intrinsic };
 

@@ -15,6 +15,7 @@ import {
 	isRect,
 	isScene,
 	isSequence,
+	isText,
 	resizeEntity,
 } from '@plan.video/runtime';
 
@@ -60,6 +61,8 @@ export type SceneFit = { scene: Entity; width: number; height: number };
 
 /** A turned clip is left out: filling the frame with it would leave corners empty. */
 export function sceneFitFor(world: World, clip: Entity): SceneFit | null {
+	// A text's footage only fills its letters; the scene keeps its own size.
+	if (isText(clip)) return null;
 	const asset = findGeometryAsset(world, clip);
 	if (!asset || (asset.type !== 'VIDEO' && asset.type !== 'SEQUENCE')) return null;
 	if (clip.has(Constraint) || (clip.get(Rotation)?.value ?? 0) % 360 !== 0) return null;

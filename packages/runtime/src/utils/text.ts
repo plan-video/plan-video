@@ -4,13 +4,13 @@
 
 import { store } from '../world/store';
 import {
-	COMPOSITE_OPERATIONS, PaintType, FontStyle,
+	COMPOSITE_OPERATIONS, PaintType, FontStyle, ScaleModeType,
 	TextAlign, TextBaseline, TextCase,
 } from '../constants';
 import {
 	Size, Hidden, Paint, Color, Blur, Offset, Opacity, BlendMode,
 	Chars, TextStyle, TextBox, TextRange, TextCache, Cache, Computed, Camera,
-	RenderSurface, Root, WordTiming,
+	RenderSurface, Root, WordTiming, ScaleMode,
 } from '../traits';
 import { buildEffects } from './effects';
 import { getPreviewScale } from '../queries/camera';
@@ -18,6 +18,9 @@ import { clamp } from '../math/common';
 import { colorToHex } from './color';
 import { applyStrokeStyle, findWidestStroke } from './stroke';
 import { createLinearGradient, createRadialGradient } from '../systems/gradients';
+import { getScaledImageProps, mediaCropPixels } from './media-fit';
+import { resolveImageDecoder } from '../media/image';
+import { resolveVideoDecoder } from '../media/video';
 
 import type { Entity, World } from 'koota';
 
@@ -358,6 +361,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 		ctx.save();
 		ctx.textAlign = 'start';
 		ctx.textBaseline = 'top';
+		const patterns = new Map<Entity, CanvasPattern | null>();
 
 		for (const word of words) {
 			// The geometry's own Color is an intrinsic solid fill beneath every
@@ -395,6 +399,14 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 					ctx.fillStyle = createLinearGradient(world, fill, ctx, w, h);
 				} else if (paintType === PaintType.RADIAL_GRADIENT) {
 					ctx.fillStyle = createRadialGradient(world, fill, ctx, w, h);
+				} else if (paintType === PaintType.IMAGE || paintType === PaintType.VIDEO) {
+					if (!patterns.has(fill)) patterns.set(fill, createMediaPattern(world, fill, paintType, ctx, words));
+					const pattern = patterns.get(fill);
+					if (!pattern) {
+						ctx.globalCompositeOperation = savedCO;
+						continue;
+					}
+					ctx.fillStyle = pattern;
 				} else {
 					ctx.fillStyle = colorToHex(colorStore.value[fid] ?? 0x000000);
 				}
@@ -404,6 +416,50 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 		}
 		ctx.restore();
 	}
+}
+
+type InkBox = { x: number; y: number; width: number; height: number };
+
+/** Around the glyphs themselves, not the line boxes, so a picture's edges land on the letters. */
+export function inkBox(words: readonly Token[]): InkBox {
+	let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+	for (const word of words) {
+		if (!word.chars.trim()) continue;
+		left = Math.min(left, word.left);
+		top = Math.min(top, word.top);
+		right = Math.max(right, word.right);
+		bottom = Math.max(bottom, word.bottom);
+	}
+	if (left >= right || top >= bottom) return { x: 0, y: 0, width: 1, height: 1 };
+	return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Where the frame's pixels land in the text's space: scaled, then moved so the fitted crop covers `box`. */
+export function placeMediaInText(
+	box: InkBox, mode: ScaleModeType, crop: { x: number; y: number; width: number; height: number },
+): { x: number; y: number; scaleX: number; scaleY: number } {
+	const [dx, dy, sw, sh] = getScaledImageProps(mode, crop.width, crop.height, box.width, box.height);
+	const scaleX = sw / crop.width;
+	const scaleY = sh / crop.height;
+	return { x: box.x + dx - crop.x * scaleX, y: box.y + dy - crop.y * scaleY, scaleX, scaleY };
+}
+
+/** One picture or frame fitted to all the words' ink, so the words cut a single image between them. */
+function createMediaPattern(
+	world: World, fill: Entity, paint: PaintType, ctx: Ctx, words: readonly Token[],
+): CanvasPattern | null {
+	const box = inkBox(words);
+	const frame = paint === PaintType.IMAGE
+		? resolveImageDecoder(world, fill)?.decoder?.getBitmap(box.width, box.height)
+		: resolveVideoDecoder(world, fill)?.toBitmap();
+	if (!frame || !frame.width || !frame.height) return null;
+
+	const pattern = ctx.createPattern(frame, 'no-repeat');
+	if (!pattern) return null;
+	const mode = fill.has(ScaleMode) ? store(world, ScaleMode).value[fill.id()] ?? ScaleModeType.COVER : ScaleModeType.COVER;
+	const place = placeMediaInText(box, mode, mediaCropPixels(world, fill, frame.width, frame.height));
+	pattern.setTransform(new DOMMatrix([place.scaleX, 0, 0, place.scaleY, place.x, place.y]));
+	return pattern;
 }
 
 type WordPose = {

@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { Token, textBoxes } from './text';
+import { ScaleModeType } from '../constants';
+import { Token, inkBox, placeMediaInText, textBoxes } from './text';
 
 const SIZE = 100;
 
@@ -46,5 +47,35 @@ describe('textBoxes', () => {
 		expect(boxes).toHaveLength(2);
 		expect(boxes[0]!.y + boxes[0]!.height).toBeLessThan(boxes[1]!.y);
 		expect(boxes.every(box => box.radii.every(radius => radius === 22))).toBe(true);
+	});
+});
+
+describe('a picture inside text', () => {
+	const flag = { x: 0, y: 0, width: 600, height: 360 };
+
+	it('spans the ink of every line, not the line boxes, and skips blank words', () => {
+		const words = [word('GER', 20, 300, 100), word(' ', 600, 50, 100), word('MANY', 0, 400, 230, 20)];
+		expect(inkBox(words)).toEqual({ x: 0, y: 30, width: 400, height: 220 });
+	});
+
+	it('stretched, puts the top of the picture on the tallest letter and its foot on the lowest', () => {
+		const place = placeMediaInText({ x: 10, y: 30, width: 400, height: 200 }, ScaleModeType.FILL, flag);
+		expect(place.x).toBe(10);
+		expect(place.y).toBe(30);
+		expect(place.y + flag.height * place.scaleY).toBeCloseTo(230);
+		expect(place.x + flag.width * place.scaleX).toBeCloseTo(410);
+	});
+
+	it('covered, keeps its shape and centres it on the letters', () => {
+		const place = placeMediaInText({ x: 0, y: 30, width: 400, height: 200 }, ScaleModeType.COVER, { x: 0, y: 0, width: 100, height: 100 });
+		expect(place.scaleX).toBe(4);
+		expect(place.scaleY).toBe(4);
+		expect(place.y + 50 * place.scaleY).toBeCloseTo(130);
+	});
+
+	it('fits only the cropped part of the picture to the letters', () => {
+		const place = placeMediaInText({ x: 0, y: 0, width: 100, height: 100 }, ScaleModeType.FILL, { x: 50, y: 0, width: 50, height: 100 });
+		expect(place.x + 50 * place.scaleX).toBe(0);
+		expect(place.x + 100 * place.scaleX).toBe(100);
 	});
 });

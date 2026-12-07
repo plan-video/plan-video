@@ -8,18 +8,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Icon } from "@/components/ui/icon";
 import { PanelSection } from "@/components/ui/panel-section";
 import { SolidPaint } from "@plan.video/reconciler";
-import { Cache, isText } from "@plan.video/runtime";
+import { Cache } from "@plan.video/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { t } from "@/lib/i18n";
-import { FillPicker, type FillTab } from "./fill-picker";
+import { FillPicker } from "./fill-picker";
 import { FillRow } from "./fill-row";
 
 import type { Entity } from "koota";
 
 const DEFAULT_FILL_COLOR = "#E0E0E0";
-
-/** A text is painted by its glyphs, which no picture and no video fills. */
-const TEXT_TABS: FillTab[] = ["solid", "gradient"];
 
 // Stable identity, so a node without fills does not resample every tick.
 const NO_FILLS: Entity[] = [];
@@ -39,10 +36,6 @@ export function FillsSettings(props: FillsSettingsProps) {
 
   // Cache is derived state, written without change events.
   const fills = useDerived(() => entity().get(Cache)?.fills ?? NO_FILLS);
-
-  const tabs = createMemo<FillTab[] | undefined>(() =>
-    isText(entity()) ? TEXT_TABS : undefined,
-  );
 
   const handleAppendFill = () => {
     const [fill] = editor.insertElement(entity(), () => (
@@ -113,7 +106,6 @@ export function FillsSettings(props: FillsSettingsProps) {
           anchorRef={anchorRef}
           onClose={() => setPicked(undefined)}
           onReplace={(next) => setPicked(next)}
-          tabs={tabs()}
         />
       </Show>
     </>

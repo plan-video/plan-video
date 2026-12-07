@@ -9,12 +9,12 @@ import { Not, Or } from 'koota';
 
 import { store } from '../world/store';
 import {
-	COMPOSITE_OPERATIONS, GeometryType, PaintType, ScaleModeType,
+	COMPOSITE_OPERATIONS, GeometryType, PaintType,
 	TransitionDirection, TransitionEasing, TransitionType,
 } from '../constants';
 import {
 	AdjustmentLayer, ChildOf, Hidden, Culled, Interactive, IsMask,
-	ClipsContent, Geometry, Group, Paint, Color, Caption, MediaCrop, ScaleMode, Shader,
+	ClipsContent, Geometry, Group, Paint, Color, Caption, ScaleMode, Shader,
 	BlendMode, Transition, TransitionIn, MixedCornerRadius,
 	LocalTransform, WorldTransform, Computed, Cache,
 	Host,
@@ -35,6 +35,7 @@ import { buildEffects, motionBlurAmount } from '../utils/effects';
 import { gradeFilter } from '../utils/grade';
 import { getIntrinsicPaint } from '../utils/time';
 import { createLinearGradient, createRadialGradient } from './gradients';
+import { getScaledImageProps, mediaCropPixels } from '../utils/media-fit';
 import {
 	resolveImageDecoder, resolveVideoDecoder,
 	resolveCaptionDecoder, resolveShaderHost, resolveWaveformPeaks,
@@ -106,52 +107,6 @@ export function drawRectPath(world: World, entity: Entity): void {
 	}
 
 	ctx.closePath();
-}
-
-function getScaledImageProps(
-	mode: number,
-	imgW: number,
-	imgH: number,
-	targetW: number,
-	targetH: number,
-): [dx: number, dy: number, sw: number, sh: number] {
-	if (mode === ScaleModeType.FILL) {
-		return [0, 0, targetW, targetH];
-	}
-	if (mode === ScaleModeType.FIT) {
-		const scale = Math.min(targetW / imgW, targetH / imgH);
-		const sw = imgW * scale;
-		const sh = imgH * scale;
-		return [(targetW - sw) / 2, (targetH - sh) / 2, sw, sh];
-	}
-	if (mode === ScaleModeType.COVER) {
-		const scale = Math.max(targetW / imgW, targetH / imgH);
-		const sw = imgW * scale;
-		const sh = imgH * scale;
-		return [(targetW - sw) / 2, (targetH - sh) / 2, sw, sh];
-	}
-	return [0, 0, imgW, imgH];
-}
-
-/** In the frame's pixels; the whole frame when there is no crop. */
-function mediaCropPixels(world: World, source: Entity, frameWidth: number, frameHeight: number): { x: number; y: number; width: number; height: number } {
-	const full = { x: 0, y: 0, width: frameWidth, height: frameHeight };
-	if (!source.has(MediaCrop) || frameWidth <= 0 || frameHeight <= 0) return full;
-
-	const crop = store(world, MediaCrop);
-	const id = source.id();
-	const x = (crop.x[id] ?? 0) * frameWidth;
-	const y = (crop.y[id] ?? 0) * frameHeight;
-	const width = (crop.width[id] ?? 1) * frameWidth;
-	const height = (crop.height[id] ?? 1) * frameHeight;
-	if (width <= 0 || height <= 0) return full;
-
-	const sx = Math.max(0, Math.min(frameWidth, x));
-	const sy = Math.max(0, Math.min(frameHeight, y));
-	const sw = Math.max(0, Math.min(frameWidth - sx, width));
-	const sh = Math.max(0, Math.min(frameHeight - sy, height));
-	if (sw < 1 || sh < 1) return full;
-	return { x: sx, y: sy, width: sw, height: sh };
 }
 
 /**
