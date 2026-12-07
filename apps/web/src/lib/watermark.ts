@@ -4,6 +4,9 @@
 
 import { MARK_BOX, MARK_PATH } from "@/components/brand/logo";
 import { TAG_LEFT } from "@/lib/clip-tag";
+import { track } from "@/lib/analytics";
+import { showClipsOut } from "@/lib/clips-allowance";
+import { askForAccount, inGuestMode } from "@/lib/guest";
 import { clipsWatermarked } from "@/lib/paid-tools";
 import { SAFE_TOP } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box } from "@/lib/stream-layouts";
@@ -103,4 +106,11 @@ export async function watermarkFor(dir: string): Promise<EncoderOverlay | undefi
   if (made?.madeIn !== "clip-studio") return undefined;
   await watermarkFont();
   return (ctx, width, height) => drawWatermark(ctx, width, height, made.markSide);
+}
+
+/** The way to clips without the mark: a trial or a plan, or an account first in the demo. */
+export function offerCleanExports(): void {
+  track("watermark_remove_clicked");
+  if (inGuestMode()) askForAccount({ reason: "watermark" });
+  else showClipsOut({ code: "clips_watermark" });
 }

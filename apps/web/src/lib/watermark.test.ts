@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/paid-tools", () => ({ clipsWatermarked: () => true }));
 vi.mock("@/projects/host", () => ({ projectMaker: async () => null }));
+vi.mock("@/lib/analytics", () => ({ track: () => {} }));
+vi.mock("@/lib/clips-allowance", () => ({ showClipsOut: () => null }));
+vi.mock("@/lib/guest", () => ({ askForAccount: () => {}, inGuestMode: () => false }));
 
 const { markSide } = await import("./watermark");
 

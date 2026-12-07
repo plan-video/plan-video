@@ -54,13 +54,11 @@ import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
-import { showClipsOut } from "@/lib/clips-allowance";
-import { askForAccount, inGuestMode } from "@/lib/guest";
 import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
-import { watermarkFont } from "@/lib/watermark";
+import { offerCleanExports, watermarkFont } from "@/lib/watermark";
 import type { MarkSide } from "@/projects";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
@@ -145,17 +143,12 @@ const settled = <T,>(resource: Resource<T>): T | undefined =>
 
 /** On Free and in the demo: the offer that makes clips export clean. Phones show it in the page header, where there's room. */
 export function RemoveWatermark(props: { class?: string }) {
-  const open = () => {
-    track("watermark_remove_clicked");
-    if (inGuestMode()) askForAccount({ reason: "watermark" });
-    else showClipsOut({ code: "clips_watermark" });
-  };
   return (
     <Show when={clipsWatermarked()}>
       <button
         type="button"
         class={`flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring ${props.class ?? ""}`}
-        onClick={open}
+        onClick={offerCleanExports}
       >
         {t("Remove watermark")}
       </button>

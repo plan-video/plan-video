@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show, createContext, createSignal, useContext, onCleanup, onMount } from "solid-js";
+import { Show, createContext, createResource, createSignal, useContext, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 import { canEncodeVideo } from "mediabunny";
 import { useWorld } from "@plan.video/koota-solid";
@@ -16,7 +16,9 @@ import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { ExportProgress, ExportSaved, type ExportConfig } from "@/components/sidebar-right/inspector/export-progress";
 import { renderScene, renderOverlay, cancelRender } from "@/context/render";
 import { postableExport } from "@/lib/social-media";
-import { watermarkFor } from "@/lib/watermark";
+import { clipsWatermarked } from "@/lib/paid-tools";
+import { offerCleanExports, watermarkFor } from "@/lib/watermark";
+import { projectMaker } from "@/projects/host";
 import { sceneCredits, sceneWords } from "@/projects/post-export";
 import { collectTimeline } from "@/engine/timeline-export";
 import { buildPremiereXml } from "@/lib/timeline-xml";
@@ -143,8 +145,12 @@ export function ExportProvider(props: { children: JSX.Element }) {
     await downloadObject(blob, `${projectName}-frame.png`);
   };
 
+  // Read ahead: the folder picker has to open straight from the click.
+  const [maker] = createResource(() => project.dir(), projectMaker);
   const exportTimeline: ExportContextValue["exportTimeline"] = async (scene) => {
     if (!scene?.isAlive()) return;
+    // The timeline hands over the clip's own media, so a clip that exports with the mark can't leave this way.
+    if (clipsWatermarked() && maker.latest?.madeIn === "clip-studio") return offerCleanExports();
     const title = project.name().replace(/[\\/:*?"<>|]+/g, "-").trim() || "video";
     const { timeline, files, leftOut } = collectTimeline(world, scene, title);
     if (timeline.clips.length === 0) {
