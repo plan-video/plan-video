@@ -162,12 +162,12 @@ function TrialOffer(props: { watermark: boolean; onChose(choice: string): void; 
           when={trial()}
           fallback={
             props.watermark
-              ? t("Creator exports your clips clean and finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })
+              ? t("Your clips export clean on Creator.")
               : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })
           }
         >
           {props.watermark
-            ? t("Try Creator free for {days} days: your clips export clean, and you can find clips in {count} more streams. Then {price} a month.", { days: TRIAL_DAYS, count: TRIAL_CLIP_SCANS, price: price() })
+            ? t("Try Creator free for {days} days and your clips export clean.", { days: TRIAL_DAYS })
             : t("Try Creator free for {days} days to find clips in {count} more streams. Then {price} a month.", { days: TRIAL_DAYS, count: TRIAL_CLIP_SCANS, price: price() })}
         </Show>
       </DialogDescription>
