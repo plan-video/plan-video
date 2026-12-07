@@ -54,13 +54,12 @@ export function PicturesTab(props: PicturesTabProps) {
     setLoading(false);
     if (picked) add(picked);
   };
-  const at = () => Math.max(0, (props.at ?? props.clip.start) - props.clip.start);
   const cell = "grid h-10 min-w-0 flex-1 place-items-center rounded-md outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring disabled:opacity-50";
   return (
     <Show
       when={editing()}
       fallback={
-        <FieldGroup label={t("Pictures")} trailing={<span class="text-xxs tabular-nums">{t("Adds at {time}", { time: clock(at(), true) })}</span>} class="gap-2">
+        <FieldGroup label={t("Pictures")} class="gap-2">
           <div class="flex items-center gap-0.5 rounded-lg bg-(--plane-layer-1) p-1">
             <For each={QUICK}>
               {(picture) => (

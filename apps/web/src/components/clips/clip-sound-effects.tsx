@@ -84,7 +84,7 @@ export function SoundEffects(props: EffectsProps) {
     "flex h-8 min-w-0 items-center justify-center rounded-md border border-(--plane-border-subtle) bg-input px-2 text-xs text-foreground outline-none transition-colors hover:border-(--plane-border-strong) hover:bg-(--plane-layer-transparent-hover) focus-ring disabled:opacity-60";
 
   return (
-    <Section title={t("Sound effects")} trailing={<span class="text-xxs tabular-nums text-muted-foreground">{t("Adds at {time}", { time: clock(Math.max(0, at() - props.clip.start), true) })}</span>}>
+    <Section title={t("Sound effects")}>
       <div class="grid grid-cols-3 gap-1.5">
         <For each={SOUND_FX}>
           {(entry) => (
