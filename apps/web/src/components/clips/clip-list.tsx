@@ -245,6 +245,9 @@ export function ClipList(props: ClipListProps) {
                         </span>
                       )}
                     </Show>
+                    <Show when={clip.kills}>
+                      {(kills) => <span class="font-medium text-primary">{t("{count, plural, one {# kill} other {# kills}}", { count: kills() })}</span>}
+                    </Show>
                     <Show when={clip.typed}>
                       <span class="flex text-primary" role="img" aria-label={t("Chat typed {command}", { command: clip.command ?? "!clip" })} title={t("Chat typed {command}", { command: clip.command ?? "!clip" })}>
                         <Icon name="ask-chat" class="size-3.5" />

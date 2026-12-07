@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength } from "./clip-cuts";
@@ -41,6 +41,9 @@ describe("clip studio", () => {
     // Never shorter than a few seconds, whichever handle was dragged past the other.
     expect(trimmed(clip, 1020, 1019)).toEqual({ start: 1020, end: 1023 });
     expect(trimmed(clip, 1074, 1075)).toEqual({ start: 1072, end: 1075 });
+    expect(clip.heard).toBe(true);
+    // Found without listening: captioned only when asked.
+    expect(clipFromMoment({ ...moment, words: [], heard: false }, video).heard).toBe(false);
   });
 
   it("opens a viewer's clip whole, read from its own file, with captions heard when it's made", () => {
@@ -186,6 +189,21 @@ describe("clip studio", () => {
     expect(mergeHeard(heard, { words: [["new", 400, 400.2, "390.3"]], spans: [[390, 420]], quiet: ["390.3"] }).quiet).toEqual(["90.1", "390.3"]);
     const stream: ClipStream = { video, clips: [clip], createdAt: 0, updatedAt: 0 };
     expect(heardOf(stream).words).toEqual([["hey", 100, 100.3, "90.0"], ["Spike", 101, 101.4, "90.1", 1]]);
+  });
+
+  it("finding clips again finds afresh the found clips not used yet, of the kind and stretch looked in", () => {
+    const made = { ...clipFromMoment(moment, video), id: "made", project: { key: "p", made: "x" } };
+    const unused = { ...clipFromMoment({ ...moment, start: 1500, end: 1520 }, video), id: "unused", title: "Renamed" };
+    const highlight = { ...clipFromMoment({ ...moment, start: 1600, end: 1620, kills: 3 }, video), id: "highlight" };
+    const outside = { ...clipFromMoment({ ...moment, start: 3000, end: 3020 }, video), id: "outside" };
+    const added = { ...addedClip(1700, 20, video, "Mine"), id: "added" };
+    const same = { ...clipFromMoment({ ...moment, start: 1015, end: 1040 }, video), id: "same" };
+    const fresh = { ...clipFromMoment({ ...moment, start: 2000, end: 2020 }, video), id: "fresh" };
+    const before = [made, unused, highlight, outside, added];
+    expect(foundAgain(before, [same, fresh], { find: "viral", range: { from: 0, to: 2500 } }).map((clip) => clip.id)).toEqual(["fresh", "made", "highlight", "outside", "added"]);
+    expect(foundAgain(before, [], { find: "highlights" }).map((clip) => clip.id)).toEqual(["made", "unused", "outside", "added"]);
+    expect(foundAgain(before, [], {}).map((clip) => clip.id)).toEqual(["made", "added"]);
+    expect(foundAgain([], [fresh], {}).map((clip) => clip.id)).toEqual(["fresh"]);
   });
 
   it("only makes a new project when something the video shows changed", () => {

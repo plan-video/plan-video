@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Projenin videosu dışa aktarılmadı, bu yüzden gönderide video yok. Gönderiyi aç, dışa aktarmayı yeniden dene veya video ekle, sonra yeniden yayınla.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla.",
   "Drag it onto the timeline, or click to add it at the playhead.": "Zaman çizelgesine sürükle ya da oynatma kafasına eklemek için tıkla.",
-  "Drag an end to change how long it lasts.": "Ne kadar süreceğini değiştirmek için bir ucunu sürükle."
+  "Drag an end to change how long it lasts.": "Ne kadar süreceğini değiştirmek için bir ucunu sürükle.",
+  "Finding your highlights in the killfeed": "Killfeed’de öne çıkan anların aranıyor",
+  "Kills in a row": "Art arda öldürme",
+  "No new clips were found": "Yeni klip bulunamadı",
+  "Open clips": "Klipleri aç",
+  "Viral moments": "Viral anlar",
+  "What to find": "Ne bulunsun",
+  "Where to look": "Nerede aransın",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# leş} other {# leş}}"
 }

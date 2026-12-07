@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "项目的视频没有导出，所以这条帖子没有视频。打开它，重试导出或添加视频，然后再发一次。",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "这条帖子的媒体没有到达 plan.video 的存储。请在创建它的浏览器中打开 plan.video，然后再发一次。",
   "Drag it onto the timeline, or click to add it at the playhead.": "拖到时间线上，或点击在播放头处添加。",
-  "Drag an end to change how long it lasts.": "拖动一端可更改持续时间。"
+  "Drag an end to change how long it lasts.": "拖动一端可更改持续时间。",
+  "Finding your highlights in the killfeed": "正在从击杀信息中寻找你的高光时刻",
+  "Kills in a row": "连续击杀",
+  "No new clips were found": "没有找到新的片段",
+  "Open clips": "打开片段",
+  "Viral moments": "爆款时刻",
+  "What to find": "要找什么",
+  "Where to look": "在哪里找",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#杀}}"
 }

@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Film z projektu nie został wyeksportowany, więc post nie ma filmu. Otwórz go, ponów eksport lub załącz film i opublikuj ponownie.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Multimedia posta nigdy nie dotarły do miejsca plan.video. Otwórz plan.video w przeglądarce, w której powstał, i opublikuj go ponownie.",
   "Drag it onto the timeline, or click to add it at the playhead.": "Przeciągnij na oś czasu albo kliknij, aby dodać w miejscu głowicy odtwarzania.",
-  "Drag an end to change how long it lasts.": "Przeciągnij koniec, aby zmienić czas trwania."
+  "Drag an end to change how long it lasts.": "Przeciągnij koniec, aby zmienić czas trwania.",
+  "Finding your highlights in the killfeed": "Szukanie twoich najlepszych akcji w killfeedzie",
+  "Kills in a row": "Zabójstwa z rzędu",
+  "No new clips were found": "Nie znaleziono nowych klipów",
+  "Open clips": "Otwórz klipy",
+  "Viral moments": "Viralowe momenty",
+  "What to find": "Co znaleźć",
+  "Where to look": "Gdzie szukać",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# zabójstwo} few {# zabójstwa} many {# zabójstw} other {# zabójstwa}}"
 }

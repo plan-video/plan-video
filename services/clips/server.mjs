@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 
-import { handleChannel, handleScan, handleVideo, handleViewers, json, Refused } from "./handler.mjs";
+import { handleChannel, handleScan, handleStream, handleVideo, handleViewers, json, Refused } from "./handler.mjs";
 import { StreamError } from "./hls.mjs";
 
 const PORT = 8800;
@@ -46,7 +46,7 @@ const env = {
 
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/viewers" ? handleViewers : null;
+  const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/viewers" ? handleViewers : path === "/api/clips/stream" ? handleStream : null;
   if (!handle) {
     json(res, 404, { error: "Unknown clips route." });
     return;

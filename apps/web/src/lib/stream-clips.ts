@@ -33,8 +33,8 @@ export type StreamVideo = {
 /** The model's read of a clip, each 0 to 10. */
 export type ViralityMarks = { hook: number; payoff: number; standalone: number; buzz: number };
 
-/** What Virality adds up from, as [points, out of]; `viewers` only on streams with viewer clips. */
-export type ViralityParts = Partial<Record<"hook" | "payoff" | "standalone" | "chat" | "viewers", [number, number]>>;
+/** What Virality adds up from, as [points, out of]; `viewers` only on streams with a few viewer clips, `kills` only on a multi-kill. */
+export type ViralityParts = Partial<Record<"kills" | "hook" | "payoff" | "standalone" | "chat" | "viewers", [number, number]>>;
 
 /** A stretch of the broadcast worth a clip. Times are the broadcast's; `words` are all heard in `window`. */
 export type StreamMoment = {
@@ -57,13 +57,21 @@ export type StreamMoment = {
   command?: string;
   /** A frame of the moment, for platforms with no storyboard. */
   thumb?: string;
+  /** The streamer's kills in a row in it, read off Valorant's killfeed. */
+  kills?: number;
+  /** Found without listening, so its words weren't written down. */
+  heard?: false;
 };
 
-/** Listening's `part` and the `share` of it done; hearing a whole stream counts the seconds `heard` `of` all there are. */
+/**
+ * Listening's `part` and the `share` of it done; hearing a whole stream counts the seconds `heard` `of` all there are.
+ * `kills`: Valorant's killfeed still being read for multi-kills once everything else is heard.
+ */
 export type ScanStep =
   | { step: "waiting"; ahead: number }
   | { step: "listening"; part?: "sound" | "chat" | "loudness"; share?: number }
   | { step: "transcribing"; done: number; total: number; whole?: boolean; heard?: number; of?: number }
+  | { step: "kills"; share?: number }
   | { step: "picking" };
 
 /** How listening for clip words went: how often one was said, and up to which second the stream was heard. */
@@ -114,6 +122,27 @@ export async function stopScanning(): Promise<void> {
   await fetch("/api/clips/scan", { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
 }
 
+/** What a scan finds: viral moments, the streamer's multi-kills (highlights), or both. */
+export type ScanFind = "both" | "viral" | "highlights";
+/** The part of a broadcast a scan looks in, in seconds. */
+export type ScanRange = { from: number; to: number };
+
+/** Whether multi-kills can be found in a broadcast: Valorant, by its category, or its title where there's none. */
+export const findsHighlights = (video: { game?: string; title?: string }) => /valorant/i.test(video.game || "") || (!video.game && /valorant/i.test(video.title || ""));
+
+/** The broadcast a link names, before finding clips in it. */
+export async function lookUpStream(link: string, { signal }: { signal?: AbortSignal } = {}): Promise<StreamVideo> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/clips/stream?${new URLSearchParams({ link })}`, { headers: { Authorization: `Bearer ${await token()}` }, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+  }
+  if (!response.ok) throw await refusal(response);
+  return ((await response.json()) as { video: StreamVideo }).video;
+}
+
 /** Reads the broadcast on the server and calls `onVideo` and `onStep` as it goes, after `onAccepted` once the server takes it. */
 export async function scanStream(
   link: string,
@@ -125,14 +154,26 @@ export async function scanStream(
     again = false,
     clipWords = [],
     chatCommands = [],
-  }: { onAccepted?: () => void; onVideo?: (video: StreamVideo) => void; onStep?: (step: ScanStep) => void; signal?: AbortSignal; again?: boolean; clipWords?: string[]; chatCommands?: string[] } = {},
+    find = "both",
+    range,
+  }: {
+    onAccepted?: () => void;
+    onVideo?: (video: StreamVideo) => void;
+    onStep?: (step: ScanStep) => void;
+    signal?: AbortSignal;
+    again?: boolean;
+    clipWords?: string[];
+    chatCommands?: string[];
+    find?: ScanFind;
+    range?: ScanRange;
+  } = {},
 ): Promise<ScanResult> {
   let response: Response;
   try {
     response = await fetch("/api/clips/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ link, language: language(), ...captionWords(), ...(again ? { again: true } : {}), ...(clipWords.length ? { clipWords } : {}), ...(chatCommands.length ? { chatCommands } : {}) }),
+      body: JSON.stringify({ link, language: language(), ...captionWords(), ...(again ? { again: true } : {}), ...(clipWords.length ? { clipWords } : {}), ...(chatCommands.length ? { chatCommands } : {}), ...(find !== "both" ? { find } : {}), ...(range ? { range } : {}) }),
       signal,
     });
   } catch (error) {

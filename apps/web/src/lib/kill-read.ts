@@ -17,8 +17,8 @@ export type FeedRow = {
   mine: "killer" | "victim" | null;
 };
 
-/** One entry cut out of the frame, scaled to `ROW` tall. `notch` is in its pixels. */
-export type RowPicture = Rgba & { notch: number };
+/** One entry cut out of the frame, scaled to `ROW` tall. `notch` and `right`, the entry's end, are in its pixels. */
+export type RowPicture = Rgba & { notch: number; right?: number };
 
 export type KillArt = {
   /** `ROW * 2` wide and `ROW` tall, facing as the killer's does. */
@@ -60,7 +60,8 @@ function meetings(kinds: Uint8Array, width: number, y: number, unit: number): Me
   const found: Meeting[] = [];
   const leftRun = Math.max(3, Math.round(6 * unit));
   const rightRun = Math.max(5, Math.round(10 * unit));
-  const gap = Math.max(1, Math.round(3 * unit));
+  // Below 720 tall, compression blurs the notch over two pixels.
+  const gap = Math.max(2, Math.round(3 * unit));
   const row = y * width;
   let x = 0;
   while (x < width) {
@@ -151,8 +152,12 @@ function bridgeText(frame: Rgba, kinds: Uint8Array, unit: number) {
   }
 }
 
-/** The entries in a crop of a frame's top right. `unit` is the frame's height over 1080. */
-export function readRows(frame: Rgba, unit: number): FeedRow[] {
+/**
+ * The entries in a crop of a frame's top right. `unit` is the frame's height over 1080. `loose` is for a stream's
+ * small picture, where colour is kept at half size and the thin yellow lines on yours fade to a pale warm white:
+ * it finds more of yours, and some that aren't, for a sharper picture to check.
+ */
+export function readRows(frame: Rgba, unit: number, { loose = false } = {}): FeedRow[] {
   const kinds = classify(frame);
   bridgeText(frame, kinds, unit);
   const { width, height } = frame;
@@ -210,11 +215,20 @@ export function readRows(frame: Rgba, unit: number): FeedRow[] {
     // Yellow in an agent's picture (Neon, Sova's hair) never fills a column top to bottom.
     const edge = Math.max(2, Math.round(3 * unit));
     // The lines are a pixel or two thick; yellow light showing through the gap between entries is thicker.
-    const yellowAt = (x: number, y: number) => y >= 0 && y < height && kinds[y * width + x] === YELLOW;
-    const lined = (from: number, to: number, y0: number) => {
+    const warm = (x: number, y: number) => {
+      const at = (y * width + x) * 4;
+      const r = frame.data[at]!;
+      const g = frame.data[at + 1]!;
+      const b = frame.data[at + 2]!;
+      return r >= 150 && g >= 150 && r - b >= 25 && g - b >= 15;
+    };
+    const yellowAt = (x: number, y: number) => y >= 0 && y < height && (kinds[y * width + x] === YELLOW || (loose && warm(x, y)));
+    // Looked for from the outside in (`step` -1 from below), so the agent's picture just inside doesn't count as the line.
+    const lined = (from: number, to: number, y0: number, step = 1) => {
       let count = 0;
+      const first = step > 0 ? Math.max(0, y0 - edge) : Math.min(height - 1, y0 + edge);
       for (let x = Math.max(0, from); x < Math.min(width, to); x++) {
-        for (let y = Math.max(0, y0 - edge); y <= Math.min(height - 1, y0 + edge); y++) {
+        for (let y = first; y >= Math.max(0, y0 - edge) && y <= Math.min(height - 1, y0 + edge); y += step) {
           if (!yellowAt(x, y)) continue;
           let run = 1;
           while (yellowAt(x, y + run)) run++;
@@ -225,19 +239,29 @@ export function readRows(frame: Rgba, unit: number): FeedRow[] {
       }
       return count;
     };
+    const filledAt = (x: number) => {
+      if (x < 0 || x >= width) return false;
+      let filled = 0;
+      for (let y = top; y < bottom; y++) if (kinds[y * width + x] === YELLOW) filled++;
+      return filled >= 0.8 * tall;
+    };
+    // The bar is narrow with something else either side: a yellow wall behind the see-through feed is wider, or runs off the edge.
     const barred = (from: number, to: number) => {
-      let run = 0;
       for (let x = Math.max(0, from); x < Math.min(width, to); x++) {
-        let filled = 0;
-        for (let y = top; y < bottom; y++) if (kinds[y * width + x] === YELLOW) filled++;
-        run = filled >= 0.8 * tall ? run + 1 : 0;
-        if (run >= edge) return true;
+        if (!filledAt(x) || filledAt(x - 1)) continue;
+        let end = x;
+        while (filledAt(end)) end++;
+        if (end - x >= edge && end - x <= 0.6 * tall && end < width && x > 0) return true;
+        x = end;
       }
       return false;
     };
     const from = Math.round(notch - 8 * tall);
     const to = Math.round(notch - tall);
-    const killerLined = Math.min(lined(from, notch, top), lined(from, notch, bottom - 1)) >= 1.5 * tall;
+    // A small picture's bottom line runs into the picture above it, so the two lines count together there.
+    const killerLined = loose
+      ? lined(from, notch, top) + lined(from, notch, bottom - 1, -1) >= 2 * tall
+      : Math.min(lined(from, notch, top), lined(from, notch, bottom - 1)) >= 1.5 * tall;
     // You are always on your team's colour: your kills are teal on the killer's side, your deaths red.
     const mine = !enemyKill && (killerLined || barred(from, to)) ? "killer"
       : enemyKill && barred(right - Math.round(0.6 * tall), right + Math.round(0.6 * tall)) ? "victim" : null;
@@ -276,6 +300,8 @@ export type Track = {
   print: Float32Array;
   /** Yours as killer or victim; the yellow that shows it can fade in after the entry. */
   mine: FeedRow["mine"];
+  /** Sightings that showed it yours. */
+  marked: number;
   /** Cut once it has settled, a few frames in. */
   picture?: RowPicture;
   /** How tall the entry was found in the sighting it was cut from. */
@@ -299,14 +325,15 @@ const STEP_ROOM = 4;
  * frame's in order, the pairing that fits best. Two entries alike enough to swap (the same gun and skull, in the same
  * place) can't, then.
  */
-export function createTracker() {
+/** `gap`: frames further apart than this are followed afresh; a sparse read's frames are all that far apart. */
+export function createTracker({ gap = NEXT } = {}) {
   const tracks: Track[] = [];
   let before: Track[] = [];
   let beforeTime = -Infinity;
   return {
     see(time: number, frame: Rgba, rows: FeedRow[], column: Column, unit: number) {
       if (!rows.length) return;
-      if (time - beforeTime > NEXT + 1e-6) before = [];
+      if (time - beforeTime > gap + 1e-6) before = [];
       // Over a whole entry's height from its top: text over one can cut its bottom short, differently each frame.
       const prints = new Map(rows.map((row) => [row, printOf(frame, row.notch, row.top, row.top + column.tall)]));
       const fit = (track: Track, row: FeedRow) => {
@@ -353,14 +380,17 @@ export function createTracker() {
       for (const row of rows) {
         let track = pairs.get(row);
         if (!track) {
-          track = { first: time, last: time, seen: 0, row, arrived: row, print: prints.get(row)!, mine: null, cutFrom: 0 };
+          track = { first: time, last: time, seen: 0, row, arrived: row, print: prints.get(row)!, mine: null, marked: 0, cutFrom: 0 };
           tracks.push(track);
         }
         now.push(track);
         track.row = row;
         track.print = prints.get(row)!;
         track.last = time;
-        track.mine = row.mine ?? track.mine;
+        if (row.mine) {
+          track.mine = row.mine;
+          track.marked++;
+        }
         track.seen++;
         // Once settled, from the sighting found fullest: one caught mid-slide is found short and cut off-centre.
         const tall = row.bottom - row.top;
@@ -372,8 +402,14 @@ export function createTracker() {
       before = now;
       beforeTime = time;
     },
-    /** Yours, seen more than once so not a frame's noise. */
-    kills: () => tracks.filter((track) => track.mine && track.seen >= 2).sort((a, b) => a.first - b.first),
+    /**
+     * Yours, seen more than once so not a frame's noise. A kill must show yours in more than a stray sighting, as
+     * light behind the feed can look like your bar for one; your death's yellow flickers, so one sighting does.
+     */
+    kills: () =>
+      tracks.filter((track) => track.mine && track.seen >= 2 && (track.mine === "victim" || track.marked >= Math.ceil(track.seen / 4))).sort((a, b) => a.first - b.first),
+    /** Every entry followed, yours or not. */
+    entries: (): readonly Track[] => tracks,
   };
 }
 
@@ -447,7 +483,27 @@ function cutRow(frame: Rgba, row: FeedRow, column: Column): RowPicture {
   // Past the column's end: an end read short (a picture with none of the victim's colour behind it) can't crop the victim.
   const right = Math.min(frame.width, column.right + Math.round(3 * tall));
   const width = Math.max(1, Math.round((right - left) * scale));
-  return { ...resample(frame, left, top, right - left, tall, width, ROW), notch: Math.round((row.notch - left) * scale) };
+  return { ...resample(frame, left, top, right - left, tall, width, ROW), notch: Math.round((row.notch - left) * scale), right: Math.round((Math.min(row.right, right) - left) * scale) };
+}
+
+/** How alike the same victim's picture is in two entries; another agent's, even on the same red, is well under. */
+const SAME_VICTIM = 0.8;
+
+/**
+ * Whether two entries show the same victim, by the agent's picture at their ends: each agent plays once a team.
+ * An entry's end can be read a little long, as over a highlighted one's frame, so each is looked for in the other.
+ */
+export function sameVictim(a: RowPicture, b: RowPicture): boolean {
+  const found = (face: RowPicture, place: RowPicture) => {
+    if (face.right === undefined || place.right === undefined || face.right - face.notch < 2 * ROW) return -1;
+    const template = colorTemplate(resample(face, face.right - 1.75 * ROW, 3, 1.5 * ROW, ROW - 6, 1.5 * ROW, ROW - 6));
+    let best = -1;
+    for (let x = place.notch; x <= place.right - 1.5 * ROW + 2; x++) {
+      for (let y = 0; y <= 6; y++) best = Math.max(best, matchColor(place, template, x, y));
+    }
+    return best;
+  };
+  return Math.max(found(a, b), found(b, a)) >= SAME_VICTIM;
 }
 
 /** How white a pixel is, which is all a weapon or skull in the feed is. */
@@ -629,10 +685,12 @@ export function readKill(row: RowPicture, art: PreparedArt): Reading | null {
   const headshot = search([art.headshot], [badgeRight - BADGE - 12, badgeRight - BADGE + 4], CENTRED(BADGE), 1, shape);
   const shot = !!headshot && headshot.score > 0.4;
   const weaponRight = shot ? headshot.x - PADDING : badgeRight;
+  // A skull or wallbang too faint to make out, as in a blurry clip, still pushes the gun up to two badges left.
+  const reach = shot ? 0 : 2 * (BADGE + PADDING);
   const lefts = new Map<PreparedArt["weapons"][number], number>();
   const weapon = search(art.weapons, [0, 0], CENTRED(WEAPON), 1, (item, _x, y) => {
     let top = -1;
-    for (let x = weaponRight - item.template.width - 16; x <= weaponRight - item.template.width + 10; x++) {
+    for (let x = weaponRight - item.template.width - 16 - reach; x <= weaponRight - item.template.width + 10; x++) {
       const score = shape(item.template, x, y);
       if (score > top) {
         top = score;
@@ -659,6 +717,8 @@ export function readKill(row: RowPicture, art: PreparedArt): Reading | null {
 export type FoundKill = ReadKill & {
   /** Seconds into the video. */
   time: number;
+  /** When its entry was seen last. */
+  last: number;
   /** Where it first showed, to find the frame it came in on. */
   row: FeedRow;
   /** Your death, rather than your kill. */
@@ -672,6 +732,8 @@ export type FoundKill = ReadKill & {
 
 /** Long enough for the stack to shuffle, shorter than a round. */
 const SAME_KILL = 20;
+/** An entry stays up about five seconds, so one coming in this long after another came in is a new entry. */
+const ENTRY_SECONDS = 4.8;
 /** Sightings of an entry, half a second of them, for it to have been read standing still. */
 const STEADY = 5;
 
@@ -681,6 +743,8 @@ const SURE = 0.55;
 
 export type Sighting = {
   time: number;
+  /** When it was seen last; the same as `time` when not known. */
+  last?: number;
   death: boolean;
   seen: number;
   /** Where it came in. */
@@ -705,10 +769,16 @@ export function gatherKills(read: Sighting[], me = whoAmI(read)): FoundKill[] {
   const sorted = sure(read).sort((a, b) => a.time - b.time);
 
   const groups: { key: string; last: number; members: typeof sorted }[] = [];
+  // The same enemy again is the same entry followed afresh only if it came in after the last sighting ended and
+  // within an entry's life: a Phoenix killed in his ult and then for real is two entries, and on screen two kills.
+  const sameEntry = (members: typeof sorted, entry: Sighting) => {
+    const latest = members.at(-1)!;
+    return entry.time > (latest.last ?? latest.time) && entry.time - members[0]!.time < ENTRY_SECONDS;
+  };
   for (const entry of sorted) {
-    // You die once a round, and each enemy does.
+    // You die once a round.
     const key = entry.death ? "death" : entry.kill.victim;
-    const group = groups.find((group) => group.key === key && entry.time - group.last <= SAME_KILL);
+    const group = groups.find((group) => group.key === key && entry.time - group.last <= SAME_KILL && (entry.death || sameEntry(group.members, entry)));
     if (group) {
       group.members.push(entry);
       group.last = entry.time;
@@ -726,6 +796,7 @@ export function gatherKills(read: Sighting[], me = whoAmI(read)): FoundKill[] {
       const first = members[0]!;
       return {
         time: first.time,
+        last: Math.max(...members.map((entry) => entry.last ?? entry.time)),
         row: first.row,
         death: best.death,
         killer: best.death ? best.kill.killer : (me ?? best.kill.killer),
@@ -896,6 +967,10 @@ const SETTLE = 0.3;
 const LEAD = 1;
 /** And after it ends, so an entry that comes in on its last frames is still seen settled. */
 const TAIL = 1.5;
+/** Valorant keeps an entry up five seconds; read every `STEP`, its first frame and its last are this far apart. */
+const ENTRY_LIFE = 5 - STEP / 2;
+/** Longer than this with nothing read, the feed was hidden or empty, not missed for a frame. */
+const DARK = 0.3;
 
 /** The part of the video read for a clip that shows `start` to `end` of it, on a grid that lands on `start`. */
 function scanWindow(source: FrameSource, start: number, end: number): { from: number; to: number } {
@@ -914,26 +989,45 @@ export function scanLength(source: FrameSource, start: number, end: number): num
   return sampleTimes(from, to, STEP).length;
 }
 
-export type Watched = { start: number; end: number; from: number; to: number; sightings: Sighting[] };
+/**
+ * `shown`: when it read entries. `dark`: of those, the last before the feed went dark with an entry still up, so
+ * hidden (a flash whiting out the screen), not emptied.
+ */
+export type Watched = { start: number; end: number; from: number; to: number; sightings: Sighting[]; shown: number[]; dark: number[] };
 
 /** Every entry the clip showing `start` to `end` of the video could have, read once each. */
 export async function watchFeed(source: FrameSource, start: number, end: number, prepared: PreparedArt, onFrame?: () => void): Promise<Watched> {
   const { from, to } = scanWindow(source, start, end);
   const tracker = createTracker();
   const seen: FeedRow[] = [];
+  const shown: number[] = [];
   for await (const read of source.frames(sampleTimes(from, to, STEP))) {
     onFrame?.();
     if (!read) continue;
     const rows = readRows(read.frame, source.unit);
+    if (rows.length) shown.push(read.time);
     seen.push(...rows);
     const column = measureColumn(seen);
     if (column) tracker.see(read.time, read.frame, rows, column, source.unit);
   }
   const sightings = tracker.kills().flatMap((track) => {
     const kill = track.picture && readKill(track.picture, prepared);
-    return kill ? [{ time: track.first, death: track.mine === "victim", seen: track.seen, row: track.arrived, picture: track.picture!, kill }] : [];
+    return kill ? [{ time: track.first, last: track.last, death: track.mine === "victim", seen: track.seen, row: track.arrived, picture: track.picture!, kill }] : [];
   });
-  return { start, end, from, to, sightings };
+  const cutShort = new Set(tracker.entries().filter((track) => track.last - track.first < ENTRY_LIFE - 0.5).map((track) => track.last));
+  const dark = shown.filter((time, index) => (shown[index + 1] ?? Infinity) - time > DARK && cutShort.has(time));
+  return { start, end, from, to, sightings, shown, dark };
+}
+
+/**
+ * An entry that came in while the feed was hidden is read only once it shows again, late. It leaves five seconds
+ * after it came in, so that times it, when the feed showed others as it left.
+ */
+function unhide(time: number, last: number, { shown, dark }: Watched): number {
+  const before = shown.findLast((at) => at < time - 1e-6);
+  if (before === undefined || time - before <= DARK || !dark.includes(before)) return time;
+  if (!shown.some((at) => at > last + 1e-6 && at <= last + DARK)) return time;
+  return Math.min(time, Math.max(before, last - ENTRY_LIFE));
 }
 
 /** The kills `placeKills` times, and the frames it reads to time them: every frame from just before each was caught. */
@@ -979,7 +1073,7 @@ export async function placeKills(source: FrameSource, watched: Watched, me?: str
     });
   }
   return kills.flatMap((kill, at) => {
-    const time = arrival(looks[at]!, kill.time) ?? kill.time;
+    const time = unhide(arrival(looks[at]!, kill.time) ?? kill.time, kill.last, watched);
     return shows(time) ? [{ ...kill, time: Math.max(start, time) }] : [];
   });
 }

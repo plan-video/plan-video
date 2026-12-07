@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "De video van het project is niet geëxporteerd, dus de post heeft geen video. Open hem, probeer de export opnieuw of voeg een video toe en plaats de post opnieuw.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw.",
   "Drag it onto the timeline, or click to add it at the playhead.": "Sleep het naar de tijdlijn, of klik om het bij de afspeelkop toe te voegen.",
-  "Drag an end to change how long it lasts.": "Sleep aan een uiteinde om te veranderen hoe lang het duurt."
+  "Drag an end to change how long it lasts.": "Sleep aan een uiteinde om te veranderen hoe lang het duurt.",
+  "Finding your highlights in the killfeed": "Je highlights zoeken in de killfeed",
+  "Kills in a row": "Kills op rij",
+  "No new clips were found": "Geen nieuwe clips gevonden",
+  "Open clips": "Clips openen",
+  "Viral moments": "Virale momenten",
+  "What to find": "Wat zoeken",
+  "Where to look": "Waar zoeken",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# kill} other {# kills}}"
 }

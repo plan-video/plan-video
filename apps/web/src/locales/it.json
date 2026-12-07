@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Il video del progetto non è stato esportato, quindi il post non ha un video. Aprilo, riprova l'esportazione o allega un video, poi pubblicalo di nuovo.",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "I media del post non sono mai arrivati allo spazio di plan.video. Apri plan.video nel browser in cui è stato creato, poi pubblicalo di nuovo.",
   "Drag it onto the timeline, or click to add it at the playhead.": "Trascinalo sulla timeline o fai clic per aggiungerlo all'indicatore di riproduzione.",
-  "Drag an end to change how long it lasts.": "Trascina un'estremità per cambiare quanto dura."
+  "Drag an end to change how long it lasts.": "Trascina un'estremità per cambiare quanto dura.",
+  "Finding your highlights in the killfeed": "Ricerca dei tuoi momenti migliori nel killfeed",
+  "Kills in a row": "Uccisioni di fila",
+  "No new clips were found": "Nessuna nuova clip trovata",
+  "Open clips": "Apri le clip",
+  "Viral moments": "Momenti virali",
+  "What to find": "Cosa trovare",
+  "Where to look": "Dove cercare",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# uccisione} other {# uccisioni}}"
 }

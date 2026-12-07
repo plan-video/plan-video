@@ -6,15 +6,26 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
   <Step title="Paste a link">
     Paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips**. A channel's link works too, and takes its latest past stream.
   </Step>
+  <Step title="Choose where to look">
+    Drag **Where to look** to find clips in part of the stream only, such as the hour you played, and press **Find clips**. It still counts as one stream.
+  </Step>
   <Step title="Let it look">
-    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
+    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
   </Step>
   <Step title="Edit and post">
     Click a clip to open it in the editor. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.
   </Step>
 </Steps>
 
-Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**. Each clip has a **Virality** score out of 100: how hard chat reacted, whether viewers clipped that moment themselves, and how strong its hook and payoff are and whether it makes sense alone. Click it to see each part. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
+Clips your chat asked for are marked too: when someone typed one of your chat commands, such as `!clip`, during the stream, the clip shows **Chat typed !clip**.
+
+In a Valorant stream, **What to find** lets you pick **Viral moments**, **Highlights** or **Both**, which it starts on. Highlights reads the killfeed in the top right of the game for your multi-kills: three kills or more in a row, up to an ace. Each becomes a clip with all its kills in it, marked with how many, such as **4 kills**, and its killfeed is filled in when you open it. Deathmatch and Team Deathmatch are left out, since kills come one after another there. The killfeed has to show in the stream, so a facecam or overlay over it hides the kills. Kills in clips you show on stream, such as viewers' clips from Discord or YouTube, are left out: a run only counts once the game has been on screen for a while before it. Reading it adds a minute or two to a long stream's scan. Multi-kills aren't listened to, so they use none of the month's listening: with **Highlights** picked on its own, nothing is, so it's quicker. A multi-kill gets its captions when you press **Generate captions**, or when you make it into a video, unless it falls in a part of the stream that was listened to anyway.
+
+Each clip has a **Virality** score out of 100: how hard chat reacted, whether viewers clipped that moment themselves (once a stream has a few viewer clips), and how strong its hook and payoff are and whether it makes sense alone. A multi-kill starts from a score of its own, 50 for three kills, 60 for four and 70 for an ace, and the rest adds to it. Click it to see each part. Sort the list by **Most viral** to see the strongest first, or open **Viewers** to see the clips viewers made on Twitch and Kick.
+
+### Find clips again
+
+Press **Find clips again** under a stream's list of clips to look again, for example for **Highlights** after **Viral moments**, or in another part of the stream. The clips it found there before, of the kind you pick, are found afresh, so the list doesn't keep old picks. Clips you made into a video, scheduled, downloaded or added yourself always stay, and new moments are added above them. Pasting the link of a stream you already found clips in asks the same, with **Open clips** to go straight to them. Finding again in the same month doesn't count as another stream.
 
 ### Find a moment the scan missed
 

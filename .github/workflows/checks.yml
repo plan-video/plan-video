@@ -37,6 +37,8 @@ jobs:
         run: npm run build
       - name: MCP posting tools match the app
         run: node services/mcp/scripts/build-posting.mjs --check
+      - name: Clip Studio's killfeed reader matches the app
+        run: node services/clips/scripts/build-kill-read.mjs --check
 
   services:
     name: Services

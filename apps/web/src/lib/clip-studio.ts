@@ -27,7 +27,7 @@ import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
-import type { ChannelClip, Heard, HeardWord, Listened, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
+import type { ChannelClip, Heard, HeardWord, Listened, ScanFind, ScanRange, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 import { reportClips } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
@@ -152,6 +152,8 @@ export type ClipEdit = {
   command?: string;
   /** A frame of it, when the stream has no storyboard. */
   thumb?: string;
+  /** The streamer's kills in a row in it, as the scan read them off Valorant's killfeed. */
+  kills?: number;
   /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
   killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Pictures added to it: one riding the hook, others popping up over the captions. */
@@ -291,7 +293,7 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     looked: false,
     captions: { on: true, style: style.id, size: style.size, color: null, words: style.words, y: null, ...(moment.quiet?.length ? { off: moment.quiet } : {}) },
     words: moment.words,
-    heard: true,
+    heard: moment.heard !== false,
     hook: { on: true, text: moment.title, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null, look: HOOK_LOOK, motion: HOOK_MOTION, sounds: true },
     title: moment.title,
     caption: moment.caption,
@@ -302,6 +304,7 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     ...(moment.said ? { said: moment.said } : {}),
     ...(moment.typed ? { typed: moment.typed, command: moment.command } : {}),
     ...(moment.thumb ? { thumb: moment.thumb } : {}),
+    ...(moment.kills ? { kills: moment.kills } : {}),
   };
 }
 
@@ -352,6 +355,24 @@ export function heardOf(stream: ClipStream): Heard {
   const words = new Map<string, HeardWord>();
   for (const clip of stream.clips) if (clip.heard) for (const word of clip.words) words.set(`${word.start}:${word.text}`, heardWord(word));
   return { words: [...words.values()].sort((a, b) => a[1] - b[1]), spans: [] };
+}
+
+/**
+ * A stream's clips after finding them again: found clips of the kind and stretch looked in are found afresh,
+ * unless they were made, scheduled or downloaded. New moments mostly inside a clip that stays are left out.
+ */
+export function foundAgain(before: ClipEdit[], found: ClipEdit[], looked: { find?: ScanFind; range?: ScanRange }): ClipEdit[] {
+  const { find = "both", range } = looked;
+  const redone = (clip: ClipEdit) =>
+    clip.from === "found" &&
+    !clip.viewer && !clip.file && !clip.video &&
+    !clip.project && !clip.scheduled && !clip.downloaded &&
+    (find === "both" || (find === "highlights") === !!clip.kills) &&
+    (!range || (range.from <= (clip.start + clip.end) / 2 && (clip.start + clip.end) / 2 <= range.to));
+  const kept = before.filter((clip) => !redone(clip));
+  const repeats = (clip: ClipEdit) =>
+    kept.some((old) => Math.min(old.end, clip.end) - Math.max(old.start, clip.start) > Math.min(old.end - old.start, clip.end - clip.start) / 2);
+  return [...found.filter((clip) => !repeats(clip)), ...kept];
 }
 
 export function mergeHeard(a: Heard, b: Heard): Heard {

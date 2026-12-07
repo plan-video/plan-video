@@ -93,6 +93,8 @@ The reason is one plain sentence, under 20 words, for the streamer: what makes t
 
 Some windows are marked: the streamer said one of their clip words, such as "clip that", or someone in chat typed a chat command such as "!clip", asking for a clip of that moment. Always pick exactly one clip from every marked window, however it rates. It is usually what led up to the ask, so end it just before the words are said or just after the time chat's ask is given, unless the words are part of the moment itself. Words typed after the command may say what the moment was. Rate it as honestly as any other clip.
 
+Some windows say the streamer got several kills in a row there, read off the game's killfeed, and when each came in. Always pick exactly one clip from every such window, however it rates: start a few seconds before the first kill and end after the last one and the reaction to it, so every kill is in the clip. The title can say the count in the game's own words, such as "4K", or "ACE" for five.
+
 Some windows say where chat reacted hardest and that the clip holds that stretch: a first pick left it out. Give exactly one clip from such a window, built around that stretch: start where what chat reacted to begins, end just after the reaction, and let the title, caption and reason be about what happened there.
 
 The title is the hook on screen: a few words that make someone stop scrolling, never clickbait the clip doesn't pay off. It says what happens in the clip in words anyone gets; in team games, callouts to teammates ("one shot", "100 on Omen") are not what happened, so never build a title from them. The caption is the post's text: one short line and up to three relevant hashtags. Write both in the language the streamer speaks.`;
@@ -122,11 +124,15 @@ function wholes(exact) {
   return out;
 }
 
+/** What a multi-kill of `count` kills scores when only highlights are found; the same as in services/clips/handler.mjs. */
+export const killScore = (count) => Math.min(100, Math.max(0, 50 + 10 * (count - 3)));
+
 /**
  * Virality, 0 to 100, and the parts it's made of as `{ id: [points, of] }`. `heat` is chat's, 0 to 1, or null when chat is too thin to go by; `views` the
- * most a viewer clip of it got (null when none), out of `mostViews` on the stream. A viewer clip counts as chat's reaction too.
+ * most a viewer clip of it got (null when none), out of `mostViews` on the stream. A viewer clip counts as chat's reaction too. A clip holding a
+ * multi-kill of `kills` kills starts from its killScore, and the other parts share what's left, so it never scores less than highlights alone give it.
  */
-export function viralityOf(pick, { heat = 0, views = null, mostViews = 0 }) {
+export function viralityOf(pick, { heat = 0, views = null, mostViews = 0, kills = 0 }) {
   const shares = {
     hook: mark(pick.hook) / 10,
     payoff: mark(pick.payoff) / 10,
@@ -134,10 +140,11 @@ export function viralityOf(pick, { heat = 0, views = null, mostViews = 0 }) {
     ...(heat !== null ? { chat: views !== null ? 1 : Math.min(1, Math.max(0, (heat - CHAT_FROM) / (1 - CHAT_FROM))) } : {}),
     ...(mostViews > 0 ? { viewers: views ? Math.min(1, Math.log1p(views) / Math.log1p(mostViews)) : 0 } : {}),
   };
-  const scale = 100 / Object.keys(shares).reduce((sum, id) => sum + PARTS[id], 0);
-  const of = wholes(Object.fromEntries(Object.keys(shares).map((id) => [id, PARTS[id] * scale])));
-  const got = wholes(Object.fromEntries(Object.entries(shares).map(([id, share]) => [id, PARTS[id] * scale * share])));
-  const parts = Object.fromEntries(Object.keys(shares).map((id) => [id, [Math.min(got[id], of[id]), of[id]]]));
+  const floor = kills > 0 ? { kills: killScore(kills) } : {};
+  const scale = (100 - (floor.kills ?? 0)) / Object.keys(shares).reduce((sum, id) => sum + PARTS[id], 0);
+  const of = wholes({ ...floor, ...Object.fromEntries(Object.keys(shares).map((id) => [id, PARTS[id] * scale])) });
+  const got = wholes({ ...floor, ...Object.fromEntries(Object.entries(shares).map(([id, share]) => [id, PARTS[id] * scale * share])) });
+  const parts = Object.fromEntries(Object.keys(of).map((id) => [id, [Math.min(got[id], of[id]), of[id]]]));
   return { score: Object.values(parts).reduce((sum, [points]) => sum + points, 0), parts };
 }
 
@@ -192,6 +199,7 @@ export function readRequest(body) {
       chatPeak: peak(window.chatPeak, "pace", length),
       loudPeak: peak(window.loudPeak, "db", length),
       frames: framesOf(window.frames),
+      kills: (Array.isArray(window.kills) ? window.kills : []).slice(0, 10).map(seconds).filter((at) => at !== null && at >= 0 && at <= length),
       focus: stretchOf(window.focus, length),
       heat: (Array.isArray(window.heat) ? window.heat : []).slice(0, Math.ceil(length / HEAT_STEP)).map((value) => Math.min(1, Math.max(0, Number(value) || 0))),
       clips: (Array.isArray(window.clips) ? window.clips : []).slice(0, 5).flatMap((clip) => {
@@ -271,6 +279,7 @@ function windowBlock(window) {
   if (window.chatTotal) parts.push(`Chat, ${window.chatTotal} messages, most typed: ${window.chat.join(" | ") || "nothing repeated"}`);
   if (window.chatPeak) parts.push(`Chat was busiest from ${at(window.chatPeak.at)} for 10 seconds, at ${window.chatPeak.pace}× its usual pace.`);
   if (window.loudPeak) parts.push(`The stream was loudest at ${at(window.loudPeak.at)}, ${window.loudPeak.db} dB above its usual.`);
+  if (window.kills.length) parts.push(`The streamer got ${window.kills.length} kills in a row here, at ${window.kills.map(at).join(", ")}.`);
   if (window.focus) parts.push(`Chat reacted hardest from ${at(window.focus.start)} to ${at(window.focus.end)}: the clip holds that stretch.`);
   parts.push("Transcript:", ...lines(window.words), "</window>");
   return parts.join("\n");
@@ -307,13 +316,13 @@ function snap(words, at, edge, reach = 1.5) {
 }
 
 /** The model's picks, kept to real windows and sane lengths, best first, none overlapping. */
-export function answerFor(output, { windows, count, mostViews: streamMost = 0, thinChat = false }) {
-  const mostViews = Math.max(streamMost, ...windows.flatMap((window) => window.clips.map((clip) => clip.views)));
+export function answerFor(output, { windows, count, mostViews = 0, thinChat = false }) {
   const viewed = (window, start, end) => {
     const inside = window.clips.filter((clip) => clip.end !== undefined && Math.min(clip.end, end) - Math.max(clip.start, start) >= Math.min(clip.end - clip.start, end - start) / 2);
     return inside.length ? Math.max(...inside.map((clip) => clip.views)) : null;
   };
   const heatOf = (window, start, end) => (thinChat ? null : window.heat[Math.floor((start + end) / 2 / HEAT_STEP)] ?? 0);
+  const killsIn = (window, start, end) => (window.kills.length && start < window.kills.at(-1) && window.kills[0] < end ? window.kills.length : 0);
   const picks = (Array.isArray(output?.moments) ? output.moments : []).flatMap((pick) => {
     const window = windows[pick?.window];
     const start0 = seconds(pick?.start);
@@ -336,7 +345,7 @@ export function answerFor(output, { windows, count, mostViews: streamMost = 0, t
       window: window.id,
       start,
       end,
-      ...viralityOf(pick, { heat: heatOf(window, start, end), views: viewed(window, start, end), mostViews }),
+      ...viralityOf(pick, { heat: heatOf(window, start, end), views: viewed(window, start, end), mostViews, kills: killsIn(window, start, end) }),
       marks: { hook: mark(pick.hook), payoff: mark(pick.payoff), standalone: mark(pick.standalone), buzz: mark(pick.buzz) },
       title,
       caption: text(pick.caption, 300),
@@ -345,11 +354,14 @@ export function answerFor(output, { windows, count, mostViews: streamMost = 0, t
   });
   const order = (a, b) => b.score - a.score;
   picks.sort(order);
-  // Someone asked for these, so each marked window's best pick stays whatever the count.
+  // Someone asked for these, or the streamer got a multi-kill there, so each such window's best pick stays whatever the count.
+  // Multi-kills come on top of the count, so finding them never leaves fewer of the other clips.
   const kept = [];
-  for (const pick of picks) if (windows[pick.window].said.length && !kept.some((other) => other.window === pick.window)) kept.push(pick);
+  const always = (window) => window.said.length > 0 || window.kills.length > 0;
+  for (const pick of picks) if (always(windows[pick.window]) && !kept.some((other) => other.window === pick.window)) kept.push(pick);
+  const most = count + kept.filter((pick) => windows[pick.window].kills.length > 0).length;
   for (const pick of picks) {
-    if (kept.length >= count) break;
+    if (kept.length >= most) break;
     if (kept.includes(pick) || kept.some((other) => other.window === pick.window && other.start < pick.end && pick.start < other.end)) continue;
     kept.push(pick);
   }

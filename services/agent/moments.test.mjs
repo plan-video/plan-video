@@ -50,6 +50,20 @@ test("a moment the streamer marked is kept over better ones when the count is fu
   assert.deepEqual(moments.map((moment) => [moment.window, moment.title]), [[1, "t3"]]);
 });
 
+test("a multi-kill read off the killfeed is named in the prompt and its window keeps a pick when the count is full", () => {
+  const request = readRequest({ windows: [window0, { ...window0, kills: [12.4, 15, 19.25, 400] }], count: 1 });
+  assert.deepEqual(request.windows[1].kills, [12.4, 15, 19.25]);
+  assert.match(promptFor(request), /got 3 kills in a row here, at \[12\.4\], \[15\.0\], \[19\.3\]/);
+  const pick = (window, mark, start = 5, end = 30) => ({ window, start, end, ...marks(mark), title: `t${mark}`, caption: "", reason: "" });
+  // The multi-kill comes on top of the count, so the other clips keep their place.
+  const kept = answerFor({ moments: [pick(0, 9), pick(1, 3)] }, request).moments;
+  assert.deepEqual(kept.map((moment) => [moment.window, moment.parts.kills]), [[1, [50, 50]], [0, undefined]]);
+  const more = readRequest({ windows: [window0, window0, window0, { ...window0, kills: [12.4, 15, 19.25] }], count: 2 });
+  assert.deepEqual(answerFor({ moments: [pick(0, 9), pick(1, 8), pick(2, 7), pick(3, 3)] }, more).moments.map((moment) => moment.window), [3, 0, 1]);
+  // A pick in that window that misses the kills scores as any other.
+  assert.equal(answerFor({ moments: [pick(1, 3, 25, 50)] }, request).moments[0].parts.kills, undefined);
+});
+
 test("a window can point at where chat reacted hardest, and a stretch outside the window is dropped", () => {
   const request = readRequest({ windows: [{ ...window0, focus: { start: 12, end: 32 } }, { ...window0, focus: { start: 50, end: 90 } }, window0] });
   assert.deepEqual(request.windows.map((window) => window.focus), [{ start: 12, end: 32 }, null, null]);
@@ -76,12 +90,33 @@ test("virality adds up the model's read, chat's reaction and viewers' clips, in 
     assert.equal(sum(parts), score);
     assert.equal(outOf(parts), 100);
   }
-  const request = readRequest({ windows: [window0], count: 1 });
-  const { moments } = answerFor({ moments: [{ window: 0, start: 2, end: 31, hook: 7, payoff: 8, standalone: 6, buzz: 9, title: "x", caption: "", reason: "" }] }, request);
-  // window0 has a viewer clip, so the model's read is 25 of the 100.
+  const pick = { window: 0, start: 2, end: 31, hook: 7, payoff: 8, standalone: 6, buzz: 9, title: "x", caption: "", reason: "" };
+  const { moments } = answerFor({ moments: [pick] }, readRequest({ windows: [window0], count: 1, mostViews: 1500 }));
+  // The stream has viewer clips to weigh by, so the model's read is 25 of the 100.
   assert.equal(moments[0].score, 18);
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
+  // Too few to weigh by, they leave their points to the rest, even with a viewer clip in the window.
+  const few = answerFor({ moments: [pick] }, readRequest({ windows: [window0], count: 1 })).moments[0];
+  assert.deepEqual(Object.keys(few.parts), ["hook", "payoff", "standalone", "chat"]);
+  assert.equal(few.score, 30);
 });
+
+test("a clip holding a multi-kill never scores below what highlights alone give it, and the rest of Virality adds to it", () => {
+  const sum = (parts) => Object.values(parts).reduce((total, [points]) => total + points, 0);
+  const outOf = (parts) => Object.values(parts).reduce((total, [, of]) => total + of, 0);
+  for (const [kills, score] of [[3, 50], [4, 60], [5, 70]]) {
+    const bare = viralityOf(marks(0), { heat: 0, mostViews: 9000, kills });
+    assert.equal(bare.score, score);
+    assert.deepEqual(bare.parts.kills, [score, score]);
+    const read = viralityOf(marks(6), { heat: 0.9, mostViews: 9000, kills });
+    assert.ok(read.score > score, `${kills} kills: ${read.score}`);
+    assert.equal(sum(read.parts), read.score);
+    assert.equal(outOf(read.parts), 100);
+  }
+  assert.equal(viralityOf(marks(10), { heat: 1, views: 9000, mostViews: 9000, kills: 5 }).score, 100);
+  assert.equal(viralityOf(marks(6), { heat: 0.9 }).parts.kills, undefined);
+});
+
 
 test("a window sent without chat's heat, its chat too thin to go by, leaves the 100 to the model's read", () => {
   const quiet = readRequest({ windows: [{ length: 60, words: window0.words }], count: 1, thinChat: true });
@@ -98,6 +133,7 @@ test("a clip viewers already clipped comes first, most viewed first, then the re
       { ...window0, clips: [{ title: "insane", views: 9000, start: 25, end: 55 }] },
     ],
     count: 3,
+    mostViews: 9000,
   });
   const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window}`, caption: "", reason: "" });
   const { moments } = answerFor({ moments: [pick(0, 2, 31, 10), pick(1, 2, 31, 3), pick(2, 30, 31, 2)] }, request);

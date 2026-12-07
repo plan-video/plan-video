@@ -151,6 +151,14 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
   };
 }
 
+/** The broadcast a link names, as safe to send, without opening its stream. */
+export async function lookUp(link, { fetchImpl = fetch, env = {}, signal } = {}) {
+  if (link.source === "kick") return shown(await findKickVideo(link, env.kickFetch ?? curlFetch));
+  if (link.source === "youtube") return shown(await findYouTubeVideo(link, env, signal));
+  const { previews, ...rest } = await findVideo(link, fetchImpl);
+  return shown({ ...rest, source: "twitch" });
+}
+
 /** A clip's MP4 or HLS address as an ordinary MP4 at `out`, without re-encoding. */
 function copyToMp4(url, out, ffmpeg = "ffmpeg", signal) {
   return new Promise((resolve, reject) => {

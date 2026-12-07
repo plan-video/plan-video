@@ -54,6 +54,7 @@ import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
+import { FindClipsSheet, type FindAsk, type FindChoice, type StreamShown } from "./find-clips-sheet";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -166,6 +167,8 @@ export function DashboardClipsView() {
   const chatRemove = (ids: ReadonlySet<string>) => changeChat((clips) => clips.filter((clip) => !ids.has(clip.id)), t("{count} removed", { count: ids.size }));
 
   const vod = () => (typeof params.vod === "string" ? params.vod : undefined);
+  // The start page says why a scan failed under the link box; with a stream open, that isn't on screen.
+  createEffect(on(scanFailure, (said) => said && vod() && toast.error(said), { defer: true }));
   createEffect(
     on([vod, () => streams().length], ([id]) => {
       if (!id) {
@@ -279,16 +282,26 @@ export function DashboardClipsView() {
     );
   });
 
-  function find(text: string, again = false) {
+  const [asking, setAsking] = createSignal<FindAsk | null>(null);
+  const startFinding = (ask: FindAsk, choice: FindChoice = { find: "both" }) => {
+    setAsking(null);
+    void startScan(userId(), { link: ask.link, again: ask.again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text), ...choice });
+  };
+
+  function find(text: string, again = false, video?: StreamShown) {
     const pasted = text.trim();
     if (!pasted || scan() || scanStarting()) return;
     const known = vodOf(pasted);
-    if (!again && known && streams().some((stream) => stream.video.id === known)) {
-      openStream(known);
+    const saved = known ? streams().find((stream) => stream.video.id === known) : undefined;
+    if (saved && inGuestMode()) {
+      openStream(saved.video.id);
       return;
     }
     setError("");
-    void startScan(userId(), { link: pasted, again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text) });
+    // A guest is asked for an account by the scan itself.
+    if (inGuestMode()) startFinding({ link: pasted, again });
+    // A stream found before can still just be opened, unless finding again was asked for.
+    else setAsking({ link: pasted, again: again || !!saved, video: video ?? saved?.video, ...(saved && !again ? { found: saved.video.id } : {}) });
   }
 
   // A link pasted on Home comes in the address; it waits for the saved streams so a known one just opens.
@@ -309,7 +322,10 @@ export function DashboardClipsView() {
 
   const stop = () => stopScan();
 
-  const findStream = (stream: ChannelStream) => void find(sourceUrl(stream.id, stream.source));
+  const findStream = (stream: ChannelStream) =>
+    streams().some((entry) => entry.video.id === stream.id)
+      ? openStream(stream.id)
+      : void find(sourceUrl(stream.id, stream.source), false, { title: stream.title, seconds: stream.seconds, game: stream.game, poster: stream.thumb });
 
   const openClip = (clip: ChannelClip) => {
     if (streams().some((stream) => stream.video.id === clip.id)) {
@@ -462,7 +478,7 @@ export function DashboardClipsView() {
     () => (!inGuestMode() && auth.user() && !auth.isPro() ? auth.user()!.id : undefined),
     () => billingAccount().catch(() => null),
   );
-  /** Free with a trial still to take, offered under the clips one stream gave them. */
+  /** Free with a trial still to take: the offer stands where "Find clips again" was, since Free's rescans are mostly used up. */
   const trialDays = () => (auth.isPro() ? 0 : (billing()?.trialDays ?? 0));
 
   const crumbs = () => {
@@ -533,6 +549,16 @@ export function DashboardClipsView() {
           )}
         </Show>
       </DashboardPageHeader>
+      <FindClipsSheet
+        ask={asking()}
+        onClose={() => setAsking(null)}
+        onFind={startFinding}
+        onOpen={(id) => {
+          setAsking(null);
+          setLink("");
+          openStream(id);
+        }}
+      />
 
       <Switch>
         <Match when={!loaded()}>
@@ -603,17 +629,22 @@ export function DashboardClipsView() {
                         </DropdownMenuTrigger>
                         <DropdownMenuPortal>
                           <DropdownMenuContent class="w-44">
+                            <Show when={trialDays() > 0 && findsAgain()}>
+                              {(video) => (
+                                <>
+                                  <DropdownMenuItem tone="neutral" onSelect={() => find(video().id, true, video())}>
+                                    {t("Find clips again")}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                </>
+                              )}
+                            </Show>
                             <Show when={watched()}>
                               {(video) => (
                                 <>
                                   <DropdownMenuItem tone="neutral" onSelect={() => window.open(sourceUrl(video().id, video().source, video().login), "_blank", "noopener")}>
                                     {t("Watch on {platform}", { platform: SOURCE_NAMES[video().source ?? "twitch"] })}
                                   </DropdownMenuItem>
-                                  <Show when={!isViewerClip(video().id)}>
-                                    <DropdownMenuItem tone="neutral" onSelect={() => void find(video().id, true)}>
-                                      {t("Find clips again")}
-                                    </DropdownMenuItem>
-                                  </Show>
                                   <DropdownMenuSeparator />
                                 </>
                               )}
@@ -628,10 +659,21 @@ export function DashboardClipsView() {
                   }
                   empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
                 />
-                <Show when={trialDays() > 0 && findsAgain()}>
-                  <div class="shrink-0 border-t border-(--plane-border-subtle) p-2">
-                    <TrialNudge days={trialDays()} />
-                  </div>
+                <Show when={findsAgain()}>
+                  {(video) => (
+                    <div class="shrink-0 border-t border-(--plane-border-subtle) p-2">
+                      <Show
+                        when={trialDays()}
+                        fallback={
+                          <Button variant="secondary" class="w-full" onClick={() => find(video().id, true, video())}>
+                            {t("Find clips again")}
+                          </Button>
+                        }
+                      >
+                        {(days) => <TrialNudge days={days()} />}
+                      </Show>
+                    </div>
+                  )}
                 </Show>
               </aside>
               <Show
@@ -1545,24 +1587,25 @@ function streamDay(at: number) {
 const STEPS = [
   { id: "open", label: msg("Opening the stream"), waiting: msg("Waiting for a free spot") },
   { id: "listening", label: msg("Listening to it and reading chat"), sound: msg("Downloading the stream’s sound"), loudness: msg("Chat was quiet, so listening to the whole stream") },
-  { id: "transcribing", label: msg("Writing down what was said in the best parts"), whole: msg("Writing down everything said, to hear your clip words") },
+  { id: "transcribing", label: msg("Writing down what was said in the best parts"), whole: msg("Writing down everything said, to hear your clip words"), kills: msg("Finding your highlights in the killfeed") },
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
 
 function Scanning(props: { scan: Scan; onStop(): void }) {
   const current = () => {
     const step = props.scan.step?.step;
-    return step === "listening" ? 1 : step === "transcribing" ? 2 : step === "picking" ? 3 : 0;
+    return step === "listening" ? 1 : step === "transcribing" || step === "kills" ? 2 : step === "picking" ? 3 : 0;
   };
   const within = () => {
     const step = props.scan.step;
-    if (step?.step === "listening") return step.share ?? 0;
+    if (step?.step === "listening" || step?.step === "kills") return step.share ?? 0;
     if (step?.step !== "transcribing") return 0;
     return step.of ? (step.heard ?? 0) / step.of : step.total ? step.done / step.total : 0;
   };
   const label = () => {
     const step = STEPS[current()];
     const now = props.scan.step;
+    if ("kills" in step && now?.step === "kills") return t(step.kills);
     if ("whole" in step && props.scan.whole) return t(step.whole);
     if ("waiting" in step && now?.step === "waiting") return t(step.waiting);
     if ("sound" in step && now?.step === "listening" && (now.part === "sound" || now.part === "loudness")) return t(step[now.part]);

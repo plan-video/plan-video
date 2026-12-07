@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  arrival, createTracker, gatherKills, measureColumn, nameStrip, pickNames, placeKills, readRows, ROW, slot as slotLook, type FeedRow, type FrameSource, type Reading, type Rgba,
+  arrival, BADGE, createTracker, gatherKills, measureColumn, nameStrip, pickNames, placeKills, prepareArt, readKill, readRows, ROW, sameVictim, slot as slotLook, WEAPON,
+  type FeedRow, type FrameSource, type Reading, type Rgba,
 } from "./kill-read";
 
 const TEAL = [87, 222, 196] as const;
@@ -92,6 +93,17 @@ describe("readRows", () => {
     expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual([null]);
   });
 
+  it("doesn't take a yellow wall behind the feed, beside an entry, for the bar on yours", () => {
+    const frame = blank();
+    entry(frame, 96, 900);
+    fill(frame, 600, 60, 900 - 6 * TALL, 200, YELLOW);
+    entry(frame, 236, 900, { enemyKill: true });
+    fill(frame, RIGHT, 200, WIDTH, 300, YELLOW);
+    entry(frame, 336, 900, { mine: "killer" });
+
+    expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual([null, null, "killer"]);
+  });
+
   it("never makes an enemy's kill yours, nor a teammate's death", () => {
     const frame = blank();
     entry(frame, 96, 900, { enemyKill: true, mine: "killer" });
@@ -109,6 +121,20 @@ describe("readRows", () => {
     expect(readRows(frame, 1).map(({ top, bottom, notch }) => [top, bottom, Math.abs(notch - 900) <= 3])).toEqual([[96, 130, true]]);
   });
 
+  it("reads yours from pale warm lines only when asked to be loose, as a stream's small picture draws them", () => {
+    const frame = blank();
+    const PALE = [222, 210, 188];
+    entry(frame, 96, 900);
+    fill(frame, 900 - 6 * TALL, 96, 900 - 2 * TALL, 97, PALE);
+    fill(frame, 900 - 6 * TALL, 129, 900 - 2 * TALL, 130, PALE);
+    // The agent's picture, as warm, right on top of the bottom line.
+    fill(frame, 900 - 5 * TALL, 124, 900 - 4 * TALL, 129, PALE);
+    entry(frame, 136, 930);
+
+    expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual([null, null]);
+    expect(readRows(frame, 1, { loose: true }).map(({ mine }) => mine)).toEqual(["killer", null]);
+  });
+
   it("finds nothing in a frame without a feed", () => {
     const frame = blank();
     fill(frame, 300, 100, 700, 300, RED);
@@ -121,8 +147,8 @@ describe("readRows", () => {
 
 describe("createTracker", () => {
   type Shown = { top: number; notch: number; name: number };
-  const see = (frames: { time: number; shown: Shown[] }[]) => {
-    const tracker = createTracker();
+  const see = (frames: { time: number; shown: Shown[] }[], gap?: number) => {
+    const tracker = createTracker({ gap });
     for (const { time, shown } of frames) {
       const frame = blank();
       for (const { top, notch, name } of shown) entry(frame, top, notch, { mine: "killer", name, headshot: true });
@@ -154,6 +180,13 @@ describe("createTracker", () => {
     ]);
   });
 
+  it("follows an entry across frames as far apart as its gap", () => {
+    const frames = [0, 2, 4].map((time) => ({ time, shown: [{ top: 96, ...A }] }));
+    // Each sighting alone is too short to count as an entry.
+    expect(see(frames)).toEqual([]);
+    expect(see(frames, 2.1)).toEqual([[0, 3, 96]]);
+  });
+
   it("keeps a look-alike that came in below from taking over the entry above as the stack moves up", () => {
     expect(see([
       { time: 0, shown: [{ top: 96, notch: 960, name: 6 }, { top: 136, ...A }] },
@@ -179,6 +212,19 @@ describe("createTracker", () => {
       tracker.see(index / 10, frame, rows, { right: RIGHT, tall: TALL }, 1);
     }
     expect(tracker.kills().map((kill) => [kill.first, kill.seen])).toEqual([[0, 6]]);
+  });
+
+  it("doesn't make a teammate's entry yours because light behind the feed looked like your bar for a frame", () => {
+    const tracker = createTracker();
+    for (let index = 0; index < 10; index++) {
+      const frame = blank();
+      entry(frame, 96, 900, { name: 3, headshot: true });
+      // A patch of a lit window behind the see-through entry, as narrow as the bar, in one frame.
+      if (index === 4) fill(frame, 900 - 6 * TALL + 20, 96, 900 - 6 * TALL + 32, 130, YELLOW);
+      const rows = readRows(frame, 1);
+      tracker.see(index / 10, frame, rows, { right: RIGHT, tall: TALL }, 1);
+    }
+    expect(tracker.kills()).toEqual([]);
   });
 
   it("moves the whole stack up together when one leaves the top as a look-alike joins the bottom", () => {
@@ -219,6 +265,23 @@ describe("gatherKills", () => {
       { time: 2.5, death: false, seen: 30, row, picture, kill: reading("Cypher", "Sova") },
     ]);
     expect(kills.map(({ time, victim, headshot }) => ({ time, victim, headshot }))).toEqual([{ time: 2, victim: "Sova", headshot: false }]);
+  });
+
+  it("counts the same enemy killed twice: a Phoenix in his ult, then for real", () => {
+    const kills = gatherKills([
+      { time: 922, last: 926.9, death: false, seen: 49, row, picture, kill: reading("Cypher", "Phoenix") },
+      // Came in while the first was still up: another entry.
+      { time: 926.5, last: 931.4, death: false, seen: 49, row, picture, kill: reading("Cypher", "Phoenix") },
+      { time: 928.1, last: 933, death: false, seen: 49, row, picture, kill: reading("Cypher", "Fade") },
+      // After the first had left the feed, with nothing up in between.
+      { time: 937, last: 941.9, death: false, seen: 49, row, picture, kill: reading("Cypher", "Fade") },
+    ]);
+    expect(kills.map((kill) => [kill.time, kill.victim])).toEqual([
+      [922, "Phoenix"],
+      [926.5, "Phoenix"],
+      [928.1, "Fade"],
+      [937, "Fade"],
+    ]);
   });
 
   it("reads an entry seen twice from the surer reading, not the one glare washed out", () => {
@@ -324,7 +387,7 @@ describe("placeKills", () => {
   /** A clip showing `start` to `end` of the video, whose scan caught the entry at `caught`. */
   const place = async (start: number, end: number, arrives: number, caught: number) => {
     const sightings = [{ time: caught, death: false, seen: 9, row, picture, kill: reading("Jett", "Sova") }];
-    const kills = await placeKills(video(arrives), { start, end, from: start - 1, to: end + 1.5, sightings });
+    const kills = await placeKills(video(arrives), { start, end, from: start - 1, to: end + 1.5, sightings, shown: [], dark: [] });
     return kills.map((kill) => Math.round(kill.time * 100) / 100);
   };
 
@@ -342,12 +405,92 @@ describe("placeKills", () => {
       { time: 5.2, death: false, seen: 9, row, picture, kill: reading("Jett", "Sova") },
       { time: 5.6, death: false, seen: 9, row, picture, kill: reading("Jett", "Omen") },
     ];
-    const kills = await placeKills(video(5), { start: 3, end: 8, from: 2, to: 9.5, sightings });
+    const kills = await placeKills(video(5), { start: 3, end: 8, from: 2, to: 9.5, sightings, shown: [], dark: [] });
     expect(kills.map((kill) => Math.round(kill.time * 100) / 100)).toEqual([5, 5]);
   });
 
   it("keeps a kill that came in before the clip ended, though it was told yours only after", async () => {
     expect(await place(10, 12, 11.7, 12.3)).toEqual([11.7]);
+  });
+
+  describe("an entry first read as the feed showed again at 6, up until 9.4", () => {
+    const tenths = (from: number, to: number) => Array.from({ length: Math.round((to - from) * 10) + 1 }, (_, i) => Math.round(from * 10 + i) / 10);
+    const sightings = [{ time: 6, last: 9.4, death: false, seen: 35, row, picture, kill: reading("Jett", "Sova") }];
+    const placed = async (shown: number[], dark: number[]) =>
+      (await placeKills(video(6), { start: 3, end: 12, from: 2, to: 13.5, sightings, shown, dark })).map((kill) => Math.round(kill.time * 100) / 100);
+
+    it("came in five seconds before it left, when a flash hid the feed with entries still up", async () => {
+      expect(await placed([...tenths(2, 4.1), ...tenths(6, 12)], [4.1])).toEqual([4.45]);
+      // Never before the feed went dark, where it would have been read.
+      expect(await placed([...tenths(2, 5), ...tenths(6, 12)], [5])).toEqual([5]);
+    });
+
+    it("came in when first read, after an empty feed or when it left as the feed hid again", async () => {
+      expect(await placed([...tenths(2, 4.1), ...tenths(6, 12)], [])).toEqual([6]);
+      expect(await placed([...tenths(2, 4.1), ...tenths(6, 9.4)], [4.1])).toEqual([6]);
+    });
+  });
+});
+
+describe("readKill", () => {
+  const picture = (width: number, height: number, paint: (x: number, y: number) => readonly number[] | null): Rgba => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set([...(paint(x, y) ?? [0, 0, 0]), paint(x, y) ? 255 : 0], (y * width + x) * 4);
+    return { data, width, height };
+  };
+  const agent = picture(2 * ROW, ROW, (x, y) => [(x * 37 + y * 11) % 256, (x * 13 + y * 29) % 256, (x * 7 + y * 53) % 256]);
+  const pistol = picture(30, WEAPON, (x, y) => (y >= 2 && y < 9) || (y >= 9 && y < 20 && x >= 20) ? WHITE : null);
+  const rifle = picture(80, WEAPON, (x, y) => (y >= 6 && y < 12) || (y >= 12 && y < 20 && x < 16) ? WHITE : null);
+  const skull = picture(BADGE, BADGE, (x, y) => (Math.hypot(x - 10, y - 10) > 7 ? WHITE : null));
+  const art = prepareArt({ agents: [{ name: "Clove", picture: agent }], weapons: [{ id: "pistol", picture: pistol }, { id: "rifle", picture: rifle }], headshot: skull });
+
+  it("finds a short gun a skull's width before the notch, when the skull is too faint to make out", () => {
+    const width = 400;
+    const notch = 260;
+    const padding = Math.round((40 * ROW) / 128);
+    const gunRight = notch - padding - BADGE - padding;
+    const top = Math.floor((ROW - WEAPON) / 2);
+    const shown = (from: Rgba, x0: number, x: number, y: number): number[] | null => {
+      const at = ((y - (from === agent ? 0 : top)) * from.width + (x - x0)) * 4;
+      return from.data[at + 3]! > 0 ? [from.data[at]!, from.data[at + 1]!, from.data[at + 2]!] : null;
+    };
+    const row = picture(width, ROW, (x, y) => {
+      if (x >= 20 && x < 20 + 2 * ROW) return shown(agent, 20, x, y);
+      if (x >= 320 && x < 320 + 2 * ROW) return shown(agent, 320, 320 + 2 * ROW - 1 - x + 320, y);
+      if (x >= gunRight - pistol.width && x < gunRight && y >= top && y < top + WEAPON) return shown(pistol, gunRight - pistol.width, x, y) ?? TEAL;
+      // A pale skull, tinted by the panel behind it.
+      if (x >= notch - padding - BADGE && x < notch - padding && y >= 6 && y < 6 + BADGE) return [150, 230, 215];
+      return x < notch ? TEAL : RED;
+    });
+    expect(readKill({ ...row, notch }, art)?.weapon).toBe("pistol");
+  });
+});
+
+describe("sameVictim", () => {
+  const NOTCH = 200;
+  const face = (seed: number) => (x: number, y: number) => [(x * 37 + y * 11 * seed) % 256, (x * 13 * seed + y * 29) % 256, (x * 7 + y * 53 + seed * 40) % 256];
+  /** An entry cut out as the tracker cuts one, the victim's picture ending at `end`; `border` px past it read as the entry. */
+  const cut = (paint: (x: number, y: number) => number[], end: number, { icon = 0, border = 0 } = {}) => {
+    const width = end + border + 20;
+    const data = new Uint8ClampedArray(width * ROW * 4);
+    for (let y = 0; y < ROW; y++) {
+      for (let x = 0; x < width; x++) {
+        const name = x >= NOTCH + 10 + icon && x < NOTCH + 60 + icon && y >= 10 && y < 22;
+        const color = x < NOTCH ? TEAL : x >= end - 2 * ROW && x < end ? paint(end - 1 - x, y) : x < end ? (name ? WHITE : RED) : x < end + border ? YELLOW : GROUND;
+        data.set([...color, 255], (y * width + x) * 4);
+      }
+    }
+    return { data, width, height: ROW, notch: NOTCH, right: end + border };
+  };
+
+  it("knows a kill on a Phoenix in his ult and the kill after it are on one player, though the first entry is wider", () => {
+    const ult = cut(face(1), 420, { icon: 30, border: 16 });
+    const again = cut(face(1), 380);
+    const other = cut(face(2), 380);
+    expect(sameVictim(ult, again)).toBe(true);
+    expect(sameVictim(again, ult)).toBe(true);
+    expect(sameVictim(ult, other)).toBe(false);
+    expect(sameVictim(again, other)).toBe(false);
   });
 });
 

@@ -11,14 +11,15 @@ import { join } from "node:path";
 
 import { measureLoudness, speechWav, usualLoudness, wavLoudness } from "./audio.mjs";
 import { contactSheet } from "./frames.mjs";
-import { joinSpans, keepSignals, keptSignals, voiceOf } from "./find.mjs";
+import { joinSpans, keepSignals, keptSignals, unheard, voiceOf } from "./find.mjs";
+import { findMultiKills, isValorant } from "./kills.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
-import { openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
+import { lookUp, openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
 const MAX_SECONDS = 14 * 3600;
@@ -29,12 +30,18 @@ const MOMENTS = 10;
 /** What the agent takes at once. */
 const MOST_SENT = 40;
 const MAX_CLIP_SECONDS = 120;
+/** Heard around a multi-kill: what led up to it, and the reaction after. */
+const KILLS_LEAD = 15;
+const KILLS_TAIL = 12;
+const KILLS_WINDOW = 60;
+/** A multi-kill's clip starts this long before its first kill and ends this long after its last. */
+const KILL_ROOM = 3;
 /** Scans and finds running at once; more wait their turn. Each holds its broadcast's chat in memory. */
 const SERVER_SCANS = 4;
 const MOST_WAITING = 30;
 /** Reading a whole broadcast's sound keeps a core busy for about a minute an 8-hour stream. */
 const WHOLE_SOUND_AT_ONCE = 1;
-/** Chat under one message a minute and fewer viewer clips than this say too little on their own. */
+/** Chat under one message a minute and fewer viewer clips than this say too little on their own, nor are enough to weigh clips by. */
 const FEW_CLIPS = 3;
 /** Transcribe's line was full: asked again after this, then twice as long. */
 const BUSY_WAIT_MS = 2000;
@@ -66,6 +73,7 @@ const scanning = new Map();
 const results = new Map();
 const channels = new Map();
 const viewerClips = new Map();
+const lookedUp = new Map();
 
 /** Work that takes its turn, first come first served. */
 export class Line {
@@ -331,9 +339,12 @@ const inWindow = (timeline, window) =>
  */
 export async function scan(link, options) {
   const dir = await mkdtemp(join(options.env.tmpDir || tmpdir(), "scan-"));
+  // Work the scan started on the side stops with it, however it ends.
+  const over = new AbortController();
   try {
-    return await scanIn(link, { ...options, dir });
+    return await scanIn(link, { ...options, dir, over: over.signal });
   } finally {
+    over.abort();
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -383,13 +394,36 @@ function listeningProgress(say) {
   };
 }
 
-async function scanIn(link, { req, user, env, say, language, clipWords = [], chatCommands, captionWords, trial = false, fetchImpl = fetch, signal, dir, sound = { measureLoudness, speechWav, usualLoudness }, open = openSource, pause = wait, sheetOf = contactSheet }) {
+async function scanIn(link, { req, user, env, say, language, find = "both", range = null, again = false, clipWords = [], chatCommands, captionWords, trial = false, fetchImpl = fetch, signal, dir, over, sound = { measureLoudness, speechWav, usualLoudness }, open = openSource, pause = wait, sheetOf = contactSheet, multiKills = findMultiKills }) {
   const began = Date.now();
   const source = await open(link, { fetchImpl, env, dir, signal });
   const video = source.video;
   if (video.seconds < MIN_SECONDS) throw new Refused(422, "That broadcast is too short to clip.");
   if (video.seconds > MAX_SECONDS) throw new Refused(422, "That broadcast is longer than 14 hours. Pick a shorter one.");
+  const valorant = isValorant(video);
+  if (find === "highlights" && !valorant) throw new Refused(422, "Highlights are only found in Valorant streams for now.");
+  // The part of the broadcast to look in, at least a minute of it.
+  const from = Math.max(0, Math.min(range?.from ?? 0, video.seconds - MIN_SECONDS));
+  const until = Math.max(from + MIN_SECONDS, Math.min(video.seconds, range?.to ?? video.seconds));
   say({ type: "video", video });
+
+  // Valorant's killfeed is read for multi-kills while the scan listens.
+  const killing = valorant && find !== "viral" ? readKills(video, { from, until, multiKills, dir, env, fetchImpl, signal: AbortSignal.any([signal, over].filter(Boolean)) }) : null;
+  if (find === "highlights") {
+    const runs = await killing.wait((share) => say({ type: "step", step: "kills", share }));
+    signal?.throwIfAborted();
+    if (!runs.length && !again) throw new Refused(422, "No multi-kills were found in that broadcast's killfeed.");
+    const moments = [];
+    withKills(moments, runs.map((run) => killWindowOf(run, video.seconds)), { seconds: video.seconds });
+    for (const moment of moments) moment.heard = false;
+    moments.sort((a, b) => b.score - a.score);
+    if (moments.length && !video.storyboard && source.thumbs) {
+      const frames = await source.thumbs(await source.audio(), moments.map((moment) => (moment.start + moment.end) / 2));
+      frames.forEach((frame, index) => frame && (moments[index].thumb = frame));
+    }
+    console.log(`clips: found the highlights of ${((until - from) / 3600).toFixed(1)} h of ${link.source ?? "twitch"} in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    return { video, moments, heard: { words: [], spans: [] } };
+  }
 
   say({ type: "step", step: "listening" });
   const progress = listeningProgress(say);
@@ -405,10 +439,12 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   const muted = new Uint8Array(seconds);
   for (const piece of audio.pieces ?? []) if (piece.muted) muted.fill(1, Math.floor(piece.start), Math.min(seconds, Math.ceil(piece.start + piece.duration)));
   const mostlyMuted = (window) => muted.subarray(window.start, window.end).reduce((a, b) => a + b, 0) > (window.end - window.start) / 2;
-  const typed = findTyped(messages, chatCommandsOf(chatCommands));
+  const outside = [{ start: 0, end: from }, { start: until, end: seconds }].filter((span) => span.end > span.start);
+  const skipped = (window) => mostlyMuted(window) || outside.some((span) => span.start < window.end && window.start < span.end);
+  const typed = findTyped(messages, chatCommandsOf(chatCommands)).filter((hit) => hit.start >= from && hit.start < until);
   // Loudness not measured reads as none rather than as muted throughout, which the ranker never learned.
   const ranked = rankedWindows({ seconds, messages: chat, loud: signals.loudBase === undefined ? loud : [] });
-  const hot = pickWindows(ranked, { seconds, count: WINDOWS, clips, muted: mostlyMuted });
+  const hot = pickWindows(ranked, { seconds, count: WINDOWS, clips, muted: skipped });
   if (!hot.length && !typed.length) throw new Refused(422, "Nothing stood out in that broadcast.");
   // What chat asked for with "!clip" is heard first. Listening for clip words hears the whole stream anyway.
   const asked = clipWords.length ? [] : markedWindows(typed, seconds);
@@ -417,7 +453,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
 
   // Hottest first, so a nearly spent allowance still covers the best stretches. Listening for clip words
   // hears the rest of the stream after them, from the start.
-  const rest = clipWords.length ? restOfStream(seconds, found, { muted: mostlyMuted }) : [];
+  const rest = clipWords.length ? restOfStream(seconds, [...found, ...outside], { muted: mostlyMuted }) : [];
   const jobs = trial ? withinSeconds([...asked, ...found, ...rest], TRIAL_LISTEN_SECONDS) : [...asked, ...found, ...rest];
   const heard = new Array(jobs.length).fill(null);
   const finished = new Array(jobs.length).fill(false);
@@ -452,6 +488,11 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
   };
   await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, worker));
   signal?.throwIfAborted();
+
+  // Multi-kills aren't listened for: one inside a stretch heard anyway gets its words, the rest are captioned when made.
+  const runs = killing ? await killing.wait((share) => say({ type: "step", step: "kills", share })) : [];
+  signal?.throwIfAborted();
+  const killWindows = runs.map((run) => killWindowOf(run, seconds));
   const heardAt = Date.now();
 
   const timeline = jobs
@@ -471,14 +512,21 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     listened = { words: clipWords, found: hits.length, until: missed ? Math.floor(missed.keep.start) : seconds };
   }
   const overlapsMarked = (window) => marked.some((entry) => entry.window.start < window.end && window.start < entry.window.end);
+  const killed = killWindows
+    .filter((window) => !overlapsMarked(window) && !unheard({ start: window.kills[0] - KILL_ROOM, end: window.kills.at(-1) + KILL_ROOM }, spans).length)
+    .map((window) => ({ window, words: inWindow(timeline, window), kills: window.kills }))
+    .filter((entry) => entry.words.length);
+  const overlapsKills = (window) => killWindows.some((other) => other.start < window.end && window.start < other.end);
+  const killsInside = (window) => killWindows.flatMap((other) => other.kills).filter((at) => at >= window.start && at <= window.end);
   const sent = [
-    ...marked,
+    ...marked.map((entry) => ({ ...entry, kills: killsInside(entry.window) })),
+    ...killed,
     ...found
       .map((window, index) => ({ window, words: heard[asked.length + index] }))
-      .filter((entry) => entry.words?.length && !overlapsMarked(entry.window))
-      .slice(0, MOST_SENT - Math.min(marked.length, MOST_MARKED)),
+      .filter((entry) => entry.words?.length && !overlapsMarked(entry.window) && !overlapsKills(entry.window))
+      .slice(0, Math.max(0, MOST_SENT - Math.min(marked.length, MOST_MARKED) - killed.length)),
   ];
-  if (!sent.length) throw new Refused(spent ? 402 : 422, spent ?? "No speech was heard in the parts of the stream that stood out.");
+  if (!sent.length && !runs.length) throw new Refused(spent ? 402 : 422, spent ?? "No speech was heard in the parts of the stream that stood out.");
 
   say({ type: "step", step: "picking" });
   // What happened on screen, for the model to see; a window whose frames can't be made goes without.
@@ -497,9 +545,9 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     stream: { title: video.title, channel: video.channel, game: video.game },
     count: MOMENTS,
     language,
-    mostViews: Math.max(0, ...clips.map((clip) => clip.views ?? 0)),
+    mostViews: clips.length >= FEW_CLIPS ? Math.max(0, ...clips.map((clip) => clip.views ?? 0)) : 0,
     ...(thin ? { thinChat: true } : {}),
-    windows: sent.map(({ window, words, said }, index) => {
+    windows: sent.map(({ window, words, said, kills }, index) => {
       const summary = chatSummary(chat, window.start, window.end);
       return {
         length: window.end - window.start,
@@ -509,6 +557,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
         ...reactions(window, { messages: chat, loud, clips }, base),
         heat: thin ? [] : heatAlong(ranked, window),
         ...(said ? { said } : {}),
+        ...(kills?.length ? { kills: kills.map((at) => +(at - window.start).toFixed(2)) } : {}),
         ...(sheets[index] ? { frames: sheets[index] } : {}),
       };
     }),
@@ -518,7 +567,7 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
     return (await res.json())?.moments ?? [];
   };
-  const picked = await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages: chat, clips }, (windows) => askAgent(windows, windows.length));
+  const picked = sent.length ? await secondLook(await askAgent(body.windows, MOMENTS), sent, body.windows, { messages: chat, clips }, (windows) => askAgent(windows, windows.length)) : [];
 
   const moments = picked.flatMap((moment) => {
     const entry = sent[moment.window];
@@ -541,6 +590,8 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
       ...withQuiet(words, quiet),
     }];
   });
+  withKills(moments, killWindows, { seconds, timeline, quiet });
+  for (const moment of moments) if (moment.kills && unheard(moment, spans).length) moment.heard = false;
   // A second look can change a pick's score.
   moments.sort((a, b) => b.score - a.score);
   // Streams without a storyboard get a frame of each moment instead.
@@ -554,6 +605,87 @@ async function scanIn(link, { req, user, env, say, language, clipWords = [], cha
     `clips: scanned ${(seconds / 3600).toFixed(1)} h of ${link.source ?? "twitch"} in ${took(began)}: chat and sound ${took(began, readAt)} (${read}), ${jobs.length} stretches heard in ${took(readAt, heardAt)}, picked in ${took(heardAt)}`,
   );
   return { video, moments, heard: { words: tuples(timeline), spans, ...quietOf(timeline, quiet) }, ...(listened ? { listened } : {}), ...(chatAsked ? { chatAsked } : {}), ...(spent ? { note: spent } : {}) };
+}
+
+/** What a multi-kill scores on its own; the same as killScore in services/agent/moments.mjs, which never scores one found with the rest lower. */
+export const killScore = (count) => Math.min(100, Math.max(0, 50 + 10 * (count - 3)));
+
+/** The stretch heard and shown to the model around a multi-kill. */
+function killWindowOf({ kills }, seconds) {
+  const start = Math.max(0, Math.floor(kills[0] - KILLS_LEAD));
+  return { start, end: Math.min(seconds, Math.max(start + KILLS_WINDOW, Math.ceil(kills.at(-1) + KILLS_TAIL))), kills };
+}
+
+/**
+ * Starts reading the broadcast's killfeed for multi-kills. `wait` resolves to them, telling `onShare` how much
+ * is done while it waits. A read that fails finds none: the rest of the scan doesn't need it.
+ */
+function readKills(video, { from, until, multiKills, dir, env, fetchImpl, signal }) {
+  const began = Date.now();
+  let share = 0;
+  let settled = false;
+  let tell = null;
+  let told = { share: -1, at: 0 };
+  const hear = (value) => {
+    share = value;
+    const now = Date.now();
+    if (!tell || settled || (value < 1 && (now - told.at < 1000 || value - told.share < 0.01))) return;
+    told = { share: value, at: now };
+    tell(Math.round(Math.min(1, value) * 1000) / 1000);
+  };
+  const running = multiKills(video.id, until, { from, dir, env, fetchImpl, signal, remux: (chunks, out) => remux(chunks, out, env.ffmpeg, signal), onShare: hear })
+    .then((runs) => {
+      console.log(`clips: read the killfeed of ${((until - from) / 3600).toFixed(1)} h in ${((Date.now() - began) / 1000).toFixed(1)} s: ${runs.length} multi-kills`);
+      return runs;
+    })
+    .catch((error) => {
+      if (!signal.aborted) console.error("clips: the killfeed couldn't be read:", error?.message ?? error);
+      return [];
+    })
+    .finally(() => (settled = true));
+  return {
+    wait(onShare) {
+      tell = onShare;
+      hear(share);
+      return running;
+    },
+  };
+}
+
+/**
+ * Every multi-kill becomes a clip holding all its kills, `kills` saying how many: the pick over it is stretched
+ * to them, or, with no pick there, a clip of its own is cut around them, named as the game calls it.
+ */
+export function withKills(moments, killWindows, { seconds, timeline = [], quiet = new Set() }) {
+  const wordsIn = (start, end) => withQuiet(timeline.filter((word) => word.start >= start && word.end <= end + 1), quiet);
+  for (const window of killWindows) {
+    const count = window.kills.length;
+    const first = window.kills[0];
+    const last = window.kills.at(-1);
+    const start = Math.max(0, +(first - KILL_ROOM).toFixed(2));
+    const end = Math.min(seconds, +(last + KILL_ROOM).toFixed(2));
+    const moment = moments.find((each) => !each.kills && each.start < last && first < each.end);
+    if (moment) {
+      moment.start = Math.min(moment.start, start);
+      moment.end = Math.max(end, Math.min(Math.max(moment.end, end), moment.start + MAX_CLIP_SECONDS));
+      const around = { start: Math.min(moment.window?.start ?? moment.start, moment.start), end: Math.max(moment.window?.end ?? moment.end, moment.end) };
+      Object.assign(moment, { window: around, ...wordsIn(around.start, around.end), kills: count });
+      continue;
+    }
+    const name = count >= 5 ? "ACE" : `${count}K`;
+    moments.push({
+      start,
+      // A fast multi-kill still gets the reaction after it.
+      end: Math.min(seconds, Math.max(end, start + 15)),
+      score: killScore(count),
+      title: name,
+      caption: name,
+      reason: "",
+      window: { start: window.start, end: window.end },
+      ...wordsIn(window.start, window.end),
+      kills: count,
+    });
+  }
 }
 
 /**
@@ -645,7 +777,10 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
 
   const clipWords = clipWordsOf(body.clipWords);
   const chatCommands = chatCommandsOf(body.chatCommands);
-  const key = `${user.id}:${link.source}:${link.vod ?? link.channel}:${clipWords.join("|")}:${chatCommands.join(" ")}`;
+  const find = FINDS.includes(body.find) ? body.find : "both";
+  const range = body.range == null ? null : rangeOf(body.range);
+  if (body.range != null && !range) throw new Refused(400, "Pick at least a minute of the stream to look in.");
+  const key = `${user.id}:${link.source}:${link.vod ?? link.channel}:${clipWords.join("|")}:${chatCommands.join(" ")}:${find}:${range ? `${range.from}-${range.to}` : ""}`;
   const job = jobs.get(user.id);
   if (job?.key === key && (!job.done || body.again !== true)) {
     follow(job, user, res);
@@ -663,13 +798,24 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
   const counter = await mayScan(env, user, broadcastOf(link));
   limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
-  const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands }, (say, signal) =>
-    scan(link, { req, user, env, say, language: body.language, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: counter.unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
+  const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands, find, ...(range ? { range } : {}) }, (say, signal) =>
+    scan(link, { req, user, env, say, language: body.language, find, range, again: body.again === true, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: counter.unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
       await countScan(env, user, counter, result.video.id);
       return result;
     }),
   );
   follow(started, user, res);
+}
+
+/** What a scan finds: viral moments, the streamer's multi-kills (highlights), or both. */
+const FINDS = ["both", "viral", "highlights"];
+
+/** The part of a broadcast to look in, `{ from, to }` in whole seconds, or null when it isn't one. */
+export function rangeOf(value) {
+  const from = Math.floor(Number(value?.from));
+  const to = Math.ceil(Number(value?.to));
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from < 0 || to - from < MIN_SECONDS) return null;
+  return { from, to: Math.min(to, MAX_SECONDS) };
 }
 
 /** Each person's scan, running, or finished and not yet seen by a page. */
@@ -778,6 +924,32 @@ export async function handleChannel(req, res, env, fetchImpl = fetch) {
     if (channels.size > 2000) channels.clear();
     channels.set(key, { listing, until: Date.now() + CHANNEL_MINUTES * 60_000 });
     json(res, 200, listing);
+  } finally {
+    res.off("close", stop);
+  }
+}
+
+/** The broadcast a link names, before finding clips in it: `?link=`. */
+export async function handleStream(req, res, env, fetchImpl = fetch) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const user = await userFor(req, env);
+  const link = parseLink(new URL(req.url, "http://clips").searchParams.get("link") ?? "");
+  if (!link) throw new Refused(400, "Paste the link to a past broadcast on Twitch, Kick or YouTube, or a channel's link for its latest one.");
+  const key = `${link.source}:${link.vod ?? link.channel}`;
+  const kept = lookedUp.get(key);
+  if (kept && kept.until > Date.now()) {
+    json(res, 200, { video: kept.video });
+    return;
+  }
+  limit(`stream:${user.id}`, 240, 3600, "That's a lot of streams for one hour. Try again later.");
+  const abort = new AbortController();
+  const stop = () => abort.abort(new Error("The page was closed."));
+  res.on("close", stop);
+  try {
+    const video = await lookUp(link, { fetchImpl, env, signal: abort.signal });
+    if (lookedUp.size > 2000) lookedUp.clear();
+    lookedUp.set(key, { video, until: Date.now() + CHANNEL_MINUTES * 60_000 });
+    json(res, 200, { video });
   } finally {
     res.off("close", stop);
   }

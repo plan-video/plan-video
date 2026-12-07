@@ -12,10 +12,10 @@ const user = { id: "u1", token: "t" };
 const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
 
-/** Twitch with three viewer clips, transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
+/** Twitch with twelve viewer clips (or `viewerClips` of them), transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
 let made = 0;
 
-function fakes({ allowance = Infinity, chat = [], length = seconds, viewerClips = true, words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
+function fakes({ allowance = Infinity, chat = [], length = seconds, viewerClips = true, game = "GTA", words = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }, { text: "later", start: 50, end: 51 }] } = {}) {
   const calls = { transcribe: 0, agent: null, agents: 0, headers: [], loudness: 0, chat: 0 };
   // Each its own broadcast, so no test reads another's kept chat.
   const id = String(Number(VOD) + ++made);
@@ -35,10 +35,11 @@ function fakes({ allowance = Infinity, chat = [], length = seconds, viewerClips 
       if (query.includes("videoPlaybackAccessToken")) return Response.json({ data: { videoPlaybackAccessToken: { value: "{}", signature: "s" } } });
       if (query.includes("clips(")) {
         if (!viewerClips) return Response.json({ data: { video: { clips: { edges: [] } } } });
-        const edges = [700, 1200, 300, 100, 500, 900, 1000, 1400, 1550, 1700, 200, 1300].map((start, i) => ({ node: { slug: `Clip-${i}-slug`, title: `clip ${i}`, viewCount: 1000 - i * 50, durationSeconds: 30, videoOffsetSeconds: start + 30 } }));
+        const starts = [700, 1200, 300, 100, 500, 900, 1000, 1400, 1550, 1700, 200, 1300];
+        const edges = starts.slice(0, viewerClips === true ? starts.length : viewerClips).map((start, i) => ({ node: { slug: `Clip-${i}-slug`, title: `clip ${i}`, viewCount: 1000 - i * 50, durationSeconds: 30, videoOffsetSeconds: start + 30 } }));
         return Response.json({ data: { video: { clips: { edges } } } });
       }
-      return Response.json({ data: { video: { id, title: "GTA", lengthSeconds: length, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: "GTA" } } } });
+      return Response.json({ data: { video: { id, title: game, lengthSeconds: length, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: game } } } });
     }
     if (href.startsWith("https://usher.ttvnw.net/")) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO="audio_only"\nhttps://cdn.test/a/audio_only/index.m3u8\n');
     if (href === "https://cdn.test/a/audio_only/index.m3u8") {
@@ -461,6 +462,92 @@ test("each window goes to the agent with its frames, and one whose frames fail g
   assert.equal(asked.length, calls.agent.windows.length);
   assert.deepEqual(calls.agent.windows[0].frames, { image: "/9j/frames", every: 5 });
   assert.equal(calls.agent.windows.filter((window) => window.frames).length, calls.agent.windows.length - 1);
+});
+
+test("a Valorant stream's multi-kills each become a clip holding every kill, without listening for more, and other games aren't read", async () => {
+  const { calls, fetchImpl, sound } = fakes({ game: "VALORANT" });
+  const heard = [];
+  sound.speechWav = async (audio, from, to) => (heard.push([from, to]), Buffer.alloc(64));
+  const lines = [];
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  // Still reading when everything else has been heard. The agent picks 5–30 s into window 0, which is the first
+  // multi-kill's: its last kill is later.
+  const multiKills = async (id, length, { onShare }) => {
+    onShare(0.5);
+    await held;
+    return [{ kills: [1000, 1004.2, 1041] }, { kills: [1500, 1502, 1505, 1509, 1511] }];
+  };
+  const say = (line) => {
+    lines.push(line);
+    if (line.step === "transcribing" && line.done === line.total) release();
+  };
+  const result = await scan({ vod: VOD }, { req, user, env, say, fetchImpl, sound, multiKills });
+
+  // The stretches that stood out cover the first multi-kill, so it goes to the agent with their words.
+  assert.deepEqual(calls.agent.windows[0].kills, [15, 19.2, 56]);
+  assert.equal(calls.agent.windows.filter((window) => window.kills).length, 1);
+  const [three, ace] = [3, 5].map((count) => result.moments.find((moment) => moment.kills === count));
+  assert.ok(three.start <= 997 && three.end >= 1044, `${three.start}–${three.end}`);
+  assert.equal(three.title, "No way");
+  assert.notEqual(three.heard, false);
+  // The ace's end wasn't heard, and isn't listened for: a clip of its own, captioned when it's made.
+  assert.ok(heard.every(([from, to]) => to <= 1510 || from >= 1535), JSON.stringify(heard));
+  assert.deepEqual([ace.start, ace.end, ace.title, ace.score, ace.heard], [1497, 1514, "ACE", 70, false]);
+  assert.deepEqual(lines.find((line) => line.step === "kills"), { type: "step", step: "kills", share: 0.5 });
+
+  const other = fakes();
+  let read = 0;
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: other.fetchImpl, sound: other.sound, multiKills: async () => (read++, []) });
+  assert.equal(read, 0);
+});
+
+test("viewers' clips weigh the clips only when there are a few, and a clip asked for over a multi-kill is told its kills", async () => {
+  const many = fakes();
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: many.fetchImpl, sound: many.sound });
+  assert.equal(many.calls.agent.mostViews, 1000);
+  const two = fakes({ viewerClips: 2 });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: two.fetchImpl, sound: two.sound });
+  assert.equal(two.calls.agent.mostViews, 0);
+
+  const asked = fakes({ game: "VALORANT", chat: [{ t: 1512, text: "!clip" }] });
+  const multiKills = async () => [{ kills: [1500, 1502, 1505, 1509, 1511] }];
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: asked.fetchImpl, sound: asked.sound, multiKills });
+  const window = asked.calls.agent.windows.find((each) => each.said);
+  assert.equal(window.kills.length, 5);
+  assert.equal(asked.calls.agent.windows.filter((each) => each.kills).length, 1);
+});
+
+test("highlights alone read only the killfeed of the part asked for, and viral moments alone never read it", async () => {
+  const { calls, fetchImpl, sound } = fakes({ game: "VALORANT" });
+  const asked = [];
+  const multiKills = async (id, until, { from }) => (asked.push([from, until]), [{ kills: [700, 702, 705] }]);
+  const result = await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound, multiKills, find: "highlights", range: { from: 600, to: 1200 } });
+  assert.deepEqual(asked, [[600, 1200]]);
+  assert.deepEqual([calls.transcribe, calls.agents, calls.chat], [0, 0, 0]);
+  assert.deepEqual(result.moments.map(({ start, end, title, kills, heard }) => [start, end, title, kills, heard]), [[697, 712, "3K", 3, false]]);
+
+  const none = fakes({ game: "VALORANT" });
+  await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: none.fetchImpl, sound: none.sound, multiKills: async () => [], find: "highlights" }), { status: 422 });
+  // Looking again, finding none is an answer: the clips found before are found afresh, to nothing.
+  const again = fakes({ game: "VALORANT" });
+  assert.deepEqual((await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: again.fetchImpl, sound: again.sound, multiKills: async () => [], find: "highlights", again: true })).moments, []);
+  const other = fakes();
+  await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: other.fetchImpl, sound: other.sound, multiKills, find: "highlights" }), { status: 422 });
+
+  const viral = fakes({ game: "VALORANT" });
+  asked.length = 0;
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: viral.fetchImpl, sound: viral.sound, multiKills, find: "viral" });
+  assert.deepEqual(asked, []);
+});
+
+test("a scan of part of a stream hears only stretches inside it", async () => {
+  const { calls, fetchImpl, sound } = fakes();
+  const heard = [];
+  const speechWav = async (audio, from, to) => (heard.push([from, to]), Buffer.alloc(64));
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound: { ...sound, speechWav }, range: { from: 600, to: 1200 } });
+  assert.ok(calls.transcribe > 0);
+  assert.ok(heard.every(([from, to]) => from >= 600 && to <= 1200), JSON.stringify(heard));
 });
 
 test("a pick cut well apart from chat's loudest reaction is asked about again, and replaced only by one that holds it", async () => {

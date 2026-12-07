@@ -8,17 +8,17 @@
 import { createSignal } from "solid-js";
 import { toast } from "somoto";
 import { track } from "@/lib/analytics";
-import { clipFromMoment, heardOf, loadStreams, mergeHeard, saveStream, type ClipStream } from "@/lib/clip-studio";
+import { clipFromMoment, foundAgain, heardOf, loadStreams, mergeHeard, saveStream, type ClipStream } from "@/lib/clip-studio";
 import { applyLook, loadClipTemplates } from "@/lib/clip-templates";
 import { t } from "@/lib/i18n";
 import { learnPace } from "@/lib/scan-pace";
-import { ClipsRefused, scanStream, stopScanning, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
+import { ClipsRefused, scanStream, stopScanning, type ScanFind, type ScanRange, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
 import { templateForNewClips } from "./clip-templates";
 import { openReadyStream, setReadyStream } from "./scan-ready";
 
 /** `since` is when the current step began. */
 export type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean; since: number };
-export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[] };
+export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[]; find?: ScanFind; range?: ScanRange };
 
 const [scan, setScan] = createSignal<Scan | null>(null);
 const [starting, setStarting] = createSignal(false);
@@ -61,6 +61,8 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       again: request.again,
       clipWords: request.clipWords,
       chatCommands: request.chatCommands,
+      find: request.find,
+      range: request.range,
       signal: controller.signal,
       onAccepted: () => {
         setStarting(false);
@@ -88,24 +90,31 @@ export async function startScan(userId: string | undefined, request: ScanRequest
     const template = templateForNewClips();
     const before = (await loadStreams(userId)).find((entry) => entry.video.id === result.video.id);
     const heard = result.heard && before ? mergeHeard(heardOf(before), result.heard) : result.heard;
+    const listened = result.listened ?? before?.listened;
+    const chatAsked = result.chatAsked ?? before?.chatAsked;
     const now = Date.now();
     const stream: ClipStream = {
       video: result.video,
       ...(result.note ? { note: result.note } : {}),
-      ...(result.listened ? { listened: result.listened } : {}),
-      ...(result.chatAsked ? { chatAsked: result.chatAsked } : {}),
+      ...(listened ? { listened } : {}),
+      ...(chatAsked ? { chatAsked } : {}),
       ...(heard ? { heard } : {}),
-      clips: result.moments.map((moment) => {
-        const clip = clipFromMoment(moment, result.video);
-        return template ? applyLook(clip, template) : clip;
-      }),
-      createdAt: now,
+      clips: foundAgain(
+        before?.clips ?? [],
+        result.moments.map((moment) => {
+          const clip = clipFromMoment(moment, result.video);
+          return template ? applyLook(clip, template) : clip;
+        }),
+        request,
+      ),
+      createdAt: before?.createdAt ?? now,
       updatedAt: now,
     };
     await saveStream(userId, stream).catch(() => {});
-    track("clips_found", { count: stream.clips.length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
+    track("clips_found", { count: stream.clips.filter((clip) => !before?.clips.includes(clip)).length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
+    if (before && !result.moments.length) toast(t("No new clips were found"), { description: stream.video.title });
     if (page) page(stream);
-    else {
+    else if (result.moments.length) {
       setReadyStream(stream.video.id);
       toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });
     }

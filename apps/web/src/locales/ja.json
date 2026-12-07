@@ -4501,5 +4501,13 @@
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "プロジェクトの動画が書き出されなかったため、投稿に動画がありません。投稿を開いて書き出しをやり直すか動画を添付してから、もう一度投稿してください。",
   "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。",
   "Drag it onto the timeline, or click to add it at the playhead.": "タイムラインにドラッグするか、クリックして再生ヘッドの位置に追加します。",
-  "Drag an end to change how long it lasts.": "端をドラッグして長さを変更します。"
+  "Drag an end to change how long it lasts.": "端をドラッグして長さを変更します。",
+  "Finding your highlights in the killfeed": "キルログからハイライトを探しています",
+  "Kills in a row": "連続キル",
+  "No new clips were found": "新しいクリップは見つかりませんでした",
+  "Open clips": "クリップを開く",
+  "Viral moments": "バズる瞬間",
+  "What to find": "見つけるもの",
+  "Where to look": "探す範囲",
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#キル}}"
 }

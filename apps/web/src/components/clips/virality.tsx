@@ -42,6 +42,7 @@ const PARTS: Part[] = [
 
 /** Newer clips carry their parts, as viralityOf() in services/agent/moments.mjs adds them up. */
 const PART_LABELS: Record<keyof ViralityParts, string> = {
+  kills: msg("Kills in a row"),
   hook: msg("Hook"),
   payoff: msg("Payoff"),
   chat: msg("Stream's reaction"),

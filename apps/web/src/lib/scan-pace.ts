@@ -73,6 +73,9 @@ export function secondsLeft(pace: Pace, { step, ranFor, whole, seconds }: ScanAt
       const left = back ? (share >= 1 ? 0 : (ranFor * (1 - share)) / share) : rest((step.of ? step.of / WINDOW : step.total) * pace.stretch);
       return left + pace.picking;
     }
+    // The killfeed is read from the start, so how long this step has run says nothing of what's left.
+    case "kills":
+      return null;
     case "picking":
       return rest(pace.picking);
   }
