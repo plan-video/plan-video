@@ -58,7 +58,8 @@ import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
-import { drawWatermark, watermarkFont } from "@/lib/watermark";
+import { watermarkFont } from "@/lib/watermark";
+import type { MarkSide } from "@/projects";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
 import { handPostVideo } from "@/projects/post-export";
@@ -228,6 +229,8 @@ export function ClipEditor(props: ClipEditorProps) {
     (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null) ??
     (inspectorTab() === "extensions" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
 
+  /** The corner the preview last put the mark in, for the export to match. */
+  let markSide: MarkSide = "right";
   const draw = () => {
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
@@ -238,8 +241,8 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing());
-    if (clipsWatermarked()) drawWatermark(ctx, width, canvas.height);
+    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), clipsWatermarked());
+    if (side) markSide = side;
   };
 
   // Drawn at most once a frame, from the copy, however fast the playhead moves.
@@ -937,7 +940,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const schedule = () =>
     run("schedule", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       handOffWords({ key: made.key, caption: props.clip.caption, title: props.clip.title });
       handPostVideo({ key: made.key, settings: clipExportSettings(made.fps) });
       props.update((clip) => {
@@ -949,7 +952,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const download = () =>
     run("download", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       await downloadClip(made, props.clip.title, (progress) => setBusy({ kind: "download", progress }), signal);
       props.update((clip) => {
         clip.downloaded = true;
@@ -959,7 +962,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const openInEditor = () =>
     run("open", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       track("clip_opened_in_editor");
       navigate(projectRoute(made.key), { state: returnHere() });
     });

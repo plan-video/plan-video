@@ -82,6 +82,8 @@ setBundleReader((code, require) => {
 });
 
 export type ProjectMaker = "clip-studio";
+/** The top corner the plan.video mark takes over a clip. */
+export type MarkSide = "left" | "right";
 
 const EMPTY_MANIFEST: Manifest = { version: 1, folders: [], assets: [] };
 
@@ -95,6 +97,8 @@ interface PackageJson {
   planvideo?: unknown;
   /** The page that made the project, when it plays by that page's rules. */
   madeIn?: ProjectMaker;
+  /** Left when the clip put something of its own in the top right. */
+  markSide?: MarkSide;
   /** Read once, from before the rename. */
   diffusion?: unknown;
 }
@@ -169,14 +173,17 @@ export async function browserCreateProject(root: string, displayName: string, ma
   return project;
 }
 
-export async function browserProjectMaker(dir: string): Promise<ProjectMaker | null> {
-  return (await readPackage(dir))?.madeIn ?? null;
+export async function browserProjectMaker(dir: string): Promise<{ madeIn: ProjectMaker; markSide: MarkSide } | null> {
+  const pkg = await readPackage(dir);
+  return pkg?.madeIn ? { madeIn: pkg.madeIn, markSide: pkg.markSide ?? "right" } : null;
 }
 
-export async function browserSetProjectMaker(dir: string, madeIn: ProjectMaker): Promise<void> {
+export async function browserSetProjectMaker(dir: string, madeIn: ProjectMaker, markSide: MarkSide = "right"): Promise<void> {
   const pkg = await readPackage(dir);
-  if (!pkg || pkg.madeIn === madeIn) return;
-  await writeText(`${dir}/package.json`, `${JSON.stringify({ ...pkg, madeIn }, null, 2)}\n`);
+  if (!pkg || (pkg.madeIn === madeIn && (pkg.markSide ?? "right") === markSide)) return;
+  const next: PackageJson = { ...pkg, madeIn, markSide };
+  if (markSide === "right") delete next.markSide;
+  await writeText(`${dir}/package.json`, `${JSON.stringify(next, null, 2)}\n`);
 }
 
 export async function browserGetProject(dir: string): Promise<ProjectInfo | null> {

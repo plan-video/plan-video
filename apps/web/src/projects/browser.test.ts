@@ -52,7 +52,14 @@ describe("the page that made a project", () => {
 
   it("is written into an older project without losing what else it holds", async () => {
     await browserSetProjectMaker(dir, "clip-studio");
-    expect(await browserProjectMaker(dir)).toBe("clip-studio");
+    expect(await browserProjectMaker(dir)).toEqual({ madeIn: "clip-studio", markSide: "right" });
     expect(await browserGetProject(dir)).toMatchObject({ id: "p1", displayName: "Night Market" });
+  });
+
+  it("keeps the corner the mark moved to, until the top right is clear again", async () => {
+    await browserSetProjectMaker(dir, "clip-studio", "left");
+    expect(await browserProjectMaker(dir)).toEqual({ madeIn: "clip-studio", markSide: "left" });
+    await browserSetProjectMaker(dir, "clip-studio", "right");
+    expect(await browserProjectMaker(dir)).toEqual({ madeIn: "clip-studio", markSide: "right" });
   });
 });

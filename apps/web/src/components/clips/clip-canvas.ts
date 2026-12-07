@@ -22,6 +22,8 @@ import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, t
 import type { DrawnKill } from "./clip-killfeed";
 
 import type { StreamVideo } from "@/lib/stream-clips";
+import { drawWatermark, markSide } from "@/lib/watermark";
+import type { MarkSide } from "@/projects";
 
 const LINGER = 0.3;
 const POP_SECONDS = 0.16;
@@ -703,11 +705,54 @@ export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: P
   ctx.restore();
 }
 
+/** Where the tag, pictures, chat, killfeed and hook sit at any point in the clip, on the layout. */
+function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[], captionsMiddle: number | null, kills: DrawnKill[], images: DrawnImages, tag: DrawnTag | null, chats: DrawnImages | null): Box[] {
+  const boxes: Box[] = [];
+  if (tag) {
+    const { x, y } = clipTagOf(clip.tag);
+    boxes.push(tagBox({ width: tag.width, height: tag.height, x, y }));
+  }
+  for (const { image, start, end, x } of clipPictures(clip)) {
+    const picture = images.get(image.id);
+    if (!picture) continue;
+    const style = { ...pictureStyleOf(image.style), ...(x !== undefined ? { x } : {}) };
+    const own = captionsMiddle === null ? undefined : ownCaptionPlace(clip, start, end);
+    boxes.push(captionImageBox(own === undefined ? captionsMiddle : own * LAYOUT_HEIGHT, { width: picture.width, height: picture.height, x: style.x, y: style.y }));
+  }
+  if (chats?.size) {
+    const shown = clipChats(clip).flatMap((entry) => {
+      const picture = chats.get(entry.chat.id);
+      return picture ? [{ ...entry, picture, height: picture.height }] : [];
+    });
+    chatPlaces(shown).forEach((place, i) => boxes.push(captionImageBox(null, { width: shown[i]!.picture.width, height: shown[i]!.picture.height, ...place })));
+  }
+  const hook = postHook(clip);
+  if (kills.length) {
+    const sizes = kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end }));
+    boxes.push(...killfeedBoxes(slots, sizes, { captions: clip.captions.on && captionsMiddle !== null ? { middle: captionsMiddle, size: clip.captions.size } : null, hook }, killPlace(clip)));
+  }
+  const text = clip.hook.text.trim();
+  if (hook && clip.hook.on && text) {
+    const look = hookLook(clip);
+    const size = clip.hook.size * look.size;
+    ctx.save();
+    setFont(ctx, look, size);
+    const lines = wrap(ctx, cased(text, look).split(/\s+/), LAYOUT_WIDTH - 140);
+    const widest = Math.max(...lines.map((line) => ctx.measureText(line.join(" ")).width));
+    ctx.restore();
+    const tall = lines.length * size * (look.leading ? look.leading * 1.2 : 1.05) + (look.box ? 0.32 * size : 0);
+    boxes.push({ x: (LAYOUT_WIDTH - widest) / 2, y: hookMiddle(slots, hook) - tall / 2, width: widest, height: tall });
+    boxes.push(...hookImageBoxes(slots, hook, hookImages(clip)));
+  }
+  return boxes;
+}
+
 /**
  * Draws `clip` at `time` seconds into it onto `ctx`, sized `width` across (9:16). `source` is the
  * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
+ * With `watermark`, the plan.video mark goes over it all, and the corner it took comes back.
  */
-export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false) {
+export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false, watermark = false): MarkSide | null {
   const scale = width / LAYOUT_WIDTH;
   const height = LAYOUT_HEIGHT * scale;
   ctx.save();
@@ -772,4 +817,8 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);
   ctx.restore();
+  if (!watermark) return null;
+  const side = markSide(ctx, placedBoxes(ctx, clip, shownSlots, clip.captions.on ? middle / scale : null, kills, images, tag, chats));
+  drawWatermark(ctx, width, height, side);
+  return side;
 }

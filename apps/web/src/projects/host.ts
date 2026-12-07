@@ -40,11 +40,11 @@ import {
 import { onFilesChangedElsewhere } from './browser-store';
 import { browserProjectsRoot, claimSharedProjects, isProjectIn } from './owners';
 
-import type { ProjectMaker } from './browser';
+import type { MarkSide, ProjectMaker } from './browser';
 import type { CompileResult, ProjectInfo, SourceEdit, WriteResult } from './types';
 import type { ProjectRecord } from '@/lib/db';
 
-export type { CompileResult, ProjectInfo, ProjectMaker, ProjectRecord, SourceEdit, WriteResult };
+export type { CompileResult, MarkSide, ProjectInfo, ProjectMaker, ProjectRecord, SourceEdit, WriteResult };
 
 export const projectsRoot = browserProjectsRoot;
 
@@ -118,8 +118,8 @@ export async function createProject(displayName: string, madeIn?: ProjectMaker):
 	return project;
 }
 
-export const projectMaker = (dir: string): Promise<ProjectMaker | null> => browserProjectMaker(dir);
-export const setProjectMaker = (dir: string, madeIn: ProjectMaker): Promise<void> => browserSetProjectMaker(dir, madeIn);
+export const projectMaker = (dir: string): Promise<{ madeIn: ProjectMaker; markSide: MarkSide } | null> => browserProjectMaker(dir);
+export const setProjectMaker = (dir: string, madeIn: ProjectMaker, markSide?: MarkSide): Promise<void> => browserSetProjectMaker(dir, madeIn, markSide);
 
 // `ref` is an id or, for older links, a folder name.
 export async function resolveProject(ref: string): Promise<ProjectInfo | null> {

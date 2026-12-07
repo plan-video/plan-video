@@ -18,7 +18,7 @@ import { uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
 import { t } from "@/lib/i18n";
 import type { StreamVideo } from "@/lib/stream-clips";
-import { projectKey, setProjectMaker, type ProjectInfo } from "@/projects";
+import { projectKey, setProjectMaker, type MarkSide, type ProjectInfo } from "@/projects";
 import { createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
@@ -45,13 +45,14 @@ export async function clipProject(
   clip: ClipEdit,
   remember: (made: NonNullable<ClipEdit["project"]>) => void,
   signal?: AbortSignal,
+  markSide: MarkSide = "right",
 ): Promise<ClipProject> {
   const made = clipMade(clip);
   if (clip.project?.made === made) {
     const found = await findProject(clip.project.key);
     if (found) {
-      // Projects made before Clip Studio named its own.
-      await setProjectMaker(found.dir, "clip-studio");
+      // Older projects never named their maker, and the mark's corner follows what the preview showed last.
+      await setProjectMaker(found.dir, "clip-studio", markSide);
       return { project: found, key: clip.project.key, fps: clip.project.fps ?? null };
     }
   }
@@ -68,6 +69,7 @@ export async function clipProject(
   signal?.throwIfAborted();
   const project = await createPostProject([file], { ...clipPostOptions(clip, offset), madeIn: "clip-studio", kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(clip), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
+  await setProjectMaker(project.dir, "clip-studio", markSide);
   const key = projectKey(project);
   remember({ key, made, fps });
   return { project, key, fps };
