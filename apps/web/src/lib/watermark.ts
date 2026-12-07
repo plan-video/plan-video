@@ -16,13 +16,12 @@ const [boxX, boxY, boxWidth, boxHeight] = MARK_BOX.split(" ").map(Number) as [nu
 let mark: Path2D | undefined;
 
 /**
- * The plan.video mark in the frame's top left, under where TikTok, Reels and Shorts put their tabs and
- * clear of their buttons on the right and the caption at the bottom.
+ * The plan.video mark in the frame's top right: under the feeds' own icons in that corner, above their
+ * buttons down the right side, and clear of Clip Studio's channel tag (top left), hook and killfeed.
  */
 export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: number): void {
   const unit = Math.min(width, height);
   const size = unit * 0.036;
-  const x = width * 0.05;
   const top = height > width ? height * 0.1 : height * 0.06;
   const baseline = top + size;
 
@@ -33,33 +32,37 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
   ctx.shadowBlur = size * 0.35;
   ctx.shadowOffsetY = size * 0.04;
+  ctx.font = fontAt(size);
+  ctx.letterSpacing = `${-0.03 * size}px`;
+  ctx.textBaseline = "alphabetic";
 
   // The squirrel stands on the text's baseline, one cap high, as in the app's own logo.
-  const capHeight = size * 0.73;
-  const scale = (capHeight * 1.1) / boxHeight;
+  const scale = (size * 0.73 * 1.1) / boxHeight;
+  const squirrel = boxWidth * scale + size * 0.3;
+  const plan = ctx.measureText("plan").width + size * 0.09;
+  const playHeight = size * 0.4;
+  const playWidth = size * 0.38;
+  const play = playWidth + size * 0.11;
+  // Inside the safe area the network previews draw, which keeps 13% clear on the right.
+  let at = width * (height > width ? 0.87 : 0.95) - (squirrel + plan + play + ctx.measureText("video").width);
+
   ctx.save();
-  ctx.translate(x, baseline - boxHeight * scale);
+  ctx.translate(at, baseline - boxHeight * scale);
   ctx.scale(scale, scale);
   ctx.translate(-boxX, -boxY);
   ctx.fill((mark ??= new Path2D(MARK_PATH)));
   ctx.restore();
-
-  ctx.font = fontAt(size);
-  ctx.letterSpacing = `${-0.03 * size}px`;
-  ctx.textBaseline = "alphabetic";
-  let at = x + boxWidth * scale + size * 0.3;
+  at += squirrel;
   ctx.fillText("plan", at, baseline);
-  at += ctx.measureText("plan").width + size * 0.09;
+  at += plan;
   // The play triangle that stands for the dot.
-  const playHeight = size * 0.4;
-  const playWidth = size * 0.38;
   ctx.beginPath();
   ctx.moveTo(at, baseline);
   ctx.lineTo(at, baseline - playHeight);
   ctx.lineTo(at + playWidth, baseline - playHeight / 2);
   ctx.closePath();
   ctx.fill();
-  at += playWidth + size * 0.11;
+  at += play;
   ctx.fillText("video", at, baseline);
   ctx.restore();
 }
