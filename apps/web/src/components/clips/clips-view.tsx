@@ -37,8 +37,7 @@ import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-wor
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { askForAccount, inGuestMode } from "@/lib/guest";
-import { clipsWatermarked } from "@/lib/paid-tools";
+import { inGuestMode } from "@/lib/guest";
 import { loadPace, secondsLeft } from "@/lib/scan-pace";
 import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
@@ -46,7 +45,7 @@ import { isInputTarget } from "@/utils";
 
 import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
-import { ClipEditor, type ClipActions } from "./clip-editor";
+import { ClipEditor, RemoveWatermark, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { fetchAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
@@ -482,12 +481,6 @@ export function DashboardClipsView() {
     ];
   };
 
-  const removeWatermark = () => {
-    track("watermark_remove_clicked");
-    if (inGuestMode()) askForAccount({ reason: "watermark" });
-    else showClipsOut({ code: "clips_watermark" });
-  };
-
   return (
     <div
       class="relative flex min-h-0 flex-1 flex-col"
@@ -507,11 +500,7 @@ export function DashboardClipsView() {
               when={actions().busy()}
               fallback={
                 <>
-                  <Show when={clipsWatermarked()}>
-                    <Button variant="ghost" class="px-2.5" onClick={removeWatermark}>
-                      {t("Remove watermark")}
-                    </Button>
-                  </Show>
+                  <RemoveWatermark class="sm:hidden" />
                   <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
                     <Icon name="download" class="size-4" />
                   </Button>

@@ -54,6 +54,8 @@ import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
+import { showClipsOut } from "@/lib/clips-allowance";
+import { askForAccount, inGuestMode } from "@/lib/guest";
 import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
@@ -140,6 +142,26 @@ const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9)
 /** The value once there is one, without suspending or throwing. */
 const settled = <T,>(resource: Resource<T>): T | undefined =>
   resource.state === "ready" || resource.state === "refreshing" ? resource.latest : undefined;
+
+/** On Free and in the demo: the offer that makes clips export clean. Phones show it in the page header, where there's room. */
+export function RemoveWatermark(props: { class?: string }) {
+  const open = () => {
+    track("watermark_remove_clicked");
+    if (inGuestMode()) askForAccount({ reason: "watermark" });
+    else showClipsOut({ code: "clips_watermark" });
+  };
+  return (
+    <Show when={clipsWatermarked()}>
+      <button
+        type="button"
+        class={`flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring ${props.class ?? ""}`}
+        onClick={open}
+      >
+        {t("Remove watermark")}
+      </button>
+    </Show>
+  );
+}
 
 export function ClipEditor(props: ClipEditorProps) {
   const navigate = useNavigate();
@@ -1029,7 +1051,8 @@ export function ClipEditor(props: ClipEditorProps) {
             label={t("Show")}
           />
           <Show when={!cropping()}>
-            <span class="flex items-center lg:absolute lg:right-3">
+            <span class="flex items-center gap-1 lg:absolute lg:right-3">
+              <RemoveWatermark class="max-sm:hidden" />
               <NetworkPreviewPicker
                 value={networkPreview()}
                 onChange={(shown) => setNetworkPreview(shown?.id ?? null)}
