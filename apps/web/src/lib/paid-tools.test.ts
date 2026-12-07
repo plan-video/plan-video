@@ -19,7 +19,7 @@ vi.stubGlobal("localStorage", {
 });
 
 const { FREE_POSTS_PER_MONTH, setScheduledLimit } = await import("./plans");
-const { allowedExport, paidToolsLocked } = await import("./paid-tools");
+const { allowedExport, clipsWatermarked, paidToolsLocked } = await import("./paid-tools");
 const { createTemplate, duplicateTemplate, emptyTemplate, loadTemplates, postTemplates, restoreTemplate, updateTemplate } = await import("./post-templates");
 const { createVaultItem, duplicateVaultItem, loadVault, updateVaultItem, vaultItems } = await import("./vault");
 
@@ -124,6 +124,15 @@ describe("export", () => {
   it("holds a guest to 1080p", () => {
     state.guest = true;
     expect(allowedExport(at(2160))?.video?.resolution).toBe(1080);
+  });
+
+  it("marks Clip Studio's clips on Free and in the demo, and nowhere before the plan is known", () => {
+    expect(clipsWatermarked()).toBe(false);
+    onFree();
+    expect(clipsWatermarked()).toBe(true);
+    onPaid();
+    state.guest = true;
+    expect(clipsWatermarked()).toBe(true);
   });
 
   it("doesn't lift the cap in a shared workspace, since projects are each person's own", () => {

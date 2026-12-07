@@ -45,7 +45,7 @@ import { isInputTarget } from "@/utils";
 
 import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
-import { ClipEditor, type ClipActions } from "./clip-editor";
+import { ClipEditor, RemoveWatermark, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { fetchAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
@@ -500,6 +500,7 @@ export function DashboardClipsView() {
               when={actions().busy()}
               fallback={
                 <>
+                  <RemoveWatermark class="sm:hidden" />
                   <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
                     <Icon name="download" class="size-4" />
                   </Button>

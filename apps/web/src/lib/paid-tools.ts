@@ -17,6 +17,9 @@ export const FREE_EXPORT_RESOLUTION = 1080;
 /** A project is its maker's own, so a shared workspace doesn't lift this. A guest is held to it too, or /try would export 4K for free. */
 export const exportCapped = () => onFreePlan() || inGuestMode();
 
+/** Clip Studio's clips carry the plan.video mark on Free, and in the demo too, or it would be the way around it. */
+export const clipsWatermarked = () => onFreePlan() || inGuestMode();
+
 export const canExportAt = (resolution: number) => !exportCapped() || resolution <= FREE_EXPORT_RESOLUTION;
 
 /** A resolution names the output's short side. Saved settings can ask for more than the plan has now. */

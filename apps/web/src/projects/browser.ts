@@ -81,6 +81,10 @@ setBundleReader((code, require) => {
   return readCompositionBundle(code, jsx);
 });
 
+export type ProjectMaker = "clip-studio";
+/** The top corner the plan.video mark takes over a clip. */
+export type MarkSide = "left" | "right";
+
 const EMPTY_MANIFEST: Manifest = { version: 1, folders: [], assets: [] };
 
 interface PackageJson {
@@ -91,6 +95,10 @@ interface PackageJson {
   private?: boolean;
   type?: string;
   planvideo?: unknown;
+  /** The page that made the project, when it plays by that page's rules. */
+  madeIn?: ProjectMaker;
+  /** Left when the clip put something of its own in the top right. */
+  markSide?: MarkSide;
   /** Read once, from before the rename. */
   diffusion?: unknown;
 }
@@ -141,7 +149,7 @@ async function describe(dir: string): Promise<ProjectInfo | null> {
   };
 }
 
-export async function browserCreateProject(root: string, displayName: string): Promise<ProjectInfo> {
+export async function browserCreateProject(root: string, displayName: string, madeIn?: ProjectMaker): Promise<ProjectInfo> {
   const name = displayName.trim() || t("Untitled");
   const folder = await freeFolder(root, folderSlug(name));
   const dir = `${root}/${folder}`;
@@ -153,6 +161,7 @@ export async function browserCreateProject(root: string, displayName: string): P
     private: true,
     type: "module",
     main: "index.tsx",
+    ...(madeIn ? { madeIn } : {}),
   };
   await writeText(`${dir}/package.json`, `${JSON.stringify(pkg, null, 2)}\n`);
   await writeText(`${dir}/index.tsx`, STARTER);
@@ -162,6 +171,19 @@ export async function browserCreateProject(root: string, displayName: string): P
   if (!project) throw new Error("Failed to scaffold the project.");
   project.createdAt = now;
   return project;
+}
+
+export async function browserProjectMaker(dir: string): Promise<{ madeIn: ProjectMaker; markSide: MarkSide } | null> {
+  const pkg = await readPackage(dir);
+  return pkg?.madeIn ? { madeIn: pkg.madeIn, markSide: pkg.markSide ?? "right" } : null;
+}
+
+export async function browserSetProjectMaker(dir: string, madeIn: ProjectMaker, markSide: MarkSide = "right"): Promise<void> {
+  const pkg = await readPackage(dir);
+  if (!pkg || (pkg.madeIn === madeIn && (pkg.markSide ?? "right") === markSide)) return;
+  const next: PackageJson = { ...pkg, madeIn, markSide };
+  if (markSide === "right") delete next.markSide;
+  await writeText(`${dir}/package.json`, `${JSON.stringify(next, null, 2)}\n`);
 }
 
 export async function browserGetProject(dir: string): Promise<ProjectInfo | null> {

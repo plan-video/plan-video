@@ -273,6 +273,13 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					// only visual systems
 					transformSystem(world);
 					renderSystem(world);
+					if (config.overlay) {
+						const ctx = canvas.getContext('2d')!;
+						ctx.save();
+						ctx.setTransform(1, 0, 0, 1, 0, 0);
+						config.overlay(ctx, width, height);
+						ctx.restore();
+					}
 				}
 
 				if (videoEnabled) {

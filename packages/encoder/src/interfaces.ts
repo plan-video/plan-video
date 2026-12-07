@@ -63,6 +63,9 @@ export interface EncoderConfig {
 	 * Metadata comment tag written into the container (e.g. an app version).
 	 */
 	comment?: string;
+
+	/** Drawn over every frame after the scene, at the output's size. */
+	overlay?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 }
 
 export interface ImageEncoderConfig {

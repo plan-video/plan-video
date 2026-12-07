@@ -7,9 +7,13 @@ import { createSignal } from "solid-js";
 import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 
-/** As services/clips answers a 402: no plan that finds clips, Free's one scan used, a free trial's streams all used, or a paid plan's for the month. */
+/**
+ * As services/clips answers a 402: no plan that finds clips, Free's one scan used, a free trial's streams all used,
+ * or a paid plan's for the month. Or, asked for on the page, clips that export without the watermark.
+ */
 export type ClipsOut =
   | { code: "clips_plan" }
+  | { code: "clips_watermark" }
   | { code: "clips_free_spent"; allowance: number }
   | { code: "clips_trial_spent"; allowance: number; until: string }
   | { code: "clips_month_spent"; allowance: number; resets: string };
@@ -23,6 +27,7 @@ export const closeClipsOut = () => setOut(null);
 export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_plan") return t("Finding clips comes with Creator");
   if (info.code === "clips_free_spent") return t("You've used your free stream scan");
+  if (info.code === "clips_watermark") return t("Export clips without the watermark");
   if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
   return t("You've used your trial's stream scans");
 }
@@ -32,6 +37,7 @@ export function showClipsOut(body: unknown): ClipsOut | null {
   const refusal = body as { code?: unknown; allowance?: unknown; until?: unknown; resets?: unknown } | null;
   let next: ClipsOut | null = null;
   if (refusal?.code === "clips_plan") next = { code: "clips_plan" };
+  else if (refusal?.code === "clips_watermark") next = { code: "clips_watermark" };
   else if (refusal?.code === "clips_free_spent" && typeof refusal.allowance === "number") next = { code: "clips_free_spent", allowance: refusal.allowance };
   else if (refusal?.code === "clips_trial_spent" && typeof refusal.allowance === "number" && typeof refusal.until === "string") {
     next = { code: "clips_trial_spent", allowance: refusal.allowance, until: refusal.until };

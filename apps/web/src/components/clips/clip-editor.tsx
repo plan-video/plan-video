@@ -54,9 +54,12 @@ import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
+import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
+import { offerCleanExports, watermarkFont } from "@/lib/watermark";
+import type { MarkSide } from "@/projects";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
 import { handPostVideo } from "@/projects/post-export";
@@ -137,6 +140,21 @@ const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9)
 /** The value once there is one, without suspending or throwing. */
 const settled = <T,>(resource: Resource<T>): T | undefined =>
   resource.state === "ready" || resource.state === "refreshing" ? resource.latest : undefined;
+
+/** On Free and in the demo: the offer that makes clips export clean. Phones show it in the page header, where there's room. */
+export function RemoveWatermark(props: { class?: string }) {
+  return (
+    <Show when={clipsWatermarked()}>
+      <button
+        type="button"
+        class={`flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring ${props.class ?? ""}`}
+        onClick={offerCleanExports}
+      >
+        {t("Remove watermark")}
+      </button>
+    </Show>
+  );
+}
 
 export function ClipEditor(props: ClipEditorProps) {
   const navigate = useNavigate();
@@ -226,6 +244,8 @@ export function ClipEditor(props: ClipEditorProps) {
     (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null) ??
     (inspectorTab() === "extensions" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
 
+  /** The corner the preview last put the mark in, for the export to match. */
+  let markSide: MarkSide = "right";
   const draw = () => {
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
@@ -236,7 +256,8 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing());
+    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), clipsWatermarked());
+    if (side) markSide = side;
   };
 
   // Drawn at most once a frame, from the copy, however fast the playhead moves.
@@ -259,8 +280,10 @@ export function ClipEditor(props: ClipEditorProps) {
     settled(drawnChats);
     selectedBox();
     playing();
+    clipsWatermarked();
     paint();
   });
+  onMount(() => void watermarkFont().then(paint));
 
   onMount(() => {
     const observer = new ResizeObserver(draw);
@@ -932,7 +955,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const schedule = () =>
     run("schedule", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       handOffWords({ key: made.key, caption: props.clip.caption, title: props.clip.title });
       handPostVideo({ key: made.key, settings: clipExportSettings(made.fps) });
       props.update((clip) => {
@@ -944,17 +967,17 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const download = () =>
     run("download", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       await downloadClip(made, props.clip.title, (progress) => setBusy({ kind: "download", progress }), signal);
       props.update((clip) => {
         clip.downloaded = true;
       });
-      track("clip_downloaded");
+      track("clip_downloaded", { watermark: clipsWatermarked() });
     });
 
   const openInEditor = () =>
     run("open", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal);
+      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
       track("clip_opened_in_editor");
       navigate(projectRoute(made.key), { state: returnHere() });
     });
@@ -1021,7 +1044,8 @@ export function ClipEditor(props: ClipEditorProps) {
             label={t("Show")}
           />
           <Show when={!cropping()}>
-            <span class="flex items-center lg:absolute lg:right-3">
+            <span class="flex items-center gap-1 lg:absolute lg:right-3">
+              <RemoveWatermark class="max-sm:hidden" />
               <NetworkPreviewPicker
                 value={networkPreview()}
                 onChange={(shown) => setNetworkPreview(shown?.id ?? null)}

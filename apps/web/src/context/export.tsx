@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show, createContext, createSignal, useContext, onCleanup, onMount } from "solid-js";
+import { Show, createContext, createResource, createSignal, useContext, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 import { canEncodeVideo } from "mediabunny";
 import { useWorld } from "@plan.video/koota-solid";
@@ -16,6 +16,9 @@ import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { ExportProgress, ExportSaved, type ExportConfig } from "@/components/sidebar-right/inspector/export-progress";
 import { renderScene, renderOverlay, cancelRender } from "@/context/render";
 import { postableExport } from "@/lib/social-media";
+import { clipsWatermarked } from "@/lib/paid-tools";
+import { offerCleanExports, watermarkFor } from "@/lib/watermark";
+import { projectMaker } from "@/projects/host";
 import { sceneCredits, sceneWords } from "@/projects/post-export";
 import { collectTimeline } from "@/engine/timeline-export";
 import { buildPremiereXml } from "@/lib/timeline-xml";
@@ -34,7 +37,7 @@ type ExportContextValue = {
   exporting: Accessor<boolean>;
 };
 
-type SavedExport = { handle: FileSystemFileHandle; scene: Entity; video: boolean; postable: boolean };
+type SavedExport = { handle: FileSystemFileHandle; scene: Entity; video: boolean; postable: boolean; marked: boolean };
 
 const ExportContext = createContext<ExportContextValue>();
 
@@ -50,6 +53,11 @@ export function ExportProvider(props: { children: JSX.Element }) {
   const scheduleSaved = async (file: File) => {
     const current = saved();
     if (!current) return;
+    // A saved file can carry Free's mark, and networks bar apps from branding posts: the post makes its own, clean.
+    if (current.marked) {
+      setSaved(null);
+      return schedulePost();
+    }
     const library = world.get(Library);
     const scene = current.scene.isAlive() ? current.scene : null;
     const credits = library && scene ? sceneCredits(world, library, scene) : [];
@@ -111,7 +119,8 @@ export function ExportProvider(props: { children: JSX.Element }) {
     if (!target) return;
 
     try {
-      const result = await renderScene(engine, { scene, target, config, source: "ui" });
+      const overlay = await watermarkFor(project.dir());
+      const result = await renderScene(engine, { scene, target, config, source: "ui", overlay });
 
       if (result.type === "error") {
         console.error("Export failed:", result.error);
@@ -120,7 +129,7 @@ export function ExportProvider(props: { children: JSX.Element }) {
         });
       } else if (result.type === "success") {
         await handOver(target);
-        setSaved({ handle: target, scene, video: videoEnabled, postable: postableExport(config) });
+        setSaved({ handle: target, scene, video: videoEnabled, postable: postableExport(config), marked: !!overlay });
       }
     } catch (e) {
       console.error("Export failed:", e);
@@ -142,8 +151,12 @@ export function ExportProvider(props: { children: JSX.Element }) {
     await downloadObject(blob, `${projectName}-frame.png`);
   };
 
+  // Read ahead: the folder picker has to open straight from the click.
+  const [maker] = createResource(() => project.dir(), projectMaker);
   const exportTimeline: ExportContextValue["exportTimeline"] = async (scene) => {
     if (!scene?.isAlive()) return;
+    // The timeline hands over the clip's own media, so a clip that exports with the mark can't leave this way.
+    if (clipsWatermarked() && maker.latest?.madeIn === "clip-studio") return offerCleanExports();
     const title = project.name().replace(/[\\/:*?"<>|]+/g, "-").trim() || "video";
     const { timeline, files, leftOut } = collectTimeline(world, scene, title);
     if (timeline.clips.length === 0) {
