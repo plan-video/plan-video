@@ -11,8 +11,9 @@ import { SOUND_FX, SOUND_FX_RATE, renderSoundFx, type SoundFxId } from "@/lib/so
 /**
  * `at`: broadcast seconds it starts at. `volume`: a share of the sound's own loudness.
  * `file`: a sound of the person's own, kept on the device like an upload.
+ * `from`, `length`: trimmed on the timeline, the seconds into the sound it starts at and how long it plays.
  */
-export type ClipSoundEffect = { id: string; at: number; volume: number } & EffectSound;
+export type ClipSoundEffect = { id: string; at: number; volume: number; from?: number; length?: number } & EffectSound;
 
 /** What plays, and for how long. */
 export type EffectSound = { seconds: number } & ({ sound: SoundFxId } | { file: string; name: string });
@@ -36,6 +37,9 @@ export function soundFxSeconds(id: SoundFxId): number {
   return seconds;
 }
 
+/** Seconds it plays: its `length`, or until the sound ends. */
+export const effectPlays = (effect: Pick<ClipSoundEffect, "seconds" | "from" | "length">) => Math.max(0, Math.min(effect.length ?? Infinity, effect.seconds - (effect.from ?? 0)));
+
 /** A made sound's label, or the name of a file of one's own. */
 export const effectLabel = (effect: ClipSoundEffect) => ("sound" in effect ? (SOUND_FX.find((entry) => entry.id === effect.sound)?.label ?? effect.sound) : effect.name);
 
@@ -54,7 +58,7 @@ export function clipEffects(clip: EffectClip): { effect: ClipSoundEffect; start:
     .filter((effect) => effect.volume > 0 && effect.at >= clip.start && effect.at < clip.end && !cuts.some(([from, to]) => effect.at >= from && effect.at < to))
     .map((effect) => {
       const start = toClipTime(clip, effect.at);
-      return { effect, start, end: round(Math.min(length, start + effect.seconds)) };
+      return { effect, start, end: round(Math.min(length, start + effectPlays(effect))) };
     })
     .filter((entry) => entry.end > entry.start)
     .sort((a, b) => a.start - b.start);

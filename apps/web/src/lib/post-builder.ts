@@ -174,10 +174,10 @@ export type PostSpec = {
 };
 
 /** Played from the post's start; `seconds`: the file's length. `volume`: a share of its own loudness. */
-export type PostMusic = { src: string; seconds: number; volume: number };
+export type PostMusic = { src: string; seconds: number; volume: number; start?: number };
 
-/** `volume`: a share of the sound's own loudness. */
-export type PostEffect = { src: string; start: number; end: number; volume: number };
+/** `volume`: a share of the sound's own loudness. `sourceIn`: seconds into the sound it starts at. */
+export type PostEffect = { src: string; start: number; end: number; volume: number; sourceIn?: number };
 
 /** `width` in px on the 1080-wide frame. */
 export type PostLines = { width: number; color: string; opacity?: number; places?: LinePlaces };
@@ -420,7 +420,7 @@ export function buildPost(spec: PostSpec): PostNode {
   if (spec.music) children.push(...musicNodes(spec.music, length));
   for (const effect of spec.effects ?? []) {
     const end = Math.min(length, effect.end);
-    if (effect.volume > 0 && end > effect.start) children.push(node("audio", { name: t("Sound effect"), src: effect.src, start: effect.start, end, volume: decibels(effect.volume) }));
+    if (effect.volume > 0 && end > effect.start) children.push(node("audio", { name: t("Sound effect"), src: effect.src, start: effect.start, end, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}), volume: decibels(effect.volume) }));
   }
 
   return node(
@@ -856,9 +856,10 @@ const decibels = (share: number) => Math.round(20 * Math.log10(share) * 10) / 10
 
 /** The music until the post or the file ends, whichever is first. Fades come baked into the file: exports set volume a frame at a time, behind the sound. */
 function musicNodes(music: PostMusic, length: number): PostNode[] {
-  const end = Math.round(Math.min(length, music.seconds) * 1000) / 1000;
-  if (music.volume <= 0 || end <= 0) return [];
-  return [node("audio", { name: t("Music"), src: music.src, start: 0, end, volume: decibels(music.volume) })];
+  const start = Math.round(Math.max(0, music.start ?? 0) * 1000) / 1000;
+  const end = Math.round(Math.min(length, start + music.seconds) * 1000) / 1000;
+  if (music.volume <= 0 || end <= start) return [];
+  return [node("audio", { name: t("Music"), src: music.src, start, end, volume: decibels(music.volume) })];
 }
 
 /** The drop's swish as the hook starts, and its whoosh timed to end as the hook leaves. */

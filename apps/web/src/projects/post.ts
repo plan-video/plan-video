@@ -52,12 +52,12 @@ export type PostOptions = {
   images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number } & PictureMotion) | ({ file: File } & PostTag))[];
   /** The clips' own sound, as a share of how loud they are. */
   sound?: number;
-  /** A sound file of the person's own under the clips, from their start. */
-  music?: { file: File; volume: number };
+  /** A sound file of the person's own under the clips, from `start` seconds into the post (0 when left out). */
+  music?: { file: File; volume: number; start?: number };
   /** The clips' own sound, cleaned up, on the post's clock; played in place of the videos' sound. */
   soundTrack?: File;
   /** Sound effects, each from `start` to `end` seconds into the post. */
-  effects?: { file: File; start: number; end: number; volume: number }[];
+  effects?: { file: File; start: number; end: number; volume: number; sourceIn?: number }[];
   /** Zooms, shakes and flashes on the picture. */
   visuals?: PostVisual[];
   /** The colour grade on the picture, as `<grade>` takes it. */
@@ -146,7 +146,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
     if (clips.length && options.music) {
       const [asset] = await importFiles(library, [options.music.file], SOUNDS_FOLDER);
       if (asset?.type !== "AUDIO") throw new Error(t("The music couldn't be read. Try another file."));
-      music = { src: asset.path, seconds: asset.duration, volume: options.music.volume };
+      music = { src: asset.path, seconds: asset.duration, volume: options.music.volume, ...(options.music.start ? { start: options.music.start } : {}) };
     }
     // One import per file, however often it plays.
     const imported = new Map<File, string>();
@@ -157,7 +157,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
         if (asset?.type !== "AUDIO") throw new Error(t("A sound effect couldn't be read. Remove it and add it again."));
         imported.set(effect.file, (src = asset.path));
       }
-      effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume });
+      effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}) });
     }
   } finally {
     await library.dispose();

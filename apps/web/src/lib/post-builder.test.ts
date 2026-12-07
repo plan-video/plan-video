@@ -514,6 +514,9 @@ describe("the post's sound", () => {
     expect(song!.props).toMatchObject({ src: "sounds/music.wav", start: 0, end: 30, volume: -12 });
     expect(build({ music: { ...music, seconds: 7.5 } }).children.find((child) => child.tag === "audio")!.props.end).toBe(7.5);
     expect(build({ music: { ...music, volume: 0 } }).children.some((child) => child.tag === "audio")).toBe(false);
+    // Moved later, it comes in there and still stops with the post.
+    expect(build({ music: { ...music, start: 12 } }).children.find((child) => child.tag === "audio")!.props).toMatchObject({ start: 12, end: 30 });
+    expect(build({ music: { ...music, seconds: 5, start: 12 } }).children.find((child) => child.tag === "audio")!.props).toMatchObject({ start: 12, end: 17 });
   });
 
   it("plays each sound effect where it was put, as loud as asked, cut off where the post ends", () => {
@@ -525,6 +528,8 @@ describe("the post's sound", () => {
       ["sounds/pop.wav", 2, 2.4, -6],
       ["sounds/pop.wav", 29, 30, -6],
     ]);
+    // One trimmed at its start plays from that far into the sound.
+    expect(build({ effects: [{ ...effect(2, 3), sourceIn: 0.4 }] }).children.find((child) => child.tag === "audio")!.props).toMatchObject({ start: 2, end: 3, sourceIn: 0.4 });
   });
 });
 

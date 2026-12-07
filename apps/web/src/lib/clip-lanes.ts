@@ -9,7 +9,7 @@ import { FREE_PICTURE_SECONDS, captionImages, hookImages, shownKills, musicSecon
 import { chatLookOf, type ClipChat } from "@/lib/clip-chat-messages";
 import { tagShown, tagWindow } from "@/lib/clip-tag";
 
-import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
+import { effectPlays, type ClipSoundEffect } from "@/lib/clip-sound-effects";
 import type { ClipVisualEffect } from "@/lib/clip-visual-effects";
 import type { StreamVideo } from "@/lib/stream-clips";
 
@@ -71,8 +71,8 @@ export function laneItems(clip: ClipEdit, video: Pick<StreamVideo, "channel" | "
   for (const image of clip.images ?? []) if (image.on === "free") items.push({ key: `picture:${image.id}`, kind: "picture", image, ...placed(image.at, image.seconds ?? FREE_PICTURE_SECONDS) });
 
   for (const effect of clip.visuals ?? []) items.push({ key: `visual:${effect.id}`, kind: "visual", effect, ...placed(effect.at, effect.seconds) });
-  for (const effect of clip.effects ?? []) items.push({ key: `sound:${effect.id}`, kind: "sound", effect, ...placed(effect.at, effect.seconds) });
-  if (clip.music && musicSeconds(clip.music, length) > 0) items.push({ key: "music", kind: "music", music: clip.music, ...span(0, musicSeconds(clip.music, length)) });
+  for (const effect of clip.effects ?? []) items.push({ key: `sound:${effect.id}`, kind: "sound", effect, ...placed(effect.at, effectPlays(effect)) });
+  if (clip.music && musicSeconds(clip.music, length) > 0) items.push({ key: "music", kind: "music", music: clip.music, ...span(clip.music.at ?? 0, (clip.music.at ?? 0) + musicSeconds(clip.music, length)) });
 
   shownKills(clip).forEach(({ kill, start, end, index }) => items.push({ key: `kill:${index}`, kind: "kill", kill, index, ...span(start, end) }));
   return items;

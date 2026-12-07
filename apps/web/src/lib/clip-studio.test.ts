@@ -222,6 +222,7 @@ describe("clip studio", () => {
     expect(clipMade({ ...clip, music })).not.toBe(clipMade(clip));
     expect(clipMade({ ...clip, music: { ...music, from: 30 } })).not.toBe(clipMade({ ...clip, music }));
     expect(clipMade({ ...clip, music: { ...music, fadeIn: 2 } })).not.toBe(clipMade({ ...clip, music }));
+    expect(clipMade({ ...clip, music: { ...music, at: 4 } })).not.toBe(clipMade({ ...clip, music }));
     expect(clipPostOptions({ ...clip, sound: 0.4 }, 0).sound).toBe(0.4);
     expect(clipPostOptions(clip, 0).sound).toBeUndefined();
   });
@@ -230,6 +231,14 @@ describe("clip studio", () => {
     const music = { file: "song", name: "Song", seconds: 100, from: 90, volume: 0.3, fadeIn: 1, fadeOut: 2 };
     expect(musicSeconds(music, 30)).toBe(10);
     expect(musicSeconds({ ...music, from: 0 }, 30)).toBe(30);
+    // Music moved later in the clip plays only until the clip ends.
+    expect(musicSeconds({ ...music, from: 0, at: 25 }, 30)).toBe(5);
+    expect(musicSeconds({ ...music, at: 25 }, 30)).toBe(5);
+    expect(musicSeconds({ ...music, at: 30 }, 30)).toBe(0);
+    // Shortened on the timeline, it stops there; never longer than the file or the post allow.
+    expect(musicSeconds({ ...music, from: 0, length: 6 }, 30)).toBe(6);
+    expect(musicSeconds({ ...music, length: 20 }, 30)).toBe(10);
+    expect(musicSeconds({ ...music, from: 0, at: 25, length: 8 }, 30)).toBe(5);
     expect(musicFade(music, 0, 30)).toBe(0);
     expect(musicFade(music, 0.5, 30)).toBeCloseTo(0.5);
     expect(musicFade(music, 5, 30)).toBe(1);
@@ -289,6 +298,14 @@ describe("clip studio", () => {
       ["late", 18, 18.5],
       ["long", 22, 23],
     ]);
+    // Trimmed on the timeline: it plays from `from` into the sound, for `length`, never past the sound's end.
+    const dropped = clip.effects;
+    clip.effects = [{ ...effect("trimmed", 1012, 3), from: 1, length: 1.5 }, { ...effect("tail", 1030, 3), from: 2.5, length: 2 }];
+    expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
+      ["trimmed", 2, 3.5],
+      ["tail", 18, 18.5],
+    ]);
+    clip.effects = dropped;
 
     const chat = (id: string, at: number) => ({ id, text: "omg", at, x: null, y: null });
     clip.chats = [chat("b", 1023), chat("a", 1011), chat("cut", 1020.5), { ...chat("empty", 1015), text: " " }, chat("before", 1009)];

@@ -11,9 +11,10 @@ import MessageSquare from "lucide-solid/icons/message-square";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
+import { clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
-import { effectLabel } from "@/lib/clip-sound-effects";
-import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, type ClipEdit } from "@/lib/clip-studio";
+import { effectLabel, effectPlays } from "@/lib/clip-sound-effects";
+import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, type ClipEdit } from "@/lib/clip-studio";
 import { clipTagOf, tagWords } from "@/lib/clip-tag";
 import { VISUAL_SECONDS, visualEffectInfo } from "@/lib/clip-visual-effects";
 import { cx } from "@/lib/cva";
@@ -64,10 +65,14 @@ const round = (value: number, step: number) => Math.round(value / step) / Math.r
 
 const freePicture = (item: LaneItem): item is Extract<LaneItem, { kind: "picture" }> => item.kind === "picture" && item.image.on === "free";
 /** Placed at a moment by the person, so it can be dragged to another. */
-const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || item.kind === "kill" || freePicture(item);
-const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || freePicture(item);
+const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "visual" || item.kind === "sound" || item.kind === "music" || item.kind === "kill" || freePicture(item);
+/** A sound cut shorter from either end, never longer than the sound itself. */
+const trimmable = (item: LaneItem) => item.kind === "music" || item.kind === "sound";
+const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || freePicture(item) || trimmable(item);
 /** Its start can be dragged too, keeping its end where it is. */
-const startStretchable = (item: LaneItem) => item.kind === "visual" || freePicture(item);
+const startStretchable = (item: LaneItem) => item.kind === "visual" || freePicture(item) || trimmable(item);
+/** The shortest a sound can be cut to, in seconds. */
+const SHORTEST_SOUND = 0.1;
 
 /** How short and long a stretchable thing can be, in seconds. */
 const lengthsOf = (item: LaneItem) => (item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : FREE_PICTURE_LENGTH);
@@ -129,7 +134,8 @@ export function ClipLanes(props: ClipLanesProps) {
   });
   const laneIds = () => placed().lanes.map((lane) => lane.id);
   const rowsOf = (id: LaneId) => placed().lanes.find((lane) => lane.id === id)?.rows ?? 1;
-  const keysOf = (id: LaneId) => [...placed().byKey].flatMap(([key, entry]) => (entry.lane === id ? [key] : []));
+  // In a fixed order: a block moved in the page loses the pointer it's being dragged by.
+  const keysOf = (id: LaneId) => [...placed().byKey].flatMap(([key, entry]) => (entry.lane === id ? [key] : [])).sort();
   const [chosen, setChosen] = createSignal<string | null>(null);
   const [held, setHeld] = createSignal<string | null>(null);
 
@@ -242,7 +248,12 @@ export function ClipLanes(props: ClipLanesProps) {
       if (item.kind === "chat") clip.chats = clip.chats?.map((chat) => (chat.id === item.chat.id ? { ...chat, at: next } : chat));
       else if (item.kind === "visual") clip.visuals = clip.visuals?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
       else if (item.kind === "sound") clip.effects = clip.effects?.map((effect) => (effect.id === item.effect.id ? { ...effect, at: next } : effect));
-      else if (item.kind === "kill") {
+      else if (item.kind === "music" && clip.music) {
+        // Music runs on the post's clock, through cuts, so it's placed in post seconds.
+        const at = toClipTime(clip, next);
+        if (at) clip.music.at = at;
+        else delete clip.music.at;
+      } else if (item.kind === "kill") {
         const kill = clip.killfeed?.kills[item.index];
         if (kill) kill.at = next;
       } else if (item.kind === "picture") {
@@ -277,6 +288,48 @@ export function ClipLanes(props: ClipLanesProps) {
     resize(item, end - next, next);
   };
 
+  /**
+   * Cuts a sound from one end to broadcast second `to`, the other end staying put, measured from how it was as the drag
+   * began. Its start moves into the sound with it, so what's heard stays where it was.
+   */
+  const trim = (item: LaneItem, side: "start" | "end", to: number) => {
+    props.update((clip) => {
+      const length = clipLength(clip);
+      const time = toClipTime(clip, to);
+      if (item.kind === "music" && clip.music) {
+        const { music } = item;
+        const at = music.at ?? 0;
+        const plays = musicSeconds(music, length);
+        if (side === "end") {
+          const next = round(Math.min(music.seconds - music.from, Math.max(SHORTEST_SOUND, time - at)), 0.01);
+          if (next >= Math.min(music.seconds - music.from, length - at) - 0.01) delete clip.music.length;
+          else clip.music.length = next;
+          return;
+        }
+        const moved = round(Math.min(plays - SHORTEST_SOUND, Math.max(-music.from, -at, time - at)), 0.01);
+        clip.music.from = round(music.from + moved, 0.01);
+        if (at + moved > 0) clip.music.at = round(at + moved, 0.01);
+        else delete clip.music.at;
+        if (music.length !== undefined) clip.music.length = round(plays - moved, 0.01);
+      } else if (item.kind === "sound") {
+        const { effect } = item;
+        const into = effect.from ?? 0;
+        const start = toClipTime(clip, effect.at);
+        const plays = effectPlays(effect);
+        let next: { at: number; from?: number; length?: number };
+        if (side === "end") next = { at: effect.at, from: effect.from, length: round(Math.min(effect.seconds - into, Math.max(SHORTEST_SOUND, time - start)), 0.01) };
+        else {
+          const moved = round(Math.min(plays - SHORTEST_SOUND, Math.max(-into, -start, time - start)), 0.01);
+          next = { at: toBroadcast(clip, start + moved), from: round(into + moved, 0.01), length: round(plays - moved, 0.01) };
+        }
+        const { from: _from, length: _length, ...rest } = effect;
+        const whole = (next.length ?? Infinity) >= effect.seconds - (next.from ?? 0) - 0.01;
+        const trimmed = { ...rest, at: next.at, ...(next.from ? { from: next.from } : {}), ...(whole ? {} : { length: next.length }) };
+        clip.effects = clip.effects?.map((entry) => (entry.id === effect.id ? trimmed : entry));
+      }
+    });
+  };
+
   const remove = (item: LaneItem) => {
     if (!movable(item)) return;
     setChosen(null);
@@ -294,13 +347,14 @@ export function ClipLanes(props: ClipLanesProps) {
         if (!clip.killfeed) return;
         clip.killfeed.kills = clip.killfeed.kills.filter((_, index) => index !== item.index);
         if (!clip.killfeed.kills.length) clip.killfeed.on = false;
-      } else if (item.kind === "picture") clip.images = clip.images?.filter((entry) => entry.id !== item.image.id);
+      } else if (item.kind === "music") delete clip.music;
+      else if (item.kind === "picture") clip.images = clip.images?.filter((entry) => entry.id !== item.image.id);
     });
   };
 
   const atOf = (item: LaneItem) => (item.kind === "chat" ? item.chat.at : item.kind === "visual" || item.kind === "sound" ? item.effect.at : freePicture(item) ? item.image.at : item.kind === "kill" ? item.kill.at : item.start);
   const secondsOf = (item: LaneItem) =>
-    item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : freePicture(item) ? (item.image.seconds ?? FREE_PICTURE_SECONDS) : 0;
+    item.kind === "hook" ? props.clip.hook.seconds : item.kind === "visual" ? item.effect.seconds : freePicture(item) ? (item.image.seconds ?? FREE_PICTURE_SECONDS) : trimmable(item) ? item.end - item.start : 0;
 
   /** A drag moves the block, or stretches it from either end; a press without one opens it. */
   let dragged = false;
@@ -322,6 +376,7 @@ export function ClipLanes(props: ClipLanesProps) {
         setHeld(item.key);
         const moved = props.view.snap(from + (next.clientX - x) * props.view.perPixel(), next, [from]);
         if (how === "move") place(item, moved);
+        else if (trimmable(item)) trim(item, how, moved);
         else if (how === "start") resizeStart(item, moved);
         else resize(item, moved - atOf(item));
       },

@@ -160,8 +160,8 @@ export type ClipEdit = {
   images?: ClipImage[];
   /** The look new caption pictures start with: the one last used on all of them. */
   pictureStyle?: PictureStyle;
-  /** The project last made from this clip, what it was made from, and the stream's frame rate. */
-  project?: { key: string; made: string; fps?: number | null };
+  /** The project last made from this clip, what it was made from, the stream's frame rate, and the layers it was made with. */
+  project?: { key: string; made: string; fps?: number | null; sources?: string[] };
   scheduled?: boolean;
   downloaded?: boolean;
   /** Made from a viewer's clip of the stream: listed with theirs, not with the found ones. */
@@ -195,8 +195,11 @@ export type ClipEdit = {
   chatLook?: Partial<ClipChatLook>;
 };
 
-/** `from`: seconds into the file the clip starts at. `volume`: a share of the file's own loudness. Fades in seconds. */
-export type ClipMusic = { file: string; name: string; seconds: number; from: number; volume: number; fadeIn: number; fadeOut: number };
+/**
+ * `from`: seconds into the file it starts at; `at`: seconds into the post it comes in, 0 when left out; `length`: how long
+ * it plays when shortened on the timeline. `volume`: a share of the file's own loudness. Fades in seconds.
+ */
+export type ClipMusic = { file: string; name: string; seconds: number; from: number; at?: number; length?: number; volume: number; fadeIn: number; fadeOut: number };
 
 /** Music sits under the voices, quiet enough to talk over. */
 export const MUSIC_VOLUME = 0.3;
@@ -210,10 +213,10 @@ export const soundOf = (clip: ClipEdit): number => clip.sound ?? 1;
 export const cleaningOf = (clip: ClipEdit): CleanSettings | null =>
   (clip.reduceNoise || clip.evenLoudness) && soundOf(clip) > 0 ? { noise: !!clip.reduceNoise, loudness: !!clip.evenLoudness } : null;
 
-/** Seconds of music a post of `length` plays: until it or the file ends. */
-export const musicSeconds = (music: ClipMusic, length: number) => Math.max(0, Math.min(length, music.seconds - music.from));
+/** Seconds of music a post of `length` plays: from where it comes in until it's cut short, or the post or the file ends. */
+export const musicSeconds = (music: ClipMusic, length: number) => Math.max(0, Math.min(music.length ?? Infinity, length - (music.at ?? 0), music.seconds - music.from));
 
-/** How much of the music's volume plays at `at` seconds into the post, 0–1. Fades longer than the music share it. */
+/** How much of the music's volume plays `at` seconds after it comes in, 0–1. Fades longer than the music share it. */
 export function musicFade(music: ClipMusic, at: number, length: number): number {
   const end = musicSeconds(music, length);
   if (at < 0 || at >= end) return 0;

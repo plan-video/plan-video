@@ -65,7 +65,7 @@ export function AudioTab(props: AudioProps) {
         await keepFile(id, file);
         const name = file.name.replace(/\.[^.]+$/, "").trim() || t("Music");
         props.update((clip) => {
-          clip.music = { file: id, name, seconds: Math.round(seconds * 100) / 100, from: 0, volume: clip.music?.volume ?? MUSIC_VOLUME, fadeIn: clip.music?.fadeIn ?? MUSIC_FADES.fadeIn, fadeOut: clip.music?.fadeOut ?? MUSIC_FADES.fadeOut };
+          clip.music = { file: id, name, seconds: Math.round(seconds * 100) / 100, from: 0, volume: clip.music?.volume ?? MUSIC_VOLUME, fadeIn: clip.music?.fadeIn ?? MUSIC_FADES.fadeIn, fadeOut: clip.music?.fadeOut ?? MUSIC_FADES.fadeOut, ...(clip.music?.at ? { at: clip.music.at } : {}) };
         });
       } catch (error) {
         toast.error(t("The music couldn't be added"), { description: (error as Error).message });
@@ -159,7 +159,7 @@ export function AudioTab(props: AudioProps) {
         <Show when={music()}>
           {(shown) => (
             <>
-              <SongPart music={shown()} length={clipLength(props.clip)} onFrom={(from) => setMusic({ from })} />
+              <SongPart music={shown()} length={Math.min(shown().length ?? Infinity, clipLength(props.clip) - (shown().at ?? 0))} onFrom={(from) => setMusic({ from })} />
               <SliderRow
                 label={t("Music volume")}
                 value={percent(shown().volume)}
@@ -224,8 +224,8 @@ export function useMusicPreview(props: { clip(): ClipEdit; time(): number; playi
 
   createEffect(() => {
     const music = props.clip().music;
-    const at = props.time();
-    if (!music || !src() || !props.playing() || at >= musicSeconds(music, props.length())) {
+    const at = props.time() - (music?.at ?? 0);
+    if (!music || !src() || !props.playing() || at < 0 || at >= musicSeconds(music, props.length())) {
       if (!audio.paused) audio.pause();
       return;
     }

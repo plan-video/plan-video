@@ -23,7 +23,8 @@ function urlOf(effect: Pick<ClipSoundEffect, "id"> & ({ sound: SoundFxId } | { f
   return url;
 }
 
-async function play(effect: Parameters<typeof urlOf>[0], volume: number, from = 0) {
+/** Plays from `from` seconds into the sound; with `until`, stops that far into it. */
+async function play(effect: Parameters<typeof urlOf>[0], volume: number, from = 0, until?: number) {
   const url = await urlOf(effect);
   if (!url) return;
   const audio = new Audio(url);
@@ -31,7 +32,16 @@ async function play(effect: Parameters<typeof urlOf>[0], volume: number, from = 
   audio.currentTime = from;
   playing.add(audio);
   audio.onended = () => playing.delete(audio);
-  void audio.play().catch(() => playing.delete(audio));
+  void audio
+    .play()
+    .then(() => {
+      if (until !== undefined)
+        setTimeout(() => {
+          audio.pause();
+          playing.delete(audio);
+        }, (until - from) * 1000);
+    })
+    .catch(() => playing.delete(audio));
 }
 
 /** Plays a made sound once, as a tile is tried. */
@@ -43,8 +53,9 @@ export const tryEffect = (sound: SoundFxId, volume = 1) => {
 /** Plays the effects whose start the playhead passed going from `from` to `to` (the clip's clock), `volume` 0–1 over theirs. */
 export function playEffects(clip: ClipEdit, from: number, to: number, volume: number) {
   if (to <= from || to - from > 0.5 || volume <= 0) return;
-  for (const { effect, start } of clipEffects(clip)) {
-    if (from < start + 0.001 && to >= start) void play(effect, effect.volume * volume, to - start);
+  for (const { effect, start, end } of clipEffects(clip)) {
+    const into = effect.from ?? 0;
+    if (from < start + 0.001 && to >= start) void play(effect, effect.volume * volume, into + to - start, into + end - start);
   }
 }
 

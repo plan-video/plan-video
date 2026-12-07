@@ -4,6 +4,8 @@
 
 // A clip becomes an ordinary editor project, which New post, the editor and downloads all use.
 
+import { toast } from "somoto";
+
 import { findProject } from "@/components/publish/project-picker";
 import { getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
 import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
@@ -19,6 +21,7 @@ import { frameRateOf } from "@/lib/facecam-find";
 import { t } from "@/lib/i18n";
 import type { StreamVideo } from "@/lib/stream-clips";
 import { projectKey, setProjectMaker, type MarkSide, type ProjectInfo } from "@/projects";
+import { carryEditorAdditions, compositionSources } from "@/projects/carry-over";
 import { createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
@@ -48,13 +51,11 @@ export async function clipProject(
   markSide: MarkSide = "right",
 ): Promise<ClipProject> {
   const made = clipMade(clip);
-  if (clip.project?.made === made) {
-    const found = await findProject(clip.project.key);
-    if (found) {
-      // Older projects never named their maker, and the mark's corner follows what the preview showed last.
-      await setProjectMaker(found.dir, "clip-studio", markSide);
-      return { project: found, key: clip.project.key, fps: clip.project.fps ?? null };
-    }
+  const last = clip.project ? await findProject(clip.project.key) : null;
+  if (last && clip.project?.made === made) {
+    // Older projects never named their maker, and the mark's corner follows what the preview showed last.
+    await setProjectMaker(last.dir, "clip-studio", markSide);
+    return { project: last, key: clip.project.key, fps: clip.project.fps ?? null };
   }
   const loaded = await clipMedia(video, clip);
   signal?.throwIfAborted();
@@ -71,7 +72,14 @@ export async function clipProject(
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   await setProjectMaker(project.dir, "clip-studio", markSide);
   const key = projectKey(project);
-  remember({ key, made, fps });
+  const sources = await compositionSources(project.dir);
+  // What was added to the last one in the editor comes along; Clip Studio's own layers are made fresh.
+  if (last && clip.project?.sources) {
+    const carried = await carryEditorAdditions(last.dir, project.dir, new Set(clip.project.sources)).catch(() => -1);
+    if (carried > 0) toast(t("Kept what you added in the editor"), { description: t("Your last version is still in Projects.") });
+    else if (carried < 0) toast.error(t("What you added in the editor couldn't be brought over"), { description: t("Your last version is still in Projects.") });
+  }
+  remember({ key, made, fps, sources });
   return { project, key, fps };
 }
 
@@ -87,7 +95,7 @@ async function clipMusicFile(clip: ClipEdit): Promise<PostOptions["music"]> {
   });
   const stretch = await soundStretch(found, music.from, seconds, (at) => musicFade(music, at, length));
   if (!stretch) throw new Error(t("The music couldn't be read. Try another file."));
-  return { file: new File([stretch], "music.wav", { type: "audio/wav" }), volume: music.volume };
+  return { file: new File([stretch], "music.wav", { type: "audio/wav" }), volume: music.volume, ...(music.at ? { start: music.at } : {}) };
 }
 
 const imageFile = (image: ClipImage, name: string) => new File([image.blob], `${name}.${image.blob.type.split("/")[1]?.replace("jpeg", "jpg") || "png"}`, { type: image.blob.type });
@@ -117,7 +125,7 @@ async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions[
   return Promise.all(
     clipEffects(clip).map(async ({ effect, start, end }) => {
       const file = await ("sound" in effect ? fileOf(`fx:${effect.sound}`, () => made(effect.sound)) : fileOf(effect.file, () => own(effect.file)));
-      return { file, start, end, volume: effect.volume };
+      return { file, start, end, volume: effect.volume, ...(effect.from ? { sourceIn: effect.from } : {}) };
     }),
   );
 }
