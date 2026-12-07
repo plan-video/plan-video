@@ -148,7 +148,7 @@ async function clipTagFile(clip: ClipEdit, video: StreamVideo): Promise<NonNulla
 
 /** Renders the clip's project to an MP4 and hands it to the browser to save. */
 export async function downloadClip(made: ClipProject, name: string, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<void> {
-  const { file } = await exportProjectVideo(made.project, { settings: clipExportSettings(made.fps), onProgress, signal });
+  const { file } = await exportProjectVideo(made.project, { settings: clipExportSettings(made.fps), onProgress, signal, download: true });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;

@@ -961,7 +961,7 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.scheduled = true;
       });
-      track("clip_scheduled", { watermark: clipsWatermarked() });
+      track("clip_scheduled");
       navigate(`${appRoute("new-post")}&project=${encodeURIComponent(made.key)}`);
     });
 

@@ -90,7 +90,7 @@ Under the preview, the timeline shows the clip's sound and words, with a lane fo
 - **Download**, the arrow button beside it, saves it as an MP4.
 - **Open in editor** makes it a project in the [video editor](/docs/editor), where you can change it in every way.
 
-On Free, and in [guest mode](/try), clips you download or schedule carry a small plan.video mark in the top right, also when you export them from the editor. If you put your channel tag or something else there, the mark moves to the top left. The preview shows it where it will be. Handing such a clip to Premiere Pro or Resolve from the editor needs a paid plan or a trial, since that passes on the video itself. **Remove watermark**, above the preview, offers a [free trial](/docs/plans-and-billing), or an upgrade if you've had one. On a paid plan or a trial, clips export clean, even ones you made on Free.
+On Free, and in [guest mode](/try), clips you download carry a small plan.video mark in the top right, also when you save them from the editor. Clips you schedule through plan.video go out without it. If you put your channel tag or something else there, the mark moves to the top left. The preview shows it where it will be. Handing such a clip to Premiere Pro or Resolve from the editor needs a paid plan or a trial, since that passes on the video itself. **Remove watermark**, above the preview, offers a [free trial](/docs/plans-and-billing), or an upgrade if you've had one. On a paid plan or a trial, clips export clean, even ones you made on Free.
 
 Your clips and the changes you make are kept on this device.
 

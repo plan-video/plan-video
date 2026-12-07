@@ -45,6 +45,8 @@ export type PostExportOptions = {
   settings?: ExportConfig;
   onProgress?(percent: number): void;
   signal?: AbortSignal;
+  /** A file to save: on Free, a clip from Clip Studio then carries the plan.video mark. Never for a post. */
+  download?: boolean;
 };
 
 export type PostExport = {
@@ -84,7 +86,7 @@ export async function exportProjectVideo(project: ProjectInfo, options: PostExpo
   let mounted: { dispose(): void } | undefined;
   let capture: Capture | undefined;
   try {
-    const [result, , overlay] = await Promise.all([compileProject(dir), library.load(), watermarkFor(dir)]);
+    const [result, , overlay] = await Promise.all([compileProject(dir), library.load(), options.download ? watermarkFor(dir) : undefined]);
     if (!result.ok) throw new Error(result.error);
     if (signal?.aborted) throw canceled();
 

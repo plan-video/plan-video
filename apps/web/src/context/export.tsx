@@ -37,7 +37,7 @@ type ExportContextValue = {
   exporting: Accessor<boolean>;
 };
 
-type SavedExport = { handle: FileSystemFileHandle; scene: Entity; video: boolean; postable: boolean };
+type SavedExport = { handle: FileSystemFileHandle; scene: Entity; video: boolean; postable: boolean; marked: boolean };
 
 const ExportContext = createContext<ExportContextValue>();
 
@@ -53,6 +53,11 @@ export function ExportProvider(props: { children: JSX.Element }) {
   const scheduleSaved = async (file: File) => {
     const current = saved();
     if (!current) return;
+    // A saved file can carry Free's mark, and networks bar apps from branding posts: the post makes its own, clean.
+    if (current.marked) {
+      setSaved(null);
+      return schedulePost();
+    }
     const library = world.get(Library);
     const scene = current.scene.isAlive() ? current.scene : null;
     const credits = library && scene ? sceneCredits(world, library, scene) : [];
@@ -114,7 +119,8 @@ export function ExportProvider(props: { children: JSX.Element }) {
     if (!target) return;
 
     try {
-      const result = await renderScene(engine, { scene, target, config, source: "ui", overlay: await watermarkFor(project.dir()) });
+      const overlay = await watermarkFor(project.dir());
+      const result = await renderScene(engine, { scene, target, config, source: "ui", overlay });
 
       if (result.type === "error") {
         console.error("Export failed:", result.error);
@@ -123,7 +129,7 @@ export function ExportProvider(props: { children: JSX.Element }) {
         });
       } else if (result.type === "success") {
         await handOver(target);
-        setSaved({ handle: target, scene, video: videoEnabled, postable: postableExport(config) });
+        setSaved({ handle: target, scene, video: videoEnabled, postable: postableExport(config), marked: !!overlay });
       }
     } catch (e) {
       console.error("Export failed:", e);
