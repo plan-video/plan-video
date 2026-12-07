@@ -3,7 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { MARK_BOX, MARK_PATH } from "@/components/brand/logo";
+import { TAG_LEFT } from "@/lib/clip-tag";
 import { clipsWatermarked } from "@/lib/paid-tools";
+import { SAFE_TOP } from "@/lib/post-builder";
+import { LAYOUT_WIDTH } from "@/lib/stream-layouts";
 import { projectMaker } from "@/projects/host";
 
 const FONT_FAMILY = "Inter, system-ui, sans-serif";
@@ -17,22 +20,25 @@ let mark: Path2D | undefined;
 const WORDS = "plan.video";
 
 /**
- * The plan.video mark in the frame's top right: under the feeds' own icons in that corner, above their
- * buttons down the right side, inside the safe area the network previews draw, and clear of Clip Studio's
- * channel tag (top left), hook and killfeed.
+ * The plan.video mark mirrors the channel tag's default spot, in the top right: in the strip between the feeds'
+ * own buttons and where Clip Studio's words may start, so a hook never runs into it, and high on a facecam,
+ * over the room rather than the face.
  */
 export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const unit = Math.min(width, height);
-  const size = unit * 0.036;
-  const top = height > width ? height * 0.1 : height * 0.06;
-  const baseline = top + size;
+  const portrait = height > width;
+  // In the layout's 1080×1920 units on an upright frame; anything else is scaled by its short side.
+  const unit = portrait ? width / LAYOUT_WIDTH : Math.min(width, height) / LAYOUT_WIDTH;
+  const size = 39 * unit;
+  const baseline = portrait ? (SAFE_TOP - 16) * unit : height * 0.06 + size;
+  const right = width - TAG_LEFT * unit;
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 0.85;
+  ctx.globalAlpha = 0.9;
   ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = size * 0.35;
+  // Enough shade to read on a pale sky or a white wall, without a box around it.
+  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+  ctx.shadowBlur = size * 0.12;
   ctx.shadowOffsetY = size * 0.04;
   ctx.font = fontAt(size);
   ctx.letterSpacing = `${-0.03 * size}px`;
@@ -42,7 +48,7 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
   // dot rather than the logo's play button, so they read as the address to type.
   const scale = (size * 0.73 * 1.1) / boxHeight;
   const squirrel = boxWidth * scale + size * 0.3;
-  const at = width * (height > width ? 0.87 : 0.95) - (squirrel + ctx.measureText(WORDS).width);
+  const at = right - (squirrel + ctx.measureText(WORDS).width);
 
   ctx.save();
   ctx.translate(at, baseline - boxHeight * scale);

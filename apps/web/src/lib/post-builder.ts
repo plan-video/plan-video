@@ -578,7 +578,8 @@ function hookBottom(slots: Slot[], hook: PostHook): number {
 }
 
 /** Under the feeds' own buttons up top, over their caption and buttons at the foot. */
-const SAFE_TOP = 200;
+/** Under the feeds' own buttons at the top: the hook, captions and Clip Studio's words never start above it. */
+export const SAFE_TOP = 200;
 const SAFE_BOTTOM = 1500;
 const HOOK_GAP = 56;
 const KEEP_CLEAR = new Set(["facecam", "facecam2", "ui", "hud"]);
