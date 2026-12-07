@@ -143,9 +143,9 @@ export function ClipsOutDialog() {
 
 /** Free's scan is used, or its clips carry the watermark: Creator's trial in one step, the other plans one click away. */
 function TrialOffer(props: { watermark: boolean; onChose(choice: string): void; onComparePlans(): void }) {
-  // Before it answers, the trial a new account gets, as on the plans page. Also sets the currency prices are shown in.
+  // Also sets the currency prices are shown in, so nothing below shows until it answers.
   const [account] = createResource(() => billingAccount().catch(() => null));
-  const trial = () => (account.loading ? true : (account()?.trialDays ?? TRIAL_DAYS) > 0);
+  const trial = () => (account()?.trialDays ?? TRIAL_DAYS) > 0;
   const [opening, setOpening] = createSignal(false);
   const price = () => formatPrice(CREATOR.price.monthly);
   const start = async () => {
@@ -157,26 +157,28 @@ function TrialOffer(props: { watermark: boolean; onChose(choice: string): void; 
   return (
     <>
       <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{props.watermark ? t("Export clips without the watermark") : t("You've used your free stream scan")}</DialogTitle>
-      <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-        <Show
-          when={trial()}
-          fallback={
-            props.watermark
-              ? t("Your clips export clean on Creator.")
-              : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })
-          }
-        >
-          {props.watermark
-            ? t("Try Creator free for {days} days and your clips export clean.", { days: TRIAL_DAYS })
-            : t("Try Creator free for {days} days to find clips in {count} more streams. Then {price} a month.", { days: TRIAL_DAYS, count: TRIAL_CLIP_SCANS, price: price() })}
+      <DialogDescription class={`mt-1.5 text-[13px] leading-5 text-muted-foreground ${props.watermark ? "min-h-5" : "min-h-10"}`}>
+        <Show when={!account.loading}>
+          <Show
+            when={trial()}
+            fallback={
+              props.watermark
+                ? t("Your clips export clean on Creator.")
+                : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })
+            }
+          >
+            {props.watermark
+              ? t("Try Creator free for {days} days and your clips export clean.", { days: TRIAL_DAYS })
+              : t("Try Creator free for {days} days to find clips in {count} more streams. Then {price} a month.", { days: TRIAL_DAYS, count: TRIAL_CLIP_SCANS, price: price() })}
+          </Show>
         </Show>
       </DialogDescription>
       <div class="mt-5 flex items-center gap-1.5">
         <Button type="button" variant="ghost" class="-ml-2.5 text-muted-foreground" onClick={props.onComparePlans}>
           {t("Compare plans")}
         </Button>
-        <Button type="button" class="ml-auto" autofocus disabled={opening()} onClick={() => void start()}>
-          {trial() ? t("Start free trial") : t("Upgrade to {plan}", { plan: t(CREATOR.name) })}
+        <Button type="button" class="ml-auto" autofocus disabled={opening() || account.loading} onClick={() => void start()}>
+          <span classList={{ invisible: account.loading }}>{trial() ? t("Start free trial") : t("Upgrade to {plan}", { plan: t(CREATOR.name) })}</span>
         </Button>
       </div>
     </>

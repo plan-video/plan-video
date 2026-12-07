@@ -680,6 +680,7 @@ export function DashboardClipsView() {
             uploading={uploading() > 0}
             dropping={drop.over()}
             onUpload={addUploads}
+            trial={billing.loading ? undefined : trialDays() > 0}
           />
         </Match>
       </Switch>
@@ -788,10 +789,10 @@ function resetDay() {
   return new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)));
 }
 
-function StartTrialLink() {
+function StartTrialLink(props: { trial: boolean }) {
   return (
     <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
-      {t("Start a free trial")}
+      {props.trial ? t("Start a free trial") : t("Upgrade to {plan}", { plan: t("Creator") })}
     </button>
   );
 }
@@ -816,7 +817,7 @@ function TrialNudge(props: { days: number }) {
 }
 
 /** How many more streams Clip Studio can find clips in. */
-function ScansLeft() {
+function ScansLeft(props: { trial: boolean | undefined }) {
   const auth = useAuth();
   const [scans, { refetch }] = createResource(
     () => {
@@ -843,7 +844,10 @@ function ScansLeft() {
         <Match when={scans()?.trial}>{t("Your free trial has no stream scans left. You get your plan's streams when it ends.")}</Match>
         <Match when={scans() && scans()!.left > 0}>{t("You can find clips in 1 stream for free.")}</Match>
         <Match when={scans()}>
-          {t("You've used your free stream scan.")} <StartTrialLink />
+          {t("You've used your free stream scan.")}{" "}
+          <Show when={props.trial !== undefined}>
+            <StartTrialLink trial={props.trial!} />
+          </Show>
         </Match>
       </Switch>
     </span>
@@ -871,6 +875,8 @@ function Start(props: {
   uploading: boolean;
   dropping: boolean;
   onUpload(files: File[]): void;
+  /** Whether a trial can still be taken; undefined until billing answers. */
+  trial: boolean | undefined;
 }) {
   const auth = useAuth();
   createEffect(() => loadStreamChannels(auth.user()?.id));
@@ -1103,7 +1109,7 @@ function Start(props: {
             </Button>
           </form>
           <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5 text-xs">
-            <Show when={props.error} fallback={<ScansLeft />}>
+            <Show when={props.error} fallback={<ScansLeft trial={props.trial} />}>
               <span class="text-destructive" role="alert">
                 {props.error}
               </span>
