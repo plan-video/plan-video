@@ -249,7 +249,7 @@ export function DashboardPlansView() {
       </div>
 
       <Show when={trialDays() > 0 || trialEnd()}>
-        <p class="text-xs leading-4 text-muted-foreground">{trialLimits()}</p>
+        <p class="pt-2 text-center text-xs leading-5 text-balance text-muted-foreground">{trialLimits()}</p>
       </Show>
 
       <AlertDialog open={confirmOpen()} onOpenChange={(open) => !leaving() && setConfirmOpen(open)}>

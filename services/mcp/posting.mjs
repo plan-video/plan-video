@@ -988,9 +988,9 @@ var PLANS = [
     features: [
       msg("15 social accounts"),
       msg("Unlimited posts per month"),
+      msg("150 posts to X a month"),
       msg("Clip Studio, 30 streams a month"),
       msg("50 GB storage"),
-      msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
       msg("4K video export"),
       msg("Templates and saved captions"),

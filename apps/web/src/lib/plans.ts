@@ -94,9 +94,9 @@ export const PLANS: Plan[] = [
     features: [
       msg("15 social accounts"),
       msg("Unlimited posts per month"),
+      msg("150 posts to X a month"),
       msg("Clip Studio, 30 streams a month"),
       msg("50 GB storage"),
-      msg("All networks, X included"),
       msg("Bulk and CSV scheduling"),
       msg("4K video export"),
       msg("Templates and saved captions"),
@@ -193,11 +193,10 @@ export function trialNote(plan: Plan, billing: Billing, accounts?: number): stri
 /** What a free trial holds back, said wherever the trial is offered. */
 export function trialLimits(): string {
   const hours = new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "hour", unitDisplay: "long" }).format(TRIAL_CAPTION_HOURS);
-  return t("The free trial has everything in the plan, with {hours} of auto-captions, clips found in {streams} streams and {posts} posts to X ({links} with a link). One trial per card.", {
+  return t("During the free trial: {hours} of auto-captions, clips from {streams} streams and {posts} posts to X. One trial per card.", {
     hours,
     streams: TRIAL_CLIP_SCANS,
     posts: TRIAL_X_POSTS.posts,
-    links: TRIAL_X_POSTS.links,
   });
 }
 
