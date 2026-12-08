@@ -31,7 +31,7 @@ function styledClip(): ClipEdit {
   clip.looked = true;
   clip.captions = { ...clip.captions, style: "yellow", size: 90, color: "#FFE14D", words: 2, y: 0.2 };
   clip.hook = { ...clip.hook, text: "Ace!", look: "comic", motion: "slide", seconds: 2 };
-  clip.killfeed = { on: true, looked: true, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true };
+  clip.killfeed = { on: true, looked: true, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true, flash: true };
   return clip;
 }
 
@@ -82,7 +82,7 @@ describe("clip templates", () => {
     expect(clip.captions).toMatchObject({ style: "yellow", size: 90, color: "#FFE14D", words: 2, y: 0.2, off: ["b"] });
     expect(clip.hook).toMatchObject({ on: true, text: "No way", look: "comic", motion: "slide", seconds: 2 });
     // The kills aren't read yet, so the killfeed stays off until they are, then shows the saved way.
-    expect(clip.killfeed).toEqual({ on: false, looked: false, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true });
+    expect(clip.killfeed).toEqual({ on: false, looked: false, kills: [], names: "agents", animation: "fade", vibrate: true, shine: true, flash: true });
     // Its facecam hasn't been looked for, so the finder puts the layout in when it is.
     expect(clip.layout).toBe("blurred");
     expect(hasLook(clip, look)).toBe(false);

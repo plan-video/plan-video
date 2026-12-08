@@ -31,7 +31,7 @@ export type ClipLook = {
   captions: Omit<ClipEdit["captions"], "off">;
   hook: Omit<ClipEdit["hook"], "text">;
   /** Where the kills were put and their size, when moved; left out, the clip keeps its own. */
-  killfeed: { names: KillNames; animation: KillfeedAnimation; vibrate: boolean; shine: boolean; x?: number | null; y?: number | null; size?: number };
+  killfeed: { names: KillNames; animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Saved before lines were, templates have none: they leave the clip's own. */
   lines?: ClipLines;
   /** The channel tag without its name, which is each clip's own; left out, the clip keeps its own. */
@@ -82,6 +82,7 @@ export function lookOf(clip: ClipEdit): ClipLook {
       animation: clip.killfeed?.animation ?? "slide",
       vibrate: !!clip.killfeed?.vibrate,
       shine: !!clip.killfeed?.shine,
+      flash: !!clip.killfeed?.flash,
       ...(placedKills(clip) ? killPlace(clip) : {}),
     },
     ...(clip.lines ? { lines: { ...clip.lines } } : {}),
@@ -264,6 +265,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     (["none", "slide", "fade"] satisfies KillfeedAnimation[]).includes(killfeed.animation) &&
     typeof killfeed.vibrate === "boolean" &&
     typeof killfeed.shine === "boolean" &&
+    (killfeed.flash === undefined || typeof killfeed.flash === "boolean") &&
     (killfeed.x === undefined || killfeed.x === null || (isShare(killfeed.x) && killfeed.x >= 0 && killfeed.x <= 1)) &&
     (killfeed.y === undefined || killfeed.y === null || (isShare(killfeed.y) && killfeed.y >= 0 && killfeed.y <= 1)) &&
     (killfeed.size === undefined || (isShare(killfeed.size) && killfeed.size >= KILL_SIZE.min && killfeed.size <= KILL_SIZE.max)) &&

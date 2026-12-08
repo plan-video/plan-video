@@ -282,6 +282,14 @@ describe("clip studio", () => {
     const before = clipMade(clip);
     clip.killfeed.shine = true;
     expect(clipMade(clip)).not.toBe(before);
+    expect(clipPostOptions(clip, 0).visuals).toBeUndefined();
+    clip.killfeed.flash = true;
+    expect(clipPostOptions(clip, 0).visuals).toEqual([
+      { kind: "killFlash", strength: "medium", start: 2, end: 2.27 },
+      { kind: "killFlash", strength: "medium", start: 23, end: 23.27 },
+    ]);
+    clip.killfeed.kills[0]!.enemyKill = true;
+    expect(clipPostOptions(clip, 0).visuals!.map(({ start }) => start)).toEqual([2]);
     clip.killfeed.names = "agents";
     clip.killfeed.kills[0]!.killer.name = "tarik";
     expect(clipKills(clip).map(({ kill }) => kill.killer.name)).toEqual([DEFAULT_KILLFEED.killer.agent, DEFAULT_KILLFEED.killer.agent]);
