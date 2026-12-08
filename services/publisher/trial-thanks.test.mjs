@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createTrialNudges } from "./trial-nudge.mjs";
 import { composeTrialThanks, createTrialThanks, firstName } from "./trial-thanks.mjs";
 import { createWelcomes } from "./welcome.mjs";
 
@@ -32,4 +33,17 @@ test("asks only for trials that started more than 2½ minutes and less than a da
   await createTrialThanks({ db, mailer: { send() {} }, now: () => now }).send();
   assert.equal(args.ready_before, "2026-12-05T11:57:30.000Z");
   assert.equal(args.since, "2026-12-04T12:00:00.000Z");
+});
+
+test("the day-2 email asks for trials that started 2 to 3 days ago and links to the copy's own Clip Studio", async () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  let args;
+  const sent = [];
+  const db = { async rpc(name, given) { assert.equal(name, "publisher_trial_nudges_due"); args = given; return [{ user_id: "u1", email: "ada@example.com", name: "ada", attempts: 0 }]; }, async upsert() {} };
+  const mailer = { async send(email) { sent.push(email); return "sent"; } };
+  await createTrialNudges({ db, mailer, publicUrl: "https://clips.example.com/", now: () => now }).send();
+  assert.equal(args.ready_before, "2026-12-06T12:00:00.000Z");
+  assert.equal(args.since, "2026-12-05T12:00:00.000Z");
+  assert.equal(sent[0].key, "trial-nudge-u1");
+  assert.match(sent[0].text, /^Hi Ada,\n[\s\S]*\nhttps:\/\/clips\.example\.com\/dashboard\?dashboard=clips\n/);
 });

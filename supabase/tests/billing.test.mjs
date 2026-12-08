@@ -181,3 +181,28 @@ test("a paid plan's clip scans count each stream once a month, are read by their
   await call(`/rest/v1/scan_usage?user_id=eq.${person.id}`, { token: person.token, method: "PATCH", body: { seconds: 0 } });
   assert.equal(sql(`select seconds from public.scan_usage where user_id = '${person.id}';`), "90");
 });
+
+test("the day-2 trial email goes once to running trials with no stream clipped since the trial started", async () => {
+  const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const trial = async (name, { started = 50, until = 100, scannedAt = [] } = {}) => {
+    const person = await makeUser(name);
+    sql(`update public.user_data set trial_started_at = '${hoursAgo(started)}', trial_until = '${hoursAgo(-until)}' where id = '${person.id}';`);
+    scannedAt.forEach((hours, index) =>
+      sql(`insert into public.trial_clip_scans (user_id, stream, created_at) values ('${person.id}', 'stream-${index}', '${hoursAgo(hours)}');`));
+    return person;
+  };
+  const idle = await trial("nudge-idle");
+  const freeScanOnly = await trial("nudge-free-scan", { scannedAt: [60] });
+  const clipped = await trial("nudge-clipped", { scannedAt: [60, 10] });
+  const ended = await trial("nudge-ended", { until: -1 });
+  const tooSoon = await trial("nudge-too-soon", { started: 20 });
+  const ours = new Set([idle, freeScanOnly, clipped, ended, tooSoon].map((person) => person.id));
+  const due = async () => {
+    const people = await rpc(SERVICE, "publisher_trial_nudges_due", { since: hoursAgo(72), ready_before: hoursAgo(48), max_attempts: 5, size: 500 });
+    return people.filter((person) => ours.has(person.user_id)).map((person) => person.user_id).sort();
+  };
+  assert.deepEqual(await due(), [idle.id, freeScanOnly.id].sort());
+  sql(`insert into public.trial_nudges (user_id, attempts, sent_at) values ('${idle.id}', 1, now());`);
+  assert.deepEqual(await due(), [freeScanOnly.id]);
+  await refuses(rpc(idle.token, "publisher_trial_nudges_due", { since: hoursAgo(72), ready_before: hoursAgo(48), max_attempts: 5, size: 500 }), "42501");
+});
