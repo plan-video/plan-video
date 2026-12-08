@@ -399,10 +399,10 @@ export function ClipEditor(props: ClipEditorProps) {
     const hit = pictureAt(ctx, at.x, at.y);
     if (!hit) {
       setChosenBox(null);
+      setEditingPicture(null);
       const { caption, auto } = captionsDrawn(ctx);
       if (!caption || !nearCaptions(caption.box, at)) return;
       grabbed = true;
-      setEditingPicture(null);
       showInspectorTab("captions");
       // One already moved on its own keeps moving on its own.
       const one = captionDrag() === "one" || caption.own !== undefined;
