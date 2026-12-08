@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { getTextLook } from "@plan.video/runtime";
 
-import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, buildPost, captionsPlace, dropKeys, hookMiddle, killfeedBoxes, postLayout, type PostHook, type PostImage } from "./post-builder";
+import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionsPlace, dropKeys, hookMiddle, killfeedBoxes, killYAt, postLayout, type PostHook, type PostImage } from "./post-builder";
 import { tagWindow } from "./clip-tag";
 import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
 import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
@@ -348,11 +348,25 @@ describe("killfeedBoxes", () => {
   const kill = (start: number, end: number) => ({ width: 640, height: 80, start, end });
   const none = { captions: null, hook: null };
 
-  it("stacks kills that are up together, and a later one takes the top row once it's free", () => {
+  it("stacks kills as the game does: a new one under those still up, sliding up as ones above it leave", () => {
     const { slots } = postLayout("blurred", source);
-    const boxes = killfeedBoxes(slots, [kill(0, 5), kill(1, 6), kill(5.5, 10)], none);
-    expect(boxes[1]!.y).toBe(boxes[0]!.y + KILL_HEIGHT + 8);
-    expect(boxes[2]!.y).toBe(boxes[0]!.y);
+    const step = KILL_HEIGHT + 8;
+    // Phoenix in his ult, Phoenix for real, Fade, XUnseenProX.
+    const boxes = killfeedBoxes(slots, [kill(3, 8.2), kill(7.5, 12.7), kill(9.1, 14.3), kill(10.7, 15.9)], none);
+    const top = boxes[0]!.y;
+    const rowAt = (i: number, time: number) => (killYAt(boxes[i]!, time) - top) / step;
+    // The second Phoenix comes in under the first, and moves up once it has gone.
+    expect(rowAt(1, 7.5)).toBe(1);
+    expect(rowAt(1, 8.2 + KILL_RISE_SECONDS)).toBe(0);
+    // Fade comes in under Phoenix, never above it; XUnseenProX right under Fade.
+    expect(rowAt(2, 9.1)).toBe(1);
+    expect(rowAt(3, 10.7)).toBe(2);
+    // Phoenix leaves and the two under it close up, in order.
+    expect(rowAt(2, 12.7 + KILL_RISE_SECONDS)).toBe(0);
+    expect(rowAt(3, 12.7 + KILL_RISE_SECONDS)).toBe(1);
+    // Halfway through a slide it is between the two rows.
+    expect(rowAt(1, 8.2 + KILL_RISE_SECONDS / 2)).toBeGreaterThan(0);
+    expect(rowAt(1, 8.2 + KILL_RISE_SECONDS / 2)).toBeLessThan(1);
     for (const box of boxes) {
       expect(box.x + box.width).toBe(1080 - 32);
       expect(box.width).toBe(KILL_HEIGHT * 8);
@@ -429,6 +443,23 @@ describe("killfeedBoxes", () => {
     expect(rect.children[0]).toMatchObject({ tag: "imagePaint", props: { src: "killfeed/a.png" } });
     expect(rect.children.slice(1).map((child) => child.props.type)).toEqual(["slideRight", "fade"]);
   });
+
+  it("slides a kill up in the post where the preview does, once the one above it has gone", () => {
+    const kills = [
+      { src: "killfeed/a.png", width: 640, height: 80, start: 2, end: 7 },
+      { src: "killfeed/b.png", width: 640, height: 80, start: 4, end: 9 },
+    ];
+    const rects = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "split", captions: null, kills }).children.filter((child) => child.tag === "rect");
+    expect(rects[0]!.children.some((child) => child.tag === "keyframeTrack")).toBe(false);
+    const track = rects[1]!.children.find((child) => child.tag === "keyframeTrack")!;
+    expect(track.props.property).toBe("offsetY");
+    const keys = track.children.map((key) => key.props as { time: number; value: number });
+    // On the kill's own clock: still at 3 s in, when the first leaves, up a whole row once the slide is done.
+    expect(keys[0]).toMatchObject({ time: 3, value: 0 });
+    expect(keys[1]).toMatchObject({ time: 3 + KILL_RISE_SECONDS, value: -(KILL_HEIGHT + 8) });
+    expect((rects[1]!.props.y as number) + keys[1]!.value).toBe(rects[0]!.props.y);
+  });
+
 
   it("gives each kill the animation, vibrate and shine picked, as the editor does", () => {
     const kill = (killMotion: Parameters<typeof buildPost>[0]["killMotion"]) =>

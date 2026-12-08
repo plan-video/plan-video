@@ -11,7 +11,7 @@ import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, getTextL
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
 import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
-import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
+import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, killYAt, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
@@ -768,8 +768,9 @@ function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKi
   );
   if (boxes[0]) killAnchors.set(ctx, { x: boxes[0].x + boxes[0].width / 2, y: boxes[0].y });
   let around: Box | null = null;
-  boxes.forEach((box, i) => {
-    if (time < box.start || time >= box.end) return;
+  boxes.forEach((stackedBox, i) => {
+    if (time < stackedBox.start || time >= stackedBox.end) return;
+    const box = { ...stackedBox, y: killYAt(stackedBox, time) };
     around = around ? unionBox(around, box) : { x: box.x, y: box.y, width: box.width, height: box.height };
     if (still) {
       ctx.save();

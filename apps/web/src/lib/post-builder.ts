@@ -513,12 +513,53 @@ const KILL_TOP = 200;
 const KILL_CAPTION_SIZE = 80;
 export const KILL_IN_SECONDS = 0.25;
 export const KILL_OUT_SECONDS = 0.3;
+/** How long a kill takes to slide up into the place of one that left. */
+export const KILL_RISE_SECONDS = 0.15;
 
-export type KillBox = Box & { start: number; end: number };
+/** `y` is where it comes in; each of `rises` moves it up to a new `y` from `at` seconds into the post. */
+export type KillBox = Box & { start: number; end: number; rises?: { at: number; y: number }[] };
+
+type Timed = { start: number; end: number };
 
 /**
- * Where each kill goes: in the gameplay's top right, under the hook and any captions there, each new
- * one in the highest row free when it comes in. `kills` are in order; their size gives the shape.
+ * Each kill's row over its life, as the game stacks its feed: a new one joins under the ones still up, and when
+ * one above it leaves, it moves up a row. `{ at, row }` from its start, then at each move.
+ */
+export function stackRows(kills: Timed[]): { at: number; row: number }[][] {
+  return kills.map((kill, i) => {
+    const above = kills.filter((other, j) => (other.start < kill.start || (other.start === kill.start && j < i)) && other.end > kill.start);
+    const rows = [{ at: kill.start, row: above.length }];
+    for (const end of above.map((other) => other.end).filter((end) => end < kill.end).sort((a, b) => a - b)) rows.push({ at: end, row: rows.at(-1)!.row - 1 });
+    return rows;
+  });
+}
+
+/** Boxes for kills stacked by `stackRows`, `yOf` placing a row for the kill it's given. */
+function stacked(kills: Timed[], yOf: (row: number, kill: number) => number, box: (kill: number) => Omit<Box, "y">): KillBox[] {
+  return stackRows(kills).map((rows, i) => {
+    const [first, ...moves] = rows;
+    return { ...box(i), y: yOf(first!.row, i), start: kills[i]!.start, end: kills[i]!.end, ...(moves.length ? { rises: moves.map((move) => ({ at: move.at, y: yOf(move.row, i) })) } : {}) };
+  });
+}
+
+/** Where a kill's top is `time` seconds into the post, sliding up as `rises` say. */
+export function killYAt(box: KillBox, time: number): number {
+  let y = box.y;
+  let free = box.start;
+  for (const rise of box.rises ?? []) {
+    const at = Math.max(free, rise.at);
+    free = at + KILL_RISE_SECONDS;
+    if (time <= at) break;
+    const done = Math.min(1, (time - at) / KILL_RISE_SECONDS);
+    if (done < 1) return y + (rise.y - y) * (1 - (1 - done) ** 3);
+    y = rise.y;
+  }
+  return y;
+}
+
+/**
+ * Where each kill goes: in the gameplay's top right, under the hook and any captions there, each new one under
+ * those still up when it comes in. `kills` are in order; their size gives the shape.
  */
 export function killfeedBoxes(
   slots: Slot[],
@@ -541,13 +582,9 @@ export function killfeedBoxes(
   if (words && words.middle + words.size > top - KILL_GAP && words.middle - words.size < top + 3 * killHeight) {
     top = words.middle + words.size + KILL_MARGIN;
   }
-  const rows: number[] = [];
-  return kills.map((kill) => {
-    let row = rows.findIndex((until) => until <= kill.start);
-    if (row < 0) row = rows.length;
-    rows[row] = kill.end;
-    const width = Math.round((killHeight * kill.width) / kill.height);
-    return { x: Math.max(0, right - width), y: Math.round(top + row * (killHeight + KILL_GAP)), width, height: killHeight, start: kill.start, end: kill.end };
+  return stacked(kills, (row) => Math.round(top + row * (killHeight + KILL_GAP)), (i) => {
+    const width = Math.round((killHeight * kills[i]!.width) / kills[i]!.height);
+    return { x: Math.max(0, right - width), width, height: killHeight };
   });
 }
 
@@ -557,40 +594,34 @@ const FEED_KILL_WIDTH = 0.8;
 
 /** In a layout's own killfeed: centred, stacked down from its top, as big as the most kills shown at once allow. */
 function feedBoxes(area: Box, kills: { width: number; height: number; start: number; end: number }[], size: number): KillBox[] {
-  const rows: number[] = [];
-  const placed = kills.map((kill) => {
-    let row = rows.findIndex((until) => until <= kill.start);
-    if (row < 0) row = rows.length;
-    rows[row] = kill.end;
-    return row;
-  });
   const top = Math.max(area.y, KILL_TOP);
   const room = area.y + area.height - top;
-  const count = Math.max(1, rows.length);
+  const count = Math.max(1, ...stackRows(kills).map(([first]) => first!.row + 1));
   const height = Math.min(Math.round(FEED_KILL_HEIGHT * size), Math.floor((room - (count - 1) * KILL_GAP) / count));
-  return kills.map((kill, i) => {
-    const shown = Math.min(height, (area.width * FEED_KILL_WIDTH * kill.height) / kill.width);
-    const width = Math.round((shown * kill.width) / kill.height);
-    const y = top + placed[i]! * (height + KILL_GAP) + (height - shown) / 2;
-    return { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(y), width, height: Math.round(shown), start: kill.start, end: kill.end };
-  });
+  const shown = kills.map((kill) => Math.min(height, (area.width * FEED_KILL_WIDTH * kill.height) / kill.width));
+  return stacked(
+    kills,
+    (row, i) => Math.round(top + row * (height + KILL_GAP) + (height - shown[i]!) / 2),
+    (i) => {
+      const width = Math.round((shown[i]! * kills[i]!.width) / kills[i]!.height);
+      return { x: Math.round(area.x + (area.width - width) / 2), width, height: Math.round(shown[i]!) };
+    },
+  );
 }
 
 /** Where the person put the killfeed: the middle of its top as shares of the frame (null where it goes by itself), and its size against the usual. */
 export type KillPlace = { x: number | null; y: number | null; size: number };
 
-/** Stacked down from (x, y), each new one in the highest row free when it comes in, every one whole on the frame. */
+/** Stacked down from (x, y) as the game stacks them, every one whole on the frame. */
 function placedBoxes(x: number, y: number, kills: { width: number; height: number; start: number; end: number }[], height: number): KillBox[] {
-  const rows: number[] = [];
-  return kills.map((kill) => {
-    let row = rows.findIndex((until) => until <= kill.start);
-    if (row < 0) row = rows.length;
-    rows[row] = kill.end;
-    const width = Math.round((height * kill.width) / kill.height);
-    const left = Math.min(LAYOUT_WIDTH - width, Math.max(0, x * LAYOUT_WIDTH - width / 2));
-    const top = Math.min(LAYOUT_HEIGHT - height, Math.max(0, y * LAYOUT_HEIGHT + row * (height + KILL_GAP)));
-    return { x: Math.round(left), y: Math.round(top), width, height, start: kill.start, end: kill.end };
-  });
+  return stacked(
+    kills,
+    (row) => Math.round(Math.min(LAYOUT_HEIGHT - height, Math.max(0, y * LAYOUT_HEIGHT + row * (height + KILL_GAP)))),
+    (i) => {
+      const width = Math.round((height * kills[i]!.width) / kills[i]!.height);
+      return { x: Math.round(Math.min(LAYOUT_WIDTH - width, Math.max(0, x * LAYOUT_WIDTH - width / 2))), width, height };
+    },
+  );
 }
 
 /** Half the hook's height at two lines, its box included. */
@@ -654,8 +685,25 @@ function killNode(kill: PostKill, box: KillBox, n: number, motion: PostKillMotio
       ...(motion.animation === "fade" ? [node("animation", { type: "fade", duration: KILL_IN_SECONDS })] : []),
       ...(motion.animation !== "none" ? [node("animation", { type: "fade", phase: "out", duration: KILL_OUT_SECONDS })] : []),
       ...(motion.vibrate ? [node("animation", { type: "vibrate", phase: "loop", duration: VIBRATE_SECONDS })] : []),
+      ...(box.rises?.length ? [keyNodes("offsetY", riseKeys(box))] : []),
     ],
   );
+}
+
+const EASE_OUT_CUBIC = "cubicBezier(0.33,1,0.68,1)";
+
+/** The kill's slides up as offsets from where it came in, on its own clock, eased as `killYAt` eases them. */
+function riseKeys(box: KillBox): EffectKey[] {
+  const keys: EffectKey[] = [];
+  let from = 0;
+  let free = 0;
+  for (const rise of box.rises ?? []) {
+    const at = Math.max(free, Math.round((rise.at - box.start) * 1000) / 1000);
+    free = Math.round((at + KILL_RISE_SECONDS) * 1000) / 1000;
+    keys.push({ time: at, value: from, easing: EASE_OUT_CUBIC }, { time: free, value: rise.y - box.y });
+    from = rise.y - box.y;
+  }
+  return keys;
 }
 
 /** Where the captions' middle goes on a layout, as a share of the frame's height. */
