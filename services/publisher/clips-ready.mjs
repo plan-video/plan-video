@@ -55,8 +55,12 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   const footer = "You got this email because Clip Studio finished a scan while you were away.";
   const address = "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands";
 
+  const preview = tops[0] ? `Top pick: ${tops[0]}` : intro;
+  // Gmail can take its inbox preview from the start of this, so it doesn't open with the subject again.
   const text = [
-    subject,
+    preview,
+    "",
+    `${headline} ${subline}`,
     "",
     intro,
     "",
@@ -107,7 +111,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
     </style>
   </head>
   <body class="body" style="margin:0;padding:0;background-color:#ffffff;-webkit-text-size-adjust:100%;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(tops[0] ? `Top pick: ${tops[0]}` : intro)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(preview)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;">
       <tr>
         <td align="center" style="padding:24px 12px 48px 12px;">
