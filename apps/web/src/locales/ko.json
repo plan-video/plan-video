@@ -4516,5 +4516,15 @@
   "Viral moments": "바이럴 순간",
   "What to find": "찾을 것",
   "Where to look": "찾을 구간",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#킬}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#킬}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "{title}에서 {count, plural, other {클립 #개}}",
+  "Edit and post these clips": "이 클립을 편집하고 게시",
+  "Downloads carry a small plan.video mark": "다운로드에 작은 plan.video 마크가 들어가요",
+  "Your free stream is used": "무료 방송을 사용했어요",
+  "Continue with Free": "무료로 계속",
+  "Find clips in {count} more streams": "방송 {count}개에서 클립 더 찾기",
+  "Download without the mark": "마크 없이 다운로드",
+  "{hours} of auto-captions": "자동 자막 {hours}",
+  "{days} days free": "{days}일 무료",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "이후 월 {price}. {date} 전에 취소하면 요금이 없어요."
 }

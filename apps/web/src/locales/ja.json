@@ -4516,5 +4516,15 @@
   "Viral moments": "バズる瞬間",
   "What to find": "見つけるもの",
   "Where to look": "探す範囲",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#キル}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#キル}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "{title} から {count, plural, other {# 本のクリップ}}",
+  "Edit and post these clips": "このクリップを編集・投稿",
+  "Downloads carry a small plan.video mark": "ダウンロードには小さな plan.video マークが入ります",
+  "Your free stream is used": "無料の配信は使用済みです",
+  "Continue with Free": "無料で続ける",
+  "Find clips in {count} more streams": "さらに {count} 本の配信からクリップを見つける",
+  "Download without the mark": "マークなしでダウンロード",
+  "{hours} of auto-captions": "自動字幕 {hours}",
+  "{days} days free": "{days} 日間無料",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "その後は月 {price}。{date} より前に解約すれば料金はかかりません。"
 }

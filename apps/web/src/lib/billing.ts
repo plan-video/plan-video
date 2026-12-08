@@ -37,7 +37,7 @@ export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
 export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number };
 
 /** Where the checkout was started, for analytics. */
-export type CheckoutFrom = "plans" | "site" | "clips_limit" | "watermark";
+export type CheckoutFrom = "plans" | "site" | "clips_limit" | "watermark" | "clips_offer";
 
 export type CheckoutResult = { scheduled?: ScheduledChange; updated?: boolean };
 

@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { learnPace } from "@/lib/scan-pace";
 import { ClipsRefused, scanStream, stopScanning, type ScanFind, type ScanRange, type ScanStep, type StreamVideo } from "@/lib/stream-clips";
 import { templateForNewClips } from "./clip-templates";
-import { openReadyStream, setReadyStream } from "./scan-ready";
+import { openReadyStream, setJustFoundStream, setReadyStream } from "./scan-ready";
 
 /** `since` is when the current step began. */
 export type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean; since: number };
@@ -113,6 +113,8 @@ export async function startScan(userId: string | undefined, request: ScanRequest
     await saveStream(userId, stream).catch(() => {});
     track("clips_found", { count: stream.clips.filter((clip) => !before?.clips.includes(clip)).length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
     if (before && !result.moments.length) toast(t("No new clips were found"), { description: stream.video.title });
+    // A scan joined after a reload no longer knows it was a rescan, but a rescanned stream was saved before.
+    if (!before && result.moments.length) setJustFoundStream(userId, stream.video.id);
     if (page) page(stream);
     else if (result.moments.length) {
       setReadyStream(stream.video.id);

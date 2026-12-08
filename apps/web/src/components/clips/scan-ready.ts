@@ -14,6 +14,28 @@ const [ready, setReady] = createSignal<string | null>(null);
 export const readyStream = ready;
 export const setReadyStream = setReady;
 
+const FOUND_KEY = "clips-offer-due:";
+const [found, setFound] = createSignal<string | null>(null);
+
+/** The stream a first scan just found clips in, until it's opened and followed by the plan choice. Kept over a reload. */
+export function justFoundStream(userId: string) {
+  const now = found();
+  if (now) return now;
+  try {
+    return localStorage.getItem(FOUND_KEY + userId);
+  } catch {
+    return null;
+  }
+}
+
+export function setJustFoundStream(userId: string | undefined, id: string | null) {
+  try {
+    if (userId && id) localStorage.setItem(FOUND_KEY + userId, id);
+    else if (userId) localStorage.removeItem(FOUND_KEY + userId);
+  } catch {}
+  setFound(id);
+}
+
 let opener: ((id: string) => void) | null = null;
 
 /** How the "clips are ready" toast and the Clip Studio dot open the stream. */

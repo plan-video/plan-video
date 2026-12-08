@@ -4516,5 +4516,15 @@
   "Viral moments": "Virale momenten",
   "What to find": "Wat zoeken",
   "Where to look": "Waar zoeken",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# kill} other {# kills}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# kill} other {# kills}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "{count, plural, one {# clip} other {# clips}} uit {title}",
+  "Edit and post these clips": "Bewerk en post deze clips",
+  "Downloads carry a small plan.video mark": "Downloads krijgen een klein plan.video-merkje",
+  "Your free stream is used": "Je gratis stream is gebruikt",
+  "Continue with Free": "Doorgaan met Free",
+  "Find clips in {count} more streams": "Vind clips in nog {count} streams",
+  "Download without the mark": "Download zonder het merkje",
+  "{hours} of auto-captions": "{hours} automatische ondertitels",
+  "{days} days free": "{days} dagen gratis",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "Daarna {price} per maand. Zeg op vóór {date} en je betaalt niets."
 }

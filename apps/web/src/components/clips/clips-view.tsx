@@ -27,7 +27,7 @@ import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, i
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
 import { billingAccount } from "@/lib/billing";
-import { TRIAL_CLIP_SCANS } from "@/lib/plans";
+import { TRIAL_CLIP_SCANS, TRIAL_DAYS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
 import { takeHandedUploads } from "@/lib/handed-uploads";
@@ -55,6 +55,8 @@ import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 import { FindClipsSheet, type FindAsk, type FindChoice, type StreamShown } from "./find-clips-sheet";
+import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
+import { justFoundStream, setJustFoundStream } from "./scan-ready";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -481,10 +483,37 @@ export function DashboardClipsView() {
   /** Free with a trial still to take: the offer stands where "Find clips again" was, since Free's rescans are mostly used up. */
   const trialDays = () => (auth.isPro() ? 0 : (billing()?.trialDays ?? 0));
 
+  /** The stream whose free scan just finished, shown first as the choice between Free and the trial. */
+  const [offering, setOffering] = createSignal<string | null>(null);
+  createEffect(() => {
+    const user = userId();
+    const id = user && justFoundStream(user);
+    if (!id || open.stream?.video.id !== id || inGuestMode() || offering() || billing.loading) return;
+    // Only the first look at these clips: if the trial no longer applies then, the step is never owed again.
+    setJustFoundStream(user, null);
+    if (trialDays() <= 0 || scanOfferSeen(user)) return;
+    markScanOfferSeen(user);
+    setOffering(id);
+    track("clips_offer_shown");
+  });
+  /** `?offer` shows the step on the next stream opened, to see how it looks: nothing is counted and Checkout stays shut. */
+  const [previewing, setPreviewing] = createSignal(false);
+  createEffect(() => {
+    const stream = open.stream;
+    if (typeof params.offer !== "string" || !stream) return;
+    setParams({ offer: undefined }, { replace: true });
+    setPreviewing(true);
+    setOffering(stream.video.id);
+  });
+  const offered = () => {
+    const stream = open.stream;
+    return stream && offering() === stream.video.id ? stream : undefined;
+  };
+
   const crumbs = () => {
     const stream = open.stream;
     if (!stream) return undefined;
-    const clip = selected();
+    const clip = offered() ? undefined : selected();
     // A viewer's clip is its own stream, so its title would show twice.
     const viewer = isViewerClip(stream.video.id);
     return [
@@ -565,6 +594,7 @@ export function DashboardClipsView() {
           <PageSkeleton kind="clips" />
         </Match>
         <Match when={scan()}>{(now) => <Scanning scan={now()} onStop={stop} />}</Match>
+        <Match when={offered()}>{(stream) => <ScanOffer stream={stream()} trialDays={trialDays() || TRIAL_DAYS} preview={previewing()} onFree={() => (setOffering(null), setPreviewing(false))} />}</Match>
         <Match when={open.stream}>
           {(stream) => (
             <div class="flex min-h-0 flex-1 overflow-hidden">

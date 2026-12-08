@@ -4516,5 +4516,15 @@
   "Viral moments": "Momenti virali",
   "What to find": "Cosa trovare",
   "Where to look": "Dove cercare",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# uccisione} other {# uccisioni}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# uccisione} other {# uccisioni}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "{count, plural, one {# clip} other {# clip}} da {title}",
+  "Edit and post these clips": "Modifica e pubblica questi clip",
+  "Downloads carry a small plan.video mark": "I download hanno un piccolo marchio plan.video",
+  "Your free stream is used": "Hai usato il tuo stream gratuito",
+  "Continue with Free": "Continua con Free",
+  "Find clips in {count} more streams": "Trova clip in altri {count} stream",
+  "Download without the mark": "Scarica senza il marchio",
+  "{hours} of auto-captions": "{hours} di sottotitoli automatici",
+  "{days} days free": "{days} giorni gratis",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "Poi {price} al mese. Annulla prima del {date} e non paghi nulla."
 }

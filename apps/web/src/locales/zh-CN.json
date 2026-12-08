@@ -4516,5 +4516,15 @@
   "Viral moments": "爆款时刻",
   "What to find": "要找什么",
   "Where to look": "在哪里找",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#杀}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#杀}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "来自 {title} 的 {count, plural, other {# 个片段}}",
+  "Edit and post these clips": "编辑并发布这些片段",
+  "Downloads carry a small plan.video mark": "下载的视频会带一个小小的 plan.video 标记",
+  "Your free stream is used": "你的免费直播次数已用完",
+  "Continue with Free": "继续使用免费版",
+  "Find clips in {count} more streams": "再从 {count} 场直播中找片段",
+  "Download without the mark": "下载无标记视频",
+  "{hours} of auto-captions": "{hours}自动字幕",
+  "{days} days free": "免费 {days} 天",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "之后每月 {price}。在 {date} 前取消即不收费。"
 }

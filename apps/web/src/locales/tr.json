@@ -4516,5 +4516,15 @@
   "Viral moments": "Viral anlar",
   "What to find": "Ne bulunsun",
   "Where to look": "Nerede aransın",
-  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# leş} other {# leş}}"
+  "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# leş} other {# leş}}",
+  "{count, plural, one {# clip} other {# clips}} from {title}": "{title} yayınından {count, plural, other {# klip}}",
+  "Edit and post these clips": "Bu klipleri düzenle ve paylaş",
+  "Downloads carry a small plan.video mark": "İndirmelerde küçük bir plan.video işareti olur",
+  "Your free stream is used": "Ücretsiz yayının kullanıldı",
+  "Continue with Free": "Ücretsiz ile devam et",
+  "Find clips in {count} more streams": "{count} yayında daha klip bul",
+  "Download without the mark": "İşaret olmadan indir",
+  "{hours} of auto-captions": "{hours} otomatik altyazı",
+  "{days} days free": "{days} gün ücretsiz",
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "Sonra ayda {price}. {date} tarihinden önce iptal edersen hiçbir şey ödemezsin."
 }
