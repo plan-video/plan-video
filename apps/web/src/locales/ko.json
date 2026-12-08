@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, other {킬 #개를 장면에 추가}}",
   "Vibrate": "진동",
   "Shine": "빛나라",
+  "Kill flash": "킬 플래시",
   "Kill {n}": "킬 {n}",
   "Remove kill {n}": "킬 {n} 제거",
   "Agents": "에이전트",

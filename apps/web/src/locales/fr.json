@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, one {Ajouter # kill à la scène} other {Ajouter # kills à la scène}}",
   "Vibrate": "Vibrer",
   "Shine": "Brille",
+  "Kill flash": "Flash de kill",
   "Kill {n}": "Kill {n}",
   "Remove kill {n}": "Retirer le kill {n}",
   "Agents": "Agents",

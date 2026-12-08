@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, other {添加 # 个击杀到场景}}",
   "Vibrate": "震动",
   "Shine": "闪耀",
+  "Kill flash": "击杀闪光",
   "Kill {n}": "击杀 {n}",
   "Remove kill {n}": "移除击杀 {n}",
   "Agents": "智能体",

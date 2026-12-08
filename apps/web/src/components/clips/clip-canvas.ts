@@ -9,15 +9,15 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
-import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, type ClipEdit } from "@/lib/clip-studio";
+import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
-import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, killYAt, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
+import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
 import { clipLength } from "@/lib/clip-cuts";
 import { textAlignOf, textWindow, type ClipText } from "@/lib/clip-texts";
-import { clipVisuals, visualPose } from "@/lib/clip-visual-effects";
+import { visualPose } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, tagWords } from "@/lib/clip-tag";
 
@@ -258,13 +258,13 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
 /** The runtime's ease for fades and slides. */
 const easeOut = (progress: number) => 1 - (1 - Math.min(1, Math.max(0, progress))) ** 3;
 
-function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: PictureImages) {
+function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: PictureImages, seconds: number) {
   const { hook } = clip;
   const text = hook.text.trim();
-  if (!hook.on || !text || time >= hook.seconds) return;
+  if (!hook.on || !text || time >= seconds) return;
   const look = hookLook(clip);
   const motion = hookMotionOf(hook);
-  const comeIn = hookInSeconds(motion, text, hook.seconds);
+  const comeIn = hookInSeconds(motion, text, seconds);
   const size = hook.size * look.size * scale;
   setFont(ctx, look, size);
   ctx.textAlign = "center";
@@ -277,11 +277,11 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   if (!placed) return;
   const middle = hookMiddle(slots, placed) * scale;
   ctx.save();
-  let alpha = motion === "drop" ? 1 : Math.min(1, Math.max(0, (hook.seconds - time) / HOOK_OUT_SECONDS));
+  let alpha = motion === "drop" ? 1 : Math.min(1, Math.max(0, (seconds - time) / HOOK_OUT_SECONDS));
   let offset = 0;
   let shift = 0;
   if (motion === "drop") {
-    const keys = dropKeys(hook.seconds);
+    const keys = dropKeys(seconds);
     offset = sampleKeys(keys.offsetY, time) * scale;
     shift = sampleKeys(keys.offsetX, time) * scale;
     const blur = sampleKeys(keys.blur, time) * scale;
@@ -758,14 +758,8 @@ function shined(picture: HTMLCanvasElement, middle: number, width: number, heigh
 
 /** The killfeed where the post puts it, moving and shining as the project's animations and shader do. */
 /** Returns the box around the kills up at `time`, null when none is; held still while `still`, so they can be seen and dragged. */
-function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKill[], slots: Slot[], time: number, scale: number, middle: number, still: boolean): Box | null {
+function drawKills(ctx: CanvasRenderingContext2D, clip: ClipEdit, kills: DrawnKill[], boxes: KillBox[], time: number, scale: number, still: boolean): Box | null {
   const motion = killMotion(clip);
-  const boxes = killfeedBoxes(
-    slots,
-    kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end })),
-    { captions: clip.captions.on ? { middle: middle / scale, size: clip.captions.size } : null, hook: postHook(clip) },
-    killPlace(clip),
-  );
   if (boxes[0]) killAnchors.set(ctx, { x: boxes[0].x + boxes[0].width / 2, y: boxes[0].y });
   let around: Box | null = null;
   boxes.forEach((stackedBox, i) => {
@@ -834,7 +828,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: P
 }
 
 /** Where the tag, pictures, chat, killfeed and hook sit at any point in the clip, on the layout. */
-function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[], captionsMiddle: number | null, kills: DrawnKill[], images: PictureImages, tag: DrawnTag | null, chats: DrawnImages | null): Box[] {
+function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[], captionsMiddle: number | null, killBoxes: KillBox[], images: PictureImages, tag: DrawnTag | null, chats: DrawnImages | null): Box[] {
   const boxes: Box[] = [];
   if (tag) {
     const { x, y } = clipTagOf(clip.tag);
@@ -855,10 +849,7 @@ function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[
     chatPlaces(shown).forEach((place, i) => boxes.push(captionImageBox(null, { width: shown[i]!.picture.width, height: shown[i]!.picture.height, ...place })));
   }
   const hook = postHook(clip);
-  if (kills.length) {
-    const sizes = kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end }));
-    boxes.push(...killfeedBoxes(slots, sizes, { captions: clip.captions.on && captionsMiddle !== null ? { middle: captionsMiddle, size: clip.captions.size } : null, hook }, killPlace(clip)));
-  }
+  boxes.push(...killBoxes);
   const text = clip.hook.text.trim();
   if (hook && clip.hook.on && text) {
     const look = hookLook(clip);
@@ -899,13 +890,25 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   const sourceHeight = source?.videoHeight ?? 0;
   let middle = (clip.captions.y ?? 0.72) * LAYOUT_HEIGHT * scale;
   let shownSlots: Slot[] = [];
+  let frame: KillFrame | undefined;
   let auto: number | null = null;
+  let killBoxes: KillBox[] = [];
+  let hookSeconds = clip.hook.seconds;
   if (source && sourceWidth && sourceHeight) {
     const { slots, crops } = postLayout(clip.layout, { width: sourceWidth, height: sourceHeight }, clip.crops, clip.picture);
     shownSlots = slots;
+    frame = { crops, source: { width: sourceWidth, height: sourceHeight }, picture: clip.picture };
     auto = captionsPlace(slots, postHook(clip));
+    if (kills.length) {
+      const drawn = kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end }));
+      killBoxes = killfeedBoxes(slots, drawn, frame, killPlace(clip));
+      const hook = postHook(clip);
+      if (hook) hookSeconds = hookSecondsBeside(slots, hook, killBoxes, killPlace(clip));
+      if (clip.captions.on) auto = captionsClearOfKills(auto * LAYOUT_HEIGHT, clip.captions.size, killBoxes) / LAYOUT_HEIGHT;
+    }
     if (clip.captions.y === null) middle = auto * LAYOUT_HEIGHT * scale;
-    const pose = clip.visuals?.length ? visualPose(clipVisuals(clip), time) : null;
+    const visuals = postVisuals(clip);
+    const pose = visuals.length ? visualPose(visuals, time) : null;
     const filters = [gradeFilter(postGrade(clip)), pose?.blur ? `blur(${pose.blur * scale}px)` : "", pose?.gray ? "grayscale(1)" : ""].filter(Boolean).join(" ");
     ctx.save();
     // The project stacks each effect over the last, so the last one added moves the picture last.
@@ -916,7 +919,16 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       ctx.translate(-width / 2, -height / 2);
     }
     if (filters) ctx.filter = filters;
-    for (const slot of slots) {
+    // As the project draws a kill flash: white over the game's own box, under any cam floating on it.
+    const gameAt = slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur);
+    const veil = (box: { x: number; y: number; width: number; height: number }) => {
+      if (!pose?.veil) return;
+      ctx.globalAlpha = Math.min(1, pose.veil);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(box.x, box.y, box.width, box.height);
+      ctx.globalAlpha = 1;
+    };
+    for (const [index, slot] of slots.entries()) {
       const crop = crops[slot.crop];
       if (!crop) continue;
       const shown = coverRect(crop, slot.box.width / slot.box.height);
@@ -929,8 +941,10 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       if (slot.blur) ctx.filter = `${filters} blur(${Math.max(1, slot.blur * scale)}px)`.trim();
       else ctx.imageSmoothingQuality = "high";
       ctx.drawImage(source, shown.x, shown.y, shown.width, shown.height, box.x, box.y, box.width, box.height);
+      if (index === gameAt) veil(box);
       ctx.restore();
     }
+    if (gameAt < 0) veil({ x: 0, y: 0, width, height });
     const lines = clipLines(clip);
     if (lines) drawLines(ctx, slots, lines, scale);
     ctx.restore();
@@ -942,7 +956,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
       ctx.restore();
     }
   }
-  const killBox = kills.length ? drawKills(ctx, clip, kills, shownSlots, time, scale, middle, selected === KILLFEED_ID && resting) : null;
+  const killBox = killBoxes.length ? drawKills(ctx, clip, kills, killBoxes, time, scale, selected === KILLFEED_ID && resting) : null;
   drawnCaptions.set(ctx, { caption: clip.captions.on && clip.heard ? drawCaptions(ctx, clip, time, scale, middle) : null, auto });
   drawCaptionImages(ctx, clip, time, scale, clip.captions.on ? middle / scale : null, images, selected, resting);
   // Under everything picked up after it, as it's drawn under them.
@@ -950,13 +964,13 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     drawnBoxes.set(ctx, [{ id: KILLFEED_ID, box: killBox }, ...(drawnBoxes.get(ctx) ?? [])]);
     if (selected === KILLFEED_ID) drawSelection(ctx, killBox, scale);
   }
-  drawHook(ctx, clip, time, scale, shownSlots, images);
+  drawHook(ctx, clip, time, scale, shownSlots, images, hookSeconds);
   drawTexts(ctx, clip, time, scale, selected, resting, images, outlined);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);
   ctx.restore();
   if (!watermark) return null;
-  const side = markSide(ctx, placedBoxes(ctx, clip, shownSlots, clip.captions.on ? middle / scale : null, kills, images, tag, chats));
+  const side = markSide(ctx, placedBoxes(ctx, clip, shownSlots, clip.captions.on ? middle / scale : null, killBoxes, images, tag, chats));
   drawWatermark(ctx, width, height, side);
   return side;
 }

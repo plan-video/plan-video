@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { getTextLook } from "@plan.video/runtime";
 
-import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionsPlace, dropKeys, hookMiddle, killfeedBoxes, killYAt, postLayout, type PostHook, type PostImage } from "./post-builder";
+import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionsClearOfKills, captionsPlace, dropKeys, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type PostHook, type PostImage } from "./post-builder";
 import { tagWindow } from "./clip-tag";
 import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
 import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
@@ -346,13 +346,12 @@ describe("the drop hook", () => {
 
 describe("killfeedBoxes", () => {
   const kill = (start: number, end: number) => ({ width: 640, height: 80, start, end });
-  const none = { captions: null, hook: null };
 
   it("stacks kills as the game does: a new one under those still up, sliding up as ones above it leave", () => {
     const { slots } = postLayout("blurred", source);
     const step = KILL_HEIGHT + 8;
     // Phoenix in his ult, Phoenix for real, Fade, XUnseenProX.
-    const boxes = killfeedBoxes(slots, [kill(3, 8.2), kill(7.5, 12.7), kill(9.1, 14.3), kill(10.7, 15.9)], none);
+    const boxes = killfeedBoxes(slots, [kill(3, 8.2), kill(7.5, 12.7), kill(9.1, 14.3), kill(10.7, 15.9)]);
     const top = boxes[0]!.y;
     const rowAt = (i: number, time: number) => (killYAt(boxes[i]!, time) - top) / step;
     // The second Phoenix comes in under the first, and moves up once it has gone.
@@ -368,18 +367,35 @@ describe("killfeedBoxes", () => {
     expect(rowAt(1, 8.2 + KILL_RISE_SECONDS / 2)).toBeGreaterThan(0);
     expect(rowAt(1, 8.2 + KILL_RISE_SECONDS / 2)).toBeLessThan(1);
     for (const box of boxes) {
-      expect(box.x + box.width).toBe(1080 - 32);
+      expect(box.x + box.width / 2).toBeCloseTo(LAYOUT_WIDTH / 2, 0);
       expect(box.width).toBe(KILL_HEIGHT * 8);
     }
   });
 
-  it("sits in the gameplay band's top right, under captions on the seam above it", () => {
-    const { slots } = postLayout("split", source);
+  it("hangs under the round timer in the gameplay, as the game shows its own", () => {
+    const { slots, crops } = postLayout("split", source);
     const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
-    const [free] = killfeedBoxes(slots, [kill(0, 5)], none);
-    expect(free!.y).toBe(game.y + 32);
-    const [under] = killfeedBoxes(slots, [kill(0, 5)], { captions: { middle: game.y, size: 80 }, hook: null });
-    expect(under!.y).toBeGreaterThanOrEqual(game.y + 80);
+    const [top] = killfeedBoxes(slots, [kill(10, 15)], { crops, source });
+    expect(top!.x + top!.width / 2).toBeCloseTo(LAYOUT_WIDTH / 2, 0);
+    // Under the timer's box, which ends 7% down the stream, and well above the crosshair.
+    expect(top!.y).toBeGreaterThan(game.y + 0.07 * game.height);
+    expect(top!.y).toBeLessThan(game.y + 0.15 * game.height);
+
+    // A hook over the timer goes as the first kill comes in; the kills keep their spot, stacked as one feed.
+    const hook = { text: "4K", seconds: 3, y: (top!.y + 10) / LAYOUT_HEIGHT };
+    const boxes = killfeedBoxes(slots, [kill(1.2, 6), kill(4, 9)], { crops, source });
+    expect(boxes[0]!.y).toBe(top!.y);
+    expect(boxes[1]!.y).toBe(top!.y + KILL_HEIGHT + 8);
+    expect(hookSecondsBeside(slots, hook, boxes)).toBe(1.2);
+    expect(hookSecondsBeside(slots, hook, killfeedBoxes(slots, [kill(10, 15)], { crops, source }))).toBe(3);
+    // Clear of the kills, or with the feed put somewhere by hand, the hook keeps its time.
+    expect(hookSecondsBeside(slots, { ...hook, y: 0.8 }, boxes)).toBe(3);
+    expect(hookSecondsBeside(slots, hook, boxes, { x: 0.5, y: top!.y / LAYOUT_HEIGHT, size: 1 })).toBe(3);
+
+    // A crop that leaves the timer out keeps the kills at the gameplay's top.
+    const zoomed = { ...crops, gameplay: { ...crops.gameplay!, y: crops.gameplay!.y + 300 } };
+    const [high] = killfeedBoxes(slots, [kill(10, 15)], { crops: zoomed, source });
+    expect(high!.y).toBe(game.y + 32);
   });
 
   it("hangs the kills big and centred from the seam under the facecam in the Killfeed layout, however many are up at once", () => {
@@ -388,7 +404,7 @@ describe("killfeedBoxes", () => {
     const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
     expect(game.y).toBe(cam.y + cam.height);
     for (const count of [1, 2, 5]) {
-      const boxes = killfeedBoxes(slots, Array.from({ length: count }, (_, i) => kill(i * 0.5, 5 + i * 0.5)), { captions: { middle: game.y, size: 80 }, hook: null });
+      const boxes = killfeedBoxes(slots, Array.from({ length: count }, (_, i) => kill(i * 0.5, 5 + i * 0.5)));
       expect(boxes[0]!.y).toBe(game.y);
       for (const box of boxes) {
         expect(box.y + box.height).toBeLessThan(game.y + game.height / 3);
@@ -401,10 +417,9 @@ describe("killfeedBoxes", () => {
   });
 
   it("stacks the kills down from where they were put, at the size picked, clear of nothing and inside the frame", () => {
-    const { slots } = postLayout("split", source);
-    const captions = { middle: 400, size: 80 };
+    const { slots, crops } = postLayout("split", source);
     const place = { x: 0.4, y: 0.2, size: 1.5 };
-    const boxes = killfeedBoxes(slots, [kill(0, 5), kill(1, 6)], { captions, hook: { text: "4K", seconds: 3, y: 0.2 } }, place);
+    const boxes = killfeedBoxes(slots, [kill(0, 5), kill(1, 6)], { crops, source }, place);
     const height = KILL_HEIGHT * 1.5;
     expect(boxes.map((box) => box.height)).toEqual([height, height]);
     expect(boxes[0]!.y).toBe(0.2 * LAYOUT_HEIGHT);
@@ -412,20 +427,32 @@ describe("killfeedBoxes", () => {
     expect(boxes[0]!.x + boxes[0]!.width / 2).toBeCloseTo(0.4 * LAYOUT_WIDTH, 0);
 
     // Off the edge, a kill stays whole on the frame.
-    const [edge] = killfeedBoxes(slots, [kill(0, 5)], none, { x: 1, y: 1, size: 1 });
+    const [edge] = killfeedBoxes(slots, [kill(0, 5)], undefined, { x: 1, y: 1, size: 1 });
     expect(edge!.x + edge!.width).toBeLessThanOrEqual(LAYOUT_WIDTH);
     expect(edge!.y + edge!.height).toBeLessThanOrEqual(LAYOUT_HEIGHT);
 
     // Grown past the frame's width, a kill is held to it.
-    const [wide] = killfeedBoxes(slots, [{ width: 1200, height: 80, start: 0, end: 5 }], none, { x: 0.5, y: 0.2, size: 1.5 });
+    const [wide] = killfeedBoxes(slots, [{ width: 1200, height: 80, start: 0, end: 5 }], undefined, { x: 0.5, y: 0.2, size: 1.5 });
     expect(wide!.width).toBeLessThanOrEqual(LAYOUT_WIDTH);
     expect(wide!.x).toBeGreaterThanOrEqual(0);
 
     // Size alone keeps the usual place, the kills grown.
-    const [usual] = killfeedBoxes(slots, [kill(10, 15)], none);
-    const [grown] = killfeedBoxes(slots, [kill(10, 15)], none, { x: null, y: null, size: 1.5 });
+    const [usual] = killfeedBoxes(slots, [kill(10, 15)], { crops, source });
+    const [grown] = killfeedBoxes(slots, [kill(10, 15)], { crops, source }, { x: null, y: null, size: 1.5 });
     expect(grown!.y).toBe(usual!.y);
     expect(grown!.height).toBe(height);
+    expect(grown!.x + grown!.width / 2).toBeCloseTo(usual!.x + usual!.width / 2, 0);
+  });
+
+  it("moves captions placed by Auto clear of the kills, which stay stacked one under another", () => {
+    const { slots, crops } = postLayout("split", source);
+    const boxes = killfeedBoxes(slots, [kill(10, 15), kill(10.5, 15.5), kill(11, 16), kill(11.5, 16.5)], { crops, source });
+    expect(boxes.map((box) => box.y - boxes[0]!.y)).toEqual([0, 1, 2, 3].map((row) => row * (KILL_HEIGHT + 8)));
+    const foot = boxes[3]!.y + KILL_HEIGHT;
+    // Captions the third kill would cover go under the fourth; ones the feed starts below go over it; others stay.
+    expect(captionsClearOfKills(boxes[2]!.y + 20, 80, boxes)).toBeGreaterThanOrEqual(foot + 80);
+    expect(captionsClearOfKills(boxes[0]!.y + 30, 50, boxes.slice(1))).toBeLessThanOrEqual(boxes[1]!.y - 50);
+    expect(captionsClearOfKills(foot + 200, 80, boxes)).toBe(foot + 200);
   });
 
   it("puts each kill in the post for its own time, under the captions", () => {
@@ -441,7 +468,23 @@ describe("killfeedBoxes", () => {
     const rect = scene.children.find((child) => child.tag === "rect")!;
     expect(rect.props).toMatchObject({ start: 2, end: 7, height: KILL_HEIGHT });
     expect(rect.children[0]).toMatchObject({ tag: "imagePaint", props: { src: "killfeed/a.png" } });
-    expect(rect.children.slice(1).map((child) => child.props.type)).toEqual(["slideRight", "fade"]);
+    expect(rect.children.slice(1).map((child) => `${child.props.type}:${child.props.phase ?? "in"}`)).toEqual(["fade:in", "fade:out"]);
+  });
+
+  it("slides a kill up in the post where the preview does, once the one above it has gone", () => {
+    const kills = [
+      { src: "killfeed/a.png", width: 640, height: 80, start: 2, end: 7 },
+      { src: "killfeed/b.png", width: 640, height: 80, start: 4, end: 9 },
+    ];
+    const rects = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "split", captions: null, kills }).children.filter((child) => child.tag === "rect");
+    expect(rects[0]!.children.some((child) => child.tag === "keyframeTrack")).toBe(false);
+    const track = rects[1]!.children.find((child) => child.tag === "keyframeTrack")!;
+    expect(track.props.property).toBe("offsetY");
+    const keys = track.children.map((key) => key.props as { time: number; value: number });
+    // On the kill's own clock: still at 3 s in, when the first leaves, up a whole row once the slide is done.
+    expect(keys[0]).toMatchObject({ time: 3, value: 0 });
+    expect(keys[1]).toMatchObject({ time: 3 + KILL_RISE_SECONDS, value: -(KILL_HEIGHT + 8) });
+    expect((rects[1]!.props.y as number) + keys[1]!.value).toBe(rects[0]!.props.y);
   });
 
   it("slides a kill up in the post where the preview does, once the one above it has gone", () => {
@@ -655,5 +698,25 @@ describe("the post's effects", () => {
     expect(both[1]!.scale).toBe(1.07);
     expect(visualPose(visuals, 4)).toBeNull();
     expect(visualPose([visual("flash", 0, 0.5)], 2 / 30)!.flash).toBeCloseTo(0.8);
+  });
+
+  it("veils only the gameplay in white on a kill's first frames, under the cams and words, and fades it out in a quarter second", () => {
+    const scene = buildPost({ ...spec, layoutId: "small-facecam", hook: { text: "no way", seconds: 2 }, visuals: [visual("killFlash", 1, 1.27)] });
+    const picture = scene.children[0]!.children;
+    const flashAt = picture.findIndex((child) => child.props.name === "Kill flash");
+    const flash = picture[flashAt]!;
+    const game = postLayout("small-facecam", source, spec.crops).slots.find((slot) => slot.crop === "gameplay" && !slot.blur)!.box;
+    // Over the game's own box, right above it, so a cam over the game and the words stay clean.
+    expect(picture[flashAt - 1]!.props.name).toBe("Gameplay");
+    expect(flash.props).toMatchObject({ ...game, start: 1, end: 1.27, fill: "#FFFFFF", opacity: 0 });
+    expect(picture.slice(flashAt + 1).some((child) => child.tag === "sequence")).toBe(true);
+    expect(scene.children.some((child) => child.props.name === "Kill flash")).toBe(false);
+    const keys = flash.children[0]!.children.map((key) => [key.props.time, key.props.value]);
+    expect(keys).toEqual([[0, 0.5], [0.05, 0.5], [0.27, 0]]);
+    const pose = (time: number) => visualPose([visual("killFlash", 1, 1.27)], time);
+    expect(pose(1)!.veil).toBe(0.5);
+    expect(pose(1.16)!.veil).toBeCloseTo(0.25, 2);
+    expect(pose(1.27)).toBeNull();
+    expect(pose(1)!.flash).toBe(0);
   });
 });

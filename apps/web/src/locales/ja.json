@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, other {# キルをシーンに追加}}",
   "Vibrate": "振動",
   "Shine": "輝け",
+  "Kill flash": "キルフラッシュ",
   "Kill {n}": "キル {n}",
   "Remove kill {n}": "キル {n} を削除",
   "Agents": "エージェント",

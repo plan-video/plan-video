@@ -8,7 +8,7 @@ import { openDB, type IDBPDatabase } from "idb";
 
 import { clipCuts, clipLength, keptPieces, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
 import { postTexts, type ClipText } from "@/lib/clip-texts";
-import { clipVisuals, type ClipVisualEffect } from "@/lib/clip-visual-effects";
+import { clipVisuals, KILL_FLASH_SECONDS, type ClipVisualEffect, type PostVisual } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
 import { killfeedAgent } from "@/lib/killfeed-assets";
@@ -156,7 +156,7 @@ export type ClipEdit = {
   /** The streamer's kills in a row in it, as the scan read them off Valorant's killfeed. */
   kills?: number;
   /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
-  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; x?: number | null; y?: number | null; size?: number };
+  killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Pictures added to it: one riding the hook, others popping up over the captions. */
   images?: ClipImage[];
   /** The look new caption pictures start with: the one last used on all of them. */
@@ -236,12 +236,14 @@ export type ClipKill = KillfeedSpec & { at: number };
 export type KillNames = "players" | "agents";
 
 /** How the clip's kills come in, go and look while they're up. */
-export type KillMotion = { animation: KillfeedAnimation; vibrate: boolean; shine: boolean };
+/** `flash`: the whole frame flashes white as each of your kills comes in. */
+export type KillMotion = { animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash: boolean };
 
 export const killMotion = (clip: ClipEdit): KillMotion => ({
-  animation: clip.killfeed?.animation ?? "slide",
+  animation: clip.killfeed?.animation ?? "fade",
   vibrate: !!clip.killfeed?.vibrate,
   shine: !!clip.killfeed?.shine,
+  flash: !!clip.killfeed?.flash,
 });
 
 /** Where the clip's kills were put and how big. */
@@ -592,7 +594,7 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     ...(clip.picture ? { picture: clip.picture } : {}),
     lines: clipLines(clip),
     ...(soundOf(clip) !== 1 ? { sound: soundOf(clip) } : {}),
-    ...(clipVisuals(clip).length ? { visuals: clipVisuals(clip) } : {}),
+    ...(postVisuals(clip).length ? { visuals: postVisuals(clip) } : {}),
     ...(postGrade(clip) ? { grade: postGrade(clip)! } : {}),
     ...(postTexts(clip).length ? { texts: postTexts(clip) } : {}),
   };
@@ -827,10 +829,6 @@ export async function readImage(file: Blob): Promise<{ width: number; height: nu
 export const newImageId = newId;
 
 /** The kills the post shows, as drawn, on its own clock: each up for as long as the game shows one, or until the clip ends. */
-/** The clip's grade, or null when it leaves the picture as it was. */
-export const postGrade = (clip: ClipEdit): Partial<GradeValues> | null =>
-  clip.grade && gradePrimitives({ ...NEUTRAL_GRADE, ...clip.grade }) ? clip.grade : null;
-
 export function clipKills(clip: ClipEdit): { kill: ClipKill; start: number; end: number }[] {
   return shownKills(clip).map(({ index: _index, ...kill }) => kill);
 }
@@ -849,6 +847,22 @@ export function shownKills(clip: ClipEdit): { kill: ClipKill; start: number; end
       const start = toClipTime(clip, kill.at);
       return { kill: { ...kill, killer: named(kill.killer), victim: named(kill.victim) }, start: round(start), end: round(Math.min(length, start + KILLFEED_SECONDS)), index };
     });
+}
+
+/** The clip's grade, or null when it leaves the picture as it was. */
+export const postGrade = (clip: ClipEdit): Partial<GradeValues> | null =>
+  clip.grade && gradePrimitives({ ...NEUTRAL_GRADE, ...clip.grade }) ? clip.grade : null;
+
+/** The effects the post shows: the ones put on it, then a flash as each of your kills comes in (not your deaths). */
+export function postVisuals(clip: ClipEdit): PostVisual[] {
+  const visuals = clipVisuals(clip);
+  if (!clip.killfeed?.flash) return visuals;
+  const length = clipLength(clip);
+  const flashes = clipKills(clip)
+    .filter(({ kill }) => !kill.enemyKill)
+    .map(({ start }): PostVisual => ({ kind: "killFlash", strength: "medium", start, end: round(Math.min(length, start + KILL_FLASH_SECONDS)) }))
+    .filter((flash) => flash.end - flash.start >= 0.05);
+  return [...visuals, ...flashes].sort((a, b) => a.start - b.start);
 }
 
 // Saved per person; a guest's clips last only while the page is open.

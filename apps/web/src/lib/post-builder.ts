@@ -167,7 +167,7 @@ export type PostSpec = {
   hook?: PostHook | null;
   /** Killfeed entries, stacked in the gameplay's top right. */
   kills?: PostKill[];
-  /** How they come in and go, and whether they vibrate or shine; they slide in when left out. */
+  /** How they come in and go, and whether they vibrate or shine; they fade in and out when left out. */
   killMotion?: PostKillMotion;
   /** Where the kills were put and how big; where they go by themselves when left out. */
   killPlace?: KillPlace;
@@ -351,6 +351,8 @@ export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
   const perClip = spec.clips.map((clip) => layoutFor(spec.layoutId, clip, spec.crops, spec.picture));
   const slotCount = Math.max(0, ...perClip.map((entry) => entry.slots.length));
+  // Kill flashes go right over the game's own box, under any cam floating on it.
+  const gameAt = perClip[0]?.slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur) ?? -1;
 
   const tracks: PostNode[] = [];
   for (let s = 0; s < slotCount; s++) {
@@ -369,7 +371,9 @@ export function buildPost(spec: PostSpec): PostNode {
       start += clip.duration;
     });
     if (videos.length) tracks.push(node("sequence", { name: label || t(layout.label) }, videos));
+    if (s === gameAt) tracks.push(...veilNodes(spec.visuals ?? [], perClip[0]!.slots[s]!));
   }
+  if (gameAt < 0) tracks.push(...veilNodes(spec.visuals ?? [], null));
 
   const length = spec.clips.reduce((sum, clip) => sum + clip.duration, 0);
   const picture = [...tracks];
@@ -380,15 +384,15 @@ export function buildPost(spec: PostSpec): PostNode {
   const captions = spec.captions;
   const firstSlots = perClip[0]?.slots ?? [];
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
-  const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : perClip[0] ? captionsAt(firstSlots, hookShown) : null;
+  const first = perClip[0];
+  const boxes = spec.kills?.length
+    ? killfeedBoxes(firstSlots, spec.kills, first && spec.clips[0] ? { crops: first.crops, source: spec.clips[0], picture: spec.picture } : undefined, spec.killPlace)
+    : [];
+  const hookSeconds = hookShown ? Math.min(hookSecondsBeside(firstSlots, hookShown, boxes, spec.killPlace), length) : 0;
+  const auto = captions && captions.y === undefined && first ? captionsAt(firstSlots, hookShown) : null;
+  const placed = !captions ? null : captions.y !== undefined ? captions.y * LAYOUT_HEIGHT : auto === null ? null : captionsClearOfKills(auto, captions.fontSize ?? KILL_CAPTION_SIZE, boxes);
   if (spec.kills?.length) {
-    const boxes = killfeedBoxes(
-      perClip[0]?.slots ?? [],
-      spec.kills,
-      { captions: placed === null ? null : { middle: placed, size: captions?.fontSize ?? KILL_CAPTION_SIZE }, hook: hookShown },
-      spec.killPlace,
-    );
-    const motion = spec.killMotion ?? { animation: "slide", vibrate: false, shine: false };
+    const motion = spec.killMotion ?? { animation: "fade", vibrate: false, shine: false };
     spec.kills.forEach((kill, i) => children.push(killNode(kill, boxes[i]!, i + 1, motion)));
   }
   const moved = captions ? (spec.movedCaptions ?? []) : [];
@@ -417,8 +421,8 @@ export function buildPost(spec: PostSpec): PostNode {
     const box = captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image);
     children.push(image.moving ? movingNode(image, image.moving, box, image.start, image.end, pictureMotionNodes(image)) : imageNode(t("Picture"), image, box, image.start, image.end, pictureMotionNodes(image)));
   }
-  if (hookShown && length > 1) {
-    const shown = { ...hookShown, text: hookShown.text.trim(), seconds: Math.min(hookShown.seconds, length) };
+  if (hookShown && length > 1 && hookSeconds > 0) {
+    const shown = { ...hookShown, text: hookShown.text.trim(), seconds: hookSeconds };
     const pictures = (spec.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES);
     hookImageBoxes(firstSlots, shown, pictures).forEach((box, i) =>
       children.push(imageNode(t("Hook picture"), pictures[i]!, box, 0, Math.round(shown.seconds * 1000) / 1000, hookMotionNodes(shown.motion ?? "pop", shown, true))),
@@ -479,6 +483,7 @@ function visualNodes(visuals: PostVisual[]): PostNode[] {
       flashes.push(node("rect", { name, x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, start, end, fill: "#FFFFFF", opacity: 0 }, [keyNodes("opacity", tracks.flash)]));
       continue;
     }
+    if (tracks.veil) continue;
     layers.push(
       node("adjustmentLayer", { name, start, end, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, ...(tracks.scale !== undefined ? { scale: tracks.scale } : {}) }, [
         ...Object.entries(tracks.moves).map(([property, keys]) => keyNodes(property, keys)),
@@ -488,6 +493,18 @@ function visualNodes(visuals: PostVisual[]): PostNode[] {
     );
   }
   return [...layers, ...flashes];
+}
+
+/** Each kill flash as a white box over `slot`, or the whole frame without one. */
+function veilNodes(visuals: PostVisual[], slot: Slot | null): PostNode[] {
+  const box = slot ? { x: Math.round(slot.box.x), y: Math.round(slot.box.y), width: Math.round(slot.box.width), height: Math.round(slot.box.height) } : { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
+  return visuals.flatMap((visual) => {
+    const start = Math.round(visual.start * 1000) / 1000;
+    const end = Math.round(visual.end * 1000) / 1000;
+    const veil = end > start ? visualTracks(visual.kind, visual.strength, Math.round((end - start) * 1000) / 1000).veil : undefined;
+    if (!veil) return [];
+    return [node("rect", { name: EDITOR_EFFECT_NAMES[visual.kind === "punchIn" ? "zoomIn" : visual.kind], ...box, ...(slot?.radius ? { cornerRadius: slot.radius } : {}), start, end, fill: "#FFFFFF", opacity: 0 }, [keyNodes("opacity", veil)])];
+  });
 }
 
 /** Bars along the seams, then strokes around the floating cams, up for the whole post. */
@@ -557,14 +574,32 @@ export function killYAt(box: KillBox, time: number): number {
   return y;
 }
 
+/** Just under Valorant's round timer, as shares of the stream's picture: across its middle, below the timer's box. */
+const UNDER_TIMER = { x: 0.5, y: 0.085 };
+
+/** The stream's frame a layout is cut from, to find the game's own HUD in it. */
+export type KillFrame = { crops: Crops; source: { width: number; height: number }; picture?: Box };
+
+/** Where the round timer's foot lands in the gameplay, on the 1080-wide frame; null when the crop leaves it out. */
+function underTimer(game: Slot, frame: KillFrame): { x: number; y: number } | null {
+  const crop = frame.crops[game.crop];
+  if (!crop) return null;
+  const shown = coverRect(crop, game.box.width / game.box.height);
+  const picture = frame.picture ?? { x: 0, y: 0, width: 1, height: 1 };
+  const x = (picture.x + UNDER_TIMER.x * picture.width) * frame.source.width;
+  const y = (picture.y + UNDER_TIMER.y * picture.height) * frame.source.height;
+  if (x < shown.x || x > shown.x + shown.width || y < shown.y || y > shown.y + shown.height) return null;
+  return { x: game.box.x + ((x - shown.x) * game.box.width) / shown.width, y: game.box.y + ((y - shown.y) * game.box.height) / shown.height };
+}
+
 /**
- * Where each kill goes: in the gameplay's top right, under the hook and any captions there, each new one under
- * those still up when it comes in. `kills` are in order; their size gives the shape.
+ * Where each kill goes: centred under the round timer, or at the gameplay's top when the crop leaves the timer
+ * out, each new one in the highest row free when it comes in. `kills` are in order; their size gives the shape.
  */
 export function killfeedBoxes(
   slots: Slot[],
   kills: { width: number; height: number; start: number; end: number }[],
-  avoid: { captions: { middle: number; size: number } | null; hook: PostHook | null },
+  frame?: KillFrame,
   place?: KillPlace,
 ): KillBox[] {
   // Grown, the widest kill still fits across the frame.
@@ -574,18 +609,39 @@ export function killfeedBoxes(
   const area = feedArea(slots);
   if (area) return feedBoxes(area, kills, size);
   const killHeight = Math.round(KILL_HEIGHT * size);
-  const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur)?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
-  const right = Math.min(LAYOUT_WIDTH, game.x + game.width) - KILL_MARGIN;
-  let top = Math.max(KILL_TOP, game.y + KILL_MARGIN);
-  if (avoid.hook) top = Math.max(top, hookBottom(slots, avoid.hook) + KILL_MARGIN);
-  const words = avoid.captions;
-  if (words && words.middle + words.size > top - KILL_GAP && words.middle - words.size < top + 3 * killHeight) {
-    top = words.middle + words.size + KILL_MARGIN;
-  }
-  return stacked(kills, (row) => Math.round(top + row * (killHeight + KILL_GAP)), (i) => {
+  const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur);
+  const game = slot?.box ?? { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT };
+  const timer = slot && frame ? underTimer(slot, frame) : null;
+  const middle = timer?.x ?? game.x + game.width / 2;
+  const top = Math.max(KILL_TOP, timer ? Math.round(timer.y) : game.y + KILL_MARGIN);
+  const step = killHeight + KILL_GAP;
+  const rowY = (row: number) => top + row * step;
+  return stacked(kills, (row) => Math.round(rowY(row)), (i) => {
     const width = Math.round((killHeight * kills[i]!.width) / kills[i]!.height);
-    return { x: Math.max(0, right - width), width, height: killHeight };
+    const x = Math.min(LAYOUT_WIDTH - KILL_MARGIN - width, Math.max(KILL_MARGIN, middle - width / 2));
+    return { x: Math.round(x), width, height: killHeight };
   });
+}
+
+/** How long the hook shows: as set, but gone as the first kill placed by itself lands on it, so the feed keeps its spot. */
+export function hookSecondsBeside(slots: Slot[], hook: PostHook, boxes: KillBox[], place?: KillPlace): number {
+  if (place && place.x !== null && place.y !== null) return hook.seconds;
+  const top = hookMiddle(slots, hook) - hookHalf(hook);
+  const foot = hookBottom(slots, hook);
+  const over = (y: number, box: KillBox) => top < y + box.height && foot > y;
+  const lands = boxes.flatMap((box) => [...(over(box.y, box) ? [box.start] : []), ...(box.rises ?? []).filter((rise) => over(rise.y, box)).map((rise) => rise.at)]);
+  return Math.max(0, Math.min(hook.seconds, ...lands));
+}
+
+/**
+ * Where captions placed by Auto go so the kills never cover them: unchanged when no kill reaches them, under the
+ * deepest kill when the feed starts above them, else over its top. `middle` and `size` (half their height) in layout px.
+ */
+export function captionsClearOfKills(middle: number, size: number, boxes: Box[]): number {
+  if (!boxes.some((box) => box.y < middle + size + KILL_GAP && box.y + box.height > middle - size - KILL_GAP)) return middle;
+  const top = Math.min(...boxes.map((box) => box.y));
+  if (top < middle) return Math.round(Math.min(SAFE_BOTTOM - size, Math.max(...boxes.map((box) => box.y + box.height)) + KILL_MARGIN + size));
+  return Math.round(top - KILL_MARGIN - size);
 }
 
 /** Most a kill grows to in a layout's own killfeed, and how much of the width it may take. */

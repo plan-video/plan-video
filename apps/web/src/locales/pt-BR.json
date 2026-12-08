@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, one {Adicionar # abate à cena} other {Adicionar # abates à cena}}",
   "Vibrate": "Vibrar",
   "Shine": "Brilhe",
+  "Kill flash": "Flash de kill",
   "Kill {n}": "Abate {n}",
   "Remove kill {n}": "Remover abate {n}",
   "Agents": "Agentes",

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Animation, ImagePaint, Rect, ShaderPaint, authoredElement } from '@plan.video/reconciler';
+import { Animation, ImagePaint, Keyframe, KeyframeTrack, Rect, ShaderPaint, authoredElement } from '@plan.video/reconciler';
 import { Computed, FrameRate, getActiveEntity, getEntityChildren, getNextName, isScene, Library, Source, store } from '@plan.video/runtime';
 
 import { barGame } from '@/lib/bar-killfeed-assets';
@@ -10,12 +10,14 @@ import { barKillfeedFileName, renderBarKillfeed, usualBarSpec, type BarSpec } fr
 import { CS2_ENTRY_HEIGHT, CS2_TOP, cs2KillfeedFileName, renderCs2Killfeed, USUAL_CS2_KILLFEED, type Cs2KillfeedSpec } from '@/lib/cs2-killfeed';
 import { t } from '@/lib/i18n';
 import { KILLFEED_HEIGHT, KILLFEED_SECONDS, killfeedFileName, renderKillfeed, USUAL_KILLFEED, type KillfeedSpec } from '@/lib/killfeed';
+import { EDITOR_EFFECT_NAMES, KILL_FLASH_SECONDS, visualTracks } from '@/lib/clip-visual-effects';
 import { drawEvenFeed, KILL_SHINE_WGSL, VIBRATE_SECONDS } from '@/lib/killfeed-feed';
 
 import { importFiles } from './asset-actions';
 import { KILLFEED_FOLDER, killfeedUnit, PICTURE_SCALE } from './killfeed-picture';
 import { getDocumentEditor } from './editor';
 
+import type { Easing } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
 
 export const KILLFEED_NAME = 'Killfeed';
@@ -35,6 +37,8 @@ export interface KillfeedPlacement {
 	animation: KillfeedAnimation;
 	vibrate: boolean;
 	shine: boolean;
+	/** The whole scene flashes white as each of your kills comes in. */
+	flash: boolean;
 }
 
 export const DEFAULT_PLACEMENT: KillfeedPlacement = {
@@ -42,6 +46,7 @@ export const DEFAULT_PLACEMENT: KillfeedPlacement = {
 	animation: "slide",
 	vibrate: false,
 	shine: false,
+	flash: false,
 };
 
 // Older drags carry a single entry as `spec`.
@@ -105,7 +110,7 @@ export async function insertKillfeeds(world: World, specs: KillfeedSpec[], optio
 	// Valorant's entry is drawn twice the height it is placed at.
 	const scale = (PICTURE_SCALE * ENTRY_HEIGHT) / KILLFEED_HEIGHT;
 	const drawn = await drawEvenFeed(specs, renderKillfeed, USUAL_KILLFEED, scale, columnRatio(world, options, KILLFEED_NAME));
-	return commitKillfeeds(world, drawn.map((picture, index) => ({ drawn: picture, fileName: killfeedFileName(specs[index]!) })), options);
+	return commitKillfeeds(world, drawn.map((picture, index) => ({ drawn: picture, fileName: killfeedFileName(specs[index]!), flash: !specs[index]!.enemyKill })), options);
 }
 
 export async function insertBarKillfeed(world: World, id: string, spec: BarSpec, options: InsertKillfeedOptions = {}): Promise<Entity | null> {
@@ -152,7 +157,7 @@ function columnRatio(world: World, options: InsertKillfeedOptions, stackName: st
 }
 
 // All inserted in one go, so the whole feed is one undo step.
-async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElement; fileName: string }[], options: InsertKillfeedOptions): Promise<Entity[]> {
+async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElement; fileName: string; flash?: boolean }[], options: InsertKillfeedOptions): Promise<Entity[]> {
 	const parent = options.parent ?? getActiveEntity(world);
 	const library = world.get(Library);
 	if (!parent || !isScene(parent) || !parent.get(Source)?.value || !library || !pictures.length) return [];
@@ -184,7 +189,7 @@ async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElemen
 	const placed: { box: Box; start: number; end: number }[] = [];
 	const entities: Entity[] = [];
 
-	for (const [index, { drawn }] of pictures.entries()) {
+	for (const [index, { drawn, flash }] of pictures.entries()) {
 		const height = Math.round((options.entryHeight ?? ENTRY_HEIGHT) * unit);
 		const width = Math.round((drawn.width * height) / drawn.height);
 		const slotWidth = width;
@@ -242,6 +247,17 @@ async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElemen
 		));
 		if (!entity) break;
 		entities.push(entity);
+		if (placement.flash && flash !== false) {
+			const keys = visualTracks('killFlash', 'medium', KILL_FLASH_SECONDS).veil!;
+			// Under this go's kills, so each lands crisp over its flash.
+			editor.insertElement(parent, () => (
+				<Rect name={EDITOR_EFFECT_NAMES.killFlash} x={0} y={0} width={sceneWidth} height={sceneHeight} start={round(start)} end={round(start + KILL_FLASH_SECONDS)} fill="#FFFFFF" opacity={0}>
+					<KeyframeTrack property="opacity">
+						{keys.map((key) => <Keyframe time={key.time} value={key.value} easing={key.easing as Easing | undefined} />)}
+					</KeyframeTrack>
+				</Rect>
+			), entities[0]);
+		}
 		placed.push({ box: { left: x, right: x + width, top: y, bottom: y + height }, start, end });
 	}
 

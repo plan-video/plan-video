@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, one {# kill aan scène toevoegen} other {# kills aan scène toevoegen}}",
   "Vibrate": "Trillen",
   "Shine": "Straal",
+  "Kill flash": "Killflits",
   "Kill {n}": "Kill {n}",
   "Remove kill {n}": "Kill {n} verwijderen",
   "Agents": "Agents",

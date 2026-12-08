@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, one {Sahneye # öldürme ekle} other {Sahneye # öldürme ekle}}",
   "Vibrate": "Titreşim",
   "Shine": "Parla",
+  "Kill flash": "Kill flaşı",
   "Kill {n}": "Öldürme {n}",
   "Remove kill {n}": "Öldürme {n} kaldır",
   "Agents": "Ajanlar",

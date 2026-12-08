@@ -2773,6 +2773,7 @@
   "{count, plural, one {Add # kill to scene} other {Add # kills to scene}}": "{count, plural, one {Dodaj # zabójstwo do sceny} few {Dodaj # zabójstwa do sceny} many {Dodaj # zabójstw do sceny} other {Dodaj # zabójstwa do sceny}}",
   "Vibrate": "Drgania",
   "Shine": "Błyszcz",
+  "Kill flash": "Błysk przy zabójstwie",
   "Kill {n}": "Zabójstwo {n}",
   "Remove kill {n}": "Usuń zabójstwo {n}",
   "Agents": "Agenci",

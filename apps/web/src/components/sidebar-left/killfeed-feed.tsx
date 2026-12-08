@@ -30,12 +30,13 @@ export const feedDrag = <T,>(feed: KillfeedFeed<T>, placement: object) => ({
   spacing: feed.spacing(),
 });
 
-export function EffectToggles(props: { placement: KillfeedPlacement; onChange: (key: "vibrate" | "shine", on: boolean) => void }) {
+export function EffectToggles(props: { placement: KillfeedPlacement; onChange: (key: "vibrate" | "shine" | "flash", on: boolean) => void }) {
   return (
     <Row label={t("Effects")}>
-      <ToggleGrid count={2}>
+      <ToggleGrid count={3}>
         <Toggle label={t("Vibrate")} on={props.placement.vibrate} onChange={(on) => props.onChange("vibrate", on)} />
         <Toggle label={t("Shine")} on={props.placement.shine} onChange={(on) => props.onChange("shine", on)} />
+        <Toggle label={t("Kill flash")} on={props.placement.flash} onChange={(on) => props.onChange("flash", on)} />
       </ToggleGrid>
     </Row>
   );

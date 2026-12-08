@@ -9,7 +9,8 @@ import { cubicBezier } from "animejs";
 import { clipCuts, clipLength, toClipTime, type CutClip } from "@/lib/clip-cuts";
 import { msg } from "@/lib/i18n";
 
-export type VisualKind = "zoomIn" | "punchIn" | "slowZoom" | "zoomBlur" | "shake" | "pulse" | "flash" | "blackWhite";
+/** `killFlash` is put on by the killfeed, one on each of your kills, never from the Effects tab. */
+export type VisualKind = "zoomIn" | "punchIn" | "slowZoom" | "zoomBlur" | "shake" | "pulse" | "flash" | "blackWhite" | "killFlash";
 export type VisualStrength = "subtle" | "medium" | "strong";
 
 /** `at`: broadcast seconds it starts at. */
@@ -46,6 +47,7 @@ export const EDITOR_EFFECT_NAMES: Record<Exclude<VisualKind, "punchIn">, string>
   pulse: "Pulse",
   flash: "Flash",
   blackWhite: "Black and white",
+  killFlash: "Kill flash",
 };
 
 // The editor's own amounts, so its inspector reads the same strength back.
@@ -61,6 +63,10 @@ const SHAKES: Record<VisualStrength, { move: number; turn: number; scale: number
 const PULSES: Record<VisualStrength, number> = { subtle: 1.04, medium: 1.08, strong: 1.14 };
 const FLASHES: Record<VisualStrength, number> = { subtle: 0.5, medium: 0.8, strong: 1 };
 const PULSE_EVERY = 0.5;
+// Measured off a Valorant clip editor's kill flash: half-white over the gameplay, held three frames at 60 fps, then a straight fade.
+const KILL_FLASH_OPACITY = 0.5;
+const KILL_FLASH_HOLD = 0.05;
+export const KILL_FLASH_SECONDS = 0.27;
 const RAMP = 0.35;
 /** Two frames at 30 fps: a flash's rise and a shake's step. */
 const BEAT = 2 / 30;
@@ -75,8 +81,8 @@ const EASE_IN_OUT = "cubicBezier(0.42,0,0.58,1)";
 export type EffectKey = { time: number; value: number; easing?: string };
 export type MoveTrack = "scale" | "x" | "y" | "rotation";
 
-/** What an effect does to the picture, on its own clock. `blur` is px on the 1080-wide frame; `flash` a white frame's opacity. */
-export type VisualTracks = { scale?: number; moves: Partial<Record<MoveTrack, EffectKey[]>>; blur?: EffectKey[]; gray?: boolean; flash?: EffectKey[] };
+/** What an effect does to the picture, on its own clock. `blur` is px on the 1080-wide frame; `flash` a white frame's opacity; `veil` a white box's over the gameplay alone. */
+export type VisualTracks = { scale?: number; moves: Partial<Record<MoveTrack, EffectKey[]>>; blur?: EffectKey[]; gray?: boolean; flash?: EffectKey[]; veil?: EffectKey[] };
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const key = (time: number, value: number, easing?: string): EffectKey => ({ time: round(time), value, ...(easing ? { easing } : {}) });
@@ -113,6 +119,10 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
     }
     case "blackWhite":
       return { moves: {}, gray: true };
+    case "killFlash": {
+      const hold = Math.min(KILL_FLASH_HOLD, seconds / 4);
+      return { moves: {}, veil: [key(0, KILL_FLASH_OPACITY), key(hold, KILL_FLASH_OPACITY), key(seconds, 0)] };
+    }
   }
 }
 
@@ -174,7 +184,7 @@ export function clipVisuals(clip: EffectClip): PostVisual[] {
 }
 
 /** How the picture is moved and filtered at one moment. `x`/`y`/`blur` in px on the 1080-wide frame; `rotation` in degrees. */
-export type VisualPose = { moves: { scale: number; x: number; y: number; rotation: number }[]; blur: number; gray: boolean; flash: number };
+export type VisualPose = { moves: { scale: number; x: number; y: number; rotation: number }[]; blur: number; gray: boolean; flash: number; veil: number };
 
 const easings = new Map<string, (progress: number) => number>();
 
@@ -203,7 +213,7 @@ export function sampleEffectKeys(keys: EffectKey[], time: number): number {
 
 /** Every effect up at `time` seconds into the post, in the order the project stacks them: moves bottom first. */
 export function visualPose(visuals: PostVisual[], time: number): VisualPose | null {
-  const pose: VisualPose = { moves: [], blur: 0, gray: false, flash: 0 };
+  const pose: VisualPose = { moves: [], blur: 0, gray: false, flash: 0, veil: 0 };
   let any = false;
   for (const visual of visuals) {
     if (time < visual.start || time >= visual.end) continue;
@@ -215,6 +225,7 @@ export function visualPose(visuals: PostVisual[], time: number): VisualPose | nu
     if (tracks.blur) pose.blur += sampleEffectKeys(tracks.blur, at);
     if (tracks.gray) pose.gray = true;
     if (tracks.flash) pose.flash = Math.max(pose.flash, sampleEffectKeys(tracks.flash, at));
+    if (tracks.veil) pose.veil = Math.max(pose.veil, sampleEffectKeys(tracks.veil, at));
   }
   return any ? pose : null;
 }
