@@ -72,7 +72,7 @@ export async function uploadedFile(id: string): Promise<File> {
 /** Drops files no saved clip uses: run as the page opens, so a deletion can still be undone until then. */
 export async function forgetUnusedFiles(userId: string | undefined, streams: ClipStream[]): Promise<void> {
   if (!userId) return;
-  const used = new Set(streams.flatMap((stream) => stream.clips.flatMap((clip) => [clip.file, clip.music?.file, ...effectFiles(clip)].filter((id): id is string => !!id))));
+  const used = new Set(streams.flatMap((stream) => stream.clips.flatMap((clip) => [clip.file, clip.music?.file, ...effectFiles(clip), ...(clip.images ?? []).map((image) => image.moving?.video)].filter((id): id is string => !!id))));
   const db = await database(userId);
   for (const id of await db.getAllKeys("files")) if (!used.has(id)) await db.delete("files", id);
 }

@@ -791,7 +791,6 @@
   "Add clip": "Klibi ekle",
   "All pictures look like this now": "Tüm görseller artık böyle görünüyor",
   "New ones will too.": "Yeniler de öyle olacak.",
-  "Back to pictures": "Görsellere dön",
   "Back to captions": "Altyazılara dön",
   "Use on all pictures": "Tüm görsellerde kullan",
   "Part of the song": "Şarkının bölümü",
@@ -4539,5 +4538,15 @@
   "Type your text": "Metninizi yazın",
   "Across": "Yatay",
   "Middle": "Orta",
-  "no animation\u0004None": "Yok"
+  "no animation\u0004None": "Yok",
+  "That file can't be added": "Bu dosya eklenemiyor",
+  "Add a picture, GIF or video": "Resim, GIF veya video ekle",
+  "That GIF is too big. Pick one under 25 MB.": "Bu GIF çok büyük. 25 MB'tan küçük birini seç.",
+  "That video is too big. Pick one under 300 MB.": "Bu video çok büyük. 300 MB'tan küçük birini seç.",
+  "That video can't be played here. Try an MP4.": "Bu video burada oynatılamıyor. Bir MP4 dene.",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "Bu klipteki bir video artık bu cihazda değil. Öğeler sekmesinden yeniden ekle.",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "Bu klipteki bir GIF okunamadı. Kaldırıp yeniden ekle.",
+  "GIF": "GIF",
+  "Back to media": "Medyaya dön",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Bu klipteki bir GIF projesine eklenemedi. Kaldırıp yeniden ekle."
 }

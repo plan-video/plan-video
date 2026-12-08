@@ -61,8 +61,8 @@ export function pictureMotion(style: PictureStyle): PictureMotion {
 export const bakeKey = (style: PictureStyle): string => `${style.size}:${style.look}`;
 
 /** Changes whenever one of the clip's pictures needs drawing again; the hook's are drawn as they are. */
-export const bakedImagesKey = (images: { id: string; on: string; style?: Partial<PictureStyle> }[]): string =>
-  images.map((image) => `${image.id}:${image.on === "hook" ? "" : bakeKey(pictureStyleOf(image.style))}`).join();
+export const bakedImagesKey = (images: { id: string; on: string; style?: Partial<PictureStyle>; moving?: { seconds: number; video?: string } }[]): string =>
+  images.map((image) => `${image.id}:${image.on === "hook" ? "" : bakeKey(pictureStyleOf(image.style))}${image.moving ? `:${image.moving.video ?? ""}:${image.moving.seconds}` : ""}`).join();
 
 type Canvas = OffscreenCanvas | HTMLCanvasElement;
 type Context = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;

@@ -414,7 +414,8 @@ export function buildPost(spec: PostSpec): PostNode {
     if (image.on !== "captions" || image.end <= image.start) continue;
     // A picture beside a caption moved on its own goes with it.
     const own = moved.find((entry) => entry.starts.some((start) => start >= image.start && start < image.end));
-    children.push(imageNode(t("Picture"), image, captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image), image.start, image.end, pictureMotionNodes(image)));
+    const box = captionImageBox(captions ? (own ? own.y * LAYOUT_HEIGHT : placed) : null, image);
+    children.push(image.moving ? movingNode(image, image.moving, box, image.start, image.end, pictureMotionNodes(image)) : imageNode(t("Picture"), image, box, image.start, image.end, pictureMotionNodes(image)));
   }
   if (hookShown && length > 1) {
     const shown = { ...hookShown, text: hookShown.text.trim(), seconds: Math.min(hookShown.seconds, length) };
@@ -827,7 +828,10 @@ export type PictureMotion = { x: number | null; y: number | null; in: PictureIn;
  * A picture on the post: riding the hook, or up over the captions from `start` to `end`.
  * A caption's picture comes already styled, at its size in px on the 1080-wide frame.
  */
-export type PostImage = { src: string; width: number; height: number } & ({ on: "hook" } | ({ on: "captions"; start: number; end: number } & PictureMotion) | PostTag);
+export type PostImage = { src: string; width: number; height: number } & ({ on: "hook" } | ({ on: "captions"; start: number; end: number; moving?: PostMoving } & PictureMotion) | PostTag);
+
+/** A GIF, as numbered frames played at `frameRate`, or a video, from its start; `muted` leaves its sound out. */
+export type PostMoving = { frameRate?: number; muted?: boolean };
 
 /** The channel tag over the whole post, drawn already; its middle at x and y as shares of the frame, null in the top left. */
 export type PostTag = { on: "tag"; x: number | null; y: number | null; in: PictureIn; start?: number; end?: number; out?: PictureOut };
@@ -904,6 +908,14 @@ export function pictureMotionNodes(motion: Pick<PictureMotion, "in" | "out" | "l
 
 function imageNode(name: string, image: PostImage, box: Box, start: number, end: number, motion: PostNode[]): PostNode {
   return node("rect", { name, keepAspectRatio: true, ...box, start, end }, [node("imagePaint", { src: image.src, objectFit: "contain" }), ...motion]);
+}
+
+function movingNode(image: PostImage, moving: PostMoving, box: Box, start: number, end: number, motion: PostNode[]): PostNode {
+  return node(
+    "video",
+    { name: moving.frameRate ? "GIF" : t("Video"), src: image.src, ...box, objectFit: "contain", start, end, ...(moving.frameRate ? { frameRate: moving.frameRate } : {}), ...(moving.muted ? { muted: true } : {}) },
+    motion,
+  );
 }
 
 /** A share of a file's own loudness as the decibels the project plays it at. */

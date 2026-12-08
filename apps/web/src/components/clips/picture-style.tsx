@@ -8,11 +8,11 @@ import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { FieldGroup, Segmented } from "@/components/publish/controls";
+import { FieldGroup, Segmented, SwitchRow } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { PICTURE_ANIMATIONS, PICTURE_LOOKS, PICTURE_SIZE, bakePicture, pictureStyleOf, type PictureAnimation, type PictureLook, type PictureStyle } from "@/lib/clip-pictures";
-import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, FREE_PICTURE_SPOT, captionLines, clipPictures, clock, onLine, ownCaptionPlace, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { FREE_PICTURE_SECONDS, FREE_PICTURE_SPOT, captionLines, clipPictures, clock, imageStyle, onLine, ownCaptionPlace, pictureLength, postHook, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { captionImageBox, captionsPlace, postLayout } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
@@ -78,7 +78,7 @@ export function PictureStyleEditor(props: EditorProps) {
     const own = shown() && ownCaptionPlace(clip, shown()!.start, shown()!.end);
     const middle = clip.captions.on ? (own ?? clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
     const size = style().size;
-    const height = style().look === "circle" ? size : (image.height * size) / Math.max(image.width, image.height, 1);
+    const height = imageStyle(image).look === "circle" ? size : (image.height * size) / Math.max(image.width, image.height, 1);
     return (captionImageBox(middle, { width: size, height, x: null, y: null }).y + height / 2) / LAYOUT_HEIGHT;
   };
   const remove = () => {
@@ -103,17 +103,21 @@ export function PictureStyleEditor(props: EditorProps) {
   const replace = (picked: Picked) =>
     props.update((clip) => {
       const image = clip.images?.find((entry) => entry.id === props.image.id);
-      if (image) Object.assign(image, picked);
+      if (!image) return;
+      Object.assign(image, picked);
+      if (!picked.moving) delete image.moving;
+      if (image.seconds !== undefined) image.seconds = Math.min(image.seconds, pictureLength(image).most);
     });
+  const kind = () => (props.image.moving?.video ? t("Video") : props.image.moving ? t("GIF") : t("Picture"));
   return (
     <>
       <div class="-mt-1 flex items-center gap-2" ref={(element) => queueMicrotask(() => element.closest(".overflow-y-auto")?.scrollTo({ top: 0 }))}>
-        <Button variant="ghost" size="icon-square" aria-label={free() ? t("Back to pictures") : t("Back to captions")} title={free() ? t("Back to pictures") : t("Back to captions")} onClick={() => setEditingPicture(null)}>
+        <Button variant="ghost" size="icon-square" aria-label={free() ? t("Back to media") : t("Back to captions")} title={free() ? t("Back to media") : t("Back to captions")} onClick={() => setEditingPicture(null)}>
           <Icon name="chevron-left" class="size-4" />
         </Button>
         <Thumb image={props.image} class="size-8" />
         <div class="min-w-0 flex-1">
-          <h3 class="text-xs font-medium text-foreground">{t("Picture")}</h3>
+          <h3 class="text-xs font-medium text-foreground">{kind()}</h3>
           <p class="truncate text-xs text-muted-foreground">{line()}</p>
         </div>
         <Button variant="secondary" onClick={() => setReplacing(true)}>
@@ -123,17 +127,19 @@ export function PictureStyleEditor(props: EditorProps) {
           <Icon name="trash" class="size-4" />
         </Button>
       </div>
-      <Section title={t("Look")}>
-        <div role="radiogroup" aria-label={t("Look")} class="grid grid-cols-3 gap-x-2 gap-y-3">
-          <For each={LOOKS}>
-            {(look) => (
-              <Tile label={t(PICTURE_LOOKS[look].label)} still={still()} active={style().look === look} onPick={() => set({ look })}>
-                <Show when={tiles()?.get(look)}>{(url) => <img src={url()} alt="" class="max-h-[85%] max-w-[85%] object-contain" />}</Show>
-              </Tile>
-            )}
-          </For>
-        </div>
-      </Section>
+      <Show when={!props.image.moving}>
+        <Section title={t("Look")}>
+          <div role="radiogroup" aria-label={t("Look")} class="grid grid-cols-3 gap-x-2 gap-y-3">
+            <For each={LOOKS}>
+              {(look) => (
+                <Tile label={t(PICTURE_LOOKS[look].label)} still={still()} active={style().look === look} onPick={() => set({ look })}>
+                  <Show when={tiles()?.get(look)}>{(url) => <img src={url()} alt="" class="max-h-[85%] max-w-[85%] object-contain" />}</Show>
+                </Tile>
+              )}
+            </For>
+          </div>
+        </Section>
+      </Show>
       <Section>
         <div class="grid grid-cols-2 gap-x-6">
           <SliderRow
@@ -158,8 +164,8 @@ export function PictureStyleEditor(props: EditorProps) {
           <SliderRow
             label={t("Length")}
             value={props.image.seconds ?? FREE_PICTURE_SECONDS}
-            min={FREE_PICTURE_LENGTH.least}
-            max={FREE_PICTURE_LENGTH.most}
+            min={pictureLength(props.image).least}
+            max={pictureLength(props.image).most}
             step={0.1}
             values={<span class="text-xs tabular-nums text-foreground">{t("{seconds} s", { seconds: (props.image.seconds ?? FREE_PICTURE_SECONDS).toFixed(1) })}</span>}
             onChange={(seconds) =>
@@ -173,6 +179,18 @@ export function PictureStyleEditor(props: EditorProps) {
         <FieldGroup label={t("Animation")}>
           <Segmented options={ANIMATIONS} value={style().animation} label={t("Animation")} onChange={(animation) => set({ animation })} />
         </FieldGroup>
+        <Show when={props.image.moving?.sound !== undefined}>
+          <SwitchRow
+            label={t("Sound")}
+            checked={!!props.image.moving?.sound}
+            onChange={(sound) =>
+              props.update((clip) => {
+                const image = clip.images?.find((entry) => entry.id === props.image.id);
+                if (image?.moving) image.moving.sound = sound;
+              })
+            }
+          />
+        </Show>
       </Section>
       <Section>
         <Button variant="secondary" onClick={useOnAll}>

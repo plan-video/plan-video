@@ -791,7 +791,6 @@
   "Add clip": "Dodaj klip",
   "All pictures look like this now": "Wszystkie obrazy wyglądają teraz tak",
   "New ones will too.": "Nowe też.",
-  "Back to pictures": "Wróć do zdjęć",
   "Back to captions": "Wróć do napisów",
   "Use on all pictures": "Użyj na wszystkich obrazach",
   "Part of the song": "Fragment utworu",
@@ -4539,5 +4538,15 @@
   "Type your text": "Wpisz swój tekst",
   "Across": "W poziomie",
   "Middle": "Środek",
-  "no animation\u0004None": "Brak"
+  "no animation\u0004None": "Brak",
+  "That file can't be added": "Nie można dodać tego pliku",
+  "Add a picture, GIF or video": "Dodaj obraz, GIF lub wideo",
+  "That GIF is too big. Pick one under 25 MB.": "Ten GIF jest za duży. Wybierz mniejszy niż 25 MB.",
+  "That video is too big. Pick one under 300 MB.": "To wideo jest za duże. Wybierz mniejsze niż 300 MB.",
+  "That video can't be played here. Try an MP4.": "Tego wideo nie da się tu odtworzyć. Spróbuj pliku MP4.",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "Wideo z tego klipu nie jest już na tym urządzeniu. Dodaj je ponownie na karcie Elementy.",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "Nie udało się odczytać GIF-a z tego klipu. Usuń go i dodaj ponownie.",
+  "GIF": "GIF",
+  "Back to media": "Wróć do multimediów",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Nie udało się dodać GIF-a z tego klipu do projektu. Usuń go i dodaj ponownie."
 }

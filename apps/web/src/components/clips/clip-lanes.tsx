@@ -15,7 +15,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type 
 import { clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
 import { effectLabel, effectPlays } from "@/lib/clip-sound-effects";
-import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, type ClipEdit } from "@/lib/clip-studio";
+import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, pictureLength, type ClipEdit } from "@/lib/clip-studio";
 import { TEXT_LENGTH } from "@/lib/clip-texts";
 import { clipTagOf, tagWords } from "@/lib/clip-tag";
 import { VISUAL_SECONDS, visualEffectInfo } from "@/lib/clip-visual-effects";
@@ -78,7 +78,7 @@ const startStretchable = (item: LaneItem) => item.kind === "visual" || item.kind
 const SHORTEST_SOUND = 0.1;
 
 /** How short and long a stretchable thing can be, in seconds. */
-const lengthsOf = (item: LaneItem) => (item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : item.kind === "text" ? TEXT_LENGTH : FREE_PICTURE_LENGTH);
+const lengthsOf = (item: LaneItem) => (item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : item.kind === "text" ? TEXT_LENGTH : item.kind === "picture" ? pictureLength(item.image) : FREE_PICTURE_LENGTH);
 
 /** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
 function inFocus(item: LaneItem): boolean {

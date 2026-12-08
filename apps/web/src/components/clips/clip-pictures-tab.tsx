@@ -59,7 +59,7 @@ export function PicturesTab(props: PicturesTabProps) {
     <Show
       when={editing()}
       fallback={
-        <FieldGroup label={t("Pictures")} class="gap-2">
+        <FieldGroup label={t("Media")} class="gap-2">
           <div class="flex items-center gap-0.5 rounded-lg bg-(--plane-layer-1) p-1">
             <For each={QUICK}>
               {(picture) => (
@@ -69,7 +69,7 @@ export function PicturesTab(props: PicturesTabProps) {
               )}
             </For>
             <span class="mx-0.5 h-5 w-px shrink-0 bg-(--plane-border-subtle)" aria-hidden="true" />
-            <button type="button" class={`${cell} text-muted-foreground hover:text-foreground`} aria-label={t("Add a picture")} title={t("Add a picture")} onClick={() => setPicking(true)}>
+            <button type="button" class={`${cell} text-muted-foreground hover:text-foreground`} aria-label={t("Add a picture, GIF or video")} title={t("Add a picture, GIF or video")} onClick={() => setPicking(true)}>
               <Icon name="plus-add" class="size-4" />
             </button>
           </div>

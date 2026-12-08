@@ -791,7 +791,6 @@
   "Add clip": "添加片段",
   "All pictures look like this now": "现在所有图片都是这个样子",
   "New ones will too.": "新图片也一样。",
-  "Back to pictures": "返回图片",
   "Back to captions": "返回字幕",
   "Use on all pictures": "用于所有图片",
   "Part of the song": "歌曲片段",
@@ -4539,5 +4538,15 @@
   "Type your text": "输入你的文字",
   "Across": "水平位置",
   "Middle": "居中",
-  "no animation\u0004None": "无"
+  "no animation\u0004None": "无",
+  "That file can't be added": "无法添加该文件",
+  "Add a picture, GIF or video": "添加图片、GIF 或视频",
+  "That GIF is too big. Pick one under 25 MB.": "该 GIF 太大。请选择小于 25 MB 的。",
+  "That video is too big. Pick one under 300 MB.": "该视频太大。请选择小于 300 MB 的。",
+  "That video can't be played here. Try an MP4.": "该视频无法在此播放。请试试 MP4。",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "此片段中的一个视频已不在这台设备上。请在“元素”标签页中重新添加。",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "无法读取此片段中的一个 GIF。请删除后重新添加。",
+  "GIF": "GIF",
+  "Back to media": "返回媒体",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "无法将此片段中的一个 GIF 添加到其项目。请删除后重新添加。"
 }

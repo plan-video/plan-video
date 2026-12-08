@@ -14,6 +14,7 @@ import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfe
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, killfeedBoxes, postLayout, type HookKey, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
+import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
 import { clipLength } from "@/lib/clip-cuts";
 import { textAlignOf, textWindow, type ClipText } from "@/lib/clip-texts";
 import { clipVisuals, visualPose } from "@/lib/clip-visual-effects";
@@ -257,7 +258,7 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
 /** The runtime's ease for fades and slides. */
 const easeOut = (progress: number) => 1 - (1 - Math.min(1, Math.max(0, progress))) ** 3;
 
-function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: DrawnImages) {
+function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: PictureImages) {
   const { hook } = clip;
   const text = hook.text.trim();
   if (!hook.on || !text || time >= hook.seconds) return;
@@ -299,7 +300,7 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   if (age >= 0)
     hookImageBoxes(slots, placed, pictures).forEach((box, i) => {
       const bitmap = images.get(pictures[i]!.id);
-      if (!bitmap) return;
+      if (!bitmap || "frame" in bitmap) return;
       const grow = motion === "drop" || motion === "pop" || motion === "words" ? popScale(age) : 1;
       const x = box.x * scale - (LAYOUT_WIDTH / 2) * scale;
       const y = box.y * scale - middle;
@@ -347,15 +348,24 @@ function sampleKeys(keys: HookKey[], time: number): number {
 /** The clip's pictures ready to draw, by id: the hook's as it is, caption ones styled. */
 export type DrawnImages = Map<string, CanvasImageSource & { width: number; height: number }>;
 
+/** The clip's pictures ready to draw, a GIF or video by its frame at the moment. */
+export type PictureImages = Map<string, (CanvasImageSource & { width: number; height: number }) | MovingDrawn>;
+
 // A picture's file never changes under its id, so it's decoded once; a style redraws only what it changed.
 const decoded = new Map<string, Promise<ImageBitmap | null>>();
 let baked = new Map<string, ReturnType<typeof bakePicture>>();
 
 /** Decodes the clip's pictures and draws each caption one in its style; ones that fail are left out. */
-export async function drawClipImages(clip: ClipEdit): Promise<DrawnImages> {
-  const drawn: DrawnImages = new Map();
+export async function drawClipImages(clip: ClipEdit): Promise<PictureImages> {
+  const drawn: PictureImages = new Map();
   const kept = new Map<string, ReturnType<typeof bakePicture>>();
+  forgetGifs(new Set((clip.images ?? []).flatMap((image) => (image.moving ? [image.id] : []))));
   for (const image of clip.images ?? []) {
+    if (image.moving && image.on !== "hook") {
+      const moving = await movingDrawn(image);
+      if (moving) drawn.set(image.id, moving);
+      continue;
+    }
     let bitmap = decoded.get(image.id);
     if (!bitmap) decoded.set(image.id, (bitmap = createImageBitmap(image.blob).catch(() => null)));
     const source = await bitmap;
@@ -427,7 +437,7 @@ export function pictureCorner(ctx: CanvasRenderingContext2D, id: string, x: numb
 }
 
 /** The pictures over the captions, placed, moving and styled as the project has them. */
-function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, captionsMiddle: number | null, images: DrawnImages, selected: string | null, resting: boolean) {
+function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, captionsMiddle: number | null, images: PictureImages, selected: string | null, resting: boolean) {
   let shown = pictured.get(clip);
   if (!shown) pictured.set(clip, (shown = clipPictures(clip)));
   const boxes: { id: string; box: Box }[] = [];
@@ -457,7 +467,8 @@ function drawCaptionImages(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: 
     ctx.rotate((pose.rotation * Math.PI) / 180);
     ctx.scale(pose.scaleX, pose.scaleY);
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(picture, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
+    const frame = "frame" in picture ? picture.frame(age) : picture;
+    if (frame) ctx.drawImage(frame, (-box.width * scale) / 2, (-box.height * scale) / 2, box.width * scale, box.height * scale);
     ctx.restore();
     if (image.id === selected) drawSelection(ctx, box, scale);
   }
@@ -509,7 +520,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, box: Box, scale: number, l
 export const TEXT_BOX = "text:";
 
 /** Texts put anywhere, as the project draws them; the one being changed shows, still, while paused, its words a stand-in until typed. */
-function drawTexts(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, selected: string | null, resting: boolean, images: DrawnImages, outlined: string | null) {
+function drawTexts(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, selected: string | null, resting: boolean, images: PictureImages, outlined: string | null) {
   const boxes = drawnBoxes.get(ctx) ?? [];
   for (const text of clip.texts ?? []) {
     const chosen = selected === TEXT_BOX + text.id;
@@ -569,7 +580,7 @@ function drawTexts(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, 
     // Centred lines share one box shape, as the project draws them; lines against an edge get one each.
     if (colors.box && align === "center") paintBoxes(ctx, lines, ys, size, colors.box);
     const shown = text.picture && images.get(TEXT_BOX + text.picture.id);
-    const picture = shown ? letterPattern(ctx, shown, lines, ys, lineX) : null;
+    const picture = shown && !("frame" in shown) ? letterPattern(ctx, shown, lines, ys, lineX) : null;
     lines.forEach((line, row) => {
       if (!line) return;
       const x = lineX(widths[row]!);
@@ -822,7 +833,7 @@ export function drawLines(ctx: CanvasRenderingContext2D, slots: Slot[], style: P
 }
 
 /** Where the tag, pictures, chat, killfeed and hook sit at any point in the clip, on the layout. */
-function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[], captionsMiddle: number | null, kills: DrawnKill[], images: DrawnImages, tag: DrawnTag | null, chats: DrawnImages | null): Box[] {
+function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[], captionsMiddle: number | null, kills: DrawnKill[], images: PictureImages, tag: DrawnTag | null, chats: DrawnImages | null): Box[] {
   const boxes: Box[] = [];
   if (tag) {
     const { x, y } = clipTagOf(clip.tag);
@@ -877,7 +888,7 @@ function gradeFilter(grade: Partial<GradeValues> | null): string {
  * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
  * With `watermark`, the plan.video mark goes over it all, and the corner it took comes back.
  */
-export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false, watermark = false, outlined: string | null = selected): MarkSide | null {
+export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: PictureImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false, watermark = false, outlined: string | null = selected): MarkSide | null {
   const scale = width / LAYOUT_WIDTH;
   const height = LAYOUT_HEIGHT * scale;
   ctx.save();

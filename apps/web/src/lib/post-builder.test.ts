@@ -278,6 +278,23 @@ describe("the drop hook", () => {
     expect(texts([{ ...text, start: 6.5, end: 8 }, { ...text, text: "  " }])).toHaveLength(0);
   });
 
+  it("plays a GIF as its frames and a video from its start, in the picture's place and moving as asked", () => {
+    const picture = { src: "pictures/gif-1", width: 420, height: 210, on: "captions" as const, start: 5, end: 8, x: 0.5, y: 0.4, in: "pop" as const, out: "fade" as const, loop: "none" as const };
+    const layers = (images: PostImage[]) => buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: null, images }).children.filter((child) => child.tag === "video" && child.props.start === 5);
+    const [gif, video, quiet] = layers([
+      { ...picture, moving: { frameRate: 25 } },
+      { ...picture, src: "pictures/meme.mp4", moving: {} },
+      { ...picture, src: "pictures/meme.mp4", moving: { muted: true } },
+    ]);
+    expect(gif!.props).toMatchObject({ src: "pictures/gif-1", frameRate: 25, start: 5, end: 8, width: 420, height: 210, x: 330, y: Math.round(0.4 * LAYOUT_HEIGHT - 105), objectFit: "contain" });
+    expect(gif!.children.map((child) => child.props.type)).toEqual(["pop", "fade"]);
+    expect(video!.props).toMatchObject({ src: "pictures/meme.mp4", start: 5, end: 8 });
+    expect(video!.props).not.toHaveProperty("frameRate");
+    expect(video!.props).not.toHaveProperty("muted");
+    expect(video!.props).not.toHaveProperty("sourceIn");
+    expect(quiet!.props.muted).toBe(true);
+  });
+
   it("gives captions moved on their own a layer of their own where they were put, their pictures going with them", () => {
     const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
     const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", y: 0.7 }, captionsSrc: "captions/a.json", movedCaptions: [{ y: 0.3, src: "captions/b.json", starts: [5.2] }], images: [picture] });

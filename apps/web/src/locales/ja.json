@@ -791,7 +791,6 @@
   "Add clip": "クリップを追加",
   "All pictures look like this now": "すべての画像がこの見た目になりました",
   "New ones will too.": "新しい画像も同じです。",
-  "Back to pictures": "画像に戻る",
   "Back to captions": "字幕に戻る",
   "Use on all pictures": "すべての画像に使う",
   "Part of the song": "使う部分",
@@ -4539,5 +4538,15 @@
   "Type your text": "テキストを入力",
   "Across": "横位置",
   "Middle": "中央",
-  "no animation\u0004None": "なし"
+  "no animation\u0004None": "なし",
+  "That file can't be added": "このファイルは追加できません",
+  "Add a picture, GIF or video": "画像・GIF・動画を追加",
+  "That GIF is too big. Pick one under 25 MB.": "このGIFは大きすぎます。25 MB未満のものを選んでください。",
+  "That video is too big. Pick one under 300 MB.": "この動画は大きすぎます。300 MB未満のものを選んでください。",
+  "That video can't be played here. Try an MP4.": "この動画はここで再生できません。MP4をお試しください。",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "このクリップの動画がこのデバイスにありません。「素材」タブでもう一度追加してください。",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "このクリップのGIFを読み込めませんでした。削除してもう一度追加してください。",
+  "GIF": "GIF",
+  "Back to media": "メディアに戻る",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "このクリップのGIFをプロジェクトに追加できませんでした。削除してもう一度追加してください。"
 }

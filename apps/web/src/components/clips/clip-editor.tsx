@@ -79,6 +79,7 @@ import { playEffects, stopEffects } from "./effect-sounds";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { useMusicPreview } from "./clip-audio-tab";
 import { useCleanPreview } from "./clean-sound";
+import { useMovingVideos } from "./moving-pictures";
 import { ClipInspector, captionDrag, inspectorTab, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
@@ -225,6 +226,7 @@ export function ClipEditor(props: ClipEditorProps) {
     () => [bakedImagesKey(props.clip.images ?? []), ...(props.clip.texts ?? []).flatMap((text) => (text.picture ? [text.picture.id] : []))].join() || null,
     () => drawClipImages(props.clip),
   );
+  const videoFrames = useMovingVideos({ clip: () => props.clip, time, playing, speed, volume: () => (silent() ? 0 : volume()) });
   const [drawnTag] = createResource(
     () => props.clip.tag?.on && JSON.stringify([props.clip.tag, props.clip.video?.channel ?? props.video.channel, props.clip.video?.source ?? props.video.source]),
     () => drawClipTag(props.clip, props.video).catch(() => null),
@@ -280,6 +282,7 @@ export function ClipEditor(props: ClipEditorProps) {
     ready();
     settled(drawnKills);
     settled(drawnImages);
+    videoFrames();
     settled(drawnTag);
     settled(drawnChats);
     selectedBox();

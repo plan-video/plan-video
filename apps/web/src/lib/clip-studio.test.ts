@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength } from "./clip-cuts";
@@ -413,6 +413,28 @@ describe("clip studio", () => {
     const before = clipMade(clip);
     clip.images[0]!.seconds = 3;
     expect(clipMade(clip)).not.toBe(before);
+  });
+
+  it("plays a video put anywhere once, for its own length, and a GIF over again for as long as it's up", () => {
+    const clip = clipFromMoment(moment, video);
+    clip.captions.on = false;
+    const picked = (moving: MovingPicture) => ({ blob: new Blob(), width: 100, height: 100, moving });
+    const short = addFreePicture(clip, picked({ seconds: 1.25, video: "file-1", sound: true }), 1010);
+    const long = addFreePicture(clip, picked({ seconds: 40, video: "file-2" }), 1010);
+    const gif = addFreePicture(clip, picked({ seconds: 0.8 }), 1010);
+    // A video comes up for all of itself, a quick GIF for a still's time.
+    expect([short.seconds, long.seconds, gif.seconds]).toEqual([1.2, 40, FREE_PICTURE_SECONDS]);
+    expect(pictureLength(short).most).toBe(1.2);
+    gif.seconds = 6;
+    short.seconds = 5;
+    expect(clipPictures(clip).map(({ image, start, end }) => [image.id, start, end])).toEqual([
+      [short.id, 0, 1.25],
+      [long.id, 0, clipLength(clip)],
+      [gif.id, 0, 6],
+    ]);
+    // Moving ones aren't drawn in a look.
+    clip.images!.forEach((image) => (image.style = { ...image.style!, look: "sticker" }));
+    expect(imageStyle(gif).look).toBe("plain");
   });
 
   it("adds a picture where it's put, under one already showing there", () => {

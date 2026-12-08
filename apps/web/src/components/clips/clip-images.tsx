@@ -17,6 +17,8 @@ import { HOOK_PICTURES } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { PICTURE_SHELVES, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
 
+import { readMoving } from "./moving-pictures";
+
 import type { TextPicture } from "@/lib/clip-texts";
 
 /** Bigger ones are photos straight off a camera; the post never shows one larger than 420 px. */
@@ -25,8 +27,15 @@ const MOST_BYTES = 15 * 1024 * 1024;
 export type Picked = Omit<ClipImage, "id" | "on" | "at">;
 type ImagesProps = { clip: ClipEdit; update(change: (clip: ClipEdit) => void): void; game?: string | null };
 
-/** Hands on a file once it's known to be a picture the post can show. */
-async function checked(file: Blob, onPicked: (image: Picked) => void) {
+/** Hands on a file once it's known to be a picture the post can show: a GIF or video moving unless `still`. */
+async function checked(file: File, onPicked: (image: Picked) => void, still: boolean) {
+  if (!still) {
+    const moving = await readMoving(file).catch((error: Error) => {
+      toast(t("That file can't be added"), { description: error.message });
+      return undefined;
+    });
+    if (moving !== null) return void (moving && onPicked(moving));
+  }
   if (file.size > MOST_BYTES) return void toast(t("That picture is too big"), { description: t("Pick one under 15 MB.") });
   const size = await readImage(file);
   if (!size) return void toast(t("That file can't be used as a picture"));
@@ -79,19 +88,19 @@ export function ReactionFace(props: { picture: LibraryPicture; class?: string })
   );
 }
 
-function openFile(onPicked: (image: Picked) => void) {
+function openFile(onPicked: (image: Picked) => void, still: boolean) {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/png,image/jpeg,image/webp,image/gif";
+  input.accept = still ? "image/png,image/jpeg,image/webp,image/gif" : "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
   input.onchange = () => {
     const file = input.files?.[0];
-    if (file) void checked(file, onPicked);
+    if (file) void checked(file, onPicked, still);
   };
   input.click();
 }
 
-/** The library: a shelf per kind, the stream's game first, and the computer's own files. */
-export function PicturePicker(props: { open: boolean; game?: string | null; onOpenChange(open: boolean): void; onPicked(image: Picked): void }) {
+/** The library: a shelf per kind, the stream's game first, and the computer's own files, GIFs and videos too unless `still`. */
+export function PicturePicker(props: { open: boolean; game?: string | null; still?: boolean; onOpenChange(open: boolean): void; onPicked(image: Picked): void }) {
   const [shelf, setShelf] = createSignal<PictureShelf["id"]>(shelfFor(props.game).id);
   const [search, setSearch] = createSignal("");
   const [loading, setLoading] = createSignal<string | null>(null);
@@ -123,7 +132,7 @@ export function PicturePicker(props: { open: boolean; game?: string | null; onOp
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPortal>
         <DialogContent class="flex h-[min(640px,calc(100dvh-2rem))] w-[min(720px,calc(100%-2rem))] flex-col gap-4 p-5 sm:max-w-none">
-          <DialogTitle class="text-[15px] font-medium">{t("Add a picture")}</DialogTitle>
+          <DialogTitle class="text-[15px] font-medium">{props.still ? t("Add a picture") : t("Add a picture, GIF or video")}</DialogTitle>
           <div class="flex flex-wrap items-center gap-2">
             <Segmented options={PICTURE_SHELVES.map((entry) => ({ id: entry.id, label: entry.id === "reactions" ? t(entry.label) : entry.label }))} value={shelf()}
               onChange={(id) => {
@@ -140,7 +149,7 @@ export function PicturePicker(props: { open: boolean; game?: string | null; onOp
               onInput={(event) => setSearch(event.currentTarget.value)}
             />
             <span class="flex-1" />
-            <Button variant="ghost" class="gap-1 pl-1" onClick={() => openFile(done)}>
+            <Button variant="ghost" class="gap-1 pl-1" onClick={() => openFile(done, !!props.still)}>
               <Icon name="upload" class="size-5" />
               {t("From your computer")}
             </Button>
@@ -278,7 +287,7 @@ export function HookImageField(props: ImagesProps) {
           </Show>
         </Show>
       </div>
-      <PicturePicker open={picking() !== null} game={props.game} onOpenChange={(open) => !open && setPicking(null)} onPicked={put} />
+      <PicturePicker open={picking() !== null} game={props.game} still onOpenChange={(open) => !open && setPicking(null)} onPicked={put} />
     </FieldGroup>
   );
 }

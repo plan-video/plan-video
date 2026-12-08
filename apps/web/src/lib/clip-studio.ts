@@ -639,7 +639,30 @@ export const clipMade = (clip: ClipEdit): string =>
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
  * or for one put anywhere ("free") the moment it comes up, staying `seconds` of the post; a hook's picture has none.
  */
-export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions" | "free"; at: number; seconds?: number; style?: PictureStyle };
+export type ClipImage = { id: string; blob: Blob; width: number; height: number; on: "hook" | "captions" | "free"; at: number; seconds?: number; style?: PictureStyle; moving?: MovingPicture };
+
+/**
+ * A GIF (its file is the picture's `blob`) or a video, kept with the clip's own files as `video`, `blob` its first frame.
+ * `seconds`: a GIF's one pass, a video's length. `sound`: whether a video plays its sound; left out for one without any.
+ */
+export type MovingPicture = { seconds: number; video?: string; sound?: boolean };
+
+/** A picture as the post shows it: a moving one isn't drawn in a look, as each of its frames would have to be. */
+export const imageStyle = (image: Pick<ClipImage, "style" | "moving">): PictureStyle => {
+  const style = pictureStyleOf(image.style);
+  return image.moving ? { ...style, look: "plain" } : style;
+};
+
+/** How long a picture put anywhere can stay up: a video no longer than itself. */
+export const pictureLength = (image: Pick<ClipImage, "moving">): { least: number; most: number } =>
+  image.moving?.video ? { least: FREE_PICTURE_LENGTH.least, most: Math.max(FREE_PICTURE_LENGTH.least, Math.floor(image.moving.seconds * 10) / 10) } : FREE_PICTURE_LENGTH;
+
+/** How long a picture put anywhere first stays: a video all the way through, a GIF a pass if that's longer than a still's. */
+function firstSeconds(image: Pick<ClipImage, "moving">): number {
+  const { least, most } = pictureLength(image);
+  const wanted = image.moving ? Math.max(image.moving.video ? 0 : FREE_PICTURE_SECONDS, image.moving.seconds) : FREE_PICTURE_SECONDS;
+  return Math.round(Math.min(most, Math.max(least, wanted)) * 10) / 10;
+}
 
 /** The most pictures one caption line carries. */
 export const LINE_PICTURES = 3;
@@ -709,17 +732,17 @@ export function addFreePicture(clip: ClipEdit, picked: Picked, at: number): Clip
   const showing = clipPictures(clip)
     .filter(({ image, start, end }) => image.on === "free" && now >= start && now < end)
     .map(({ image }) => {
-      const style = pictureStyleOf(image.style);
+      const style = imageStyle(image);
       return { y: style.y ?? FREE_PICTURE_SPOT.y, half: halfOf(image, style) };
     });
-  const half = halfOf(picked, base);
+  const half = halfOf(picked, picked.moving ? { ...base, look: "plain" } : base);
   const gap = ROW_GAP / LAYOUT_HEIGHT;
   let y = FREE_PICTURE_SPOT.y;
   const covered = () => showing.find((other) => Math.abs(other.y - y) < other.half + half);
   for (let clash = covered(); clash && y + half <= 1; clash = covered()) y = clash.y + clash.half + half + gap;
   if (y + half > 1) y = FREE_PICTURE_SPOT.y;
   y = Math.round(y * 1000) / 1000;
-  const image: ClipImage = { ...picked, id: newImageId(), on: "free", at, seconds: FREE_PICTURE_SECONDS, style: { ...base, x: FREE_PICTURE_SPOT.x, y } };
+  const image: ClipImage = { ...picked, id: newImageId(), on: "free", at, seconds: firstSeconds(picked), style: { ...base, x: FREE_PICTURE_SPOT.x, y } };
   clip.images = [...(clip.images ?? []), image];
   return image;
 }
@@ -741,7 +764,7 @@ function drawnSize(image: { width: number; height: number }, style: PictureStyle
 
 /** Middles, as shares of the frame's width, of pictures in one row centred across it, at their styled sizes. */
 function rowShares(images: ClipImage[]): number[] {
-  const widths = images.map((image) => drawnSize(image, pictureStyleOf(image.style)).width);
+  const widths = images.map((image) => drawnSize(image, imageStyle(image)).width);
   let left = (LAYOUT_WIDTH - widths.reduce((sum, width) => sum + width, 0) - ROW_GAP * (widths.length - 1)) / 2;
   return widths.map((width) => {
     const middle = left + width / 2;
@@ -766,10 +789,13 @@ export function captionImages(clip: ClipEdit): TimedPicture[] {
     const shares = row.length > 1 ? rowShares(row) : [];
     return images.map((image) => {
       const place = row.indexOf(image);
-      return { image, start: round(start), end: round(end), ...(shares[place] !== undefined ? { x: shares[place] } : {}) };
+      return { image, start: round(start), end: round(playsUntil(image, start, end)), ...(shares[place] !== undefined ? { x: shares[place] } : {}) };
     });
   });
 }
+
+/** A video goes once it has played through; a GIF plays over again. */
+const playsUntil = (image: ClipImage, start: number, end: number): number => (image.moving?.video ? Math.min(end, start + image.moving.seconds) : end);
 
 /** The pictures put anywhere, on the post's clock; one placed in a cut or outside the trim doesn't show. */
 export function freeImages(clip: ClipEdit): TimedPicture[] {
@@ -778,7 +804,7 @@ export function freeImages(clip: ClipEdit): TimedPicture[] {
   return (clip.images ?? []).flatMap((image) => {
     if (image.on !== "free" || image.at < clip.start || image.at >= clip.end || cuts.some(([from, to]) => image.at >= from && image.at < to)) return [];
     const start = toClipTime(clip, image.at);
-    const end = Math.min(length, start + (image.seconds ?? FREE_PICTURE_SECONDS));
+    const end = playsUntil(image, start, Math.min(length, start + (image.seconds ?? FREE_PICTURE_SECONDS)));
     return end > start ? [{ image, start: round(start), end: round(end) }] : [];
   });
 }

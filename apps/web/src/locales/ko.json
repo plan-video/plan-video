@@ -791,7 +791,6 @@
   "Add clip": "클립 추가",
   "All pictures look like this now": "이제 모든 이미지가 이렇게 보여요",
   "New ones will too.": "새 이미지도 마찬가지예요.",
-  "Back to pictures": "사진으로 돌아가기",
   "Back to captions": "자막으로 돌아가기",
   "Use on all pictures": "모든 이미지에 사용",
   "Part of the song": "사용할 구간",
@@ -4539,5 +4538,15 @@
   "Type your text": "텍스트를 입력하세요",
   "Across": "가로 위치",
   "Middle": "가운데",
-  "no animation\u0004None": "없음"
+  "no animation\u0004None": "없음",
+  "That file can't be added": "이 파일은 추가할 수 없어요",
+  "Add a picture, GIF or video": "이미지, GIF 또는 동영상 추가",
+  "That GIF is too big. Pick one under 25 MB.": "GIF가 너무 커요. 25MB 미만으로 골라 주세요.",
+  "That video is too big. Pick one under 300 MB.": "동영상이 너무 커요. 300MB 미만으로 골라 주세요.",
+  "That video can't be played here. Try an MP4.": "이 동영상은 여기서 재생할 수 없어요. MP4로 해 보세요.",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "이 클립의 동영상이 더 이상 이 기기에 없어요. 요소 탭에서 다시 추가하세요.",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "이 클립의 GIF를 읽을 수 없어요. 삭제하고 다시 추가하세요.",
+  "GIF": "GIF",
+  "Back to media": "미디어로 돌아가기",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "이 클립의 GIF를 프로젝트에 추가할 수 없어요. 삭제하고 다시 추가하세요."
 }

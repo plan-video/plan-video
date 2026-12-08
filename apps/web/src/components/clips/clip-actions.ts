@@ -29,6 +29,7 @@ import { cleanSoundFile } from "./clean-sound";
 import { drawClipTag } from "./clip-canvas";
 import { clipKillFiles } from "./clip-killfeed";
 import { clipMedia } from "./clip-media";
+import { movingFiles } from "./moving-pictures";
 
 export type ClipProject = { project: ProjectInfo; key: string; fps: number | null };
 
@@ -106,6 +107,7 @@ async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["
   const captions = await Promise.all(
     clipPictures(clip).map(async ({ image, start, end, x }, i) => {
       const style = pictureStyleOf(image.style);
+      if (image.moving) return { ...(await movingFiles(image, end - start)), on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}) };
       const file = new File([await bakedPng(image.blob, style)], `picture-${i + 1}.png`, { type: "image/png" });
       return { file, on: "captions" as const, start, end, ...pictureMotion(style), ...(x !== undefined ? { x } : {}) };
     }),

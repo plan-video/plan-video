@@ -50,7 +50,7 @@ export type PostOptions = {
   killPlace?: KillPlace;
   lines?: PostLines | null;
   /** Pictures riding the hook, or up over the captions from `start` to `end` seconds into the post. */
-  images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number } & PictureMotion) | ({ file: File } & PostTag))[];
+  images?: ({ file: File; on: "hook" } | ({ file: File; on: "captions"; start: number; end: number; moving?: MovingFiles } & PictureMotion) | ({ file: File } & PostTag))[];
   /** The clips' own sound, as a share of how loud they are. */
   sound?: number;
   /** A sound file of the person's own under the clips, from `start` seconds into the post (0 when left out). */
@@ -68,6 +68,9 @@ export type PostOptions = {
 };
 
 type Trim = { start: number; duration: number };
+
+/** A GIF as its numbered `frames` at `frameRate`, or a video as the picture's own file; shown `width` × `height` px. */
+type MovingFiles = { frames?: File[]; frameRate?: number; muted?: boolean; width: number; height: number };
 
 const CLIPS_FOLDER = "clips";
 const SOUNDS_FOLDER = "sounds";
@@ -134,7 +137,13 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
     }
     if (clips.length && options.hook?.motion === "drop" && options.hook.sounds) hookSounds = await importHookSounds(library);
     // One at a time, as the kills.
-    for (const image of clips.length ? (options.images ?? []) : []) {
+    for (const [index, image] of (clips.length ? (options.images ?? []) : []).entries()) {
+      if (image.on === "captions" && image.moving) {
+        const { width, height, frameRate, muted } = image.moving;
+        const src = await importMoving(library, image.file, image.moving, index + 1);
+        if (src) images.push({ src, width, height, on: "captions", start: image.start, end: image.end, x: image.x, y: image.y, in: image.in, out: image.out, loop: image.loop, moving: { ...(frameRate ? { frameRate } : {}), ...(muted ? { muted } : {}) } });
+        continue;
+      }
       const [asset] = await importFiles(library, [image.file], PICTURES_FOLDER);
       if (asset?.type !== "IMAGE") continue;
       const picture = { src: asset.path, width: asset.width, height: asset.height };
@@ -182,6 +191,19 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
     children: [toSaved(scene, () => `index.tsx:s${++stamp}`)],
   });
   return project;
+}
+
+/** A GIF's frames go in as one image sequence, a video as itself; null when it can't be read. */
+async function importMoving(library: AssetLibrary, file: File, moving: MovingFiles, n: number): Promise<string | null> {
+  if (!moving.frames) {
+    const [asset] = await importFiles(library, [file], PICTURES_FOLDER);
+    return asset?.type === "VIDEO" ? asset.path : null;
+  }
+  const folder = `assets/${PICTURES_FOLDER}/gif-${n}`;
+  for (const frame of moving.frames) await library.fs.write(`${folder}/${frame.name}`, frame);
+  const { assets } = await library.import([folder], { folder: PICTURES_FOLDER });
+  if (assets[0]?.type !== "SEQUENCE") throw new Error(t("A GIF on this clip couldn't be added to its project. Remove it and add it again."));
+  return assets[0].path;
 }
 
 /** The hook's sounds as files of the project's own, so it plays them offline and when moved; none when one can't be read. */

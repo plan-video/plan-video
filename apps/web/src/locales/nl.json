@@ -791,7 +791,6 @@
   "Add clip": "Clip toevoegen",
   "All pictures look like this now": "Alle afbeeldingen zien er nu zo uit",
   "New ones will too.": "Nieuwe ook.",
-  "Back to pictures": "Terug naar afbeeldingen",
   "Back to captions": "Terug naar ondertitels",
   "Use on all pictures": "Op alle afbeeldingen gebruiken",
   "Part of the song": "Deel van het nummer",
@@ -4539,5 +4538,15 @@
   "Type your text": "Typ je tekst",
   "Across": "Horizontaal",
   "Middle": "Midden",
-  "no animation\u0004None": "Geen"
+  "no animation\u0004None": "Geen",
+  "That file can't be added": "Dat bestand kan niet worden toegevoegd",
+  "Add a picture, GIF or video": "Een afbeelding, GIF of video toevoegen",
+  "That GIF is too big. Pick one under 25 MB.": "Die GIF is te groot. Kies er een onder de 25 MB.",
+  "That video is too big. Pick one under 300 MB.": "Die video is te groot. Kies er een onder de 300 MB.",
+  "That video can't be played here. Try an MP4.": "Die video kan hier niet worden afgespeeld. Probeer een MP4.",
+  "A video on this clip isn't on this device any more. Add it again in the Elements tab.": "Een video van deze clip staat niet meer op dit apparaat. Voeg hem opnieuw toe op het tabblad Elementen.",
+  "A GIF on this clip couldn't be read. Remove it and add it again.": "Een GIF van deze clip kon niet worden gelezen. Verwijder hem en voeg hem opnieuw toe.",
+  "GIF": "GIF",
+  "Back to media": "Terug naar media",
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Een GIF van deze clip kon niet aan het project worden toegevoegd. Verwijder hem en voeg hem opnieuw toe."
 }
