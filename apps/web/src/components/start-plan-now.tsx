@@ -30,7 +30,7 @@ export function StartPlanNowButton(props: { onStarted: () => void }) {
   const start = async () => {
     setBusy(true);
     try {
-      await startPlanNow();
+      if (!(await startPlanNow())) return;
       toast.success(t("Your plan has started"));
       props.onStarted();
     } catch (error) {

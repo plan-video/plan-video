@@ -99,7 +99,7 @@ export function DashboardPlansView() {
   const updateAccounts = () =>
     void go(AGENCY.id, async () => {
       try {
-        await setAccounts(accounts());
+        if (!(await setAccounts(accounts()))) return;
         toast.success(t("Social accounts updated"));
         setPickedAccounts(undefined);
         await refetch();
