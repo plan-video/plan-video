@@ -871,10 +871,10 @@ export async function loadStreams(userId: string | undefined): Promise<ClipStrea
 export async function saveStream(userId: string | undefined, stream: ClipStream): Promise<void> {
   if (!userId) return;
   const tx = (await database(userId)).transaction("streams", "readwrite");
-  void tx.store.put(structuredClone(stream));
+  const saved = tx.store.put(structuredClone(stream));
   // Committed at once, so a save made as the page goes isn't dropped with it.
   tx.commit();
-  await tx.done;
+  await Promise.all([saved, tx.done]);
   reportClips(userId, stream);
 }
 
