@@ -4526,5 +4526,18 @@
   "Download without the mark": "Descarga sin la marca",
   "{hours} of auto-captions": "{hours} de subtítulos automáticos",
   "{days} days free": "{days} días gratis",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Luego {price} al mes. Cancela antes del {date} y no pagas nada."
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "Luego {price} al mes. Cancela antes del {date} y no pagas nada.",
+  "Your text": "Tu texto",
+  "Text removed": "Texto eliminado",
+  "Add text at the playhead (T)": "Añadir texto en el cabezal (T)",
+  "Add text": "Añadir texto",
+  "Fill the letters with a picture": "Rellenar las letras con una imagen",
+  "Edit text": "Editar texto",
+  "Empty text": "Texto vacío",
+  "Remove text": "Eliminar texto",
+  "Back to elements": "Volver a elementos",
+  "Type your text": "Escribe tu texto",
+  "Across": "Horizontal",
+  "Middle": "Centro",
+  "no animation\u0004None": "Ninguna"
 }

@@ -4526,5 +4526,18 @@
   "Download without the mark": "마크 없이 다운로드",
   "{hours} of auto-captions": "자동 자막 {hours}",
   "{days} days free": "{days}일 무료",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "이후 월 {price}. {date} 전에 취소하면 요금이 없어요."
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "이후 월 {price}. {date} 전에 취소하면 요금이 없어요.",
+  "Your text": "내 글",
+  "Text removed": "텍스트를 삭제했어요",
+  "Add text at the playhead (T)": "재생 위치에 텍스트 추가 (T)",
+  "Add text": "텍스트 추가",
+  "Fill the letters with a picture": "글자를 사진으로 채우기",
+  "Edit text": "텍스트 편집",
+  "Empty text": "빈 텍스트",
+  "Remove text": "텍스트 삭제",
+  "Back to elements": "요소로 돌아가기",
+  "Type your text": "텍스트를 입력하세요",
+  "Across": "가로 위치",
+  "Middle": "가운데",
+  "no animation\u0004None": "없음"
 }

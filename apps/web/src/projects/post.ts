@@ -8,7 +8,7 @@ import { importFiles } from "@/engine/asset-actions";
 import { KILLFEED_FOLDER } from "@/engine/killfeed-picture";
 import { generateProjectName } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type KillPlace, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PictureMotion } from "@/lib/post-builder";
+import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type KillPlace, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PostText, type PictureMotion } from "@/lib/post-builder";
 import type { Box, Crops } from "@/lib/stream-layouts";
 
 import hookInUrl from "../../../../assets/sounds/hook-in.wav?url";
@@ -20,6 +20,7 @@ import { createProject, ensureProjectsRoot, type ProjectMaker } from "./host";
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { GradeValues } from "@plan.video/runtime";
+import type { TextOnPost } from "@/lib/clip-texts";
 import type { PostVisual } from "@/lib/clip-visual-effects";
 import type { ProjectInfo } from "./types";
 
@@ -62,6 +63,8 @@ export type PostOptions = {
   visuals?: PostVisual[];
   /** The colour grade on the picture, as `<grade>` takes it. */
   grade?: Partial<GradeValues>;
+  /** Text put anywhere on the post. */
+  texts?: TextOnPost[];
 };
 
 type Trim = { start: number; duration: number };
@@ -98,6 +101,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   let music: PostMusic | undefined;
   let soundTrack: { src: string } | undefined;
   const effects: PostEffect[] = [];
+  const texts: PostText[] = [];
   try {
     await library.load();
     for (const [index, file] of files.entries()) {
@@ -159,12 +163,17 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
       }
       effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}) });
     }
+    for (const [index, { picture, ...text }] of (clips.length ? (options.texts ?? []) : []).entries()) {
+      const file = picture && new File([picture], `text-${index + 1}.${picture.type.split("/")[1]?.replace("jpeg", "jpg") || "png"}`, { type: picture.type });
+      const [asset] = file ? await importFiles(library, [file], PICTURES_FOLDER) : [];
+      texts.push(asset?.type === "IMAGE" ? { ...text, picture: asset.path } : text);
+    }
   } finally {
     await library.dispose();
   }
   if (!clips.length) throw new Error(t("None of the files could be read as video."));
 
-  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, killPlace: options.killPlace, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals, grade: options.grade });
+  const scene = buildPost({ name, clips, layoutId: options.layoutId, captions: options.captions, captionsSrc, movedCaptions, crops: options.crops, picture: options.picture, hook: options.hook, kills, killMotion: options.killMotion, killPlace: options.killPlace, lines: options.lines, hookSounds, images, sound: options.sound, soundTrack, music, effects, visuals: options.visuals, grade: options.grade, texts });
 
   let stamp = 0;
   await writeBrowserComposition(project.dir, {

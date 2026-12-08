@@ -71,7 +71,7 @@ The tabs on the right:
 | **Captions** | Turn captions on or off, pick a style, size, position (or drag them up and down on the preview; **Dragging moves → One caption** moves just the one showing), colour and how many words show at once, and fix any word in **Transcript**. Words that may have been misheard are marked **to check**. A line's menu can add up to three pictures beside it, cut it from the video, or take it out of the captions. To give several lines the same picture, click **Select**, tick the lines (or a voice, to tick all of its lines) and click **Add a picture**. **Hide swear words** covers them up. |
 | **Hook** | The big line over the first seconds: its words, up to three pictures side by side, style, colour, how it comes in, how long it stays, size and position. **Drop** can play a sound as it lands. |
 | **Effects** | Zooms, shakes, flashes and black and white. Drag one onto the timeline where you want it, or click it to add it at the playhead. Drag a block to move it, or either end to make it shorter or longer. Under **Color grade**, a look for the whole clip (Warm, Film, Noir…), its strength, and **Adjust** for exposure, contrast, temperature and the rest. The captions and words over the clip keep their colours. Sound effects, from **Whoosh** to **Bass drop**, or your own. Under **Sound**, the clip's own volume, **Reduce noise** for hum and hiss, **Even out loudness** so it plays as loud as other videos, and **Add music** with the part of the song you want (it plays as you drag) and a fade in and out; drag the music along the timeline to start it later, or drag either end of it, or of a sound effect, to cut it shorter. |
-| **Elements** | Click a reaction under **Pictures** to put it on the clip, or **+** for the rest and your own. It comes up at the playhead: drag it on the preview to move it and drag the end of its block on the timeline to change how long it stays. **Killfeed** shows your kills as they happen. Click **Find kills in the video** to read them off a Valorant clip, or **Add a kill** to pick the agents, names and weapon yourself. Drag the kills on the preview to move them and pull a corner to resize them, or use **Size** and **Position**. To change when a kill comes in, drag its block along the timeline, or open it and press the arrow beside **Time** to move it to the playhead. **Channel tag** adds your name and logo. **Chat** adds chat messages that pop up over the clip, in Twitch or TikTok style. |
+| **Elements** | **Add text** puts a text box on the clip at the playhead (or press **Text** under the preview, or `T`). Type what it says, then pick its style, colour, how it comes in, its size, width and alignment, and fill its letters with a picture if you like. Drag it on the preview to move it, pull a corner to resize it, and drag its block on the timeline to change when it comes up and how long it stays. Click a reaction under **Pictures** to put it on the clip, or **+** for the rest and your own. It comes up at the playhead: drag it on the preview to move it and drag the end of its block on the timeline to change how long it stays. **Killfeed** shows your kills as they happen. Click **Find kills in the video** to read them off a Valorant clip, or **Add a kill** to pick the agents, names and weapon yourself. Drag the kills on the preview to move them and pull a corner to resize them, or use **Size** and **Position**. To change when a kill comes in, drag its block along the timeline, or open it and press the arrow beside **Time** to move it to the playhead. **Channel tag** adds your name and logo. **Chat** adds chat messages that pop up over the clip, in Twitch or TikTok style. |
 
 Pictures you add to the hook, a caption line or **Elements** come from **Reactions** and game shelves, a search, or **From your computer**. Click one on the preview to change its look, size and animation.
 
@@ -82,6 +82,7 @@ Under the preview, the timeline shows the clip's sound and words, with a lane fo
 - **Trim**: drag the ends of the clip, or press `[` and `]` to start or end at the playhead. A clip can grow past the moment that was picked.
 - **Cut**: drag across the timeline and press **Cut** to take that part out, or **Clean up** to remove pauses and filler words in one go. **Restore every cut** brings them all back.
 - **Split** (`S`) splits the clip at the playhead.
+- **Text** (`T`) adds a text box at the playhead.
 - Edges snap to the playhead, cuts and words. Hold `Alt` (`Option` on a Mac) to place them freely.
 
 | Key | Does |
@@ -91,6 +92,7 @@ Under the preview, the timeline shows the clip's sound and words, with a lane fo
 | `↑` `↓` | Previous or next edit |
 | `[` `]` | Start or end the clip at the playhead |
 | `S` | Split |
+| `T` | Add text |
 | `X` | Cut the selection |
 | `=` `-` | Zoom in or out; `\` fits the clip |
 | `⌘Z` / `Ctrl+Z` | Undo; add `Shift` to redo |

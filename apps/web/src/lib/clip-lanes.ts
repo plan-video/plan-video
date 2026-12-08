@@ -7,6 +7,7 @@
 import { clipCuts, clipLength, keptPieces, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { FREE_PICTURE_SECONDS, captionImages, hookImages, shownKills, musicSeconds, type ClipEdit, type ClipImage, type ClipKill, type ClipMusic } from "@/lib/clip-studio";
 import { chatLookOf, type ClipChat } from "@/lib/clip-chat-messages";
+import type { ClipText } from "@/lib/clip-texts";
 import { tagShown, tagWindow } from "@/lib/clip-tag";
 
 import { effectPlays, type ClipSoundEffect } from "@/lib/clip-sound-effects";
@@ -20,6 +21,7 @@ export type LaneItem = { key: string; start: number; end: number; off?: boolean 
   | { kind: "hook"; text: string }
   | { kind: "tag" }
   | { kind: "chat"; chat: ClipChat }
+  | { kind: "text"; text: ClipText }
   | { kind: "picture"; image: ClipImage }
   | { kind: "visual"; effect: ClipVisualEffect }
   | { kind: "sound"; effect: ClipSoundEffect }
@@ -31,7 +33,7 @@ export type LaneKind = LaneItem["kind"];
 
 export type Lane = { id: LaneId; rows: LaneItem[][] };
 
-export const LANE_OF: Record<LaneKind, LaneId> = { hook: "text", tag: "text", chat: "text", picture: "pictures", visual: "effects", sound: "audio", music: "audio", kill: "killfeed" };
+export const LANE_OF: Record<LaneKind, LaneId> = { hook: "text", tag: "text", chat: "text", text: "text", picture: "pictures", visual: "effects", sound: "audio", music: "audio", kill: "killfeed" };
 const LANES: LaneId[] = ["text", "pictures", "effects", "audio", "killfeed"];
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
@@ -65,6 +67,7 @@ export function laneItems(clip: ClipEdit, video: Pick<StreamVideo, "channel" | "
   }
   const { seconds } = chatLookOf(clip);
   for (const chat of clip.chats ?? []) if (chat.text.trim()) items.push({ key: `chat:${chat.id}`, kind: "chat", chat, ...placed(chat.at, seconds) });
+  for (const text of clip.texts ?? []) items.push({ key: `text:${text.id}`, kind: "text", text, ...placed(text.at, text.seconds) });
 
   for (const image of hookImages(clip)) items.push({ key: `picture:${image.id}`, kind: "picture", image, ...span(0, clip.hook.seconds) });
   for (const { image, start, end } of captionImages(clip)) items.push({ key: `picture:${image.id}`, kind: "picture", image, ...span(start, end) });

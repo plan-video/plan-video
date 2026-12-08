@@ -4526,5 +4526,18 @@
   "Download without the mark": "マークなしでダウンロード",
   "{hours} of auto-captions": "自動字幕 {hours}",
   "{days} days free": "{days} 日間無料",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "その後は月 {price}。{date} より前に解約すれば料金はかかりません。"
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "その後は月 {price}。{date} より前に解約すれば料金はかかりません。",
+  "Your text": "テキスト",
+  "Text removed": "テキストを削除しました",
+  "Add text at the playhead (T)": "再生位置にテキストを追加 (T)",
+  "Add text": "テキストを追加",
+  "Fill the letters with a picture": "文字を画像で塗りつぶす",
+  "Edit text": "テキストを編集",
+  "Empty text": "空のテキスト",
+  "Remove text": "テキストを削除",
+  "Back to elements": "要素に戻る",
+  "Type your text": "テキストを入力",
+  "Across": "横位置",
+  "Middle": "中央",
+  "no animation\u0004None": "なし"
 }

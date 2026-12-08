@@ -4526,5 +4526,18 @@
   "Download without the mark": "İşaret olmadan indir",
   "{hours} of auto-captions": "{hours} otomatik altyazı",
   "{days} days free": "{days} gün ücretsiz",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Sonra ayda {price}. {date} tarihinden önce iptal edersen hiçbir şey ödemezsin."
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "Sonra ayda {price}. {date} tarihinden önce iptal edersen hiçbir şey ödemezsin.",
+  "Your text": "Yazın",
+  "Text removed": "Metin kaldırıldı",
+  "Add text at the playhead (T)": "Oynatma konumuna metin ekle (T)",
+  "Add text": "Metin ekle",
+  "Fill the letters with a picture": "Harfleri bir resimle doldur",
+  "Edit text": "Metni düzenle",
+  "Empty text": "Boş metin",
+  "Remove text": "Metni kaldır",
+  "Back to elements": "Öğelere dön",
+  "Type your text": "Metninizi yazın",
+  "Across": "Yatay",
+  "Middle": "Orta",
+  "no animation\u0004None": "Yok"
 }

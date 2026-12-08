@@ -4526,5 +4526,18 @@
   "Download without the mark": "下载无标记视频",
   "{hours} of auto-captions": "{hours}自动字幕",
   "{days} days free": "免费 {days} 天",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "之后每月 {price}。在 {date} 前取消即不收费。"
+  "Then {price} a month. Cancel before {date} and you pay nothing.": "之后每月 {price}。在 {date} 前取消即不收费。",
+  "Your text": "你的文字",
+  "Text removed": "已删除文字",
+  "Add text at the playhead (T)": "在播放头处添加文字 (T)",
+  "Add text": "添加文字",
+  "Fill the letters with a picture": "用图片填充文字",
+  "Edit text": "编辑文字",
+  "Empty text": "空文字",
+  "Remove text": "删除文字",
+  "Back to elements": "返回元素",
+  "Type your text": "输入你的文字",
+  "Across": "水平位置",
+  "Middle": "居中",
+  "no animation\u0004None": "无"
 }

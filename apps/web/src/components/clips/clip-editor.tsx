@@ -14,6 +14,7 @@ import Undo2 from "lucide-solid/icons/undo-2";
 import Volume1 from "lucide-solid/icons/volume-1";
 import Volume2 from "lucide-solid/icons/volume-2";
 import VolumeX from "lucide-solid/icons/volume-x";
+import LetterT from "lucide-solid/icons/letter-t";
 import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type Resource } from "solid-js";
@@ -62,13 +63,15 @@ import { offerCleanExports, watermarkFont } from "@/lib/watermark";
 import type { MarkSide } from "@/projects";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
+import { TEXT_SIZE } from "@/lib/clip-texts";
 import { handPostVideo } from "@/projects/post-export";
 import { isInputTarget } from "@/utils";
 import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { CHAT_BOX, KILLFEED_ID, TAG_ID, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, useFont } from "./clip-canvas";
+import { CHAT_BOX, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
+import { addTextAt, editingText, setEditingText } from "./clip-text-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
 import { playHookSounds } from "./hook-sounds";
@@ -219,7 +222,7 @@ export function ClipEditor(props: ClipEditorProps) {
     () => drawClipKills(props.clip).catch(() => []),
   );
   const [drawnImages] = createResource(
-    () => bakedImagesKey(props.clip.images ?? []) || null,
+    () => [bakedImagesKey(props.clip.images ?? []), ...(props.clip.texts ?? []).flatMap((text) => (text.picture ? [text.picture.id] : []))].join() || null,
     () => drawClipImages(props.clip),
   );
   const [drawnTag] = createResource(
@@ -241,6 +244,7 @@ export function ClipEditor(props: ClipEditorProps) {
   /** The box outlined in the preview: the caption picture being styled, else the tag while its settings are open. */
   const selectedBox = () =>
     editingPicture() ??
+    (editingText() ? TEXT_BOX + editingText() : null) ??
     (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null) ??
     (inspectorTab() === "extensions" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
 
@@ -256,7 +260,7 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), (props.clip.images?.length && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), clipsWatermarked());
+    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), ((props.clip.images?.length || props.clip.texts?.some((text) => text.picture)) && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), clipsWatermarked(), outlinedBox());
     if (side) markSide = side;
   };
 
@@ -279,6 +283,7 @@ export function ClipEditor(props: ClipEditorProps) {
     settled(drawnTag);
     settled(drawnChats);
     selectedBox();
+    outlinedBox();
     playing();
     clipsWatermarked();
     paint();
@@ -292,6 +297,9 @@ export function ClipEditor(props: ClipEditorProps) {
   });
   createEffect(() => useFont(captionLook(props.clip), draw));
   createEffect(() => useFont(hookLook(props.clip), draw));
+  createEffect(() => {
+    for (const text of props.clip.texts ?? []) useFont(textLook(text), draw);
+  });
 
   // A caption picture in the preview opens to be styled and drags to move; its middle snaps to the frame's.
   // Once open, its corners drag to resize it around its middle.
@@ -307,25 +315,33 @@ export function ClipEditor(props: ClipEditorProps) {
     document.addEventListener("pointerdown", letGo, true);
     onCleanup(() => document.removeEventListener("pointerdown", letGo, true));
   });
+  /** The selected box, outlined with its corners to pull; a text only once grabbed in the preview, until a click elsewhere. */
+  const outlinedBox = () => {
+    const id = selectedBox();
+    return id?.startsWith(TEXT_BOX) && id !== chosenBox() ? null : id;
+  };
   const removeChosenBox = () => {
     const id = chosenBox();
     setChosenBox(null);
     // Its kills go one at a time, in the Killfeed panel or on the timeline.
     if (!id || id === KILLFEED_ID) return;
     if (editingPicture() === id) setEditingPicture(null);
-    const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images }));
+    if (TEXT_BOX + editingText() === id) setEditingText(null);
+    const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images, texts: props.clip.texts }));
     props.update((clip) => {
       if (id === TAG_ID) clip.tag = { ...clipTagOf(clip.tag), on: false };
       else if (id.startsWith(CHAT_BOX)) clip.chats = clip.chats?.filter((entry) => CHAT_BOX + entry.id !== id);
+      else if (id.startsWith(TEXT_BOX)) clip.texts = clip.texts?.filter((entry) => TEXT_BOX + entry.id !== id);
       else clip.images = clip.images?.filter((entry) => entry.id !== id);
     });
     const restore = () =>
       props.update((clip) => {
         if (id === TAG_ID) clip.tag = before.tag;
         else if (id.startsWith(CHAT_BOX)) clip.chats = before.chats;
+        else if (id.startsWith(TEXT_BOX)) clip.texts = before.texts;
         else clip.images = before.images;
       });
-    toast(id === TAG_ID ? t("Channel tag removed") : id.startsWith(CHAT_BOX) ? t("Message removed") : t("Picture removed"), { action: { label: t("Undo"), onClick: restore } });
+    toast(id === TAG_ID ? t("Channel tag removed") : id.startsWith(CHAT_BOX) ? t("Message removed") : id.startsWith(TEXT_BOX) ? t("Text removed") : t("Picture removed"), { action: { label: t("Undo"), onClick: restore } });
   };
   const layoutPoint = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -333,7 +349,7 @@ export function ClipEditor(props: ClipEditorProps) {
   };
   /** A corner of the open picture or tag under the pointer, with a finger's width of room. */
   const cornerAt = (ctx: CanvasRenderingContext2D, at: { x: number; y: number }) => {
-    const id = selectedBox();
+    const id = outlinedBox();
     const reach = (12 * LAYOUT_WIDTH) / Math.max(1, canvas.getBoundingClientRect().width);
     return id ? pictureCorner(ctx, id, at.x, at.y, reach) : null;
   };
@@ -351,7 +367,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const ctx = canvas.getContext("2d");
     if (!ctx || event.button !== 0) return;
     const at = layoutPoint(event);
-    const id = selectedBox();
+    const id = outlinedBox();
     const corner = cornerAt(ctx, at);
     if (id && corner) {
       grabbed = true;
@@ -365,7 +381,12 @@ export function ClipEditor(props: ClipEditorProps) {
         hold(event);
         return;
       }
-      const size = id === TAG_ID ? clipTagOf(props.clip.tag).size : pictureStyleOf(props.clip.images?.find((entry) => entry.id === id)?.style).size;
+      const size =
+        id === TAG_ID
+          ? clipTagOf(props.clip.tag).size
+          : id.startsWith(TEXT_BOX)
+            ? (props.clip.texts?.find((entry) => TEXT_BOX + entry.id === id)?.size ?? TEXT_SIZE.first)
+            : pictureStyleOf(props.clip.images?.find((entry) => entry.id === id)?.style).size;
       // A tag scales from the corner across from the one pulled; a picture from its middle.
       const pivot = id === TAG_ID ? oppositeCorner(box, corner.corner) : middle;
       resized = { id, middle, pivot, from: Math.max(1, Math.hypot(at.x - pivot.x, at.y - pivot.y)), size, corner: corner.corner, box };
@@ -388,6 +409,17 @@ export function ClipEditor(props: ClipEditorProps) {
     }
     grabbed = true;
     setChosenBox(hit.id);
+    if (hit.id.startsWith(TEXT_BOX)) {
+      showInspectorTab("extensions");
+      openExtension(null);
+      setEditingPicture(null);
+      const text = props.clip.texts?.find((entry) => TEXT_BOX + entry.id === hit.id);
+      setEditingText(text?.id ?? null);
+      // From the text's own middle: a left or right align draws its words off it.
+      dragged = { id: hit.id, dx: at.x - (text?.x ?? 0.5) * LAYOUT_WIDTH, dy: at.y - (text?.y ?? 0.5) * LAYOUT_HEIGHT };
+      hold(event);
+      return;
+    }
     if (hit.id === KILLFEED_ID) {
       showInspectorTab("extensions");
       openExtension(KILLFEED_EXTENSION);
@@ -427,7 +459,7 @@ export function ClipEditor(props: ClipEditorProps) {
     }
     if (resized) {
       const { id, middle, pivot, from, size, corner, box } = resized;
-      const range = id === TAG_ID ? TAG_SIZE : PICTURE_SIZE;
+      const range = id === TAG_ID ? TAG_SIZE : id.startsWith(TEXT_BOX) ? { min: TEXT_SIZE.least, max: TEXT_SIZE.most } : PICTURE_SIZE;
       const next = Math.round(Math.min(range.max, Math.max(range.min, (size * Math.hypot(at.x - pivot.x, at.y - pivot.y)) / from)));
       // Pinned where it is, so it grows from its middle rather than from its place above the captions.
       const x = Math.round((middle.x / LAYOUT_WIDTH) * 1000) / 1000;
@@ -443,6 +475,11 @@ export function ClipEditor(props: ClipEditorProps) {
           const tagY = Math.round(((anchor.y + ((bottom ? 1 : -1) * box.height * grown) / 2) / LAYOUT_HEIGHT) * 1000) / 1000;
           const tag = clipTagOf(clip.tag);
           if (tag.size !== next || tag.x !== tagX || tag.y !== tagY) clip.tag = { ...tag, size: next, x: tagX, y: tagY };
+          return;
+        }
+        if (id.startsWith(TEXT_BOX)) {
+          const text = clip.texts?.find((entry) => TEXT_BOX + entry.id === id);
+          if (text && text.size !== next) text.size = next;
           return;
         }
         const image = clip.images?.find((entry) => entry.id === id);
@@ -487,6 +524,11 @@ export function ClipEditor(props: ClipEditorProps) {
       if (id.startsWith(CHAT_BOX)) {
         const chat = clip.chats?.find((entry) => CHAT_BOX + entry.id === id);
         if (chat) Object.assign(chat, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+        return;
+      }
+      if (id.startsWith(TEXT_BOX)) {
+        const text = clip.texts?.find((entry) => TEXT_BOX + entry.id === id);
+        if (text) Object.assign(text, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
         return;
       }
       const image = clip.images?.find((entry) => entry.id === id);
@@ -737,6 +779,10 @@ export function ClipEditor(props: ClipEditorProps) {
   };
 
   const split = () => setSplits(liveSplits(props.clip, [...splits(), toBroadcast(props.clip, time())]));
+  const addTextHere = () => {
+    player.pause();
+    addTextAt(props.clip, props.update, toBroadcast(props.clip, time()));
+  };
 
   /** A click moves the playhead, and picks the part it lands in when a split bounds it. */
   const clickAt = (at: number) => {
@@ -919,6 +965,7 @@ export function ClipEditor(props: ClipEditorProps) {
     else if (event.key === "Escape" && selection()) setSelection(null);
     else if (key === "x") cutPicked();
     else if (key === "s") split();
+    else if (key === "t") addTextHere();
     else if (key === "i") mark(0);
     else if (key === "o") mark(1);
     else if (event.key === " ") toggle();
@@ -1243,6 +1290,10 @@ export function ClipEditor(props: ClipEditorProps) {
                   </DropdownMenuContent>
                 </DropdownMenuPortal>
               </DropdownMenu>
+              <Button variant="ghost" class={TOOL} title={t("Add text at the playhead (T)")} aria-label={t("Add text")} disabled={!ready()} onClick={addTextHere}>
+                <LetterT class={GLYPH} aria-hidden="true" />
+                <span class="max-md:sr-only">{t("Text")}</span>
+              </Button>
             </div>
             <div class="flex items-center gap-3 @max-4xl:ml-auto">
               <button

@@ -610,7 +610,7 @@ function VoicesField(props: InspectorProps) {
 }
 
 /** "Auto" keeps the style's own colour; the last swatch opens the system's colour picker for any other. */
-function ColorField(props: { value: string | null; onChange(color: string | null): void }) {
+export function ColorField(props: { value: string | null; onChange(color: string | null): void }) {
   const same = (color: string) => props.value?.toLowerCase() === color.toLowerCase();
   const custom = () => props.value !== null && !CAPTION_COLORS.some(same);
   const swatch = "size-6 shrink-0 rounded-full border border-(--plane-border-strong) outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring";
@@ -1299,7 +1299,7 @@ function LineRow(props: {
   );
 }
 
-function HookTile(props: { look: TextLook; label: string; still?: string | null; active: boolean; onPick(): void }) {
+export function HookTile(props: { look: TextLook; label: string; still?: string | null; active: boolean; onPick(): void }) {
   return (
     <Tile label={t(props.label)} still={props.still} active={props.active} class="h-14" onPick={props.onPick}>
       <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>

@@ -255,6 +255,29 @@ describe("the drop hook", () => {
     ]);
   });
 
+  it("puts text anywhere as a text layer of its own, timed, placed, aligned and moving as asked", () => {
+    const text = { text: "wait for it", start: 4, end: 7, size: 64, look: "white-box" as const, motion: "pop" as const, x: 0.25, y: 0.4, width: 0.5, align: "left" as const };
+    const texts = (list: (typeof text | { [key: string]: unknown })[]) =>
+      buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 6 }], layoutId: "blurred", captions: null, texts: list as (typeof text)[] }).children.filter((child) => child.props.name === "Text");
+    const [made] = texts([text]);
+    // Its middle where it was put, its lines as wide as asked, cut off where the post ends.
+    expect(made!.props).toMatchObject({ start: 4, end: 6, x: 270 - 270, width: 540, textAlign: "left" });
+    expect((made!.props.y as number) + (made!.props.height as number) / 2).toBeCloseTo(0.4 * LAYOUT_HEIGHT, 0);
+    expect(made!.text).toBe("wait for it");
+    expect(made!.children.filter((child) => child.tag === "animation").map((child) => [child.props.type, child.props.phase ?? "in"])).toEqual([
+      ["pop", "in"],
+      ["fade", "out"],
+    ]);
+    expect(texts([{ ...text, motion: "none" }])[0]!.children.some((child) => child.tag === "animation")).toBe(false);
+    // A picture fills the letters, cropped to them all; the colour stays beneath it.
+    expect(made!.children.some((child) => child.tag === "imagePaint")).toBe(false);
+    const [filled] = texts([{ ...text, picture: "pictures/flag.png" }]);
+    expect(filled!.children.find((child) => child.tag === "imagePaint")?.props).toEqual({ src: "pictures/flag.png", objectFit: "cover" });
+    expect(filled!.props.color).toBe(made!.props.color);
+    // One that starts after the post ends, or says nothing, isn't there.
+    expect(texts([{ ...text, start: 6.5, end: 8 }, { ...text, text: "  " }])).toHaveLength(0);
+  });
+
   it("gives captions moved on their own a layer of their own where they were put, their pictures going with them", () => {
     const picture = { src: "pictures/gg.png", width: 420, height: 210, on: "captions" as const, start: 5, end: 6.6, x: null, y: null, in: "pop" as const, out: "fade" as const, loop: "none" as const };
     const scene = buildPost({ name: "Clip", clips: [{ src: "clips/a.mp4", ...source, duration: 20 }], layoutId: "blurred", captions: { preset: "pop", y: 0.7 }, captionsSrc: "captions/a.json", movedCaptions: [{ y: 0.3, src: "captions/b.json", starts: [5.2] }], images: [picture] });

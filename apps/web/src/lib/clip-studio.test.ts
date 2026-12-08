@@ -13,6 +13,7 @@ import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
 import { clipEffects, soundFxSeconds } from "./clip-sound-effects";
 import { clipVisuals } from "./clip-visual-effects";
+import { addText, clipTexts } from "./clip-texts";
 
 import type { Heard, StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -424,6 +425,28 @@ describe("clip studio", () => {
     expect(Math.abs(second.style!.y! - first.style!.y!)).toBeGreaterThanOrEqual(tall);
     expect(second.style!.y! + tall / 2).toBeLessThanOrEqual(1);
     expect(clip.images).toHaveLength(2);
+  });
+
+  it("shows text where it's placed on the post's clock, leaves out ones in a cut, and undoes with the timeline", () => {
+    const clip = clipFromMoment(moment, video);
+    clip.cuts = [[1015, 1018]];
+    const first = addText(clip, 1012, "a");
+    const second = addText(clip, 1013, "b", { ...first, look: "neon", size: 90 });
+    const cut = addText(clip, 1016, "c");
+    for (const text of [first, second, cut]) text.text = "gg";
+    // One showing already pushes the next down, and the last one's look carries over.
+    expect(second.y).toBeGreaterThan(first.y);
+    expect([second.look, second.size]).toEqual(["neon", 90]);
+    expect(clipTexts(clip).map(({ text, start, end }) => [text.id, start, end])).toEqual([
+      ["a", 1012 - clip.start, 1012 - clip.start + 3],
+      ["b", 1013 - clip.start, 1013 - clip.start + 3],
+    ]);
+    first.text = "gg wp";
+    expect(clipPostOptions(clip, 0).texts?.map((text) => text.text)).toEqual(["gg wp", "gg"]);
+    const before = clipTimeline(clip);
+    clip.texts = [];
+    restoreTimeline(clip, before);
+    expect(clip.texts?.map((text) => text.id)).toEqual(["a", "b", "c"]);
   });
 
   it("draws a free picture again when its size or look changes", () => {

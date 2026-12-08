@@ -6,6 +6,7 @@ import { For, Show, createSignal, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { ExtensionCard, TagBadge } from "@/components/sidebar-left/extension-card";
+import { FieldGroup } from "@/components/publish/controls";
 import { TwitchChatCover } from "@/components/sidebar-left/chat-panel";
 import { KillfeedCover } from "@/components/sidebar-left/killfeed-panel";
 import { Icon } from "@/components/ui/icon";
@@ -15,6 +16,7 @@ import { CHAT_EXTENSION, ChatTab } from "./clip-chat-tab";
 import { KILLFEED_EXTENSION, KillfeedTab } from "./clip-killfeed-tab";
 import { PicturesTab } from "./clip-pictures-tab";
 import { ChannelTagCover, ChannelTagTab, TAG_EXTENSION } from "./clip-tag-tab";
+import { TextEditor, TextsSection, editingText, setEditingText } from "./clip-text-tab";
 import { editingPicture, setEditingPicture } from "./picture-style";
 
 import type { ClipEdit } from "@/lib/clip-studio";
@@ -66,19 +68,32 @@ export const openedExtension = openId;
 export function ExtensionsTab(props: TabProps) {
   const open = () => CLIP_EXTENSIONS.find((extension) => extension.id === openId());
   const editingFree = () => props.clip.images?.some((image) => image.id === editingPicture() && image.on === "free");
+  const text = () => props.clip.texts?.find((entry) => entry.id === editingText());
   return (
     <Show
       when={open()}
       keyed
       fallback={
-        <div class="flex min-w-0 flex-col gap-5">
-          <PicturesTab {...props} />
-          <Show when={!editingFree()}>
-            <div class="flex min-w-0 flex-col gap-3">
-              <For each={CLIP_EXTENSIONS}>{(extension) => <ExtensionCard extension={extension} onOpen={() => setOpenId(extension.id)} />}</For>
+        <Show
+          when={text()}
+          fallback={
+            <div class="flex min-w-0 flex-col gap-5">
+              <Show when={!editingFree()}>
+                <TextsSection {...props} />
+              </Show>
+              <PicturesTab {...props} />
+              <Show when={!editingFree()}>
+                <FieldGroup label={t("Extensions")} class="gap-2">
+                  <div class="flex min-w-0 flex-col gap-3">
+                    <For each={CLIP_EXTENSIONS}>{(extension) => <ExtensionCard extension={extension} onOpen={() => setOpenId(extension.id)} />}</For>
+                  </div>
+                </FieldGroup>
+              </Show>
             </div>
-          </Show>
-        </div>
+          }
+        >
+          {(shown) => <TextEditor {...props} text={shown()} />}
+        </Show>
       }
     >
       {(extension) => (
@@ -92,6 +107,7 @@ export function ExtensionsTab(props: TabProps) {
               onClick={() => {
                 setOpenId(null);
                 setEditingPicture(null);
+                setEditingText(null);
               }}
             >
               <Icon name="chevron-left" />

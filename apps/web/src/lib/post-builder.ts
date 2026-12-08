@@ -128,6 +128,24 @@ export type PostHook = {
   volume?: number;
 };
 
+/** Text put anywhere, up from `start` to `end` seconds into the post: its middle at `x`/`y` and its lines up to `width`, as shares of the frame. */
+export type PostText = {
+  text: string;
+  start: number;
+  end: number;
+  /** Px on the 1080-wide frame, before the look's own scale. */
+  size: number;
+  look: TextLookName;
+  fill?: string;
+  motion: Exclude<HookMotion, "drop"> | "none";
+  x: number;
+  y: number;
+  width: number;
+  align: "left" | "center" | "right";
+  /** A picture filling the letters, keeping its shape and cropped to all of them. */
+  picture?: string;
+};
+
 /** A kill's picture, up from `start` to `end` seconds into the post. */
 export type PostKill = { src: string; width: number; height: number; start: number; end: number };
 
@@ -159,6 +177,8 @@ export type PostSpec = {
   hookSounds?: HookSounds;
   /** Pictures riding the hook or popping up over the captions. */
   images?: PostImage[];
+  /** Text put anywhere on the post. */
+  texts?: PostText[];
   /** The clips' own sound, as a share of how loud they are; 1 when left out. */
   sound?: number;
   /** A sound of the person's own under the clips. */
@@ -404,6 +424,10 @@ export function buildPost(spec: PostSpec): PostNode {
     );
     children.push(hookText(shown));
     if (shown.motion === "drop" && shown.sounds && spec.hookSounds) children.push(...hookSoundNodes(shown, spec.hookSounds));
+  }
+  for (const text of spec.texts ?? []) {
+    const end = Math.min(length, text.end);
+    if (end > text.start && text.text.trim()) children.push(placedText({ ...text, end }));
   }
   const tag = spec.images?.find((image) => image.on === "tag");
   if (tag && length > 0) {
@@ -691,38 +715,32 @@ export function hookColors(look: TextLook, picked: string | null | undefined): {
   return picked ? { fill: inkOn(picked), box: picked } : { fill: own, box: look.box };
 }
 
-/** The hook in its look, its box wide enough for two lines. */
-function hookText(hook: PostHook): PostNode {
-  const look = getTextLook(hook.look) ?? getTextLook("hook")!;
-  const size = Math.round((hook.size ?? HOOK_SIZE) * look.size);
+/** Words in a look, in a box `box` px on the frame, from `start` to `end` seconds into the post. */
+function lookText(name: string, text: string, look: TextLook, size: number, fill: string, boxColor: string | undefined, box: Box & { start: number; end: number; align: string }, motion: PostNode[]): PostNode {
   const em = (value: number) => Math.round(value * size);
-  const height = Math.round(size * 3.9);
-  const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
-  const motion = hook.motion ?? "pop";
-  const { fill, box } = hookColors(look, hook.fill);
   return {
     tag: "text",
     props: {
-      name: t("Hook"),
-      x: 70,
-      y: Math.round(middle - height / 2),
-      width: LAYOUT_WIDTH - 140,
-      height,
-      start: 0,
-      end: Math.round(hook.seconds * 1000) / 1000,
+      name,
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      start: box.start,
+      end: box.end,
       fontFamily: look.font,
       fontWeight: look.weight,
       ...(look.italic ? { fontStyle: "italic" } : {}),
       fontSize: size,
       ...(look.letterSpacing ? { letterSpacing: em(look.letterSpacing) } : {}),
       ...(look.textCase ? { textCase: look.textCase } : {}),
-      textAlign: "center",
+      textAlign: box.align,
       textBaseline: "middle",
       leading: look.leading ?? 1.05,
       color: fill,
-      ...(box ? { box } : {}),
+      ...(boxColor ? { box: boxColor } : {}),
     },
-    text: hook.text,
+    text,
     children: [
       ...(look.strokes ?? []).map((stroke) => node("stroke", { color: stroke.color, width: em(stroke.width), join: "round" })),
       ...(look.shadows ?? []).map((shadow) =>
@@ -734,9 +752,46 @@ function hookText(hook: PostHook): PostNode {
           ...(shadow.y ? { offsetY: em(shadow.y) } : {}),
         }),
       ),
-      ...hookMotionNodes(motion, hook),
+      ...motion,
     ],
   };
+}
+
+/** The hook in its look, its box wide enough for two lines. */
+function hookText(hook: PostHook): PostNode {
+  const look = getTextLook(hook.look) ?? getTextLook("hook")!;
+  const size = Math.round((hook.size ?? HOOK_SIZE) * look.size);
+  const height = Math.round(size * 3.9);
+  const middle = (hook.y ?? HOOK_Y) * LAYOUT_HEIGHT;
+  const { fill, box } = hookColors(look, hook.fill);
+  const placed = { x: 70, y: middle - height / 2, width: LAYOUT_WIDTH - 140, height, start: 0, end: Math.round(hook.seconds * 1000) / 1000, align: "center" };
+  return lookText(t("Hook"), hook.text, look, size, fill, box, placed, hookMotionNodes(hook.motion ?? "pop", hook));
+}
+
+/** Lines a text breaks into at `width` px, roughly: enough to size its box, never to lay it out. */
+function textLines(text: string, size: number, width: number): number {
+  const perLine = Math.max(1, Math.floor(width / (size * 0.55)));
+  return text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
+}
+
+/** Text put anywhere, in its look, from its `start`. */
+function placedText(text: PostText): PostNode {
+  const look = getTextLook(text.look) ?? getTextLook("hook")!;
+  const size = Math.round(text.size * look.size);
+  const width = Math.round(text.width * LAYOUT_WIDTH);
+  const height = Math.round(size * (look.leading ?? 1.05) * (textLines(text.text, size, width) + 1));
+  const { fill, box } = hookColors(look, text.fill);
+  const placed = { x: text.x * LAYOUT_WIDTH - width / 2, y: text.y * LAYOUT_HEIGHT - height / 2, width, height, start: text.start, end: Math.round(text.end * 1000) / 1000, align: text.align };
+  const seconds = text.end - text.start;
+  const motion =
+    text.motion === "none"
+      ? []
+      : [
+          node("animation", { type: text.motion === "words" ? "appearWord" : HOOK_IN[text.motion].type, duration: Math.min(seconds / 2, hookInSeconds(text.motion, text.text, seconds)) }),
+          node("animation", { type: "fade", phase: "out", duration: Math.min(seconds / 2, HOOK_OUT_SECONDS) }),
+        ];
+  const picture = text.picture ? [node("imagePaint", { src: text.picture, objectFit: "cover" })] : [];
+  return lookText(t("Text"), text.text, look, size, fill, box, placed, [...picture, ...motion]);
 }
 
 /** How the hook, or its picture, comes in and goes. */

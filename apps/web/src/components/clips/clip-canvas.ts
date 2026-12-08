@@ -15,6 +15,7 @@ import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, 
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { clipLength } from "@/lib/clip-cuts";
+import { textAlignOf, textWindow, type ClipText } from "@/lib/clip-texts";
 import { clipVisuals, visualPose } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, tagWords } from "@/lib/clip-tag";
@@ -59,6 +60,8 @@ export const captionLook = (clip: ClipEdit): TextLook => {
 };
 
 export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookOf(clip.hook)) ?? getTextLook("hook")!;
+
+export const textLook = (text: ClipText): TextLook => getTextLook(text.look) ?? getTextLook("hook")!;
 
 type Words = { words: ClipWord[]; start: number; end: number };
 
@@ -113,7 +116,7 @@ function wrap(ctx: CanvasRenderingContext2D, words: string[], width: number): st
 }
 
 /** A run of text in a look: shadows, then the widest outline first, then the fill. */
-function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, look: TextLook, size: number, fill: string | null) {
+function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, look: TextLook, size: number, fill: string | null, picture?: CanvasPattern | null) {
   ctx.lineJoin = "round";
   const colour = fill ?? (typeof look.fill === "string" ? look.fill : look.fill.from);
   for (const shadow of look.shadows ?? []) {
@@ -132,6 +135,9 @@ function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: nu
     ctx.strokeText(text, x, y);
   }
   ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+  if (!picture) return;
+  ctx.fillStyle = picture;
   ctx.fillText(text, x, y);
 }
 
@@ -364,6 +370,14 @@ export async function drawClipImages(clip: ClipEdit): Promise<DrawnImages> {
     kept.set(key, picture);
     drawn.set(image.id, picture);
   }
+  for (const text of clip.texts ?? []) {
+    const picture = text.picture;
+    if (!picture || drawn.has(TEXT_BOX + picture.id)) continue;
+    let bitmap = decoded.get(picture.id);
+    if (!bitmap) decoded.set(picture.id, (bitmap = createImageBitmap(picture.blob).catch(() => null)));
+    const source = await bitmap;
+    if (source) drawn.set(TEXT_BOX + picture.id, source);
+  }
   baked = kept;
   return drawn;
 }
@@ -489,6 +503,108 @@ function drawSelection(ctx: CanvasRenderingContext2D, box: Box, scale: number, l
     ctx.fillText(label, left + width / 2, top + height / 2 + 0.5 * ratio);
   }
   ctx.restore();
+}
+
+/** A text's id among the boxes that can be picked up in the preview. */
+export const TEXT_BOX = "text:";
+
+/** Texts put anywhere, as the project draws them; the one being changed shows, still, while paused, its words a stand-in until typed. */
+function drawTexts(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, selected: string | null, resting: boolean, images: DrawnImages, outlined: string | null) {
+  const boxes = drawnBoxes.get(ctx) ?? [];
+  for (const text of clip.texts ?? []) {
+    const chosen = selected === TEXT_BOX + text.id;
+    const window = textWindow(clip, text);
+    const typed = text.text.trim();
+    const held = chosen && resting;
+    if (!window || (!typed && !held) || (!held && (time < window.start || time >= window.end))) continue;
+    const look = textLook(text);
+    const size = text.size * look.size * scale;
+    const width = text.width * LAYOUT_WIDTH * scale;
+    const seconds = window.end - window.start;
+    const age = held ? Infinity : time - window.start;
+    const comeIn = text.motion === "none" ? 0 : Math.min(seconds / 2, hookInSeconds(text.motion, typed, seconds));
+    setFont(ctx, look, size);
+    ctx.textBaseline = "middle";
+    // Boxes are measured round centred text, as the hook's are.
+    ctx.textAlign = "center";
+    const paragraphs = cased(typed || t("Your text"), look).split("\n");
+    let left = text.motion === "words" && age < comeIn ? Math.floor((age / comeIn) * paragraphs.join(" ").split(/\s+/).length) : Infinity;
+    const lines = paragraphs.flatMap((paragraph) => {
+      const words = paragraph.split(/\s+/).filter(Boolean);
+      const shown = words.slice(0, Math.max(0, left));
+      left -= words.length;
+      return shown.length ? wrap(ctx, shown, width).map((line) => line.join(" ")) : words.length ? [] : [""];
+    });
+    const leading = size * (look.leading ? look.leading * 1.2 : 1.05);
+    const widths = lines.map((line) => ctx.measureText(line).width);
+    const widest = Math.max(1, ...widths);
+    const align = textAlignOf(text);
+    const middle = { x: text.x * LAYOUT_WIDTH * scale, y: text.y * LAYOUT_HEIGHT * scale };
+    /** Each line's middle, from the text's middle: its edge of the box for left and right. */
+    const lineX = (w: number) => (align === "left" ? -width / 2 + w / 2 : align === "right" ? width / 2 - w / 2 : 0);
+    const ys = lines.map((_, row) => (row - (lines.length - 1) / 2) * leading);
+    const edge = align === "left" ? -width / 2 : align === "right" ? width / 2 - widest : -widest / 2;
+    const pad = size * 0.25;
+    const box = { x: (middle.x + edge - pad) / scale, y: (middle.y - (lines.length * leading) / 2 - pad) / scale, width: (widest + pad * 2) / scale, height: (lines.length * leading + pad * 2) / scale };
+    boxes.push({ id: TEXT_BOX + text.id, box });
+
+    let alpha = typed ? 1 : 0.55;
+    let offset = 0;
+    let grow = 1;
+    if (!held && text.motion !== "none") {
+      alpha *= Math.min(1, Math.max(0, (window.end - time) / Math.min(seconds / 2, HOOK_OUT_SECONDS)));
+      if (text.motion === "pop") grow = popScale(age);
+      if (text.motion === "fade") alpha *= easeOut(age / comeIn);
+      if (text.motion === "slide") {
+        const eased = easeOut(age / comeIn);
+        alpha *= eased;
+        offset = -100 * (1 - eased) * scale;
+      }
+    }
+    const colors = hookColors(look, text.color);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(middle.x, middle.y + offset);
+    ctx.scale(grow, grow);
+    // Centred lines share one box shape, as the project draws them; lines against an edge get one each.
+    if (colors.box && align === "center") paintBoxes(ctx, lines, ys, size, colors.box);
+    const shown = text.picture && images.get(TEXT_BOX + text.picture.id);
+    const picture = shown ? letterPattern(ctx, shown, lines, ys, lineX) : null;
+    lines.forEach((line, row) => {
+      if (!line) return;
+      const x = lineX(widths[row]!);
+      if (colors.box && align !== "center") {
+        ctx.save();
+        ctx.translate(x, 0);
+        paintBoxes(ctx, [line], [ys[row]!], size, colors.box);
+        ctx.restore();
+      }
+      paintText(ctx, line, x, ys[row]!, look, size, colors.fill, picture);
+    });
+    ctx.restore();
+    if (outlined === TEXT_BOX + text.id) drawSelection(ctx, box, scale);
+  }
+  drawnBoxes.set(ctx, boxes);
+}
+
+/** A picture covering the lines' ink, keeping its shape, as the project fills a text with one, at the font already set. */
+function letterPattern(ctx: CanvasRenderingContext2D, image: CanvasImageSource & { width: number; height: number }, lines: string[], ys: number[], lineX: (width: number) => number): CanvasPattern | null {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  lines.forEach((line, row) => {
+    if (!line.trim()) return;
+    const metrics = ctx.measureText(line);
+    const x = lineX(metrics.width);
+    left = Math.min(left, x - metrics.actualBoundingBoxLeft);
+    right = Math.max(right, x + metrics.actualBoundingBoxRight);
+    top = Math.min(top, ys[row]! - metrics.actualBoundingBoxAscent);
+    bottom = Math.max(bottom, ys[row]! + metrics.actualBoundingBoxDescent);
+  });
+  if (!image.width || !image.height || left >= right || top >= bottom) return null;
+  const pattern = ctx.createPattern(image, "no-repeat");
+  const scale = Math.max((right - left) / image.width, (bottom - top) / image.height);
+  const x = (left + right - image.width * scale) / 2, y = (top + bottom - image.height * scale) / 2;
+  pattern?.setTransform(new DOMMatrix([scale, 0, 0, scale, x, y]));
+  return pattern;
 }
 
 /** The channel tag's id among the boxes that can be picked up in the preview. */
@@ -761,7 +877,7 @@ function gradeFilter(grade: Partial<GradeValues> | null): string {
  * picture at that moment; null draws only the words over black. `kills` are its killfeed, drawn.
  * With `watermark`, the plan.video mark goes over it all, and the corner it took comes back.
  */
-export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false, watermark = false): MarkSide | null {
+export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, width: number, source: HTMLVideoElement | null, kills: DrawnKill[] = [], images: DrawnImages = new Map(), selected: string | null = null, tag: DrawnTag | null = null, chats: DrawnImages | null = null, resting = false, watermark = false, outlined: string | null = selected): MarkSide | null {
   const scale = width / LAYOUT_WIDTH;
   const height = LAYOUT_HEIGHT * scale;
   ctx.save();
@@ -823,6 +939,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     if (selected === KILLFEED_ID) drawSelection(ctx, killBox, scale);
   }
   drawHook(ctx, clip, time, scale, shownSlots, images);
+  drawTexts(ctx, clip, time, scale, selected, resting, images, outlined);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);
   ctx.restore();

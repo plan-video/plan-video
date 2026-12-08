@@ -17,6 +17,8 @@ import { HOOK_PICTURES } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { PICTURE_SHELVES, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
 
+import type { TextPicture } from "@/lib/clip-texts";
+
 /** Bigger ones are photos straight off a camera; the post never shows one larger than 420 px. */
 const MOST_BYTES = 15 * 1024 * 1024;
 
@@ -204,7 +206,7 @@ export function PicturePicker(props: { open: boolean; game?: string | null; onOp
   );
 }
 
-export function Thumb(props: { image: ClipImage; class?: string }) {
+export function Thumb(props: { image: Pick<ClipImage, "blob">; class?: string }) {
   const [url, setUrl] = createSignal<string>();
   createEffect(() => {
     const made = URL.createObjectURL(props.image.blob);
@@ -282,3 +284,42 @@ export function HookImageField(props: ImagesProps) {
 }
 
 const HOOK_ROW = "flex h-9 items-center gap-2 rounded-md border border-(--border-input) bg-input transition-colors focus-within:border-primary hover:border-(--plane-border-strong)";
+
+/** A picture the text's letters are cut out of: picked, replaced or taken off. */
+export function TextPictureField(props: { picture: TextPicture | undefined; onChange(picture: TextPicture | undefined): void }) {
+  const [picking, setPicking] = createSignal(false);
+  return (
+    <FieldGroup label={t("Picture")}>
+      <Show
+        when={props.picture}
+        fallback={
+          <button type="button" class={`${HOOK_ROW} pl-1.5 pr-2 text-left text-xs text-muted-foreground outline-none focus-ring`} onClick={() => setPicking(true)}>
+            <span class="grid size-6 shrink-0 place-items-center">
+              <Icon name="image" class="size-4" />
+            </span>
+            {t("Fill the letters with a picture")}
+          </button>
+        }
+      >
+        {(picture) => (
+          <div class={HOOK_ROW}>
+            <button type="button" class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1.5 pr-2 text-left text-xs outline-none" onClick={() => setPicking(true)}>
+              <Thumb image={picture()} class="size-6" />
+              <span class="text-foreground">{t("Replace")}</span>
+            </button>
+            <button
+              type="button"
+              class="mr-1 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+              aria-label={t("Remove picture")}
+              title={t("Remove picture")}
+              onClick={() => props.onChange(undefined)}
+            >
+              <Icon name="trash" class="size-4" />
+            </button>
+          </div>
+        )}
+      </Show>
+      <PicturePicker open={picking()} onOpenChange={setPicking} onPicked={(picked) => props.onChange({ id: newImageId(), blob: picked.blob, width: picked.width, height: picked.height })} />
+    </FieldGroup>
+  );
+}

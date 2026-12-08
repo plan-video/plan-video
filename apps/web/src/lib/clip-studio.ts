@@ -7,6 +7,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 
 import { clipCuts, clipLength, keptPieces, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
+import { postTexts, type ClipText } from "@/lib/clip-texts";
 import { clipVisuals, type ClipVisualEffect } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
@@ -193,6 +194,8 @@ export type ClipEdit = {
   /** Chat messages typed onto it, and how they all look; see `clip-chat-messages.ts`. */
   chats?: ClipChat[];
   chatLook?: Partial<ClipChatLook>;
+  /** Text put anywhere on the clip. */
+  texts?: ClipText[];
 };
 
 /**
@@ -438,16 +441,16 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
 export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined });
 
 /** What the clip editor's undo steps back through: the trim, cuts, splits and what's placed on the lanes. */
-export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; hookSeconds: number };
+export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; texts: ClipText[]; hookSeconds: number };
 
 // A JSON copy reads every field, so a reactive caller tracks them all, and works on a store proxy.
 const copied = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 export const clipTimeline = (clip: ClipEdit): ClipTimeline =>
-  copied({ start: clip.start, end: clip.end, cuts: clip.cuts ?? [], splits: clip.splits ?? [], chats: clip.chats ?? [], visuals: clip.visuals ?? [], effects: clip.effects ?? [], hookSeconds: clip.hook.seconds });
+  copied({ start: clip.start, end: clip.end, cuts: clip.cuts ?? [], splits: clip.splits ?? [], chats: clip.chats ?? [], visuals: clip.visuals ?? [], effects: clip.effects ?? [], texts: clip.texts ?? [], hookSeconds: clip.hook.seconds });
 
 export function restoreTimeline(clip: ClipEdit, to: ClipTimeline): void {
-  const { start, end, cuts, splits, chats, visuals, effects, hookSeconds } = copied(to);
+  const { start, end, cuts, splits, chats, visuals, effects, texts, hookSeconds } = copied(to);
   clip.start = start;
   clip.end = end;
   clip.cuts = cuts;
@@ -460,6 +463,8 @@ export function restoreTimeline(clip: ClipEdit, to: ClipTimeline): void {
   else delete clip.visuals;
   if (effects.length) clip.effects = effects;
   else delete clip.effects;
+  if (texts?.length) clip.texts = texts;
+  else delete clip.texts;
 }
 
 /** [start, end] kept inside what can be fetched, at least a few seconds long. */
@@ -589,6 +594,7 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     ...(soundOf(clip) !== 1 ? { sound: soundOf(clip) } : {}),
     ...(clipVisuals(clip).length ? { visuals: clipVisuals(clip) } : {}),
     ...(postGrade(clip) ? { grade: postGrade(clip)! } : {}),
+    ...(postTexts(clip).length ? { texts: postTexts(clip) } : {}),
   };
 }
 
@@ -627,7 +633,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
