@@ -128,7 +128,7 @@ const smallThumb = (url) => (typeof url === "string" && url ? url.replace(/-\d+x
  * opens it: a clip's id is `twclip:` and its slug.
  */
 export async function twitchChannel(login, fetchImpl = fetch) {
-  const query = `{ user(login: ${JSON.stringify(login)}) { login displayName profileImageURL(width: 70)
+  const query = `{ user(login: ${JSON.stringify(login)}) { login displayName profileImageURL(width: 70) stream { previewImageURL(width: 320, height: 180) }
     videos(first: ${CHANNEL_LIST + 1}, type: ARCHIVE, sort: TIME) { edges { node { id title lengthSeconds createdAt status previewThumbnailURL(width: 320, height: 180) game { name } } } }
     clips(first: ${CHANNEL_LIST}, criteria: { period: LAST_MONTH, sort: VIEWS_DESC }) { edges { node { slug title viewCount durationSeconds createdAt thumbnailURL game { name } } } } } }`;
   // Under load Twitch answers with the clips or broadcasts left out (null, with an error beside them).
@@ -140,8 +140,11 @@ export async function twitchChannel(login, fetchImpl = fetch) {
   }
   if (!user.videos || !user.clips) throw new TwitchError(502, "Twitch didn't send this channel's streams and clips. Try again in a moment.");
   const name = user.displayName || user.login;
+  // Twitch has no picture of a broadcast until it ends, so a live one shows the stream's own.
+  const livePicture = typeof user.stream?.previewImageURL === "string" ? user.stream.previewImageURL : null;
   const streams = (user.videos?.edges ?? []).flatMap(({ node }) => {
-    if (!node?.id || node.status === "RECORDING") return [];
+    if (!node?.id) return [];
+    const live = node.status === "RECORDING" && !!user.stream;
     return [{
       id: String(node.id),
       source: "twitch",
@@ -149,7 +152,8 @@ export async function twitchChannel(login, fetchImpl = fetch) {
       seconds: Number(node.lengthSeconds) || 0,
       createdAt: node.createdAt || null,
       game: node.game?.name || "",
-      thumb: typeof node.previewThumbnailURL === "string" && !node.previewThumbnailURL.includes("404_processing") ? node.previewThumbnailURL : null,
+      thumb: typeof node.previewThumbnailURL === "string" && !node.previewThumbnailURL.includes("404_processing") ? node.previewThumbnailURL : live ? livePicture : null,
+      ...(live ? { live: true } : {}),
     }];
   });
   const clips = (user.clips?.edges ?? []).flatMap(({ node }) => {

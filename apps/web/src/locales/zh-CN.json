@@ -4589,5 +4589,6 @@
   "Always": "总是",
   "If plan.video is closed": "plan.video 关闭时",
   "Clips ready": "剪辑已就绪",
-  "When Clip Studio finishes finding clips in a stream.": "Clip Studio 在直播中找完剪辑时。"
+  "When Clip Studio finishes finding clips in a stream.": "Clip Studio 在直播中找完剪辑时。",
+  "Live": "直播中"
 }

@@ -4589,5 +4589,6 @@
   "Always": "Her zaman",
   "If plan.video is closed": "plan.video kapalıysa",
   "Clips ready": "Klipler hazır",
-  "When Clip Studio finishes finding clips in a stream.": "Clip Studio bir yayında klip bulmayı bitirdiğinde."
+  "When Clip Studio finishes finding clips in a stream.": "Clip Studio bir yayında klip bulmayı bitirdiğinde.",
+  "Live": "Canlı"
 }

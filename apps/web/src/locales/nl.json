@@ -4589,5 +4589,6 @@
   "Always": "Altijd",
   "If plan.video is closed": "Als plan.video gesloten is",
   "Clips ready": "Clips klaar",
-  "When Clip Studio finishes finding clips in a stream.": "Als Clip Studio klaar is met clips zoeken in een stream."
+  "When Clip Studio finishes finding clips in a stream.": "Als Clip Studio klaar is met clips zoeken in een stream.",
+  "Live": "Live"
 }

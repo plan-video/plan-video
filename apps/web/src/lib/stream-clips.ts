@@ -234,8 +234,8 @@ export async function fetchStretch(
   return { file: new File([await response.blob()], name, { type: "video/mp4" }), offset };
 }
 
-/** A channel's past broadcast, as listed: not read yet. */
-export type ChannelStream = { id: string; source: StreamSource; title: string; seconds: number; createdAt: string | null; game: string; thumb: string | null };
+/** A channel's past broadcast, as listed: not read yet. `live`: still going out, so a scan reads it as far as it's got. */
+export type ChannelStream = { id: string; source: StreamSource; title: string; seconds: number; createdAt: string | null; game: string; thumb: string | null; live?: boolean };
 
 /** A viewer's clip of the channel: `id` is "twclip:" or "kickclip:" and the clip's own. */
 export type ChannelClip = ChannelStream & { views: number; channel: string; login: string };

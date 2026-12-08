@@ -37,7 +37,8 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### What it can read
 
-- The stream has to be public and over: a Twitch broadcast for subscribers only, a YouTube video for members only or age-restricted, and a YouTube stream that's still live can't be read.
+- The stream has to be public: a Twitch broadcast for subscribers only, and a YouTube video for members only or age-restricted, can't be read.
+- A Twitch stream that's still live shows **Live** in its channel's tab, and is read as far as it's got: **Find clips again** once it's over reads the rest. On Kick and YouTube a stream has to be over first.
 - A Twitch channel's past streams are only there if the streamer turned on keeping them on Twitch.
 - Parts Twitch muted for music are skipped.
 - A stream can be up to 14 hours long. Clip links, such as `clips.twitch.tv`, aren't streams: open the channel's tab instead and find the clip under **Clips**.

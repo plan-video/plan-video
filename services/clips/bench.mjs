@@ -117,7 +117,7 @@ async function liveChannels(game, lang) {
 async function measurableBroadcast(login) {
   const { streams } = await twitchChannel(login);
   for (const stream of streams.slice(0, 6)) {
-    if (stream.seconds < SHORTEST || stream.seconds > LONGEST) continue;
+    if (stream.live || stream.seconds < SHORTEST || stream.seconds > LONGEST) continue;
     const clips = await findViewerClips(stream.id);
     if (viewerMoments(clips).length >= LEAST_MOMENTS) return { vod: stream.id, title: stream.title, seconds: stream.seconds, game: stream.game };
   }

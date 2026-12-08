@@ -4589,5 +4589,6 @@
   "Always": "Sempre",
   "If plan.video is closed": "Se plan.video è chiuso",
   "Clips ready": "Clip pronte",
-  "When Clip Studio finishes finding clips in a stream.": "Quando Clip Studio finisce di trovare clip in una live."
+  "When Clip Studio finishes finding clips in a stream.": "Quando Clip Studio finisce di trovare clip in una live.",
+  "Live": "Live"
 }

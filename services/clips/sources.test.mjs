@@ -61,7 +61,8 @@ test("a Twitch channel lists its finished broadcasts and its clips as Stream Cli
           login: "lirik",
           displayName: "LIRIK",
           profileImageURL: "https://static-cdn.jtvnw.net/p-70x70.png",
-          videos: { edges: [{ node: node("300", "RECORDING") }, { node: node("200", "RECORDED") }] },
+          stream: { previewImageURL: "https://static-cdn.jtvnw.net/previews-ttv/live_user_lirik-320x180.jpg" },
+          videos: { edges: [{ node: { ...node("300", "RECORDING"), previewThumbnailURL: "https://vod-secure.twitch.tv/_404/404_processing_320x180.png" } }, { node: node("200", "RECORDED") }] },
           clips: {
             edges: [
               { node: { slug: "FunnyClip-abc_1", title: "no way", viewCount: 900, durationSeconds: 37.4, createdAt: "2026-11-23T19:10:47Z", thumbnailURL: "https://static-cdn.jtvnw.net/x/thumb-0000000000-1920x1080.jpg", game: { name: "GTA" } } },
@@ -75,7 +76,10 @@ test("a Twitch channel lists its finished broadcasts and its clips as Stream Cli
   });
   const listing = await twitchChannel("lirik", fetchImpl);
   assert.deepEqual(listing.channel, { source: "twitch", login: "lirik", name: "LIRIK", picture: "https://static-cdn.jtvnw.net/p-70x70.png" });
-  assert.deepEqual(listing.streams.map((stream) => stream.id), ["200"], "a broadcast still going out can't be clipped yet");
+  assert.deepEqual(listing.streams.map((stream) => [stream.id, stream.live, stream.thumb]), [
+    ["300", true, "https://static-cdn.jtvnw.net/previews-ttv/live_user_lirik-320x180.jpg"],
+    ["200", undefined, "https://static-cdn.jtvnw.net/cf_vods/a/thumb0-320x180.jpg"],
+  ], "a broadcast still going out can be clipped as far as it's got, with the live picture");
   assert.deepEqual(listing.clips, [
     { id: "twclip:FunnyClip-abc_1", source: "twitch", title: "no way", seconds: 37.4, views: 900, createdAt: "2026-11-23T19:10:47Z", game: "GTA", thumb: "https://static-cdn.jtvnw.net/x/thumb-0000000000-480x272.jpg", channel: "LIRIK", login: "lirik" },
   ]);

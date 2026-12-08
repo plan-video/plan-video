@@ -278,7 +278,7 @@ export function ChannelGrid(props: {
                   item={stream}
                   list={props.view === "list"}
                   detail={[dated(stream.createdAt), clock(stream.seconds)]}
-                  badge={clips() !== undefined ? t("{count, plural, one {# clip} other {# clips}}", { count: clips()! }) : undefined}
+                  badge={[stream.live ? t("Live") : "", clips() !== undefined ? t("{count, plural, one {# clip} other {# clips}}", { count: clips()! }) : ""].filter(Boolean).join(" · ") || undefined}
                   onClick={() => props.onFindStream(stream)}
                 />
               );
