@@ -339,6 +339,14 @@ export function ClipEditor(props: ClipEditorProps) {
   };
   /** Over the captions, with a little room around the words. */
   const nearCaptions = (box: Box, at: { x: number; y: number }) => at.x >= box.x - 24 && at.x <= box.x + box.width + 24 && at.y >= box.y - 24 && at.y <= box.y + box.height + 24;
+  const hold = (event: PointerEvent) => {
+    if (!canvas.isConnected) return;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Chrome throws when the pointer is already up; the drag then just doesn't hold.
+    }
+  };
   const grabPicture = (event: PointerEvent) => {
     const ctx = canvas.getContext("2d");
     if (!ctx || event.button !== 0) return;
@@ -354,14 +362,14 @@ export function ClipEditor(props: ClipEditorProps) {
         // Grows from the middle of its top, where it hangs from.
         const pivot = killAnchor(ctx) ?? { x: box.x + box.width / 2, y: box.y };
         resized = { id, middle: pivot, pivot, from: Math.max(1, Math.hypot(at.x - pivot.x, at.y - pivot.y)), size: killPlace(props.clip).size, corner: corner.corner, box };
-        canvas.setPointerCapture(event.pointerId);
+        hold(event);
         return;
       }
       const size = id === TAG_ID ? clipTagOf(props.clip.tag).size : pictureStyleOf(props.clip.images?.find((entry) => entry.id === id)?.style).size;
       // A tag scales from the corner across from the one pulled; a picture from its middle.
       const pivot = id === TAG_ID ? oppositeCorner(box, corner.corner) : middle;
       resized = { id, middle, pivot, from: Math.max(1, Math.hypot(at.x - pivot.x, at.y - pivot.y)), size, corner: corner.corner, box };
-      canvas.setPointerCapture(event.pointerId);
+      hold(event);
       return;
     }
     const hit = pictureAt(ctx, at.x, at.y);
@@ -375,7 +383,7 @@ export function ClipEditor(props: ClipEditorProps) {
       // One already moved on its own keeps moving on its own.
       const one = captionDrag() === "one" || caption.own !== undefined;
       movedCaptions = { dy: at.y - (caption.box.y + caption.box.height / 2), snap: one ? caption.shared : auto, one: one ? { from: caption.from, to: caption.to, y: caption.own } : null };
-      canvas.setPointerCapture(event.pointerId);
+      hold(event);
       return;
     }
     grabbed = true;
@@ -385,14 +393,14 @@ export function ClipEditor(props: ClipEditorProps) {
       openExtension(KILLFEED_EXTENSION);
       const anchor = killAnchor(ctx) ?? { x: hit.box.x + hit.box.width / 2, y: hit.box.y };
       dragged = { id: hit.id, dx: at.x - anchor.x, dy: at.y - anchor.y };
-      canvas.setPointerCapture(event.pointerId);
+      hold(event);
       return;
     }
     if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
       showInspectorTab("extensions");
       openExtension(hit.id === TAG_ID ? TAG_EXTENSION : CHAT_EXTENSION);
       dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
-      canvas.setPointerCapture(event.pointerId);
+      hold(event);
       return;
     }
     if (props.clip.images?.find((image) => image.id === hit.id)?.on === "free") {
@@ -401,7 +409,7 @@ export function ClipEditor(props: ClipEditorProps) {
     } else showInspectorTab("captions");
     setEditingPicture(hit.id);
     dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
-    canvas.setPointerCapture(event.pointerId);
+    hold(event);
   };
   const movePicture = (event: PointerEvent) => {
     const at = layoutPoint(event);
