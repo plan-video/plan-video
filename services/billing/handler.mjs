@@ -614,6 +614,8 @@ async function checkout(env, user, body) {
     if (!params.currency || !(error instanceof StripeError) || error.status !== 400) throw error;
     return stripe(env, "POST", "/checkout/sessions", { ...params, currency: undefined });
   });
+  // For the founder's note to people who leave Checkout; a database without it mustn't stop the sale.
+  await rpc(env, "billing_checkout_opened", { person: user.id }).catch((error) => console.error(`billing: checkout for ${user.id} not noted: ${error.message}`));
   return { url: session.url };
 }
 

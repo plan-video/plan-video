@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
 
-import { ANON, SERVICE, call, makeUser, refuses, rpc, sql } from "./helpers.mjs";
+import { ANON, SERVICE, call, makeUser, refuses, rpc, setLevel, sql } from "./helpers.mjs";
 
 const KEY = randomBytes(32).toString("base64url");
 const hashOf = (key) => createHash("sha256").update(key).digest("hex");
@@ -48,6 +48,7 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_claim_trial_card", { card: "fp_thief", subscription: "sub_thief" }],
     ["billing_set_conversion", { customer: "cus_thief", trial_started: null, paid: "2026-01-01T00:00:00Z" }],
     ["billing_checkout_failed", { person: person.id, plan: "pro", message: "made up" }],
+    ["billing_checkout_opened", { person: person.id }],
   ];
   for (const [name, args] of calls) {
     await refuses(rpc(ANON, name, { ...args, key: "wrong" }), "42501");
@@ -106,6 +107,31 @@ test("the conversion report counts each week's sign-ups and how far they got, le
 
   await refuses(rpc(paying.token, "admin_conversion_report"), "42501");
   await refuses(rpc(ANON, "admin_conversion_report"), "42501");
+});
+
+test("someone who opened Checkout is due the note 3 hours on, unless they got a plan or trial, had it already, or are an admin", async () => {
+  const people = {};
+  for (const name of ["left", "deciding", "trialing", "paying", "noted", "admin"]) {
+    people[name] = await makeUser(`checkout-${name}`);
+    await billing("billing_checkout_opened", { person: people[name].id });
+  }
+  const ids = Object.values(people).map((person) => `'${person.id}'`).join(",");
+  sql(`update public.checkout_notes set opened_at = now() - interval '4 hours' where user_id in (${ids});`);
+  // Opening Checkout again counts from then.
+  await billing("billing_checkout_opened", { person: people.deciding.id });
+  sql(`update public.user_data set trial_until = now() + interval '7 days', access_level = 2 where id = '${people.trialing.id}';`);
+  await setLevel(people.paying.id, 3);
+  sql(`update public.checkout_notes set sent_at = now() where user_id = '${people.noted.id}';`);
+  sql(`insert into public.admins (user_id) values ('${people.admin.id}');`);
+
+  const hour = 60 * 60_000;
+  const due = async (token = SERVICE) =>
+    (await rpc(token, "publisher_checkout_notes_due", { since: new Date(Date.now() - 24 * hour).toISOString(), ready_before: new Date(Date.now() - 3 * hour).toISOString(), max_attempts: 5, size: 1000 }))
+      .filter((row) => Object.values(people).some((person) => person.id === row.user_id));
+  assert.deepEqual(await due(), [{ user_id: people.left.id, email: people.left.email, name: null, attempts: 0 }]);
+
+  await refuses(due(people.left.token), "42501");
+  assert.equal((await call(`/rest/v1/checkout_notes?user_id=eq.${people.left.id}`, { token: people.left.token })).data.code, "42501");
 });
 
 test("a plan is a level from 1 to 4 with no fewer than 0 extra accounts", async () => {

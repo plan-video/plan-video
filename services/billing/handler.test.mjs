@@ -309,6 +309,20 @@ test("a checkout Stripe refuses is noted for the admin page; a wrong pick isn't"
   const wrong = await asPerson(t, "/api/billing/checkout", { plan: "gold", billing: "monthly" }, listed([])).catch((error) => error);
   assert.equal(wrong.status, 400);
   assert.equal(wrong.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_failed"), undefined);
+  assert.equal([...refused.sent, ...wrong.sent].find((call) => call.path === "/rest/v1/rpc/billing_checkout_opened"), undefined);
+});
+
+test("an opened checkout is noted for the note to people who leave it, and a database that can't note it doesn't stop the sale", async (t) => {
+  const opened = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, listed([]));
+  assert.deepEqual(opened.sent.find((call) => call.path === "/rest/v1/rpc/billing_checkout_opened").body, { key: "billing", person: "user-1" });
+
+  t.mock.restoreAll();
+  t.mock.method(console, "error", () => undefined);
+  const down = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+    pathname === "/rest/v1/rpc/billing_checkout_opened" ? new Response("no such function", { status: 404 }) : listed([])(method, pathname),
+  );
+  assert.equal(down.status, 200);
+  assert.deepEqual(down.answer, { url: "https://stripe.test/x" });
 });
 
 /** Prices as Stripe lists them once setup-stripe.mjs has added dollars to the euro prices. */
