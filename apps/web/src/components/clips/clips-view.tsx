@@ -262,7 +262,8 @@ export function DashboardClipsView() {
   // On a wide screen a stream opens on its best clip; on a phone it opens on the list.
   createEffect(() => {
     const stream = open.stream;
-    if (!stream || selected() || !wide()) return;
+    // Reads the clip param itself: a found stream reopening clears it while selected() stays empty, so the memo wouldn't rerun this.
+    if (!stream || !wide() || stream.clips.some((clip) => clip.id === clipId())) return;
     const best = [...stream.clips].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0];
     if (best) setParams({ clip: best.id }, { replace: true });
   });
