@@ -3,7 +3,7 @@
   "name": "video.plan/plan-video",
   "title": "plan.video",
   "description": "Plan, schedule and publish posts to YouTube, TikTok, Instagram, X, LinkedIn and more.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "websiteUrl": "https://plan.video/docs/agents",
   "repository": {
     "url": "https://github.com/plan-video/plan-video",
