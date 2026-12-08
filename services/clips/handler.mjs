@@ -273,8 +273,8 @@ function onBehalf(req, user, type) {
   };
 }
 
-/** Clips found while no page of the person's was open: the publisher emails them (clip_ready_emails). */
-async function noteUnseen(env, user, { video, moments = [] }) {
+/** A finished scan's clips: the publisher emails them (clip_ready_emails), at most once per stream an hour. */
+async function noteFinished(env, user, { video, moments = [] }) {
   if (!moments.length) return;
   const body = {
     broadcast: video.id,
@@ -284,7 +284,7 @@ async function noteUnseen(env, user, { video, moments = [] }) {
     best_titles: moments.slice(0, 3).flatMap((moment) => (typeof moment.title === "string" && moment.title.trim() ? [moment.title.trim()] : [])),
   };
   const res = await supabaseCall(env, "/rest/v1/rpc/note_clips_ready", user.token, { method: "POST", body: JSON.stringify(body) }).catch(() => null);
-  if (!res?.ok) console.error(`clips: ${user.id}'s clips of ${video.id} came in unseen, and couldn't be noted for an email`);
+  if (!res?.ok) console.error(`clips: ${user.id}'s clips of ${video.id} couldn't be noted for an email`);
 }
 
 async function errorOf(res) {
@@ -819,7 +819,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
       await countScan(env, user, counter, result.video.id);
       return result;
     }),
-    { unseen: (result) => noteUnseen(env, user, result) },
+    { finished: (result) => noteFinished(env, user, result) },
   );
   follow(started, user, res);
 }
@@ -845,8 +845,8 @@ export function sweepScans(at = Date.now()) {
 }
 setInterval(sweepScans, 3600_000).unref();
 
-/** `unseen(result)` runs when the scan finishes with no page following it. */
-function startScan(user, key, request, run, { unseen } = {}) {
+/** `finished(result)` runs when the scan finishes, whether or not a page is following it. */
+function startScan(user, key, request, run, { finished } = {}) {
   const job = { key, request, video: null, step: null, end: null, done: false, seen: false, until: 0, listeners: new Set(), abort: new AbortController() };
   const say = (line) => {
     if (line.type === "video") job.video = line.video;
@@ -866,7 +866,7 @@ function startScan(user, key, request, run, { unseen } = {}) {
       if (results.size > 200) results.clear();
       results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
       say({ type: "done", ...result });
-      if (!job.seen) void unseen?.(result);
+      void finished?.(result);
     } catch (error) {
       if (!job.abort.signal.aborted) {
         const known = error instanceof Refused || error instanceof StreamError;

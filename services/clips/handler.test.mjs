@@ -412,14 +412,15 @@ test("a scan carries on when the page closes, and a page opened later joins it a
     const after = send("GET");
     await after.over;
     assert.equal(after.lines()[0].scan, null);
-    // A page saw the clips come in, so there's nothing to email.
-    assert.deepEqual(noted, []);
+    // Emailed even though a page saw the clips come in.
+    assert.equal(noted.length, 1);
+    assert.equal(noted[0].clip_count, 1);
   } finally {
     restore();
   }
 });
 
-test("a scan that finishes with no page open is noted for an email, and its clips wait two days for the next page", async () => {
+test("a scan that finishes with no page open is emailed too, and its clips wait two days for the next page", async () => {
   const { calls, go, hearing, send, noted, counted, restore } = heldScan();
   try {
     const first = send("POST", { link: `https://www.twitch.tv/videos/${VOD}`, again: true });

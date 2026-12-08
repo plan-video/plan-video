@@ -52,7 +52,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   const tops = (Array.isArray(best) ? best : []).map((line) => shorten(line, 90)).filter(Boolean).slice(0, 3);
   const link = `${site}/dashboard?dashboard=clips&vod=${encodeURIComponent(stream)}`;
   const button = count === 1 ? "Open your clip" : "Open your clips";
-  const footer = "You got this email because Clip Studio finished a scan while you were away.";
+  const footer = "You got this email because Clip Studio finished finding clips in a stream you picked.";
   const address = "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands";
 
   const preview = tops[0] ? `Top pick: ${tops[0]}` : intro;
