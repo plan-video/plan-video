@@ -50,7 +50,8 @@ export async function findClipKills(video: StreamVideo, clip: ClipEdit, update: 
   try {
     const media = await clipMedia(video, clip);
     const found = await findKillsInFile(media.file, media.at(clip.range.start), media.at(clip.range.end), (progress) => setReading({ id: clip.id, progress }));
-    const kills: ClipKill[] = found.map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
+    // A highlight shows the kills you get, never your death.
+    const kills: ClipKill[] = found.filter((kill) => !kill.death).map((kill) => ({ ...foundSpec(kill, me), at: kill.at - media.at(0) }));
     update((edited) => {
       // Kills added by hand stay when the video shows none.
       if (!kills.length && edited.killfeed?.kills.length) edited.killfeed.looked = true;
