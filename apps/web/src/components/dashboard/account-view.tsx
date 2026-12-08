@@ -25,7 +25,8 @@ import {
   SwitchThumb,
 } from "@/components/ui/switch";
 import { TextField, TextFieldInput, TextFieldLabel } from "@/components/ui/text-field";
-import { type EmailPreferenceColumn, useAuth } from "@/context/auth";
+import { type ClipsReadyEmail, type EmailPreferenceColumn, useAuth } from "@/context/auth";
+import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { msg, t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 
@@ -560,6 +561,51 @@ function DashboardAccountPlanSection() {
   );
 }
 
+const CLIPS_READY_CHOICES: { id: ClipsReadyEmail; label: string }[] = [
+  { id: "always", label: msg("Always") },
+  { id: "closed", label: msg("If plan.video is closed") },
+  { id: "never", label: msg("Never") },
+];
+
+function DashboardAccountClipsReadyRow() {
+  const auth = useAuth();
+  const [picked, setPicked] = createSignal<ClipsReadyEmail | null>(null);
+  const current = () => CLIPS_READY_CHOICES.find((choice) => choice.id === (picked() ?? auth.clipsReadyEmail()));
+
+  const choose = async (choice: ClipsReadyEmail) => {
+    setPicked(choice);
+    const { error } = await auth.setClipsReadyEmail(choice);
+    setPicked(null);
+    if (error) toast.error(t("Action failed"), { description: error });
+  };
+
+  return (
+    <div class="flex items-center gap-4">
+      <div class="min-w-0 flex-1 pr-4 text-xs">
+        <span class="block text-foreground">{t("Clips ready")}</span>
+        <span class="mt-1 block text-muted-foreground">{t("When Clip Studio finishes finding clips in a stream.")}</span>
+      </div>
+      <Select<(typeof CLIPS_READY_CHOICES)[number]>
+        class="w-48 shrink-0"
+        options={CLIPS_READY_CHOICES}
+        value={current()}
+        onChange={(choice) => choice && void choose(choice.id)}
+        optionValue="id"
+        optionTextValue="label"
+        gutter={4}
+        itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{t(itemProps.item.rawValue.label)}</SelectItem>}
+      >
+        <SelectTrigger aria-label={t("Email preference: {name}", { name: t("Clips ready") })} class="border border-(--border-input) focus-ring">
+          <SelectValue<(typeof CLIPS_READY_CHOICES)[number]>>{(state) => t(state.selectedOption()?.label ?? "")}</SelectValue>
+        </SelectTrigger>
+        <SelectPortal>
+          <SelectContent />
+        </SelectPortal>
+      </Select>
+    </div>
+  );
+}
+
 function DashboardAccountEmailPreferencesSection() {
   const auth = useAuth();
   const [optimistic, setOptimistic] =
@@ -611,6 +657,7 @@ function DashboardAccountEmailPreferencesSection() {
           checked={value("post_alerts_enabled")}
           onChange={handleChange("post_alerts_enabled")}
         />
+        <DashboardAccountClipsReadyRow />
         <DashboardAccountPreferenceRow
           title={t("Product updates")}
           description={t("Feature updates and important changes.")}

@@ -273,8 +273,8 @@ function onBehalf(req, user, type) {
   };
 }
 
-/** A finished scan's clips: the publisher emails them (clip_ready_emails), at most once per stream an hour. */
-async function noteFinished(env, user, { video, moments = [] }) {
+/** A finished scan's clips: the publisher emails them (clip_ready_emails), as the person's setting allows. */
+async function noteFinished(env, user, { video, moments = [] }, pageOpen) {
   if (!moments.length) return;
   const body = {
     broadcast: video.id,
@@ -282,6 +282,7 @@ async function noteFinished(env, user, { video, moments = [] }) {
     stream_channel: video.channel ?? "",
     clip_count: moments.length,
     best_titles: moments.slice(0, 3).flatMap((moment) => (typeof moment.title === "string" && moment.title.trim() ? [moment.title.trim()] : [])),
+    page_open: pageOpen,
   };
   const res = await supabaseCall(env, "/rest/v1/rpc/note_clips_ready", user.token, { method: "POST", body: JSON.stringify(body) }).catch(() => null);
   if (!res?.ok) console.error(`clips: ${user.id}'s clips of ${video.id} couldn't be noted for an email`);
@@ -819,7 +820,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
       await countScan(env, user, counter, result.video.id);
       return result;
     }),
-    { finished: (result) => noteFinished(env, user, result) },
+    { finished: (result, pageOpen) => noteFinished(env, user, result, pageOpen) },
   );
   follow(started, user, res);
 }
@@ -845,7 +846,7 @@ export function sweepScans(at = Date.now()) {
 }
 setInterval(sweepScans, 3600_000).unref();
 
-/** `finished(result)` runs when the scan finishes, whether or not a page is following it. */
+/** `finished(result, pageOpen)` runs when the scan finishes, saying whether a page saw it. */
 function startScan(user, key, request, run, { finished } = {}) {
   const job = { key, request, video: null, step: null, end: null, done: false, seen: false, until: 0, listeners: new Set(), abort: new AbortController() };
   const say = (line) => {
@@ -866,7 +867,7 @@ function startScan(user, key, request, run, { finished } = {}) {
       if (results.size > 200) results.clear();
       results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
       say({ type: "done", ...result });
-      void finished?.(result);
+      void finished?.(result, job.seen);
     } catch (error) {
       if (!job.abort.signal.aborted) {
         const known = error instanceof Refused || error instanceof StreamError;

@@ -59,6 +59,8 @@ type AuthContextValue = {
   marketingAnnouncementsEnabled: Accessor<boolean>;
   postAlertsEnabled: Accessor<boolean>;
   setEmailPreference: (column: EmailPreferenceColumn, enabled: boolean) => Promise<{ error: string | null }>;
+  clipsReadyEmail: Accessor<ClipsReadyEmail>;
+  setClipsReadyEmail: (choice: ClipsReadyEmail) => Promise<{ error: string | null }>;
   signInWithOAuth: (provider: OAuthProvider) => Promise<void>;
   /** Comes back to the account settings. */
   linkOAuth: (provider: OAuthProvider) => Promise<void>;
@@ -76,6 +78,10 @@ const FREE_CREDITS_QUOTA = 50;
 const AuthContext = createContext<AuthContextValue>();
 
 export type EmailPreferenceColumn = 'product_updates_enabled' | 'marketing_announcements_enabled' | 'post_alerts_enabled';
+
+/** When Clip Studio emails that a scan's clips are ready: every time, only when no page saw it finish, or never. */
+export type ClipsReadyEmail = 'always' | 'closed' | 'never';
+const isClipsReadyEmail = (value: unknown): value is ClipsReadyEmail => value === 'always' || value === 'closed' || value === 'never';
 
 type UserDataSubset = Pick<
   UserData,
@@ -229,6 +235,24 @@ export function AuthProvider(props: { children: JSX.Element }) {
     }),
   );
 
+  // Read apart as well, so a database without the column still loads the rest.
+  const [clipsReadyEmail, setClipsReadyEmailValue] = createSignal<ClipsReadyEmail>('always');
+  createEffect(
+    on(sessionUserId, (userId) => {
+      setClipsReadyEmailValue('always');
+      if (!userId || !supabase) return;
+      void supabase
+        .from('user_data')
+        .select('clips_ready_email')
+        .eq('id', userId)
+        .single()
+        .then(({ data, error }) => {
+          const choice = (data as { clips_ready_email?: unknown } | null)?.clips_ready_email;
+          if (!error && sessionUserId() === userId && isClipsReadyEmail(choice)) setClipsReadyEmailValue(choice);
+        });
+    }),
+  );
+
   // A signal rather than a resource, so the check doesn't suspend the app.
   const [access, setAccess] = createSignal<boolean | undefined>();
   createEffect(
@@ -267,6 +291,8 @@ export function AuthProvider(props: { children: JSX.Element }) {
           if (typeof extra === 'number') setExtraAccounts(extra);
           const alerts = (payload.new as { post_alerts_enabled?: unknown }).post_alerts_enabled;
           if (typeof alerts === 'boolean') setPostAlerts(alerts);
+          const clipsEmail = (payload.new as { clips_ready_email?: unknown }).clips_ready_email;
+          if (isClipsReadyEmail(clipsEmail)) setClipsReadyEmailValue(clipsEmail);
         },
       )
       .subscribe();
@@ -434,6 +460,15 @@ export function AuthProvider(props: { children: JSX.Element }) {
     return { error: null };
   };
 
+  const setClipsReadyEmail = async (choice: ClipsReadyEmail): Promise<{ error: string | null }> => {
+    const userId = session()?.user.id;
+    if (!supabase || !userId) return { error: t('Not authenticated') };
+    const { error } = await supabase.rpc('set_clips_ready_email', { choice });
+    if (error) return { error: error.message };
+    if (sessionUserId() === userId) setClipsReadyEmailValue(choice);
+    return { error: null };
+  };
+
   const refreshSession = async () => {
     if (!supabase) return;
 
@@ -489,6 +524,8 @@ export function AuthProvider(props: { children: JSX.Element }) {
     marketingAnnouncementsEnabled,
     postAlertsEnabled: postAlerts,
     setEmailPreference,
+    clipsReadyEmail,
+    setClipsReadyEmail,
     signInWithOAuth,
     linkOAuth,
     signInWithOtp,

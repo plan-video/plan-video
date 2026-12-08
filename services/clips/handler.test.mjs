@@ -412,9 +412,10 @@ test("a scan carries on when the page closes, and a page opened later joins it a
     const after = send("GET");
     await after.over;
     assert.equal(after.lines()[0].scan, null);
-    // Emailed even though a page saw the clips come in.
+    // Noted with the page open, so the database can skip it for people who only want it when away.
     assert.equal(noted.length, 1);
     assert.equal(noted[0].clip_count, 1);
+    assert.equal(noted[0].page_open, true);
   } finally {
     restore();
   }
@@ -433,6 +434,7 @@ test("a scan that finishes with no page open is emailed too, and its clips wait 
     assert.equal(noted[0].broadcast, first.lines().find((line) => line.type === "video").video.id);
     assert.equal(noted[0].clip_count, 1);
     assert.deepEqual(noted[0].best_titles, ["No way"]);
+    assert.equal(noted[0].page_open, false);
 
     sweepScans(Date.now() + 47 * 3600_000);
     const later = send("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
