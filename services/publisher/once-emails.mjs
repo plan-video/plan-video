@@ -1,4 +1,5 @@
 // Emails each person gets once, like the welcome: a database function lists who's due, a table notes who's had it.
+// Emails sent once per something else, like a scan, pass `key` and `note` to note them by their own row.
 
 export const MAX_TRIES = 5;
 const BATCH = 50;
@@ -7,7 +8,18 @@ const BATCH = 50;
  * `due(args)` reads the people waiting, each with user_id, email and attempts; `compose(person)` makes their email.
  * `table` notes each one, and `name` keys it in Resend.
  */
-export function createOnceEmails({ db, mailer, name, table, due, compose, now = () => Date.now(), log = console }) {
+export function createOnceEmails({
+  db,
+  mailer,
+  name,
+  table,
+  due,
+  compose,
+  key = (person) => person.user_id,
+  note = (person, fields) => db.upsert(table, { user_id: person.user_id, ...fields }, "user_id"),
+  now = () => Date.now(),
+  log = console,
+}) {
   const iso = (time) => new Date(time).toISOString();
   let quietUntil = 0;
   /** A function that isn't there yet is said once an hour, not every pass. */
@@ -37,11 +49,11 @@ export function createOnceEmails({ db, mailer, name, table, due, compose, now = 
         let sent = 0;
         for (const person of people ?? []) {
           try {
-            // One key per person: if noting it fails after Resend took it, the next pass's try is the same email and isn't sent again.
-            const outcome = await mailer.send({ to: person.email, ...compose(person), key: `${name}-${person.user_id}` });
+            // One key per email: if noting it fails after Resend took it, the next pass's try is the same email and isn't sent again.
+            const outcome = await mailer.send({ to: person.email, ...compose(person), key: `${name}-${key(person)}` });
             const attempts = outcome === "refused" ? MAX_TRIES : (person.attempts ?? 0) + 1;
             const done = outcome === "sent" || attempts >= MAX_TRIES;
-            await db.upsert(table, { user_id: person.user_id, attempts, sent_at: done ? iso(now()) : null }, "user_id");
+            await note(person, { attempts, sent_at: done ? iso(now()) : null });
             if (outcome === "sent") sent++;
           } catch (error) {
             complain(`couldn't send a ${name} email`, error);

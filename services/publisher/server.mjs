@@ -11,6 +11,7 @@ import { createPublishingLimits } from "./publishing-limits.mjs";
 import { createApi, createUsers, json, readBody, revoke } from "./api.mjs";
 import { createAccountLimits } from "./accounts.mjs";
 import { createApiUsage } from "./api-usage.mjs";
+import { createClipsReady } from "./clips-ready.mjs";
 import { createHetzner } from "./machine.mjs";
 import { createConnectLinks } from "./connect-links.mjs";
 import { SENDER_PORT, onlyFromGateway } from "./gateway-link.mjs";
@@ -139,11 +140,11 @@ const networks = {
   ...(x ? { x } : {}),
   ...Object.fromEntries(META_NETWORKS.filter((network) => configured(network, networkEnv)).map((network) => [network, metaNetworks[network]])),
 };
-// Failed posts and LinkedIn logins running out are emailed through Resend, once its key is set.
-const notices = own.RESEND_API_KEY
-  ? createNotices({ db, vault, publicUrl, mailer: createMailer({ apiKey: own.RESEND_API_KEY, from: own.NOTICE_FROM || "plan.video <hello@plan.video>" }) })
-  : null;
-if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed posts and expiring logins aren't emailed");
+// Failed posts, LinkedIn logins running out and clips found while nobody was looking are emailed through Resend, once its key is set.
+const noticeMailer = own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.NOTICE_FROM || "plan.video <hello@plan.video>" }) : null;
+const notices = noticeMailer ? createNotices({ db, vault, publicUrl, mailer: noticeMailer }) : null;
+const clipsReady = noticeMailer ? createClipsReady({ db, publicUrl, mailer: noticeMailer }) : null;
+if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed posts, expiring logins and finished scans aren't emailed");
 // The welcome, trial emails and checkout note are plan.video's own, signed by its founder, so a copy sends them only once WELCOME_FROM is set.
 const founderMailer = own.RESEND_API_KEY && own.WELCOME_FROM ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.WELCOME_FROM }) : null;
 const welcomes = founderMailer ? createWelcomes({ db, publicUrl, mailer: founderMailer }) : null;
@@ -291,7 +292,7 @@ server.listen(SENDER_PORT, HOST, () => {
         // With a key that opens no login, every send would fail: the posts wait for the right key instead.
         paused: () => health.keyWrong(),
         passed: (planned) => planned && passes.passed(),
-        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send()]),
+        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send(), clipsReady?.send()]),
         passMs: PASS_MS,
         dispatchMs: DISPATCH_MS,
         wakeAfterMs: WAKE_AFTER_MS,
@@ -331,4 +332,5 @@ server.listen(SENDER_PORT, HOST, () => {
     setInterval(watch, 12 * 60 * 60_000);
     setInterval(() => notices.prune().catch((error) => console.error("[publisher] pruning notices failed", error)), 6 * 60 * 60_000);
   }
+  if (clipsReady) setInterval(() => clipsReady.prune().catch((error) => console.error("[publisher] pruning finished scans failed", error)), 6 * 60 * 60_000);
 });

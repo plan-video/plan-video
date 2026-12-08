@@ -4,7 +4,7 @@ import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleScan, Line, scan, secondLook } from "./handler.mjs";
+import { handleChannel, handleScan, Line, scan, secondLook, sweepScans } from "./handler.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
@@ -369,19 +369,29 @@ function heldScan({ deaf = false } = {}) {
   const supabase = "http://supabase.test";
   const real = globalThis.fetch;
   // Signed in on Creator, with no streams counted yet this month.
-  const database = { "/auth/v1/user": { id: "u-page" }, "/rest/v1/user_data": [{ access_level: 2, trial_until: null }], "/rest/v1/clip_scans": [], "/rest/v1/rpc/count_clip_scan": 1 };
-  globalThis.fetch = async (url, init) => (new URL(url).origin === supabase ? Response.json(database[new URL(url).pathname]) : real(url, init));
+  const database = { "/auth/v1/user": { id: "u-page" }, "/rest/v1/user_data": [{ access_level: 2, trial_until: null }], "/rest/v1/clip_scans": [], "/rest/v1/rpc/count_clip_scan": 1, "/rest/v1/rpc/note_clips_ready": null };
+  const noted = [];
+  let countedOne;
+  // Counted just before the scan says it's done.
+  const counted = new Promise((resolve) => (countedOne = resolve));
+  globalThis.fetch = async (url, init) => {
+    const { origin, pathname } = new URL(url);
+    if (origin !== supabase) return real(url, init);
+    if (pathname === "/rest/v1/rpc/note_clips_ready") noted.push(JSON.parse(init.body));
+    if (pathname === "/rest/v1/rpc/count_clip_scan") countedOne();
+    return Response.json(database[pathname]);
+  };
   const pageEnv = { ...env, supabaseUrl: supabase, supabaseAnonKey: "anon", requireInvite: false };
   const send = (method, body) => {
     const call = page(method, body);
     const done = handleScan(call.req, call.res, pageEnv, fetchImpl, { sound: held, pause: async () => {} });
     return { ...call, done };
   };
-  return { calls, go, hearing, send, restore: () => (globalThis.fetch = real) };
+  return { calls, go, hearing, send, noted, counted, restore: () => (globalThis.fetch = real) };
 }
 
 test("a scan carries on when the page closes, and a page opened later joins it and gets the clips", async () => {
-  const { calls, go, hearing, send, restore } = heldScan();
+  const { calls, go, hearing, send, noted, restore } = heldScan();
   try {
     const first = send("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
     await hearing;
@@ -402,6 +412,53 @@ test("a scan carries on when the page closes, and a page opened later joins it a
     const after = send("GET");
     await after.over;
     assert.equal(after.lines()[0].scan, null);
+    // A page saw the clips come in, so there's nothing to email.
+    assert.deepEqual(noted, []);
+  } finally {
+    restore();
+  }
+});
+
+test("a scan that finishes with no page open is noted for an email, and its clips wait two days for the next page", async () => {
+  const { calls, go, hearing, send, noted, counted, restore } = heldScan();
+  try {
+    const first = send("POST", { link: `https://www.twitch.tv/videos/${VOD}`, again: true });
+    await hearing;
+    first.res.emit("close");
+    go();
+    await counted;
+    for (let turn = 0; turn < 50 && !noted.length; turn++) await new Promise(setImmediate);
+    assert.equal(noted.length, 1);
+    assert.equal(noted[0].broadcast, first.lines().find((line) => line.type === "video").video.id);
+    assert.equal(noted[0].clip_count, 1);
+    assert.deepEqual(noted[0].best_titles, ["No way"]);
+
+    sweepScans(Date.now() + 47 * 3600_000);
+    const later = send("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
+    await later.over;
+    assert.equal(later.lines().at(-1).moments[0].title, "No way");
+    assert.equal(calls.agents, 1);
+    assert.equal(noted.length, 1);
+  } finally {
+    restore();
+  }
+});
+
+test("clips nobody came back for are let go after two days, so the same link scans afresh", async () => {
+  const { calls, go, hearing, send, counted, restore } = heldScan();
+  try {
+    const first = send("POST", { link: `https://www.twitch.tv/videos/${VOD}`, again: true });
+    await hearing;
+    first.res.emit("close");
+    go();
+    await counted;
+    for (let turn = 0; turn < 50; turn++) await new Promise(setImmediate);
+
+    sweepScans(Date.now() + 49 * 3600_000);
+    const later = send("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
+    await later.over;
+    assert.equal(later.lines().at(-1).type, "done");
+    assert.equal(calls.agents, 2);
   } finally {
     restore();
   }
