@@ -22,4 +22,5 @@ export function handleScan(req: IncomingMessage, res: ServerResponse, env: Clips
 export function handleVideo(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function handleChannel(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function handleViewers(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
+export function handleStream(req: IncomingMessage, res: ServerResponse, env: ClipsEnv, fetchImpl?: typeof fetch): Promise<void>;
 export function json(res: ServerResponse, status: number, body: unknown): void;
