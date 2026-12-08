@@ -55,11 +55,11 @@ export function overflow(rows: KeptRow[], most = MOST_KEPT_BYTES): string[] {
 async function drop(db: MediaDB, keys: string[]) {
   if (!keys.length) return;
   const tx = db.transaction(["videos", "rows"], "readwrite");
-  for (const key of keys) {
-    void tx.objectStore("videos").delete(key);
-    void tx.objectStore("rows").delete(key);
-  }
-  await tx.done;
+  // Every request is awaited: one that fails rejects the others with AbortError, unhandled if left floating.
+  await Promise.all([
+    ...keys.flatMap((key) => [tx.objectStore("videos").delete(key), tx.objectStore("rows").delete(key)]),
+    tx.done,
+  ]);
 }
 
 /** A guest, a private window or a full disk just goes without. */
@@ -84,9 +84,11 @@ export async function keepMedia(key: string, vod: string, media: KeptMedia): Pro
     if (!userId) return;
     const db = await database(userId);
     const tx = db.transaction(["videos", "rows"], "readwrite");
-    void tx.objectStore("videos").put({ key, ...media });
-    void tx.objectStore("rows").put({ key, vod, bytes: media.file.size, usedAt: Date.now() });
-    await tx.done;
+    await Promise.all([
+      tx.objectStore("videos").put({ key, ...media }),
+      tx.objectStore("rows").put({ key, vod, bytes: media.file.size, usedAt: Date.now() }),
+      tx.done,
+    ]);
     await drop(db, overflow(await db.getAll("rows")));
   } catch {
     // Kept or not, the clip opens: it's fetched again next time.
