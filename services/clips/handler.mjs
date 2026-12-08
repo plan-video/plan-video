@@ -47,6 +47,8 @@ const FEW_CLIPS = 3;
 const BUSY_WAIT_MS = 2000;
 const BUSY_TRIES = 5;
 const RESULT_HOURS = 6;
+/** Clips found while no page was open wait this long for one to collect them; the email about them links there. */
+const UNSEEN_HOURS = 48;
 const CHANNEL_MINUTES = 5;
 /** Streams Free finds clips in, ever; the Free plan's clipScans in apps/web/src/lib/plans.ts must match. */
 const FREE_SCANS = 1;
@@ -269,6 +271,20 @@ function onBehalf(req, user, type) {
     "Content-Type": type,
     ...(req.headers["x-forwarded-for"] ? { "X-Forwarded-For": String(req.headers["x-forwarded-for"]) } : {}),
   };
+}
+
+/** Clips found while no page of the person's was open: the publisher emails them (clip_ready_emails). */
+async function noteUnseen(env, user, { video, moments = [] }) {
+  if (!moments.length) return;
+  const body = {
+    broadcast: video.id,
+    stream_title: video.title ?? "",
+    stream_channel: video.channel ?? "",
+    clip_count: moments.length,
+    best_titles: moments.slice(0, 3).flatMap((moment) => (typeof moment.title === "string" && moment.title.trim() ? [moment.title.trim()] : [])),
+  };
+  const res = await supabaseCall(env, "/rest/v1/rpc/note_clips_ready", user.token, { method: "POST", body: JSON.stringify(body) }).catch(() => null);
+  if (!res?.ok) console.error(`clips: ${user.id}'s clips of ${video.id} came in unseen, and couldn't be noted for an email`);
 }
 
 async function errorOf(res) {
@@ -803,6 +819,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
       await countScan(env, user, counter, result.video.id);
       return result;
     }),
+    { unseen: (result) => noteUnseen(env, user, result) },
   );
   follow(started, user, res);
 }
@@ -821,7 +838,15 @@ export function rangeOf(value) {
 /** Each person's scan, running, or finished and not yet seen by a page. */
 const jobs = new Map();
 
-function startScan(user, key, request, run) {
+/** Clips nobody came back for leave memory once they expire, not only when their person next asks. */
+export function sweepScans(at = Date.now()) {
+  for (const [id, job] of jobs) if (job.done && job.until <= at) jobs.delete(id);
+  for (const [key, kept] of results) if (kept.until <= at) results.delete(key);
+}
+setInterval(sweepScans, 3600_000).unref();
+
+/** `unseen(result)` runs when the scan finishes with no page following it. */
+function startScan(user, key, request, run, { unseen } = {}) {
   const job = { key, request, video: null, step: null, end: null, done: false, seen: false, until: 0, listeners: new Set(), abort: new AbortController() };
   const say = (line) => {
     if (line.type === "video") job.video = line.video;
@@ -841,6 +866,7 @@ function startScan(user, key, request, run) {
       if (results.size > 200) results.clear();
       results.set(key, { result, until: Date.now() + RESULT_HOURS * 3600_000 });
       say({ type: "done", ...result });
+      if (!job.seen) void unseen?.(result);
     } catch (error) {
       if (!job.abort.signal.aborted) {
         const known = error instanceof Refused || error instanceof StreamError;
@@ -851,7 +877,7 @@ function startScan(user, key, request, run) {
       if (turn) scanLine.give();
       if (scanning.get(user.id) === job) scanning.delete(user.id);
       job.done = true;
-      job.until = Date.now() + RESULT_HOURS * 3600_000;
+      job.until = Date.now() + UNSEEN_HOURS * 3600_000;
       if ((job.seen || job.abort.signal.aborted) && jobs.get(user.id) === job) jobs.delete(user.id);
     }
   })();

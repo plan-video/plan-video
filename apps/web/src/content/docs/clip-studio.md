@@ -10,7 +10,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     Drag **Where to look** to find clips in part of the stream only, such as the hour you played, and press **Find clips**. It still counts as one stream.
   </Step>
   <Step title="Let it look">
-    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail.
+    plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail. If you've closed plan.video by then, it emails you instead, with a link straight to the clips.
   </Step>
   <Step title="Edit and post">
     Click a clip to open it in the editor. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.

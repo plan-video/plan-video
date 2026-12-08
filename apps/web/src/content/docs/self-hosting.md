@@ -19,7 +19,7 @@ Each of these is optional and turns on one feature:
 | --- | --- |
 | [Anthropic](https://platform.claude.com) | The dashboard's Assistant and the editor's caption tools |
 | [ElevenLabs](https://elevenlabs.io) | Auto-captions |
-| [Resend](https://resend.com) | Emails about failed posts and logins running out. It can send Supabase's sign-in emails too. |
+| [Resend](https://resend.com) | Emails about failed posts, logins running out and finished Clip Studio scans. It can send Supabase's sign-in emails too. |
 | [Stripe](https://stripe.com) | Paid plans |
 | [Healthchecks.io](https://healthchecks.io) | Alerts when the server has a problem |
 
