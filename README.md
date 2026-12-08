@@ -1,4 +1,4 @@
-<a href="https://plan.video"><img src=".github/assets/banner.webp" alt="plan.video: the all-in-one social media scheduler" width="100%"></a>
+<a href="https://plan.video"><img src=".github/assets/banner.webp" alt="plan.video: turn your streams into viral clips, then edit and schedule them everywhere" width="100%"></a>
 
 <p align="center">
   <a href="https://plan.video"><b>Website</b></a> ·
@@ -9,19 +9,39 @@
 
 # plan.video
 
-The all-in-one social media scheduler. Schedule posts to 8 networks, with a video editor built in. Pinterest is coming soon.
+Turn your streams into viral clips, edit them in a real video editor, and schedule them to 8 networks from one calendar. Pinterest is coming soon.
 
 **[Start free at plan.video](https://plan.video)**: the hosted version runs this same code, with the networks' developer apps already registered, so there's nothing to set up.
+
+## Clip Studio
+
+<a href="https://plan.video/features/clip-studio">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/cover-clip-studio-dark.jpg">
+    <img src=".github/assets/cover-clip-studio-light.jpg" alt="Clip Studio: it finds the clips for you, ready for TikTok, Shorts and Reels" width="100%">
+  </picture>
+</a>
+
+Paste a past stream from Twitch, Kick or YouTube, or drop in a video of your own, and Clip Studio hands back short vertical clips that are ready to post.
+
+- **It finds the moments for you.** It reads the chat, how loud the stream gets and what viewers clipped, then gives each clip a virality score out of 100. A `!clip` in chat marks the moment too.
+- **Your facecam and game, framed for phones.** Split, small or circle facecam, blurred or fullscreen, plus layouts made for Valorant, Fortnite, League of Legends, Counter-Strike 2, Dota 2 and Deadlock.
+- **Captions, a hook and the extras.** Word-by-word captions in dozens of styles, a hook over the first seconds, zooms and shakes, colour grading, music, sound effects, a voiceover, your channel tag, chat bubbles and a Valorant killfeed.
+- **Straight to the calendar.** Press **Schedule** and the clip goes to New post, or open it in the full editor first.
+
+More in the [Clip Studio docs](apps/web/src/content/docs/clip-studio.md).
+
+## The scheduler
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/week-dark.webp">
   <img src=".github/assets/week-light.webp" alt="The plan.video calendar, with a week of posts across networks" width="100%">
 </picture>
 
-## What's in it
+### What's in it
 
 - **A calendar and posting queue** for YouTube, TikTok, X, LinkedIn, Bluesky, Instagram, Facebook and Threads, with Pinterest coming soon.
-- **A video editor in the browser**, with captions, transcript cutting and transitions.
+- **A video editor in the browser**, with captions, transcript cutting, transitions, effects and colour grading.
 - **Analytics** for what you've posted.
 - **Plugs** that repost a post or reply under it with a link once it goes out.
 - **Workspaces and team members**, with shared posts, comments and client approvals.
