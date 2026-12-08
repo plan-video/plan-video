@@ -32,7 +32,9 @@ export function setJustFoundStream(userId: string | undefined, id: string | null
   try {
     if (userId && id) localStorage.setItem(FOUND_KEY + userId, id);
     else if (userId) localStorage.removeItem(FOUND_KEY + userId);
-  } catch {}
+  } catch {
+    // Private windows can refuse storage; the choice still holds for now.
+  }
   setFound(id);
 }
 

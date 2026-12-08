@@ -35,7 +35,9 @@ export function scanOfferSeen(userId: string) {
 export function markScanOfferSeen(userId: string) {
   try {
     localStorage.setItem(SEEN_KEY + userId, "1");
-  } catch {}
+  } catch {
+    // Private windows can refuse storage; the choice still holds for now.
+  }
 }
 
 /** After the free scan: what it found, then Free or Creator's trial as two equal choices. */
