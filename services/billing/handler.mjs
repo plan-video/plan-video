@@ -471,6 +471,18 @@ async function portalSession(env, customer, flow) {
   return { url: session.url };
 }
 
+// Stripe makes a charged change only once its invoice is paid. A bank that wants the person to confirm
+// (3D Secure) or declines leaves the plan as it was, and they pay on Stripe's page for that invoice.
+const PAY_FIRST = { payment_behavior: "pending_if_incomplete" };
+
+/** Stripe's page for a change still waiting on its payment, undefined once it's made. Needs `latest_invoice` expanded. */
+function payPage(sub) {
+  if (!sub?.pending_update) return undefined;
+  const url = sub.latest_invoice?.hosted_invoice_url;
+  if (!url) throw new Refused(402, "Your bank didn't take the payment. Try again, or change your card in Billing.");
+  return url;
+}
+
 /** Card declines, worded by Stripe for the person paying, are passed on as they are. */
 async function charging(work) {
   try {
@@ -549,13 +561,16 @@ async function checkout(env, user, body) {
         : kept > 0
           ? { id: extrasLine.id, price: extrasPrice.id, quantity: kept }
           : { id: extrasLine.id, deleted: true };
-      await charging(() =>
+      const updated = await charging(() =>
         stripe(env, "POST", `/subscriptions/${current.sub.id}`, {
           items: [{ id: planItem(current.sub.items.data).id, price: price.id }, extrasItem],
           proration_behavior: "always_invoice",
-          payment_behavior: "error_if_incomplete",
+          ...PAY_FIRST,
+          expand: ["latest_invoice"],
         }),
       );
+      const pay = payPage(updated);
+      if (pay) return { pay };
       await syncCustomer(env, customer, user.id);
       return { updated: true };
     }
@@ -702,7 +717,7 @@ async function setAccounts(env, user, body) {
   const had = line?.quantity ?? 0;
   if (extras === had) return { extraAccounts: had };
   const more = extras > had;
-  const charge = more ? { proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" } : { proration_behavior: "create_prorations" };
+  const charge = more ? { proration_behavior: "always_invoice", ...PAY_FIRST } : { proration_behavior: "create_prorations" };
   await charging(async () => {
     if (!extras) await stripe(env, "DELETE", `/subscription_items/${line.id}`, { proration_behavior: "create_prorations" });
     else if (line) await stripe(env, "POST", `/subscription_items/${line.id}`, { quantity: extras, ...charge });
@@ -712,6 +727,10 @@ async function setAccounts(env, user, body) {
       await stripe(env, "POST", "/subscription_items", { subscription: current.sub.id, price: price.id, quantity: extras, ...charge });
     }
   });
+  if (more) {
+    const pay = payPage(await stripe(env, "GET", `/subscriptions/${current.sub.id}`, { expand: ["latest_invoice"] }));
+    if (pay) return { pay };
+  }
   await syncCustomer(env, customer, user.id);
   return { extraAccounts: extras };
 }
@@ -730,14 +749,14 @@ async function startNow(env, user) {
   const customer = await existingCustomer(env, user.id);
   const current = customer ? await liveSubscription(env, customer) : null;
   if (!current || !isTrial(current.sub)) throw new Refused(409, "There's no free trial to end.");
-  await charging(() =>
-    stripe(env, "POST", `/subscriptions/${current.sub.id}`, {
-      trial_end: "now",
-      cancel_at: current.sub.cancel_at || current.sub.cancel_at_period_end ? "" : undefined,
-      proration_behavior: "none",
-      payment_behavior: "error_if_incomplete",
-    }),
+  // First, on its own: a waiting change can't carry cancel_at, and a cancel left on would end the
+  // new period at the old trial end with nothing charged.
+  if (current.sub.cancel_at || current.sub.cancel_at_period_end) await stripe(env, "POST", `/subscriptions/${current.sub.id}`, { cancel_at: "" });
+  const updated = await charging(() =>
+    stripe(env, "POST", `/subscriptions/${current.sub.id}`, { trial_end: "now", proration_behavior: "none", ...PAY_FIRST, expand: ["latest_invoice"] }),
   );
+  const pay = payPage(updated);
+  if (pay) return { pay };
   await syncCustomer(env, customer, user.id);
   return { started: true };
 }

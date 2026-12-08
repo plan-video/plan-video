@@ -48,7 +48,7 @@ export function DashboardSocialAccounts(props: {
     if (saving()) return;
     setSaving(true);
     try {
-      await setAccounts(count());
+      if (!(await setAccounts(count()))) return;
       toast.success(t("Social accounts updated"));
       props.onChanged();
       setOpen(false);

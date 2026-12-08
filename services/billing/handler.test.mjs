@@ -173,6 +173,7 @@ test("checkout moving up to Agency with more accounts moves both lines at once, 
   assert.equal(body.get("items[1][price]"), "price_accounts_monthly");
   assert.equal(body.get("items[1][quantity]"), "10");
   assert.equal(body.get("proration_behavior"), "always_invoice");
+  assert.equal(body.get("payment_behavior"), "pending_if_incomplete");
 });
 
 /** Calls a billing route as a signed-in person, with Stripe and the database answered by `answer`. */
@@ -388,31 +389,56 @@ test("a trial on a new card goes on, and one the database couldn't check is chec
   assert.equal(down.sent.some((call) => call.method === "DELETE"), false);
 });
 
-test("starting the plan now ends the trial, charges the card and undoes a cancel; outside a trial it's refused", async (t) => {
+test("starting the plan now undoes a cancel, then ends the trial once the card is charged; outside a trial it's refused", async (t) => {
   const trialing = { ...trialOnCard("fp_new"), cancel_at: 1_900_000_000 };
   let ended = false;
-  const { status, answer, sent } = await asPerson(t, "/api/billing/start", {}, (method, pathname) => {
+  const { status, answer, sent } = await asPerson(t, "/api/billing/start", {}, (method, pathname, form) => {
     if (pathname === "/rest/v1/rpc/billing_claim_trial_card") return Response.json(true);
-    if (method === "POST" && pathname === "/v1/subscriptions/sub_t") ended = true;
+    if (method === "POST" && pathname === "/v1/subscriptions/sub_t" && form.get("trial_end")) {
+      ended = true;
+      return Response.json({ id: "sub_t", status: "active", pending_update: null });
+    }
     return listed([ended ? { ...trialing, status: "active", cancel_at: null } : trialing])(method, pathname);
   });
   assert.equal(status, 200);
   assert.deepEqual(answer, { started: true });
-  const body = sent.find((call) => call.method === "POST" && call.path === "/v1/subscriptions/sub_t").body;
-  assert.equal(body.get("trial_end"), "now");
-  assert.equal(body.get("cancel_at"), "");
-  assert.equal(body.get("payment_behavior"), "error_if_incomplete");
+  const [uncancel, start] = sent.filter((call) => call.method === "POST" && call.path === "/v1/subscriptions/sub_t").map((call) => call.body);
+  assert.equal(uncancel.get("cancel_at"), "");
+  assert.equal(start.get("trial_end"), "now");
+  assert.equal(start.get("cancel_at"), null);
+  assert.equal(start.get("payment_behavior"), "pending_if_incomplete");
   assert.equal(sent.find((call) => call.path === "/rest/v1/rpc/billing_set_trial").body.until, null);
 
   t.mock.restoreAll();
-  t.mock.method(console, "error", () => undefined);
-  await assert.rejects(
-    asPerson(t, "/api/billing/start", {}, (method, pathname) =>
-      method === "POST" && pathname === "/v1/subscriptions/sub_t" ? Response.json({ error: { message: "Your card was declined." } }, { status: 402 }) : listed([trialing])(method, pathname),
-    ),
-    { status: 402, message: "Your card was declined." },
-  );
-
-  t.mock.restoreAll();
   await assert.rejects(asPerson(t, "/api/billing/start", {}, listed([{ ...trialing, status: "active" }])), { status: 409 });
+});
+
+test("starting the plan now when the bank asks to confirm leaves the trial as it is and sends the person to pay", async (t) => {
+  const trialing = trialOnCard("fp_new");
+  const { status, answer, sent } = await asPerson(t, "/api/billing/start", {}, (method, pathname) => {
+    if (method === "POST" && pathname === "/v1/subscriptions/sub_t")
+      return Response.json({ ...trialing, pending_update: { trial_end: 1_800_000_000 }, latest_invoice: { status: "open", hosted_invoice_url: "https://invoice.stripe.test/i/1" } });
+    return listed([trialing])(method, pathname);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { pay: "https://invoice.stripe.test/i/1" });
+  assert.equal(sent.some((call) => call.path === "/rest/v1/rpc/billing_set_plan"), false);
+});
+
+test("more social accounts the bank asks to confirm wait for the payment, on Stripe's page for it", async (t) => {
+  const agency = {
+    id: "sub_a",
+    status: "active",
+    items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_agency_monthly" } }, { id: "si_acc", quantity: 2, price: { lookup_key: "planvideo_accounts_monthly" } }] },
+  };
+  const { status, answer, sent } = await asPerson(t, "/api/billing/accounts", { accounts: 105 }, (method, pathname) => {
+    if (method === "GET" && pathname === "/v1/subscriptions/sub_a") return Response.json({ ...agency, pending_update: {}, latest_invoice: { status: "open", hosted_invoice_url: "https://invoice.stripe.test/i/2" } });
+    return listed([agency])(method, pathname);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { pay: "https://invoice.stripe.test/i/2" });
+  const change = sent.find((call) => call.method === "POST" && call.path === "/v1/subscription_items/si_acc").body;
+  assert.equal(change.get("quantity"), "5");
+  assert.equal(change.get("payment_behavior"), "pending_if_incomplete");
+  assert.equal(sent.some((call) => call.path === "/rest/v1/rpc/billing_set_plan"), false);
 });

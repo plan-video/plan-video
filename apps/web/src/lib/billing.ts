@@ -106,6 +106,16 @@ export function listInvoices() {
 }
 
 /**
+ * A change charged now waits for its payment when the bank wants it confirmed (3D Secure) or declines:
+ * the person pays on Stripe's page for that invoice, which can ask. True when the page is leaving for it.
+ */
+function leaveToPay(pay: string | undefined): boolean {
+  if (!pay) return false;
+  window.location.href = pay;
+  return true;
+}
+
+/**
  * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
@@ -113,11 +123,8 @@ export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?:
   // Before the request: once it answers, the page leaves for Stripe and could drop the event.
   track("checkout_started", { plan, billing, from });
   try {
-    const answer = await call<{ url?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
-    if (answer.url) {
-      window.location.href = answer.url;
-      return null;
-    }
+    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
+    if (leaveToPay(answer.url ?? answer.pay)) return null;
     return { scheduled: answer.scheduled, updated: answer.updated };
   } catch (error) {
     toast.error(error instanceof Error ? error.message : t("Checkout failed"));
@@ -125,9 +132,9 @@ export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?:
   }
 }
 
-/** More are charged now for the rest of the period, fewer are credited on the next bill. */
-export function setAccounts(accounts: number) {
-  return call<{ extraAccounts: number }>("POST", "accounts", { accounts });
+/** More are charged now for the rest of the period, fewer are credited on the next bill. False when it leaves to pay. */
+export async function setAccounts(accounts: number): Promise<boolean> {
+  return !leaveToPay((await call<{ extraAccounts?: number; pay?: string }>("POST", "accounts", { accounts })).pay);
 }
 
 /** Drops a switch waiting for the renewal, or the plan's end. */
@@ -182,7 +189,7 @@ export function syncPlan() {
   return call<{ level: number; trialRefused?: boolean }>("POST", "sync", {});
 }
 
-/** Ends the free trial now: the card is charged and the plan's full allowances start. */
-export function startPlanNow() {
-  return call<{ started: boolean }>("POST", "start", {});
+/** Ends the free trial now: the card is charged and the plan's full allowances start. False when it leaves to pay. */
+export async function startPlanNow(): Promise<boolean> {
+  return !leaveToPay((await call<{ started?: boolean; pay?: string }>("POST", "start", {})).pay);
 }
