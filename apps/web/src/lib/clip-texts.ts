@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Text put anywhere on a clip: it comes up at a moment and stays a while.
+// Text put anywhere on a clip: it comes up at a moment, stays a while, and a voice can read it out.
 
 import {
   clipCuts,
@@ -13,6 +13,7 @@ import {
 import { msg } from "@/lib/i18n";
 
 import type { TextLookName } from "@plan.video/jsx";
+import type { HookVoice } from "@/lib/clip-sound-effects";
 import type { HookMotion, PostText } from "@/lib/post-builder";
 
 export type TextMotion = Exclude<HookMotion, "drop"> | "none";
@@ -20,7 +21,7 @@ export type TextAlign = "left" | "center" | "right";
 
 /**
  * `at`: the broadcast second it comes up, staying `seconds` of the post. `x`/`y`: its middle, as shares of the frame;
- * `width`: how wide its lines may run, as a share of the frame.
+ * `width`: how wide its lines may run, as a share of the frame. `voice`: read aloud as it comes up, as the hook's is.
  */
 export type ClipText = {
   id: string;
@@ -35,6 +36,8 @@ export type ClipText = {
   color?: string | null;
   align?: TextAlign;
   motion: TextMotion;
+  voice?: HookVoice;
+  volume?: number;
   picture?: TextPicture;
 };
 
@@ -133,6 +136,12 @@ export function clipTexts(
     return window ? [{ text, ...window }] : [];
   });
 }
+
+/** Made for the words it has now: one made for other words stays silent until made again. */
+export const textVoiceReady = (text: ClipText): boolean =>
+  !!text.voice?.file &&
+  !!text.voice.seconds &&
+  text.voice.text === text.text.trim();
 
 export function postTexts(clip: TextClip): TextOnPost[] {
   return clipTexts(clip).map(({ text, start, end }) => ({

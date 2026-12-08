@@ -55,6 +55,13 @@ export const RailTransitionsIcon = railIcon(() => (
   <path d="M12 12 6.6 5.7C5.4 4.6 3.4 5.5 3.4 7.2v9.6c0 1.7 2 2.6 3.2 1.5L12 12l5.4-6.3c1.2-1.1 3.2-.2 3.2 1.5v9.6c0 1.7-2 2.6-3.2 1.5Z" />
 ));
 
+export const RailVoiceoverIcon = railIcon(() => (
+  <>
+    <rect x="8.4" y="2.8" width="7.2" height="11.6" rx="3.6" />
+    <path d="M5 11.2a7 7 0 0 0 14 0M12 18.2v3" />
+  </>
+));
+
 export const RailEffectsIcon = (props: RailIconProps) => (
   <SparklesLucide class={cx("size-[18px] shrink-0", props.class)} stroke-width={2.2} aria-hidden="true" />
 );

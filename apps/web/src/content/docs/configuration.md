@@ -135,6 +135,7 @@ The network's service and the publisher both read these. `meta.env` has no servi
 | Key | | What it does |
 | --- | --- | --- |
 | `ELEVENLABS_API_KEY` | Required | An [ElevenLabs](https://elevenlabs.io) key with the Speech to Text permission |
+| `ELEVENLABS_VOICE_KEY` | | A key with the Text to Speech permission, for voiceovers. Without it, voiceovers use `ELEVENLABS_API_KEY`, which then needs that permission too. |
 
 ## clips.env
 

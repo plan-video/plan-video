@@ -17,7 +17,6 @@ import { MOST_FADE_SECONDS, MUSIC_FADES, MUSIC_VOLUME, clock, musicFade, musicSe
 import { keepFile, uploadedFile } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
 
-import { SoundEffects } from "./clip-sound-effects";
 import { Section } from "./inspector-parts";
 import { SongPart } from "./song-part";
 
@@ -76,8 +75,7 @@ export function AudioTab(props: AudioProps) {
 
   return (
     <>
-      <SoundEffects {...props} />
-      <Section title={t("Sound")}>
+      <Section title={t("Audio")}>
         <SliderRow
           label={t("Original audio")}
           value={percent(soundOf(props.clip))}

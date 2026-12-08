@@ -5,7 +5,7 @@
 // Parts cut out of a clip, on the broadcast's timeline, and the clip's own clock with them gone.
 
 import { mergeRanges, type TimeRange } from "@/lib/caption-edit";
-import { fillerRanges, pauseRanges, wordRanges } from "@/lib/transcript-cuts";
+import { wordRanges } from "@/lib/transcript-cuts";
 
 import type { TranscriptWord } from "@plan.video/assets";
 
@@ -132,20 +132,6 @@ export function editPoints(clip: CutClip, splits: ReadonlyArray<number>): number
 /** The clip's cuts without the one at broadcast second `at`. */
 export const withoutCut = (clip: CutClip, at: number): Cut[] => (clip.cuts ?? []).filter(([from, to]) => !(at >= from && at < to));
 
-/** Every word heard inside the clip, voices switched off too: they're still speech. */
-const spoken = (clip: CutClip) => [{ text: "", words: (clip.words ?? []).filter((word) => word.end > clip.start && word.start < clip.end) }];
-
-/** The quiet between words, from the clip's start; the quiet after the last word is its ending, so it stays. */
-export const pauseCuts = (clip: CutClip): TimeRange[] => pauseRanges(spoken(clip), clip.start);
-
-export const fillerCuts = (clip: CutClip): TimeRange[] => fillerRanges(spoken(clip));
-
 /** Words `first` to `last` of `clip.words`, cut with a breath kept either side. */
 export const wordsCut = (clip: CutClip, first: number, last: number): TimeRange[] =>
   wordRanges([{ text: "", words: clip.words ?? [] }], new Set(Array.from({ length: last - first + 1 }, (_, i) => first + i)));
-
-/** How many of `ranges` would cut something new. */
-export function newCuts(clip: CutClip, ranges: ReadonlyArray<TimeRange>): number {
-  const before = clipCuts(clip);
-  return ranges.filter(([from, to]) => to - from >= LEAST && !before.some(([a, b]) => a <= from + 0.01 && b >= to - 0.01)).length;
-}

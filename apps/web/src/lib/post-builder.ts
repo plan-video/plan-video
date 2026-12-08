@@ -196,8 +196,8 @@ export type PostSpec = {
 /** Played from the post's start; `seconds`: the file's length. `volume`: a share of its own loudness. */
 export type PostMusic = { src: string; seconds: number; volume: number; start?: number };
 
-/** `volume`: a share of the sound's own loudness. `sourceIn`: seconds into the sound it starts at. */
-export type PostEffect = { src: string; start: number; end: number; volume: number; sourceIn?: number };
+/** `volume`: a share of the sound's own loudness. `name`: its layer's, "Sound effect" when left out. `sourceIn`: seconds into the sound it starts at. */
+export type PostEffect = { src: string; start: number; end: number; volume: number; name?: string; sourceIn?: number };
 
 /** `width` in px on the 1080-wide frame. */
 export type PostLines = { width: number; color: string; opacity?: number; places?: LinePlaces };
@@ -449,7 +449,7 @@ export function buildPost(spec: PostSpec): PostNode {
   if (spec.music) children.push(...musicNodes(spec.music, length));
   for (const effect of spec.effects ?? []) {
     const end = Math.min(length, effect.end);
-    if (effect.volume > 0 && end > effect.start) children.push(node("audio", { name: t("Sound effect"), src: effect.src, start: effect.start, end, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}), volume: decibels(effect.volume) }));
+    if (effect.volume > 0 && end > effect.start) children.push(node("audio", { name: effect.name ?? t("Sound effect"), src: effect.src, start: effect.start, end, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}), volume: decibels(effect.volume) }));
   }
 
   return node(

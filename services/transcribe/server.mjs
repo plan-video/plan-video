@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 
 import { handleTranscribe, handleUsage, json, Refused } from "./handler.mjs";
+import { handleVoice, handleVoiceSample } from "./voice.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = 8792;
@@ -29,6 +30,8 @@ const transcribe = loadEnv(process.env.TRANSCRIBE_ENV || "/etc/plan-video/transc
 
 const env = {
   elevenLabsKey: transcribe.ELEVENLABS_API_KEY || "",
+  // Text to speech may use a key of its own, since the captions key can be limited to speech to text.
+  voiceKey: transcribe.ELEVENLABS_VOICE_KEY || transcribe.ELEVENLABS_API_KEY || "",
   supabaseUrl: shared.SUPABASE_URL || transcribe.SUPABASE_URL || "",
   supabaseAnonKey: shared.SUPABASE_ANON_KEY || transcribe.SUPABASE_ANON_KEY || "",
   requireInvite: (transcribe.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false",
@@ -39,9 +42,16 @@ const env = {
 
 if (!env.elevenLabsKey) console.warn("transcribe: ELEVENLABS_API_KEY is missing from /etc/plan-video/transcribe.env");
 
+const ROUTES = new Map([
+  ["/api/transcribe", handleTranscribe],
+  ["/api/transcribe/usage", handleUsage],
+  ["/api/transcribe/voice", handleVoice],
+  ["/api/transcribe/voice/sample", handleVoiceSample],
+]);
+
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/transcribe" ? handleTranscribe : path === "/api/transcribe/usage" ? handleUsage : null;
+  const handle = ROUTES.get(path);
   if (!handle) {
     json(res, 404, { error: "Unknown transcription route." });
     return;

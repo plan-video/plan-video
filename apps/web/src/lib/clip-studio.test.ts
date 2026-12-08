@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength } from "./clip-cuts";
@@ -298,6 +298,31 @@ describe("clip studio", () => {
     expect(clipKills(clip)).toEqual([]);
     expect(clipMade(clip)).not.toBe(before);
   });
+  it("plays a voiceover from where it was put and captions its words there, and keeps a hook's voice silent once its words change", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1015, 1020]] as [number, number][] };
+    const words = [
+      { text: "watch", start: 0, end: 0.4 },
+      { text: "this", start: 0.5, end: 0.9 },
+      { text: "cut", start: 2.5, end: 3 },
+    ];
+    // Put down after the cut: 1022 on the broadcast is 7 s into the clip. It runs 2 s, so "cut" is left out.
+    clip.effects = [{ id: "v", at: 1022, volume: 1, seconds: 2, file: "voice-1", name: "watch this cut", voice: { voice: "TX3LPaxmHKxFdv7VOQHJ", text: "watch this cut", words } }];
+    expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([["v", 7, 9]]);
+    expect(captionedWords(clip).map((word) => [word.text, word.start, word.end])).toEqual([
+      ["no", 0.2, 0.5],
+      ["way!", 1, 1.6],
+      ["watch", 7, 7.4],
+      ["this", 7.5, 7.9],
+    ]);
+    expect(clipTranscript(clip).flatMap((segment) => segment.words.map((word) => word.text))).toEqual(["no", "way!", "watch", "this"]);
+
+    clip.hook.voice = { voice: "TX3LPaxmHKxFdv7VOQHJ", file: "voice-2", text: "No way", seconds: 1.2 };
+    expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([["hook-voice", 0, 1.2], ["v", 7, 9]]);
+    // The hook's words aren't captioned twice.
+    expect(captionedWords(clip).map((word) => word.text)).toEqual(["no", "way!", "watch", "this"]);
+    clip.hook.text = "No way he hit that";
+    expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["v"]);
+  });
   it("plays sound effects and shows chat messages on the clip's own clock, never from a cut or outside the trim", () => {
     const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
     const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, sound: "pop" as const });
@@ -457,13 +482,14 @@ describe("clip studio", () => {
     expect(clip.images).toHaveLength(2);
   });
 
-  it("shows text where it's placed on the post's clock, leaves out ones in a cut, and undoes with the timeline", () => {
+  it("shows text where it's placed on the post's clock, reads it aloud only in the voice made for its words, and leaves out ones in a cut", () => {
     const clip = clipFromMoment(moment, video);
     clip.cuts = [[1015, 1018]];
     const first = addText(clip, 1012, "a");
     const second = addText(clip, 1013, "b", { ...first, look: "neon", size: 90 });
     const cut = addText(clip, 1016, "c");
     for (const text of [first, second, cut]) text.text = "gg";
+    first.voice = { voice: "v", file: "voice-1", text: "gg", seconds: 1.5 };
     // One showing already pushes the next down, and the last one's look carries over.
     expect(second.y).toBeGreaterThan(first.y);
     expect([second.look, second.size]).toEqual(["neon", 90]);
@@ -471,12 +497,33 @@ describe("clip studio", () => {
       ["a", 1012 - clip.start, 1012 - clip.start + 3],
       ["b", 1013 - clip.start, 1013 - clip.start + 3],
     ]);
+    const voices = () => clipEffects(clip).filter(({ effect }) => effect.id.startsWith("text-voice:"));
+    expect(voices().map(({ effect, start }) => [effect.id, start])).toEqual([["text-voice:a", 1012 - clip.start]]);
     first.text = "gg wp";
+    expect(voices()).toEqual([]);
     expect(clipPostOptions(clip, 0).texts?.map((text) => text.text)).toEqual(["gg wp", "gg"]);
-    const before = clipTimeline(clip);
-    clip.texts = [];
-    restoreTimeline(clip, before);
-    expect(clip.texts?.map((text) => text.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("reads each caption line aloud from where it starts, after the one before has finished, and only in a voice made for its words", () => {
+    const clip = clipFromMoment(moment, video);
+    const word = (text: string, start: number, end: number) => ({ text, start, end });
+    clip.words = [word("one.", 1010, 1010.5), word("two.", 1011, 1011.5), word("three.", 1014, 1014.5)];
+    clip.captions.voice = {
+      voice: "v",
+      made: [
+        { text: "one.", file: "f1", seconds: 1.4 },
+        { text: "two.", file: "f2", seconds: 1 },
+        { text: "three.", file: "f3", seconds: 1 },
+      ],
+    };
+    const voices = () => clipEffects(clip).filter(({ effect }) => effect.id.startsWith("caption-voice:")).map(({ start }) => start);
+    const at = (broadcast: number) => Math.round((broadcast - clip.start) * 1000) / 1000;
+    // "two." waits for "one." to finish; "three." starts on time.
+    expect(voices()).toEqual([at(1010), at(1011.4), at(1014)]);
+    clip.words[1] = word("too.", 1011, 1011.5);
+    expect(voices()).toEqual([at(1010), at(1014)]);
+    clip.captions.on = false;
+    expect(voices()).toEqual([]);
   });
 
   it("draws a free picture again when its size or look changes", () => {

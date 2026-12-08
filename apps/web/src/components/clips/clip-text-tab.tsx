@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Text put anywhere on a clip: each comes up at the playhead, is dragged into place on the preview,
-// and stays as long as its block on the timeline.
+// stays as long as its block on the timeline, and can be read aloud.
 
+import Mic from "lucide-solid/icons/mic";
 import Type from "lucide-solid/icons/letter-t";
 import {
   For,
@@ -22,7 +23,6 @@ import {
   Field,
   FieldGroup,
   Segmented,
-  fieldControlBase,
 } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
@@ -51,6 +51,7 @@ import { useFont } from "./clip-canvas";
 import { openExtension } from "./clip-extensions";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
+import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
 import { AutoValue, Section, useStill } from "./inspector-parts";
 import { setEditingPicture } from "./picture-style";
 
@@ -151,6 +152,12 @@ export function TextsSection(props: TextTabProps) {
                   >
                     {text.text.trim() || t("Empty text")}
                   </span>
+                  <Show when={text.voice}>
+                    <Mic
+                      class="size-3.5 shrink-0 text-muted-foreground"
+                      aria-label={t("Read aloud")}
+                    />
+                  </Show>
                 </button>
                 <button
                   type="button"
@@ -178,7 +185,7 @@ function removeText(update: TextTabProps["update"], id: string) {
   });
 }
 
-/** Everything about one text: its words, its look, how it moves, and where and how long it shows. */
+/** Everything about one text: its words and voice, its look, how it moves, and where and how long it shows. */
 export function TextEditor(props: TextTabProps & { text: ClipText }) {
   const still = useStill(() => props.source ?? null);
   const set = (change: (text: ClipText) => void) =>
@@ -244,20 +251,35 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
           </span>
         }
       >
-        <textarea
-          class={cx(fieldControlBase, "min-h-20 resize-none py-1.5")}
-          maxLength={MOST_TEXT_CHARACTERS}
-          placeholder={t("Type your text")}
-          value={props.text.text}
-          ref={area}
-          onInput={(event) => {
-            const value = event.currentTarget.value;
-            set((text) => {
-              text.text = value;
-            });
-          }}
-        />
+        <SpokenBox
+          button={
+            <TextVoiceButton
+              clip={props.clip}
+              text={props.text}
+              update={props.update}
+            />
+          }
+        >
+          <textarea
+            class={cx(spokenTextarea, "min-h-14")}
+            maxLength={MOST_TEXT_CHARACTERS}
+            placeholder={t("Type your text")}
+            value={props.text.text}
+            ref={area}
+            onInput={(event) => {
+              const value = event.currentTarget.value;
+              set((text) => {
+                text.text = value;
+              });
+            }}
+          />
+        </SpokenBox>
       </Field>
+      <TextVoiceField
+        clip={props.clip}
+        text={props.text}
+        update={props.update}
+      />
       <FieldGroup label={t("Style")}>
         <div
           role="radiogroup"

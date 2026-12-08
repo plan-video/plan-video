@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import AudioLines from "lucide-solid/icons/audio-lines";
 import ClosedCaption from "lucide-solid/icons/closed-caption";
 import FishingHook from "lucide-solid/icons/fishing-hook";
-import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
@@ -15,7 +15,7 @@ import { getTextLook, type TextLook } from "@plan.video/runtime";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, Segmented, SwitchRow, fieldControlBase } from "@/components/publish/controls";
+import { Field, FieldGroup, Segmented, SwitchRow } from "@/components/publish/controls";
 import { SliderRow } from "@/components/ui/slider-row";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -61,26 +61,28 @@ import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images
 import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
 import { AudioTab } from "./clip-audio-tab";
+import { SoundEffects } from "./clip-sound-effects";
+import { CaptionVoiceButton, CaptionVoiceField, HookVoiceButton, HookVoiceField, SpokenBox, VoiceoverSection, spokenTextarea } from "./clip-voiceover";
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
 import { ColorSection } from "./clip-color";
 import { ExtensionsTab } from "./clip-extensions";
 import { findClipKills, killsProgress } from "./clip-killfeed-tab";
-import { TemplatesTab, templateForNewClips } from "./clip-templates";
+import { templateForNewClips } from "./clip-templates";
 import { CropEditor } from "./crop-editor";
 
 import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
 
-export type InspectorTab = "templates" | "layout" | "captions" | "hook" | "effects" | "extensions";
+export type InspectorTab = "layout" | "captions" | "hook" | "effects" | "sound" | "extensions";
 
 type TabIcon = (props: { class?: string }) => JSX.Element;
 
 const TABS: { id: InspectorTab; label: string; icon: TabIcon; tint: string }[] = [
-  { id: "templates", label: msg("Templates"), icon: Palette, tint: "bg-pink-500/15 text-pink-600 dark:bg-pink-400/15 dark:text-pink-400" },
   { id: "layout", label: msg({ message: "Layout", context: "short tab name" }), icon: StackedFrameIcon, tint: "bg-blue-500/15 text-blue-600 dark:bg-blue-400/15 dark:text-blue-400" },
   { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption, tint: "bg-yellow-500/20 text-yellow-700 dark:bg-yellow-400/15 dark:text-yellow-400" },
   { id: "hook", label: msg("Hook"), icon: FishingHook, tint: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400" },
   { id: "effects", label: msg("Effects"), icon: Sparkles, tint: "bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400" },
+  { id: "sound", label: msg("Sound"), icon: AudioLines, tint: "bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/15 dark:text-cyan-400" },
   { id: "extensions", label: msg("Elements"), icon: Sticker, tint: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400" },
 ];
 
@@ -113,7 +115,7 @@ type InspectorProps = {
   onCrops(): void;
 };
 
-const [tab, setTab] = createSignal<InspectorTab>("templates");
+const [tab, setTab] = createSignal<InspectorTab>("layout");
 
 /** Opens a tab from outside the inspector, as a click on the preview does. */
 export const showInspectorTab = setTab;
@@ -159,9 +161,6 @@ export function ClipInspector(props: InspectorProps) {
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20">
         <Switch>
-          <Match when={tab() === "templates"}>
-            <TemplatesTab {...props} />
-          </Match>
           <Match when={tab() === "layout"}>
             <LayoutTab {...props} />
           </Match>
@@ -177,7 +176,11 @@ export function ClipInspector(props: InspectorProps) {
           <Match when={tab() === "effects"}>
             <VisualEffectsTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
             <ColorSection clip={props.clip} update={props.update} source={props.source} />
+          </Match>
+          <Match when={tab() === "sound"}>
             <AudioTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+            <VoiceoverSection clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+            <SoundEffects clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
           </Match>
           <Match when={tab() === "extensions"}>
             <ExtensionsTab {...props} />
@@ -984,6 +987,7 @@ function CaptionsTab(props: InspectorProps) {
             title={t("Transcript")}
             trailing={
               <div class="flex items-center gap-1">
+                <CaptionVoiceButton clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
                 <Show when={unsure().length && chosen() === null}>
                   <button
                     type="button"
@@ -1008,6 +1012,7 @@ function CaptionsTab(props: InspectorProps) {
               </div>
             }
           >
+            <CaptionVoiceField clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
             <Show when={lines().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is said in this part.")}</p>}>
               <div ref={list} class="-mx-1.5 -my-1 flex flex-col">
                 <For each={lines()}>
@@ -1336,18 +1341,21 @@ function HookTab(props: InspectorProps) {
       />
       <Show when={props.clip.hook.on}>
         <Field label={t("Text")} trailing={<span class="tabular-nums">{props.clip.hook.text.length}/80</span>}>
-          <textarea
-            class={cx(fieldControlBase, "min-h-16 resize-none py-1.5")}
-            maxLength={80}
-            value={props.clip.hook.text}
-            onInput={(event) => {
-              const text = event.currentTarget.value;
-              props.update((clip) => {
-                clip.hook.text = text;
-              });
-            }}
-          />
+          <SpokenBox button={<HookVoiceButton clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />}>
+            <textarea
+              class={cx(spokenTextarea, "min-h-10")}
+              maxLength={80}
+              value={props.clip.hook.text}
+              onInput={(event) => {
+                const text = event.currentTarget.value;
+                props.update((clip) => {
+                  clip.hook.text = text;
+                });
+              }}
+            />
+          </SpokenBox>
         </Field>
+        <HookVoiceField clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
         <HookImageField clip={props.clip} update={props.update} game={props.video.game} />
         <FieldGroup label={t("Style")}>
           <div role="radiogroup" aria-label={t("Style")} class="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">

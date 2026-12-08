@@ -4,9 +4,7 @@
 
 import { useNavigate } from "@solidjs/router";
 import Check from "lucide-solid/icons/check";
-import Eraser from "lucide-solid/icons/eraser";
 import Gauge from "lucide-solid/icons/gauge";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Scissors from "lucide-solid/icons/scissors";
 import SplitIcon from "lucide-solid/icons/square-axis-vertical";
@@ -26,7 +24,7 @@ import { Segmented } from "@/components/publish/controls";
 import { handOffWords } from "@/components/publish/handoff";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemDetail, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "somoto";
 import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
@@ -39,10 +37,7 @@ import {
   clipLength,
   cutAt,
   editPoints,
-  fillerCuts,
   liveSplits,
-  newCuts,
-  pauseCuts,
   pieceAt,
   resizedCuts,
   toBroadcast,
@@ -57,7 +52,7 @@ import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
 import { clipsWatermarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
-import { CaptionsRanOut, TranscriptionRefused, transcribeAudio } from "@/lib/transcribe";
+import { CaptionsRanOut, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
 import { offerCleanExports, watermarkFont } from "@/lib/watermark";
 import type { MarkSide } from "@/projects";
@@ -83,7 +78,7 @@ import { useMovingVideos } from "./moving-pictures";
 import { ClipInspector, captionDrag, inspectorTab, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
-import { templateForNewClips } from "./clip-templates";
+import { TemplatePicker, templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
@@ -172,7 +167,6 @@ export function ClipEditor(props: ClipEditorProps) {
   const [busy, setBusy] = createSignal<Busy | null>(null);
   /** Broadcast seconds dragged out on the frames. */
   const [selection, setSelection] = createSignal<Cut | null>(null);
-  const [cleaning, setCleaning] = createSignal(false);
   const splits = () => props.clip.splits ?? [];
   const setSplits = (next: number[]) =>
     props.update((clip) => {
@@ -726,37 +720,22 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const seekTo = (at: number) => seek(toClipTime(props.clip, at));
 
-  /** Sets the clip's cuts, with a way back for changes too small or many to see. */
-  const setCuts = (cuts: Cut[], said?: { title: string; description?: string }) => {
-    const before = structuredClone(unwrap(props.clip.cuts ?? []));
+  const setCuts = (cuts: Cut[]) => {
     const at = toBroadcast(props.clip, time());
     props.update((clip) => {
       clip.cuts = cuts;
     });
     setSelection(null);
     seekTo(at);
-    if (said)
-      toast.success(said.title, {
-        description: said.description,
-        action: {
-          label: t("Undo"),
-          onClick: () =>
-            props.update((clip) => {
-              clip.cuts = before;
-            }),
-        },
-      });
   };
 
-  const cutOut = (ranges: TimeRange[], said?: (count: number) => string) => {
+  const cutOut = (ranges: TimeRange[]) => {
     const next = withCuts(props.clip, ranges);
     if (!next) {
       toast(t("That would cut the whole clip"));
       return;
     }
-    const was = length();
-    const count = newCuts(props.clip, ranges);
-    setCuts(next, said && { title: said(count), description: t("The video is {seconds} s shorter.", { seconds: (was - clipLength({ ...props.clip, cuts: next })).toFixed(1) }) });
+    setCuts(next);
   };
 
   /** With nothing picked yet, picks two seconds from the playhead to show how. */
@@ -769,8 +748,6 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const restore = (cuts: Cut[]) =>
     setCuts((props.clip.cuts ?? []).filter(([from, to]) => !cuts.some(([a, b]) => from < b && to > a)));
-
-  const restoreAll = () => setCuts([], { title: t("Every part is back") });
 
   const moveCut = (cut: Cut, next: Cut) => {
     const cuts = resizedCuts(props.clip, cut, next);
@@ -899,7 +876,7 @@ export function ClipEditor(props: ClipEditorProps) {
     return true;
   }
 
-  /** One listen at a time, whether the clip asked for its captions or Clean up needs the words. */
+  /** One listen at a time, however often captions are asked for. */
   let listening: Promise<boolean> | null = null;
   const [captioning, setCaptioning] = createSignal(false);
   const hear = () => {
@@ -922,35 +899,6 @@ export function ClipEditor(props: ClipEditorProps) {
       toast.error(t("Could not add captions"), error instanceof Error ? { description: error.message } : {});
     }
   }
-
-  async function cleanUp(kind: "pauses" | "fillers") {
-    if (cleaning()) return;
-    setCleaning(true);
-    try {
-      if (!props.clip.heard && !(await hear())) {
-        if (props.clip.heard) toast(t("Nothing is said in this part."));
-        return;
-      }
-      const ranges = kind === "pauses" ? pauseCuts(props.clip) : fillerCuts(props.clip);
-      if (!newCuts(props.clip, ranges)) {
-        toast(kind === "pauses" ? t("No pauses to remove") : t("No filler words found"));
-        return;
-      }
-      cutOut(ranges, (count) =>
-        kind === "pauses"
-          ? t("{count, plural, one {Removed # pause} other {Removed # pauses}}", { count })
-          : t("{count, plural, one {Removed # filler word} other {Removed # filler words}}", { count }),
-      );
-    } catch (error) {
-      if (error instanceof CaptionsRanOut) return;
-      toast.error(t("The clip couldn't be listened to"), error instanceof TranscriptionRefused || error instanceof Error ? { description: error.message } : {});
-    } finally {
-      setCleaning(false);
-    }
-  }
-
-  // Counted only while the Clean up menu is open: the menu mounts this as it opens.
-  const found = () => (props.clip.heard ? { pauses: newCuts(props.clip, pauseCuts(props.clip)), fillers: newCuts(props.clip, fillerCuts(props.clip)) } : null);
 
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || isInputTarget(event)) return;
@@ -1082,18 +1030,21 @@ export function ClipEditor(props: ClipEditorProps) {
             <PlaneIcon name="chevron-left" class="size-4" />
           </button>
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
-          <Show when={props.clip.score !== null || props.clip.reason}>
-            <Popover placement="bottom-start">
-              <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground lg:absolute lg:left-3">
-                {props.clip.score === null ? t("Virality") : t("Virality {score}", { score: props.clip.score })}
-              </PopoverTrigger>
-              <PopoverPortal>
-                <PopoverContent class="z-[10000] w-80 rounded-xl p-4">
-                  <Virality clip={props.clip} />
-                </PopoverContent>
-              </PopoverPortal>
-            </Popover>
-          </Show>
+          <span class="flex shrink-0 items-center gap-1 lg:absolute lg:left-3">
+            <TemplatePicker clip={props.clip} update={props.update} everyClip={props.everyClip} />
+            <Show when={props.clip.score !== null || props.clip.reason}>
+              <Popover placement="bottom-start">
+                <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">
+                  {props.clip.score === null ? t("Virality") : t("Virality {score}", { score: props.clip.score })}
+                </PopoverTrigger>
+                <PopoverPortal>
+                  <PopoverContent class="z-[10000] w-80 rounded-xl p-4">
+                    <Virality clip={props.clip} />
+                  </PopoverContent>
+                </PopoverPortal>
+              </Popover>
+            </Show>
+          </span>
           <Segmented
             class="w-48 lg:mx-auto"
             options={STAGES.map((entry) => ({ id: entry.id, label: t(entry.label) }))}
@@ -1209,8 +1160,8 @@ export function ClipEditor(props: ClipEditorProps) {
                 </Show>
               </span>
             </Show>
-            {/* Clips that open without words (a viewer's clip, one added by hand) are captioned only when asked: it spends caption hours. */}
-            <Show when={media() && !framing() && props.clip.captions.on && !props.clip.heard}>
+            {/* Clips that open without words (a viewer's clip, one added by hand) are captioned only when asked: it spends caption hours. The Captions tab has its own button. */}
+            <Show when={media() && !framing() && props.clip.captions.on && !props.clip.heard && inspectorTab() !== "captions"}>
               <span class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <button
                   type="button"
@@ -1262,37 +1213,6 @@ export function ClipEditor(props: ClipEditorProps) {
                 <Scissors class={GLYPH} aria-hidden="true" />
                 <span class="max-md:sr-only">{t(CUT)}</span>
               </Button>
-              <DropdownMenu placement="top-start">
-                <DropdownMenuTrigger
-                  as={Button}
-                  variant="ghost"
-                  class={cx(TOOL, "button-type")}
-                  title={t("Clean up")}
-                  aria-label={t("Clean up")}
-                  disabled={!ready() || cleaning()}
-                >
-                  <Show when={cleaning()} fallback={<Eraser class={GLYPH} aria-hidden="true" />}>
-                    <LoaderCircle class={cx(GLYPH, "animate-spin")} aria-hidden="true" />
-                  </Show>
-                  <span class="max-md:sr-only">{cleaning() ? t("Listening…") : t("Clean up")}</span>
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuContent class="min-w-56">
-                    <DropdownMenuItem tone="neutral" onSelect={() => void cleanUp("pauses")}>
-                      {t("Remove pauses")}
-                      <Show when={found()}>{(counts) => <DropdownMenuItemDetail class="ml-auto">{counts().pauses}</DropdownMenuItemDetail>}</Show>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem tone="neutral" onSelect={() => void cleanUp("fillers")}>
-                      {t("Remove filler words")}
-                      <Show when={found()}>{(counts) => <DropdownMenuItemDetail class="ml-auto">{counts().fillers}</DropdownMenuItemDetail>}</Show>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator class="my-1" />
-                    <DropdownMenuItem tone="neutral" disabled={!clipCuts(props.clip).length} onSelect={restoreAll}>
-                      {t("Restore every cut")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenuPortal>
-              </DropdownMenu>
               <Button variant="ghost" class={TOOL} title={t("Add text at the playhead (T)")} aria-label={t("Add text")} disabled={!ready()} onClick={addTextHere}>
                 <LetterT class={GLYPH} aria-hidden="true" />
                 <span class="max-md:sr-only">{t("Text")}</span>
@@ -1354,36 +1274,40 @@ export function ClipEditor(props: ClipEditorProps) {
                 >
                   <ZoomIn class={GLYPH} aria-hidden="true" />
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-square"
-                  aria-label={silent() ? t("Turn sound on") : t("Turn sound off")}
-                  aria-pressed={!silent()}
-                  onClick={() => {
-                    if (volume() === 0) setVolume(1);
-                    setMuted(!silent());
-                  }}
-                >
-                  <Show when={!silent()} fallback={<VolumeX class={GLYPH} aria-hidden="true" />}>
-                    <Show when={volume() < 0.5} fallback={<Volume2 class={GLYPH} aria-hidden="true" />}>
-                      <Volume1 class={GLYPH} aria-hidden="true" />
-                    </Show>
-                  </Show>
-                </Button>
-                <div class="w-20 pr-1.5">
-                  <SliderRow
-                    label={t("Volume")}
-                    hideLabel
-                    value={muted() ? 0 : volume()}
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    onChange={(value) => {
-                      setVolume(value);
-                      setMuted(false);
+                <span class="group/sound flex items-center">
+                  <Button
+                    variant="ghost"
+                    size="icon-square"
+                    aria-label={silent() ? t("Turn sound on") : t("Turn sound off")}
+                    aria-pressed={!silent()}
+                    onClick={() => {
+                      if (volume() === 0) setVolume(1);
+                      setMuted(!silent());
                     }}
-                  />
-                </div>
+                  >
+                    <Show when={!silent()} fallback={<VolumeX class={GLYPH} aria-hidden="true" />}>
+                      <Show when={volume() < 0.5} fallback={<Volume2 class={GLYPH} aria-hidden="true" />}>
+                        <Volume1 class={GLYPH} aria-hidden="true" />
+                      </Show>
+                    </Show>
+                  </Button>
+                  <div class="w-0 overflow-hidden transition-[width] duration-150 group-hover/sound:w-20 group-focus-within/sound:w-20">
+                    <div class="w-20 pr-1.5 pl-1">
+                      <SliderRow
+                        label={t("Volume")}
+                        hideLabel
+                        value={muted() ? 0 : volume()}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        onChange={(value) => {
+                          setVolume(value);
+                          setMuted(false);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </span>
               </div>
             </div>
           </div>
@@ -1413,7 +1337,7 @@ export function ClipEditor(props: ClipEditorProps) {
         </div>
       </section>
 
-      <aside class="flex w-[340px] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
+      <aside class="flex w-[clamp(340px,18vw,440px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
         <ClipInspector
           video={props.video}
           clip={props.clip}

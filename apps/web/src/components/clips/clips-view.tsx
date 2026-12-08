@@ -601,7 +601,7 @@ export function DashboardClipsView() {
             <div class="flex min-h-0 flex-1 overflow-hidden">
               <aside
                 class={cx(
-                  "flex w-[264px] shrink-0 flex-col border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-r-0",
+                  "flex w-[clamp(264px,14vw,340px)] shrink-0 flex-col border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-r-0",
                   selected() && "max-lg:hidden",
                 )}
               >

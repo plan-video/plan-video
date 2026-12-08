@@ -10,6 +10,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { captionSecondsUsed, captionsResetDay } from "@/lib/caption-allowance";
+import { voiceAllowance, voiceCharactersUsed, voiceSeconds } from "@/lib/voiceover";
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
 import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
@@ -154,6 +155,8 @@ export function DashboardUsageView() {
   const [network, { refetch }] = createResource(userId, () => publisherUsage());
   const captionHours = () => (network.latest?.trial ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
   const [captions] = createResource(userId, (id) => captionSecondsUsed(id).catch(() => null));
+  const [voice] = createResource(userId, (id) => voiceCharactersUsed(id).catch(() => null));
+  const voiceMost = () => voiceSeconds(voiceAllowance(auth.accessLevel(), !!network.latest?.trial));
   const [storage] = createResource(() => cloudEnabled || undefined, () => cloudUsage().catch(() => null));
 
   return (
@@ -202,6 +205,16 @@ export function DashboardUsageView() {
               used={captions.latest ?? 0}
               most={captionHours() * 3600}
               value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(captionHours() * 3600) })}
+              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
+            />
+          </Show>
+          <Show when={voice.latest !== undefined && voice.latest !== null}>
+            <UsageRow
+              label={t("Voiceover")}
+              hint={t("this month")}
+              used={voiceSeconds(voice.latest ?? 0)}
+              most={voiceMost()}
+              value={t("{used} of {limit}", { used: duration(voiceSeconds(voice.latest ?? 0)), limit: duration(voiceMost()) })}
               note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
             />
           </Show>

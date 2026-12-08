@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { clipCuts, clipLength, editPoints, fillerCuts, keptPieces, liveSplits, newCuts, pauseCuts, pieceAt, resizedCuts, toBroadcast, toClipTime, withCuts, withoutCut, wordsCut } from "./clip-cuts";
+import { clipCuts, clipLength, editPoints, keptPieces, liveSplits, pieceAt, resizedCuts, toBroadcast, toClipTime, withCuts, withoutCut, wordsCut } from "./clip-cuts";
 
 const clip = { start: 100, end: 130, cuts: [[105, 108], [120, 121]] as [number, number][] };
 
@@ -48,7 +48,7 @@ describe("clip cuts", () => {
     expect(editPoints(clip, [112])).toEqual([0, 5, 9, 17, 26]);
   });
 
-  it("finds pauses and filler words among every voice heard, keeping a breath and the ending", () => {
+  it("cuts a run of words with a breath kept either side", () => {
     const talk = {
       start: 100,
       end: 120,
@@ -59,10 +59,6 @@ describe("clip cuts", () => {
         { text: "there!", start: 105, end: 105.5, speaker: "b" },
       ],
     };
-    expect(pauseCuts(talk)).toEqual([[100, 100.85], [102.15, 104.85]]);
-    expect(fillerCuts(talk)).toEqual([[101.4, 101.7]]);
     expect(wordsCut(talk, 2, 3)).toEqual([[101.8, 105.5]]);
-    // Pauses already cut aren't counted again.
-    expect(newCuts({ ...talk, cuts: [[100, 101]] }, pauseCuts(talk))).toBe(1);
   });
 });

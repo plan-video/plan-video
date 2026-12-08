@@ -8,7 +8,7 @@ import { toast } from "somoto";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { SliderRow } from "@/components/ui/slider-row";
 import { readSound } from "@/lib/clip-audio";
-import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, effectLabel, soundFxSeconds, type ClipSoundEffect, type EffectSound } from "@/lib/clip-sound-effects";
+import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, effectLabel, isVoiceover, soundFxSeconds, type ClipSoundEffect, type EffectSound } from "@/lib/clip-sound-effects";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { keepFile } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
@@ -41,13 +41,14 @@ function pickSound(onPicked: (file: File) => void) {
 /** Sounds to drop at the playhead, and the ones on the clip, in order. */
 export function SoundEffects(props: EffectsProps) {
   const [reading, setReading] = createSignal(false);
-  const effects = createMemo(() => [...(props.clip.effects ?? [])].sort((a, b) => a.at - b.at));
+  // Voiceovers have their own section and volume.
+  const effects = createMemo(() => (props.clip.effects ?? []).filter((effect) => !isVoiceover(effect)).sort((a, b) => a.at - b.at));
   const volume = () => effects()[0]?.volume ?? EFFECT_VOLUME;
   const at = () => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at)) * 100) / 100;
 
   const add = (effect: EffectSound) =>
     props.update((clip) => {
-      const entry: ClipSoundEffect = { ...effect, id: newImageId(), at: at(), volume: clip.effects?.[0]?.volume ?? EFFECT_VOLUME };
+      const entry: ClipSoundEffect = { ...effect, id: newImageId(), at: at(), volume: clip.effects?.find((other) => !isVoiceover(other))?.volume ?? EFFECT_VOLUME };
       clip.effects = [...(clip.effects ?? []), entry];
     });
 
@@ -141,7 +142,7 @@ export function SoundEffects(props: EffectsProps) {
           values={<span class="text-xs tabular-nums text-foreground">{t("{percent}%", { percent: Math.round(volume() * 100) })}</span>}
           onChange={(next) =>
             props.update((clip) => {
-              for (const effect of clip.effects ?? []) effect.volume = Math.round(next) / 100;
+              for (const effect of clip.effects ?? []) if (!isVoiceover(effect)) effect.volume = Math.round(next) / 100;
             })
           }
         />

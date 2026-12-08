@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createSignal, onMount } from "solid-js";
+import Palette from "lucide-solid/icons/palette";
+import { For, Show, createEffect, createMemo, createSignal, onMount } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -12,6 +13,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { FieldGroup, fieldControl } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
 import { CLIP_CAPTION_STYLES, HOOK_LOOKS, captionStyle, clipFromMoment, type ClipEdit } from "@/lib/clip-studio";
@@ -97,6 +99,36 @@ type TemplatesProps = {
   update(change: (clip: ClipEdit) => void): void;
   everyClip(look: ClipLook): void;
 };
+
+/** Over the preview: names the template the clip looks like, and opens them all to pick another. */
+export function TemplatePicker(props: TemplatesProps & { class?: string }) {
+  const current = createMemo(() => {
+    const mine = myClipTemplates().find((template) => hasLook(props.clip, template));
+    if (mine) return mine.name;
+    const ours = BUILT_IN_TEMPLATES.find((template) => hasLook(props.clip, template));
+    return ours ? t(ours.name) : null;
+  });
+  return (
+    <Popover placement="bottom-start">
+      <PopoverTrigger
+        class={cx(
+          "flex h-7 max-w-40 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground",
+          props.class,
+        )}
+        title={t("Templates")}
+      >
+        <Palette class="size-3.5 shrink-0" aria-hidden="true" />
+        <span class="truncate max-sm:sr-only">{current() ?? t("Templates")}</span>
+        <Icon name="chevron-down" class="size-3.5 shrink-0 max-sm:hidden" />
+      </PopoverTrigger>
+      <PopoverPortal>
+        <PopoverContent class="z-[10000] flex max-h-[min(600px,75vh)] w-80 flex-col gap-5 overflow-y-auto rounded-xl p-3">
+          <TemplatesTab clip={props.clip} update={props.update} everyClip={props.everyClip} />
+        </PopoverContent>
+      </PopoverPortal>
+    </Popover>
+  );
+}
 
 export function TemplatesTab(props: TemplatesProps) {
   const auth = useAuth();

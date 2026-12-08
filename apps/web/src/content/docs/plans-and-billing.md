@@ -11,6 +11,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts | 10 a month | Unlimited | Unlimited | Unlimited |
 | Export | 1080p | 4K | 4K | 4K |
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
+| Voiceover a month | 1 minute | 20 minutes | 50 minutes | 100 minutes |
 | Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
 | Watermark on Clip Studio downloads | Yes | No | No | No |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
@@ -36,7 +37,7 @@ Every plan has the [Assistant](/docs/assistant), with a daily limit that grows w
 
 ## See what's left
 
-Open **Settings** → **Usage** to see how much of your plan you've used: your posts this month on Free, your YouTube uploads and posts to X, your social accounts, storage and this month's auto-captions.
+Open **Settings** → **Usage** to see how much of your plan you've used: your posts this month on Free, your YouTube uploads and posts to X, your social accounts, storage and this month's auto-captions and voiceover.
 
 ## Upgrade
 
@@ -46,7 +47,7 @@ Click **Upgrade** at the bottom of the dashboard's left bar (or **Billing** in t
 
 Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card. Nothing is charged until the trial ends, and the end date shows in **Billing**.
 
-- **Everything in the plan, with three limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, and clips found in 5 streams, on top of Free's one. Finding clips listens to up to 36 minutes of each of these streams, apart from the hour of captions. The limits lift when the trial ends.
+- **Everything in the plan, with four limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, 5 minutes of voiceover, and clips found in 5 streams, on top of Free's one. Finding clips listens to up to 36 minutes of each of these streams, apart from the hour of captions. The limits lift when the trial ends.
 - **Start your plan early:** when the trial's auto-captions or stream scans run out, **Start my plan now** ends the trial straight away. Your card is charged then, and the full limits start. If your bank asks you to confirm the payment, Stripe's payment page opens so you can; the trial carries on until it's paid.
 - **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.
 - **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free: posts waiting for X don't go out, and past 10 posts a month the rest don't either.

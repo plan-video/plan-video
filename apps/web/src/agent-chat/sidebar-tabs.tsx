@@ -11,6 +11,7 @@ import {
   RailTemplatesIcon,
   RailTextIcon,
   RailTransitionsIcon,
+  RailVoiceoverIcon,
   type RailIconProps,
 } from "@/components/editor/rail-icons";
 import { msg, t } from "@/lib/i18n";
@@ -21,6 +22,7 @@ export const SIDEBAR_TABS: { id: SidebarTab; label: string; icon: Component<Rail
   { id: "assets", label: msg("Assets"), icon: RailFolderIcon },
   { id: "text", label: msg("Text"), icon: RailTextIcon },
   { id: "captions", label: msg("Captions"), icon: RailCaptionsIcon },
+  { id: "voiceover", label: msg("Voiceover"), icon: RailVoiceoverIcon },
   { id: "transitions", label: msg("Transitions"), icon: RailTransitionsIcon },
   { id: "effects", label: msg("Effects"), icon: RailEffectsIcon },
   { id: "templates", label: msg("Layout"), icon: RailTemplatesIcon },

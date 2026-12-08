@@ -14,7 +14,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type 
 
 import { clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
-import { effectLabel, effectPlays } from "@/lib/clip-sound-effects";
+import { effectLabel, effectPlays, isVoiceover } from "@/lib/clip-sound-effects";
 import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, pictureLength, type ClipEdit } from "@/lib/clip-studio";
 import { TEXT_LENGTH } from "@/lib/clip-texts";
 import { clipTagOf, tagWords } from "@/lib/clip-tag";
@@ -69,8 +69,8 @@ const round = (value: number, step: number) => Math.round(value / step) / Math.r
 const freePicture = (item: LaneItem): item is Extract<LaneItem, { kind: "picture" }> => item.kind === "picture" && item.image.on === "free";
 /** Placed at a moment by the person, so it can be dragged to another. */
 const movable = (item: LaneItem) => item.kind === "chat" || item.kind === "text" || item.kind === "visual" || item.kind === "sound" || item.kind === "music" || item.kind === "kill" || freePicture(item);
-/** A sound cut shorter from either end, never longer than the sound itself. */
-const trimmable = (item: LaneItem) => item.kind === "music" || item.kind === "sound";
+/** A sound cut shorter from either end, never longer than the sound itself. A voiceover's length is its words'. */
+const trimmable = (item: LaneItem) => item.kind === "music" || (item.kind === "sound" && !isVoiceover(item.effect));
 const stretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "hook" || item.kind === "text" || freePicture(item) || trimmable(item);
 /** Its start can be dragged too, keeping its end where it is. */
 const startStretchable = (item: LaneItem) => item.kind === "visual" || item.kind === "text" || freePicture(item) || trimmable(item);
@@ -78,7 +78,8 @@ const startStretchable = (item: LaneItem) => item.kind === "visual" || item.kind
 const SHORTEST_SOUND = 0.1;
 
 /** How short and long a stretchable thing can be, in seconds. */
-const lengthsOf = (item: LaneItem) => (item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : item.kind === "text" ? TEXT_LENGTH : item.kind === "picture" ? pictureLength(item.image) : FREE_PICTURE_LENGTH);
+const lengthsOf = (item: LaneItem) =>
+  item.kind === "hook" ? HOOK_SECONDS : item.kind === "visual" ? VISUAL_SECONDS : item.kind === "text" ? TEXT_LENGTH : item.kind === "picture" ? pictureLength(item.image) : FREE_PICTURE_LENGTH;
 
 /** What the open inspector tab works on, so its lane shows under the frames and nothing else does. */
 function inFocus(item: LaneItem): boolean {
@@ -88,7 +89,9 @@ function inFocus(item: LaneItem): boolean {
     case "captions":
       return item.kind === "picture" && item.image.on === "captions";
     case "effects":
-      return item.kind === "visual" || item.kind === "sound" || item.kind === "music";
+      return item.kind === "visual";
+    case "sound":
+      return item.kind === "sound" || item.kind === "music";
     case "extensions": {
       const open = openedExtension();
       return (item.kind === "chat" && open === CHAT_EXTENSION) || (item.kind === "tag" && open === TAG_EXTENSION) || (item.kind === "kill" && open === KILLFEED_EXTENSION) || ((freePicture(item) || item.kind === "text") && open === null);
@@ -243,7 +246,7 @@ export function ClipLanes(props: ClipLanesProps) {
         return openVisualEffect(item.effect.id);
       case "sound":
       case "music":
-        return showInspectorTab("effects");
+        return showInspectorTab("sound");
       case "tag":
       case "chat":
       case "kill":

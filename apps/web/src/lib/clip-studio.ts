@@ -6,7 +6,10 @@
 
 import { openDB, type IDBPDatabase } from "idb";
 
+import { captionLines, captioned, insideClip, voiceOff, type CaptionLine } from "@/lib/caption-lines";
 import { clipCuts, clipLength, keptPieces, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
+
+export { captionLines, captioned, insideClip, voiceOff, type CaptionLine };
 import { postTexts, type ClipText } from "@/lib/clip-texts";
 import { clipVisuals, KILL_FLASH_SECONDS, type ClipVisualEffect, type PostVisual } from "@/lib/clip-visual-effects";
 import { msg } from "@/lib/i18n";
@@ -20,7 +23,7 @@ import type { CleanSettings } from "@/lib/clean-sound";
 import { pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
 import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
-import type { ClipSoundEffect } from "@/lib/clip-sound-effects";
+import { voiceoverWords, type CaptionVoice, type ClipSoundEffect, type HookVoice } from "@/lib/clip-sound-effects";
 
 import { NEUTRAL_GRADE, gradePrimitives, type GradeValues } from "@plan.video/runtime";
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
@@ -133,13 +136,13 @@ export type ClipEdit = {
   picture?: Box;
   looked: boolean;
   /** `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean };
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number };
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
   caption: string;
   score: number | null;
@@ -484,10 +487,6 @@ export function trimmed(clip: ClipEdit, start: number, end: number): { start: nu
 /** `y`: where the word's caption was moved on its own, as a share of the height; unset, it sits with the rest. */
 export type ClipWord = TranscriptWord & { y?: number };
 
-export const insideClip = (clip: ClipEdit, word: TranscriptWord) => word.end > clip.start + 0.05 && word.start < clip.end - 0.05;
-
-/** Whether the word's voice is switched off. Words with no speaker always show. */
-export const voiceOff = (clip: ClipEdit, word: TranscriptWord) => !!word.speaker && !!clip.captions.off?.includes(word.speaker);
 
 const fromClipStart = (clip: ClipEdit, word: ClipWord): ClipWord => ({
   ...word,
@@ -499,6 +498,13 @@ const fromClipStart = (clip: ClipEdit, word: ClipWord): ClipWord => ({
 export function clipWords(clip: ClipEdit): ClipWord[] {
   const words = clip.words.filter((word) => captioned(clip, word)).map((word) => fromClipStart(clip, word));
   return clip.captions.clean ? words.map((word) => ({ ...word, text: hideSwears(word.text) })) : words;
+}
+
+/** What the captions show, on the clip's clock: the words heard, and the voiceovers' words where they play. */
+export function captionedWords(clip: ClipEdit): ClipWord[] {
+  const spoken = voiceoverWords(clip);
+  const words = clipWords(clip);
+  return spoken.length ? [...words, ...spoken].sort((a, b) => a.start - b.start) : words;
 }
 
 /** Moves the captioned words starting `from`–`to` on the clip's clock to `y`, or back with the rest when undefined. */
@@ -547,7 +553,7 @@ export function clipVoices(clip: ClipEdit): ClipVoice[] {
   }));
 }
 
-export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(clipWords(clip).filter((word) => word.y === undefined).map(({ y: _, ...word }) => word));
+export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(captionedWords(clip).filter((word) => word.y === undefined).map(({ y: _, ...word }) => word));
 
 export function postCaptions(clip: ClipEdit): PostCaptions | null {
   if (!clip.captions.on) return null;
@@ -675,36 +681,6 @@ export const FREE_PICTURE_SPOT = { x: 0.5, y: 0.4 };
 
 /** The pictures riding the hook, in the order they were added. */
 export const hookImages = (clip: ClipEdit): ClipImage[] => (clip.hook.on && clip.hook.text.trim() ? (clip.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES) : []);
-
-/** A caption line: words `from`–`to` of the clip's word list, said by one voice. `unsure`: the ones the transcription may have misheard, by place in the line. */
-export type CaptionLine = { from: number; to: number; text: string; unsure: number[] };
-
-/** In the clip, said by a voice that's on, and not cut out. */
-export const captioned = (clip: ClipEdit, word: TranscriptWord) => insideClip(clip, word) && !voiceOff(clip, word) && !wordCut(clip, word);
-
-/** The clip's captioned words as lines, one voice each, broken at a sentence's end, a pause, or 10 words. */
-export function captionLines(clip: ClipEdit): CaptionLine[] {
-  const lines: CaptionLine[] = [];
-  let from = -1;
-  const flush = (to: number) => {
-    if (from < 0) return;
-    const words = clip.words.slice(from, to + 1);
-    lines.push({ from, to, text: words.map((word) => word.text).join(" "), unsure: words.flatMap((word, index) => (word.unsure ? [index] : [])) });
-    from = -1;
-  };
-  clip.words.forEach((word, index) => {
-    if (!captioned(clip, word)) {
-      flush(index - 1);
-      return;
-    }
-    const previous = clip.words[index - 1];
-    if (from >= 0 && previous && (toClipTime(clip, word.start) - toClipTime(clip, previous.end) > 0.45 || index - from >= 10 || word.speaker !== previous.speaker)) flush(index - 1);
-    if (from < 0) from = index;
-    if (/[.!?]$/.test(word.text)) flush(index);
-  });
-  flush(clip.words.length - 1);
-  return lines;
-}
 
 /** Whether a picture at broadcast time `at` belongs to the line. */
 export const onLine = (clip: ClipEdit, line: CaptionLine, at: number) => at >= clip.words[line.from]!.start - 0.01 && at <= clip.words[line.to]!.end;

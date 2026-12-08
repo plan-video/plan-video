@@ -6,6 +6,7 @@ import { Assets } from "./assets";
 import { TemplatePanel } from "./templates";
 import { TextPanel } from "./text-presets";
 import { CaptionsPanel } from "./captions-panel";
+import { VoiceoverPanel } from "./voiceover-panel";
 import { ExtensionsPanel } from "./extensions";
 import { TransitionsPanel } from "./transitions-panel";
 import { EffectsPanel } from "./effects-panel";
@@ -32,6 +33,9 @@ export function SidebarLeft() {
       </Show>
       <Show when={sidebarTab() === "captions"}>
         <CaptionsPanel />
+      </Show>
+      <Show when={sidebarTab() === "voiceover"}>
+        <VoiceoverPanel />
       </Show>
       <Show when={sidebarTab() === "transitions"}>
         <TransitionsPanel />

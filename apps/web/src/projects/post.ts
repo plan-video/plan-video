@@ -58,7 +58,7 @@ export type PostOptions = {
   /** The clips' own sound, cleaned up, on the post's clock; played in place of the videos' sound. */
   soundTrack?: File;
   /** Sound effects, each from `start` to `end` seconds into the post. */
-  effects?: { file: File; start: number; end: number; volume: number; sourceIn?: number }[];
+  effects?: { file: File; start: number; end: number; volume: number; name?: string; sourceIn?: number }[];
   /** Zooms, shakes and flashes on the picture. */
   visuals?: PostVisual[];
   /** The colour grade on the picture, as `<grade>` takes it. */
@@ -170,7 +170,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
         if (asset?.type !== "AUDIO") throw new Error(t("A sound effect couldn't be read. Remove it and add it again."));
         imported.set(effect.file, (src = asset.path));
       }
-      effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume, ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}) });
+      effects.push({ src, start: effect.start, end: effect.end, volume: effect.volume, ...(effect.name ? { name: effect.name } : {}), ...(effect.sourceIn ? { sourceIn: effect.sourceIn } : {}) });
     }
     for (const [index, { picture, ...text }] of (clips.length ? (options.texts ?? []) : []).entries()) {
       const file = picture && new File([picture], `text-${index + 1}.${picture.type.split("/")[1]?.replace("jpeg", "jpg") || "png"}`, { type: picture.type });

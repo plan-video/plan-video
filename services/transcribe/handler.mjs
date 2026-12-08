@@ -119,7 +119,7 @@ async function inTurn(userId, work) {
 /** The editor waits a few seconds and sends the clip again. */
 class Busy extends Refused {}
 
-function limit(name, max, seconds) {
+export function limit(name, max, seconds, message = "Too many captions at once. Wait a few minutes and try again.") {
   const now = Date.now();
   const entry = windows.get(name);
   if (!entry || entry.reset <= now) {
@@ -127,7 +127,7 @@ function limit(name, max, seconds) {
     return;
   }
   entry.count += 1;
-  if (entry.count > max) throw new Refused(429, "Too many captions at once. Wait a few minutes and try again.");
+  if (entry.count > max) throw new Refused(429, message);
 }
 
 // OAuth-client tokens (Claude's connector, say) carry `client_id` and only work at /mcp.
@@ -139,7 +139,7 @@ function grantedToApp(token) {
   }
 }
 
-async function supabaseCall(env, path, token, init = {}) {
+export async function supabaseCall(env, path, token, init = {}) {
   return fetch(`${env.supabaseUrl}${path}`, {
     ...init,
     headers: { apikey: env.supabaseAnonKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -147,7 +147,7 @@ async function supabaseCall(env, path, token, init = {}) {
   });
 }
 
-async function userFor(req, env) {
+export async function userFor(req, env) {
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token || token.length > 4096 || grantedToApp(token)) throw new Refused(401, "Sign in to generate captions.");
@@ -224,7 +224,7 @@ async function inTrial(env, userId, token) {
 }
 
 /** UTC, as caption_usage keys it. */
-function thisMonth() {
+export function thisMonth() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
@@ -247,7 +247,7 @@ async function usedSeconds(env, user, meter) {
 
 // One clip per person at a time, so checking what's left and counting a clip can't
 // interleave: a burst of clips would otherwise all pass on the same old total.
-async function oneAtATime(userId, work) {
+export async function oneAtATime(userId, work) {
   const previous = counting.get(userId) ?? Promise.resolve();
   let release;
   const mine = new Promise((resolve) => (release = resolve));
@@ -294,7 +294,7 @@ function hours(seconds) {
   return `${value} hour${value === 1 ? "" : "s"}`;
 }
 
-function resetDay() {
+export function resetDay() {
   const now = new Date();
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   return next.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
