@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# kill} other {# kills}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{count, plural, one {# clip} other {# clips}} uit {title}",
   "Edit and post these clips": "Bewerk en post deze clips",
-  "Downloads carry a small plan.video mark": "Downloads krijgen een klein plan.video-merkje",
-  "Your free stream is used": "Je gratis stream is gebruikt",
   "Continue with Free": "Doorgaan met Free",
-  "Find clips in {count} more streams": "Vind clips in nog {count} streams",
   "Download without the mark": "Download zonder het merkje",
-  "{hours} of auto-captions": "{hours} automatische ondertitels",
   "{days} days free": "{days} dagen gratis",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Daarna {price} per maand. Zeg op vóór {date} en je betaalt niets.",
   "Your text": "Je tekst",
   "Text removed": "Tekst verwijderd",
   "Add text at the playhead (T)": "Tekst toevoegen bij de afspeelkop (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "Die link kan niet worden toegevoegd",
   "Search or paste a GIF link": "Zoek of plak een GIF-link",
   "Getting it…": "Ophalen…",
-  "Press Enter to add it.": "Druk op Enter om het toe te voegen."
+  "Press Enter to add it.": "Druk op Enter om het toe te voegen.",
+  "See all plans": "Alle abonnementen bekijken",
+  "{hours} of auto-captions a month": "{hours} automatische ondertitels per maand",
+  "Free trial: {streams} streams and {hours} of captions.": "Gratis proefperiode: {streams} streams en {hours} ondertiteling.",
+  "Find clips in {count} streams a month": "Vind clips in {count} streams per maand",
+  "Every editing tool included": "Alle bewerkingstools inbegrepen"
 }

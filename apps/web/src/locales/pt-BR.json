@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# abate} other {# abates}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{count, plural, one {# clipe} other {# clipes}} de {title}",
   "Edit and post these clips": "Edite e publique estes clipes",
-  "Downloads carry a small plan.video mark": "Os downloads levam uma pequena marca do plan.video",
-  "Your free stream is used": "Seu stream grátis já foi usado",
   "Continue with Free": "Continuar no Grátis",
-  "Find clips in {count} more streams": "Encontre clipes em mais {count} streams",
   "Download without the mark": "Baixe sem a marca",
-  "{hours} of auto-captions": "{hours} de legendas automáticas",
   "{days} days free": "{days} dias grátis",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Depois, {price} por mês. Cancele antes de {date} e você não paga nada.",
   "Your text": "Seu texto",
   "Text removed": "Texto removido",
   "Add text at the playhead (T)": "Adicionar texto no cursor (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "Não é possível adicionar esse link",
   "Search or paste a GIF link": "Pesquise ou cole um link de GIF",
   "Getting it…": "Buscando…",
-  "Press Enter to add it.": "Pressione Enter para adicionar."
+  "Press Enter to add it.": "Pressione Enter para adicionar.",
+  "See all plans": "Ver todos os planos",
+  "{hours} of auto-captions a month": "{hours} de legendas automáticas por mês",
+  "Free trial: {streams} streams and {hours} of captions.": "Teste grátis: {streams} lives e {hours} de legendas.",
+  "Find clips in {count} streams a month": "Encontre clipes em {count} streams por mês",
+  "Every editing tool included": "Todas as ferramentas de edição incluídas"
 }

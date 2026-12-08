@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#キル}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{title} から {count, plural, other {# 本のクリップ}}",
   "Edit and post these clips": "このクリップを編集・投稿",
-  "Downloads carry a small plan.video mark": "ダウンロードには小さな plan.video マークが入ります",
-  "Your free stream is used": "無料の配信は使用済みです",
   "Continue with Free": "無料で続ける",
-  "Find clips in {count} more streams": "さらに {count} 本の配信からクリップを見つける",
   "Download without the mark": "マークなしでダウンロード",
-  "{hours} of auto-captions": "自動字幕 {hours}",
   "{days} days free": "{days} 日間無料",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "その後は月 {price}。{date} より前に解約すれば料金はかかりません。",
   "Your text": "テキスト",
   "Text removed": "テキストを削除しました",
   "Add text at the playhead (T)": "再生位置にテキストを追加 (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "このリンクは追加できません",
   "Search or paste a GIF link": "検索、または GIF のリンクを貼り付け",
   "Getting it…": "取得中…",
-  "Press Enter to add it.": "Enter キーで追加します。"
+  "Press Enter to add it.": "Enter キーで追加します。",
+  "See all plans": "すべてのプランを見る",
+  "{hours} of auto-captions a month": "毎月の自動字幕 {hours}",
+  "Free trial: {streams} streams and {hours} of captions.": "無料トライアル：配信{streams}本と字幕{hours}。",
+  "Find clips in {count} streams a month": "毎月 {count} 本の配信からクリップを見つける",
+  "Every editing tool included": "すべての編集ツールを利用可能"
 }

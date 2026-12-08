@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# uccisione} other {# uccisioni}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{count, plural, one {# clip} other {# clip}} da {title}",
   "Edit and post these clips": "Modifica e pubblica questi clip",
-  "Downloads carry a small plan.video mark": "I download hanno un piccolo marchio plan.video",
-  "Your free stream is used": "Hai usato il tuo stream gratuito",
   "Continue with Free": "Continua con Free",
-  "Find clips in {count} more streams": "Trova clip in altri {count} stream",
   "Download without the mark": "Scarica senza il marchio",
-  "{hours} of auto-captions": "{hours} di sottotitoli automatici",
   "{days} days free": "{days} giorni gratis",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Poi {price} al mese. Annulla prima del {date} e non paghi nulla.",
   "Your text": "Il tuo testo",
   "Text removed": "Testo rimosso",
   "Add text at the playhead (T)": "Aggiungi testo alla testina (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "Impossibile aggiungere quel link",
   "Search or paste a GIF link": "Cerca o incolla un link GIF",
   "Getting it…": "Recupero in corso…",
-  "Press Enter to add it.": "Premi Invio per aggiungerlo."
+  "Press Enter to add it.": "Premi Invio per aggiungerlo.",
+  "See all plans": "Vedi tutti i piani",
+  "{hours} of auto-captions a month": "{hours} di sottotitoli automatici al mese",
+  "Free trial: {streams} streams and {hours} of captions.": "Prova gratuita: {streams} dirette e {hours} di sottotitoli.",
+  "Find clips in {count} streams a month": "Trova clip in {count} stream al mese",
+  "Every editing tool included": "Tutti gli strumenti di montaggio inclusi"
 }

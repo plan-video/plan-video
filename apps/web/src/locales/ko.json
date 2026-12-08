@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, other {#킬}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{title}에서 {count, plural, other {클립 #개}}",
   "Edit and post these clips": "이 클립을 편집하고 게시",
-  "Downloads carry a small plan.video mark": "다운로드에 작은 plan.video 마크가 들어가요",
-  "Your free stream is used": "무료 방송을 사용했어요",
   "Continue with Free": "무료로 계속",
-  "Find clips in {count} more streams": "방송 {count}개에서 클립 더 찾기",
   "Download without the mark": "마크 없이 다운로드",
-  "{hours} of auto-captions": "자동 자막 {hours}",
   "{days} days free": "{days}일 무료",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "이후 월 {price}. {date} 전에 취소하면 요금이 없어요.",
   "Your text": "내 글",
   "Text removed": "텍스트를 삭제했어요",
   "Add text at the playhead (T)": "재생 위치에 텍스트 추가 (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "이 링크는 추가할 수 없어요",
   "Search or paste a GIF link": "검색하거나 GIF 링크 붙여넣기",
   "Getting it…": "가져오는 중…",
-  "Press Enter to add it.": "Enter 키를 눌러 추가하세요."
+  "Press Enter to add it.": "Enter 키를 눌러 추가하세요.",
+  "See all plans": "모든 요금제 보기",
+  "{hours} of auto-captions a month": "매월 자동 자막 {hours}",
+  "Free trial: {streams} streams and {hours} of captions.": "무료 체험: 방송 {streams}개와 자막 {hours}.",
+  "Find clips in {count} streams a month": "매월 방송 {count}개에서 클립 찾기",
+  "Every editing tool included": "모든 편집 도구 포함"
 }

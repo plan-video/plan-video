@@ -4519,14 +4519,9 @@
   "{count, plural, one {# kill} other {# kills}}": "{count, plural, one {# leş} other {# leş}}",
   "{count, plural, one {# clip} other {# clips}} from {title}": "{title} yayınından {count, plural, other {# klip}}",
   "Edit and post these clips": "Bu klipleri düzenle ve paylaş",
-  "Downloads carry a small plan.video mark": "İndirmelerde küçük bir plan.video işareti olur",
-  "Your free stream is used": "Ücretsiz yayının kullanıldı",
   "Continue with Free": "Ücretsiz ile devam et",
-  "Find clips in {count} more streams": "{count} yayında daha klip bul",
   "Download without the mark": "İşaret olmadan indir",
-  "{hours} of auto-captions": "{hours} otomatik altyazı",
   "{days} days free": "{days} gün ücretsiz",
-  "Then {price} a month. Cancel before {date} and you pay nothing.": "Sonra ayda {price}. {date} tarihinden önce iptal edersen hiçbir şey ödemezsin.",
   "Your text": "Yazın",
   "Text removed": "Metin kaldırıldı",
   "Add text at the playhead (T)": "Oynatma konumuna metin ekle (T)",
@@ -4557,5 +4552,10 @@
   "That link can't be added": "Bu bağlantı eklenemiyor",
   "Search or paste a GIF link": "Ara ya da GIF bağlantısı yapıştır",
   "Getting it…": "Getiriliyor…",
-  "Press Enter to add it.": "Eklemek için Enter'a bas."
+  "Press Enter to add it.": "Eklemek için Enter'a bas.",
+  "See all plans": "Tüm planları gör",
+  "{hours} of auto-captions a month": "Ayda {hours} otomatik altyazı",
+  "Free trial: {streams} streams and {hours} of captions.": "Ücretsiz deneme: {streams} yayın ve {hours} altyazı.",
+  "Find clips in {count} streams a month": "Ayda {count} yayında klip bul",
+  "Every editing tool included": "Tüm düzenleme araçları dahil"
 }
