@@ -574,11 +574,6 @@ export function DashboardClipsView() {
                   selected() && "max-lg:hidden",
                 )}
               >
-                <Show when={stream().note}>
-                  <p class="border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
-                    {t("Only part of the stream was checked: {reason}", { reason: stream().note! })}
-                  </p>
-                </Show>
                 <Show when={stream().listened}>
                   {(listened) => (
                     <p class="flex gap-2 border-b border-(--plane-border-subtle) px-3 py-2 text-xs text-muted-foreground">
@@ -659,21 +654,36 @@ export function DashboardClipsView() {
                   }
                   empty={isChat(stream().video.id) ? t("No clips from chat yet. When someone types a chat command while you're live, the clip shows up here.") : undefined}
                 />
-                <Show when={findsAgain()}>
-                  {(video) => (
-                    <div class="shrink-0 border-t border-(--plane-border-subtle) p-2">
-                      <Show
-                        when={trialDays()}
-                        fallback={
-                          <Button variant="secondary" class="w-full" onClick={() => find(video().id, true, video())}>
-                            {t("Find clips again")}
-                          </Button>
-                        }
-                      >
-                        {(days) => <TrialNudge days={days()} />}
-                      </Show>
-                    </div>
-                  )}
+                <Show when={findsAgain() || stream().note}>
+                  <div class="shrink-0 border-t border-(--plane-border-subtle) p-2">
+                    <Show
+                      when={stream().note}
+                      fallback={
+                        <Show when={findsAgain()}>
+                          {(video) => (
+                            <Show
+                              when={trialDays()}
+                              fallback={
+                                <Button variant="secondary" class="w-full" onClick={() => find(video().id, true, video())}>
+                                  {t("Find clips again")}
+                                </Button>
+                              }
+                            >
+                              {(days) => <TrialNudge days={days()} />}
+                            </Show>
+                          )}
+                        </Show>
+                      }
+                    >
+                      {(note) => (
+                        <PartlyHeard
+                          note={note()}
+                          trialDays={billing.loading ? undefined : trialDays()}
+                          onFindAgain={findsAgain() ? () => find(findsAgain()!.id, true, findsAgain()!) : undefined}
+                        />
+                      )}
+                    </Show>
+                  </div>
                 </Show>
               </aside>
               <Show
@@ -854,6 +864,59 @@ function TrialNudge(props: { days: number }) {
       <Button class="shrink-0" onClick={open}>
         {t("Try free")}
       </Button>
+    </div>
+  );
+}
+
+/** Under a stream's clips when the listening ran out partway: why, over the way to hear the rest. */
+function PartlyHeard(props: { note: string; trialDays: number | undefined; onFindAgain?: () => void }) {
+  const auth = useAuth();
+  const [scans] = createResource(
+    () => {
+      const id = auth.user()?.id;
+      return id ? { id, level: auth.accessLevel() } : undefined;
+    },
+    ({ id, level }) => clipScans(id, level).catch(() => null),
+  );
+  const freeSpent = () => {
+    const now = scans();
+    return !!now && !(now.listenLeft > 0) && !now.monthly && !now.trial;
+  };
+  const offerTrial = () => freeSpent() && (props.trialDays ?? 0) > 0;
+  return (
+    <div class="flex flex-col gap-2">
+      <div class="px-1.5 py-1">
+        <p class="text-[13px] leading-5 font-medium text-foreground">{t("Only part of this stream was checked")}</p>
+        <p class="text-xs leading-[18px] text-muted-foreground">
+          <Switch fallback={props.note}>
+            <Match when={scans() && scans()!.listenLeft > 0}>{t("The listening time ran out before the end. Find clips again to hear the rest.")}</Match>
+            <Match when={scans()?.monthly}>{t("This month's listening time ran out before the end. It comes back on {date}.", { date: resetDay() })}</Match>
+            <Match when={scans()?.trial}>{t("Your free trial's listening time ran out before the end. Start your plan to hear the rest.")}</Match>
+            <Match when={scans()}>
+              {t("Your free scan's listening time ran out before the end.")}{" "}
+              <Show when={!offerTrial() && props.trialDays !== undefined}>
+                <StartTrialLink trial={false} />
+              </Show>
+            </Match>
+          </Switch>
+        </p>
+      </div>
+      <Show
+        when={offerTrial()}
+        fallback={
+          <Show when={props.onFindAgain}>
+            {(findAgain) => (
+              <Button variant="secondary" class="w-full" onClick={() => findAgain()()}>
+                {t("Find clips again")}
+              </Button>
+            )}
+          </Show>
+        }
+      >
+        <Button class="w-full" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
+          {t("Start a free trial")}
+        </Button>
+      </Show>
     </div>
   );
 }
