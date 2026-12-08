@@ -4548,5 +4548,13 @@
   "A GIF on this clip couldn't be read. Remove it and add it again.": "无法读取此片段中的一个 GIF。请删除后重新添加。",
   "GIF": "GIF",
   "Back to media": "返回媒体",
-  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "无法将此片段中的一个 GIF 添加到其项目。请删除后重新添加。"
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "无法将此片段中的一个 GIF 添加到其项目。请删除后重新添加。",
+  "That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer.": "无法读取该链接。请复制 GIF 本身的链接，或将其保存后从电脑添加。",
+  "That link isn't a picture, GIF or video.": "该链接不是图片、GIF 或视频。",
+  "Sign in to add a Tenor link, or paste the GIF's own link.": "登录后即可添加 Tenor 链接，或粘贴 GIF 本身的链接。",
+  "That GIF couldn't be found on Tenor.": "在 Tenor 上找不到该 GIF。",
+  "That link can't be added": "无法添加该链接",
+  "Search or paste a GIF link": "搜索或粘贴 GIF 链接",
+  "Getting it…": "正在获取…",
+  "Press Enter to add it.": "按 Enter 键添加。"
 }

@@ -4548,5 +4548,13 @@
   "A GIF on this clip couldn't be read. Remove it and add it again.": "Een GIF van deze clip kon niet worden gelezen. Verwijder hem en voeg hem opnieuw toe.",
   "GIF": "GIF",
   "Back to media": "Terug naar media",
-  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Een GIF van deze clip kon niet aan het project worden toegevoegd. Verwijder hem en voeg hem opnieuw toe."
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Een GIF van deze clip kon niet aan het project worden toegevoegd. Verwijder hem en voeg hem opnieuw toe.",
+  "That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer.": "Die link kon niet worden gelezen. Kopieer de link van de GIF zelf, of sla hem op en voeg hem toe vanaf je computer.",
+  "That link isn't a picture, GIF or video.": "Die link is geen afbeelding, GIF of video.",
+  "Sign in to add a Tenor link, or paste the GIF's own link.": "Log in om een Tenor-link toe te voegen, of plak de link van de GIF zelf.",
+  "That GIF couldn't be found on Tenor.": "Die GIF is niet gevonden op Tenor.",
+  "That link can't be added": "Die link kan niet worden toegevoegd",
+  "Search or paste a GIF link": "Zoek of plak een GIF-link",
+  "Getting it…": "Ophalen…",
+  "Press Enter to add it.": "Druk op Enter om het toe te voegen."
 }

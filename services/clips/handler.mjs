@@ -999,6 +999,33 @@ export async function handleViewers(req, res, env, fetchImpl = fetch) {
   json(res, 200, { clips });
 }
 
+const tenorGifs = new Map();
+
+/** The GIF file of a Tenor post, by the number its page's link ends in. Tenor's pages can't be read from a browser; its files can. */
+export async function tenorGif(id, fetchImpl = fetch) {
+  if (!/^\d{1,24}$/.test(id)) throw new Refused(400, "That isn't a Tenor GIF.");
+  const kept = tenorGifs.get(id);
+  if (kept) return kept;
+  const response = await fetchImpl(`https://tenor.com/view/${id}.gif`, { redirect: "manual", signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const location = response && response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+  let url = null;
+  try {
+    url = location ? new URL(location) : null;
+  } catch {}
+  if (!url || url.protocol !== "https:" || !/^(media\d*|c)\.tenor\.com$/.test(url.hostname)) throw new Refused(404, "That GIF couldn't be found on Tenor.");
+  if (tenorGifs.size > 5000) tenorGifs.clear();
+  tenorGifs.set(id, url.href);
+  return url.href;
+}
+
+/** `?tenor=` a Tenor post's number: `{ url }` of its GIF file. */
+export async function handleGif(req, res, env, fetchImpl = fetch) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const user = await userFor(req, env);
+  limit(`gif:${user.id}`, 300, 3600, "That's a lot of GIFs for one hour. Try again later.");
+  json(res, 200, { url: await tenorGif(new URL(req.url, "http://clips").searchParams.get("tenor") ?? "", fetchImpl) });
+}
+
 /**
  * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 or 720 with `lines`); `X-Clip-Offset` is where `start` falls in it.
  */

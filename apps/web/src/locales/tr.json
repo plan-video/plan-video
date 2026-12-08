@@ -4548,5 +4548,13 @@
   "A GIF on this clip couldn't be read. Remove it and add it again.": "Bu klipteki bir GIF okunamadı. Kaldırıp yeniden ekle.",
   "GIF": "GIF",
   "Back to media": "Medyaya dön",
-  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Bu klipteki bir GIF projesine eklenemedi. Kaldırıp yeniden ekle."
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "Bu klipteki bir GIF projesine eklenemedi. Kaldırıp yeniden ekle.",
+  "That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer.": "Bu bağlantı okunamadı. GIF'in kendi bağlantısını kopyala ya da kaydedip bilgisayarından ekle.",
+  "That link isn't a picture, GIF or video.": "Bu bağlantı bir resim, GIF ya da video değil.",
+  "Sign in to add a Tenor link, or paste the GIF's own link.": "Tenor bağlantısı eklemek için giriş yap ya da GIF'in kendi bağlantısını yapıştır.",
+  "That GIF couldn't be found on Tenor.": "Bu GIF Tenor'da bulunamadı.",
+  "That link can't be added": "Bu bağlantı eklenemiyor",
+  "Search or paste a GIF link": "Ara ya da GIF bağlantısı yapıştır",
+  "Getting it…": "Getiriliyor…",
+  "Press Enter to add it.": "Eklemek için Enter'a bas."
 }

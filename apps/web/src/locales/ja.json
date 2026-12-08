@@ -4548,5 +4548,13 @@
   "A GIF on this clip couldn't be read. Remove it and add it again.": "このクリップのGIFを読み込めませんでした。削除してもう一度追加してください。",
   "GIF": "GIF",
   "Back to media": "メディアに戻る",
-  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "このクリップのGIFをプロジェクトに追加できませんでした。削除してもう一度追加してください。"
+  "A GIF on this clip couldn't be added to its project. Remove it and add it again.": "このクリップのGIFをプロジェクトに追加できませんでした。削除してもう一度追加してください。",
+  "That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer.": "このリンクを読み込めませんでした。GIF そのもののリンクをコピーするか、保存してパソコンから追加してください。",
+  "That link isn't a picture, GIF or video.": "このリンクは画像、GIF、動画のいずれでもありません。",
+  "Sign in to add a Tenor link, or paste the GIF's own link.": "Tenor のリンクを追加するにはサインインしてください。GIF そのもののリンクなら貼り付けるだけで使えます。",
+  "That GIF couldn't be found on Tenor.": "その GIF は Tenor で見つかりませんでした。",
+  "That link can't be added": "このリンクは追加できません",
+  "Search or paste a GIF link": "検索、または GIF のリンクを貼り付け",
+  "Getting it…": "取得中…",
+  "Press Enter to add it.": "Enter キーで追加します。"
 }

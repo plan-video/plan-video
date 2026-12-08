@@ -13,9 +13,11 @@ import { FieldGroup, Segmented, fieldControl } from "@/components/publish/contro
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { newImageId, readImage, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { gifLink, type GifLink } from "@/lib/gif-links";
 import { HOOK_PICTURES } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
 import { PICTURE_SHELVES, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
+import { supabase } from "@/lib/supabase";
 
 import { readMoving } from "./moving-pictures";
 
@@ -99,6 +101,38 @@ function openFile(onPicked: (image: Picked) => void, still: boolean) {
   input.click();
 }
 
+/** The biggest file a link brings in, as the biggest video from the computer. */
+const MOST_LINKED_BYTES = 300 * 1024 * 1024;
+
+/** The file a pasted link points at. Throws a message to show when it can't be had. */
+async function linkedFile(link: GifLink, signal: AbortSignal): Promise<File> {
+  const url = "tenor" in link ? await tenorFile(link.tenor, signal) : link.url;
+  const unread = () => new Error(t("That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer."));
+  const response = await fetch(url, { credentials: "omit", signal }).catch((error: unknown) => {
+    throw signal.aborted ? error : unread();
+  });
+  if (!response.ok) throw unread();
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!/^(image|video)\//.test(type)) throw new Error(t("That link isn't a picture, GIF or video."));
+  if (Number(response.headers.get("content-length")) > MOST_LINKED_BYTES) throw new Error(t("That video is too big. Pick one under 300 MB."));
+  const blob = await response.blob();
+  const name = decodeURIComponent(new URL(response.url || url).pathname.split("/").pop() || "") || "gif";
+  return new File([blob], name, { type });
+}
+
+/** A Tenor post's GIF file, found by the clips service: Tenor's pages can't be read from here. */
+async function tenorFile(id: string, signal: AbortSignal): Promise<string> {
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  if (!session) throw new Error(t("Sign in to add a Tenor link, or paste the GIF's own link."));
+  const response = await fetch(`/api/clips/gif?${new URLSearchParams({ tenor: id })}`, { headers: { Authorization: `Bearer ${session.access_token}` }, signal }).catch((error: unknown) => {
+    throw signal.aborted ? error : new Error(t("Couldn't reach plan.video. Try again in a moment."));
+  });
+  if (response.status === 404) throw new Error(t("That GIF couldn't be found on Tenor."));
+  const body = (await response.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!response.ok || !body?.url) throw new Error(body?.error || t("That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer."));
+  return body.url;
+}
+
 /** The library: a shelf per kind, the stream's game first, and the computer's own files, GIFs and videos too unless `still`. */
 export function PicturePicker(props: { open: boolean; game?: string | null; still?: boolean; onOpenChange(open: boolean): void; onPicked(image: Picked): void }) {
   const [shelf, setShelf] = createSignal<PictureShelf["id"]>(shelfFor(props.game).id);
@@ -128,6 +162,31 @@ export function PicturePicker(props: { open: boolean; game?: string | null; stil
     setLoading(null);
     if (picked) done(picked);
   };
+  // A link pasted in the search, from Giphy, Tenor or anywhere a GIF or video is, brings that file in.
+  const link = () => (props.still ? null : gifLink(search()));
+  const [fetching, setFetching] = createSignal(false);
+  let linkAbort: AbortController | undefined;
+  const addLink = async (found: GifLink) => {
+    linkAbort?.abort();
+    const own = (linkAbort = new AbortController());
+    setFetching(true);
+    try {
+      const file = await linkedFile(found, own.signal);
+      if (!own.signal.aborted) await checked(file, done, false);
+    } catch (error) {
+      if (!own.signal.aborted) toast(t("That link can't be added"), { description: error instanceof Error ? error.message : undefined });
+    } finally {
+      if (linkAbort === own) setFetching(false);
+    }
+  };
+  const stopFetching = () => {
+    linkAbort?.abort();
+    setFetching(false);
+  };
+  createEffect(() => {
+    if (!props.open) stopFetching();
+  });
+  onCleanup(stopFetching);
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPortal>
@@ -141,12 +200,21 @@ export function PicturePicker(props: { open: boolean; game?: string | null; stil
               }}
             />
             <input
-              class={`${fieldControl} w-44! max-w-full`}
+              class={`${fieldControl} max-w-full`}
+              classList={{ "w-44!": props.still, "w-60!": !props.still }}
               type="search"
-              placeholder={t("Search")}
-              aria-label={t("Search")}
+              placeholder={props.still ? t("Search") : t("Search or paste a GIF link")}
+              aria-label={props.still ? t("Search") : t("Search or paste a GIF link")}
               value={search()}
               onInput={(event) => setSearch(event.currentTarget.value)}
+              onPaste={(event) => {
+                const found = props.still ? null : gifLink(event.clipboardData?.getData("text") ?? "");
+                if (found) queueMicrotask(() => void addLink(found));
+              }}
+              onKeyDown={(event) => {
+                const found = link();
+                if (event.key === "Enter" && found && !fetching()) void addLink(found);
+              }}
             />
             <span class="flex-1" />
             <Button variant="ghost" class="gap-1 pl-1" onClick={() => openFile(done, !!props.still)}>
@@ -154,7 +222,13 @@ export function PicturePicker(props: { open: boolean; game?: string | null; stil
               {t("From your computer")}
             </Button>
           </div>
+          <Show when={link()}>
+            <p class="py-8 text-center text-xs text-muted-foreground" aria-live="polite">
+              {fetching() ? t("Getting it…") : t("Press Enter to add it.")}
+            </p>
+          </Show>
           <div
+            hidden={!!link()}
             class="-mx-1 grid min-h-0 flex-1 auto-rows-max gap-1.5 overflow-y-auto px-1 pb-1"
             classList={{ "grid-cols-[repeat(auto-fill,minmax(88px,1fr))]": current().labelled, "grid-cols-[repeat(auto-fill,minmax(64px,1fr))]": !current().labelled }}
           >
@@ -328,7 +402,7 @@ export function TextPictureField(props: { picture: TextPicture | undefined; onCh
           </div>
         )}
       </Show>
-      <PicturePicker open={picking()} onOpenChange={setPicking} onPicked={(picked) => props.onChange({ id: newImageId(), blob: picked.blob, width: picked.width, height: picked.height })} />
+      <PicturePicker open={picking()} still onOpenChange={setPicking} onPicked={(picked) => props.onChange({ id: newImageId(), blob: picked.blob, width: picked.width, height: picked.height })} />
     </FieldGroup>
   );
 }

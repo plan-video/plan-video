@@ -5,7 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
-import { handleChannel, handleScan, handleStream, handleVideo, handleViewers, json, Refused } from "../../services/clips/handler.mjs";
+import { handleChannel, handleGif, handleScan, handleStream, handleVideo, handleViewers, json, Refused } from "../../services/clips/handler.mjs";
 import { StreamError } from "../../services/clips/hls.mjs";
 import { serverEnv } from "./server-env";
 
@@ -16,7 +16,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0];
-        const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/viewers" ? handleViewers : path === "/api/clips/stream" ? handleStream : null;
+        const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/viewers" ? handleViewers : path === "/api/clips/stream" ? handleStream : path === "/api/clips/gif" ? handleGif : null;
         if (!handle) {
           next();
           return;

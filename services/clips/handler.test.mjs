@@ -4,7 +4,7 @@ import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleScan, Line, scan, secondLook, sweepScans } from "./handler.mjs";
+import { handleChannel, handleScan, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
@@ -753,4 +753,24 @@ test("a paid plan finds clips in its streams for the month, can scan a counted o
   const ended = await scanAs(t, { row: { access_level: 2, trial_until: new Date(Date.now() - 1000).toISOString() }, counted: streams(5) });
   assert.ok(ended.done);
   assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);
+});
+
+test("a Tenor post's number gives its GIF file, asked of tenor.com only and never followed elsewhere", async () => {
+  const asked = [];
+  const tenor = (location, status = 302) => async (url, init) => {
+    asked.push([String(url), init.redirect]);
+    return new Response(null, { status, headers: location ? { location } : {} });
+  };
+  assert.equal(await tenorGif("7523542997650649169", tenor("https://media1.tenor.com/m/aGj-frNYMFEAAAAC/cat-cat-dance.gif")), "https://media1.tenor.com/m/aGj-frNYMFEAAAAC/cat-cat-dance.gif");
+  assert.deepEqual(asked, [["https://tenor.com/view/7523542997650649169.gif", "manual"]]);
+  // Kept, so asking again doesn't go back to Tenor.
+  assert.equal(await tenorGif("7523542997650649169", tenor(null)), "https://media1.tenor.com/m/aGj-frNYMFEAAAAC/cat-cat-dance.gif");
+  assert.equal(asked.length, 1);
+
+  for (const location of ["https://evil.test/a.gif", "http://media.tenor.com/a.gif", "https://media.tenor.com.evil.test/a.gif", null]) await assert.rejects(tenorGif("12", tenor(location)), { status: 404 });
+  await assert.rejects(tenorGif("13", tenor(null, 404)), { status: 404 });
+  await assert.rejects(tenorGif("14", async () => Promise.reject(new Error("offline"))), { status: 404 });
+  const before = asked.length;
+  for (const id of ["", "abc", "12/../x", "1".repeat(25)]) await assert.rejects(tenorGif(id, tenor("https://media.tenor.com/a.gif")), { status: 400 });
+  assert.equal(asked.length, before, "a bad number is refused without asking Tenor");
 });

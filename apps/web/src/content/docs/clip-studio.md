@@ -75,7 +75,7 @@ The tabs on the right:
 
 Pictures you add to the hook, a caption line or **Elements** come from **Reactions** and game shelves, a search, or **From your computer**. Click one on the preview to change its look, size and animation.
 
-On a caption line or in **Elements**, **From your computer** takes GIFs and videos too. A GIF plays over and over for as long as it's up and keeps its see-through parts. A video plays once from its start with its sound (switch off **Sound** to leave that out), and its block on the timeline can't run longer than the video. GIFs and videos show as they are, without a look. The hook's pictures stay still.
+On a caption line or in **Elements**, **From your computer** takes GIFs and videos too. Or paste a link to one in the search box: a GIF's page on Giphy or Tenor, or the GIF or video itself. Tenor's page links work once you're signed in. A GIF plays over and over for as long as it's up and keeps its see-through parts. A video plays once from its start with its sound (switch off **Sound** to leave that out), and its block on the timeline can't run longer than the video. GIFs and videos show as they are, without a look. The hook's pictures stay still.
 
 ### The timeline
 
