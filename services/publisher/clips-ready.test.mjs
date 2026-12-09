@@ -67,6 +67,8 @@ test("the email names the stream, lists the best clips and opens that stream's c
   assert.match(email.html, /href="https:\/\/plan\.video\/dashboard\?dashboard=clips&amp;vod=kick%3Aada-1f2e"/);
   assert.match(email.text, /1\. No way\n2\. The clutch/);
   assert.match(email.text, /Open your clips: https:\/\/plan\.video\/dashboard\?dashboard=clips&vod=kick%3Aada-1f2e/);
+  assert.match(email.html, /href="https:\/\/plan\.video\/dashboard\?dashboard=emails"[^>]*>Unsubscribe<\/a>/);
+  assert.match(email.text, /Unsubscribe or choose which emails you get: https:\/\/plan\.video\/dashboard\?dashboard=emails\n/);
 });
 
 test("without a title the subject falls back to the channel, then to the clips alone, and one clip reads as one", () => {

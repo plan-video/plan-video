@@ -10,7 +10,7 @@ Sometimes a network turns a post down, or can't be reached. Here's what plan.vid
 
 Open the **Calendar**, switch to **List** and choose **Failed**, which shows while any post has failed. Each post says why it failed and what to do, like *Connect X in Connections, then post it.*
 
-Failed posts also show in **Inbox**, and you get an email, unless it was a **Post now** that failed in front of you on its first try.
+Failed posts also show in **Inbox**, and you get an email, unless it was a **Post now** that failed in front of you on its first try. To stop these emails, turn off **Post problems** in **Settings → Emails**.
 
 ## Send it again
 

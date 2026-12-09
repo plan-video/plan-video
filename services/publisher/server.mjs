@@ -24,6 +24,7 @@ import { createMailer, createNotices } from "./notices.mjs";
 import { createTrialNudges } from "./trial-nudge.mjs";
 import { createTrialThanks } from "./trial-thanks.mjs";
 import { createCheckoutNotes } from "./checkout-notes.mjs";
+import { UNSUBSCRIBE_PATH, createUnsubscribe } from "./unsubscribe.mjs";
 import { createWelcomes } from "./welcome.mjs";
 import { blueskyNodeProblem, createBlueskyOAuth } from "./bluesky-oauth.mjs";
 import { createBluesky, useBlueskyOAuth } from "./networks/bluesky.mjs";
@@ -142,15 +143,16 @@ const networks = {
 };
 // Failed posts, LinkedIn logins running out and clips found while nobody was looking are emailed through Resend, once its key is set.
 const noticeMailer = own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.NOTICE_FROM || "plan.video <hello@plan.video>" }) : null;
-const notices = noticeMailer ? createNotices({ db, vault, publicUrl, mailer: noticeMailer }) : null;
-const clipsReady = noticeMailer ? createClipsReady({ db, publicUrl, mailer: noticeMailer }) : null;
+const unsubscribe = createUnsubscribe({ db, key: own.TOKEN_KEY, publicUrl });
+const notices = noticeMailer ? createNotices({ db, vault, publicUrl, unsubscribe, mailer: noticeMailer }) : null;
+const clipsReady = noticeMailer ? createClipsReady({ db, publicUrl, unsubscribe, mailer: noticeMailer }) : null;
 if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed posts, expiring logins and finished scans aren't emailed");
 // The welcome, trial emails and checkout note are plan.video's own, signed by its founder, so a copy sends them only once WELCOME_FROM is set.
 const founderMailer = own.RESEND_API_KEY && own.WELCOME_FROM ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.WELCOME_FROM }) : null;
-const welcomes = founderMailer ? createWelcomes({ db, publicUrl, mailer: founderMailer }) : null;
-const trialThanks = founderMailer ? createTrialThanks({ db, mailer: founderMailer }) : null;
-const trialNudges = founderMailer ? createTrialNudges({ db, publicUrl, mailer: founderMailer }) : null;
-const checkoutNotes = founderMailer ? createCheckoutNotes({ db, publicUrl, mailer: founderMailer }) : null;
+const welcomes = founderMailer ? createWelcomes({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
+const trialThanks = founderMailer ? createTrialThanks({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
+const trialNudges = founderMailer ? createTrialNudges({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
+const checkoutNotes = founderMailer ? createCheckoutNotes({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 // The site's support form emails each report to SUPPORT_TO, with the sender as Reply-To (support.mjs).
 const support = createSupport({
   mailer: own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.SUPPORT_FROM || "plan.video support <hello@plan.video>" }) : null,
@@ -259,6 +261,14 @@ const server = createServer(onlyFromGateway(senderSecret, (req, res) => {
         console.error("[publisher] support report failed", error);
         json(res, 500, { error: "Your message couldn't be sent right now. Email hello@plan.video instead." });
       }
+    });
+    return;
+  }
+  // Mail apps' one-click unsubscribe, which can't sign in: each link is signed.
+  if (path === UNSUBSCRIBE_PATH) {
+    unsubscribe.handle(req, res).catch((error) => {
+      console.error("[publisher] unsubscribe failed", error);
+      if (!res.headersSent) json(res, 500, { error: "That didn't go through." });
     });
     return;
   }

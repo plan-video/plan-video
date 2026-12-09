@@ -25,6 +25,7 @@ test("a thank-you to someone who also gets the welcome isn't swallowed by its Re
   await createWelcomes({ db, mailer, log: { error() {} } }).send();
   await createTrialThanks({ db, mailer, log: { error() {} } }).send();
   assert.deepEqual(sent.map((email) => email.subject), ["Welcome to plan.video", "you're one of the first"]);
+  assert.match(sent[1].text, /Turn them off: https:\/\/plan\.video\/dashboard\?dashboard=emails$/);
 });
 
 test("asks only for trials that started more than 2½ minutes and less than a day ago", async () => {
@@ -47,6 +48,7 @@ test("the day-2 email asks for trials that started 2 to 3 days ago and links to 
   assert.equal(args.since, "2026-12-05T12:00:00.000Z");
   assert.equal(sent[0].key, "trial-nudge-u1");
   assert.match(sent[0].text, /^Hi Ada,\n[\s\S]*\nhttps:\/\/clips\.example\.com\/dashboard\?dashboard=clips\n/);
+  assert.match(sent[0].text, /Turn them off: https:\/\/clips\.example\.com\/dashboard\?dashboard=emails$/);
 });
 
 test("the checkout note waits 3 hours after the last Checkout opened, skips ones over a day old, and links back to the plans", async () => {
@@ -67,4 +69,5 @@ test("the checkout note waits 3 hours after the last Checkout opened, skips ones
   assert.equal(sent[0].key, "checkout-note-u1");
   assert.match(sent[0].text, /^Hi Ada,\n/);
   assert.match(sent[0].text, /https:\/\/plan\.test\/dashboard\?dashboard=billing\n/);
+  assert.match(sent[0].text, /Turn them off: https:\/\/plan\.test\/dashboard\?dashboard=emails$/);
 });

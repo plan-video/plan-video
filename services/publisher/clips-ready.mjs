@@ -54,7 +54,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   const button = count === 1 ? "Open your clip" : "Open your clips";
   const footer = "You got this email because Clip Studio finished finding clips in a stream you picked.";
   const address = "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands";
-  const settings = `${site}/dashboard?dashboard=account`;
+  const settings = `${site}/dashboard?dashboard=emails`;
 
   const preview = tops[0] ? `Top pick: ${tops[0]}` : intro;
   // Gmail can take its inbox preview from the start of this, so it doesn't open with the subject again.
@@ -69,7 +69,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
     `${button}: ${link}`,
     "",
     footer,
-    `Change when you get these: ${settings}`,
+    `Unsubscribe or choose which emails you get: ${settings}`,
     address,
   ].join("\n");
 
@@ -153,7 +153,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
             </tr>
             <tr>
               <td class="pad" style="padding:24px 40px 0 40px;text-align:center;font-size:12px;line-height:19px;color:${MUTED};">
-                <a href="${escape(site)}/docs/clip-studio" target="_blank" style="color:#71717a;text-decoration:none;">Clip Studio guide</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(settings)}" target="_blank" style="color:#71717a;text-decoration:none;">Email settings</a><br /><br />
+                <a href="${escape(site)}/docs/clip-studio" target="_blank" style="color:#71717a;text-decoration:none;">Clip Studio guide</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(settings)}" target="_blank" style="color:#71717a;text-decoration:none;">Unsubscribe</a><br /><br />
                 ${escape(footer)}<br />
                 ${escape(address)}
               </td>
@@ -168,7 +168,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   return { subject, html, text };
 }
 
-export function createClipsReady({ db, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createClipsReady({ db, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const emails = createOnceEmails({
     db,
     mailer,
@@ -176,6 +176,7 @@ export function createClipsReady({ db, mailer, publicUrl = "https://plan.video",
     due: ({ now: at, max_attempts, size }) => db.rpc("publisher_clips_ready_due", { since: new Date(at - WITHIN_MS).toISOString(), max_attempts, size }),
     compose: (scan) => composeClipsReady(scan, { publicUrl }),
     key: (scan) => scan.id,
+    headers: (scan) => unsubscribe?.headers(scan.user_id, "clips"),
     note: (scan, fields) => db.update("clip_ready_emails", { id: scan.id }, fields),
     now,
     log,

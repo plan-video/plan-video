@@ -15,7 +15,12 @@ export function firstName(name) {
   return first === first.toLowerCase() ? first[0].toUpperCase() + first.slice(1) : first;
 }
 
-export function composeTrialThanks({ name }) {
+/** The last line of every note from the founder, so turning them off is one click away. */
+export function notesOff(publicUrl = "https://plan.video") {
+  return `Rather not get notes like this? Turn them off: ${publicUrl.replace(/\/+$/, "")}/dashboard?dashboard=emails`;
+}
+
+export function composeTrialThanks({ name, publicUrl }) {
   const first = firstName(name);
   const text = [
     `Hi ${first || "there"},`,
@@ -27,11 +32,13 @@ export function composeTrialThanks({ name }) {
     "What made you try plan.video, and what are you hoping to use it for?",
     "",
     "Cihan",
+    "",
+    notesOff(publicUrl),
   ].join("\n");
   return { subject: "you're one of the first", text };
 }
 
-export function createTrialThanks({ db, mailer, now = () => Date.now(), log = console }) {
+export function createTrialThanks({ db, mailer, unsubscribe, publicUrl, now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   return createOnceEmails({
     db,
@@ -40,7 +47,8 @@ export function createTrialThanks({ db, mailer, now = () => Date.now(), log = co
     table: "trial_thanks",
     due: ({ now: at, max_attempts, size }) =>
       db.rpc("publisher_trial_thanks_due", { since: iso(at - WITHIN_MS), ready_before: iso(at - DELAY_MS), max_attempts, size }),
-    compose: composeTrialThanks,
+    compose: (person) => composeTrialThanks({ ...person, publicUrl }),
+    headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
   });

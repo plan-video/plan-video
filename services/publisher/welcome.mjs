@@ -183,7 +183,7 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
             </tr>
             <tr>
               <td class="pad" style="padding:24px 40px 0 40px;text-align:center;font-size:12px;line-height:19px;color:${MUTED};">
-                <a href="${escape(site)}/docs" target="_blank" style="color:#71717a;text-decoration:none;">Docs</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/changelog" target="_blank" style="color:#71717a;text-decoration:none;">What's new</a><br /><br />
+                <a href="${escape(site)}/docs" target="_blank" style="color:#71717a;text-decoration:none;">Docs</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/changelog" target="_blank" style="color:#71717a;text-decoration:none;">What's new</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/dashboard?dashboard=emails" target="_blank" style="color:#71717a;text-decoration:none;">Unsubscribe</a><br /><br />
                 You got this email because you created a plan.video account.<br />
                 plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands
               </td>
@@ -216,13 +216,14 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
     "Founder, plan.video · @lightaims on X",
     "",
     "You got this email because you created a plan.video account.",
+    `Unsubscribe or choose which emails you get: ${site}/dashboard?dashboard=emails`,
     "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands",
   ].join("\n");
 
   return { subject, html, text };
 }
 
-export function createWelcomes({ db, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createWelcomes({ db, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const email = composeWelcome({ publicUrl });
   return createOnceEmails({
     db,
@@ -231,6 +232,7 @@ export function createWelcomes({ db, mailer, publicUrl = "https://plan.video", n
     table: "welcome_emails",
     due: ({ now: at, max_attempts, size }) => db.rpc("publisher_welcomes_due", { since: new Date(at - WITHIN_MS).toISOString(), max_attempts, size }),
     compose: () => email,
+    headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
   });

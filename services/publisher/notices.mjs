@@ -23,14 +23,14 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 export function createMailer({ apiKey, from, fetch: send = fetch, log = console }) {
   return {
     /** "sent"; "retry" when Resend may take it later; "refused" when it never will. */
-    async send({ to, subject, html, text, key, replyTo }) {
+    async send({ to, subject, html, text, key, replyTo, headers }) {
       let response;
       try {
         response = await send("https://api.resend.com/emails", {
           method: "POST",
           // The same key within a day sends once, so a retry after a cut-off answer doesn't email twice.
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+          body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(headers ? { headers } : {}) }),
           signal: AbortSignal.timeout(15_000),
         });
       } catch (error) {
@@ -103,7 +103,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
     : "LinkedIn logins last 60 days and can't renew themselves. Connect the account again in Connections so its posts keep going out.";
   const link = followUps ? `${publicUrl}/dashboard?dashboard=posts` : posts ? `${publicUrl}/dashboard?dashboard=failed` : `${publicUrl}/dashboard?dashboard=connections`;
   const button = followUps ? "See your posts" : posts ? "See failed posts" : "Open Connections";
-  const settings = `${publicUrl}/dashboard?dashboard=account`;
+  const settings = `${publicUrl}/dashboard?dashboard=emails`;
 
   const items = [
     ...failed.map((notice) => ({
@@ -130,7 +130,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
     `${button}: ${link}`,
     "",
     "You get these emails when something you scheduled on plan.video needs you.",
-    `Turn them off in your account settings: ${settings}`,
+    `Unsubscribe or choose which emails you get: ${settings}`,
   ].join("\n");
 
   const row = (item, first) => `
@@ -187,7 +187,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
             <tr>
               <td align="center" style="padding:24px 40px 0 40px;font-family:${FONT};font-size:12px;line-height:18px;color:#a3a3a3;">
                 You get these emails when something you scheduled on plan.video needs you.<br />
-                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Turn them off</a> in your account settings.
+                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Unsubscribe</a> or choose which emails you get.
               </td>
             </tr>
           </table>
@@ -200,7 +200,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
   return { subject, html, text };
 }
 
-export function createNotices({ db, vault, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createNotices({ db, vault, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   let quietUntil = 0;
   /** A table that isn't there yet is said once an hour, not every tick. */
@@ -260,7 +260,7 @@ export function createNotices({ db, vault, mailer, publicUrl = "https://plan.vid
     }
     const email = compose(still, { accounts: await accountsOf(userId, still), publicUrl });
     const key = `notices-${createHash("sha256").update(still.map((item) => item.id).join(",")).digest("hex").slice(0, 40)}`;
-    const outcome = await mailer.send({ to: to.email, ...email, key });
+    const outcome = await mailer.send({ to: to.email, ...email, key, headers: unsubscribe?.headers(userId, "posts") });
     if (outcome === "sent") {
       await mark(still, { sent_at: iso(now()) });
       return true;
