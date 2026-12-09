@@ -104,6 +104,37 @@ describe("readRows", () => {
     expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual([null, null, "killer"]);
   });
 
+  it("doesn't take orange light through a teammate's entry for the bar and lines on yours", () => {
+    const frame = blank();
+    entry(frame, 96, 900);
+    // Read off a stream: a sunlit wall through the panel, beside the killer's picture and in the gaps above and below.
+    const light = [198, 151, 70];
+    fill(frame, 900 - 5 * TALL, 96, 900 - 5 * TALL + 8, 130, light);
+    fill(frame, 900 - 6 * TALL, 94, 900 - 2 * TALL, 96, light);
+    fill(frame, 900 - 6 * TALL, 130, 900 - 2 * TALL, 132, light);
+
+    expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual([null]);
+  });
+
+  it("reads yours from the bar alone when a 4K stream read at 1080 draws it 2 px wide", () => {
+    const frame = blank();
+    entry(frame, 96, 900);
+    fill(frame, 900 - 6 * TALL, 96, 900 - 6 * TALL + 2, 130, YELLOW);
+
+    expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual(["killer"]);
+  });
+
+  it("finds the bar on yours far from the notch when the client shows your long name instead of \"Me\"", () => {
+    const frame = blank();
+    const left = 900 - 11 * TALL;
+    fill(frame, left, 96, 900, 130, TEAL);
+    fill(frame, 900, 96, RIGHT, 130, RED);
+    fill(frame, 900 - 3 * TALL, 106, 900 - TALL, 118, WHITE);
+    fill(frame, left, 96, left + 6, 130, YELLOW);
+
+    expect(readRows(frame, 1).map(({ mine }) => mine)).toEqual(["killer"]);
+  });
+
   it("never makes an enemy's kill yours, nor a teammate's death", () => {
     const frame = blank();
     entry(frame, 96, 900, { enemyKill: true, mine: "killer" });
@@ -214,13 +245,13 @@ describe("createTracker", () => {
     expect(tracker.kills().map((kill) => [kill.first, kill.seen])).toEqual([[0, 6]]);
   });
 
-  it("doesn't make a teammate's entry yours because light behind the feed looked like your bar for a frame", () => {
+  it("doesn't make a teammate's entry yours because light behind the feed looked like your bar now and then", () => {
     const tracker = createTracker();
     for (let index = 0; index < 10; index++) {
       const frame = blank();
       entry(frame, 96, 900, { name: 3, headshot: true });
-      // A patch of a lit window behind the see-through entry, as narrow as the bar, in one frame.
-      if (index === 4) fill(frame, 900 - 6 * TALL + 20, 96, 900 - 6 * TALL + 32, 130, YELLOW);
+      // A patch of a lit window behind the see-through entry, as narrow as the bar, in three frames of ten.
+      if (index % 3 === 1) fill(frame, 900 - 6 * TALL + 20, 96, 900 - 6 * TALL + 32, 130, YELLOW);
       const rows = readRows(frame, 1);
       tracker.see(index / 10, frame, rows, { right: RIGHT, tall: TALL }, 1);
     }

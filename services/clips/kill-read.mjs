@@ -153,6 +153,7 @@ function readRows(frame, unit, { loose = false } = {}) {
       return r >= 150 && g >= 150 && r - b >= 25 && g - b >= 15;
     };
     const yellowAt = (x, y) => y >= 0 && y < height && (kinds[y * width + x] === YELLOW || loose && warm(x, y));
+    const yours = (x, y, room) => loose || frame.data[(y * width + x) * 4 + 1] >= frame.data[(y * width + x) * 4] - room;
     const lined = (from2, to2, y0, step = 1) => {
       let count = 0;
       const first = step > 0 ? Math.max(0, y0 - edge) : Math.min(height - 1, y0 + edge);
@@ -162,7 +163,7 @@ function readRows(frame, unit, { loose = false } = {}) {
           let run = 1;
           while (yellowAt(x, y + run)) run++;
           for (let up = y - 1; yellowAt(x, up); up--) run++;
-          if (run <= edge) count++;
+          if (run <= edge && yours(x, y, 25)) count++;
           break;
         }
       }
@@ -171,15 +172,16 @@ function readRows(frame, unit, { loose = false } = {}) {
     const filledAt = (x) => {
       if (x < 0 || x >= width) return false;
       let filled = 0;
-      for (let y = top; y < bottom; y++) if (kinds[y * width + x] === YELLOW) filled++;
+      for (let y = top; y < bottom; y++) if (kinds[y * width + x] === YELLOW && yours(x, y, 10)) filled++;
       return filled >= 0.8 * tall;
     };
+    const thinnest = loose ? edge : Math.max(2, Math.round(2 * unit));
     const barred = (from2, to2) => {
       for (let x = Math.max(0, from2); x < Math.min(width, to2); x++) {
         if (!filledAt(x) || filledAt(x - 1)) continue;
         let end = x;
         while (filledAt(end)) end++;
-        if (end - x >= edge && end - x <= 0.6 * tall && end < width && x > 0) return true;
+        if (end - x >= thinnest && end - x <= 0.6 * tall && end < width && x > 0) return true;
         x = end;
       }
       return false;
@@ -187,7 +189,8 @@ function readRows(frame, unit, { loose = false } = {}) {
     const from = Math.round(notch - 8 * tall);
     const to = Math.round(notch - tall);
     const killerLined = loose ? lined(from, notch, top) + lined(from, notch, bottom - 1, -1) >= 2 * tall : Math.min(lined(from, notch, top), lined(from, notch, bottom - 1)) >= 1.5 * tall;
-    const mine = !enemyKill && (killerLined || barred(from, to)) ? "killer" : enemyKill && barred(right - Math.round(0.6 * tall), right + Math.round(0.6 * tall)) ? "victim" : null;
+    const barFrom = loose ? from : Math.round(notch - 16 * tall);
+    const mine = !enemyKill && (killerLined || barred(barFrom, to)) ? "killer" : enemyKill && barred(right - Math.round(0.6 * tall), right + Math.round(0.6 * tall)) ? "victim" : null;
     rows.push({ top, bottom, notch, right, enemyKill, mine });
   }
   return rows.sort((a, b) => a.top - b.top);
@@ -281,10 +284,10 @@ function createTracker({ gap = NEXT } = {}) {
       beforeTime = time;
     },
     /**
-     * Yours, seen more than once so not a frame's noise. A kill must show yours in more than a stray sighting, as
-     * light behind the feed can look like your bar for one; your death's yellow flickers, so one sighting does.
+     * Yours, seen more than once so not a frame's noise. A kill must show yours in a third of its sightings, as
+     * light behind the feed can look like your bar or lines now and then; your death's yellow flickers, so one sighting does.
      */
-    kills: () => tracks.filter((track) => track.mine && track.seen >= 2 && (track.mine === "victim" || track.marked >= Math.ceil(track.seen / 4))).sort((a, b) => a.first - b.first),
+    kills: () => tracks.filter((track) => track.mine && track.seen >= 2 && (track.mine === "victim" || track.marked >= Math.ceil(track.seen / 3))).sort((a, b) => a.first - b.first),
     /** Every entry followed, yours or not. */
     entries: () => tracks
   };
