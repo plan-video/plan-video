@@ -5,7 +5,7 @@
 
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -306,29 +306,18 @@ export function captionWordsOf(value) {
  * `start`, `{ spent }` once their caption allowance has run out, or null when it couldn't be read. `quiet`
  * are the speakers well under the loudest voice, `loud` each second's loudness.
  */
-async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound, captionWords = [], pause = wait }) {
+async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound, captionWords = [], pause = wait, dir }) {
   try {
     const wav = await sound.speechWav(audio, start, end, { fetchImpl, ffmpeg: env.ffmpeg, signal });
     if (!wav) return { words: [], quiet: [] };
     // Scans have their own listening time, apart from captions.
-    const headers = { ...onBehalf(req, user, "audio/wav"), "X-Caption-Use": "scan", ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}) };
-    let res;
-    for (let tries = 1; ; tries++) {
-      res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
-      if (res.status !== 503 || tries >= BUSY_TRIES) break;
-      await pause(BUSY_WAIT_MS * 2 ** (tries - 1));
-      if (signal?.aborted) throw signal.reason;
-    }
+    const res = await askTranscribe(wav, { "X-Caption-Use": "scan" }, { req, user, env, fetchImpl, signal, captionWords, pause });
     if (res.status === 402) return { spent: await errorOf(res) };
     if (res.ok) {
-      const words = ((await res.json()) ?? []).flatMap((segment) => segment?.words ?? []);
-      // Speaker ids are per request: the stretch's start makes them the broadcast's.
-      const voice = (speaker) => `${Math.round(start)}.${String(speaker).replace(/^speaker_/, "").slice(0, 12)}`;
-      return {
-        words: words.map((word) => (word?.speaker ? { ...word, speaker: voice(word.speaker) } : word)),
-        quiet: quietSpeakers(words, wav).map(voice),
-        loud: wavLoudness(wav),
-      };
+      const receipt = res.headers.get("x-words-receipt");
+      const kept = receipt && dir ? join(dir, `heard-${start}-${end}.wav`) : null;
+      if (kept) await writeFile(kept, wav);
+      return { ...voicesOf(await res.json(), wav, start), loud: wavLoudness(wav), ...(kept ? { again: { file: kept, receipt } } : {}) };
     }
     console.warn(`clips: transcribing a stretch failed: ${await errorOf(res)}`);
   } catch (error) {
@@ -336,6 +325,38 @@ async function hear(audio, start, end, { req, user, env, fetchImpl, signal, soun
     console.warn("clips: a stretch couldn't be read:", error?.message ?? error);
   }
   return null;
+}
+
+/** A stretch heard with Whisper, heard again by ElevenLabs on its receipt for the captions people see; null keeps Whisper's words. */
+async function hearAgain({ file, receipt }, start, { req, user, env, fetchImpl, signal, captionWords = [], pause = wait }) {
+  try {
+    const wav = await readFile(file);
+    const res = await askTranscribe(wav, { "X-Caption-Use": "scan-words", "X-Words-Receipt": receipt }, { req, user, env, fetchImpl, signal, captionWords, pause });
+    if (res.ok) return voicesOf(await res.json(), wav, start);
+    if (res.status !== 409) console.warn(`clips: hearing a stretch again failed: ${await errorOf(res)}`);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    console.warn("clips: a stretch couldn't be heard again:", error?.message ?? error);
+  }
+  return null;
+}
+
+async function askTranscribe(wav, use, { req, user, env, fetchImpl, signal, captionWords, pause }) {
+  const headers = { ...onBehalf(req, user, "audio/wav"), ...use, ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}) };
+  for (let tries = 1; ; tries++) {
+    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
+    if (res.status !== 503 || tries >= BUSY_TRIES) return res;
+    await pause(BUSY_WAIT_MS * 2 ** (tries - 1));
+    if (signal?.aborted) throw signal.reason;
+  }
+}
+
+/** `{ words, quiet }` from a transcript of a stretch starting at `start`. */
+function voicesOf(segments, wav, start) {
+  const words = (segments ?? []).flatMap((segment) => segment?.words ?? []);
+  // Speaker ids are per request: the stretch's start makes them the broadcast's.
+  const voice = (speaker) => `${Math.round(start)}.${String(speaker).replace(/^speaker_/, "").slice(0, 12)}`;
+  return { words: words.map((word) => (word?.speaker ? { ...word, speaker: voice(word.speaker) } : word)), quiet: quietSpeakers(words, wav).map(voice) };
 }
 
 /** The first stretches that fit in `most` seconds. */
@@ -473,6 +494,7 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
   const rest = clipWords.length ? restOfStream(seconds, [...found, ...outside], { muted: mostlyMuted }) : [];
   const jobs = trial ? withinSeconds([...asked, ...found, ...rest], TRIAL_LISTEN_SECONDS) : [...asked, ...found, ...rest];
   const heard = new Array(jobs.length).fill(null);
+  const receipts = new Array(jobs.length).fill(null);
   const finished = new Array(jobs.length).fill(false);
   const quiet = new Set();
   let spent = null;
@@ -488,10 +510,11 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     while (next < jobs.length && !spent && !signal?.aborted) {
       const index = next++;
       const window = jobs[index];
-      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound, captionWords, pause });
+      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound, captionWords, pause, dir });
       if (got?.spent) spent ??= got.spent;
       else if (got && !spent) {
         heard[index] = got.words;
+        receipts[index] = got.again ?? null;
         for (const speaker of got.quiet) quiet.add(speaker);
         finished[index] = true;
       }
@@ -512,12 +535,14 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
   const killWindows = runs.map((run) => killWindowOf(run, seconds));
   const heardAt = Date.now();
 
-  const timeline = jobs
-    .flatMap((job, index) => {
-      const keep = job.keep ?? job;
-      return onTimeline(heard[index] ?? [], job.start).filter((word) => word.start >= keep.start && word.start < keep.end);
-    })
-    .sort((a, b) => a.start - b.start);
+  const timelineOf = () =>
+    jobs
+      .flatMap((job, index) => {
+        const keep = job.keep ?? job;
+        return onTimeline(heard[index] ?? [], job.start).filter((word) => word.start >= keep.start && word.start < keep.end);
+      })
+      .sort((a, b) => a.start - b.start);
+  let timeline = timelineOf();
   const spans = joinSpans(jobs.flatMap((job, index) => (finished[index] ? [[(job.keep ?? job).start, (job.keep ?? job).end]] : [])), seconds);
   let marked = asked.map((window, index) => ({ window, words: heard[index], said: window.said })).filter((entry) => entry.words?.length);
   let listened;
@@ -608,6 +633,29 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     }];
   });
   withKills(moments, killWindows, { seconds, timeline, quiet });
+
+  // The stretches the clips are cut from are heard again by ElevenLabs, whose words read better as captions.
+  const better = jobs.flatMap((job, index) => (receipts[index] && moments.some((moment) => moment.window && job.start < moment.window.end && moment.window.start < job.end) ? [index] : []));
+  let nextAgain = 0;
+  const againWorker = async () => {
+    while (nextAgain < better.length && !signal?.aborted) {
+      const index = better[nextAgain++];
+      const got = await hearAgain(receipts[index], jobs[index].start, { req, user, env, fetchImpl, signal, captionWords, pause });
+      if (!got) continue;
+      heard[index] = got.words;
+      for (const speaker of got.quiet) quiet.add(speaker);
+    }
+  };
+  await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, againWorker));
+  signal?.throwIfAborted();
+  if (better.length) {
+    timeline = timelineOf();
+    for (const moment of moments) {
+      if (!moment.window || !better.some((index) => jobs[index].start < moment.window.end && moment.window.start < jobs[index].end)) continue;
+      delete moment.quiet;
+      Object.assign(moment, withQuiet(timeline.filter((word) => word.start >= moment.window.start && word.end <= moment.window.end + 1), quiet));
+    }
+  }
   for (const moment of moments) if (moment.kills && unheard(moment, spans).length) moment.heard = false;
   // A second look can change a pick's score.
   moments.sort((a, b) => b.score - a.score);

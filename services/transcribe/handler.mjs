@@ -1,6 +1,7 @@
 // The ElevenLabs key stays on the server.
 
-import { createWriteStream, openAsBlob } from "node:fs";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createReadStream, createWriteStream, openAsBlob } from "node:fs";
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,20 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 const SCRIBE = "https://api.elevenlabs.io/v1/speech-to-text";
+/** Hears clips once the month's ElevenLabs credits are spent. */
+const WHISPER = "https://api.deepinfra.com/v1/openai/audio/transcriptions";
+const WHISPER_MODEL = "openai/whisper-large-v3-turbo";
+/** Credits held back, so clips already on their way still fit in the plan. */
+const CREDITS_KEPT = 0.02;
+const PLAN_CHECK_MS = 60_000;
+/**
+ * A scan hears a stream with Whisper, then ElevenLabs hears again only the stretches its clips are cut from,
+ * for the captions people see. Each Whisper stretch comes with a receipt, good once for the same audio, so
+ * that second hearing isn't counted twice and can't be had for audio no scan paid for.
+ */
+const RECEIPT_KEY = randomBytes(32);
+const RECEIPT_MS = 2 * 3600_000;
+const receiptsUsed = new Map();
 const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 const STALL_MS = 30_000;
 const SLOWEST_BYTES_PER_SECOND = 8 * 1024;
@@ -355,6 +370,7 @@ export async function handleTranscribe(req, res, env) {
 }
 
 async function transcribe(req, res, env, user) {
+  if (req.headers["x-caption-use"] === "scan-words") return hearAgain(req, res, env, user);
   const unpaid = user.trial || !(user.level >= 2);
   const scanning = req.headers["x-caption-use"] === "scan";
   const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
@@ -405,39 +421,175 @@ async function transcribe(req, res, env, user) {
       }
     });
 
-    const form = scribeForm(await openAsBlob(file, { type: "audio/wav" }), keytermsOf(req.headers["x-caption-words"]));
-
-    let scribe;
-    try {
-      scribe = await fetch(SCRIBE, {
-        method: "POST",
-        headers: { "xi-api-key": env.elevenLabsKey },
-        body: form,
-        signal: AbortSignal.timeout(300_000),
-      });
-    } catch {
-      giveBack(user, amount, meter);
-      json(res, 502, { error: "Couldn't reach the transcription service. Try again in a moment." });
+    const audio = await openAsBlob(file, { type: "audio/wav" });
+    const keyterms = keytermsOf(req.headers["x-caption-words"]);
+    let heard = (scanning && env.whisperKey) || (env.whisperKey && (await creditsSpent(env))) ? null : await askScribe(env, audio, keyterms);
+    if (!heard || (heard.quota && env.whisperKey)) {
+      if (heard?.quota) markSpent(env);
+      heard = await askWhisper(env, audio, keyterms);
+    }
+    if (heard.segments) {
+      json(res, 200, heard.segments, scanning && heard.whisper ? { "X-Words-Receipt": receiptFor(user, await shaOf(file)) } : {});
       return;
     }
-
-    const payload = await scribe.json().catch(() => null);
-    if (!scribe.ok) {
-      giveBack(user, amount, meter);
-      console.error(`transcribe: ElevenLabs answered ${scribe.status}: ${errorOf(payload) ?? "no detail"}`);
-      // 401 from ElevenLabs is our key, not the user's sign-in.
-      if (scribe.status === 401 || scribe.status === 403) {
-        json(res, 502, { error: "Captions aren't available right now. Try again in a moment." });
-        return;
-      }
-      json(res, scribe.status, { error: errorOf(payload) || `The transcription service refused the audio (${scribe.status}).` });
-      return;
-    }
-
-    json(res, 200, toTranscript(payload));
+    giveBack(user, amount, meter);
+    json(res, heard.status, { error: heard.error });
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** `{ segments }`, `{ status, error }` to answer with, or `{ quota }` when the plan's credits ran out. */
+async function askScribe(env, audio, keyterms) {
+  let scribe;
+  try {
+    scribe = await fetch(SCRIBE, {
+      method: "POST",
+      headers: { "xi-api-key": env.elevenLabsKey },
+      body: scribeForm(audio, keyterms),
+      signal: AbortSignal.timeout(300_000),
+    });
+  } catch {
+    return { status: 502, error: "Couldn't reach the transcription service. Try again in a moment." };
+  }
+  const payload = await scribe.json().catch(() => null);
+  if (scribe.ok) return { segments: toTranscript(payload) };
+  console.error(`transcribe: ElevenLabs answered ${scribe.status}: ${errorOf(payload) ?? "no detail"}`);
+  const quota = payload?.detail?.status === "quota_exceeded";
+  // 401 from ElevenLabs is our key, not the user's sign-in.
+  if (quota || scribe.status === 401 || scribe.status === 403) return { quota, status: 502, error: "Captions aren't available right now. Try again in a moment." };
+  return { status: scribe.status, error: errorOf(payload) || `The transcription service refused the audio (${scribe.status}).` };
+}
+
+async function askWhisper(env, audio, keyterms) {
+  const form = new FormData();
+  form.set("model", WHISPER_MODEL);
+  form.set("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "word");
+  form.append("timestamp_granularities[]", "segment");
+  // Whisper has no keyterms; words in its prompt are heard more readily.
+  if (keyterms.length) form.set("prompt", keyterms.join(", ").slice(0, 800));
+  form.set("file", audio, "audio.wav");
+  let answer;
+  try {
+    answer = await fetch(WHISPER, { method: "POST", headers: { Authorization: `Bearer ${env.whisperKey}` }, body: form, signal: AbortSignal.timeout(300_000) });
+  } catch {
+    return { status: 502, error: "Couldn't reach the transcription service. Try again in a moment." };
+  }
+  const payload = await answer.json().catch(() => null);
+  if (answer.ok && payload) return { segments: whisperTranscript(payload), whisper: true };
+  console.error(`transcribe: DeepInfra answered ${answer.status}: ${errorOf(payload) ?? "no detail"}`);
+  return { status: 502, error: "Captions aren't available right now. Try again in a moment." };
+}
+
+/** ElevenLabs on a stretch a scan heard with Whisper: uncounted, since the scan counted it. 409 when the month's credits are spent. */
+async function hearAgain(req, res, env, user) {
+  const dir = await mkdtemp(join(env.tmpDir || tmpdir(), "transcribe-"));
+  try {
+    const file = join(dir, "audio.wav");
+    const size = await saveBody(req, file, MAX_AUDIO_BYTES);
+    if (wavSeconds(await readHead(file, HEADER_BYTES), size) === null) {
+      json(res, 415, { error: "Captions need the scene's audio as 16-bit mono WAV." });
+      return;
+    }
+    if (!takeReceipt(req.headers["x-words-receipt"], user, await shaOf(file))) throw new Refused(403, "Only a scan's own stretches are heard again.");
+    if (await creditsSpent(env)) {
+      json(res, 409, { error: "This month's ElevenLabs credits are spent." });
+      return;
+    }
+    const heard = await askScribe(env, await openAsBlob(file, { type: "audio/wav" }), keytermsOf(req.headers["x-caption-words"]));
+    if (heard.quota) markSpent(env);
+    if (heard.segments) json(res, 200, heard.segments);
+    else json(res, heard.status, { error: heard.error });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+const signed = (user, sha, until) => createHmac("sha256", RECEIPT_KEY).update(`${user.id}:${sha}:${until}`).digest("base64url");
+
+function receiptFor(user, sha) {
+  const until = Date.now() + RECEIPT_MS;
+  return `${until}.${signed(user, sha, until)}`;
+}
+
+function takeReceipt(receipt, user, sha) {
+  const now = Date.now();
+  for (const [used, until] of receiptsUsed) if (until <= now) receiptsUsed.delete(used);
+  const [until, mac] = typeof receipt === "string" ? receipt.split(".") : [];
+  if (!(Number(until) > now) || !mac || receiptsUsed.has(receipt)) return false;
+  const want = Buffer.from(signed(user, sha, Number(until)));
+  const got = Buffer.from(mac);
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return false;
+  receiptsUsed.set(receipt, Number(until));
+  return true;
+}
+
+async function shaOf(file) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+const plans = new Map();
+
+/** Whether the ElevenLabs plan is nearly out of this month's credits. A plan that can't be read isn't, until Scribe says so. */
+async function creditsSpent(env) {
+  const known = plans.get(env.elevenLabsKey);
+  if (known && known.until > Date.now()) return known.spent;
+  const plan = await elevenLabsPlan(env);
+  const spent = plan.used !== null && plan.limit > 0 && plan.used >= plan.limit * (1 - CREDITS_KEPT);
+  plans.set(env.elevenLabsKey, { spent, until: Date.now() + PLAN_CHECK_MS });
+  return spent;
+}
+
+// Asked again after a while, since the credits come back on the plan's own day, not the 1st.
+function markSpent(env) {
+  plans.set(env.elevenLabsKey, { spent: true, until: Date.now() + 10 * PLAN_CHECK_MS });
+}
+
+const LOOPED_WORDS = 6;
+const SOUND_TAG = /^[*([].*[*)\]]$/;
+/** Lines Whisper makes up over silence or music. Dropped only when they're all a segment says. */
+const STOCK_LINES = new Set(["thank you", "thank you so much", "thanks for watching", "thank you for watching", "you", "bye", "bye bye"]);
+const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, "").replace(/\s+/g, " ").trim();
+
+/** Whisper's words in Scribe's shape: no speakers, no confidence. */
+export function whisperTranscript(payload) {
+  const segments = (Array.isArray(payload?.segments) ? payload.segments : []).filter((segment) => typeof segment?.start === "number" && typeof segment?.end === "number");
+  const kept = [];
+  let inTag = false;
+  for (const word of Array.isArray(payload?.words) ? payload.words : []) {
+    const text = typeof word?.word === "string" ? word.word.trim() : "";
+    if (!text || typeof word.start !== "number" || typeof word.end !== "number") continue;
+    // "*thud *" arrives as two words.
+    const opens = /^[*([]/.test(text) && !SOUND_TAG.test(text);
+    if (inTag || opens || SOUND_TAG.test(text)) {
+      inTag = (inTag || opens) && !/[*)\]]$/.test(text);
+      continue;
+    }
+    // A lone "-" marks a new voice.
+    if (/[\p{L}\p{N}]/u.test(text)) kept.push({ text, start: word.start, end: Math.max(word.start, word.end) });
+  }
+  // A line Whisper loops on lands all at one instant; real speech moves on within a few words.
+  const atOnce = new Map();
+  for (const word of kept) atOnce.set(word.start, (atOnce.get(word.start) ?? 0) + 1);
+  const words = kept.filter((word) => atOnce.get(word.start) < LOOPED_WORDS).sort((x, y) => x.start - y.start);
+  const groups = [];
+  for (const word of words) {
+    const segment = segments.find((each) => word.start >= each.start && word.start < each.end);
+    if (segment && segment.no_speech_prob > 0.6 && segment.avg_logprob < -1) continue;
+    if (!groups.length || groups.at(-1).segment !== segment) groups.push({ segment, words: [] });
+    groups.at(-1).words.push(word);
+  }
+  return toTranscript({
+    words: groups.flatMap(({ words: group }) => {
+      if (STOCK_LINES.has(plain(group.map((word) => word.text).join(" ")))) return [];
+      const letters = group.map((word) => word.text).join("").replace(/[^\p{L}]/gu, "");
+      const shouted = letters.length > 3 && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+      return group.map((word) => ({ type: "word", ...word, text: shouted && word.text !== "I" ? word.text.toLowerCase() : word.text }));
+    }),
+  });
 }
 
 export function scribeForm(audio, keyterms = []) {
@@ -553,7 +705,7 @@ async function readHead(file, bytes) {
   }
 }
 
-export function json(res, status, body) {
+export function json(res, status, body, headers = {}) {
   if (res.writableEnded) return;
   const payload = JSON.stringify(body);
   res.writeHead(status, {
@@ -561,6 +713,7 @@ export function json(res, status, body) {
     "Content-Length": Buffer.byteLength(payload),
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
+    ...headers,
   });
   res.end(payload);
 }

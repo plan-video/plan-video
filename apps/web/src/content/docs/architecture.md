@@ -29,7 +29,7 @@ plan.video is one web app plus a handful of small services. The browser does the
     - **The networks**
       TikTok, YouTube, X and the rest
     - **APIs**
-      Anthropic, ElevenLabs, Stripe, Resend
+      Anthropic, ElevenLabs, DeepInfra, Stripe, Resend
   </Lane>
 </Diagram>
 

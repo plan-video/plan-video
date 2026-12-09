@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
-import { handleTranscribe, handleUsage, json, keytermsOf, queued, Refused, saveBody, wavSeconds } from "./handler.mjs";
+import { handleTranscribe, handleUsage, json, keytermsOf, queued, Refused, saveBody, wavSeconds, whisperTranscript } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
 const RATE = 16000;
@@ -39,11 +39,13 @@ const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url")
 // the whole upload as a stream, waits for `state.hold` when a test sets one, and answers `status`.
 const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 
-function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO } = {}) {
+const WHISPER_HELLO = { segments: [{ start: 0, end: 0.5, no_speech_prob: 0, avg_logprob: -0.2 }], words: [{ word: " Hello.", start: 0, end: 0.5 }] };
+
+function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO, scribeAnswer = null, whisper = () => Response.json(WHISPER_HELLO) } = {}) {
   const usage = new Map();
   const scans = new Map();
   const monthScans = new Map();
-  const state = { usage, scans, monthScans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], hold: null };
+  const state = { usage, scans, monthScans, heard: 0, running: 0, mostRunning: 0, uploaded: [], forms: [], whisperForms: [], hold: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
@@ -92,11 +94,17 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
         await state.hold;
         state.heard += 1;
         const code = status(state.heard);
+        if (scribeAnswer) return scribeAnswer(state.heard);
         if (code !== 200) return Response.json({ detail: "No." }, { status: code });
         return Response.json({ words });
       } finally {
         state.running -= 1;
       }
+    }
+    if (url === "https://api.deepinfra.com/v1/openai/audio/transcriptions") {
+      state.whisperForms.push(init.body);
+      assert.equal(init.headers.Authorization, "Bearer whisper-key");
+      return whisper(state.whisperForms.length);
     }
     throw new Error(`unexpected fetch ${url}`);
   };
@@ -144,7 +152,7 @@ function send(url, token, seconds, headers = {}) {
     req.on("response", (res) => {
       const chunks = [];
       res.on("data", (chunk) => chunks.push(chunk));
-      res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8") || "null") }));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: JSON.parse(Buffer.concat(chunks).toString("utf8") || "null") }));
     });
     req.on("error", (error) => (error.code === "ECONNRESET" || error.code === "EPIPE" ? resolve({ status: 0 }) : reject(error)));
     const block = Buffer.alloc(1024 * 1024);
@@ -184,7 +192,7 @@ async function heldBurst(run, clips, ready) {
 async function setup(options) {
   const fake = fakes(options);
   const tmpDir = await mkdtemp(join(tmpdir(), "transcribe-test-"));
-  const env = { elevenLabsKey: "key", supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: false, tmpDir };
+  const env = { elevenLabsKey: options?.key ?? "key", whisperKey: options?.whisperKey ?? "", supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: false, tmpDir };
   const app = await serve(env);
   return {
     fake,
@@ -578,4 +586,163 @@ test("a malformed or oversized keyterm list is no keyterms", () => {
   assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);
   assert.deepEqual(keytermsOf("x".repeat(20_000)), []);
   assert.equal(keytermsOf(encodeURIComponent(JSON.stringify(Array.from({ length: 300 }, (_, i) => `word${i}`)))).length, 100);
+});
+
+test("once this month's ElevenLabs credits are spent, clips are heard by Whisper and counted the same", async () => {
+  const run = await setup({
+    level: 2,
+    key: "spent-key",
+    whisperKey: "whisper-key",
+    subscription: () => Response.json({ character_count: 119_000, character_limit: 120_000 }),
+  });
+  try {
+    const { status, body } = await send(run.url, tokenFor("whisper"), 60, { "X-Caption-Words": encodeURIComponent(JSON.stringify(["Tarzaned"])) });
+    assert.equal(status, 200);
+    assert.deepEqual(body, [{ text: "Hello.", words: [{ text: "Hello.", start: 0, end: 0.5 }] }]);
+    assert.equal(run.fake.heard, 0);
+    assert.equal(run.fake.whisperForms[0].get("model"), "openai/whisper-large-v3-turbo");
+    assert.match(run.fake.whisperForms[0].get("prompt"), /Tarzaned/);
+    assert.equal(run.fake.usage.get("whisper"), 60);
+  } finally {
+    await run.close();
+  }
+});
+
+test("with credits left, or no Whisper key, ElevenLabs hears the clip", async () => {
+  for (const options of [
+    { key: "fresh-key", whisperKey: "whisper-key", subscription: () => Response.json({ character_count: 1_000, character_limit: 120_000 }) },
+    { key: "no-whisper-key", subscription: () => Response.json({ character_count: 120_000, character_limit: 120_000 }) },
+  ]) {
+    const run = await setup({ level: 2, ...options });
+    try {
+      assert.equal((await send(run.url, tokenFor("scribe"), 60)).status, 200);
+      assert.equal(run.fake.heard, 1);
+      assert.equal(run.fake.whisperForms.length, 0);
+    } finally {
+      await run.close();
+    }
+  }
+});
+
+test("ElevenLabs refusing for quota hands the same clip to Whisper, and the next ones skip ElevenLabs", async () => {
+  const run = await setup({
+    level: 2,
+    key: "quota-key",
+    whisperKey: "whisper-key",
+    // A key limited to speech to text can't read its plan, so the refusal is the only sign.
+    subscription: () => Response.json({ detail: { status: "missing_permissions" } }, { status: 401 }),
+    scribeAnswer: () => Response.json({ detail: { status: "quota_exceeded", message: "This request exceeds your quota." } }, { status: 401 }),
+  });
+  try {
+    assert.equal((await send(run.url, tokenFor("quota"), 60)).status, 200);
+    assert.equal((await send(run.url, tokenFor("quota"), 30)).status, 200);
+    assert.equal(run.fake.heard, 1);
+    assert.equal(run.fake.whisperForms.length, 2);
+    assert.equal(run.fake.usage.get("quota"), 90);
+  } finally {
+    await run.close();
+  }
+});
+
+test("Whisper failing gives the seconds back, like ElevenLabs failing", async () => {
+  const run = await setup({
+    key: "spent-key-2",
+    whisperKey: "whisper-key",
+    subscription: () => Response.json({ character_count: 120_000, character_limit: 120_000 }),
+    whisper: (n) => (n === 1 ? Response.json({ detail: "busy" }, { status: 500 }) : Response.json(WHISPER_HELLO)),
+  });
+  try {
+    const token = tokenFor("whisper-refund");
+    assert.equal((await send(run.url, token, 600)).status, 502);
+    assert.equal((await send(run.url, token, 900)).status, 200);
+  } finally {
+    await run.close();
+  }
+});
+
+test("Whisper's sound tags, stock lines in silence and shouting don't reach captions", () => {
+  const payload = {
+    segments: [
+      { start: 0, end: 2, no_speech_prob: 0.01, avg_logprob: -0.3 },
+      { start: 2, end: 3, no_speech_prob: 0.02, avg_logprob: -0.4 },
+      { start: 3, end: 5, no_speech_prob: 0.05, avg_logprob: -0.3 },
+      { start: 5, end: 7, no_speech_prob: 0.9, avg_logprob: -1.4 },
+    ],
+    words: [
+      { word: " You're", start: 0, end: 0.3 },
+      { word: " lost", start: 0.3, end: 0.6 },
+      { word: " -", start: 0.6, end: 0.65 },
+      { word: " *thud", start: 0.7, end: 0.9 },
+      { word: " *", start: 0.9, end: 1 },
+      { word: " [Music]", start: 1, end: 1.5 },
+      { word: " Thank", start: 2, end: 2.4 },
+      { word: " you.", start: 2.4, end: 2.8 },
+      { word: " I", start: 3, end: 3.1 },
+      { word: " THOUGHT", start: 3.1, end: 3.5 },
+      { word: " I", start: 3.5, end: 3.6 },
+      { word: " KILLED", start: 3.6, end: 4 },
+      { word: " HIM!", start: 4, end: 4.4 },
+      { word: " bye", start: 5.5, end: 6 },
+    ],
+  };
+  const loop = Array.from({ length: 4 }, () => ["I'M", "GOING", "TO", "GET", "A", "LITTLE", "BIT."]).flat();
+  payload.words.push(...loop.map((word) => ({ word: ` ${word}`, start: 8.86, end: 8.86 })));
+  payload.words.unshift({ word: " Flip", start: 0.2, end: 0.2 }, { word: " it", start: 0.2, end: 0.2 });
+  assert.deepEqual(whisperTranscript({ segments: [], words: [{ word: " gg", start: 0, end: 0.3 }] })[0].text, "gg");
+  assert.deepEqual(whisperTranscript(payload).flatMap((segment) => segment.words.map((word) => word.text)), ["You're", "Flip", "it", "lost", "I", "thought", "I", "killed", "him!"]);
+});
+
+test("a scan hears its stretches with Whisper, and ElevenLabs hears a stretch again once, on its receipt, uncounted", async () => {
+  const words = [{ type: "word", text: "Tarzaned", start: 0, end: 0.5, speaker_id: "speaker_1" }];
+  const run = await setup({ level: 2, key: "receipt-key", whisperKey: "whisper-key", words });
+  try {
+    const token = tokenFor("rehear");
+    const scan = { "X-Caption-Use": "scan" };
+    const first = await send(run.url, token, 60, scan);
+    assert.equal(first.status, 200);
+    assert.equal(run.fake.whisperForms.length, 1);
+    assert.equal(run.fake.heard, 0);
+    assert.equal(run.fake.monthScans.get("rehear"), 60);
+    const receipt = first.headers["x-words-receipt"];
+    assert.ok(receipt);
+
+    const again = (who, seconds, headers) => send(run.url, who, seconds, { "X-Caption-Use": "scan-words", ...headers });
+    assert.equal((await again(token, 61, { "X-Words-Receipt": receipt })).status, 403, "other audio");
+    assert.equal((await again(tokenFor("someone-else"), 60, { "X-Words-Receipt": receipt })).status, 403, "someone else");
+    assert.equal((await again(token, 60, {})).status, 403, "no receipt");
+    assert.equal(run.fake.heard, 0);
+
+    const better = await again(token, 60, { "X-Words-Receipt": receipt });
+    assert.equal(better.status, 200);
+    assert.deepEqual(better.body, [{ text: "Tarzaned", words: [{ text: "Tarzaned", start: 0, end: 0.5, speaker: "speaker_1" }] }]);
+    assert.equal(run.fake.heard, 1);
+    assert.equal(run.fake.monthScans.get("rehear"), 60);
+    assert.equal((await again(token, 60, { "X-Words-Receipt": receipt })).status, 403, "used once");
+  } finally {
+    await run.close();
+  }
+});
+
+test("with the month's ElevenLabs credits spent, a scan's stretch isn't heard again", async () => {
+  const run = await setup({ level: 2, key: "receipt-spent-key", whisperKey: "whisper-key", subscription: () => Response.json({ character_count: 120_000, character_limit: 120_000 }) });
+  try {
+    const token = tokenFor("rehear-spent");
+    const { headers } = await send(run.url, token, 60, { "X-Caption-Use": "scan" });
+    assert.equal((await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Words-Receipt": headers["x-words-receipt"] })).status, 409);
+    assert.equal(run.fake.heard, 0);
+  } finally {
+    await run.close();
+  }
+});
+
+test("without a Whisper key a scan is heard by ElevenLabs, with no receipt", async () => {
+  const run = await setup({ level: 2 });
+  try {
+    const { status, headers } = await send(run.url, tokenFor("scribe-scan"), 60, { "X-Caption-Use": "scan" });
+    assert.equal(status, 200);
+    assert.equal(run.fake.heard, 1);
+    assert.equal(headers["x-words-receipt"], undefined);
+  } finally {
+    await run.close();
+  }
 });

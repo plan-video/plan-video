@@ -136,6 +136,7 @@ The network's service and the publisher both read these. `meta.env` has no servi
 | --- | --- | --- |
 | `ELEVENLABS_API_KEY` | Required | An [ElevenLabs](https://elevenlabs.io) key with the Speech to Text permission |
 | `ELEVENLABS_VOICE_KEY` | | A key with the Text to Speech permission, for voiceovers. Without it, voiceovers use `ELEVENLABS_API_KEY`, which then needs that permission too. |
+| `DEEPINFRA_API_KEY` | | A [DeepInfra](https://deepinfra.com) key, for Whisper. Clip Studio then listens to streams with it, and ElevenLabs only hears again the stretches its clips are cut from, for their captions. Auto-captions move to Whisper too once the month's ElevenLabs credits are nearly spent. To switch before they run out, give the ElevenLabs key User: Read (`user_read`). Without that, it switches when ElevenLabs refuses for quota. |
 
 ## clips.env
 

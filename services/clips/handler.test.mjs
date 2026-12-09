@@ -777,3 +777,39 @@ test("a Tenor post's number gives its GIF file, asked of tenor.com only and neve
   for (const id of ["", "abc", "12/../x", "1".repeat(25)]) await assert.rejects(tenorGif(id, tenor("https://media.tenor.com/a.gif")), { status: 400 });
   assert.equal(asked.length, before, "a bad number is refused without asking Tenor");
 });
+
+test("the stretches the clips are cut from are heard again on their receipts, and a refused one keeps the first words", async () => {
+  for (const refused of [false, true]) {
+    const { calls, fetchImpl, sound } = fakes();
+    const asked = [];
+    const better = [{ text: "Tarzaned", start: 10, end: 10.6, speaker: "speaker_1" }];
+    const withReceipts = async (url, init) => {
+      if (String(url) !== env.transcribeUrl) return fetchImpl(url, init);
+      if (init.headers["X-Caption-Use"] === "scan-words") {
+        asked.push(init.headers["X-Words-Receipt"]);
+        return refused ? Response.json({ error: "spent" }, { status: 409 }) : Response.json([{ text: "Tarzaned", words: better }]);
+      }
+      const res = await fetchImpl(url, init);
+      return new Response(res.body, { status: res.status, headers: { "Content-Type": "application/json", "X-Words-Receipt": `r${calls.transcribe}` } });
+    };
+    const result = await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: withReceipts, sound });
+    const [moment] = result.moments;
+    const from = moment.window.start;
+    // Only the one stretch the clip is cut from, out of all the stretches heard.
+    assert.ok(calls.transcribe > 1);
+    assert.equal(asked.length, 1);
+    assert.match(asked[0], /^r\d+$/);
+    if (refused) assert.equal(moment.words[0].text, "no");
+    else {
+      assert.deepEqual(moment.words, [{ text: "Tarzaned", start: from + 10, end: from + 10.6, speaker: `${from}.1` }]);
+      assert.ok(result.heard.words.some((word) => word[0] === "Tarzaned"));
+      assert.ok(!result.heard.words.some((word) => word[0] === "no" && word[1] >= from && word[1] < moment.window.end));
+    }
+  }
+});
+
+test("without receipts nothing is heard twice", async () => {
+  const { calls, fetchImpl, sound } = fakes();
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound });
+  assert.ok(calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+});
