@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/icon";
 import { msg, t } from "@/lib/i18n";
 
 import { CHAT_EXTENSION, ChatTab } from "./clip-chat-tab";
+import { CUTOUT_EXTENSION, CutoutCover, CutoutTab } from "./clip-cutout-tab";
 import { KILLFEED_EXTENSION, KillfeedTab } from "./clip-killfeed-tab";
 import { ChannelTagCover, ChannelTagTab, TAG_EXTENSION } from "./clip-tag-tab";
 
@@ -53,6 +54,13 @@ const CLIP_EXTENSIONS: ClipExtension[] = [
     summary: msg("Type a chat message and it pops up on your clip."),
     Cover: TwitchChatCover,
     Tab: ChatTab,
+  },
+  {
+    id: CUTOUT_EXTENSION,
+    name: msg("Remove background"),
+    summary: msg("Take the background out of a picture, then put it on your clip."),
+    Cover: CutoutCover,
+    Tab: CutoutTab,
   },
 ];
 

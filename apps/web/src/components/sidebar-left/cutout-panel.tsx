@@ -39,7 +39,7 @@ import type { Entity, World } from "koota";
 
 type Source = { file: File; url: string; asset?: Asset };
 type Result = { blob: Blob; url: string; cutout?: Cutout; saved?: Asset };
-type Failure = { message: string; retry: boolean };
+export type Failure = { message: string; retry: boolean };
 
 const STARTING: CutoutProgress = { stage: "preparing", progress: 0.02, message: msg("Starting local model…") };
 
@@ -443,7 +443,7 @@ function Status() {
   );
 }
 
-function DropZone(props: { onChoose(): void }) {
+export function DropZone(props: { onChoose(): void }) {
   return (
     <button
       type="button"
@@ -472,7 +472,7 @@ function CheckerGlyph() {
   );
 }
 
-function FailureCard(props: { failure: Failure; onRetry(): void; onChoose(): void }) {
+export function FailureCard(props: { failure: Failure; onRetry(): void; onChoose(): void }) {
   return (
     <div class="absolute inset-0 grid place-items-center bg-background/85 p-4 backdrop-blur-sm animate-in fade-in-0">
       <div class="flex flex-col items-center gap-2.5 text-center">
@@ -506,7 +506,7 @@ function FailureCard(props: { failure: Failure; onRetry(): void; onChoose(): voi
   );
 }
 
-function IconButton(props: { label: string; icon: string; disabled?: boolean; onClick(): void }) {
+export function IconButton(props: { label: string; icon: string; disabled?: boolean; onClick(): void }) {
   return (
     <button
       type="button"
