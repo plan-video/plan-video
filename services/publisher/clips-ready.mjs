@@ -69,7 +69,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
     `${button}: ${link}`,
     "",
     footer,
-    `Change when you get these: ${settings}`,
+    `Unsubscribe or choose which emails you get: ${settings}`,
     address,
   ].join("\n");
 
@@ -153,7 +153,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
             </tr>
             <tr>
               <td class="pad" style="padding:24px 40px 0 40px;text-align:center;font-size:12px;line-height:19px;color:${MUTED};">
-                <a href="${escape(site)}/docs/clip-studio" target="_blank" style="color:#71717a;text-decoration:none;">Clip Studio guide</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(settings)}" target="_blank" style="color:#71717a;text-decoration:none;">Email settings</a><br /><br />
+                <a href="${escape(site)}/docs/clip-studio" target="_blank" style="color:#71717a;text-decoration:none;">Clip Studio guide</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(site)}/support" target="_blank" style="color:#71717a;text-decoration:none;">Support</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escape(settings)}" target="_blank" style="color:#71717a;text-decoration:none;">Unsubscribe</a><br /><br />
                 ${escape(footer)}<br />
                 ${escape(address)}
               </td>

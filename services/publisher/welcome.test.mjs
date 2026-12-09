@@ -88,4 +88,6 @@ test("the email's links and pictures are on the copy's own site", () => {
   for (const url of urls.filter((url) => !url.startsWith("https://x.com/"))) assert.match(url, /^https:\/\/posts\.example\.com\/[a-z]/);
   assert.match(text, /https:\/\/posts\.example\.com\/dashboard/);
   assert.match(html, /posts\.example\.com\/mcp<\/a>/);
+  assert.match(html, /href="https:\/\/posts\.example\.com\/dashboard\?dashboard=emails"[^>]*>Unsubscribe<\/a>/);
+  assert.match(text, /Unsubscribe or choose which emails you get: https:\/\/posts\.example\.com\/dashboard\?dashboard=emails\n/);
 });

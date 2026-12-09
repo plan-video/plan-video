@@ -130,7 +130,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
     `${button}: ${link}`,
     "",
     "You get these emails when something you scheduled on plan.video needs you.",
-    `Turn them off in your email settings: ${settings}`,
+    `Unsubscribe or choose which emails you get: ${settings}`,
   ].join("\n");
 
   const row = (item, first) => `
@@ -187,7 +187,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
             <tr>
               <td align="center" style="padding:24px 40px 0 40px;font-family:${FONT};font-size:12px;line-height:18px;color:#a3a3a3;">
                 You get these emails when something you scheduled on plan.video needs you.<br />
-                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Turn them off</a> in your email settings.
+                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Unsubscribe</a> or choose which emails you get.
               </td>
             </tr>
           </table>
