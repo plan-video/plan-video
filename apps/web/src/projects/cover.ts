@@ -6,6 +6,7 @@ import { deriveThumbnail } from '@plan.video/assets';
 
 import { rememberProjectCover } from '@/lib/db';
 
+import { isBlankPicture } from './blank-picture';
 import { browserKeepCover, isBrowserProjectDir } from './browser';
 import { markProjectsChanged } from './host';
 
@@ -14,26 +15,30 @@ const COVER_WIDTH = 640;
 /** Anything larger is a full canvas shot. */
 const isCardCover = (blob: Blob): boolean => blob.type === 'image/webp' && blob.size < 200_000;
 
-const ready = new Map<string, string>();
+const ready = new Map<string, string | null>();
 const pending = new Map<string, Promise<string | null>>();
 
 const coverId = (dir: string, blob: Blob): string => `${dir}:${blob.size}:${blob.type}`;
 
-export function cachedProjectCover(dir: string, blob: Blob): string | null {
-	return ready.get(coverId(dir, blob)) ?? null;
+/** `undefined` until the cover has been looked at; `null` when it holds nothing to show. */
+export function cachedProjectCover(dir: string, blob: Blob): string | null | undefined {
+	return ready.get(coverId(dir, blob));
 }
 
 /** The small copy replaces the full one on the record so the next visit skips decoding it; the list isn't told. */
 export function loadProjectCover(dir: string, blob: Blob): Promise<string | null> {
 	const id = coverId(dir, blob);
-	const done = ready.get(id);
-	if (done) return Promise.resolve(done);
+	if (ready.has(id)) return Promise.resolve(ready.get(id) ?? null);
 
 	const inflight = pending.get(id);
 	if (inflight) return inflight;
 
 	const job = (async () => {
 		try {
+			if (await isBlankPicture(blob)) {
+				ready.set(id, null);
+				return null;
+			}
 			let source = blob;
 			if (!isCardCover(blob)) {
 				source = await deriveThumbnail(blob, blob.type || 'image/png', COVER_WIDTH) ?? blob;
@@ -76,7 +81,7 @@ export async function captureProjectCover(dir: string, snapshot: Promise<Blob | 
 
 	try {
 		const blob = await snapshot;
-		if (!blob) return;
+		if (!blob || await isBlankPicture(blob)) return;
 		const thumb = isCardCover(blob) ? blob : await deriveThumbnail(blob, blob.type || 'image/png', COVER_WIDTH);
 		await rememberProjectCover(dir, thumb ?? blob);
 		markProjectsChanged();

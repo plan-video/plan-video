@@ -718,8 +718,8 @@ export function DashboardViewSection(props: DashboardViewSectionProps) {
 }
 
 /** A full canvas shot is scaled down before it shows, so the grid doesn't hitch while the browser decodes it. */
-export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey: string }) {
-  const [url, setUrl] = createSignal<string | null>(
+export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey: string; fallback?: JSX.Element }) {
+  const [url, setUrl] = createSignal<string | null | undefined>(
     props.cover ? cachedProjectCover(props.cacheKey, props.cover) : null,
   );
 
@@ -731,7 +731,7 @@ export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey:
     }
 
     const hit = cachedProjectCover(props.cacheKey, blob);
-    if (hit) {
+    if (hit !== undefined) {
       setUrl(hit);
       return;
     }
@@ -746,7 +746,7 @@ export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey:
   });
 
   return (
-    <Show when={url()}>
+    <Show when={url()} fallback={url() === null ? props.fallback : undefined}>
       <img
         src={url()!}
         alt=""
