@@ -3,11 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Pictures ready to put on a clip: reactions for any stream, and each game's characters.
-// The files are in assets/pictures, one folder per shelf, each named as the picker shows it.
+// Characters are in assets/pictures, one folder per game, each named as the picker shows it.
+
+import { appleEmojiUrl } from "@plan.video/runtime";
 
 import { msg } from "@/lib/i18n";
 
-const reactions = import.meta.glob<string>("../../../../assets/pictures/reactions/*.webp", { eager: true, import: "default", query: "?url" });
 const valorant = import.meta.glob<string>("../../../../assets/pictures/valorant/*.webp", { eager: true, import: "default", query: "?url" });
 const deadlock = import.meta.glob<string>("../../../../assets/pictures/deadlock/*.webp", { eager: true, import: "default", query: "?url" });
 
@@ -27,8 +28,8 @@ export type PictureShelf = {
 /** Where a file's name isn't the name the game spells. */
 const NAMES: Record<string, string> = { Kayo: "KAY/O" };
 
-/** In the order the picker shows them, the ones clips reach for most first in each group. File name, then the emoji it draws. */
-const REACTIONS: [group: string, pictures: [file: string, emoji: string][]][] = [
+/** In the order the picker shows them, the ones clips reach for most first in each group. English words a search finds it by, then the emoji. */
+const REACTIONS: [group: string, pictures: [words: string, emoji: string][]][] = [
   [msg("Popular"), [
     ["Fire", "🔥"], ["Skull", "💀"], ["Crying laughing", "😂"], ["Rolling laughing", "🤣"], ["Sobbing", "😭"], ["Mind blown", "🤯"], ["Shocked", "😱"], ["Flushed", "😳"], ["Eyes", "👀"],
     ["Goat", "🐐"], ["100", "💯"], ["Trophy", "🏆"], ["Crown", "👑"], ["Cool", "😎"], ["Thinking", "🤔"], ["Monocle", "🧐"], ["Clown", "🤡"], ["Devil", "😈"], ["Ghost", "👻"], ["Cold", "🥶"],
@@ -132,8 +133,6 @@ const REACTIONS: [group: string, pictures: [file: string, emoji: string][]][] = 
     ["Snowman", "☃️"], ["Snowman without snow", "⛄"], ["Water wave", "🌊"], ["Droplet", "💧"],
   ]],
 ];
-const REACTION_OF = new Map(REACTIONS.flatMap(([group, pictures], at) => pictures.map(([file, emoji], index) => [file, { group, emoji, rank: at * 10_000 + index }] as const)));
-
 const fileName = (path: string) => decodeURIComponent(path.split("/").pop()!.replace(/\.webp$/, ""));
 
 function characters(id: PictureShelf["id"], files: Record<string, string>): LibraryPicture[] {
@@ -143,20 +142,13 @@ function characters(id: PictureShelf["id"], files: Record<string, string>): Libr
     .map(({ id: key, file, url }) => ({ id: key, name: NAMES[file] ?? file, url }));
 }
 
-/** Files without an entry in REACTIONS are left out: the picker has no group or emoji for them. */
-function reactionShelf(files: Record<string, string>): LibraryPicture[] {
-  return Object.entries(files)
-    .flatMap(([path, url]) => {
-      const file = fileName(path);
-      const known = REACTION_OF.get(file);
-      return known ? [{ id: `reactions/${file}`, name: known.emoji, url, emoji: known.emoji, words: file, group: known.group, rank: known.rank }] : [];
-    })
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ rank: _rank, ...picture }) => picture);
-}
+const reactionShelf = (): LibraryPicture[] =>
+  REACTIONS.flatMap(([group, pictures]) =>
+    pictures.map(([words, emoji]) => ({ id: `reactions/${words}`, name: emoji, url: appleEmojiUrl(emoji), emoji, words, group })),
+  );
 
 export const PICTURE_SHELVES: PictureShelf[] = [
-  { id: "reactions", label: msg("Reactions"), games: [], labelled: false, pictures: reactionShelf(reactions) },
+  { id: "reactions", label: msg("Reactions"), games: [], labelled: false, pictures: reactionShelf() },
   { id: "valorant", label: "Valorant", games: ["valorant"], labelled: true, pictures: characters("valorant", valorant) },
   { id: "deadlock", label: "Deadlock", games: ["deadlock"], labelled: true, pictures: characters("deadlock", deadlock) },
 ];

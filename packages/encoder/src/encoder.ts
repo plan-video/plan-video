@@ -19,7 +19,7 @@ import {
 	AudioPlayback, Computed,
 	Position, Offset, Rotation, Scale, Skew,
 	Time, FrameRate, RenderSurface, AudioEngine, Root,
-	FramePromises,
+	FramePromises, emojiLoading,
 } from '@plan.video/runtime';
 
 import { ensureAacEncoder } from './aac';
@@ -32,6 +32,15 @@ import type { EncoderConfig } from './interfaces';
 import type { ExportResult } from './types';
 
 /** Anything else under the stage means the caller has not finished preparing the world. */
+/** Draws the frame, then again once emoji it found still loading have arrived. */
+export async function renderFrame(world: World): Promise<void> {
+	renderSystem(world);
+	const waiting = emojiLoading();
+	if (!waiting) return;
+	await waiting;
+	renderSystem(world);
+}
+
 export function captureScene(world: World): Entity {
 	const roots = [...world.query(ChildOf(world.get(Root)!))];
 	assert(roots.length === 1, `A capture world holds one scene, this one holds ${roots.length}`);
@@ -272,7 +281,7 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 				if (videoEnabled) {
 					// only visual systems
 					transformSystem(world);
-					renderSystem(world);
+					await renderFrame(world);
 					if (config.overlay) {
 						const ctx = canvas.getContext('2d')!;
 						ctx.save();

@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { drawText, emojiReady } from "@plan.video/runtime";
+
 import tiktokSansUrl from "@/assets/fonts/TikTokSans-Variable-Latin.woff2?url";
 
 import { msg } from "./i18n";
@@ -278,6 +280,7 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
     Promise.all(badgeIds.map((badge) => loadImage(badgeUrl(platform, badge)!).catch(() => null))),
     look.avatar ? loadImage(message.avatar || EMPTY_AVATAR).catch(() => loadImage(EMPTY_AVATAR)) : Promise.resolve(null),
     loadFonts(platform).catch(() => undefined),
+    emojiReady(`${message.name} ${message.text}`),
   ]);
 
   const s = scale;
@@ -376,7 +379,7 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
     } else {
       ctx.font = token.font;
       ctx.fillStyle = token.color;
-      ctx.fillText(token.text, left + token.x, middle + look.size * s * 0.04);
+      drawText(ctx, token.text, left + token.x, middle + look.size * s * 0.04);
     }
   }
   return canvas;

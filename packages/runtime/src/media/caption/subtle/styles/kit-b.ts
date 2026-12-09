@@ -5,6 +5,7 @@
 import { setFont } from '../engine';
 
 import type { Ctx, FontSpec, Paint } from '../engine';
+import { drawText } from '../../../../utils/emoji';
 
 /** Text at a baseline, outlined (centred on the glyph edge, as in SVG) under or over its fill. */
 export function paintText(
@@ -22,12 +23,12 @@ export function paintText(
 		if (!o.stroke || !o.strokeWidth) return;
 		ctx.lineWidth = o.strokeWidth;
 		ctx.strokeStyle = o.stroke;
-		ctx.strokeText(text, x, y);
+		drawText(ctx, text, x, y, true);
 	};
 	if (!o.strokeOver) outline();
 	if (o.fill) {
 		ctx.fillStyle = o.fill;
-		ctx.fillText(text, x, y);
+		drawText(ctx, text, x, y);
 	}
 	if (o.strokeOver) outline();
 }

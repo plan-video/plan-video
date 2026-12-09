@@ -5,6 +5,7 @@
 import { capHeight, clamp01, dropShadow, easeOut, f30, mix, px, setFont, textWidth } from '../engine';
 
 import type { SubtleStyle } from '../style';
+import { drawText } from '../../../../utils/emoji';
 
 // A tilted pile of words, each its own size and angle, key words yellow; alternate pages mirror the pile.
 
@@ -66,12 +67,12 @@ export const stack: SubtleStyle = {
 			ctx.lineJoin = 'round';
 			ctx.lineWidth = sw;
 			ctx.fillStyle = ctx.strokeStyle = 'rgba(0,0,0,0.72)';
-			ctx.strokeText(t, x + px(f, 2.5), base + px(f, a.shadowY));
-			ctx.fillText(t, x + px(f, 2.5), base + px(f, a.shadowY));
+			drawText(ctx, t, x + px(f, 2.5), base + px(f, a.shadowY), true);
+			drawText(ctx, t, x + px(f, 2.5), base + px(f, a.shadowY));
 			ctx.strokeStyle = '#000';
-			ctx.strokeText(t, x, base);
+			drawText(ctx, t, x, base, true);
 			ctx.fillStyle = hot[i] ? page.words[i]!.color ?? st.activeColor! : st.color;
-			ctx.fillText(t, x, base);
+			drawText(ctx, t, x, base);
 			ctx.restore();
 		});
 	},

@@ -6,7 +6,7 @@
 // project, the captions' look and the hook. The project itself renders the final video.
 
 import { cubicBezier } from "animejs";
-import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
+import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
 import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
@@ -128,19 +128,19 @@ function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: nu
     ctx.shadowOffsetX = (shadow.x ?? 0) * size;
     ctx.shadowOffsetY = (shadow.y ?? 0) * size;
     ctx.fillStyle = colour;
-    ctx.fillText(text, x, y);
+    drawText(ctx, text, x, y);
     ctx.restore();
   }
   for (const stroke of look.strokes ?? []) {
     ctx.strokeStyle = stroke.color;
     ctx.lineWidth = stroke.width * size;
-    ctx.strokeText(text, x, y);
+    drawText(ctx, text, x, y, true);
   }
   ctx.fillStyle = colour;
-  ctx.fillText(text, x, y);
+  drawText(ctx, text, x, y);
   if (!picture) return;
   ctx.fillStyle = picture;
-  ctx.fillText(text, x, y);
+  drawText(ctx, text, x, y);
 }
 
 /** A look's box behind each line, centred on x = 0 at the font already set, laid out as the project lays it out. */
@@ -640,7 +640,7 @@ export async function drawClipTag(clip: ClipEdit, stream: Pick<StreamVideo, "cha
   const words = tagWords(tag, video);
   const key = tagBakeKey(tag, words);
   if (bakedTag?.key === key) return bakedTag.tag;
-  await fontReady({ font: TAG_FONT.family, weight: TAG_FONT.weight });
+  await Promise.all([fontReady({ font: TAG_FONT.family, weight: TAG_FONT.weight }), emojiReady(words.name)]);
   bakedTag = { key, tag: bakeTag(tag, words) };
   return bakedTag.tag;
 }

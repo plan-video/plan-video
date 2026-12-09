@@ -5,6 +5,8 @@
 // The channel tag: the network's logo and the streamer's name, over the whole clip. Like a caption
 // picture it's drawn once into a picture, so the preview and the export show the very same pixels.
 
+import { drawText } from "@plan.video/runtime";
+
 import { msg } from "@/lib/i18n";
 import { socialPlatform } from "@/lib/social";
 
@@ -282,7 +284,7 @@ function drawTag(tag: Pick<ClipTag, "look" | "size">, words: { name: string; log
       ctx.font = fontOf(text);
       ctx.textBaseline = "middle";
       ctx.fillStyle = tag.look === "light" ? "#111111" : tag.look === "brand" ? (mark?.onBrand ?? "#FFFFFF") : "#FFFFFF";
-      ctx.fillText(name, x, size / 2 + text * 0.04);
+      drawText(ctx, name, x, size / 2 + text * 0.04);
     }
     return shadowed(canvas, size * 0.16, size * 0.05, tag.look === "light" ? 0.3 : 0.4);
   }
@@ -298,7 +300,7 @@ function drawTag(tag: Pick<ClipTag, "look" | "size">, words: { name: string; log
     ctx.font = fontOf(text);
     ctx.textBaseline = "middle";
     ctx.fillStyle = tag.look === "sticker" ? "#111111" : "#FFFFFF";
-    ctx.fillText(name, (logo ? size : 0) + gap, size / 2 + text * 0.04);
+    drawText(ctx, name, (logo ? size : 0) + gap, size / 2 + text * 0.04);
   }
   if (tag.look === "plain") return shadowed(canvas, size * 0.14, size * 0.04, 0.55);
   const line = Math.max(2, Math.round(size * (tag.look === "sticker" ? 0.1 : 0.08)));

@@ -39,6 +39,13 @@ describe("picture library", () => {
     expect(new Set(pictures.map((picture) => picture.emoji)).size).toBe(pictures.length);
   });
 
+  it("loads each reaction as Apple draws it, under the name Apple's files go by", () => {
+    const url = (emoji: string) => shelf("reactions").pictures.find((picture) => picture.emoji === emoji)!.url;
+    expect(url("🔥")).toMatch(/\/img-apple-160\/1f525\.png$/);
+    expect(url("❤️")).toMatch(/\/2764-fe0f\.png$/);
+    expect(url("😶‍🌫️")).toMatch(/\/1f636-200d-1f32b-fe0f\.png$/);
+  });
+
   it("puts the reactions clips reach for most first", () => {
     expect(shelf("reactions").pictures.slice(0, 3).map((picture) => picture.emoji)).toEqual(["🔥", "💀", "😂"]);
   });

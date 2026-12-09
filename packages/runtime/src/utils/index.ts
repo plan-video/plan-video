@@ -2,6 +2,7 @@
 export * from './assert';
 export * from './async';
 export * from './color';
+export * from './emoji';
 export * from './generating';
 export * from './grade';
 export * from './text';

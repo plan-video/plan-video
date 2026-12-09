@@ -44,50 +44,13 @@ async function checked(file: File, onPicked: (image: Picked) => void, still: boo
   onPicked({ blob: file, ...size });
 }
 
-/** Apple's emoji can't be shipped, but Macs, iPhones and iPads have them: draw those there, the files elsewhere. */
-const APPLE_EMOJI = typeof navigator !== "undefined" && /Macintosh|iPhone|iPad/.test(navigator.userAgent);
-/** Apple's emoji font holds no bigger drawing; a larger size only blurs it. */
-const EMOJI_PX = 160;
-
-/** The emoji as the device draws it, cut to its edges. */
-function drawnEmoji(emoji: string): Promise<Blob | null> {
-  const room = EMOJI_PX * 1.5;
-  const canvas = Object.assign(document.createElement("canvas"), { width: room, height: room });
-  const context = canvas.getContext("2d", { willReadFrequently: true })!;
-  context.font = `${EMOJI_PX}px "Apple Color Emoji"`;
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(emoji, room / 2, room / 2);
-  const { data } = context.getImageData(0, 0, room, room);
-  let [left, top, right, bottom] = [room, room, -1, -1];
-  for (let y = 0; y < room; y++)
-    for (let x = 0; x < room; x++)
-      if (data[(y * room + x) * 4 + 3]) [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
-  if (right < 0) return Promise.resolve(null);
-  const cut = Object.assign(document.createElement("canvas"), { width: right - left + 1, height: bottom - top + 1 });
-  cut.getContext("2d")!.drawImage(canvas, -left, -top);
-  return new Promise((resolve) => cut.toBlob(resolve, "image/png"));
-}
-
 /** A library picture ready to put on the clip, or null once the person is told it couldn't be loaded. */
 export async function libraryPicture(picture: LibraryPicture): Promise<Picked | null> {
-  const drawn = APPLE_EMOJI && picture.emoji ? await drawnEmoji(picture.emoji) : null;
-  const blob = drawn ?? (await fetch(picture.url).then((response) => (response.ok ? response.blob() : null), () => null));
+  const blob = await fetch(picture.url).then((response) => (response.ok ? response.blob() : null), () => null);
   const size = blob && (await readImage(blob));
   if (blob && size) return { blob, ...size };
   toast(t("That picture couldn't be loaded"));
   return null;
-}
-
-/** A reaction as the picker shows it: the device's own emoji where it has Apple's, the file elsewhere. */
-export function ReactionFace(props: { picture: LibraryPicture; class?: string }) {
-  return (
-    <Show when={APPLE_EMOJI && props.picture.emoji} fallback={<img src={props.picture.url} alt="" class={`object-contain ${props.class ?? ""}`} />}>
-      <span class={`grid place-items-center font-[Apple_Color_Emoji] leading-none ${props.class ?? ""}`} aria-hidden="true">
-        {props.picture.emoji}
-      </span>
-    </Show>
-  );
 }
 
 function openFile(onPicked: (image: Picked) => void, still: boolean) {
@@ -290,23 +253,14 @@ export function PictureLibrary(props: { game?: string | null; still?: boolean; p
                   >
                     {/* Character art is cut flat at its edges, so it fills a tile where those cuts land on the tile's own edges. */}
                     <span class="grid aspect-square w-full place-items-center overflow-hidden" classList={{ "rounded-md bg-(--plane-layer-2)": current().labelled }}>
-                      <Show
-                        when={APPLE_EMOJI && picture.emoji}
-                        fallback={
-                          <img
-                            src={picture.url}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            class="size-full"
-                            classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
-                          />
-                        }
-                      >
-                        <span class="font-[Apple_Color_Emoji] leading-none" classList={{ "text-[40px]": !props.panel, "text-[26px]": props.panel }} aria-hidden="true">
-                          {picture.emoji}
-                        </span>
-                      </Show>
+                      <img
+                        src={picture.url}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        class="size-full"
+                        classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
+                      />
                     </span>
                     <Show when={current().labelled && !props.panel}>
                       <span class="w-full truncate text-center">{picture.name}</span>

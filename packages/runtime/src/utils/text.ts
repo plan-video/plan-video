@@ -16,6 +16,7 @@ import { buildEffects } from './effects';
 import { getPreviewScale } from '../queries/camera';
 import { clamp } from '../math/common';
 import { colorToHex } from './color';
+import { drawText } from './emoji';
 import { applyStrokeStyle, findWidestStroke } from './stroke';
 import { createLinearGradient, createRadialGradient } from '../systems/gradients';
 import { getScaledImageProps, mediaCropPixels } from './media-fit';
@@ -301,9 +302,9 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 				ctx.globalAlpha = savedAlpha * (shadow.has(Opacity) ? opacityStore.value[sid] ?? 1 : 1);
 
 				if (widest !== null) {
-					drawWord(ctx, word, poses.get(word), () => ctx.strokeText(word.chars, word.x, word.y));
+					drawWord(ctx, word, poses.get(word), () => drawText(ctx, word.chars, word.x, word.y, true));
 				} else {
-					drawWord(ctx, word, poses.get(word), () => ctx.fillText(word.chars, word.x, word.y));
+					drawWord(ctx, word, poses.get(word), () => drawText(ctx, word.chars, word.x, word.y));
 				}
 			}
 
@@ -350,7 +351,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 				} else {
 					ctx.strokeStyle = colorToHex(colorStore.value[sid] ?? 0x000000);
 				}
-				drawWord(ctx, word, poses.get(word), () => ctx.strokeText(word.chars, word.x, word.y));
+				drawWord(ctx, word, poses.get(word), () => drawText(ctx, word.chars, word.x, word.y, true));
 				ctx.globalCompositeOperation = savedCO;
 			}
 		}
@@ -378,7 +379,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 			if (intrinsicFill !== null) {
 				ctx.globalAlpha = savedAlpha;
 				ctx.fillStyle = intrinsicFill;
-				drawWord(ctx, word, poses.get(word), () => ctx.fillText(word.chars, word.x, word.y));
+				drawWord(ctx, word, poses.get(word), () => drawText(ctx, word.chars, word.x, word.y));
 			}
 
 			for (const fill of fills) {
@@ -410,7 +411,7 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 				} else {
 					ctx.fillStyle = colorToHex(colorStore.value[fid] ?? 0x000000);
 				}
-				drawWord(ctx, word, poses.get(word), () => ctx.fillText(word.chars, word.x, word.y));
+				drawWord(ctx, word, poses.get(word), () => drawText(ctx, word.chars, word.x, word.y));
 				ctx.globalCompositeOperation = savedCO;
 			}
 		}

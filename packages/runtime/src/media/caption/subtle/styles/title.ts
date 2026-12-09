@@ -6,6 +6,7 @@ import { baseFontSize, capHeight, clamp01, easeOut, f30, fadeOut, fitWord, mix, 
 
 import type { Ctx } from '../engine';
 import type { SubtleStyle } from '../style';
+import { drawText } from '../../../../utils/emoji';
 
 // A typed title whose letter spacing collapses as the letters land, with a small handwritten note under it.
 
@@ -134,7 +135,7 @@ export const title: SubtleStyle = {
 					while (end < n && (lineColor[li]![end] ?? null) === color) end++;
 					const run = ln.slice(c, end);
 					ctx.fillStyle = color ?? st.activeColor!;
-					ctx.fillText(run, x, nBase + li * nfs * 1.05);
+					drawText(ctx, run, x, nBase + li * nfs * 1.05);
 					x += ctx.measureText(run).width;
 					c = end;
 				}

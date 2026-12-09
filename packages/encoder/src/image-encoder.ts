@@ -4,12 +4,12 @@
 
 import {
 	setActive, framesToSeconds, formatTimecode, assert, store,
-	assetSystem, playbackSystem, motionSystem, transformSystem, renderSystem,
+	assetSystem, playbackSystem, motionSystem, transformSystem,
 	Silent, Workarea, Playback, Computed,
 	Time, FrameRate, RenderSurface, AudioEngine,
 } from '@plan.video/runtime';
 
-import { captureScene, normalizeSceneTransform, resolverSystem, warmupAssets } from './encoder';
+import { captureScene, normalizeSceneTransform, renderFrame, resolverSystem, warmupAssets } from './encoder';
 import { scaleSize } from './utils';
 import { encodePng } from './png';
 
@@ -112,7 +112,7 @@ export async function createImageEncoder(world: World, config: ImageEncoderConfi
 				// May be changed by a system
 				normalizeSceneTransform(world, sceneId);
 				transformSystem(world);
-				renderSystem(world);
+				await renderFrame(world);
 
 				images.set(frame, {
 					png: await encodePng(canvas),

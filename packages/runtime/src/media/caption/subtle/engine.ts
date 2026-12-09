@@ -8,6 +8,7 @@
 import { fontString } from './fonts';
 
 import type { FontSpec } from './fonts';
+import { drawText } from '../../../utils/emoji';
 
 export type { FontSpec } from './fonts';
 
@@ -482,10 +483,10 @@ export function drawWord(ctx: Ctx, p: WordProps): void {
 			ctx.lineJoin = 'round';
 			ctx.lineWidth = p.stroke.width;
 			ctx.strokeStyle = p.stroke.color;
-			ctx.strokeText(text, box.left, box.baseline);
+			drawText(ctx, text, box.left, box.baseline, true);
 		}
 		ctx.fillStyle = p.fill;
-		ctx.fillText(text, box.left, box.baseline);
+		drawText(ctx, text, box.left, box.baseline);
 	});
 }
 
