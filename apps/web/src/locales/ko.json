@@ -4590,5 +4590,6 @@
   "If plan.video is closed": "plan.video가 닫혀 있을 때",
   "Clips ready": "클립 준비 완료",
   "When Clip Studio finishes finding clips in a stream.": "Clip Studio가 방송에서 클립 찾기를 마쳤을 때.",
-  "Live": "라이브"
+  "Live": "라이브",
+  "It may have been deleted, or it's in another workspace.": "삭제되었거나 다른 워크스페이스에 있을 수 있습니다."
 }

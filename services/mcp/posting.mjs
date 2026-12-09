@@ -2343,7 +2343,8 @@ async function creatorOf(session, account) {
   }
 }
 var headedToProfile = (platforms, tiktok) => platforms.includes("tiktok") && !tiktok?.inbox;
-var tiktokHeld = (session) => `Saved as a draft: TikTok asks the user to accept its terms in plan.video before a post goes to their profile. Tell them to open it in plan.video's calendar (${session.options.site}/dashboard) and press Schedule. Other networks on this post wait with it: to schedule them now, make them a post of their own. Or set tiktok.inbox true to send it to their TikTok inbox at its time, where they finish it in TikTok.`;
+var finishLink = (session, id) => `${session.options.site}/dashboard?dashboard=new-post&post=${encodeURIComponent(id)}`;
+var tiktokHeld = (session, id) => `Saved as a draft: TikTok asks the user to accept its terms in plan.video before a post goes to their profile. Give them this link, which opens the post in plan.video, where they press Schedule: ${finishLink(session, id)} Other networks on this post wait with it: to schedule them now, make them a post of their own. Or set tiktok.inbox true to send it to their TikTok inbox at its time, where they finish it in TikTok.`;
 var withRules = (session, saved, next) => approvalRules(saved, next, { approver: session.scope.role !== "member", membersNeedApproval: session.scope.membersNeedApproval }, new Date(session.now).toISOString());
 async function saveNew(session, args, shared, own, youtubeBefore) {
   const { scope } = session;
@@ -2372,10 +2373,10 @@ async function saveNew(session, args, shared, own, youtubeBefore) {
   const held = scheduling && headedToProfile(platforms, tiktok);
   requireTikTok(platforms, tiktok, scheduling && !held);
   const warnings = assertFits({ kind: kindOf(shared, own), platforms, caption, title: youtube?.title || title, media });
-  if (held) warnings.push(tiktokHeld(session));
   const { repeat, repeatEnd } = repeatOf(args.repeat, day);
   const thread = threadOf(args.thread, platforms);
   const id = newId();
+  if (held) warnings.push(tiktokHeld(session, id));
   const recurrence = repeat || null;
   const post = withRules(session, void 0, withOwnCaptions(
     {
@@ -2531,7 +2532,7 @@ async function updatePost2(session, args) {
     ...assertFits({ kind: kindOf(attached.shared, attached.own), platforms, caption, own, title: youtube?.title || title, media }),
     ...removedAccountNotes(connected(scope), platforms, choices)
   ];
-  if (held) warnings.push(tiktokHeld(session));
+  if (held) warnings.push(tiktokHeld(session, existing.id));
   const retimed = day !== existing.day || (time ?? "00:00") !== existing.start || !time !== existing.allDay || status !== existing.status;
   const built = args.repeat ? repeatOf(args.repeat, day) : null;
   const recurrence = args.repeat === null ? null : built ? built.repeat || null : existing.recurrence;
@@ -2611,7 +2612,7 @@ async function publishPost2(session, { id }) {
   if (headedToProfile(post.platforms, post.tiktok)) {
     throw new DapiError(
       "invalid-input",
-      `TikTok asks the user to accept its terms in plan.video before a post goes to their profile. Tell them to open this post in plan.video's calendar (${session.options.site}/dashboard) and press Post now. Or update it with tiktok.inbox true and publish it to their TikTok inbox, where they finish it in TikTok.`
+      `TikTok asks the user to accept its terms in plan.video before a post goes to their profile. Give them this link, which opens the post in plan.video, where they press Post now: ${finishLink(session, post.id)} Or update it with tiktok.inbox true and publish it to their TikTok inbox, where they finish it in TikTok.`
     );
   }
   const foreign = post.platforms.filter((platform) => !PUBLISHES.has(platform));

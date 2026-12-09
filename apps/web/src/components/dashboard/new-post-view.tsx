@@ -63,7 +63,7 @@ import {
   timeOf,
   timeZoneName,
 } from "@/components/publish/save";
-import { allPosts, isUploading, loadPostFiles, ownCaptions as savedCaptions, setPostThumbnail, type PostFiles } from "@/components/calendar/store";
+import { allPosts, isUploading, loaded, loadPostFiles, ownCaptions as savedCaptions, setPostThumbnail, type PostFiles } from "@/components/calendar/store";
 import { shrinkToThumbnail, thumbnailFromFile } from "@/lib/post-thumbnail";
 import type { StoredEvent } from "@/components/calendar/types";
 import {
@@ -821,6 +821,15 @@ export function DashboardNewPostView() {
       toast.error(t("Could not open the post"), { description: t((error as Error).message) }),
     );
   }
+  // ?post=<id> opens a saved post to finish, as the link an agent gives for a TikTok post does.
+  createEffect(() => {
+    const id = Array.isArray(params.post) ? params.post[0] : params.post;
+    if (!id || !loaded()) return;
+    setParams({ post: undefined }, { replace: true });
+    const saved = allPosts().find((entry) => entry.id === id);
+    if (!saved) return toast.error(t("Could not open the post"), { description: t("It may have been deleted, or it's in another workspace.") });
+    void loadPost(saved, true).catch((error) => toast.error(t("Could not open the post"), { description: t((error as Error).message) }));
+  });
   const handedFiles = takeHandedFiles();
   if (handedFiles) {
     void putFiles(handedFiles).catch((error) => toast.error(t("Could not open those files"), { description: (error as Error).message }));

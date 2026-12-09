@@ -4590,5 +4590,6 @@
   "If plan.video is closed": "plan.video を閉じているとき",
   "Clips ready": "クリップの準備完了",
   "When Clip Studio finishes finding clips in a stream.": "Clip Studio が配信からクリップを見つけ終えたとき。",
-  "Live": "配信中"
+  "Live": "配信中",
+  "It may have been deleted, or it's in another workspace.": "削除されたか、別のワークスペースにある可能性があります。"
 }

@@ -4590,5 +4590,6 @@
   "If plan.video is closed": "Si plan.video está cerrado",
   "Clips ready": "Clips listos",
   "When Clip Studio finishes finding clips in a stream.": "Cuando Clip Studio termina de buscar clips en un directo.",
-  "Live": "En directo"
+  "Live": "En directo",
+  "It may have been deleted, or it's in another workspace.": "Puede que se haya eliminado o que esté en otro espacio de trabajo."
 }

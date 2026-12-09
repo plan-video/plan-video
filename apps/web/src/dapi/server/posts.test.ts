@@ -193,7 +193,7 @@ describe("schedule_post without a tab", () => {
     // The agent's word for the user's yes isn't taken.
     const view = await ok(tools.run("schedule_post", { ...post, tiktok: { privacy: "public", promotion: "none", agreed: true } }));
     expect(rows.get(view.id)!.data).toMatchObject({ status: "draft", day: "2026-12-02", start: "10:00", allDay: false, tiktok: { privacy: "public" } });
-    expect(view.warnings).toContainEqual(expect.stringContaining("https://plan.example/dashboard"));
+    expect(view.warnings).toContainEqual(expect.stringContaining(`https://plan.example/dashboard?dashboard=new-post&post=${view.id}`));
     const unanswered = await ok(tools.run("schedule_post", post));
     expect(rows.get(unanswered.id)!.data.status).toBe("draft");
     const copy = await ok(tools.run("copy_post", { id: view.id, day: "2026-12-03", time: "10:00" }));
@@ -303,7 +303,7 @@ describe("update_post and copy_post without a tab", () => {
     expect(rows.get("p1")!.data).toMatchObject({ status: "scheduled", day: "2026-12-11" });
     const changed = await ok(tools.run("update_post", { id: "p1", caption: "New words" }));
     expect(rows.get("p1")!.data.status).toBe("draft");
-    expect(changed.warnings).toContainEqual(expect.stringContaining("press Schedule"));
+    expect(changed.warnings).toContainEqual(expect.stringContaining("https://plan.example/dashboard?dashboard=new-post&post=p1"));
     await ok(tools.run("update_post", { id: "p1", draft: false }));
     expect(rows.get("p1")!.data.status).toBe("draft");
 
@@ -416,7 +416,7 @@ describe("what used to need the tab", () => {
     const uploaded = { files: ["f1"], media: [{ ...video, cloud: { key: "posts/owner-1/f1", at: "" } }] };
     const tiktok = { privacy: "public" as const, comments: true, duet: true, stitch: true, yourBrand: false, brandedContent: false };
     rows.set("tiktok", existing("tiktok", { platforms: ["tiktok"], accounts: { tiktok: ["tt"] }, tiktok, ...uploaded }));
-    expect(await refused(tools.run("publish_post", { id: "tiktok", agreed: true }))).toContain("press Post now");
+    expect(await refused(tools.run("publish_post", { id: "tiktok", agreed: true }))).toContain("https://plan.example/dashboard?dashboard=new-post&post=tiktok");
     expect(sent).toEqual([]);
     rows.set("inbox", existing("inbox", { platforms: ["tiktok"], accounts: { tiktok: ["tt"] }, tiktok: { ...tiktok, privacy: "private", inbox: true }, ...uploaded }));
     await ok(tools.run("publish_post", { id: "inbox" }));

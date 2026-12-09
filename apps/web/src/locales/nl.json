@@ -4590,5 +4590,6 @@
   "If plan.video is closed": "Als plan.video gesloten is",
   "Clips ready": "Clips klaar",
   "When Clip Studio finishes finding clips in a stream.": "Als Clip Studio klaar is met clips zoeken in een stream.",
-  "Live": "Live"
+  "Live": "Live",
+  "It may have been deleted, or it's in another workspace.": "Hij is misschien verwijderd, of hij staat in een andere werkruimte."
 }
