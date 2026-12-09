@@ -28,6 +28,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal
 import { toast } from "somoto";
 import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
+import { clipLook } from "@/lib/clip-analytics";
 import { cx } from "@/lib/cva";
 import { voiceLevels, quietVoices } from "@/lib/caption-voices";
 import type { TimeRange } from "@/lib/caption-edit";
@@ -959,6 +960,29 @@ export function ClipEditor(props: ClipEditorProps) {
     }
   }
 
+  // One clip_closed per clip opened, whether it's closed, swapped or the tab goes away; `outcome` is what was last made.
+  const openedAt = performance.now();
+  let outcome: "none" | "downloaded" | "scheduled" | "editor" = "none";
+  let closed = false;
+  const finished = (made: typeof outcome, event: string, extra?: Record<string, boolean>) => {
+    outcome = made;
+    track(event, { ...clipLook(props.clip), ...extra });
+  };
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    const clip = props.clip as ClipEdit | undefined;
+    track("clip_closed", { outcome, seconds_open: Math.round((performance.now() - openedAt) / 1000), ...(clip ? clipLook(clip) : {}) });
+  };
+  onMount(() => {
+    track("clip_opened", { source: clipLook(props.clip).source, score: props.clip.score ?? undefined });
+    window.addEventListener("pagehide", close);
+    onCleanup(() => {
+      window.removeEventListener("pagehide", close);
+      close();
+    });
+  });
+
   const schedule = () =>
     run("schedule", async (signal) => {
       const made = await clipProject(props.video, props.clip, remember, signal, markSide);
@@ -967,7 +991,7 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.scheduled = true;
       });
-      track("clip_scheduled");
+      finished("scheduled", "clip_scheduled");
       navigate(`${appRoute("new-post")}&project=${encodeURIComponent(made.key)}`);
     });
 
@@ -978,13 +1002,13 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.downloaded = true;
       });
-      track("clip_downloaded", { watermark: clipsWatermarked() });
+      finished("downloaded", "clip_downloaded", { watermark: clipsWatermarked() });
     });
 
   const openInEditor = () =>
     run("open", async (signal) => {
       const made = await clipProject(props.video, props.clip, remember, signal, markSide);
-      track("clip_opened_in_editor");
+      finished("editor", "clip_opened_in_editor");
       navigate(projectRoute(made.key), { state: returnHere() });
     });
 
