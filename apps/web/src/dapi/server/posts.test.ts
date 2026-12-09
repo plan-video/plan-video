@@ -42,7 +42,7 @@ const CREATOR = { creator_nickname: "Me", creator_username: "me", privacy_level_
  */
 function memoryStore(
   scope = context(),
-  { settle = (_platform: string) => ({ state: "sent" }) as { state: string; error?: string }, reads = {} as Record<string, unknown>, refuse = null as string | null, queueThenRefuse = false } = {},
+  { settle = (_platform: string) => ({ state: "sent" }) as { state: string; error?: string; url?: string }, reads = {} as Record<string, unknown>, refuse = null as string | null, queueThenRefuse = false } = {},
 ) {
   const rows = new Map<string, PostRow>();
   const copies: FileCopy[] = [];
@@ -371,11 +371,12 @@ describe("what used to need the tab", () => {
   });
 
   test("publish_post moves a future post to now, hands it to the publisher and waits until it's out", async () => {
-    const { tools, rows, sent } = memoryStore();
+    const url = "https://bsky.app/profile/did:plc:abc/post/3k";
+    const { tools, rows, sent } = memoryStore(context(), { settle: () => ({ state: "sent", url }) });
     rows.set("p1", existing("p1"));
     const view = await ok(tools.run("publish_post", { id: "p1" }));
     expect(sent).toEqual(["p1"]);
-    expect(view.deliveries).toEqual([{ platform: "bluesky", state: "sent" }]);
+    expect(view.deliveries).toEqual([{ platform: "bluesky", state: "sent", url }]);
     // 12:00 UTC is 13:00 in Amsterdam.
     expect(rows.get("p1")!.data).toMatchObject({ day: "2026-11-27", start: "13:00", status: "posted" });
   });
