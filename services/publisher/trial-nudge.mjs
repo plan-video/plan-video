@@ -2,7 +2,7 @@
 // trial thank-you, so a reply about what got in the way goes straight to him.
 
 import { createOnceEmails } from "./once-emails.mjs";
-import { firstName } from "./trial-thanks.mjs";
+import { firstName, notesOff } from "./trial-thanks.mjs";
 
 export const DELAY_MS = 48 * 60 * 60_000;
 /** Trials that started longer ago get no email, so a publisher that was down doesn't send it on day 5. */
@@ -20,6 +20,8 @@ export function composeTrialNudge({ name }, { publicUrl = "https://plan.video" }
     "If something got in the way, just reply to this email. It comes straight to me.",
     "",
     "Cihan",
+    "",
+    notesOff(publicUrl),
   ].join("\n");
   return { subject: "you have 5 streams to clip", text };
 }

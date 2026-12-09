@@ -54,7 +54,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   const button = count === 1 ? "Open your clip" : "Open your clips";
   const footer = "You got this email because Clip Studio finished finding clips in a stream you picked.";
   const address = "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands";
-  const settings = `${site}/dashboard?dashboard=account`;
+  const settings = `${site}/dashboard?dashboard=emails`;
 
   const preview = tops[0] ? `Top pick: ${tops[0]}` : intro;
   // Gmail can take its inbox preview from the start of this, so it doesn't open with the subject again.

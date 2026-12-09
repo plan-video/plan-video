@@ -103,7 +103,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
     : "LinkedIn logins last 60 days and can't renew themselves. Connect the account again in Connections so its posts keep going out.";
   const link = followUps ? `${publicUrl}/dashboard?dashboard=posts` : posts ? `${publicUrl}/dashboard?dashboard=failed` : `${publicUrl}/dashboard?dashboard=connections`;
   const button = followUps ? "See your posts" : posts ? "See failed posts" : "Open Connections";
-  const settings = `${publicUrl}/dashboard?dashboard=account`;
+  const settings = `${publicUrl}/dashboard?dashboard=emails`;
 
   const items = [
     ...failed.map((notice) => ({
@@ -130,7 +130,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
     `${button}: ${link}`,
     "",
     "You get these emails when something you scheduled on plan.video needs you.",
-    `Turn them off in your account settings: ${settings}`,
+    `Turn them off in your email settings: ${settings}`,
   ].join("\n");
 
   const row = (item, first) => `
@@ -187,7 +187,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
             <tr>
               <td align="center" style="padding:24px 40px 0 40px;font-family:${FONT};font-size:12px;line-height:18px;color:#a3a3a3;">
                 You get these emails when something you scheduled on plan.video needs you.<br />
-                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Turn them off</a> in your account settings.
+                <a href="${escape(settings)}" target="_blank" style="color:#a3a3a3;text-decoration:underline;">Turn them off</a> in your email settings.
               </td>
             </tr>
           </table>

@@ -55,6 +55,7 @@ const PAGES: SearchPage[] = [
   { view: "analytics-times", name: msg("Best times to post"), section: msg("Pages"), icon: "clock" },
   { view: "notifications", name: msg("Notifications"), section: msg("Pages"), icon: "bell" },
   { view: "account", name: msg("Account"), section: msg("Settings"), icon: "user" },
+  { view: "emails", name: msg("Emails"), section: msg("Settings"), icon: "email", also: msg("Notifications") },
   { view: "workspace", name: msg("Workspace"), section: msg("Settings"), icon: "home" },
   { view: "connections", name: msg("Connections"), section: msg("Settings"), icon: "link" },
   { view: "twitch-bot", name: msg("Twitch bot"), section: msg("Settings"), icon: "scissors", also: msg("Chat commands") },

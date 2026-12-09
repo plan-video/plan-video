@@ -148,7 +148,7 @@ if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed post
 // The welcome, trial emails and checkout note are plan.video's own, signed by its founder, so a copy sends them only once WELCOME_FROM is set.
 const founderMailer = own.RESEND_API_KEY && own.WELCOME_FROM ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.WELCOME_FROM }) : null;
 const welcomes = founderMailer ? createWelcomes({ db, publicUrl, mailer: founderMailer }) : null;
-const trialThanks = founderMailer ? createTrialThanks({ db, mailer: founderMailer }) : null;
+const trialThanks = founderMailer ? createTrialThanks({ db, publicUrl, mailer: founderMailer }) : null;
 const trialNudges = founderMailer ? createTrialNudges({ db, publicUrl, mailer: founderMailer }) : null;
 const checkoutNotes = founderMailer ? createCheckoutNotes({ db, publicUrl, mailer: founderMailer }) : null;
 // The site's support form emails each report to SUPPORT_TO, with the sender as Reply-To (support.mjs).

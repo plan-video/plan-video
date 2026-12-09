@@ -232,8 +232,8 @@ test("every email says where to turn them off", async () => {
   await worker.tick();
   advance(HOLD_MS);
   await notices.send();
-  assert.match(emails[0].html, /href="https:\/\/plan\.video\/dashboard\?dashboard=account"[^>]*>Turn them off<\/a>/);
-  assert.match(emails[0].text, /Turn them off in your account settings: https:\/\/plan\.video\/dashboard\?dashboard=account/);
+  assert.match(emails[0].html, /href="https:\/\/plan\.video\/dashboard\?dashboard=emails"[^>]*>Turn them off<\/a>/);
+  assert.match(emails[0].text, /Turn them off in your email settings: https:\/\/plan\.video\/dashboard\?dashboard=emails/);
 });
 
 const linkedinLogin = (db, updated = new Date(T0 - DAY).toISOString()) =>

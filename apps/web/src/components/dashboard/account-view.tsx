@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { Show, createEffect, createSignal } from "solid-js";
+import { Show, createSignal } from "solid-js";
 import { toast } from "somoto";
 
 import { AvatarPhoto, useAvatar } from "@/hooks/use-avatar";
@@ -17,16 +17,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import {
-  Switch,
-  SwitchControl,
-  SwitchInput,
-  SwitchLabel,
-  SwitchThumb,
-} from "@/components/ui/switch";
 import { TextField, TextFieldInput, TextFieldLabel } from "@/components/ui/text-field";
-import { type ClipsReadyEmail, type EmailPreferenceColumn, useAuth } from "@/context/auth";
-import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAuth } from "@/context/auth";
 import { msg, t } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 
@@ -45,13 +37,6 @@ import {
 import { cropAndResizeAvatar } from "./utils";
 
 type AccountRowStatusTone = "muted" | "primary";
-
-type AccountPreferenceRow = {
-  title: string;
-  description: string;
-  checked: boolean;
-  onChange(checked: boolean): void;
-};
 
 type DashboardAccountStatusProps = {
   value: string;
@@ -123,29 +108,6 @@ function DashboardAccountInfoRow(props: {
         </Button>
       }
     />
-  );
-}
-
-function DashboardAccountPreferenceRow(props: AccountPreferenceRow) {
-  return (
-    <Switch
-      checked={props.checked}
-      onChange={props.onChange}
-      class="flex items-center gap-4"
-    >
-      <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-        <span class="block text-foreground">
-          {props.title}
-        </span>
-        <span class="mt-1 block text-muted-foreground">
-          {props.description}
-        </span>
-      </SwitchLabel>
-      <SwitchInput aria-label={t("Email preference: {name}", { name: props.title })} />
-      <SwitchControl variant="compact">
-        <SwitchThumb variant="compact" />
-      </SwitchControl>
-    </Switch>
   );
 }
 
@@ -561,116 +523,20 @@ function DashboardAccountPlanSection() {
   );
 }
 
-const CLIPS_READY_CHOICES: { id: ClipsReadyEmail; label: string }[] = [
-  { id: "always", label: msg("Always") },
-  { id: "closed", label: msg("If plan.video is closed") },
-  { id: "never", label: msg("Never") },
-];
-
-function DashboardAccountClipsReadyRow() {
-  const auth = useAuth();
-  const [picked, setPicked] = createSignal<ClipsReadyEmail | null>(null);
-  const current = () => CLIPS_READY_CHOICES.find((choice) => choice.id === (picked() ?? auth.clipsReadyEmail()));
-
-  const choose = async (choice: ClipsReadyEmail) => {
-    setPicked(choice);
-    const { error } = await auth.setClipsReadyEmail(choice);
-    setPicked(null);
-    if (error) toast.error(t("Action failed"), { description: error });
-  };
-
+function DashboardAccountEmailsSection() {
+  const [, setParams] = useSearchParams();
   return (
-    <div class="flex items-center gap-4">
-      <div class="min-w-0 flex-1 pr-4 text-xs">
-        <span class="block text-foreground">{t("Clips ready")}</span>
-        <span class="mt-1 block text-muted-foreground">{t("When Clip Studio finishes finding clips in a stream.")}</span>
-      </div>
-      <Select<(typeof CLIPS_READY_CHOICES)[number]>
-        class="w-48 shrink-0"
-        options={CLIPS_READY_CHOICES}
-        value={current()}
-        onChange={(choice) => choice && void choose(choice.id)}
-        optionValue="id"
-        optionTextValue="label"
-        gutter={4}
-        itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{t(itemProps.item.rawValue.label)}</SelectItem>}
-      >
-        <SelectTrigger aria-label={t("Email preference: {name}", { name: t("Clips ready") })} class="border border-(--border-input) focus-ring">
-          <SelectValue<(typeof CLIPS_READY_CHOICES)[number]>>{(state) => t(state.selectedOption()?.label ?? "")}</SelectValue>
-        </SelectTrigger>
-        <SelectPortal>
-          <SelectContent />
-        </SelectPortal>
-      </Select>
-    </div>
-  );
-}
-
-function DashboardAccountEmailPreferencesSection() {
-  const auth = useAuth();
-  const [optimistic, setOptimistic] =
-    createSignal<Partial<Record<EmailPreferenceColumn, boolean>>>({});
-
-  const serverValue = (column: EmailPreferenceColumn) =>
-    column === "product_updates_enabled"
-      ? auth.productUpdatesEnabled()
-      : column === "post_alerts_enabled"
-        ? auth.postAlertsEnabled()
-        : auth.marketingAnnouncementsEnabled();
-
-  const value = (column: EmailPreferenceColumn) =>
-    optimistic()[column] ?? serverValue(column);
-
-  createEffect(() => {
-    const current = optimistic();
-    let next = current;
-    for (const column of [
-      "product_updates_enabled",
-      "marketing_announcements_enabled",
-      "post_alerts_enabled",
-    ] as const) {
-      if (column in current && current[column] === serverValue(column)) {
-        if (next === current) next = { ...current };
-        delete next[column];
-      }
-    }
-    if (next !== current) setOptimistic(next);
-  });
-
-  const handleChange = (column: EmailPreferenceColumn) => async (v: boolean) => {
-    setOptimistic({ ...optimistic(), [column]: v });
-    const { error } = await auth.setEmailPreference(column, v);
-    if (error) {
-      const next = { ...optimistic() };
-      delete next[column];
-      setOptimistic(next);
-      toast.error(t("Action failed"), { description: error });
-    }
-  };
-
-  return (
-    <DashboardSurfaceSection title={t("Email preferences")}>
-      <DashboardDividedStack>
-        <DashboardAccountPreferenceRow
-          title={t("Post problems")}
-          description={t("When a scheduled post doesn't go out or an account's login runs out.")}
-          checked={value("post_alerts_enabled")}
-          onChange={handleChange("post_alerts_enabled")}
-        />
-        <DashboardAccountClipsReadyRow />
-        <DashboardAccountPreferenceRow
-          title={t("Product updates")}
-          description={t("Feature updates and important changes.")}
-          checked={value("product_updates_enabled")}
-          onChange={handleChange("product_updates_enabled")}
-        />
-        <DashboardAccountPreferenceRow
-          title={t("Marketing & announcements")}
-          description={t("Product news and announcements.")}
-          checked={value("marketing_announcements_enabled")}
-          onChange={handleChange("marketing_announcements_enabled")}
-        />
-      </DashboardDividedStack>
+    <DashboardSurfaceSection title={t("Emails")}>
+      <DashboardInfoActionRow
+        title={t("Choose which emails plan.video sends you")}
+        leading={<Icon name="email" class="text-foreground" />}
+        description={t("Post problems, clips ready, notes and news.")}
+        action={
+          <Button variant="secondary" onClick={() => setParams({ dashboard: "emails" })}>
+            {t("Open")}
+          </Button>
+        }
+      />
     </DashboardSurfaceSection>
   );
 }
@@ -745,7 +611,7 @@ export function DashboardAccountView() {
       <DashboardAccountActiveSessionsSection />
       <DashboardAccountLinkedAccountsSection />
       <DashboardAccountPlanSection />
-      <DashboardAccountEmailPreferencesSection />
+      <DashboardAccountEmailsSection />
       <DashboardAccountDangerZoneSection />
     </DashboardScrollView>
   );

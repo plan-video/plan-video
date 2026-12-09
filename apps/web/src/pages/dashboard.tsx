@@ -26,6 +26,7 @@ const DashboardNewPostView = lazy(() => import("@/components/dashboard/new-post-
 const DashboardBulkToolsView = lazy(() => import("@/components/dashboard/bulk-tools-view").then((module) => ({ default: module.DashboardBulkToolsView })));
 const DashboardQueueView = lazy(() => import("@/components/dashboard/queue-view").then((module) => ({ default: module.DashboardQueueView })));
 const DashboardAccountView = lazy(() => import("@/components/dashboard/account-view").then((module) => ({ default: module.DashboardAccountView })));
+const DashboardEmailsView = lazy(() => import("@/components/dashboard/emails-view").then((module) => ({ default: module.DashboardEmailsView })));
 const DashboardBillingView = lazy(() => import("@/components/dashboard/billing-view").then((module) => ({ default: module.DashboardBillingView })));
 const DashboardHelpView = lazy(() => import("@/components/dashboard/help-view").then((module) => ({ default: module.DashboardHelpView })));
 const DashboardMcpView = lazy(() => import("@/components/dashboard/mcp-view").then((module) => ({ default: module.DashboardMcpView })));
@@ -107,6 +108,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "templates",
   "billing",
   "account",
+  "emails",
   "settings",
   "storage",
   "usage",
@@ -164,6 +166,7 @@ const POST_PAGES: readonly { view: DashboardView; tab: PostsTab; label: string; 
 
 const SETTINGS_VIEWS: readonly DashboardView[] = [
   "account",
+  "emails",
   "workspace",
   "connections",
   "twitch-bot",
@@ -177,7 +180,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
 ];
 
 /** Pages that need an account; guest mode sends them to Preferences. */
-const GUEST_HIDDEN: readonly DashboardView[] = ["account", "billing", "usage", "admin", "twitch-bot"];
+const GUEST_HIDDEN: readonly DashboardView[] = ["account", "emails", "billing", "usage", "admin", "twitch-bot"];
 
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -234,6 +237,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   "analytics-platforms": { label: msg("Platforms"), icon: "layers" },
   "analytics-times": { label: msg("Best times"), icon: "clock" },
   account: { label: msg("Profile"), icon: "user-circle" },
+  emails: { label: msg("Emails"), icon: "mail" },
   settings: { label: msg("Preferences"), icon: "preferences" },
   connections: { label: msg("Connections"), icon: "link" },
   "twitch-bot": { label: msg("Twitch bot"), icon: "clips" },
@@ -831,6 +835,9 @@ export function DashboardPage() {
                       <PageLink view="account" />
                     </Show>
                     <PageLink view="settings" />
+                    <Show when={!auth.isGuest()}>
+                      <PageLink view="emails" />
+                    </Show>
                     <PageLink view="connections" />
                     <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("twitch-bot")}>
                       <PageLink view="twitch-bot" />
@@ -945,6 +952,9 @@ export function DashboardPage() {
                       </Match>
                       <Match when={view() === "account"}>
                         <DashboardAccountView />
+                      </Match>
+                      <Match when={view() === "emails"}>
+                        <DashboardEmailsView />
                       </Match>
                       <Match when={view() === "settings"}>
                         <DashboardSettingsView />

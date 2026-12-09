@@ -14,6 +14,7 @@ export type DashboardView =
   | "billing"
   | "usage"
   | "account"
+  | "emails"
   | "settings"
   | "storage"
   | "mcp"

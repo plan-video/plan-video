@@ -2,7 +2,7 @@
 // Plain text, so it reads like a note typed by hand, and a reply goes straight to the founder.
 
 import { createOnceEmails } from "./once-emails.mjs";
-import { firstName } from "./trial-thanks.mjs";
+import { firstName, notesOff } from "./trial-thanks.mjs";
 
 /** Counted from the last Checkout they opened, so someone still deciding isn't written to. */
 export const DELAY_MS = 3 * 60 * 60_000;
@@ -21,6 +21,8 @@ export function composeCheckoutNote({ name, publicUrl = "https://plan.video" }) 
     `If you'd like to pick up where you left off: ${publicUrl.replace(/\/+$/, "")}/dashboard?dashboard=billing`,
     "",
     "Cihan",
+    "",
+    notesOff(publicUrl),
   ].join("\n");
   return { subject: "what stopped you?", text };
 }
