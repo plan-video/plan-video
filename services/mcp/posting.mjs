@@ -1624,7 +1624,7 @@ function postViewOf(post, scope, warnings = []) {
   }
   const deliveries = Object.entries(post.deliveries ?? {}).flatMap(([id, delivery]) => {
     if (!delivery || !isPlatform(id)) return [];
-    return [{ platform: id, state: delivery.state, ...delivery.error ? { error: delivery.error } : {} }];
+    return [{ platform: id, state: delivery.state, ...delivery.error ? { error: delivery.error } : {}, ...delivery.url ? { url: delivery.url } : {} }];
   });
   const approval = approvalOf(post);
   return {
@@ -2234,7 +2234,7 @@ function deliveriesOf(row) {
   for (const [platform, delivery] of Object.entries(row.deliveries ?? {})) {
     if (!delivery) continue;
     const state = delivery.state === "sent" || delivery.state === "failed" ? delivery.state : "sending";
-    out[platform] = { state, ...delivery.error ? { error: delivery.error } : {}, attempts: 0, at: "" };
+    out[platform] = { state, ...delivery.error ? { error: delivery.error } : {}, ...delivery.url ? { url: delivery.url } : {}, attempts: 0, at: "" };
   }
   return out;
 }

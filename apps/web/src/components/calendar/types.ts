@@ -27,6 +27,8 @@ export type Delivery = {
   publishId?: string;
   /** How it went out other than asked, e.g. "private" when YouTube kept a video private. */
   note?: string;
+  /** Where the post can be seen, once the network says. */
+  url?: string;
   attempts: number;
   at: string;
 };

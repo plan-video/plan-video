@@ -118,6 +118,14 @@ describe("agent tools", () => {
     assert.equal(listed.version, 2);
   });
 
+  test("a sent post lists where it can be seen", async () => {
+    sql(`insert into post_deliveries (user_id, workspace_id, post_id, occurrence, platform, connection_id, state, url, due_at)
+      values ('${owner.id}', 'default', 'p1', 'once', 'bluesky', 'c1', 'sent', 'https://bsky.app/profile/a/post/1', now())`);
+    const [listed] = await rpc(agent, "agent_posts", { owner: owner.id, workspace: "default", post_id: "p1" });
+    assert.deepEqual(listed.deliveries, { bluesky: { state: "sent", url: "https://bsky.app/profile/a/post/1" } });
+    sql(`delete from post_deliveries where user_id = '${owner.id}' and post_id = 'p1'`);
+  });
+
   test("posts filter by status and day, and a deleted post is gone", async () => {
     await rpc(agent, "agent_save_post", { owner: owner.id, workspace: "default", post: post("p2", { status: "draft", day: "2026-12-20" }) });
     const drafts = await rpc(agent, "agent_posts", { owner: owner.id, workspace: "default", status: "draft" });

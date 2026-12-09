@@ -98,7 +98,7 @@ export type FileDetails = { id: string; name: string; type: string; lastModified
 
 export type PostData = StoredEvent & { media?: FileDetails[] };
 
-export type PostRow = { id: string; version: number; data: PostData; deliveries: Partial<Record<string, { state: string; error?: string }>> };
+export type PostRow = { id: string; version: number; data: PostData; deliveries: Partial<Record<string, { state: string; error?: string; url?: string }>> };
 
 /** As post_deliveries has them, from the publisher's send route. */
 export type DeliveryRow = { platform: string; connection_id: string; state: string; error: string | null };
@@ -232,7 +232,7 @@ function deliveriesOf(row: PostRow): StoredEvent["deliveries"] {
   for (const [platform, delivery] of Object.entries(row.deliveries ?? {})) {
     if (!delivery) continue;
     const state = delivery.state === "sent" || delivery.state === "failed" ? delivery.state : "sending";
-    out[platform] = { state, ...(delivery.error ? { error: delivery.error } : {}), attempts: 0, at: "" };
+    out[platform] = { state, ...(delivery.error ? { error: delivery.error } : {}), ...(delivery.url ? { url: delivery.url } : {}), attempts: 0, at: "" };
   }
   return out;
 }

@@ -353,7 +353,7 @@ export function postViewOf(post: StoredEvent, scope: { connections: readonly Acc
   }
   const deliveries = Object.entries(post.deliveries ?? {}).flatMap(([id, delivery]) => {
     if (!delivery || !isPlatform(id)) return [];
-    return [{ platform: id, state: delivery.state, ...(delivery.error ? { error: delivery.error } : {}) }];
+    return [{ platform: id, state: delivery.state, ...(delivery.error ? { error: delivery.error } : {}), ...(delivery.url ? { url: delivery.url } : {}) }];
   });
   const approval = approvalOf(post);
   return {
