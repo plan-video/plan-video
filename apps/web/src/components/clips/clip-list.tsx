@@ -226,8 +226,8 @@ export function ClipList(props: ClipListProps) {
                 classList={{ "bg-(--plane-layer-2)": props.active === clip.id, "hover:bg-(--plane-layer-1)": props.active !== clip.id }}
                 onClick={() => props.onOpen(clip.id)}
               >
-                <span class="relative w-24 shrink-0">
-                  <StoryboardThumb board={props.board} seconds={(clip.start + clip.end) / 2} still={clip.thumb} class="w-24" />
+                <span class="relative w-[clamp(96px,38%,144px)] shrink-0">
+                  <StoryboardThumb board={props.board} seconds={(clip.start + clip.end) / 2} still={clip.thumb} class="w-full" />
                   <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium tabular-nums text-white">
                     {Math.round(clipLength(clip))}s
                   </span>
@@ -354,8 +354,8 @@ function ViewerList(props: {
                     classList={{ "bg-(--plane-layer-2)": current(), "hover:bg-(--plane-layer-1)": !current() }}
                     onClick={() => (row.edit ? props.onOpen(row.edit.id) : row.viewer && props.onOpenViewer?.(row.viewer))}
                   >
-                    <span class="relative w-24 shrink-0">
-                      <StoryboardThumb board={row.viewer?.thumb ? null : props.board} seconds={row.start + seconds() / 2} still={row.viewer?.thumb ?? undefined} class="w-24" />
+                    <span class="relative w-[clamp(96px,38%,144px)] shrink-0">
+                      <StoryboardThumb board={row.viewer?.thumb ? null : props.board} seconds={row.start + seconds() / 2} still={row.viewer?.thumb ?? undefined} class="w-full" />
                       <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium tabular-nums text-white">{Math.round(seconds())}s</span>
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col justify-between gap-0.5 pb-1">

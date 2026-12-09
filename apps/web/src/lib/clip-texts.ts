@@ -83,7 +83,7 @@ export function addText(
   clip: TextClip,
   at: number,
   id: string,
-  like?: ClipText,
+  like?: Partial<Pick<ClipText, "width" | "size" | "look" | "color" | "align" | "motion">>,
 ): ClipText {
   const now = toClipTime(clip, at);
   const showing = (clip.texts ?? []).filter((text) => {

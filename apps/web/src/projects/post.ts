@@ -67,7 +67,8 @@ export type PostOptions = {
   texts?: TextOnPost[];
 };
 
-type Trim = { start: number; duration: number };
+/** `layoutId`: shown in this layout in place of the post's own. */
+type Trim = { start: number; duration: number; layoutId?: string };
 
 /** A GIF as its numbered `frames` at `frameRate`, or a video as the picture's own file; shown `width` × `height` px. */
 type MovingFiles = { frames?: File[]; frameRate?: number; muted?: boolean; width: number; height: number };
@@ -114,7 +115,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
       for (const piece of Array.isArray(trim) ? trim : [trim]) {
         const sourceIn = piece ? Math.min(Math.max(0, piece.start), asset.duration) : 0;
         const duration = piece ? Math.min(piece.duration, asset.duration - sourceIn) : asset.duration;
-        if (duration > 0) clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}) });
+        if (duration > 0) clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}), ...(piece?.layoutId ? { layoutId: piece.layoutId } : {}) });
       }
     }
     if ((options.transcript?.length || options.aside?.length) && clips.length) {

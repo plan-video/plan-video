@@ -15,7 +15,8 @@ import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, 
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
-import { clipLength } from "@/lib/clip-cuts";
+import { clipLength, toBroadcast } from "@/lib/clip-cuts";
+import { layoutAt } from "@/lib/clip-layouts";
 import { textAlignOf, textWindow, type ClipText } from "@/lib/clip-texts";
 import { visualPose } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
@@ -895,15 +896,20 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   let killBoxes: KillBox[] = [];
   let hookSeconds = clip.hook.seconds;
   if (source && sourceWidth && sourceHeight) {
-    const { slots, crops } = postLayout(clip.layout, { width: sourceWidth, height: sourceHeight }, clip.crops, clip.picture);
-    shownSlots = slots;
-    frame = { crops, source: { width: sourceWidth, height: sourceHeight }, picture: clip.picture };
-    auto = captionsPlace(slots, postHook(clip));
+    const size = { width: sourceWidth, height: sourceHeight };
+    // Words and kills sit where the clip's own layout wants them, as the post puts them.
+    const own = postLayout(clip.layout, size, clip.crops, clip.picture);
+    // The last frame still belongs to the part it ends.
+    const playing = layoutAt(clip, toBroadcast(clip, Math.min(time, clipLength(clip) - 0.001)));
+    const { slots, crops } = playing === clip.layout ? own : postLayout(playing, size, clip.crops, clip.picture);
+    shownSlots = own.slots;
+    frame = { crops: own.crops, source: size, picture: clip.picture };
+    auto = captionsPlace(own.slots, postHook(clip));
     if (kills.length) {
       const drawn = kills.map((kill) => ({ width: kill.picture.width, height: kill.picture.height, start: kill.start, end: kill.end }));
-      killBoxes = killfeedBoxes(slots, drawn, frame, killPlace(clip));
+      killBoxes = killfeedBoxes(own.slots, drawn, frame, killPlace(clip));
       const hook = postHook(clip);
-      if (hook) hookSeconds = hookSecondsBeside(slots, hook, killBoxes, killPlace(clip));
+      if (hook) hookSeconds = hookSecondsBeside(own.slots, hook, killBoxes, killPlace(clip));
       if (clip.captions.on) auto = captionsClearOfKills(auto * LAYOUT_HEIGHT, clip.captions.size, killBoxes) / LAYOUT_HEIGHT;
     }
     if (clip.captions.y === null) middle = auto * LAYOUT_HEIGHT * scale;

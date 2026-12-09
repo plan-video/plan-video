@@ -78,6 +78,8 @@ type TrimBarProps = {
   /** Moves a cut's edges; false when that's refused. */
   onMoveCut(cut: Cut, next: Cut): boolean;
   api?(api: TrimBarApi): void;
+  /** A row over the frames, on the bar's clock. */
+  above?(view: TrimView): JSX.Element;
   /** Rows under the frames, on the bar's clock. */
   lanes?(view: TrimView): JSX.Element;
   /** Drawn along the frames' bottom edge; never takes a press. */
@@ -101,14 +103,19 @@ const SNAP = 7;
 const DROP_BELOW = 24;
 /** The narrowest stretch the bar zooms in to show, in seconds. */
 const LEAST_VIEW = 2;
-const FRAMES_HEIGHT = 48;
-const WAVE_HEIGHT = 28;
+const FRAMES_HEIGHT = 60;
+const WORDS_HEIGHT = 22;
+const WAVE_HEIGHT = 30;
+/** A pause this long, in seconds, starts a new line of words. */
+const LINE_PAUSE = 0.6;
+const LINE_WORDS = 12;
 const STRIPES = "repeating-linear-gradient(135deg, currentColor 0 1.5px, transparent 1.5px 6px)";
 
 export function TrimBar(props: TrimBarProps) {
   let track!: HTMLDivElement;
   let canvas!: HTMLCanvasElement;
   let wave!: HTMLCanvasElement;
+  let said!: HTMLCanvasElement;
   const [width, setWidth] = createSignal(0);
   const [dragging, setDragging] = createSignal<Edge | null>(null);
   const [hover, setHover] = createSignal<number | null>(null);
@@ -277,16 +284,41 @@ export function TrimBar(props: TrimBarProps) {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // Words show once they fit, so cuts can land between them.
-    ctx.font = `500 10px ${style.fontFamily}`;
+  };
+
+  /** What was said, a line to each stretch of talk; zoomed in far enough, each word at its moment so cuts can land between them. */
+  const drawWords = () => {
+    const box = fresh(said, WORDS_HEIGHT);
+    if (!box) return;
+    const { ctx, w, h } = box;
+    const style = getComputedStyle(said);
+    const [first, shown] = [from(), span()];
+    const x = (seconds: number) => ((seconds - first) / shown) * w;
+    ctx.font = `500 11px ${style.fontFamily}`;
     ctx.textBaseline = "middle";
-    ctx.fillStyle = getComputedStyle(track).color;
-    const words = labels();
-    // Too many seconds per pixel and no word fits: skip measuring them all.
-    if ((0.6 / shown) * w < 12) return;
-    for (const { start, room, text } of words) {
-      if (start + room < first || start > first + shown) continue;
-      if (ctx.measureText(text).width + 4 <= (room / shown) * w) ctx.fillText(text, ((start - first) / shown) * w + 2, h / 2 + 0.5);
+    for (const line of lines()) {
+      const left = x(line.start);
+      const right = x(line.end);
+      if (right < 0 || left > w || right - left < 6) continue;
+      ctx.fillStyle = style.color;
+      ctx.save();
+      ctx.beginPath();
+      // A gap at each line's end keeps two lines from reading as one.
+      ctx.rect(left + 1, 0, right - left - 8, h);
+      ctx.clip();
+      const words = line.words;
+      if (words.every((word) => ctx.measureText(word.text).width + 4 <= x(word.start + word.room) - x(word.start))) {
+        for (const word of words) ctx.fillText(word.text, x(word.start) + 3, h / 2 + 0.5);
+      } else {
+        const room = right - left - 14;
+        let text = words.map((word) => word.text).join(" ");
+        if (ctx.measureText(text).width > room) {
+          while (text.length > 1 && ctx.measureText(`${text}…`).width > room) text = text.slice(0, -1);
+          text = text.length > 1 ? `${text.trimEnd()}…` : "";
+        }
+        ctx.fillText(text, left + 5, h / 2 + 0.5);
+      }
+      ctx.restore();
     }
   };
   /** Each word and the seconds its label may take: itself and the quiet after it, up to the next word. */
@@ -296,8 +328,21 @@ export function TrimBar(props: TrimBarProps) {
       let j = i + 1;
       while (j < words.length && words[j]!.start < word.end) j++;
       const next = words[j]?.start ?? Infinity;
-      return { start: word.start, room: Math.max(word.end, Math.min(next, word.end + 0.6)) - word.start, text: word.text.trim() };
+      return { start: word.start, end: word.end, room: Math.max(word.end, Math.min(next, word.end + 0.6)) - word.start, text: word.text.trim() };
     });
+  });
+  /** The words in stretches of talk: a pause, the end of a sentence or a long run starts the next. */
+  const lines = createMemo(() => {
+    const out: { start: number; end: number; words: ReturnType<typeof labels> }[] = [];
+    for (const word of labels()) {
+      const last = out[out.length - 1];
+      const previous = last?.words[last.words.length - 1];
+      if (last && previous && word.start - previous.end < LINE_PAUSE && !/[.?!]$/.test(previous.text) && last.words.length < LINE_WORDS) {
+        last.words.push(word);
+        last.end = Math.max(last.end, word.end);
+      } else out.push({ start: word.start, end: word.end, words: [word] });
+    }
+    return out;
   });
 
   // Drawn once a frame at most, however many wheel or pointer events arrive in it.
@@ -314,6 +359,7 @@ export function TrimBar(props: TrimBarProps) {
   };
   const paintFrames = once(drawFrames);
   const paintWave = once(drawWave);
+  const paintWords = once(drawWords);
   createEffect(() => {
     void props.frames;
     void zoomed();
@@ -325,12 +371,18 @@ export function TrimBar(props: TrimBarProps) {
   });
   createEffect(() => {
     void props.peaks;
-    void labels();
     void loudest();
     void from();
     void span();
     void width();
     paintWave();
+  });
+  createEffect(() => {
+    void lines();
+    void from();
+    void span();
+    void width();
+    if (lines().length) paintWords();
   });
 
   onMount(() => {
@@ -561,12 +613,21 @@ export function TrimBar(props: TrimBarProps) {
             )}
           </For>
         </div>
-        <div class="relative mt-1 h-[78px] cursor-pointer" onPointerDown={pick}>
+        {props.above?.(view)}
+        <div class="relative mt-1 cursor-pointer" style={{ height: `${FRAMES_HEIGHT + (lines().length ? WORDS_HEIGHT : 0) + WAVE_HEIGHT}px` }} onPointerDown={pick}>
           <div class="pointer-events-none absolute inset-0 overflow-hidden rounded-lg bg-(--plane-layer-1)">
-            <canvas ref={canvas} class="absolute inset-x-0 top-0 h-12 w-full" aria-hidden="true" />
+            <canvas ref={canvas} class="absolute inset-x-0 top-0 w-full" style={{ height: `${FRAMES_HEIGHT}px` }} aria-hidden="true" />
+            <canvas
+              ref={said}
+              class="absolute inset-x-0 w-full bg-(--plane-surface-1) text-muted-foreground"
+              classList={{ hidden: !lines().length }}
+              style={{ top: `${FRAMES_HEIGHT}px`, height: `${WORDS_HEIGHT}px` }}
+              aria-hidden="true"
+            />
             <canvas
               ref={wave}
-              class="absolute inset-x-0 bottom-0 h-7 w-full bg-(--plane-surface-2) text-muted-foreground"
+              class="absolute inset-x-0 bottom-0 w-full bg-(--plane-surface-2) text-muted-foreground"
+              style={{ height: `${WAVE_HEIGHT}px` }}
               aria-hidden="true"
             />
             <Index each={props.cuts}>
@@ -582,7 +643,7 @@ export function TrimBar(props: TrimBarProps) {
             <div class="absolute inset-y-0 right-0 bg-(--plane-surface-1)/80" style={{ width: `max(0px, calc(${100 - at(props.end)}% + ${HANDLE}px))` }} />
             {props.marks?.(view)}
             <Show when={!props.frames}>
-              <span class="absolute inset-x-0 top-0 grid h-12 place-items-center text-xs text-muted-foreground">{t("Loading…")}</span>
+              <span class="absolute inset-x-0 top-0 grid place-items-center text-xs text-muted-foreground" style={{ height: `${FRAMES_HEIGHT}px` }}>{t("Loading…")}</span>
             </Show>
           </div>
           <div class="pointer-events-none absolute inset-0 rounded-lg border border-(--plane-border-subtle)" />

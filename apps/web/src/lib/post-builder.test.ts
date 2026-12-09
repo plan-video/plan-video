@@ -596,6 +596,26 @@ describe("layout lines", () => {
     const faded = buildPost({ ...spec, lines: { width: 6, color: "#FFFFFF", opacity: 0.5 } }).children.filter((child) => child.tag === "rect");
     expect(faded.every((child) => child.props.opacity === 0.5)).toBe(true);
   });
+
+  it("shows a part in a layout of its own: its picture, its sound, its lines and its kill flashes", () => {
+    const parts = [
+      { src: "clip.mp4", ...source, duration: 4 },
+      { src: "clip.mp4", ...source, duration: 3, sourceIn: 4, layoutId: "fullscreen" },
+      { src: "clip.mp4", ...source, duration: 3, sourceIn: 7 },
+    ];
+    const scene = buildPost({ name: "Clip", clips: parts, layoutId: "split", captions: null, crops: { facecam: { x: 0, y: 0, width: 0.25, height: 0.25 } }, lines: { width: 6, color: "#FFFFFF" }, visuals: [{ kind: "killFlash", strength: "medium", start: 5, end: 5.27 }] });
+    const picture = scene.children[0]!.children;
+    const tracks = picture.filter((child) => child.tag === "sequence");
+    expect(tracks.map((track) => track.children.map((video) => [video.props.name, video.props.start]))).toEqual([
+      [["Facecam 1", 0], ["Gameplay 2", 4], ["Facecam 3", 7]],
+      [["Gameplay 1", 0], ["Gameplay 3", 7]],
+    ]);
+    expect(tracks.flatMap((track) => track.children).filter((video) => !video.props.muted).map((video) => video.props.name)).toEqual(["Gameplay 2", "Gameplay 1", "Gameplay 3"]);
+    expect(new Set(picture.filter((child) => child.props.name === "Line").map((line) => `${line.props.start}-${line.props.end}`))).toEqual(new Set(["0-4", "7-10"]));
+    const flashAt = picture.findIndex((child) => child.props.name === "Kill flash");
+    expect(picture[flashAt]!.props).toMatchObject({ x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, start: 5 });
+    expect(picture[flashAt - 1]).toBe(tracks[0]);
+  });
 });
 
 describe("the post's sound", () => {

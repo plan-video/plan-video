@@ -46,6 +46,7 @@ import {
   withCuts,
   type Cut,
 } from "@/lib/clip-cuts";
+import { layoutAt } from "@/lib/clip-layouts";
 import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
@@ -84,6 +85,7 @@ import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
 import { CropEditor } from "./crop-editor";
+import { LayoutStrip } from "./clip-layout-strip";
 import { FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
 import { ClipLanes, ClipMarks } from "./clip-lanes";
 
@@ -243,7 +245,7 @@ export function ClipEditor(props: ClipEditorProps) {
     editingPicture() ??
     (editingText() ? TEXT_BOX + editingText() : null) ??
     (tagPanelOpen() && props.clip.tag?.on ? TAG_ID : null) ??
-    (inspectorTab() === "extensions" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
+    (inspectorTab() === "extras" && openedExtension() === KILLFEED_EXTENSION && props.clip.killfeed?.on ? KILLFEED_ID : null);
 
   /** The corner the preview last put the mark in, for the export to match. */
   let markSide: MarkSide = "right";
@@ -408,9 +410,7 @@ export function ClipEditor(props: ClipEditorProps) {
     grabbed = true;
     setChosenBox(hit.id);
     if (hit.id.startsWith(TEXT_BOX)) {
-      showInspectorTab("extensions");
-      openExtension(null);
-      setEditingPicture(null);
+      showInspectorTab("text");
       const text = props.clip.texts?.find((entry) => TEXT_BOX + entry.id === hit.id);
       setEditingText(text?.id ?? null);
       // From the text's own middle: a left or right align draws its words off it.
@@ -419,7 +419,7 @@ export function ClipEditor(props: ClipEditorProps) {
       return;
     }
     if (hit.id === KILLFEED_ID) {
-      showInspectorTab("extensions");
+      showInspectorTab("extras");
       openExtension(KILLFEED_EXTENSION);
       const anchor = killAnchor(ctx) ?? { x: hit.box.x + hit.box.width / 2, y: hit.box.y };
       dragged = { id: hit.id, dx: at.x - anchor.x, dy: at.y - anchor.y };
@@ -427,16 +427,13 @@ export function ClipEditor(props: ClipEditorProps) {
       return;
     }
     if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
-      showInspectorTab("extensions");
+      showInspectorTab("extras");
       openExtension(hit.id === TAG_ID ? TAG_EXTENSION : CHAT_EXTENSION);
       dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
       hold(event);
       return;
     }
-    if (props.clip.images?.find((image) => image.id === hit.id)?.on === "free") {
-      showInspectorTab("extensions");
-      openExtension(null);
-    } else showInspectorTab("captions");
+    showInspectorTab(props.clip.images?.find((image) => image.id === hit.id)?.on === "free" ? "media" : "captions");
     setEditingPicture(hit.id);
     dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
     hold(event);
@@ -1114,7 +1111,7 @@ export function ClipEditor(props: ClipEditorProps) {
           <div class="flex size-full items-center justify-center gap-4 [container-type:size]">
           <Show when={cropping()}>
             <div class="shrink-0" style={{ width: CROP_WIDTH }}>
-              <CropEditor layout={props.clip.layout} crops={props.clip.crops} picture={props.clip.picture} source={ready() ? player : null} onChange={setCrop} />
+              <CropEditor layout={layoutAt(props.clip, playhead())} crops={props.clip.crops} picture={props.clip.picture} source={ready() ? player : null} onChange={setCrop} />
             </div>
           </Show>
           <div
@@ -1229,7 +1226,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 <Redo2 class={GLYPH} aria-hidden="true" />
               </Button>
               <span class="mx-1.5 h-4 w-px bg-(--plane-border-subtle)" aria-hidden="true" />
-              <Button variant="ghost" class={TOOL} title={t("Split at the playhead (S)")} aria-label={t("Split")} disabled={!ready()} onClick={split}>
+              <Button variant="ghost" class={TOOL} title={t("Split at the playhead (S). Each part can then have its own layout.")} aria-label={t("Split")} disabled={!ready()} onClick={split}>
                 <SplitIcon class={GLYPH} aria-hidden="true" />
                 <span class="max-md:sr-only">{t("Split")}</span>
               </Button>
@@ -1355,13 +1352,14 @@ export function ClipEditor(props: ClipEditorProps) {
             onRestore={restore}
             onMoveCut={moveCut}
             api={(api) => setBar(() => api)}
+            above={(view) => <LayoutStrip view={view} clip={props.clip} splits={shownSplits()} at={playhead()} update={props.update} onSeek={seekTo} />}
             lanes={(view) => <ClipLanes view={view} video={props.video} clip={props.clip} update={props.update} onSeek={seekTo} />}
             marks={(view) => <ClipMarks view={view} video={props.video} clip={props.clip} />}
           />
         </div>
       </section>
 
-      <aside class="flex w-[clamp(340px,18vw,440px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
+      <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
         <ClipInspector
           video={props.video}
           clip={props.clip}

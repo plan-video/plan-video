@@ -4,6 +4,7 @@
 
 // Words read aloud on a clip: the hook, texts and captions as they show, and voiceovers typed in at the playhead.
 
+import Play from "lucide-solid/icons/play";
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { toast } from "somoto";
 
@@ -32,11 +33,13 @@ import {
   VoiceRefused,
   lastVoice,
   rememberVoice,
+  voiceOf,
 } from "@/lib/voiceover";
 
 import { textVoiceReady, type ClipText } from "@/lib/clip-texts";
 
 import { madeCaptionVoice, makeClipVoice, unvoicedLines } from "./clip-voice";
+import { showInspectorTab } from "./clip-inspector";
 import { Section } from "./inspector-parts";
 
 type VoiceProps = {
@@ -632,87 +635,153 @@ export function VoiceoverSection(props: VoiceProps) {
     });
 
   return (
-    <Section title={t("Voiceover")}>
-      <textarea
-        class={cx(fieldControlBase, "min-h-16 resize-none py-1.5")}
-        maxLength={MOST_VOICE_CHARACTERS}
-        placeholder={t("Type what the voice says")}
-        aria-label={t("What the voice says")}
-        value={text()}
-        onInput={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
-            void add();
-        }}
-      />
-      <VoicePicker
-        compact
-        value={voice()}
-        onChange={(id) => {
-          setVoice(id);
-          rememberVoice(id);
-        }}
-      />
-      <Button
-        class="w-full"
-        disabled={!text().trim() || making()}
-        onClick={() => void add()}
-      >
-        <Show when={making()} fallback={t("Add voiceover")}>
-          <Icon name="spinner-loader" class="size-4 animate-spin" />
-          {t("Making the voice…")}
+    <>
+      <Section title={t("Voiceover")}>
+        <Show when={voiceovers().length}>
+          <FieldGroup label={t("On this clip")} class="gap-2">
+            <ul class="flex flex-col gap-1">
+              <For each={voiceovers()}>
+                {(entry) => (
+                  <li class="flex h-8 items-center gap-2 rounded-md bg-accent pl-1 pr-1">
+                    <button
+                      type="button"
+                      class="h-6 shrink-0 rounded px-1.5 text-xs tabular-nums text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                      title={t("Go to it")}
+                      onClick={() => props.onSeek(entry.at)}
+                    >
+                      {clock(Math.max(0, entry.at - props.clip.start), true)}
+                    </button>
+                    <button
+                      type="button"
+                      class="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                      aria-label={t("Play it")}
+                      title={t("Play it")}
+                      onClick={() => void hear(entry.file)}
+                    >
+                      <Play class="size-3 translate-x-px" fill="currentColor" aria-hidden="true" />
+                    </button>
+                    <span
+                      class="min-w-0 flex-1 truncate text-xs text-foreground"
+                      title={entry.voice.text}
+                    >
+                      {entry.voice.text}
+                    </span>
+                    <span class="shrink-0 text-xs text-muted-foreground">
+                      {voiceOf(entry.voice.voice).name}
+                    </span>
+                    <button
+                      type="button"
+                      class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                      aria-label={t("Remove")}
+                      title={t("Remove")}
+                      onClick={() => remove(entry.id)}
+                    >
+                      <Icon name="trash" class="size-3.5" />
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </FieldGroup>
+          <SliderRow
+            label={t("Voiceover volume")}
+            value={Math.round(volume() * 100)}
+            min={0}
+            max={100}
+            values={
+              <span class="text-xs tabular-nums text-foreground">
+                {t("{percent}%", { percent: Math.round(volume() * 100) })}
+              </span>
+            }
+            onChange={(next) =>
+              props.update((clip) => {
+                for (const effect of clip.effects ?? [])
+                  if (isVoiceover(effect)) effect.volume = Math.round(next) / 100;
+              })
+            }
+          />
         </Show>
-      </Button>
-      <Show when={voiceovers().length}>
-        <ul class="flex flex-col gap-1">
-          <For each={voiceovers()}>
-            {(entry) => (
-              <li class="flex h-8 items-center gap-2 rounded-md bg-accent pl-1 pr-1">
-                <button
-                  type="button"
-                  class="h-6 shrink-0 rounded px-1.5 text-xs tabular-nums text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                  title={t("Go to it")}
-                  onClick={() => props.onSeek(entry.at)}
-                >
-                  {clock(Math.max(0, entry.at - props.clip.start), true)}
-                </button>
-                <span
-                  class="min-w-0 flex-1 truncate text-xs text-foreground"
-                  title={entry.voice.text}
-                >
-                  {entry.voice.text}
-                </span>
-                <button
-                  type="button"
-                  class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                  aria-label={t("Remove")}
-                  title={t("Remove")}
-                  onClick={() => remove(entry.id)}
-                >
-                  <Icon name="trash" class="size-3.5" />
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
-        <SliderRow
-          label={t("Voiceover volume")}
-          value={Math.round(volume() * 100)}
-          min={0}
-          max={100}
-          values={
-            <span class="text-xs tabular-nums text-foreground">
-              {t("{percent}%", { percent: Math.round(volume() * 100) })}
-            </span>
+        <FieldGroup
+          label={t("What the voice says")}
+          trailing={
+            <Show when={text().length}>
+              <span class="tabular-nums">
+                {text().length}/{MOST_VOICE_CHARACTERS}
+              </span>
+            </Show>
           }
-          onChange={(next) =>
-            props.update((clip) => {
-              for (const effect of clip.effects ?? [])
-                if (isVoiceover(effect)) effect.volume = Math.round(next) / 100;
-            })
-          }
-        />
-      </Show>
-    </Section>
+        >
+          <textarea
+            class={cx(fieldControlBase, "min-h-16 resize-none py-1.5")}
+            maxLength={MOST_VOICE_CHARACTERS}
+            placeholder={t("Type what the voice says")}
+            aria-label={t("What the voice says")}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+                void add();
+            }}
+          />
+        </FieldGroup>
+        <FieldGroup label={t("Voice")}>
+          <VoicePicker
+            value={voice()}
+            onChange={(id) => {
+              setVoice(id);
+              rememberVoice(id);
+            }}
+          />
+        </FieldGroup>
+        <Button
+          class="w-full"
+          disabled={!text().trim() || making()}
+          onClick={() => void add()}
+        >
+          <Show
+            when={making()}
+            fallback={t("Add voiceover at {time}", {
+              time: clock(Math.max(0, at() - props.clip.start), true),
+            })}
+          >
+            <Icon name="spinner-loader" class="size-4 animate-spin" />
+            {t("Making the voice…")}
+          </Show>
+        </Button>
+      </Section>
+      <ReadAloud {...props} />
+    </>
+  );
+}
+
+/** The captions and hook, read aloud by their own voices, switched on from here as well as from their tabs. */
+function ReadAloud(props: VoiceProps) {
+  const captions = () => props.clip.captions.on && (!!props.clip.captions.voice || captionVoiceLines(props.clip).length > 0);
+  const hook = () => props.clip.hook.on && !!props.clip.hook.text.trim();
+  const row = (label: string, tab: "captions" | "hook", voice: string | undefined, button: JSX.Element) => (
+    <div class="flex h-9 items-center gap-2 rounded-md bg-accent pr-1.5 pl-1">
+      <button
+        type="button"
+        class="flex h-7 min-w-0 flex-1 items-baseline gap-2 rounded px-1.5 text-left outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring"
+        title={t("Open {label}", { label })}
+        onClick={() => showInspectorTab(tab)}
+      >
+        <span class="shrink-0 self-center text-xs text-foreground">{label}</span>
+        <Show when={voice}>
+          {(id) => <span class="min-w-0 truncate self-center text-xs text-muted-foreground">{voiceOf(id()).name}</span>}
+        </Show>
+      </button>
+      {button}
+    </div>
+  );
+  return (
+    <Show when={captions() || hook()}>
+      <Section title={t("Read aloud")}>
+        <div class="flex flex-col gap-1">
+          <Show when={captions()}>{row(t("Captions"), "captions", props.clip.captions.voice?.voice, <CaptionVoiceButton {...props} />)}</Show>
+          <Show when={hook()}>{row(t("Hook"), "hook", props.clip.hook.voice?.voice, <HookVoiceButton {...props} />)}</Show>
+        </div>
+      </Section>
+    </Show>
   );
 }

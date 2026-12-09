@@ -5,8 +5,12 @@
 import AudioLines from "lucide-solid/icons/audio-lines";
 import ClosedCaption from "lucide-solid/icons/closed-caption";
 import FishingHook from "lucide-solid/icons/fishing-hook";
+import ImageIcon from "lucide-solid/icons/image";
+import Mic from "lucide-solid/icons/mic";
+import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
+import Type from "lucide-solid/icons/letter-t";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
@@ -66,6 +70,8 @@ import { CaptionVoiceButton, CaptionVoiceField, HookVoiceButton, HookVoiceField,
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
 import { ColorSection } from "./clip-color";
 import { ExtensionsTab } from "./clip-extensions";
+import { PicturesTab } from "./clip-pictures-tab";
+import { TextEditor, TextsSection, editingText, setEditingText } from "./clip-text-tab";
 import { findClipKills, killsProgress } from "./clip-killfeed-tab";
 import { templateForNewClips } from "./clip-templates";
 import { CropEditor } from "./crop-editor";
@@ -73,17 +79,21 @@ import { CropEditor } from "./crop-editor";
 import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
 
-export type InspectorTab = "layout" | "captions" | "hook" | "effects" | "sound" | "extensions";
+export type InspectorTab = "layout" | "captions" | "hook" | "text" | "media" | "effects" | "color" | "sound" | "voice" | "extras";
 
 type TabIcon = (props: { class?: string }) => JSX.Element;
 
-const TABS: { id: InspectorTab; label: string; icon: TabIcon; tint: string }[] = [
-  { id: "layout", label: msg({ message: "Layout", context: "short tab name" }), icon: StackedFrameIcon, tint: "bg-blue-500/15 text-blue-600 dark:bg-blue-400/15 dark:text-blue-400" },
-  { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption, tint: "bg-yellow-500/20 text-yellow-700 dark:bg-yellow-400/15 dark:text-yellow-400" },
-  { id: "hook", label: msg("Hook"), icon: FishingHook, tint: "bg-orange-500/15 text-orange-600 dark:bg-orange-400/15 dark:text-orange-400" },
-  { id: "effects", label: msg("Effects"), icon: Sparkles, tint: "bg-violet-500/15 text-violet-600 dark:bg-violet-400/15 dark:text-violet-400" },
-  { id: "sound", label: msg("Sound"), icon: AudioLines, tint: "bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/15 dark:text-cyan-400" },
-  { id: "extensions", label: msg("Elements"), icon: Sticker, tint: "bg-emerald-500/15 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-400" },
+const TABS: { id: InspectorTab; label: string; icon: TabIcon }[] = [
+  { id: "layout", label: msg({ message: "Layout", context: "short tab name" }), icon: StackedFrameIcon },
+  { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption },
+  { id: "hook", label: msg("Hook"), icon: FishingHook },
+  { id: "text", label: msg("Text"), icon: Type },
+  { id: "media", label: msg("Media"), icon: ImageIcon },
+  { id: "effects", label: msg("Effects"), icon: Sparkles },
+  { id: "color", label: msg("Color"), icon: Palette },
+  { id: "sound", label: msg("Sound"), icon: AudioLines },
+  { id: "voice", label: msg({ message: "Voice", context: "short tab name" }), icon: Mic },
+  { id: "extras", label: msg("Extras"), icon: Sticker },
 ];
 
 /** A tall clip split in two: the cam stacked over the game. */
@@ -147,17 +157,22 @@ export function ClipInspector(props: InspectorProps) {
     const id = editingPicture();
     return id ? props.clip.images?.find((image) => image.id === id && image.on === "captions") : undefined;
   });
-  createEffect(on(tab, () => setEditingPicture(null), { defer: true }));
-  onCleanup(() => setEditingPicture(null));
+  const text = () => props.clip.texts?.find((entry) => entry.id === editingText());
+  const leave = () => {
+    setEditingPicture(null);
+    setEditingText(null);
+  };
+  createEffect(on(tab, leave, { defer: true }));
+  onCleanup(leave);
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
+      {/* A rail down the right edge on wide screens, so the tab's own controls get the full height. */}
       <div
-        class="grid shrink-0 gap-1 px-2 pt-2 pb-1"
-        style={{ "grid-template-columns": `repeat(${TABS.length}, minmax(min-content, 1fr))` }}
+        class="grid shrink-0 auto-cols-[minmax(64px,1fr)] grid-flow-col gap-1 overflow-x-auto px-2 pt-2 pb-1 lg:order-last lg:flex lg:w-[76px] lg:flex-col lg:overflow-y-auto lg:border-l lg:border-(--plane-border-subtle) lg:p-1.5"
         role="tablist"
         aria-label={t("Edit")}
       >
-        <For each={TABS}>{(entry) => <InspectorTabButton id={entry.id} label={t(entry.label)} icon={entry.icon} tint={entry.tint} />}</For>
+        <For each={TABS}>{(entry) => <InspectorTabButton id={entry.id} label={t(entry.label)} icon={entry.icon} />}</For>
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20">
         <Switch>
@@ -173,16 +188,27 @@ export function ClipInspector(props: InspectorProps) {
           <Match when={tab() === "hook"}>
             <HookTab {...props} />
           </Match>
+          <Match when={tab() === "text" && text()}>{(shown) => <TextEditor {...props} text={shown()} />}</Match>
+          <Match when={tab() === "text"}>
+            <TextsSection {...props} />
+          </Match>
+          <Match when={tab() === "media"}>
+            <PicturesTab {...props} />
+          </Match>
           <Match when={tab() === "effects"}>
-            <VisualEffectsTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+            <VisualEffectsTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} source={props.source} />
+          </Match>
+          <Match when={tab() === "color"}>
             <ColorSection clip={props.clip} update={props.update} source={props.source} />
           </Match>
           <Match when={tab() === "sound"}>
             <AudioTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
-            <VoiceoverSection clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
             <SoundEffects clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
           </Match>
-          <Match when={tab() === "extensions"}>
+          <Match when={tab() === "voice"}>
+            <VoiceoverSection clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+          </Match>
+          <Match when={tab() === "extras"}>
             <ExtensionsTab {...props} />
           </Match>
         </Switch>
@@ -191,22 +217,20 @@ export function ClipInspector(props: InspectorProps) {
   );
 }
 
-function InspectorTabButton(props: { id: InspectorTab; label: string; icon: TabIcon; tint: string }) {
+function InspectorTabButton(props: { id: InspectorTab; label: string; icon: TabIcon }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={tab() === props.id}
-      class="flex flex-col items-center gap-1 rounded-lg px-1 pt-2 pb-1.5 transition-colors focus-ring"
+      class="flex flex-col items-center gap-1.5 rounded-lg px-1 pt-2.5 pb-2 transition-colors focus-ring"
       classList={{
         "bg-secondary text-foreground": tab() === props.id,
         "text-muted-foreground hover:bg-accent hover:text-foreground": tab() !== props.id,
       }}
       onClick={() => setTab(props.id)}
     >
-      <span class={`grid size-[30px] shrink-0 place-items-center rounded-lg ${props.tint}`}>
-        <props.icon class="size-[17px]" />
-      </span>
+      <props.icon class="size-5 shrink-0" />
       {/* Only labels with no spaces to break at, like Japanese, wrap: hyphenated words such as "Sous-titres" stay whole. */}
       <span class="text-center text-[11.5px] leading-tight font-medium">{props.label.replaceAll("-", "\u2011")}</span>
     </button>
@@ -1304,7 +1328,7 @@ function LineRow(props: {
   );
 }
 
-export function HookTile(props: { look: TextLook; label: string; still?: string | null; active: boolean; onPick(): void }) {
+export function HookTile(props: { look: TextLook; label: string; still?: string | null; active?: boolean; onPick(): void }) {
   return (
     <Tile label={t(props.label)} still={props.still} active={props.active} class="h-14" onPick={props.onPick}>
       <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>

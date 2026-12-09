@@ -22,7 +22,8 @@ type ColorProps = {
   source: HTMLVideoElement | null;
 };
 
-const [adjusting, setAdjusting] = createSignal(false);
+/** Open to start with now Color has a tab of its own; folding it away holds for the visit. */
+const [adjusting, setAdjusting] = createSignal(true);
 
 export function ColorSection(props: ColorProps) {
   const values = createMemo((): GradeValues => ({ ...NEUTRAL_GRADE, ...props.clip.grade }));
@@ -53,13 +54,13 @@ export function ColorSection(props: ColorProps) {
         </Show>
       }
     >
-      <div role="radiogroup" aria-label={t("Color grade")} class="grid grid-cols-3 gap-x-2 gap-y-3">
-        <Tile label={t("No look")} active={!values().look} class="h-14" onPick={() => pickLook("")}>
+      <div role="radiogroup" aria-label={t("Color grade")} class="grid grid-cols-2 gap-x-2 gap-y-3">
+        <Tile label={t("No look")} active={!values().look} class="h-16" onPick={() => pickLook("")}>
           <GradedStill still={still()} values={withLook("")} />
         </Tile>
         <For each={LOOK_OPTIONS}>
           {(option) => (
-            <Tile label={t(option.label)} active={values().look === option.id} class="h-14" onPick={() => pickLook(option.id)}>
+            <Tile label={t(option.label)} active={values().look === option.id} class="h-16" onPick={() => pickLook(option.id)}>
               <GradedStill still={still()} values={withLook(option.id)} />
             </Tile>
           )}

@@ -88,13 +88,20 @@ function inFocus(item: LaneItem): boolean {
       return item.kind === "hook";
     case "captions":
       return item.kind === "picture" && item.image.on === "captions";
+    case "text":
+      return item.kind === "text";
+    case "media":
+      return freePicture(item);
     case "effects":
       return item.kind === "visual";
     case "sound":
-      return item.kind === "sound" || item.kind === "music";
-    case "extensions": {
+      return item.kind === "music" || (item.kind === "sound" && !isVoiceover(item.effect));
+    case "voice":
+      return item.kind === "sound" && isVoiceover(item.effect);
+    case "extras": {
       const open = openedExtension();
-      return (item.kind === "chat" && open === CHAT_EXTENSION) || (item.kind === "tag" && open === TAG_EXTENSION) || (item.kind === "kill" && open === KILLFEED_EXTENSION) || ((freePicture(item) || item.kind === "text") && open === null);
+      const extension = item.kind === "chat" ? CHAT_EXTENSION : item.kind === "tag" ? TAG_EXTENSION : item.kind === "kill" ? KILLFEED_EXTENSION : undefined;
+      return !!extension && (open === null || open === extension);
     }
     default:
       return false;
@@ -230,27 +237,23 @@ export function ClipLanes(props: ClipLanesProps) {
       case "hook":
         return showInspectorTab("hook");
       case "text":
-        showInspectorTab("extensions");
-        openExtension(null);
-        setEditingPicture(null);
+        showInspectorTab("text");
         return setEditingText(item.text.id);
       case "picture":
         if (item.image.on === "hook") return showInspectorTab("hook");
-        if (item.image.on === "free") {
-          showInspectorTab("extensions");
-          openExtension(null);
-        } else showInspectorTab("captions");
+        showInspectorTab(item.image.on === "free" ? "media" : "captions");
         return setEditingPicture(item.image.id);
       case "visual":
         showInspectorTab("effects");
         return openVisualEffect(item.effect.id);
       case "sound":
+        return showInspectorTab(isVoiceover(item.effect) ? "voice" : "sound");
       case "music":
         return showInspectorTab("sound");
       case "tag":
       case "chat":
       case "kill":
-        showInspectorTab("extensions");
+        showInspectorTab("extras");
         return openExtension(item.kind === "tag" ? TAG_EXTENSION : item.kind === "chat" ? CHAT_EXTENSION : KILLFEED_EXTENSION);
     }
   };

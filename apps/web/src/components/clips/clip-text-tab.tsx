@@ -17,6 +17,7 @@ import {
 } from "solid-js";
 
 import { getTextLook } from "@plan.video/runtime";
+import type { TextLookName } from "@plan.video/jsx";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import {
@@ -48,12 +49,10 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 
 import { useFont } from "./clip-canvas";
-import { openExtension } from "./clip-extensions";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
 import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
 import { AutoValue, Section, useStill } from "./inspector-parts";
-import { setEditingPicture } from "./picture-style";
 
 type TextTabProps = {
   clip: ClipEdit;
@@ -72,108 +71,133 @@ export const setEditingText = setEditing;
 /** The text just added, so its box takes the typing straight away, whether its panel opens now or was open. */
 const [focusId, setFocusId] = createSignal<string | null>(null);
 
-/** Adds a text at broadcast second `at`, in the look of the last one added, and opens it to type into. */
+/** Adds a text at broadcast second `at`, sized like the last one added and in its look unless given one, and opens it to type into. */
 export function addTextAt(
   clip: ClipEdit,
   update: TextTabProps["update"],
   at: number,
+  look?: TextLookName,
 ) {
   const start =
     Math.round(Math.min(clip.end - 0.05, Math.max(clip.start, at)) * 100) / 100;
   let id = "";
   update((open) => {
-    id = addText(open, start, newImageId(), open.texts?.at(-1)).id;
+    const last = open.texts?.at(-1);
+    id = addText(open, start, newImageId(), look ? { ...last, look, color: undefined } : last).id;
   });
-  showInspectorTab("extensions");
-  openExtension(null);
-  setEditingPicture(null);
+  showInspectorTab("text");
   setEditing(id);
   setFocusId(id);
 }
 
-/** The Elements tab's text section: add one at the playhead, or open one to change it. */
+function loadTextFonts() {
+  for (const entry of HOOK_LOOKS) {
+    const look = getTextLook(entry.look);
+    if (look) useFont(look, () => {});
+  }
+}
+
+/** The Text tab: add one at the playhead, or start from a style, or open one to change it. */
 export function TextsSection(props: TextTabProps) {
   const texts = createMemo(() =>
     [...(props.clip.texts ?? [])].sort((a, b) => a.at - b.at),
   );
   const shown = (text: ClipText) => textWindow(props.clip, text);
+  const still = useStill(() => props.source ?? null);
+  onMount(loadTextFonts);
   return (
-    <FieldGroup label={t("Text")} class="gap-2">
-      <div class="rounded-lg bg-(--plane-layer-1) p-1">
-        <button
-          type="button"
-          class="flex h-10 w-full items-center justify-center gap-2 rounded-md text-[13px] text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-          onClick={() => addTextAt(props.clip, props.update, props.at ?? props.clip.start)}
-        >
-          <Type class="size-4" aria-hidden="true" />
-          {t("Add text")}
-        </button>
-      </div>
-      <Show when={texts().length}>
-        <ul class="flex flex-col gap-1">
-          <For each={texts()}>
-            {(text) => (
-              <li class="flex h-9 items-center gap-1 rounded-md bg-accent pr-1">
-                <button
-                  type="button"
-                  class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-xs outline-none focus-ring"
-                  title={t("Edit text")}
-                  onClick={() => {
-                    props.onSeek?.(text.at);
-                    setEditing(text.id);
-                  }}
-                >
-                  <span
-                    class="shrink-0 tabular-nums"
-                    classList={{
-                      "text-foreground": !!shown(text),
-                      "text-muted-foreground": !shown(text),
-                    }}
-                    title={
-                      shown(text)
-                        ? undefined
-                        : t(
-                            "Not in the clip: it's in a cut or outside the trim.",
-                          )
-                    }
-                  >
-                    {clock(
-                      shown(text)?.start ??
-                        Math.max(0, text.at - props.clip.start),
-                      true,
-                    )}
-                  </span>
-                  <span
-                    class="min-w-0 truncate"
-                    classList={{
-                      "text-foreground": !!text.text.trim(),
-                      "text-muted-foreground italic": !text.text.trim(),
+    <>
+      <FieldGroup label={t("Text")} class="gap-2">
+        <div class="rounded-lg bg-(--plane-layer-1) p-1">
+          <button
+            type="button"
+            class="flex h-10 w-full items-center justify-center gap-2 rounded-md text-[13px] text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+            onClick={() => addTextAt(props.clip, props.update, props.at ?? props.clip.start)}
+          >
+            <Type class="size-4" aria-hidden="true" />
+            {t("Add text")}
+          </button>
+        </div>
+        <Show when={texts().length}>
+          <ul class="flex flex-col gap-1">
+            <For each={texts()}>
+              {(text) => (
+                <li class="flex h-9 items-center gap-1 rounded-md bg-accent pr-1">
+                  <button
+                    type="button"
+                    class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left text-xs outline-none focus-ring"
+                    title={t("Edit text")}
+                    onClick={() => {
+                      props.onSeek?.(text.at);
+                      setEditing(text.id);
                     }}
                   >
-                    {text.text.trim() || t("Empty text")}
-                  </span>
-                  <Show when={text.voice}>
-                    <Mic
-                      class="size-3.5 shrink-0 text-muted-foreground"
-                      aria-label={t("Read aloud")}
-                    />
-                  </Show>
-                </button>
-                <button
-                  type="button"
-                  class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                  aria-label={t("Remove text")}
-                  title={t("Remove text")}
-                  onClick={() => removeText(props.update, text.id)}
-                >
-                  <Icon name="trash" class="size-3.5" />
-                </button>
-              </li>
+                    <span
+                      class="shrink-0 tabular-nums"
+                      classList={{
+                        "text-foreground": !!shown(text),
+                        "text-muted-foreground": !shown(text),
+                      }}
+                      title={
+                        shown(text)
+                          ? undefined
+                          : t(
+                              "Not in the clip: it's in a cut or outside the trim.",
+                            )
+                      }
+                    >
+                      {clock(
+                        shown(text)?.start ??
+                          Math.max(0, text.at - props.clip.start),
+                        true,
+                      )}
+                    </span>
+                    <span
+                      class="min-w-0 truncate"
+                      classList={{
+                        "text-foreground": !!text.text.trim(),
+                        "text-muted-foreground italic": !text.text.trim(),
+                      }}
+                    >
+                      {text.text.trim() || t("Empty text")}
+                    </span>
+                    <Show when={text.voice}>
+                      <Mic
+                        class="size-3.5 shrink-0 text-muted-foreground"
+                        aria-label={t("Read aloud")}
+                      />
+                    </Show>
+                  </button>
+                  <button
+                    type="button"
+                    class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                    aria-label={t("Remove text")}
+                    title={t("Remove text")}
+                    onClick={() => removeText(props.update, text.id)}
+                  >
+                    <Icon name="trash" class="size-3.5" />
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </FieldGroup>
+      <FieldGroup label={t("Text styles")}>
+        <div class="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">
+          <For each={HOOK_LOOKS}>
+            {(entry) => (
+              <HookTile
+                look={getTextLook(entry.look)!}
+                label={entry.label}
+                still={still()}
+                onPick={() => addTextAt(props.clip, props.update, props.at ?? props.clip.start, entry.look)}
+              />
             )}
           </For>
-        </ul>
-      </Show>
-    </FieldGroup>
+        </div>
+      </FieldGroup>
+    </>
   );
 }
 
@@ -200,12 +224,7 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
     setFocusId(null);
     queueMicrotask(() => area?.focus());
   });
-  onMount(() => {
-    for (const entry of HOOK_LOOKS) {
-      const look = getTextLook(entry.look);
-      if (look) useFont(look, () => {});
-    }
-  });
+  onMount(loadTextFonts);
   return (
     <>
       <div
@@ -219,8 +238,8 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
         <Button
           variant="ghost"
           size="icon-square"
-          aria-label={t("Back to elements")}
-          title={t("Back to elements")}
+          aria-label={t("Back to texts")}
+          title={t("Back to texts")}
           onClick={() => setEditing(null)}
         >
           <Icon name="chevron-left" class="size-4" />

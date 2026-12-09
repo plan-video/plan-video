@@ -107,6 +107,11 @@ describe("clip studio", () => {
     expect(cut.transcript?.flatMap((line) => line.words.map((word) => [word.text, word.start]))).toEqual([["no", 0.2], ["way!", 0.7]]);
     expect(clipMade({ ...clip, cuts: [[1010.6, 1010.9]] })).not.toBe(clipMade(clip));
 
+    // A part in a layout of its own plays as a piece of its own, and makes a new project.
+    const parted = { ...clip, layoutParts: [{ start: 1015, end: 1020, layout: clip.layout === "fullscreen" ? "split" : "fullscreen" }] };
+    expect(clipPostOptions(parted, 4.5).trims).toEqual([[{ start: 4.5, duration: 5 }, { start: 9.5, duration: 5, layoutId: parted.layoutParts[0]!.layout }, { start: 14.5, duration: 15 }]]);
+    expect(clipMade(parted)).not.toBe(clipMade(clip));
+
     // A grade goes to the project only when it changes the picture, and a new one makes a new project.
     expect(clipPostOptions(clip, 0).grade).toBeUndefined();
     expect(clipPostOptions({ ...clip, grade: { lookAmount: 40 } }, 0).grade).toBeUndefined();
@@ -140,11 +145,13 @@ describe("clip studio", () => {
     delete clip.effects;
     clip.hook.seconds = 5;
     clip.splits = [1020];
+    clip.layoutParts = [{ start: 1020, end: 1025, layout: "fullscreen" }];
     expect(before.chats[0]!.at).toBe(1012);
 
     restoreTimeline(clip, before);
     expect(clipTimeline(clip)).toEqual(before);
     expect(clip.splits).toBeUndefined();
+    expect(clip.layoutParts).toBeUndefined();
     clip.chats![0]!.at = 1030;
     expect(before.chats[0]!.at).toBe(1012);
   });

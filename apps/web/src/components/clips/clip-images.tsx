@@ -133,16 +133,35 @@ async function tenorFile(id: string, signal: AbortSignal): Promise<string> {
   return body.url;
 }
 
-/** The library: a shelf per kind, the stream's game first, and the computer's own files, GIFs and videos too unless `still`. */
+/** The library in a dialog, closed once something is picked. */
 export function PicturePicker(props: { open: boolean; game?: string | null; still?: boolean; onOpenChange(open: boolean): void; onPicked(image: Picked): void }) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogPortal>
+        <DialogContent class="flex h-[min(640px,calc(100dvh-2rem))] w-[min(720px,calc(100%-2rem))] flex-col gap-4 p-5 sm:max-w-none">
+          <DialogTitle class="text-[15px] font-medium">{props.still ? t("Add a picture") : t("Add a picture, GIF or video")}</DialogTitle>
+          <PictureLibrary
+            game={props.game}
+            still={props.still}
+            onPicked={(image) => {
+              props.onPicked(image);
+              props.onOpenChange(false);
+            }}
+          />
+        </DialogContent>
+      </DialogPortal>
+    </Dialog>
+  );
+}
+
+/**
+ * The library: a shelf per kind, the stream's game first, and the computer's own files, GIFs and videos too unless `still`.
+ * `panel` lays it out for a narrow inspector that scrolls it, instead of a dialog it fills.
+ */
+export function PictureLibrary(props: { game?: string | null; still?: boolean; panel?: boolean; onPicked(image: Picked): void }) {
   const [shelf, setShelf] = createSignal<PictureShelf["id"]>(shelfFor(props.game).id);
   const [search, setSearch] = createSignal("");
   const [loading, setLoading] = createSignal<string | null>(null);
-  createEffect(() => {
-    if (!props.open) return;
-    setShelf(shelfFor(props.game).id);
-    setSearch("");
-  });
   const current = () => PICTURE_SHELVES.find((entry) => entry.id === shelf())!;
   /** Under group headings while browsing; one flat list while searching. */
   const sections = () => {
@@ -152,15 +171,11 @@ export function PicturePicker(props: { open: boolean; game?: string | null; stil
     for (const picture of found) groups.set(picture.group ?? "", [...(groups.get(picture.group ?? "") ?? []), picture]);
     return [...groups].map(([label, pictures]) => ({ label, pictures }));
   };
-  const done = (image: Picked) => {
-    props.onPicked(image);
-    props.onOpenChange(false);
-  };
   const pick = async (picture: LibraryPicture) => {
     setLoading(picture.id);
     const picked = await libraryPicture(picture);
     setLoading(null);
-    if (picked) done(picked);
+    if (picked) props.onPicked(picked);
   };
   // A link pasted in the search, from Giphy, Tenor or anywhere a GIF or video is, brings that file in.
   const link = () => (props.still ? null : gifLink(search()));
@@ -172,120 +187,138 @@ export function PicturePicker(props: { open: boolean; game?: string | null; stil
     setFetching(true);
     try {
       const file = await linkedFile(found, own.signal);
-      if (!own.signal.aborted) await checked(file, done, false);
+      if (!own.signal.aborted) await checked(file, props.onPicked, false);
+      if (!own.signal.aborted) setSearch("");
     } catch (error) {
       if (!own.signal.aborted) toast(t("That link can't be added"), { description: error instanceof Error ? error.message : undefined });
     } finally {
       if (linkAbort === own) setFetching(false);
     }
   };
-  const stopFetching = () => {
-    linkAbort?.abort();
-    setFetching(false);
-  };
-  createEffect(() => {
-    if (!props.open) stopFetching();
-  });
-  onCleanup(stopFetching);
+  onCleanup(() => linkAbort?.abort());
+  const placeholder = () => (props.still ? t("Search") : t("Search or paste a GIF link"));
+  const searchBox = (
+    <input
+      class={`${fieldControl} max-w-full`}
+      classList={{ "w-44!": props.still && !props.panel, "w-60!": !props.still && !props.panel, "min-w-0 flex-1": props.panel }}
+      type="search"
+      placeholder={placeholder()}
+      aria-label={placeholder()}
+      value={search()}
+      onInput={(event) => setSearch(event.currentTarget.value)}
+      onPaste={(event) => {
+        const found = props.still ? null : gifLink(event.clipboardData?.getData("text") ?? "");
+        if (found) queueMicrotask(() => void addLink(found));
+      }}
+      onKeyDown={(event) => {
+        const found = link();
+        if (event.key === "Enter" && found && !fetching()) void addLink(found);
+      }}
+    />
+  );
+  const shelves = (
+    <Segmented
+      options={PICTURE_SHELVES.map((entry) => ({ id: entry.id, label: entry.id === "reactions" ? t(entry.label) : entry.label }))}
+      value={shelf()}
+      onChange={(id) => {
+        setShelf(id);
+        setSearch("");
+      }}
+    />
+  );
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogPortal>
-        <DialogContent class="flex h-[min(640px,calc(100dvh-2rem))] w-[min(720px,calc(100%-2rem))] flex-col gap-4 p-5 sm:max-w-none">
-          <DialogTitle class="text-[15px] font-medium">{props.still ? t("Add a picture") : t("Add a picture, GIF or video")}</DialogTitle>
+    <>
+      <Show
+        when={props.panel}
+        fallback={
           <div class="flex flex-wrap items-center gap-2">
-            <Segmented options={PICTURE_SHELVES.map((entry) => ({ id: entry.id, label: entry.id === "reactions" ? t(entry.label) : entry.label }))} value={shelf()}
-              onChange={(id) => {
-                setShelf(id);
-                setSearch("");
-              }}
-            />
-            <input
-              class={`${fieldControl} max-w-full`}
-              classList={{ "w-44!": props.still, "w-60!": !props.still }}
-              type="search"
-              placeholder={props.still ? t("Search") : t("Search or paste a GIF link")}
-              aria-label={props.still ? t("Search") : t("Search or paste a GIF link")}
-              value={search()}
-              onInput={(event) => setSearch(event.currentTarget.value)}
-              onPaste={(event) => {
-                const found = props.still ? null : gifLink(event.clipboardData?.getData("text") ?? "");
-                if (found) queueMicrotask(() => void addLink(found));
-              }}
-              onKeyDown={(event) => {
-                const found = link();
-                if (event.key === "Enter" && found && !fetching()) void addLink(found);
-              }}
-            />
+            {shelves}
+            {searchBox}
             <span class="flex-1" />
-            <Button variant="ghost" class="gap-1 pl-1" onClick={() => openFile(done, !!props.still)}>
+            <Button variant="ghost" class="gap-1 pl-1" onClick={() => openFile(props.onPicked, !!props.still)}>
               <Icon name="upload" class="size-5" />
               {t("From your computer")}
             </Button>
           </div>
-          <Show when={link()}>
-            <p class="py-8 text-center text-xs text-muted-foreground" aria-live="polite">
-              {fetching() ? t("Getting it…") : t("Press Enter to add it.")}
-            </p>
-          </Show>
-          <div
-            hidden={!!link()}
-            class="-mx-1 grid min-h-0 flex-1 auto-rows-max gap-1.5 overflow-y-auto px-1 pb-1"
-            classList={{ "grid-cols-[repeat(auto-fill,minmax(88px,1fr))]": current().labelled, "grid-cols-[repeat(auto-fill,minmax(64px,1fr))]": !current().labelled }}
-          >
-            <For each={sections()} fallback={<p class="col-span-full py-8 text-center text-xs text-muted-foreground">{t("Nothing matches that.")}</p>}>
-              {(section, index) => (
-                <>
-                  <Show when={section.label}>
-                    <h3 class="col-span-full px-1 pb-0.5 text-xs font-medium text-muted-foreground" classList={{ "pt-3": index() > 0 }}>
-                      {t(section.label)}
-                    </h3>
-                  </Show>
-                  <For each={section.pictures}>
-                    {(picture) => (
-                      <button
-                        type="button"
-                        class="group flex flex-col items-center gap-1 rounded-lg p-1.5 text-xs text-muted-foreground outline-none hover:bg-(--plane-layer-1) hover:text-foreground focus-ring disabled:opacity-50"
-                        aria-label={picture.name}
-                        title={picture.words ?? picture.name}
-                        disabled={!!loading()}
-                        onClick={() => void pick(picture)}
-                      >
-                        {/* Character art is cut flat at its edges, so it fills a tile where those cuts land on the tile's own edges. */}
-                        <span
-                          class="grid aspect-square w-full place-items-center overflow-hidden"
-                          classList={{ "rounded-md bg-(--plane-layer-2)": current().labelled }}
-                        >
-                          <Show
-                            when={APPLE_EMOJI && picture.emoji}
-                            fallback={
-                              <img
-                                src={picture.url}
-                                alt=""
-                                loading="lazy"
-                                decoding="async"
-                                class="size-full"
-                                classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
-                              />
-                            }
-                          >
-                            <span class="font-[Apple_Color_Emoji] text-[40px] leading-none" aria-hidden="true">
-                              {picture.emoji}
-                            </span>
-                          </Show>
-                        </span>
-                        <Show when={current().labelled}>
-                          <span class="w-full truncate text-center">{picture.name}</span>
-                        </Show>
-                      </button>
-                    )}
-                  </For>
-                </>
-              )}
-            </For>
+        }
+      >
+        <div class="flex flex-col gap-2">
+          <div class="flex items-center gap-1.5">
+            {searchBox}
+            <Button variant="secondary" class="shrink-0 gap-1 pl-1.5" title={t("From your computer")} onClick={() => openFile(props.onPicked, !!props.still)}>
+              <Icon name="upload" class="size-4" />
+              {t("Upload")}
+            </Button>
           </div>
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
+          {shelves}
+        </div>
+      </Show>
+      <Show when={link()}>
+        <p class="py-8 text-center text-xs text-muted-foreground" aria-live="polite">
+          {fetching() ? t("Getting it…") : t("Press Enter to add it.")}
+        </p>
+      </Show>
+      <div
+        hidden={!!link()}
+        class="-mx-1 grid auto-rows-max gap-1.5 px-1 pb-1"
+        classList={{
+          "min-h-0 flex-1 overflow-y-auto": !props.panel,
+          "grid-cols-[repeat(auto-fill,minmax(88px,1fr))]": current().labelled && !props.panel,
+          "grid-cols-[repeat(auto-fill,minmax(64px,1fr))]": !current().labelled && !props.panel,
+          "grid-cols-4 gap-1!": current().labelled && props.panel,
+          "grid-cols-6 gap-0.5!": !current().labelled && props.panel,
+        }}
+      >
+        <For each={sections()} fallback={<p class="col-span-full py-8 text-center text-xs text-muted-foreground">{t("Nothing matches that.")}</p>}>
+          {(section, index) => (
+            <>
+              <Show when={section.label}>
+                <h3 class="col-span-full px-1 pb-0.5 text-xs font-medium text-muted-foreground" classList={{ "pt-3": index() > 0 }}>
+                  {t(section.label)}
+                </h3>
+              </Show>
+              <For each={section.pictures}>
+                {(picture) => (
+                  <button
+                    type="button"
+                    class="group flex flex-col items-center gap-1 rounded-lg text-xs text-muted-foreground outline-none hover:bg-(--plane-layer-1) hover:text-foreground focus-ring disabled:opacity-50"
+                    classList={{ "p-1.5": !props.panel, "p-0.5": props.panel }}
+                    aria-label={picture.name}
+                    title={picture.words ?? picture.name}
+                    disabled={!!loading()}
+                    onClick={() => void pick(picture)}
+                  >
+                    {/* Character art is cut flat at its edges, so it fills a tile where those cuts land on the tile's own edges. */}
+                    <span class="grid aspect-square w-full place-items-center overflow-hidden" classList={{ "rounded-md bg-(--plane-layer-2)": current().labelled }}>
+                      <Show
+                        when={APPLE_EMOJI && picture.emoji}
+                        fallback={
+                          <img
+                            src={picture.url}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            class="size-full"
+                            classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
+                          />
+                        }
+                      >
+                        <span class="font-[Apple_Color_Emoji] leading-none" classList={{ "text-[40px]": !props.panel, "text-[26px]": props.panel }} aria-hidden="true">
+                          {picture.emoji}
+                        </span>
+                      </Show>
+                    </span>
+                    <Show when={current().labelled && !props.panel}>
+                      <span class="w-full truncate text-center">{picture.name}</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </>
+          )}
+        </For>
+      </div>
+    </>
   );
 }
 

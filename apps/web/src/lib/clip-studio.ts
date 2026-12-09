@@ -7,7 +7,8 @@
 import { openDB, type IDBPDatabase } from "idb";
 
 import { captionLines, captioned, insideClip, voiceOff, type CaptionLine } from "@/lib/caption-lines";
-import { clipCuts, clipLength, keptPieces, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
+import { clipCuts, clipLength, toClipTime, wordCut, type Cut } from "@/lib/clip-cuts";
+import { layoutParts, layoutPieces, type LayoutPart } from "@/lib/clip-layouts";
 
 export { captionLines, captioned, insideClip, voiceOff, type CaptionLine };
 import { postTexts, type ClipText } from "@/lib/clip-texts";
@@ -128,6 +129,8 @@ export type ClipEdit = {
   /** What can be fetched: trims stay inside. */
   range: { start: number; end: number };
   layout: string;
+  /** Parts shown in a layout other than `layout`; see `clip-layouts.ts`. */
+  layoutParts?: LayoutPart[];
   /** Between the cams and around floating ones. Never set, a game layout switches them on. */
   lines?: ClipLines;
   /** As shares of the source. Empty until the facecam has been looked for. */
@@ -446,22 +449,24 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
 export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined });
 
 /** What the clip editor's undo steps back through: the trim, cuts, splits and what's placed on the lanes. */
-export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; texts: ClipText[]; hookSeconds: number };
+export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; layouts: LayoutPart[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; texts: ClipText[]; hookSeconds: number };
 
 // A JSON copy reads every field, so a reactive caller tracks them all, and works on a store proxy.
 const copied = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 export const clipTimeline = (clip: ClipEdit): ClipTimeline =>
-  copied({ start: clip.start, end: clip.end, cuts: clip.cuts ?? [], splits: clip.splits ?? [], chats: clip.chats ?? [], visuals: clip.visuals ?? [], effects: clip.effects ?? [], texts: clip.texts ?? [], hookSeconds: clip.hook.seconds });
+  copied({ start: clip.start, end: clip.end, cuts: clip.cuts ?? [], splits: clip.splits ?? [], layouts: clip.layoutParts ?? [], chats: clip.chats ?? [], visuals: clip.visuals ?? [], effects: clip.effects ?? [], texts: clip.texts ?? [], hookSeconds: clip.hook.seconds });
 
 export function restoreTimeline(clip: ClipEdit, to: ClipTimeline): void {
-  const { start, end, cuts, splits, chats, visuals, effects, texts, hookSeconds } = copied(to);
+  const { start, end, cuts, splits, layouts, chats, visuals, effects, texts, hookSeconds } = copied(to);
   clip.start = start;
   clip.end = end;
   clip.cuts = cuts;
   clip.hook.seconds = hookSeconds;
   if (splits.length) clip.splits = splits;
   else delete clip.splits;
+  if (layouts.length) clip.layoutParts = layouts;
+  else delete clip.layoutParts;
   if (chats.length) clip.chats = chats;
   else delete clip.chats;
   if (visuals.length) clip.visuals = visuals;
@@ -589,12 +594,13 @@ export function postHook(clip: ClipEdit): PostHook | null {
  * words heard are left to transcribe when the project is made.
  */
 export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
+  const pieces = layoutPieces(clip);
   return {
     name: clip.title.trim() || undefined,
     layoutId: clip.layout,
     captions: postCaptions(clip),
     hook: postHook(clip),
-    trims: [clipCuts(clip).length ? keptPieces(clip).map(([a, b]) => ({ start: round(offset + a - clip.start), duration: round(b - a) })) : { start: offset, duration: round(clip.end - clip.start) }],
+    trims: [clipCuts(clip).length || pieces.length > 1 ? pieces.map((piece) => ({ start: round(offset + piece.start - clip.start), duration: round(piece.end - piece.start), ...(piece.layout !== clip.layout ? { layoutId: piece.layout } : {}) })) : { start: offset, duration: round(clip.end - clip.start) }],
     ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip), aside: clipAside(clip), movedCaptions: movedCaptions(clip) } : {}),
     crops: clip.crops,
     ...(clip.picture ? { picture: clip.picture } : {}),
@@ -641,7 +647,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, ...(layoutParts(clip).length ? [layoutParts(clip)] : []), clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,

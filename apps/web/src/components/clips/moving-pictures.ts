@@ -244,7 +244,7 @@ export async function movingFiles(image: ClipImage, seconds: number): Promise<{ 
   const size = movingSize(image);
   if (image.moving?.video) {
     const file = await uploadedFile(image.moving.video).catch(() => {
-      throw new Error(t("A video on this clip isn't on this device any more. Add it again in the Elements tab."));
+      throw new Error(t("A video on this clip isn't on this device any more. Add it again in the Media tab."));
     });
     return { file, moving: { ...size, ...(image.moving.sound ? {} : { muted: true }) } };
   }

@@ -92,6 +92,8 @@ export type PostClip = {
   duration: number;
   /** Where in the file playing starts. */
   sourceIn?: number;
+  /** Shown in this layout in place of the post's own. */
+  layoutId?: string;
 };
 
 export type PostCaptions = {
@@ -349,42 +351,59 @@ export type PostMovedCaptions = { y: number; src: string; starts: number[] };
 /** Slots are listed back to front, and so are the sequences made of them. */
 export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
-  const perClip = spec.clips.map((clip) => layoutFor(spec.layoutId, clip, spec.crops, spec.picture));
+  const layoutOf = (clip: PostClip) => clip.layoutId ?? spec.layoutId;
+  const perClip = spec.clips.map((clip) => layoutFor(layoutOf(clip), clip, spec.crops, spec.picture));
   const slotCount = Math.max(0, ...perClip.map((entry) => entry.slots.length));
   // Kill flashes go right over the game's own box, under any cam floating on it.
-  const gameAt = perClip[0]?.slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur) ?? -1;
+  const gameAt = perClip.map((entry) => entry.slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur));
+  const starts = spec.clips.map((_, i) => spec.clips.slice(0, i).reduce((sum, clip) => sum + clip.duration, 0));
+  // A flash goes with the part it starts in.
+  const partOf = (visual: PostVisual) => Math.max(0, starts.findLastIndex((start) => visual.start >= start));
+  const veils = (s: number) =>
+    (spec.visuals ?? []).flatMap((visual) => {
+      const i = partOf(visual);
+      return perClip[i] && gameAt[i] === s ? veilNodes([visual], s < 0 ? null : perClip[i].slots[s]!) : [];
+    });
 
   const tracks: PostNode[] = [];
   for (let s = 0; s < slotCount; s++) {
     const videos: PostNode[] = [];
-    let start = 0;
     let label = "";
     spec.clips.forEach((clip, i) => {
       const { slots, crops } = perClip[i]!;
       const slot = slots[s];
       if (slot) {
         // The main gameplay slot keeps the sound, as applying a layout does.
-        const main = Math.max(0, slots.findIndex((entry) => entry.crop === "gameplay" && !entry.blur));
-        label ||= slot.blur ? t("Background") : t(cropLabel(spec.layoutId, slot.crop));
-        videos.push(slotVideo(clip, slot, crops[slot.crop]!, start, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, `${label} ${i + 1}`));
+        const main = Math.max(0, gameAt[i]!);
+        const own = slot.blur ? t("Background") : t(cropLabel(layoutOf(clip), slot.crop));
+        label ||= own;
+        videos.push(slotVideo(clip, slot, crops[slot.crop]!, starts[i]!, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, `${own} ${i + 1}`));
       }
-      start += clip.duration;
     });
     if (videos.length) tracks.push(node("sequence", { name: label || t(layout.label) }, videos));
-    if (s === gameAt) tracks.push(...veilNodes(spec.visuals ?? [], perClip[0]!.slots[s]!));
+    tracks.push(...veils(s));
   }
-  if (gameAt < 0) tracks.push(...veilNodes(spec.visuals ?? [], null));
+  tracks.push(...veils(-1));
 
   const length = spec.clips.reduce((sum, clip) => sum + clip.duration, 0);
   const picture = [...tracks];
-  if (spec.lines && perClip[0]) picture.push(...lineNodes(layoutLines(perClip[0].slots, spec.lines.width, spec.lines.places), spec.lines, length));
+  if (spec.lines) {
+    // Each run of parts in one layout gets that layout's lines.
+    for (let i = 0; i < spec.clips.length; ) {
+      let next = i + 1;
+      while (next < spec.clips.length && layoutOf(spec.clips[next]!) === layoutOf(spec.clips[i]!)) next++;
+      picture.push(...lineNodes(layoutLines(perClip[i]!.slots, spec.lines.width, spec.lines.places), spec.lines, starts[i]!, next < spec.clips.length ? starts[next]! : length));
+      i = next;
+    }
+  }
   // Grouped, the cams, the game and the lines between them move as one picture.
   if (spec.grade) picture.push(node("grade", { ...spec.grade }));
   const children = spec.visuals?.length || spec.grade ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals ?? [])] : picture;
   const captions = spec.captions;
-  const firstSlots = perClip[0]?.slots ?? [];
+  // Words and kills sit where the post's own layout wants them, whichever part is playing.
+  const first = spec.clips[0] ? layoutFor(spec.layoutId, spec.clips[0], spec.crops, spec.picture) : undefined;
+  const firstSlots = first?.slots ?? [];
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
-  const first = perClip[0];
   const boxes = spec.kills?.length
     ? killfeedBoxes(firstSlots, spec.kills, first && spec.clips[0] ? { crops: first.crops, source: spec.clips[0], picture: spec.picture } : undefined, spec.killPlace)
     : [];
@@ -508,13 +527,14 @@ function veilNodes(visuals: PostVisual[], slot: Slot | null): PostNode[] {
 }
 
 /** Bars along the seams, then strokes around the floating cams, up for the whole post. */
-function lineNodes(lines: LayoutLine[], style: PostLines, length: number): PostNode[] {
-  const end = Math.round(length * 1000) / 1000;
+function lineNodes(lines: LayoutLine[], style: PostLines, from: number, to: number): PostNode[] {
+  const start = Math.round(from * 1000) / 1000;
+  const end = Math.round(to * 1000) / 1000;
   const faded = style.opacity !== undefined && style.opacity < 1 ? { opacity: Math.round(style.opacity * 100) / 100 } : {};
   return lines.map((line) => {
     const box = { x: Math.round(line.box.x), y: Math.round(line.box.y), width: Math.round(line.box.width), height: Math.round(line.box.height) };
-    if (!line.outline) return node("rect", { name: t("Line"), ...box, fill: style.color, ...faded, start: 0, end });
-    return node("rect", { name: t("Outline"), ...box, ...(line.radius ? { cornerRadius: Math.round(line.radius) } : {}), ...faded, start: 0, end }, [
+    if (!line.outline) return node("rect", { name: t("Line"), ...box, fill: style.color, ...faded, start, end });
+    return node("rect", { name: t("Outline"), ...box, ...(line.radius ? { cornerRadius: Math.round(line.radius) } : {}), ...faded, start, end }, [
       node("stroke", { color: style.color, width: style.width, join: "round" }),
     ]);
   });

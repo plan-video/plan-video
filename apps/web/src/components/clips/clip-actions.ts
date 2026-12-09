@@ -130,7 +130,7 @@ async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions[
   const made = (sound: SoundFxId) => Promise.resolve(soundFxFile(sound));
   const own = (id: string, voice: boolean) =>
     uploadedFile(id).catch(() => {
-      throw new Error(voice ? t("A voiceover on this clip isn't on this device any more. Make it again in the Sound tab.") : t("A sound effect on this clip isn't on this device any more. Add it again in the Sound tab."));
+      throw new Error(voice ? t("A voiceover on this clip isn't on this device any more. Make it again in the Voice tab.") : t("A sound effect on this clip isn't on this device any more. Add it again in the Sound tab."));
     });
   const fileOf = (key: string, read: () => Promise<File>) => files.get(key) ?? (files.set(key, read()), files.get(key)!);
   return Promise.all(
