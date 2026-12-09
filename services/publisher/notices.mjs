@@ -23,14 +23,14 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 export function createMailer({ apiKey, from, fetch: send = fetch, log = console }) {
   return {
     /** "sent"; "retry" when Resend may take it later; "refused" when it never will. */
-    async send({ to, subject, html, text, key, replyTo }) {
+    async send({ to, subject, html, text, key, replyTo, headers }) {
       let response;
       try {
         response = await send("https://api.resend.com/emails", {
           method: "POST",
           // The same key within a day sends once, so a retry after a cut-off answer doesn't email twice.
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key },
-          body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+          body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(headers ? { headers } : {}) }),
           signal: AbortSignal.timeout(15_000),
         });
       } catch (error) {
@@ -200,7 +200,7 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
   return { subject, html, text };
 }
 
-export function createNotices({ db, vault, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createNotices({ db, vault, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   let quietUntil = 0;
   /** A table that isn't there yet is said once an hour, not every tick. */
@@ -260,7 +260,7 @@ export function createNotices({ db, vault, mailer, publicUrl = "https://plan.vid
     }
     const email = compose(still, { accounts: await accountsOf(userId, still), publicUrl });
     const key = `notices-${createHash("sha256").update(still.map((item) => item.id).join(",")).digest("hex").slice(0, 40)}`;
-    const outcome = await mailer.send({ to: to.email, ...email, key });
+    const outcome = await mailer.send({ to: to.email, ...email, key, headers: unsubscribe?.headers(userId, "posts") });
     if (outcome === "sent") {
       await mark(still, { sent_at: iso(now()) });
       return true;

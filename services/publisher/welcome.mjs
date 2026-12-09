@@ -223,7 +223,7 @@ export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
   return { subject, html, text };
 }
 
-export function createWelcomes({ db, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createWelcomes({ db, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const email = composeWelcome({ publicUrl });
   return createOnceEmails({
     db,
@@ -232,6 +232,7 @@ export function createWelcomes({ db, mailer, publicUrl = "https://plan.video", n
     table: "welcome_emails",
     due: ({ now: at, max_attempts, size }) => db.rpc("publisher_welcomes_due", { since: new Date(at - WITHIN_MS).toISOString(), max_attempts, size }),
     compose: () => email,
+    headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
   });

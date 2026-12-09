@@ -6,7 +6,7 @@ const BATCH = 50;
 
 /**
  * `due(args)` reads the people waiting, each with user_id, email and attempts; `compose(person)` makes their email.
- * `table` notes each one, and `name` keys it in Resend.
+ * `table` notes each one, and `name` keys it in Resend. `headers(person)` adds mail headers, like List-Unsubscribe.
  */
 export function createOnceEmails({
   db,
@@ -17,6 +17,7 @@ export function createOnceEmails({
   compose,
   key = (person) => person.user_id,
   note = (person, fields) => db.upsert(table, { user_id: person.user_id, ...fields }, "user_id"),
+  headers = () => undefined,
   now = () => Date.now(),
   log = console,
 }) {
@@ -50,7 +51,7 @@ export function createOnceEmails({
         for (const person of people ?? []) {
           try {
             // One key per email: if noting it fails after Resend took it, the next pass's try is the same email and isn't sent again.
-            const outcome = await mailer.send({ to: person.email, ...compose(person), key: `${name}-${key(person)}` });
+            const outcome = await mailer.send({ to: person.email, ...compose(person), key: `${name}-${key(person)}`, headers: headers(person) });
             const attempts = outcome === "refused" ? MAX_TRIES : (person.attempts ?? 0) + 1;
             const done = outcome === "sent" || attempts >= MAX_TRIES;
             await note(person, { attempts, sent_at: done ? iso(now()) : null });

@@ -38,7 +38,7 @@ export function composeTrialThanks({ name, publicUrl }) {
   return { subject: "you're one of the first", text };
 }
 
-export function createTrialThanks({ db, mailer, publicUrl, now = () => Date.now(), log = console }) {
+export function createTrialThanks({ db, mailer, unsubscribe, publicUrl, now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   return createOnceEmails({
     db,
@@ -48,6 +48,7 @@ export function createTrialThanks({ db, mailer, publicUrl, now = () => Date.now(
     due: ({ now: at, max_attempts, size }) =>
       db.rpc("publisher_trial_thanks_due", { since: iso(at - WITHIN_MS), ready_before: iso(at - DELAY_MS), max_attempts, size }),
     compose: (person) => composeTrialThanks({ ...person, publicUrl }),
+    headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
   });

@@ -27,7 +27,7 @@ export function composeCheckoutNote({ name, publicUrl = "https://plan.video" }) 
   return { subject: "what stopped you?", text };
 }
 
-export function createCheckoutNotes({ db, mailer, publicUrl, now = () => Date.now(), log = console }) {
+export function createCheckoutNotes({ db, mailer, unsubscribe, publicUrl, now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   return createOnceEmails({
     db,
@@ -37,6 +37,7 @@ export function createCheckoutNotes({ db, mailer, publicUrl, now = () => Date.no
     due: ({ now: at, max_attempts, size }) =>
       db.rpc("publisher_checkout_notes_due", { since: iso(at - WITHIN_MS), ready_before: iso(at - DELAY_MS), max_attempts, size }),
     compose: (person) => composeCheckoutNote({ ...person, publicUrl }),
+    headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
   });

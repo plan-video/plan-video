@@ -168,7 +168,7 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   return { subject, html, text };
 }
 
-export function createClipsReady({ db, mailer, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
+export function createClipsReady({ db, mailer, unsubscribe, publicUrl = "https://plan.video", now = () => Date.now(), log = console }) {
   const emails = createOnceEmails({
     db,
     mailer,
@@ -176,6 +176,7 @@ export function createClipsReady({ db, mailer, publicUrl = "https://plan.video",
     due: ({ now: at, max_attempts, size }) => db.rpc("publisher_clips_ready_due", { since: new Date(at - WITHIN_MS).toISOString(), max_attempts, size }),
     compose: (scan) => composeClipsReady(scan, { publicUrl }),
     key: (scan) => scan.id,
+    headers: (scan) => unsubscribe?.headers(scan.user_id, "clips"),
     note: (scan, fields) => db.update("clip_ready_emails", { id: scan.id }, fields),
     now,
     log,
