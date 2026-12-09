@@ -32,6 +32,8 @@ const env = {
   elevenLabsKey: transcribe.ELEVENLABS_API_KEY || "",
   // Text to speech may use a key of its own, since the captions key can be limited to speech to text.
   voiceKey: transcribe.ELEVENLABS_VOICE_KEY || transcribe.ELEVENLABS_API_KEY || "",
+  // Optional: Whisper on DeepInfra hears Clip Studio's scans, and captions once the month's ElevenLabs credits are spent.
+  whisperKey: transcribe.DEEPINFRA_API_KEY || "",
   supabaseUrl: shared.SUPABASE_URL || transcribe.SUPABASE_URL || "",
   supabaseAnonKey: shared.SUPABASE_ANON_KEY || transcribe.SUPABASE_ANON_KEY || "",
   requireInvite: (transcribe.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false",

@@ -10,6 +10,7 @@
 //        --tag x    keep this run's results apart, to compare a change   --again        scan again instead of reusing results
 //        --words whisper  hear with the local Whisper transcripts from `hear` instead of ElevenLabs (free; only broadcasts heard so far)
 //        --words local    hear each window with whisper-cli on this machine as the scan asks (free, any broadcast)
+//        --words deepinfra  hear each window with Whisper large-v3-turbo on DeepInfra (DEEPINFRA_API_KEY, about $0.012 an hour)
 //        --agent claude-opus-5-5  pick moments with another model, to compare
 //        --viewers  show the finder viewers' clips, as a scan of an older broadcast sees them    --vods 123,456  only these broadcasts
 //        --set corpus.json  measure another list of broadcasts kept in --dir    --dollars 5  stop asking Haiku past this spend
@@ -99,7 +100,34 @@ function keys() {
   return {
     anthropic: process.env.ANTHROPIC_API_KEY || env.ANTHROPIC_API_KEY,
     elevenLabs: process.env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY,
+    deepinfra: process.env.DEEPINFRA_API_KEY || env.DEEPINFRA_API_KEY,
   };
+}
+
+/** Whisper large-v3-turbo on DeepInfra, as words timed from the WAV's start. It has no speakers and no word confidence. */
+async function deepinfraWords(wav, key) {
+  for (let tries = 1; ; tries++) {
+    const form = new FormData();
+    form.set("model", "openai/whisper-large-v3-turbo");
+    form.set("response_format", "verbose_json");
+    form.append("timestamp_granularities[]", "word");
+    form.append("timestamp_granularities[]", "segment");
+    form.set("file", new Blob([wav], { type: "audio/wav" }), "audio.wav");
+    const res = await fetch("https://api.deepinfra.com/v1/openai/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form, signal: AbortSignal.timeout(300_000) }).catch(() => null);
+    const payload = res ? await res.json().catch(() => null) : null;
+    if (res?.ok && payload) {
+      // Whisper fills silence and music with stock lines; the segments it thinks hold no speech are dropped.
+      const silent = (payload.segments ?? []).filter((segment) => segment.no_speech_prob > 0.6 && segment.avg_logprob < -1);
+      return (payload.words ?? []).flatMap((word) => {
+        const text = typeof word.word === "string" ? word.word.trim() : "";
+        if (!text || silent.some((segment) => word.start >= segment.start && word.start < segment.end)) return [];
+        return [{ text, start: +word.start.toFixed(3), end: +Math.max(word.start, word.end).toFixed(3) }];
+      });
+    }
+    if (res && (res.status === 401 || res.status === 402 || res.status === 403)) throw new Stop(`DeepInfra answered ${res.status}: ${JSON.stringify(payload).slice(0, 200)}`);
+    if (tries >= 4) throw new Error(`DeepInfra answered ${res?.status ?? "nothing"}`);
+    await new Promise((resolve) => setTimeout(resolve, 3000 * tries));
+  }
 }
 
 async function liveChannels(game, lang) {
@@ -394,6 +422,22 @@ function benchFetch(key, spent, budget) {
         }
         return reply([{ text: words.map((word) => word.text).join(" "), words }]);
       }
+      if (flags.words === "deepinfra") {
+        const file = path("deepinfra-words", `${sha(wav)}.json`);
+        let heard = await readJson(file);
+        if (!heard) {
+          try {
+            heard = { vod, from, to, words: await deepinfraWords(wav, key.deepinfra) };
+          } catch (error) {
+            if (!(error instanceof Stop)) throw error;
+            spent.stopped ??= error.message;
+            return reply({ error: error.message }, 402);
+          }
+          spent.audio += (wav.length - 44) / 2 / RATE;
+          await writeJson(file, heard);
+        }
+        return reply([{ text: heard.words.map((word) => word.text).join(" "), words: heard.words }]);
+      }
       if (flags.words === "whisper") {
         const whole = await readJson(path("whisper", `${vod}.json`));
         if (!whole) return reply({ error: "no Whisper transcript of this broadcast yet: run hear" }, 502);
@@ -470,6 +514,7 @@ async function unheardSeconds(rows) {
 async function fullReport() {
   const key = keys();
   if (!key.anthropic || !key.elevenLabs) throw new Error(`ANTHROPIC_API_KEY and ELEVENLABS_API_KEY are needed, in the environment or ${flags.env}.`);
+  if (flags.words === "deepinfra" && !key.deepinfra) throw new Error(`DEEPINFRA_API_KEY is needed for --words deepinfra, in the environment or ${flags.env}.`);
   const only = flags.vods?.split(",");
   const rows = (await measured()).filter(({ entry }) => !only || only.includes(entry.vod)).slice(0, flags.limit ? Number(flags.limit) : undefined);
   const spent = { audio: 0, input: 0, output: 0 };

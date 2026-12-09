@@ -25,6 +25,7 @@ export function transcribeDevPlugin(envDir: string, mode: string): Plugin {
         const env = {
           elevenLabsKey: envFile.ELEVENLABS_API_KEY?.trim() ?? "",
           voiceKey: envFile.ELEVENLABS_VOICE_KEY?.trim() || envFile.ELEVENLABS_API_KEY?.trim() || "",
+          whisperKey: envFile.DEEPINFRA_API_KEY?.trim() ?? "",
           supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
           supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
