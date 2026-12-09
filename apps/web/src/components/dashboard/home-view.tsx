@@ -19,17 +19,19 @@ import { linkSource } from "@/components/clips/sources";
 import { UPLOAD_ACCEPT, handOffUploads } from "@/lib/handed-uploads";
 import { DashboardProjectThumbnail } from "@/components/dashboard/shared";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
+import { Icon } from "@/components/dashboard/dashboard-icon";
+import { LogoMark } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { awaitingApproval } from "@/lib/approval-state";
 import { isChat } from "@/lib/clip-chat";
 import { loadStreams, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { isUploads } from "@/lib/clip-uploads";
 import { cx } from "@/lib/cva";
-import { dashboardTheme } from "@/lib/dashboard-theme";
-import { intlLocale, rich, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { socialConnections } from "@/lib/social-connections";
 import { clockAt, dayKeyAt, momentOf } from "@/lib/time-zone";
-import { projectKey, type ProjectRecord } from "@/projects";
+import type { ProjectRecord } from "@/projects";
 import { deliveriesOf, hasFailed, isGoingOut } from "@/components/publish/publisher";
 import { nextQueueTimes } from "@/components/publish/queue";
 import { useQueueSlots } from "@/components/publish/queue-slots";
@@ -37,7 +39,6 @@ import { useQueueSlots } from "@/components/publish/queue-slots";
 import "./home-view.css";
 
 import { HomeTools } from "./home-tools";
-import { SkyStars } from "./onboarding-preview";
 import type { DashboardView } from "./types";
 import { parseTimestamp } from "./utils";
 
@@ -53,8 +54,8 @@ const CARD = "rounded-[14px] bg-(--plane-layer-1) shadow-[inset_0_0_0_1px_var(--
 const SECTION_TITLE = "text-[14px] leading-5 font-semibold text-(--plane-text-primary)";
 const ROW_BUTTON =
   "inline-flex h-[30px] shrink-0 items-center rounded-lg bg-(--plane-layer-2) px-3 text-[13px] font-medium text-(--plane-text-primary) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring";
-const BOX_BUTTON =
-  "flex h-10 min-w-0 items-center justify-center gap-2 rounded-[10px] bg-(--plane-layer-2) px-3 text-[14px] font-medium text-(--plane-text-primary) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring";
+const PILL =
+  "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-(--plane-text-tertiary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring";
 
 const momentOfEvent = (event: Pick<CalendarEvent, "day" | "start" | "allDay">) => momentOf(event.day, event.allDay ? "00:00" : event.start)?.getTime() ?? 0;
 
@@ -184,6 +185,18 @@ export function DashboardHomeView(props: Props) {
   const connected = () => socialConnections().length > 0;
   const hasPosted = () => allPosts().some((post) => post.status !== "draft");
   const settingUp = () => !auth.isGuest() && (!connected() || !hasPosted());
+  const newPostButton = () => (
+    <button type="button" class={cx(PILL, settingUp() && connected() && "dash-home-next")} onClick={() => props.onOpen("new-post")}>
+      <SquarePen class="size-4 shrink-0" />
+      <span class="truncate">{t("New post")}</span>
+    </button>
+  );
+  const editVideoButton = () => (
+    <button type="button" class={PILL} onClick={() => props.onNewProject()}>
+      <Clapperboard class="size-4 shrink-0" />
+      <span class="truncate">{t("Edit a video")}</span>
+    </button>
+  );
 
   const failed = () => allPosts().filter((post) => hasFailed(post) && !isGoingOut(post));
   const waiting = () => allPosts().filter(awaitingApproval);
@@ -281,30 +294,27 @@ export function DashboardHomeView(props: Props) {
 
   return (
     <div class="dash-home min-h-0 flex-1 overflow-y-auto">
-      <section class="dash-home-hero relative px-8 pt-14 max-md:px-4 max-md:pt-10">
-        <Show when={dashboardTheme() === "dark"}>
-          <div class="absolute inset-0 overflow-hidden">
-            <SkyStars />
-          </div>
-        </Show>
-        <div class="relative z-[1] mx-auto flex max-w-[640px] flex-col items-center text-center">
-          <h1 class="text-[44px] leading-[50px] font-semibold tracking-[-0.035em] text-white max-md:text-[30px] max-md:leading-9">
+      <section class="dash-home-hero relative px-8 pt-[clamp(48px,10vh,120px)] max-md:px-4 max-md:pt-10">
+        <div class="mx-auto flex max-w-[600px] flex-col items-center text-center">
+          <LogoMark class="size-10 text-foreground max-md:size-8" />
+          <h1 class="mt-5 text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
             {t("What will you make today?")}
           </h1>
-          <p class="dash-home-sub mt-2.5 text-[15px] leading-6">
-            <Show when={settingUp()} fallback={t("Find clips in a stream, edit them, and post them everywhere.")}>
-              <Show when={connected()} fallback={rich("<link>Connect an account</link> and your posts can go out from here.", { link: (text) => <button type="button" class="font-medium text-white underline decoration-white/40 underline-offset-[3px] outline-none hover:decoration-white focus-ring" onClick={() => props.onOpen("connections")}>{text}</button> })}>
-                {t("You're connected. Schedule your first post and it goes out by itself.")}
-              </Show>
+          <p class="dash-home-sub mt-3 text-[15px] leading-6">
+            <Show when={settingUp() && connected()} fallback={t("Find clips in a stream, edit them, and post them everywhere.")}>
+              {t("You're connected. Schedule your first post and it goes out by itself.")}
             </Show>
           </p>
-          <div class="dash-home-box mt-[30px] w-full rounded-2xl p-2 text-left max-md:mt-6">
+          <div class="mt-8 w-full text-left max-md:mt-6">
             <Show when={props.clipsOpen}>
               <form
                 class={cx(
-                  "flex h-[52px] items-center gap-3 rounded-[10px] bg-(--plane-layer-1) pr-1.5 pl-4 shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] transition-[box-shadow] focus-within:shadow-[inset_0_0_0_1px_var(--plane-accent-primary)]",
+                  "flex h-14 cursor-text items-center gap-2.5 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) pr-2.5 pl-4.5 transition-[border-color,box-shadow] focus-within:border-(--plane-border-strong)",
                   caught() && "dash-home-caught",
                 )}
+                onClick={(event) => {
+                  if (!(event.target as Element).closest("button, input")) linkInput?.focus();
+                }}
                 onSubmit={(event) => {
                   event.preventDefault();
                   findClips();
@@ -313,32 +323,27 @@ export function DashboardHomeView(props: Props) {
                 <Link2 class="size-[18px] shrink-0 text-(--plane-text-placeholder)" />
                 <input
                   ref={linkInput}
+                  type="text"
+                  inputmode="url"
                   value={link()}
                   onInput={(event) => setLink(event.currentTarget.value)}
                   placeholder={t("Paste a Twitch, Kick or YouTube link")}
                   aria-label={t("Stream link")}
-                  class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-(--plane-text-primary) outline-none placeholder:text-(--plane-text-placeholder)"
+                  spellcheck={false}
+                  autocomplete="off"
+                  class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
                 />
-                <button
-                  type="submit"
-                  class="h-[38px] shrink-0 rounded-lg bg-(--plane-accent-primary) px-4 text-[14px] font-medium text-white outline-none transition-colors hover:bg-(--plane-accent-primary-hover) focus-ring"
-                >
-                  {t("Find clips")}
-                </button>
+                <Button type="submit" class="size-[34px] shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-3) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none" disabled={!link().trim()} aria-label={t("Find clips")} title={t("Find clips")}>
+                  <Icon name="arrow-top" class="size-4" />
+                </Button>
               </form>
             </Show>
-            <div class={cx("grid gap-1.5", props.clipsOpen ? "mt-1.5 grid-cols-3" : "grid-cols-2")}>
-              <button type="button" class={cx(BOX_BUTTON, settingUp() && connected() && "dash-home-next")} onClick={() => props.onOpen("new-post")}>
-                <SquarePen class="size-4 shrink-0 text-(--plane-text-tertiary) max-md:hidden" />
-                <span class="truncate">{t("New post")}</span>
-              </button>
-              <button type="button" class={BOX_BUTTON} onClick={() => props.onNewProject()}>
-                <Clapperboard class="size-4 shrink-0 text-(--plane-text-tertiary) max-md:hidden" />
-                <span class="truncate">{t("Edit a video")}</span>
-              </button>
+            <div class={cx("flex flex-wrap justify-center gap-1", props.clipsOpen && "mt-3.5")}>
+              {newPostButton()}
+              {editVideoButton()}
               <Show when={props.clipsOpen}>
-                <button type="button" class={BOX_BUTTON} onClick={() => uploadInput.click()}>
-                  <Upload class="size-4 shrink-0 text-(--plane-text-tertiary) max-md:hidden" />
+                <button type="button" class={PILL} onClick={() => uploadInput.click()}>
+                  <Upload class="size-4 shrink-0" />
                   <span class="truncate">{t("Upload clips")}</span>
                 </button>
                 <input
@@ -361,7 +366,7 @@ export function DashboardHomeView(props: Props) {
         </div>
       </section>
 
-      <div class="mx-auto flex max-w-[1400px] flex-col gap-11 px-10 pt-5 pb-18 max-md:gap-9 max-md:px-4 max-md:pt-4 max-md:pb-14">
+      <div class="mx-auto flex max-w-[1400px] flex-col gap-9 px-10 pt-5 pb-18 max-md:gap-8 max-md:px-4 max-md:pt-4 max-md:pb-14">
 
         <Show when={failed().length + waiting().length > 0}>
           <section>
@@ -477,9 +482,11 @@ export function DashboardHomeView(props: Props) {
                     onClick={() => props.onOpenProject(project)}
                   >
                     <span class="relative block h-11 w-[70px] shrink-0 overflow-hidden rounded-[6px] bg-(--plane-layer-3) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)]">
-                      <Show when={project.cover} fallback={<PlaneIcon name="project" class="absolute top-1/2 left-1/2 size-4 -translate-1/2 text-(--plane-text-placeholder)" />}>
-                        <DashboardProjectThumbnail cover={project.cover} cacheKey={projectKey(project)} />
-                      </Show>
+                      <DashboardProjectThumbnail
+                        cover={project.cover}
+                        cacheKey={project.dir}
+                        fallback={<PlaneIcon name="project" class="absolute top-1/2 left-1/2 size-4 -translate-1/2 text-(--plane-text-placeholder)" />}
+                      />
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="truncate text-[14px] leading-5 font-medium text-(--plane-text-primary)">{project.displayName}</span>

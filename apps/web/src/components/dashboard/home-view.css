@@ -12,36 +12,12 @@ html.dashboard-theme[data-dashboard-theme="light"] .dash-home {
   --dash-home-danger: #fdeaea;
 }
 
-/* The sign-in page's sky, fading into the page. */
 .dash-home-hero {
-  padding-bottom: 36px;
-  background:
-    radial-gradient(70% 60% at 50% 0%, rgb(77 133 255 / 38%), transparent 72%),
-    linear-gradient(180deg, #0b1a4a 0%, #0e2366 30%, #12285f 52%, color-mix(in oklch, #12285f 35%, var(--plane-surface-1)) 78%, var(--plane-surface-1) 100%);
-}
-
-html.dashboard-theme[data-dashboard-theme="light"] .dash-home-hero {
-  background:
-    radial-gradient(70% 60% at 50% 0%, rgb(255 255 255 / 22%), transparent 72%),
-    linear-gradient(180deg, #2563eb 0%, #3b7bf0 34%, #7aa7f8 60%, color-mix(in oklch, #7aa7f8 35%, var(--plane-surface-1)) 80%, var(--plane-surface-1) 100%);
+  padding-bottom: 28px;
 }
 
 .dash-home-sub {
-  color: #b8c7ee;
-}
-
-html.dashboard-theme[data-dashboard-theme="light"] .dash-home-sub {
-  color: rgb(255 255 255 / 85%);
-}
-
-.dash-home-box {
-  background: color-mix(in oklch, var(--plane-surface-1) 90%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 10%), 0 30px 60px -20px rgb(0 0 0 / 70%);
-}
-
-html.dashboard-theme[data-dashboard-theme="light"] .dash-home-box {
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%), 0 30px 60px -24px rgb(23 37 84 / 45%);
+  color: var(--plane-text-secondary);
 }
 
 .dash-home-icon {
@@ -87,6 +63,7 @@ html.dashboard-theme[data-dashboard-theme="light"] .dash-home-icon .halo {
 }
 
 .dash-home .dash-home-next {
+  border-color: var(--plane-accent-primary);
   background: var(--plane-accent-primary);
   color: #fff;
   box-shadow: none;
@@ -97,7 +74,8 @@ html.dashboard-theme[data-dashboard-theme="light"] .dash-home-icon .halo {
 }
 
 .dash-home .dash-home-caught {
-  box-shadow: inset 0 0 0 1px var(--plane-accent-primary), 0 0 0 4px color-mix(in oklch, var(--plane-accent-primary) 25%, transparent);
+  border-color: var(--plane-accent-primary);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--plane-accent-primary) 25%, transparent);
 }
 
 .dash-home-alert {
