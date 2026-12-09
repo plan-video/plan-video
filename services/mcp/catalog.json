@@ -11,6 +11,7 @@
         "properties": {}
       },
       "annotations": {
+        "title": "Social accounts",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -41,6 +42,7 @@
         }
       },
       "annotations": {
+        "title": "Platform rules",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -61,6 +63,7 @@
         }
       },
       "annotations": {
+        "title": "TikTok account check",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -98,6 +101,7 @@
         }
       },
       "annotations": {
+        "title": "Analytics",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -131,6 +135,7 @@
         }
       },
       "annotations": {
+        "title": "Media library",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -342,6 +347,7 @@
         ]
       },
       "annotations": {
+        "title": "Schedule post",
         "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": true
@@ -475,6 +481,7 @@
         ]
       },
       "annotations": {
+        "title": "Copy post",
         "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": true
@@ -530,6 +537,7 @@
         }
       },
       "annotations": {
+        "title": "List posts",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
@@ -751,6 +759,7 @@
         ]
       },
       "annotations": {
+        "title": "Update post",
         "readOnlyHint": false,
         "destructiveHint": true,
         "openWorldHint": true
@@ -774,6 +783,7 @@
         ]
       },
       "annotations": {
+        "title": "Ask for approval",
         "readOnlyHint": false,
         "destructiveHint": true,
         "openWorldHint": true
@@ -796,6 +806,7 @@
         ]
       },
       "annotations": {
+        "title": "Delete post",
         "readOnlyHint": false,
         "destructiveHint": true,
         "openWorldHint": false
@@ -818,6 +829,7 @@
         ]
       },
       "annotations": {
+        "title": "Publish post",
         "readOnlyHint": false,
         "destructiveHint": true,
         "openWorldHint": true

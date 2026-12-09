@@ -166,6 +166,8 @@ test("directories that can't sign in read the tools from the server card", async
   assert.match(card.transport.url, /\/mcp$/);
   const catalog = JSON.parse(readFileSync(new URL("./catalog.json", import.meta.url), "utf8"));
   assert.deepEqual(card.tools.map((tool) => tool.name), catalog.tools.map((tool) => tool.name));
+  // Directory listings read the name people see from annotations.title.
+  for (const tool of card.tools) assert.equal(tool.annotations?.title, tool.title, tool.name);
 });
 
 function callTool(name, args, { ip = "198.51.100.60", bearer = CONNECTOR_TOKEN } = {}) {

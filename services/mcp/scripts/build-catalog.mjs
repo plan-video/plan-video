@@ -81,7 +81,7 @@ async function load(contents, resolveDir) {
   return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
 }
 
-const annotate = (name) => ({ readOnlyHint: READ_ONLY.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: OPEN_WORLD.has(name) });
+const annotate = (name, title) => ({ ...(title ? { title } : {}), readOnlyHint: READ_ONLY.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: OPEN_WORLD.has(name) });
 
 async function postingTools() {
   const { z, ...exported } = await load(
@@ -104,7 +104,7 @@ async function postingTools() {
         .replace("Read the person's numbers", "Read the user's numbers")
         .replace("when they ask how they're doing", "when the user asks how they're doing"),
       inputSchema,
-      annotations: annotate(tool.name),
+      annotations: annotate(tool.name, tool.title),
     };
   });
 }
