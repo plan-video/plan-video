@@ -1,11 +1,13 @@
 // Throwaway inbox domains, so Free's one stream scan goes to people with a lasting email address.
 // Both lists leave out privacy relays (Hide My Email, Duck, SimpleLogin) and are fetched again daily,
-// since temp-mail sites move to new domains every few days. Until one loads, nobody is refused.
+// since temp-mail sites move to new domains every few days. Until one loads, only OURS are refused.
 const LISTS = [
   "https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf",
   "https://raw.githubusercontent.com/7c/fakefilter/main/txt/data.txt",
 ];
 const DAY = 86_400_000;
+// Ones seen getting a free scan that neither list has yet; add more as they turn up.
+const OURS = new Set(["blongmail.com", "kdns.fr", "mivomail.com", "tmailedu.com"]);
 
 const known = new Map(LISTS.map((url) => [url, new Set()]));
 
@@ -48,6 +50,7 @@ export function isThrowaway(email) {
   const labels = email.slice(email.lastIndexOf("@") + 1).trim().toLowerCase().split(".");
   for (let i = 0; i < labels.length - 1; i++) {
     const domain = labels.slice(i).join(".");
+    if (OURS.has(domain)) return true;
     for (const list of known.values()) if (list.has(domain)) return true;
   }
   return false;
