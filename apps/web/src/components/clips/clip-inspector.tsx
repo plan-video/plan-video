@@ -1011,11 +1011,11 @@ function CaptionsTab(props: InspectorProps) {
             title={t("Transcript")}
             trailing={
               <div class="flex items-center gap-1">
-                <CaptionVoiceButton clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+                <CaptionVoiceButton compact clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
                 <Show when={unsure().length && chosen() === null}>
                   <button
                     type="button"
-                    class="flex h-6 items-center gap-1.5 rounded-full bg-amber-500/12 px-2 text-xs text-foreground outline-none transition-colors hover:bg-amber-500/20 focus-ring"
+                    class="flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/12 px-2 text-xs text-foreground outline-none transition-colors hover:bg-amber-500/20 focus-ring"
                     title={t("Go to the next word that might be misheard")}
                     onClick={checkNext}
                   >
@@ -1026,7 +1026,7 @@ function CaptionsTab(props: InspectorProps) {
                 <Show when={lines().length > 1}>
                   <button
                     type="button"
-                    class="h-6 rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                    class="h-6 shrink-0 whitespace-nowrap rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
                     title={chosen() === null ? t("Pick lines to give them the same picture") : undefined}
                     onClick={() => startChoosing(chosen() === null)}
                   >

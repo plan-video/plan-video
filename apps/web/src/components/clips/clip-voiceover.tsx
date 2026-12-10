@@ -88,22 +88,28 @@ export const spokenTextarea =
 export function TtsButton(props: {
   on: boolean;
   disabled?: boolean;
+  /** Just the icon, for a row with little room. */
+  compact?: boolean;
   onChange(on: boolean): void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={props.on}
+      aria-label={props.compact ? t("Text to speech") : undefined}
+      title={props.compact ? t("Text to speech") : undefined}
       disabled={props.disabled}
-      class="flex h-6 items-center gap-1.5 rounded-full px-2 text-xs outline-none transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50"
+      class="flex h-6 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-xs outline-none transition-colors focus-ring disabled:cursor-not-allowed disabled:opacity-50"
       classList={{
+        "w-6": props.compact,
+        "px-2": !props.compact,
         "bg-primary text-primary-foreground": props.on,
         "bg-accent text-muted-foreground hover:text-foreground": !props.on,
       }}
       onClick={() => props.onChange(!props.on)}
     >
       <Icon name="volume" class="size-3.5" />
-      {t("Text to speech")}
+      <Show when={!props.compact}>{t("Text to speech")}</Show>
     </button>
   );
 }
@@ -145,7 +151,7 @@ export function HookVoiceButton(props: VoiceProps) {
           if (on) clip.hook.voice = { voice: lastVoice() };
           else delete clip.hook.voice;
         });
-        if (on) void makeHookVoice(props.clip, props.update);
+        if (on) showInspectorTab("hook");
       }}
     />
   );
@@ -294,7 +300,6 @@ export function TextVoiceButton(props: {
           if (on) text.voice = { voice: lastVoice() };
           else delete text.voice;
         });
-        if (on) void makeTextVoice(props.clip, props.text.id, props.update);
       }}
     />
   );
@@ -460,10 +465,11 @@ async function makeCaptionVoices(clip: ClipEdit, update: VoiceProps["update"]) {
   }
 }
 
-export function CaptionVoiceButton(props: VoiceProps) {
+export function CaptionVoiceButton(props: VoiceProps & { compact?: boolean }) {
   const lines = createMemo(() => captionVoiceLines(props.clip).length);
   return (
     <TtsButton
+      compact={props.compact}
       on={!!props.clip.captions.voice}
       disabled={!lines() && !props.clip.captions.voice}
       onChange={(on) => {
@@ -471,7 +477,7 @@ export function CaptionVoiceButton(props: VoiceProps) {
           if (on) clip.captions.voice = { voice: lastVoice() };
           else delete clip.captions.voice;
         });
-        if (on) void makeCaptionVoices(props.clip, props.update);
+        if (on) showInspectorTab("captions");
       }}
     />
   );
