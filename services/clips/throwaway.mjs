@@ -7,7 +7,7 @@ const LISTS = [
 ];
 const DAY = 86_400_000;
 // Ones seen getting a free scan that neither list has yet; add more as they turn up.
-const OURS = new Set(["mivomail.com", "tmailedu.com"]);
+const OURS = new Set(["blongmail.com", "kdns.fr", "mivomail.com", "tmailedu.com"]);
 
 const known = new Map(LISTS.map((url) => [url, new Set()]));
 
