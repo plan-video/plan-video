@@ -48,7 +48,7 @@ import {
 } from "@/lib/clip-cuts";
 import { layoutAt } from "@/lib/clip-layouts";
 import { postLayout } from "@/lib/post-builder";
-import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
+import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
@@ -68,7 +68,7 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { CHAT_BOX, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
+import { CHAT_BOX, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookDrawn, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
 import { addTextAt, editingText, setEditingText } from "./clip-text-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
@@ -308,6 +308,8 @@ export function ClipEditor(props: ClipEditorProps) {
   let resized: { id: string; middle: { x: number; y: number }; pivot: { x: number; y: number }; from: number; size: number; corner: number; box: Box } | null = null;
   /** The caption being dragged up or down: from the pointer to its middle, and where it snaps back to the rest (all of them: to Auto). */
   let movedCaptions: { dy: number; snap: number | null; one: { from: number; to: number; y: number | undefined } | null } | null = null;
+  /** The hook being dragged up or down: from the pointer to its middle, and the middle Auto gives it to snap back to. */
+  let movedHook: { dy: number; auto: number } | null = null;
   /** The floating cam being dragged: from the pointer to its middle, its size, and the layout's own middle it snaps back to. */
   let movedCam: { crop: "facecam" | "facecam2"; dx: number; dy: number; size: Box; home: { x: number; y: number } } | null = null;
   let grabbed = false;
@@ -413,6 +415,14 @@ export function ClipEditor(props: ClipEditorProps) {
     if (!hit) {
       setChosenBox(null);
       setEditingPicture(null);
+      const hook = hookDrawn(ctx);
+      if (hook && nearCaptions(hook.box, at)) {
+        grabbed = true;
+        showInspectorTab("hook");
+        movedHook = { dy: at.y - (hook.box.y + hook.box.height / 2), auto: hook.auto };
+        hold(event);
+        return;
+      }
       const { caption, auto } = captionsDrawn(ctx);
       if (!caption || !nearCaptions(caption.box, at)) {
         const cam = camAt(at);
@@ -525,6 +535,16 @@ export function ClipEditor(props: ClipEditorProps) {
         });
       return;
     }
+    if (movedHook) {
+      const middle = at.y - movedHook.dy;
+      // Back near where Auto puts it, it places itself again.
+      const y = Math.abs(middle - movedHook.auto) < 16 ? null : Math.round(Math.min(0.95, Math.max(0.05, middle / LAYOUT_HEIGHT)) * 1000) / 1000;
+      if (hookYOf(props.clip.hook) !== y)
+        props.update((clip) => {
+          clip.hook.y = y;
+        });
+      return;
+    }
     if (movedCaptions) {
       const { dy, snap, one } = movedCaptions;
       const middle = at.y - dy;
@@ -542,7 +562,8 @@ export function ClipEditor(props: ClipEditorProps) {
       const ctx = canvas.getContext("2d");
       const corner = ctx && cornerAt(ctx, at);
       const captions = ctx && captionsDrawn(ctx).caption?.box;
-      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : captions && nearCaptions(captions, at) ? "ns-resize" : camAt(at) ? "move" : "";
+      const hook = ctx && hookDrawn(ctx)?.box;
+      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : (hook && nearCaptions(hook, at)) || (captions && nearCaptions(captions, at)) ? "ns-resize" : camAt(at) ? "move" : "";
       return;
     }
     const { id, dx, dy } = dragged;
@@ -1209,8 +1230,8 @@ export function ClipEditor(props: ClipEditorProps) {
               aria-label={t("Preview of the clip")}
               onPointerDown={grabPicture}
               onPointerMove={movePicture}
-              onPointerUp={() => (dragged = resized = movedCaptions = movedCam = null)}
-              onPointerCancel={() => (dragged = resized = movedCaptions = movedCam = null)}
+              onPointerUp={() => (dragged = resized = movedCaptions = movedHook = movedCam = null)}
+              onPointerCancel={() => (dragged = resized = movedCaptions = movedHook = movedCam = null)}
               onClick={() => {
                 if (grabbed) grabbed = false;
                 else toggle();

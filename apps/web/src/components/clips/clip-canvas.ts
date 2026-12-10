@@ -259,10 +259,17 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
 /** The runtime's ease for fades and slides. */
 const easeOut = (progress: number) => 1 - (1 - Math.min(1, Math.max(0, progress))) ** 3;
 
-function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: PictureImages, seconds: number) {
+/** The hook last drawn on a canvas, at rest in layout px, for dragging up or down; `auto` is the middle Auto gives it. */
+const drawnHooks = new WeakMap<CanvasRenderingContext2D, { box: Box; auto: number } | null>();
+
+export function hookDrawn(ctx: CanvasRenderingContext2D): { box: Box; auto: number } | null {
+  return drawnHooks.get(ctx) ?? null;
+}
+
+function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, slots: Slot[], images: PictureImages, seconds: number): { box: Box; auto: number } | null {
   const { hook } = clip;
   const text = hook.text.trim();
-  if (!hook.on || !text || time >= seconds) return;
+  if (!hook.on || !text || time >= seconds) return null;
   const look = hookLook(clip);
   const motion = hookMotionOf(hook);
   const comeIn = hookInSeconds(motion, text, seconds);
@@ -270,13 +277,18 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   setFont(ctx, look, size);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  let words = cased(text, look).split(/\s+/);
-  if (motion === "words" && time < comeIn) words = words.slice(0, Math.floor((time / comeIn) * words.length));
+  const all = cased(text, look).split(/\s+/);
+  const words = motion === "words" && time < comeIn ? all.slice(0, Math.floor((time / comeIn) * all.length)) : all;
   const lines = wrap(ctx, words, (LAYOUT_WIDTH - 140) * scale);
   const leading = size * (look.leading ? look.leading * 1.2 : 1.05);
   const placed = postHook(clip);
-  if (!placed) return;
+  if (!placed) return null;
   const middle = hookMiddle(slots, placed) * scale;
+  const whole = words === all ? lines : wrap(ctx, all, (LAYOUT_WIDTH - 140) * scale);
+  const width = Math.max(...whole.map((line) => ctx.measureText(line.join(" ")).width)) / scale;
+  const height = (whole.length * leading) / scale;
+  const { y: _moved, ...free } = placed;
+  const rest = { box: { x: (LAYOUT_WIDTH - width) / 2, y: middle / scale - height / 2, width, height }, auto: hookMiddle(slots, free) };
   ctx.save();
   let alpha = motion === "drop" ? 1 : Math.min(1, Math.max(0, (seconds - time) / HOOK_OUT_SECONDS));
   let offset = 0;
@@ -318,6 +330,7 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   if (colors.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, colors.box);
   lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, ys[row]!, look, size, colors.fill));
   ctx.restore();
+  return rest;
 }
 
 const easings = new Map<string, (progress: number) => number>();
@@ -970,7 +983,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     drawnBoxes.set(ctx, [{ id: KILLFEED_ID, box: killBox }, ...(drawnBoxes.get(ctx) ?? [])]);
     if (selected === KILLFEED_ID) drawSelection(ctx, killBox, scale);
   }
-  drawHook(ctx, clip, time, scale, shownSlots, images, hookSeconds);
+  drawnHooks.set(ctx, drawHook(ctx, clip, time, scale, shownSlots, images, hookSeconds));
   drawTexts(ctx, clip, time, scale, selected, resting, images, outlined);
   if (tag) drawTag(ctx, clip, tag, time, scale, selected === TAG_ID);
   if (chats?.size) drawChats(ctx, clip, time, scale, chats);
