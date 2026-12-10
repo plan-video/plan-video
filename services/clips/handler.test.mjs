@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
 import { handleChannel, handleScan, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
+import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
@@ -646,7 +647,7 @@ test("a pick cut well apart from chat's loudest reaction is asked about again, a
  * POSTs a scan of `link` through handleScan for someone with `row` in user_data, and `counted` streams
  * in the table their plan counts in, and returns the answer and the streams it counted.
  */
-async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords }) {
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com" }) {
   const counts = [];
   const months = [];
   const person = `u-${Math.random().toString(36).slice(2)}`;
@@ -654,7 +655,7 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     // A person of their own, so no earlier test's scan or result is kept for them.
-    if (pathname === "/auth/v1/user") return Response.json({ id: person });
+    if (pathname === "/auth/v1/user") return Response.json({ id: person, email });
     if (pathname === "/rest/v1/user_data") return row ? Response.json([row]) : new Response("down", { status: 503 });
     if (pathname === "/rest/v1/trial_clip_scans" || pathname === "/rest/v1/clip_scans") {
       if (searchParams.has("month")) months.push(searchParams.get("month"));
@@ -696,6 +697,29 @@ test("Free finds clips in one stream, hearing at most 36 minutes, and can scan t
   t.mock.restoreAll();
   const again = await scanAs(t, { row: free, counted: [VOD] });
   assert.ok(again.done, "the free stream scans again");
+});
+
+test("a throwaway email address gets no free scan, but a free trial still finds clips", async (t) => {
+  const list = Array.from({ length: 1000 }, (_, i) => `temp${i}.example`).concat("meetincome.com").join("\n");
+  await refreshThrowawayDomains(async () => new Response(list));
+  const free = { access_level: 1, trial_until: null };
+
+  const throwaway = await scanAs(t, { row: free, email: "cidete6765@meetincome.com" });
+  assert.equal(throwaway.refused?.status, 402);
+  assert.equal(throwaway.refused.body.code, "clips_free_email");
+  assert.equal(throwaway.scanned, false);
+
+  t.mock.restoreAll();
+  const underIt = await scanAs(t, { row: free, email: "x@mail.MEETINCOME.com" });
+  assert.equal(underIt.refused?.body.code, "clips_free_email");
+
+  t.mock.restoreAll();
+  const trialing = await scanAs(t, { row: trial(), email: "cidete6765@meetincome.com" });
+  assert.ok(trialing.done, "a free trial scans with any email address");
+
+  t.mock.restoreAll();
+  const lasting = await scanAs(t, { row: free, email: "someone@income.com" });
+  assert.ok(lasting.done, "a domain that only ends like a throwaway one scans");
 });
 
 test("an unreadable plan finds no clips", async (t) => {
