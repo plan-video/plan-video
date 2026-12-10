@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { FREE_PICTURE_SECONDS, addFreePicture, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
-import { clipLength } from "./clip-cuts";
+import { clipLength, toClipTime } from "./clip-cuts";
 import { PICTURE_STYLE, bakedImagesKey } from "./clip-pictures";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
 import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
@@ -573,5 +573,14 @@ describe("clip studio", () => {
       [64, 1011],
     ]);
     expect(clip.images.some((entry) => entry.on === "hook")).toBe(true);
+  });
+
+  it("puts a picture only on the line picked when the line before ends as it starts", () => {
+    const clip = clipFromMoment(moment, video);
+    const word = (text: string, start: number, end: number) => ({ text, start, end });
+    clip.words = [word("one.", 1010, 1010.5), word("two.", 1010.5, 1011), word("three.", 1011, 1011.5)];
+    setLinePictures(clip, [1010.5], { blob: new Blob(), width: 64, height: 64 });
+    expect(clip.images!.map((image) => image.at)).toEqual([1010.5]);
+    expect(captionImages(clip).map(({ start }) => start)).toEqual([toClipTime(clip, 1010.5)]);
   });
 });

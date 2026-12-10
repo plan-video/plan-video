@@ -688,8 +688,12 @@ export const FREE_PICTURE_SPOT = { x: 0.5, y: 0.4 };
 /** The pictures riding the hook, in the order they were added. */
 export const hookImages = (clip: ClipEdit): ClipImage[] => (clip.hook.on && clip.hook.text.trim() ? (clip.images ?? []).filter((image) => image.on === "hook").slice(0, HOOK_PICTURES) : []);
 
-/** Whether a picture at broadcast time `at` belongs to the line. */
-export const onLine = (clip: ClipEdit, line: CaptionLine, at: number) => at >= clip.words[line.from]!.start - 0.01 && at <= clip.words[line.to]!.end;
+/** Whether a picture at broadcast time `at` belongs to the line. A line often ends as the next starts; that moment is the next one's. */
+export function onLine(clip: ClipEdit, line: CaptionLine, at: number): boolean {
+  const start = clip.words[line.from]!.start;
+  const next = clip.words[line.to + 1];
+  return at >= start - 0.01 && at <= clip.words[line.to]!.end && (!next || next.start <= start || at < next.start - 0.01);
+}
 
 /** The line's pictures, in the order they were put on it: the latest few. */
 export const lineImages = (clip: ClipEdit, line: CaptionLine): ClipImage[] => (clip.images ?? []).filter((image) => image.on === "captions" && onLine(clip, line, image.at)).slice(-LINE_PICTURES);
