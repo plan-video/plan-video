@@ -181,6 +181,22 @@ test("trial clip scans count each stream once, are read by their owner only, and
   assert.equal(sql(`select seconds from public.trial_scan_seconds where user_id = '${person.id}';`), "90");
 });
 
+test("a connection's free scan goes to one account a week, and the addresses aren't kept as given", async () => {
+  const first = await makeUser("free-network");
+  const second = await makeUser("free-network-other");
+  const address = `203.0.113.${Math.floor(Math.random() * 250)}`;
+  assert.equal(await rpc(first.token, "claim_free_scan_network", { address }), true);
+  assert.equal(await rpc(first.token, "claim_free_scan_network", { address }), true, "the same account scans again");
+  assert.equal(await rpc(second.token, "claim_free_scan_network", { address }), false);
+  await refuses(rpc(ANON, "claim_free_scan_network", { address }), "42501");
+  await refuses(rpc(second.token, "claim_free_scan_network", { address: "" }), "22023");
+  assert.equal(sql(`select count(*) from private.free_scan_networks where position(convert_to('${address}', 'UTF8') in network) > 0 or octet_length(network) <> 32;`), "0");
+
+  sql(`update private.free_scan_networks set created_at = now() - interval '8 days' where user_id = '${first.id}';`);
+  assert.equal(await rpc(second.token, "claim_free_scan_network", { address }), true, "a week later the connection is free again");
+  assert.equal(sql(`select count(*) from private.free_scan_networks where user_id = '${first.id}';`), "0", "old claims are cleared");
+});
+
 test("a paid plan's clip scans count each stream once a month, are read by their owner only, and can't be taken back", async () => {
   const person = await makeUser("month-scans");
   const other = await makeUser("month-scans-other");

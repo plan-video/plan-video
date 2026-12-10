@@ -38,7 +38,7 @@ export function ClipsOutDialog() {
     const now = clipsOut();
     return now?.code === "clips_trial_spent" ? now : null;
   };
-  const freeSpent = () => clipsOut()?.code === "clips_free_spent" || clipsOut()?.code === "clips_free_email";
+  const freeSpent = () => ["clips_free_spent", "clips_free_email", "clips_free_network"].includes(clipsOut()?.code ?? "");
   const watermark = () => clipsOut()?.code === "clips_watermark";
   const monthSpent = () => {
     const now = clipsOut();

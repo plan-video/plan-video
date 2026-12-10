@@ -647,8 +647,9 @@ test("a pick cut well apart from chat's loudest reaction is asked about again, a
  * POSTs a scan of `link` through handleScan for someone with `row` in user_data, and `counted` streams
  * in the table their plan counts in, and returns the answer and the streams it counted.
  */
-async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com" }) {
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com", ip = "198.51.100.7", taken = [] }) {
   const counts = [];
+  const claims = [];
   const months = [];
   const person = `u-${Math.random().toString(36).slice(2)}`;
   const db = { supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
@@ -665,6 +666,11 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
       counts.push([pathname.slice("/rest/v1/rpc/".length), JSON.parse(init.body).broadcast]);
       return Response.json(counted.length + counts.length);
     }
+    if (pathname === "/rest/v1/rpc/claim_free_scan_network") {
+      const { address } = JSON.parse(init.body);
+      claims.push(address);
+      return Response.json(!taken.includes(address));
+    }
     throw new Error(`unexpected database call ${pathname}`);
   });
   const { calls, fetchImpl, sound } = fakes({ length });
@@ -672,11 +678,11 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   const speechWav = sound.speechWav;
   sound.speechWav = async (audio, from, to, options) => ((heard += to - from), speechWav(audio, from, to, options));
   const call = page("POST", { link, clipWords });
-  call.req.headers = { authorization: `Bearer ${Math.random().toString(36).slice(2)}` };
+  call.req.headers = { authorization: `Bearer ${Math.random().toString(36).slice(2)}`, "x-forwarded-for": `10.9.9.9, ${ip}` };
   let refused = null;
   await handleScan(call.req, call.res, { ...env, ...db }, fetchImpl, { sound, pause: async () => {} }).catch((error) => (refused = error));
   if (!refused) await call.over;
-  return { refused, done: call.lines().find((line) => line.type === "done"), counts, months, scanned: calls.transcribe > 0, heard };
+  return { refused, done: call.lines().find((line) => line.type === "done"), counts, claims, months, scanned: calls.transcribe > 0, heard };
 }
 
 const trial = (level = 2) => ({ access_level: level, trial_until: new Date(Date.now() + 86_400_000).toISOString() });
@@ -720,6 +726,33 @@ test("a throwaway email address gets no free scan, but a free trial still finds 
   t.mock.restoreAll();
   const lasting = await scanAs(t, { row: free, email: "someone@income.com" });
   assert.ok(lasting.done, "a domain that only ends like a throwaway one scans");
+});
+
+test("Free's scan goes to one account per connection, but a free trial still finds clips", async (t) => {
+  const free = { access_level: 1, trial_until: null };
+  const taken = await scanAs(t, { row: free, ip: "203.0.113.5", taken: ["203.0.113.5"] });
+  assert.equal(taken.refused?.status, 402);
+  assert.equal(taken.refused.body.code, "clips_free_network");
+  assert.equal(taken.scanned, false);
+
+  t.mock.restoreAll();
+  const first = await scanAs(t, { row: free, ip: "2001:db8:aa:bb:1:2:3:4" });
+  assert.ok(first.done, "a connection's first account scans");
+  assert.deepEqual(first.claims, ["2001:db8:aa:bb::/64"], "the last hop counts, and IPv6 by its /64");
+
+  t.mock.restoreAll();
+  const again = await scanAs(t, { row: free, counted: [VOD], ip: "203.0.113.5", taken: ["203.0.113.5"] });
+  assert.ok(again.done, "the stream already counted scans again");
+
+  t.mock.restoreAll();
+  const trialing = await scanAs(t, { row: trial(), ip: "203.0.113.5", taken: ["203.0.113.5"] });
+  assert.ok(trialing.done, "a free trial scans from any connection");
+  assert.deepEqual(trialing.claims, []);
+
+  t.mock.restoreAll();
+  const inside = await scanAs(t, { row: free, ip: "10.0.0.2", taken: ["10.0.0.2"] });
+  assert.ok(inside.done, "a private address is a proxy, not a person, so it's never claimed");
+  assert.deepEqual(inside.claims, []);
 });
 
 test("an unreadable plan finds no clips", async (t) => {
