@@ -13,8 +13,10 @@ import {
   getStreamLayout,
   layoutLines,
   feedArea,
+  placeCams,
   toPixels,
   type Box,
+  type CamSpots,
   type Crops,
   type LayoutLine,
   type LinePlaces,
@@ -165,6 +167,7 @@ export type PostSpec = {
   crops?: Crops;
   /** The source's picture inside its black bars, as fractions of it. */
   picture?: Box;
+  camSpots?: CamSpots;
   /** A line shown big over the first seconds, to stop the scroll. */
   hook?: PostHook | null;
   /** Killfeed entries, stacked in the gameplay's top right. */
@@ -259,16 +262,16 @@ function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, sound: 
 }
 
 /** A clip's slots and crops in source pixels, as the post draws them. */
-export function postLayout(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box): { slots: Slot[]; crops: Crops } {
-  return layoutFor(layoutId, clip, found, picture);
+export function postLayout(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box, spots?: CamSpots): { slots: Slot[]; crops: Crops } {
+  return layoutFor(layoutId, clip, found, picture, spots);
 }
 
-function layoutFor(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box): { slots: Slot[]; crops: Crops } {
+function layoutFor(layoutId: string, clip: { width: number; height: number }, found: Crops = {}, picture?: Box, spots?: CamSpots): { slots: Slot[]; crops: Crops } {
   const layout = getStreamLayout(layoutId);
   const fractions: Crops = {};
   for (const spec of layout.crops) fractions[spec.id] = found[spec.id] ?? defaultCrop(spec, clip.width / clip.height);
   let crops = toPixels(fractions, clip.width, clip.height);
-  const slots = layout.slots(crops).filter((slot) => crops[slot.crop]);
+  const slots = placeCams(layout.slots(crops).filter((slot) => crops[slot.crop]), spots);
   // Untouched, the gameplay is centred and as tall as the stream, so the crosshair and the score bar stay in view.
   const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
   if (game && fractions.gameplay && !found.gameplay) {
@@ -352,7 +355,7 @@ export type PostMovedCaptions = { y: number; src: string; starts: number[] };
 export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
   const layoutOf = (clip: PostClip) => clip.layoutId ?? spec.layoutId;
-  const perClip = spec.clips.map((clip) => layoutFor(layoutOf(clip), clip, spec.crops, spec.picture));
+  const perClip = spec.clips.map((clip) => layoutFor(layoutOf(clip), clip, spec.crops, spec.picture, spec.camSpots));
   const slotCount = Math.max(0, ...perClip.map((entry) => entry.slots.length));
   // Kill flashes go right over the game's own box, under any cam floating on it.
   const gameAt = perClip.map((entry) => entry.slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur));
@@ -401,7 +404,7 @@ export function buildPost(spec: PostSpec): PostNode {
   const children = spec.visuals?.length || spec.grade ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals ?? [])] : picture;
   const captions = spec.captions;
   // Words and kills sit where the post's own layout wants them, whichever part is playing.
-  const first = spec.clips[0] ? layoutFor(spec.layoutId, spec.clips[0], spec.crops, spec.picture) : undefined;
+  const first = spec.clips[0] ? layoutFor(spec.layoutId, spec.clips[0], spec.crops, spec.picture, spec.camSpots) : undefined;
   const firstSlots = first?.slots ?? [];
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
   const boxes = spec.kills?.length

@@ -27,6 +27,20 @@ export type CropSpec = {
   height: number;
 };
 
+/** Where floating cams were dragged to in the frame: each one's middle, as shares of it. */
+export type CamSpots = Partial<Record<"facecam" | "facecam2", { x: number; y: number }>>;
+
+/** The layout's slots with each floating cam that has a spot moved there, kept inside the frame. */
+export function placeCams(slots: Slot[], spots: CamSpots | undefined): Slot[] {
+  if (!spots) return slots;
+  return slots.map((slot) => {
+    const spot = slot.float && (slot.crop === "facecam" || slot.crop === "facecam2") ? spots[slot.crop] : undefined;
+    if (!spot) return slot;
+    const { width, height } = slot.box;
+    return { ...slot, box: { x: Math.round(clamp(spot.x * W - width / 2, 0, W - width)), y: Math.round(clamp(spot.y * H - height / 2, 0, H - height)), width, height } };
+  });
+}
+
 export type Slot = {
   crop: CropId;
   box: Box;

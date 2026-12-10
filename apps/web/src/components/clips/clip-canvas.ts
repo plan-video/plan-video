@@ -898,10 +898,10 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
   if (source && sourceWidth && sourceHeight) {
     const size = { width: sourceWidth, height: sourceHeight };
     // Words and kills sit where the clip's own layout wants them, as the post puts them.
-    const own = postLayout(clip.layout, size, clip.crops, clip.picture);
+    const own = postLayout(clip.layout, size, clip.crops, clip.picture, clip.camSpots);
     // The last frame still belongs to the part it ends.
     const playing = layoutAt(clip, toBroadcast(clip, Math.min(time, clipLength(clip) - 0.001)));
-    const { slots, crops } = playing === clip.layout ? own : postLayout(playing, size, clip.crops, clip.picture);
+    const { slots, crops } = playing === clip.layout ? own : postLayout(playing, size, clip.crops, clip.picture, clip.camSpots);
     shownSlots = own.slots;
     frame = { crops: own.crops, source: size, picture: clip.picture };
     auto = captionsPlace(own.slots, postHook(clip));

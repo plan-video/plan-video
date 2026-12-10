@@ -30,7 +30,7 @@ import { NEUTRAL_GRADE, gradePrimitives, type GradeValues } from "@plan.video/ru
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
 import type { KillfeedAnimation } from "@/engine/killfeed";
-import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type Crops, type LinePlaces } from "@/lib/stream-layouts";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
 import type { ChannelClip, Heard, HeardWord, Listened, ScanFind, ScanRange, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 import { reportClips } from "@/lib/clip-feedback";
@@ -137,6 +137,8 @@ export type ClipEdit = {
   crops: Crops;
   /** The stream's picture inside black bars it kept through the clip, as shares of it. */
   picture?: Box;
+  /** Where a floating cam was dragged in the preview; left out, it sits where the layout puts it. */
+  camSpots?: CamSpots;
   looked: boolean;
   /** `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". */
   captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice };
@@ -604,6 +606,7 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
     ...(clip.heard && clip.captions.on ? { transcript: clipTranscript(clip), aside: clipAside(clip), movedCaptions: movedCaptions(clip) } : {}),
     crops: clip.crops,
     ...(clip.picture ? { picture: clip.picture } : {}),
+    ...(clip.camSpots ? { camSpots: clip.camSpots } : {}),
     lines: clipLines(clip),
     ...(soundOf(clip) !== 1 ? { sound: soundOf(clip) } : {}),
     ...(postVisuals(clip).length ? { visuals: postVisuals(clip) } : {}),
@@ -647,7 +650,7 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
-  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, ...(layoutParts(clip).length ? [layoutParts(clip)] : []), clip.crops, clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
+  JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, ...(layoutParts(clip).length ? [layoutParts(clip)] : []), clip.crops, ...(clip.camSpots ? [{ camSpots: clip.camSpots }] : []), clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,

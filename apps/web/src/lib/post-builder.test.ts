@@ -21,6 +21,15 @@ function shownGameplay(facecam: { x: number; y: number; width: number; height: n
 }
 
 describe("postLayout", () => {
+  it("puts a floating cam where it was dragged, inside the frame, and leaves a band cam where it is", () => {
+    const cam = (layout: string, spots?: Parameters<typeof postLayout>[4]) => postLayout(layout, source, {}, undefined, spots).slots.find((slot) => slot.crop === "facecam" && !slot.blur)!.box;
+    const middle = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+    expect(middle(cam("circle-facecam", { facecam: { x: 0.5, y: 0.75 } }))).toEqual({ x: LAYOUT_WIDTH / 2, y: LAYOUT_HEIGHT * 0.75 });
+    const cornered = cam("circle-facecam", { facecam: { x: 1, y: 0 } });
+    expect([cornered.x + cornered.width, cornered.y]).toEqual([LAYOUT_WIDTH, 0]);
+    expect(cam("split", { facecam: { x: 0.5, y: 0.75 } })).toEqual(cam("split"));
+  });
+
   it("keeps the gameplay centred and top to bottom beside a facecam clear of the middle", () => {
     for (const facecam of [
       { x: 0, y: 0.08, width: 0.26, height: 0.26 },

@@ -119,6 +119,11 @@ describe("clip studio", () => {
     expect(clipPostOptions(graded, 0).grade).toEqual({ look: "warm", lookAmount: 60, contrast: 10 });
     expect(clipMade(graded)).not.toBe(clipMade(clip));
     expect(clipMade({ ...graded, grade: { ...graded.grade, contrast: 20 } })).not.toBe(clipMade(graded));
+
+    // A cam dragged in the preview goes there in the project too, and makes a new one.
+    const moved = { ...clip, camSpots: { facecam: { x: 0.7, y: 0.6 } } };
+    expect(clipPostOptions(moved, 0).camSpots).toEqual(moved.camSpots);
+    expect(clipMade(moved)).not.toBe(clipMade(clip));
   });
 
   it("moves one caption on its own, handing it to the editor as a caption layer of its own, and back", () => {

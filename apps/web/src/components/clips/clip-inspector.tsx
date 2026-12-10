@@ -296,7 +296,7 @@ function LinesTile(props: { clip: ClipEdit; frame: HTMLImageElement | null; sour
     canvas.height = LINES_TILE.height * ratio;
     const ctx = canvas.getContext("2d")!;
     const scale = canvas.width / LAYOUT_WIDTH;
-    const { slots, crops } = postLayout(props.clip.layout, props.source, props.clip.crops, props.clip.picture);
+    const { slots, crops } = postLayout(props.clip.layout, props.source, props.clip.crops, props.clip.picture, props.clip.camSpots);
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (props.frame) drawLayout(ctx, props.frame, slots, crops, props.source, scale);
@@ -326,7 +326,7 @@ function LinesSection(props: InspectorProps) {
     });
   const source = () => ({ width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 });
   const kinds = createMemo(() => {
-    const all = layoutLines(postLayout(props.clip.layout, source(), props.clip.crops, props.clip.picture).slots, 1);
+    const all = layoutLines(postLayout(props.clip.layout, source(), props.clip.crops, props.clip.picture, props.clip.camSpots).slots, 1);
     return { between: all.some((line) => !line.outline), around: all.some((line) => line.outline) };
   });
   const places = () => lines().places ?? "both";
@@ -868,7 +868,7 @@ function CaptionsTab(props: InspectorProps) {
     });
   };
   const autoY = () => {
-    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture);
+    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture, props.clip.camSpots);
     return captionsPlace(slots, postHook(props.clip));
   };
   return (
@@ -1343,7 +1343,7 @@ function HookTab(props: InspectorProps) {
   const autoHookY = () => {
     const hook = postHook(props.clip);
     if (!hook) return HOOK_Y;
-    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture);
+    const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture, props.clip.camSpots);
     return hookPlace(slots, hook);
   };
   onMount(() => {

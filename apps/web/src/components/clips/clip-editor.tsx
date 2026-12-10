@@ -47,6 +47,7 @@ import {
   type Cut,
 } from "@/lib/clip-cuts";
 import { layoutAt } from "@/lib/clip-layouts";
+import { postLayout } from "@/lib/post-builder";
 import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
@@ -307,6 +308,8 @@ export function ClipEditor(props: ClipEditorProps) {
   let resized: { id: string; middle: { x: number; y: number }; pivot: { x: number; y: number }; from: number; size: number; corner: number; box: Box } | null = null;
   /** The caption being dragged up or down: from the pointer to its middle, and where it snaps back to the rest (all of them: to Auto). */
   let movedCaptions: { dy: number; snap: number | null; one: { from: number; to: number; y: number | undefined } | null } | null = null;
+  /** The floating cam being dragged: from the pointer to its middle, its size, and the layout's own middle it snaps back to. */
+  let movedCam: { crop: "facecam" | "facecam2"; dx: number; dy: number; size: Box; home: { x: number; y: number } } | null = null;
   let grabbed = false;
   /** What was last grabbed on the clip, for Delete/Backspace to remove; a click anywhere else lets go. */
   const [chosenBox, setChosenBox] = createSignal<string | null>(null);
@@ -353,6 +356,19 @@ export function ClipEditor(props: ClipEditorProps) {
     const reach = (12 * LAYOUT_WIDTH) / Math.max(1, canvas.getBoundingClientRect().width);
     return id ? pictureCorner(ctx, id, at.x, at.y, reach) : null;
   };
+  /** The floating cam under the pointer in the layout playing now, with where that layout puts it by itself. */
+  const camAt = (at: { x: number; y: number }) => {
+    if (!player?.videoWidth) return null;
+    const size = { width: player.videoWidth, height: player.videoHeight };
+    const layout = layoutAt(props.clip, playhead());
+    const floating = (slot: { crop: CropId; float?: boolean; blur?: number }) => !!slot.float && !slot.blur && (slot.crop === "facecam" || slot.crop === "facecam2");
+    const slot = postLayout(layout, size, props.clip.crops, props.clip.picture, props.clip.camSpots)
+      .slots.filter(floating)
+      .findLast(({ box }) => at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height);
+    if (!slot) return null;
+    const home = postLayout(layout, size, props.clip.crops, props.clip.picture).slots.find((entry) => floating(entry) && entry.crop === slot.crop)!.box;
+    return { crop: slot.crop as "facecam" | "facecam2", box: slot.box, home: { x: home.x + home.width / 2, y: home.y + home.height / 2 } };
+  };
   /** Over the captions, with a little room around the words. */
   const nearCaptions = (box: Box, at: { x: number; y: number }) => at.x >= box.x - 24 && at.x <= box.x + box.width + 24 && at.y >= box.y - 24 && at.y <= box.y + box.height + 24;
   const hold = (event: PointerEvent) => {
@@ -398,7 +414,15 @@ export function ClipEditor(props: ClipEditorProps) {
       setChosenBox(null);
       setEditingPicture(null);
       const { caption, auto } = captionsDrawn(ctx);
-      if (!caption || !nearCaptions(caption.box, at)) return;
+      if (!caption || !nearCaptions(caption.box, at)) {
+        const cam = camAt(at);
+        if (!cam) return;
+        grabbed = true;
+        showInspectorTab("layout");
+        movedCam = { crop: cam.crop, dx: at.x - (cam.box.x + cam.box.width / 2), dy: at.y - (cam.box.y + cam.box.height / 2), size: cam.box, home: cam.home };
+        hold(event);
+        return;
+      }
       grabbed = true;
       showInspectorTab("captions");
       // One already moved on its own keeps moving on its own.
@@ -483,6 +507,24 @@ export function ClipEditor(props: ClipEditorProps) {
       });
       return;
     }
+    if (movedCam) {
+      const { crop, dx, dy, size, home } = movedCam;
+      const halfX = size.width / 2;
+      const halfY = size.height / 2;
+      const x = Math.min(LAYOUT_WIDTH - halfX, Math.max(halfX, at.x - dx));
+      const y = Math.min(LAYOUT_HEIGHT - halfY, Math.max(halfY, at.y - dy));
+      // Back near where the layout puts it, it follows the layout again.
+      const spot = Math.hypot(x - home.x, y - home.y) < 24 ? null : { x: Math.round((x / LAYOUT_WIDTH) * 1000) / 1000, y: Math.round((y / LAYOUT_HEIGHT) * 1000) / 1000 };
+      const now = props.clip.camSpots?.[crop];
+      if (spot ? now?.x !== spot.x || now?.y !== spot.y : now)
+        props.update((clip) => {
+          const { [crop]: _old, ...others } = clip.camSpots ?? {};
+          const spots = spot ? { ...others, [crop]: spot } : others;
+          if (Object.keys(spots).length) clip.camSpots = spots;
+          else delete clip.camSpots;
+        });
+      return;
+    }
     if (movedCaptions) {
       const { dy, snap, one } = movedCaptions;
       const middle = at.y - dy;
@@ -500,7 +542,7 @@ export function ClipEditor(props: ClipEditorProps) {
       const ctx = canvas.getContext("2d");
       const corner = ctx && cornerAt(ctx, at);
       const captions = ctx && captionsDrawn(ctx).caption?.box;
-      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : captions && nearCaptions(captions, at) ? "ns-resize" : "";
+      canvas.style.cursor = corner ? (corner.corner % 2 ? "nesw-resize" : "nwse-resize") : ctx && pictureAt(ctx, at.x, at.y) ? "move" : captions && nearCaptions(captions, at) ? "ns-resize" : camAt(at) ? "move" : "";
       return;
     }
     const { id, dx, dy } = dragged;
@@ -1167,8 +1209,8 @@ export function ClipEditor(props: ClipEditorProps) {
               aria-label={t("Preview of the clip")}
               onPointerDown={grabPicture}
               onPointerMove={movePicture}
-              onPointerUp={() => (dragged = resized = movedCaptions = null)}
-              onPointerCancel={() => (dragged = resized = movedCaptions = null)}
+              onPointerUp={() => (dragged = resized = movedCaptions = movedCam = null)}
+              onPointerCancel={() => (dragged = resized = movedCaptions = movedCam = null)}
               onClick={() => {
                 if (grabbed) grabbed = false;
                 else toggle();

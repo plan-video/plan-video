@@ -76,7 +76,7 @@ export function PictureStyleEditor(props: EditorProps) {
     const { clip, image } = props;
     const video = { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 };
     const own = shown() && ownCaptionPlace(clip, shown()!.start, shown()!.end);
-    const middle = clip.captions.on ? (own ?? clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
+    const middle = clip.captions.on ? (own ?? clip.captions.y ?? captionsPlace(postLayout(clip.layout, video, clip.crops, clip.picture, clip.camSpots).slots, postHook(clip))) * LAYOUT_HEIGHT : null;
     const size = style().size;
     const height = imageStyle(image).look === "circle" ? size : (image.height * size) / Math.max(image.width, image.height, 1);
     return (captionImageBox(middle, { width: size, height, x: null, y: null }).y + height / 2) / LAYOUT_HEIGHT;
