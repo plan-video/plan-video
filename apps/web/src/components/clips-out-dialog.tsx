@@ -38,7 +38,7 @@ export function ClipsOutDialog() {
     const now = clipsOut();
     return now?.code === "clips_trial_spent" ? now : null;
   };
-  const freeSpent = () => clipsOut()?.code === "clips_free_spent";
+  const freeSpent = () => clipsOut()?.code === "clips_free_spent" || clipsOut()?.code === "clips_free_email";
   const watermark = () => clipsOut()?.code === "clips_watermark";
   const monthSpent = () => {
     const now = clipsOut();
@@ -106,7 +106,7 @@ export function ClipsOutDialog() {
               }
             >
               <Match when={freeSpent() || watermark()}>
-                <TrialOffer watermark={watermark()} onChose={chose} onComparePlans={() => seePlans("compare_plans")} />
+                <TrialOffer title={clipsOutTitle(clipsOut()!)} watermark={watermark()} onChose={chose} onComparePlans={() => seePlans("compare_plans")} />
               </Match>
               <Match when={spent()}>
                 {(trial) => (
@@ -141,8 +141,8 @@ export function ClipsOutDialog() {
   );
 }
 
-/** Free's scan is used, or its clips carry the watermark: Creator's trial in one step, the other plans one click away. */
-function TrialOffer(props: { watermark: boolean; onChose(choice: string): void; onComparePlans(): void }) {
+/** Free's scan is used or refused, or its clips carry the watermark: Creator's trial in one step, the other plans one click away. */
+function TrialOffer(props: { title: string; watermark: boolean; onChose(choice: string): void; onComparePlans(): void }) {
   // Also sets the currency prices are shown in, so nothing below shows until it answers.
   const [account] = createResource(() => billingAccount().catch(() => null));
   const trial = () => (account()?.trialDays ?? TRIAL_DAYS) > 0;
@@ -156,7 +156,7 @@ function TrialOffer(props: { watermark: boolean; onChose(choice: string): void; 
   };
   return (
     <>
-      <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{props.watermark ? t("Export clips without the watermark") : t("You've used your free stream scan")}</DialogTitle>
+      <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{props.title}</DialogTitle>
       <DialogDescription class={`mt-1.5 text-[13px] leading-5 text-muted-foreground ${props.watermark ? "min-h-5" : "min-h-10"}`}>
         <Show when={!account.loading}>
           <Show

@@ -16,6 +16,7 @@ import { findMultiKills, isValorant } from "./kills.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
+import { isThrowaway } from "./throwaway.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
@@ -172,7 +173,7 @@ async function userFor(req, env) {
     const access = await supabaseCall(env, "/rest/v1/rpc/has_access", token, { method: "POST", body: "{}" }).catch(() => null);
     if (!access?.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
   }
-  const known = { id: user.id, token };
+  const known = { id: user.id, email: user.email, token };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -224,7 +225,7 @@ async function countedStreams(env, user, path) {
 
 /**
  * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month. Before paying, Free finds
- * them in FREE_SCANS streams and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
+ * them in FREE_SCANS streams, not for a throwaway email address, and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
  * again. An unreadable row finds none, so an outage never grants scans. Returns how the stream is counted
  * once it's done: `unpaid` scans also hear less.
  */
@@ -255,6 +256,9 @@ async function mayScan(env, user, broadcast) {
   }
   if (!inTrial && streams.length >= FREE_SCANS) {
     throw new Refused(402, "You've used your free stream scan. Start a free trial to find clips in more streams.", { code: "clips_free_spent", allowance: TRIAL_SCANS });
+  }
+  if (!inTrial && isThrowaway(user.email)) {
+    throw new Refused(402, "Free stream scans need a regular email address, not a throwaway one. Start a free trial to find clips.", { code: "clips_free_email", allowance: TRIAL_SCANS });
   }
   return counter;
 }
