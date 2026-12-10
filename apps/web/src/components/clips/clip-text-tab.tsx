@@ -52,7 +52,7 @@ import { useFont } from "./clip-canvas";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
 import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
-import { AutoValue, Section, useStill } from "./inspector-parts";
+import { AutoValue, Section } from "./inspector-parts";
 
 type TextTabProps = {
   clip: ClipEdit;
@@ -60,7 +60,6 @@ type TextTabProps = {
   /** The playhead, in broadcast seconds. */
   at?: number;
   onSeek?(at: number): void;
-  source?: HTMLVideoElement | null;
 };
 
 const [editing, setEditing] = createSignal<string | null>(null);
@@ -103,7 +102,6 @@ export function TextsSection(props: TextTabProps) {
     [...(props.clip.texts ?? [])].sort((a, b) => a.at - b.at),
   );
   const shown = (text: ClipText) => textWindow(props.clip, text);
-  const still = useStill(() => props.source ?? null);
   onMount(loadTextFonts);
   return (
     <>
@@ -190,7 +188,6 @@ export function TextsSection(props: TextTabProps) {
               <HookTile
                 look={getTextLook(entry.look)!}
                 label={entry.label}
-                still={still()}
                 onPick={() => addTextAt(props.clip, props.update, props.at ?? props.clip.start, entry.look)}
               />
             )}
@@ -211,7 +208,6 @@ function removeText(update: TextTabProps["update"], id: string) {
 
 /** Everything about one text: its words and voice, its look, how it moves, and where and how long it shows. */
 export function TextEditor(props: TextTabProps & { text: ClipText }) {
-  const still = useStill(() => props.source ?? null);
   const set = (change: (text: ClipText) => void) =>
     props.update((clip) => {
       const text = clip.texts?.find((entry) => entry.id === props.text.id);
@@ -310,7 +306,6 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
               <HookTile
                 look={getTextLook(entry.look)!}
                 label={entry.label}
-                still={still()}
                 active={props.text.look === entry.look}
                 onPick={() =>
                   set((text) => {

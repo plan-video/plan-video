@@ -562,12 +562,12 @@ export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProp
 
 const TILE_SIZE = 12.5;
 
-function StyleTile(props: { style: ClipCaptionStyle; still?: string | null; active: boolean; onPick(): void }) {
+function StyleTile(props: { style: ClipCaptionStyle; active: boolean; onPick(): void }) {
   const look = () => lookOf(props.style);
   const accent = () => props.style.colors?.[0] ?? "#FFE14D";
   const words = () => [t("Best"), t("clip")];
   return (
-    <Tile label={t(props.style.label)} still={props.still} active={props.active} onPick={props.onPick}>
+    <Tile label={t(props.style.label)} active={props.active} onPick={props.onPick}>
       <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), TILE_SIZE)}>
         <span>{words()[0]}</span>
         <span
@@ -836,7 +836,6 @@ function CaptionsTab(props: InspectorProps) {
     setEditingPicture(id);
     props.onSeek(Math.min(props.clip.words[line.from]!.start + 0.4, props.clip.words[line.to]!.end));
   };
-  const still = useStill(() => props.source);
   /** After one word is fixed, offers to fix it everywhere else it's captioned in the clip. */
   const offerFixAll = (old: TranscriptWord[], fixed: string[]) => {
     const changed = old.flatMap((word, at) => {
@@ -897,7 +896,6 @@ function CaptionsTab(props: InspectorProps) {
               {(entry) => (
                 <StyleTile
                   style={entry}
-                  still={still()}
                   active={style().id === entry.id}
                   onPick={() =>
                     props.update((clip) => {
@@ -1328,9 +1326,9 @@ function LineRow(props: {
   );
 }
 
-export function HookTile(props: { look: TextLook; label: string; still?: string | null; active?: boolean; onPick(): void }) {
+export function HookTile(props: { look: TextLook; label: string; active?: boolean; onPick(): void }) {
   return (
-    <Tile label={t(props.label)} still={props.still} active={props.active} class="h-14" onPick={props.onPick}>
+    <Tile label={t(props.label)} active={props.active} class="h-14" onPick={props.onPick}>
       <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>
         {t("Wait for it")}
       </span>
@@ -1339,7 +1337,6 @@ export function HookTile(props: { look: TextLook; label: string; still?: string 
 }
 
 function HookTab(props: InspectorProps) {
-  const still = useStill(() => props.source);
   const autoHookY = () => {
     const hook = postHook(props.clip);
     if (!hook) return HOOK_Y;
@@ -1388,7 +1385,6 @@ function HookTab(props: InspectorProps) {
                 <HookTile
                   look={getTextLook(entry.look)!}
                   label={entry.label}
-                  still={still()}
                   active={hookLookOf(props.clip.hook) === entry.look}
                   onPick={() =>
                     props.update((clip) => {

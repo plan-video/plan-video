@@ -18,7 +18,7 @@ import { t } from "@/lib/i18n";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 
 import { PicturePicker, Thumb, type Picked } from "./clip-images";
-import { AutoValue, Section, Tile, useStill } from "./inspector-parts";
+import { AutoValue, Section, Tile } from "./inspector-parts";
 
 /** The picture being changed, by id: the preview outlines it and lets it be dragged. */
 export const [editingPicture, setEditingPicture] = createSignal<string | null>(null);
@@ -69,7 +69,6 @@ export function PictureStyleEditor(props: EditorProps) {
       ? shown() && `${clock(shown()!.start, true)}–${clock(shown()!.end, true)}`
       : (captionLines(props.clip).find((entry) => onLine(props.clip, entry, props.image.at))?.text ?? "");
   const moved = () => (free() ? style().x !== FREE_PICTURE_SPOT.x || style().y !== FREE_PICTURE_SPOT.y : style().x !== null || style().y !== null);
-  const still = useStill(() => props.source);
   const startSize = () => pictureStyleOf(props.clip.pictureStyle).size;
   /** Where the picture sits by itself, as a share of the frame's height: just above the captions, as the preview draws it. */
   const autoY = () => {
@@ -132,7 +131,7 @@ export function PictureStyleEditor(props: EditorProps) {
           <div role="radiogroup" aria-label={t("Look")} class="grid grid-cols-3 gap-x-2 gap-y-3">
             <For each={LOOKS}>
               {(look) => (
-                <Tile label={t(PICTURE_LOOKS[look].label)} still={still()} active={style().look === look} onPick={() => set({ look })}>
+                <Tile label={t(PICTURE_LOOKS[look].label)} active={style().look === look} onPick={() => set({ look })}>
                   <Show when={tiles()?.get(look)}>{(url) => <img src={url()} alt="" class="max-h-[85%] max-w-[85%] object-contain" />}</Show>
                 </Tile>
               )}

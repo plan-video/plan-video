@@ -15,7 +15,7 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 import { fontReady } from "./clip-canvas";
-import { AutoValue, Section, Tile, useStill } from "./inspector-parts";
+import { AutoValue, Section, Tile } from "./inspector-parts";
 
 import type { ClipEdit } from "@/lib/clip-studio";
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -48,7 +48,6 @@ export function ChannelTagTab(props: TabProps) {
     props.update((clip) => {
       clip.tag = { ...clipTagOf(clip.tag), ...change };
     });
-  const still = useStill(() => props.source ?? null);
   const [tiles] = createResource(
     () => JSON.stringify(words()),
     (key) => lookTiles(JSON.parse(key) as { name: string; logo: TagLogo }).catch(() => new Map<TagLook, string>()),
@@ -120,7 +119,7 @@ export function ChannelTagTab(props: TabProps) {
           <div role="radiogroup" aria-label={t("Look")} class="grid grid-cols-2 gap-x-2 gap-y-3">
             <For each={TAG_LOOKS}>
               {(entry) => (
-                <Tile label={t(entry.label)} still={still()} active={tag().look === entry.id} class="h-14" onPick={() => set({ look: entry.id })}>
+                <Tile label={t(entry.label)} active={tag().look === entry.id} class="h-14" onPick={() => set({ look: entry.id })}>
                   <Show when={tileFor(entry.id)}>{(url) => <img src={url()} alt="" class="max-h-[80%] max-w-[90%] object-contain" />}</Show>
                 </Tile>
               )}

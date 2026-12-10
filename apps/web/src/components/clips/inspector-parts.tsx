@@ -44,14 +44,13 @@ export function useStill(source: () => HTMLVideoElement | null) {
 export const tileBackdrop = (still: string | null | undefined): JSX.CSSProperties =>
   still ? { "background-image": `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url(${still})`, "background-size": "cover", "background-position": "center" } : {};
 
-/** A look on the clip's own frame, its name under it: one choice among several, or with no `active` a button that adds it. */
-export function Tile(props: { label: string; still?: string | null; active?: boolean; class?: string; onPick(): void; children: JSX.Element }) {
+/** A look on a plain backdrop, its name under it: one choice among several, or with no `active` a button that adds it. */
+export function Tile(props: { label: string; active?: boolean; class?: string; onPick(): void; children: JSX.Element }) {
   return (
     <button type="button" role={props.active === undefined ? undefined : "radio"} aria-checked={props.active} class="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg text-xxs outline-none focus-ring" onClick={props.onPick}>
       <span
-        class={cx("grid w-full place-items-center overflow-hidden rounded-md bg-[linear-gradient(160deg,#3b4252,#1c1d1f)] ring-offset-2 ring-offset-(--plane-surface-1) transition-shadow", props.class ?? "h-12")}
+        class={cx("grid w-full place-items-center overflow-hidden rounded-md bg-[#26272a] ring-offset-2 ring-offset-(--plane-surface-1) transition-shadow", props.class ?? "h-12")}
         classList={{ "ring-2 ring-primary": props.active, "group-hover:ring-1 group-hover:ring-(--plane-border-strong)": !props.active }}
-        style={tileBackdrop(props.still)}
       >
         {props.children}
       </span>
