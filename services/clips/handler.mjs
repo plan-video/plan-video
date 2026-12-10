@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { BlockList, isIP } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -225,11 +226,12 @@ async function countedStreams(env, user, path) {
 
 /**
  * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month. Before paying, Free finds
- * them in FREE_SCANS streams, not for a throwaway email address, and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
+ * them in FREE_SCANS streams, not for a throwaway email address and for one account per connection a week,
+ * and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
  * again. An unreadable row finds none, so an outage never grants scans. Returns how the stream is counted
  * once it's done: `unpaid` scans also hear less.
  */
-async function mayScan(env, user, broadcast) {
+async function mayScan(env, user, broadcast, req) {
   const res = await supabaseCall(env, `/rest/v1/user_data?select=access_level,trial_until&id=eq.${user.id}`, user.token).catch(() => null);
   const [row] = res?.ok ? await res.json().catch(() => []) : [];
   const level = Number(row?.access_level);
@@ -260,7 +262,37 @@ async function mayScan(env, user, broadcast) {
   if (!inTrial && isThrowaway(user.email)) {
     throw new Refused(402, "Free stream scans need a regular email address, not a throwaway one. Start a free trial to find clips.", { code: "clips_free_email", allowance: TRIAL_SCANS });
   }
+  const network = inTrial ? null : networkOf(req);
+  if (network) {
+    const res = await supabaseCall(env, "/rest/v1/rpc/claim_free_scan_network", user.token, { method: "POST", body: JSON.stringify({ address: network }) }).catch(() => null);
+    if (!res?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+    if ((await res.json().catch(() => null)) !== true) {
+      throw new Refused(402, "Another account on this connection has had the free stream scan this week. Start a free trial to find clips.", { code: "clips_free_network", allowance: TRIAL_SCANS });
+    }
+  }
   return counter;
+}
+
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["127.0.0.0", 8], ["100.64.0.0", 10]]) PRIVATE.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [["::1", 128], ["fc00::", 7], ["fe80::", 10]]) PRIVATE.addSubnet(net, bits, "ipv6");
+
+/**
+ * The connection a request came from: the last X-Forwarded-For hop, the one Caddy appended, with IPv6 by its /64.
+ * Null for a private address, which is a proxy in front of this service rather than a person.
+ */
+function networkOf(req) {
+  const forwarded = String(req?.headers?.["x-forwarded-for"] ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  let ip = (forwarded.at(-1) ?? req?.socket?.remoteAddress ?? "").split("%")[0];
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip)) ip = ip.slice(7);
+  const version = isIP(ip);
+  if (!version || PRIVATE.check(ip, version === 6 ? "ipv6" : "ipv4")) return null;
+  if (version === 4) return ip;
+  const [head, tail = ""] = ip.toLowerCase().split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail ? tail.split(":") : [];
+  const groups = [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
+  return `${groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
 async function countScan(env, user, counter, broadcast) {
@@ -865,7 +897,7 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
   }
 
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
-  const counter = await mayScan(env, user, broadcastOf(link));
+  const counter = await mayScan(env, user, broadcastOf(link), req);
   limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
   const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands, find, ...(range ? { range } : {}) }, (say, signal) =>
     scan(link, { req, user, env, say, language: body.language, find, range, again: body.again === true, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: counter.unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {

@@ -8,7 +8,8 @@ import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 
 /**
- * As services/clips answers a 402: no plan that finds clips, Free's one scan used or refused to a throwaway email, a free trial's streams all used,
+ * As services/clips answers a 402: no plan that finds clips, Free's one scan used or refused (a throwaway email, or a connection
+ * whose free scan another account had this week), a free trial's streams all used,
  * or a paid plan's for the month. Or, asked for on the page, clips that export without the watermark.
  */
 export type ClipsOut =
@@ -16,6 +17,7 @@ export type ClipsOut =
   | { code: "clips_watermark" }
   | { code: "clips_free_spent"; allowance: number }
   | { code: "clips_free_email"; allowance: number }
+  | { code: "clips_free_network"; allowance: number }
   | { code: "clips_trial_spent"; allowance: number; until: string }
   | { code: "clips_month_spent"; allowance: number; resets: string };
 
@@ -29,6 +31,7 @@ export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_plan") return t("Finding clips comes with Creator");
   if (info.code === "clips_free_spent") return t("You've used your free stream scan");
   if (info.code === "clips_free_email") return t("Free scans need a regular email address");
+  if (info.code === "clips_free_network") return t("This connection has had its free scan this week");
   if (info.code === "clips_watermark") return t("Export clips without the watermark");
   if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
   return t("You've used your trial's stream scans");
@@ -40,7 +43,7 @@ export function showClipsOut(body: unknown): ClipsOut | null {
   let next: ClipsOut | null = null;
   if (refusal?.code === "clips_plan") next = { code: "clips_plan" };
   else if (refusal?.code === "clips_watermark") next = { code: "clips_watermark" };
-  else if ((refusal?.code === "clips_free_spent" || refusal?.code === "clips_free_email") && typeof refusal.allowance === "number") next = { code: refusal.code, allowance: refusal.allowance };
+  else if ((refusal?.code === "clips_free_spent" || refusal?.code === "clips_free_email" || refusal?.code === "clips_free_network") && typeof refusal.allowance === "number") next = { code: refusal.code, allowance: refusal.allowance };
   else if (refusal?.code === "clips_trial_spent" && typeof refusal.allowance === "number" && typeof refusal.until === "string") {
     next = { code: "clips_trial_spent", allowance: refusal.allowance, until: refusal.until };
   } else if (refusal?.code === "clips_month_spent" && typeof refusal.allowance === "number" && typeof refusal.resets === "string") {
