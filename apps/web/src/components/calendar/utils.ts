@@ -484,6 +484,14 @@ export function platformShort(id: string) {
   return PLATFORMS.find((platform) => platform.id === id)?.short ?? id.slice(0, 2).toUpperCase();
 }
 
+/** Where a post's link goes when clicked: http(s) only, or null so it shows as text. Anyone writing a post sets it. */
+export function linkHref(link: string): string | null {
+  const trimmed = link.trim();
+  if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed;
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(trimmed)) return `https://${trimmed}`;
+  return null;
+}
+
 export function displayLink(link: string) {
   try {
     const url = new URL(link);

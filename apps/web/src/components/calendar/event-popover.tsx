@@ -48,7 +48,7 @@ import {
   timeHasPassed,
   updateEvent,
 } from "./store";
-import { cn, displayLink, durationLabel, formatDay, platformName, recurrenceLabel, runsUntil, shiftDay } from "./utils";
+import { cn, displayLink, durationLabel, formatDay, linkHref, platformName, recurrenceLabel, runsUntil, shiftDay } from "./utils";
 import type { CalendarEvent, EventDraft, PostStatus, SelectedEvent, StoredEvent } from "./types";
 
 type Mode = "details" | "edit" | "delete" | "end" | "share";
@@ -505,9 +505,13 @@ function EventDetails(props: { event: CalendarEvent; post?: StoredEvent; onToggl
             <Show when={props.event.link}>
               {(link) => (
                 <DetailRow icon="link">
-                  <a class="break-all rounded-sm text-primary outline-none hover:underline focus-ring" href={link()} target="_blank" rel="noopener noreferrer">
-                    {displayLink(link())}
-                  </a>
+                  <Show when={linkHref(link())} fallback={<span class="break-all">{link()}</span>}>
+                    {(href) => (
+                      <a class="break-all rounded-sm text-primary outline-none hover:underline focus-ring" href={href()} target="_blank" rel="noopener noreferrer">
+                        {displayLink(href())}
+                      </a>
+                    )}
+                  </Show>
                 </DetailRow>
               )}
             </Show>

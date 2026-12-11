@@ -10,7 +10,7 @@ import { For, Index, Match, Show, Switch, createEffect, createMemo, createRender
 import { toast } from "somoto";
 
 import { MARK_PATH } from "@/components/brand/logo";
-import { statusLabel } from "@/components/calendar/utils";
+import { linkHref, statusLabel } from "@/components/calendar/utils";
 import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon, type PlaneIconName } from "@/components/dashboard/plane-icons";
 import { DashboardSidebarSection, dashboardNavItemClass } from "@/components/dashboard/sidebar";
@@ -74,13 +74,6 @@ function whenLine(snapshot: PreviewSnapshot, status: PreviewSnapshot["status"]):
 }
 
 const isPlatform = (id: string): id is PlatformId => (PLATFORM_IDS as readonly string[]).includes(id);
-
-function hrefOf(link: string): string | null {
-  const trimmed = link.trim();
-  if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed;
-  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(trimmed)) return `https://${trimmed}`;
-  return null;
-}
 
 // The preview doesn't keep a file's shape and length. Zeros when it can't be read.
 function measure(url: string, kind: "video" | "image"): Promise<Omit<Shown, "file" | "url">> {
@@ -412,7 +405,7 @@ function PostWords(props: { snapshot: PreviewSnapshot; network: Network | undefi
       <Show when={props.snapshot.link?.trim()}>
         {(link) => (
           <DashboardSidebarSection title={t("Link")}>
-            <Show when={hrefOf(link())} fallback={<p class="truncate px-2 text-[13px] leading-5 text-(--plane-text-secondary) select-text">{link()}</p>}>
+            <Show when={linkHref(link())} fallback={<p class="truncate px-2 text-[13px] leading-5 text-(--plane-text-secondary) select-text">{link()}</p>}>
               {(href) => (
                 <a
                   href={href()}
