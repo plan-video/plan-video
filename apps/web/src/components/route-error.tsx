@@ -63,8 +63,9 @@ export function RouteError(props: { error: unknown; reset(): void }) {
 
   onMount(() => {
     site?.removeHeroShell();
-    console.error("[app] page failed to render", props.error);
     if (isModuleLoadError(props.error)) reloadOnceAfterModuleError(location.pathname + location.search);
+    // As if uncaught: logs it, and Sentry (or the queue it reads once it starts) picks it up. Not sent while reloading.
+    reportError(props.error);
   });
 
   const backToDashboard = () => {
