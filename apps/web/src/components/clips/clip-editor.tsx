@@ -1013,7 +1013,14 @@ export function ClipEditor(props: ClipEditorProps) {
     try {
       await action(work.signal);
     } catch (error) {
-      if (!work.signal.aborted) toast.error(t("That clip couldn't be made"), { description: (error as Error).message });
+      const stage = busy()?.progress == null ? "making" : "rendering";
+      if (work.signal.aborted) {
+        track("clip_cancelled", { action: kind, stage });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        track("clip_failed", { action: kind, stage, error: `${(error as Error)?.name ?? "Error"}: ${message}`.slice(0, 200), ...clipLook(props.clip) });
+        toast.error(t("That clip couldn't be made"), { description: message });
+      }
     } finally {
       setBusy(null);
       work = null;
