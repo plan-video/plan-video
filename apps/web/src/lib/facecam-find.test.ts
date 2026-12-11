@@ -52,9 +52,9 @@ describe("lookOf", () => {
     expect(crop.y + crop.height).toBeCloseTo(34 / height, 2);
   });
 
-  it("reaches the frame's edge across a still room, and stops at a top border the game washes out", () => {
-    // A camera at x 0–44, y 6–34; the person sits well in from its left edge, and in two frames the game
-    // above matches the camera along part of its top border.
+  it("reaches the frame's edge across a still room and its shelves, and stops at a top border the game washes out", () => {
+    // A camera at x 0–44, y 6–34; the person sits well in from its left edge, beside a shelf whose edge runs
+    // down the room from y 14, and in two frames the game above matches the camera along part of its top border.
     const width = 160;
     const height = 90;
     const pictures = Array.from({ length: 6 }, (_, f) => {
@@ -64,7 +64,7 @@ describe("lookOf", () => {
           const inCamera = x < 44 && y >= 6 && y < 34;
           const inPerson = ((x - 28 - (f % 2)) / 6) ** 2 + ((y - 30) / 13) ** 2 < 1;
           const game = f < 2 && y === 5 && x < 27 ? 170 + x : 60 + 40 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
-          const value = inCamera ? (inPerson ? 50 : 170 + x) : game;
+          const value = inCamera ? (inPerson ? 50 : x < 14 && y >= 14 ? 90 : 170 + x) : game;
           data.set([value, value, value, 255], (y * width + x) * 4);
         }
       }
@@ -75,6 +75,54 @@ describe("lookOf", () => {
     expect(crop.y).toBeCloseTo(6 / height, 2);
     expect(crop.x).toBeCloseTo(0, 2);
     expect(crop.x + crop.width).toBeCloseTo(44 / width, 2);
+  });
+
+  it("takes the camera's top edge where it blurs into the game, over a lamp's line in the room", () => {
+    // A camera at x 0–44, y 10–34 whose first two rows flicker with the game, as a scaled-down frame's do,
+    // under a lamp that lights the room's top left down to y 16.
+    const width = 160;
+    const height = 90;
+    const pictures = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x < 44 && y >= 10 && y < 34;
+          const inPerson = ((x - 23 - (f % 2)) / 11) ** 2 + ((y - 30) / 13) ** 2 < 1;
+          const room = x < 26 && y < 16 ? 230 : 170 + x;
+          const blurred = y === 10 ? (f % 2 ? 240 : 60) : f % 2 ? 120 : room;
+          const value = inCamera ? (inPerson ? 50 : y < 12 ? blurred : room) : 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const found = Array.from({ length: 6 }, () => [person(12 / width, 17 / height, 23 / width, 17 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+    expect(crop.y).toBeGreaterThanOrEqual(10 / height);
+    expect(crop.y).toBeLessThanOrEqual(11 / height);
+  });
+
+  it("doesn't reach the far edge of a frozen game for a camera's faint top border", () => {
+    // A camera at x 0–44, y 40–64 over a game that stands still, as in a timeout; the game above
+    // matches the camera's top row along part of it.
+    const width = 160;
+    const height = 90;
+    const pictures = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x < 44 && y >= 40 && y < 64;
+          const inPerson = ((x - 23 - (f % 2)) / 11) ** 2 + ((y - 60) / 13) ** 2 < 1;
+          const game = y === 39 && x < 20 ? 170 + x : 128 + 100 * Math.sin(x * 0.21 + y * 0.13);
+          const value = inCamera ? (inPerson ? 50 : 170 + x) : game;
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const found = Array.from({ length: 6 }, () => [person(12 / width, 47 / height, 23 / width, 17 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+    expect(crop.y).toBeCloseTo(40 / height, 2);
   });
 
   it("ends the camera at the person's cut-off when its bottom border is lost on a dark game", () => {
@@ -99,6 +147,35 @@ describe("lookOf", () => {
     const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
     expect(crop.y + crop.height).toBeLessThanOrEqual(34 / height);
     expect(crop.y + crop.height).toBeGreaterThan(33 / height);
+  });
+
+  it("ends the camera at its own edge, not at a name plate under it", () => {
+    // A camera at x 0–44, y 10–34; under it a name plate (y 34–42), then a still black panel to the frame's
+    // bottom. The plate is see-through, with the game moving behind it, or solid and as dark as the person's
+    // shirt, which hides the camera's bottom edge. The person runs half a row past the camera, into the plate.
+    const width = 160;
+    const height = 90;
+    for (const plate of ["see-through", "solid"] as const) {
+      const pictures = Array.from({ length: 6 }, (_, f) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const inCamera = x < 44 && y >= 10 && y < 34;
+            const inPerson = ((x - 23 - (f % 2)) / 11) ** 2 + ((y - 30) / 13) ** 2 < 1;
+            const game = 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+            const onPlate = plate === "see-through" ? 30 + game * 0.8 : 52;
+            const value = inCamera ? (inPerson ? 50 : 170 + x) : x < 44 && y >= 34 ? (y < 42 ? onPlate : 4) : game;
+            data.set([value, value, value, 255], (y * width + x) * 4);
+          }
+        }
+        return { data, width, height };
+      });
+      const found = Array.from({ length: 6 }, () => [person(12 / width, 17 / height, 23 / width, 17.5 / height)]);
+      const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+      expect(crop.y).toBeCloseTo(10 / height, 2);
+      expect(crop.y + crop.height).toBeLessThanOrEqual(34.5 / height);
+      expect(crop.y + crop.height).toBeGreaterThan(33 / height);
+    }
   });
 
   it("finds black bars that stay through the clip, beside a camera that sits over one", () => {

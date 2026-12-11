@@ -40,6 +40,12 @@ const FRAME_BORDER = 0.75;
 /** How far past the person a camera's border is looked for, and how far into them, as shares of their size. */
 const REACH_OUT = 0.8;
 const REACH_IN = 0.25;
+/** A camera cuts its person off at its bottom edge, so it looks only this far below them: past it is an overlay's edge. */
+const REACH_BELOW = 0.15;
+/** The frame's edge counts as a border this far from the person, as a share of their size, when the room stays still out to it. */
+const FRAME_REACH = 2;
+/** How far a camera's edge blurs into the game around it when the frame is scaled down, as a share of the person's size. */
+const BLUR = 0.06;
 /** A pixel has changed between two frames when its brightness (0–255) moves by more than this. */
 const CHANGE_STEP = 16;
 /** A line across a camera's room has at most this share of moving pixels; one across a game, at least `MOVING_LINE`. */
@@ -148,7 +154,7 @@ type Sides = Record<"left" | "top" | "right" | "bottom", number | null>;
 /**
  * The steadiest straight edge near each side of `person`, as a share of the frame: the border of the camera they sit in.
  * Null where none is clear. The camera is the still room around them, so a border past moving game is no border, and
- * the frame's edge counts however far it is when the room stays still all the way to it.
+ * the frame's edge counts, up to `FRAME_REACH`, when the room stays still all the way to it.
  */
 function borderOf(person: Box, edges: SteadyEdges): Sides {
   const { width, height, rows, columns, moving } = edges;
@@ -164,11 +170,11 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
     for (let x = x0; x < x1; x++) if (rows[y * width + x]! >= EDGE_STEP) on++;
     return on / (x1 - x0);
   };
-  const columnScore = (x: number) => {
+  const columnScore = (from: number, to: number) => (x: number) => {
     if (x <= 0 || x >= width) return FRAME_BORDER;
     let on = 0;
-    for (let y = y0; y < y1; y++) if (columns[y * width + x]! >= EDGE_STEP) on++;
-    return on / (y1 - y0);
+    for (let y = from; y < to; y++) if (columns[y * width + x]! >= EDGE_STEP) on++;
+    return on / (to - from);
   };
   const rowMoving = (y: number) => {
     let on = 0;
@@ -190,23 +196,28 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
     }
     return { game: null, edge: still };
   };
-  /** Edge `at` lies between pixel lines `at - 1` and `at`. `outward` is -1 for the left and top. */
-  const strongest = (score: (at: number) => number, lineMoving: (at: number) => number, near: number, from: number, to: number, outward: 1 | -1, size: number) => {
+  /**
+   * Edge `at` lies between pixel lines `at - 1` and `at`. `outward` is -1 for the left and top. The frame's edge counts
+   * up to `frameReach` away, as a share of the frame.
+   */
+  const strongest = (score: (at: number) => number, lineMoving: (at: number) => number, near: number, from: number, to: number, outward: 1 | -1, size: number, extent: number, frameReach: number) => {
     const room = roomEnd(lineMoving, outward < 0 ? Math.floor(near * size) - 1 : Math.ceil(near * size), outward, size);
     let low = Math.max(0, Math.round(from * size));
     let high = Math.min(size, Math.round(to * size));
     if (room.game !== null) {
-      if (outward < 0) low = Math.max(low, room.game + 1);
-      else high = Math.min(high, room.game);
+      const blur = Math.max(2, Math.round(extent * BLUR * size));
+      if (outward < 0) low = Math.max(low, room.game + 1 - blur);
+      else high = Math.min(high, room.game + blur);
     }
     const candidates = Array.from({ length: Math.max(0, high - low + 1) }, (_, i) => low + i);
-    if (room.edge) candidates.push(outward < 0 ? 0 : size);
+    const frameEdge = outward < 0 ? 0 : 1;
+    if (room.edge && Math.abs(frameEdge - near) <= frameReach) candidates.push(frameEdge * size);
     let best: number | null = null;
-    let top = MIN_BORDER;
+    let strongestScore = MIN_BORDER;
     for (const at of candidates) {
       const value = score(at);
-      if (value > top) {
-        top = value;
+      if (value > strongestScore) {
+        strongestScore = value;
         best = at;
       }
     }
@@ -214,11 +225,16 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
   };
   const right = person.x + person.width;
   const bottom = person.y + person.height;
+  const top = strongest(rowScore, rowMoving, person.y, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, -1, height, person.height, person.height * FRAME_REACH);
+  const foot = strongest(rowScore, rowMoving, bottom, bottom - person.height * REACH_IN, bottom + person.height * REACH_BELOW, 1, height, person.height, person.height * REACH_BELOW);
+  // A camera's side runs its full height; a shelf or door in the room beside the person doesn't.
+  const from = top === null ? y0 : px(top, height);
+  const sideScore = columnScore(from, foot === null ? y1 : Math.max(from + 1, px(foot, height)));
   return {
-    left: strongest(columnScore, columnMoving, person.x, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, -1, width),
-    top: strongest(rowScore, rowMoving, person.y, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, -1, height),
-    right: strongest(columnScore, columnMoving, right, right - person.width * REACH_IN, right + person.width * REACH_OUT, 1, width),
-    bottom: strongest(rowScore, rowMoving, bottom, bottom - person.height * REACH_IN, bottom + person.height * REACH_OUT, 1, height),
+    left: strongest(sideScore, columnMoving, person.x, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, -1, width, person.width, person.width * FRAME_REACH),
+    top,
+    right: strongest(sideScore, columnMoving, right, right - person.width * REACH_IN, right + person.width * REACH_OUT, 1, width, person.width, person.width * FRAME_REACH),
+    bottom: foot,
   };
 }
 
