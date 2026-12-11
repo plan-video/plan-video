@@ -9,7 +9,7 @@ import { firstName, notesOff } from "./trial-thanks.mjs";
 /** Scans older than this get no email. */
 export const SCANNED_WITHIN_MS = 30 * 24 * 60 * 60_000;
 /** Each person's channel is looked at no more often than this. */
-export const CHECK_EVERY_MS = 60 * 60_000;
+export const CHECK_EVERY_MS = 10 * 60_000;
 /** A stream that ended longer ago than this isn't "just finished". */
 export const ENDED_WITHIN_MS = 12 * 60 * 60_000;
 const PER_PASS = 20;
@@ -214,7 +214,7 @@ export function createNextStreams({ db, mailer, unsubscribe, publicUrl, fetchImp
         if (fresh) ready.push({ ...person, channel: channel.name, next: fresh });
         else await checked(person, at);
       }
-      if (failed) log.error(`[publisher] Twitch didn't answer for ${failed} next-stream check(s); they're tried again in an hour`);
+      if (failed) log.error(`[publisher] Twitch didn't answer for ${failed} next-stream check(s); they're tried again in 10 minutes`);
       return ready;
     },
     compose: (person) => composeNextStream({ name: person.name, channel: person.channel, stream: person.next }, { publicUrl }),

@@ -53,7 +53,7 @@ test("emails a person whose channel just finished a stream, with that stream in 
   await createNextStreams({ db, mailer, fetchImpl, publicUrl: "https://clips.example.com/", now: () => NOW, log: { error() {} } }).send();
 
   assert.equal(args.since, at(NOW - hours(30 * 24)));
-  assert.equal(args.checked_before, at(NOW - hours(1)));
+  assert.equal(args.checked_before, at(NOW - 10 * 60_000));
   assert.equal(sent.length, 1);
   assert.equal(sent[0].key, "next-stream-u1");
   assert.equal(sent[0].subject, "NightOwlPlays just finished a stream");

@@ -1,6 +1,6 @@
 -- The note someone on Free gets when the Twitch channel they used their free
 -- scan on finishes its next stream, with the free trial as the way to clip it.
--- The publisher checks each person's channel at most once an hour, notes the
+-- The publisher checks each person's channel at most every 10 minutes, notes the
 -- check here, and sends the email once. Apply once in the SQL editor; until
 -- then the publisher logs that the function is missing and sends none.
 --
