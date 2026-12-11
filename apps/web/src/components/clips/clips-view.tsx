@@ -597,7 +597,10 @@ export function DashboardClipsView() {
         <Match when={scan()}>{(now) => <Scanning scan={now()} onStop={stop} />}</Match>
         <Match when={offered()}>{(stream) => <ScanOffer stream={stream()} trialDays={trialDays() || TRIAL_DAYS} preview={previewing()} onFree={() => (setOffering(null), setPreviewing(false))} />}</Match>
         <Match when={open.stream}>
-          {(stream) => (
+          {(_) => {
+            // Not Match's accessor: it throws once the stream closes, and cleanups and late callbacks still read it.
+            const stream = createMemo((last?: ClipStream) => open.stream ?? last!);
+            return (
             <div class="flex min-h-0 flex-1 overflow-hidden">
               <aside
                 class={cx(
@@ -730,8 +733,9 @@ export function DashboardClipsView() {
                 }
               >
                 {(id) => {
-                  // Read once per change: the editor reads its clip thousands of times a frame.
-                  const clip = createMemo(() => stream().clips.find((entry) => entry.id === id)!);
+                  // Read once per change: the editor reads its clip thousands of times a frame. From the store, not
+                  // `stream()`: the editor's cleanup reads its clip after a scan starting has made that accessor stale.
+                  const clip = createMemo((last?: ClipEdit) => open.stream?.clips.find((entry) => entry.id === id) ?? last!);
                   return (
                   <ClipEditor
                     video={videoOf(stream(), clip())}
@@ -745,7 +749,8 @@ export function DashboardClipsView() {
                 }}
               </Show>
             </div>
-          )}
+            );
+          }}
         </Match>
         <Match when={true}>
           <Start
