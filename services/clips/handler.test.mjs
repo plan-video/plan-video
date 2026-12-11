@@ -40,7 +40,7 @@ function fakes({ allowance = Infinity, chat = [], length = seconds, viewerClips 
         const edges = starts.slice(0, viewerClips === true ? starts.length : viewerClips).map((start, i) => ({ node: { slug: `Clip-${i}-slug`, title: `clip ${i}`, viewCount: 1000 - i * 50, durationSeconds: 30, videoOffsetSeconds: start + 30 } }));
         return Response.json({ data: { video: { clips: { edges } } } });
       }
-      return Response.json({ data: { video: { id, title: game, lengthSeconds: length, owner: { login: "lirik", displayName: "LIRIK" }, game: { name: game } } } });
+      return Response.json({ data: { video: { id, title: game, lengthSeconds: length, language: "en", owner: { login: "lirik", displayName: "LIRIK" }, game: { name: game } } } });
     }
     if (href.startsWith("https://usher.ttvnw.net/")) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,VIDEO="audio_only"\nhttps://cdn.test/a/audio_only/index.m3u8\n');
     if (href === "https://cdn.test/a/audio_only/index.m3u8") {
@@ -120,6 +120,8 @@ test("each stretch's voices are its own, the quiet ones are named, and words fix
   // Every stretch is a request of its own, so no two share a voice.
   assert.equal(new Set(result.heard.quiet).size, calls.transcribe);
   assert.equal(calls.headers[0]["X-Caption-Words"], encodeURIComponent('["Raze"]'));
+  // Told the stream's language, Whisper can't hear an English streamer as Russian.
+  assert.equal(calls.headers[0]["X-Caption-Language"], "en");
 });
 
 test("a spent caption allowance stops transcribing, and the clips come from what was heard", async () => {
@@ -844,6 +846,7 @@ test("the stretches the clips are cut from are heard again on their receipts, an
       if (String(url) !== env.transcribeUrl) return fetchImpl(url, init);
       if (init.headers["X-Caption-Use"] === "scan-words") {
         asked.push(init.headers["X-Words-Receipt"]);
+        assert.equal(init.headers["X-Caption-Language"], "en");
         return refused ? Response.json({ error: "spent" }, { status: 409 }) : Response.json([{ text: "Tarzaned", words: better }]);
       }
       const res = await fetchImpl(url, init);

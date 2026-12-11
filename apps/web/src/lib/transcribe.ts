@@ -74,7 +74,8 @@ function busyWait(response: Response, payload: unknown, attempt: number): number
 }
 
 /** The server holds the ElevenLabs key; it never reaches the browser. */
-export async function transcribeAudio(audio: Blob): Promise<Transcript> {
+/** `language` is the one spoken, when known; the server checks it. */
+export async function transcribeAudio(audio: Blob, { language }: { language?: string | null } = {}): Promise<Transcript> {
   const started = Date.now();
   const learned = learnedCaptionWords();
   let response: Response;
@@ -95,6 +96,7 @@ export async function transcribeAudio(audio: Blob): Promise<Transcript> {
           "Content-Type": audio.type || "audio/wav",
           Authorization: `Bearer ${session.access_token}`,
           ...(learned.length > 0 ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(learned)) } : {}),
+          ...(language && /^[\w-]{2,16}$/.test(language) ? { "X-Caption-Language": language } : {}),
         },
         body: audio,
       });

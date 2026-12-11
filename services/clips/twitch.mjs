@@ -55,7 +55,7 @@ async function gql(body, fetchImpl) {
   return payload;
 }
 
-const VIDEO_FIELDS = "id title lengthSeconds status broadcastType createdAt seekPreviewsURL previewThumbnailURL(width: 1280, height: 720) owner { login displayName } game { name }";
+const VIDEO_FIELDS = "id title language lengthSeconds status broadcastType createdAt seekPreviewsURL previewThumbnailURL(width: 1280, height: 720) owner { login displayName } game { name }";
 
 function toVideo(video) {
   if (!video?.id) return null;
@@ -66,6 +66,7 @@ function toVideo(video) {
     channel: video.owner?.displayName || video.owner?.login || "",
     login: video.owner?.login || "",
     game: video.game?.name || "",
+    language: typeof video.language === "string" ? video.language : null,
     createdAt: video.createdAt || null,
     recording: video.status === "RECORDING",
     previews: typeof video.seekPreviewsURL === "string" ? video.seekPreviewsURL : null,

@@ -921,7 +921,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const { range } = props.clip;
     const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), track);
     if (!speech) return { words: [], quiet: [] };
-    const heard = snapToSpeech(await transcribeAudio(speech.wav), speech.envelope);
+    const heard = snapToSpeech(await transcribeAudio(speech.wav, { language: (props.clip.video ?? props.video).language }), speech.envelope);
     const shift = range.start - loaded.at(range.start) + speech.mediaStart;
     const words = heard.flatMap((segment) => segment.words).map((word) => ({ ...word, start: Math.round((word.start + shift) * 1000) / 1000, end: Math.round((word.end + shift) * 1000) / 1000 }));
     return { words, quiet: [...quietVoices(voiceLevels(heard, speech.envelope))] };

@@ -33,6 +33,10 @@ const UNSURE_LOGPROB = Math.log(0.6);
 /** ElevenLabs bills keyterms once per request, whatever their number; it allows 1,000 of up to 50 characters. */
 const MAX_KEYTERMS = 100;
 const MAX_KEYTERM_CHARS = 50;
+/** ISO 639-1 codes both Whisper and Scribe hear. Told nothing, Whisper can take an English gamer for Russian and write Russian. */
+const LANGUAGES = new Set(
+  "af am ar as az be bg bn bs ca cs cy da de el en es et fa fi fr gl gu ha he hi hr hu hy id is it ja ka kk km kn ko lb ln lo lt lv mi mk ml mn mr ms mt my ne nl no oc pa pl ps pt ro ru sd si sk sl sn so sq sr sv sw ta te tg th tl tr uk ur uz vi zh".split(" "),
+);
 
 const HOUR = 3600;
 /** Hours of audio a month, by user_data.access_level; captionHours in apps/web/src/lib/plans.ts must match. A clip longer than what's left is refused. */
@@ -422,11 +426,11 @@ async function transcribe(req, res, env, user) {
     });
 
     const audio = await openAsBlob(file, { type: "audio/wav" });
-    const keyterms = keytermsOf(req.headers["x-caption-words"]);
-    let heard = (scanning && env.whisperKey) || (env.whisperKey && (await creditsSpent(env))) ? null : await askScribe(env, audio, keyterms);
+    const hints = hintsOf(req);
+    let heard = (scanning && env.whisperKey) || (env.whisperKey && (await creditsSpent(env))) ? null : await askScribe(env, audio, hints);
     if (!heard || (heard.quota && env.whisperKey)) {
       if (heard?.quota) markSpent(env);
-      heard = await askWhisper(env, audio, keyterms);
+      heard = await askWhisper(env, audio, hints);
     }
     if (heard.segments) {
       json(res, 200, heard.segments, scanning && heard.whisper ? { "X-Words-Receipt": receiptFor(user, await shaOf(file)) } : {});
@@ -440,13 +444,13 @@ async function transcribe(req, res, env, user) {
 }
 
 /** `{ segments }`, `{ status, error }` to answer with, or `{ quota }` when the plan's credits ran out. */
-async function askScribe(env, audio, keyterms) {
+async function askScribe(env, audio, hints) {
   let scribe;
   try {
     scribe = await fetch(SCRIBE, {
       method: "POST",
       headers: { "xi-api-key": env.elevenLabsKey },
-      body: scribeForm(audio, keyterms),
+      body: scribeForm(audio, hints),
       signal: AbortSignal.timeout(300_000),
     });
   } catch {
@@ -461,9 +465,10 @@ async function askScribe(env, audio, keyterms) {
   return { status: scribe.status, error: errorOf(payload) || `The transcription service refused the audio (${scribe.status}).` };
 }
 
-async function askWhisper(env, audio, keyterms) {
+async function askWhisper(env, audio, { keyterms = [], language = null } = {}) {
   const form = new FormData();
   form.set("model", WHISPER_MODEL);
+  if (language) form.set("language", language);
   form.set("response_format", "verbose_json");
   form.append("timestamp_granularities[]", "word");
   form.append("timestamp_granularities[]", "segment");
@@ -497,7 +502,7 @@ async function hearAgain(req, res, env, user) {
       json(res, 409, { error: "This month's ElevenLabs credits are spent." });
       return;
     }
-    const heard = await askScribe(env, await openAsBlob(file, { type: "audio/wav" }), keytermsOf(req.headers["x-caption-words"]));
+    const heard = await askScribe(env, await openAsBlob(file, { type: "audio/wav" }), hintsOf(req));
     if (heard.quota) markSpent(env);
     if (heard.segments) json(res, 200, heard.segments);
     else json(res, heard.status, { error: heard.error });
@@ -592,9 +597,10 @@ export function whisperTranscript(payload) {
   });
 }
 
-export function scribeForm(audio, keyterms = []) {
+export function scribeForm(audio, { keyterms = [], language = null } = {}) {
   const form = new FormData();
   form.set("model_id", "scribe_v3");
+  if (language) form.set("language_code", language);
   form.set("file", audio, "audio");
   form.set("timestamps_granularity", "word");
   // Captions show what was said. "(gunshots)" is not a word.
@@ -626,6 +632,14 @@ export function toTranscript(payload) {
 }
 
 /** Words the person fixed before, sent as a URI-encoded JSON list. Anything malformed is no words. */
+/** The spoken language a stream says it's in, such as Twitch's "en" or YouTube's "en-US", as a code both models know; null otherwise. */
+function languageOf(header) {
+  const code = typeof header === "string" ? header.trim().toLowerCase().split(/[-_]/)[0] : "";
+  return LANGUAGES.has(code) ? code : null;
+}
+
+const hintsOf = (req) => ({ keyterms: keytermsOf(req.headers["x-caption-words"]), language: languageOf(req.headers["x-caption-language"]) });
+
 export function keytermsOf(header) {
   if (typeof header !== "string" || header.length === 0 || header.length > 16_384) return [];
   let list;
