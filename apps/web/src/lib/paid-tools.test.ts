@@ -126,13 +126,12 @@ describe("export", () => {
     expect(allowedExport(at(2160))?.video?.resolution).toBe(1080);
   });
 
-  it("marks Clip Studio's clips on Free and in the demo, and nowhere before the plan is known", () => {
-    expect(clipsWatermarked()).toBe(false);
+  it("marks Clip Studio's clips on no plan, not even Free or the demo", () => {
     onFree();
-    expect(clipsWatermarked()).toBe(true);
+    expect(clipsWatermarked()).toBe(false);
     onPaid();
     state.guest = true;
-    expect(clipsWatermarked()).toBe(true);
+    expect(clipsWatermarked()).toBe(false);
   });
 
   it("doesn't lift the cap in a shared workspace, since projects are each person's own", () => {

@@ -74,7 +74,7 @@ export const PLANS: Plan[] = [
     features: [
       msg("3 social accounts"),
       msg("10 posts a month"),
-      msg("Clip Studio, 1 stream to try, with a watermark"),
+      msg("Clip Studio, 1 stream to try"),
       msg("5 GB storage"),
       msg("Every network but X"),
       msg("Posts, carousels, stories and videos"),
