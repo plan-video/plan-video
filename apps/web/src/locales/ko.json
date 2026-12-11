@@ -4616,5 +4616,7 @@
   "Track {number}": "트랙 {number}",
   "No speech found on audio track {number}.": "오디오 트랙 {number}에서 음성을 찾지 못했습니다.",
   "Which track is your voice on?": "목소리가 어느 트랙에 있나요?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "이 영상에는 오디오 트랙이 {count, plural, other {#개}} 있어요. 고른 트랙으로 자막을 만들고, 다음 영상에도 같은 트랙을 써요."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "이 영상에는 오디오 트랙이 {count, plural, other {#개}} 있어요. 고른 트랙으로 자막을 만들고, 다음 영상에도 같은 트랙을 써요.",
+  "Audio tracks": "오디오 트랙",
+  "No speech found on these audio tracks.": "이 오디오 트랙들에서 음성을 찾지 못했습니다."
 }

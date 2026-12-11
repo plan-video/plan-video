@@ -30,7 +30,7 @@ import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route
 import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
 import { cx } from "@/lib/cva";
-import { captionTrackFor, chooseCaptionTrack, rememberCaptionTrack, rememberedCaptionTrack } from "@/lib/caption-track";
+import { captionTracksFor, chooseCaptionTracks, rememberCaptionTracks, rememberedCaptionTracks, toggledTracks } from "@/lib/caption-track";
 import { voiceLevels, quietVoices } from "@/lib/caption-voices";
 import type { TimeRange } from "@/lib/caption-edit";
 import { audioPeaks, audioTrackNames, extractSpeechWav } from "@/lib/clip-audio";
@@ -49,7 +49,7 @@ import {
 } from "@/lib/clip-cuts";
 import { layoutAt } from "@/lib/clip-layouts";
 import { postLayout } from "@/lib/post-builder";
-import { KILL_SIZE, clipKills, clipTimeline, clock, hearOnTrack, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
+import { KILL_SIZE, clipKills, clipTimeline, clock, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, type TrackHeard, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
@@ -914,43 +914,45 @@ export function ClipEditor(props: ClipEditorProps) {
   const redo = () => travel(future, setFuture, setPast);
 
   /** Words heard of the clip's whole range, so trims and cuts have them later; the captions are made from them too. */
-  async function listen(): Promise<boolean> {
+  /** What one of the upload's audio tracks says over the clip, broadcast time, or its main one's with none. Null once the video's gone. */
+  async function listenTo(track: number | undefined): Promise<TrackHeard | null> {
     const loaded = media();
-    if (!loaded) return false;
+    if (!loaded) return null;
     const { range } = props.clip;
-    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), props.clip.captions.track);
-    if (!speech) {
-      props.update((clip) => {
-        clip.words = [];
-        clip.heard = true;
-      });
-      return false;
-    }
+    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), track);
+    if (!speech) return { words: [], quiet: [] };
     const heard = snapToSpeech(await transcribeAudio(speech.wav), speech.envelope);
     const shift = range.start - loaded.at(range.start) + speech.mediaStart;
     const words = heard.flatMap((segment) => segment.words).map((word) => ({ ...word, start: Math.round((word.start + shift) * 1000) / 1000, end: Math.round((word.end + shift) * 1000) / 1000 }));
-    const quiet = [...quietVoices(voiceLevels(heard, speech.envelope))];
+    return { words, quiet: [...quietVoices(voiceLevels(heard, speech.envelope))] };
+  }
+
+  async function listen(): Promise<boolean> {
+    const tracks = captionTracksOf(props.clip);
+    const heard = await Promise.all((tracks ?? [undefined]).map(listenTo));
+    if (heard.some((entry) => !entry)) return false;
     props.update((clip) => {
-      clip.words = words;
+      clip.words = [];
+      heard.forEach((entry, index) => putTrackHeard(clip, entry!, tracks?.[index]));
       clip.heard = true;
-      if (quiet.length) clip.captions.off = quiet;
     });
-    return true;
+    return props.clip.words.length > 0;
   }
 
   /** One listen at a time, however often captions are asked for. */
   let listening: Promise<boolean> | null = null;
   const [captioning, setCaptioning] = createSignal(false);
-  const hear = () => {
+  const listenOnce = (work: () => Promise<boolean>) => {
     if (!listening) {
       setCaptioning(true);
-      listening = listen().finally(() => {
+      listening = work().finally(() => {
         listening = null;
         setCaptioning(false);
       });
     }
     return listening;
   };
+  const hear = () => listenOnce(listen);
 
   const [fetchedTracks] = createResource(
     () => media()?.file,
@@ -959,34 +961,58 @@ export function ClipEditor(props: ClipEditorProps) {
   const audioTracks = () => settled(fetchedTracks) ?? [];
 
   /**
-   * The track the captions were heard on, or will be; null while it's the person's to pick, which they're asked
+   * The tracks the captions were heard on, or will be; null while it's the person's to pick, which they're asked
    * as captions are made. Words heard before tracks could be picked came from the main one.
    */
-  const captionTrack = () =>
-    props.clip.captions.track ?? (props.clip.heard ? 1 : captionTrackFor(audioTracks().length, rememberedCaptionTrack()));
+  const captionTracks = () =>
+    captionTracksOf(props.clip) ?? (props.clip.heard ? [1] : captionTracksFor(audioTracks().length, rememberedCaptionTracks()));
 
-  /** A track heard before gets its words back; any other is heard now. */
-  function hearTrack(track: number) {
-    if (captioning() || track === captionTrack()) return;
-    rememberCaptionTrack(track);
-    let kept = false;
-    props.update((clip) => {
-      kept = hearOnTrack(clip, track);
-    });
-    if (!kept) void caption();
+  /** A track turned off keeps its words for when it's back on; one never heard is heard now, alone. */
+  async function toggleTrack(track: number) {
+    const on = captionTracks() ?? [];
+    if (captioning()) return;
+    const next = toggledTracks(on, track).sort((a, b) => a - b);
+    if (next.join() === on.join()) return;
+    try {
+      let done = !props.clip.heard || on.includes(track);
+      props.update((clip) => {
+        if (!clip.heard) {
+          clip.captions.tracks = next;
+          delete clip.captions.track;
+        } else if (on.includes(track)) setTrackAside(clip, track);
+        else done = bringTrackBack(clip, track);
+      });
+      if (!done) {
+        done = await listenOnce(async () => {
+          const heard = await listenTo(track);
+          if (!heard) return false;
+          props.update((clip) => {
+            if (!captionTracksOf(clip)) clip.captions.tracks = [...on];
+            putTrackHeard(clip, heard, track);
+          });
+          return true;
+        });
+      }
+      if (done) rememberCaptionTracks(next);
+    } catch (error) {
+      if (error instanceof CaptionsRanOut) return;
+      console.warn("[clips] captions not made", error);
+      toast.error(t("Could not add captions"), error instanceof Error ? { description: error.message } : {});
+    }
   }
 
   async function caption() {
     try {
       // Picked before anything is heard, so the hours aren't spent on the wrong track first.
       const loaded = media();
-      if (loaded && props.clip.captions.track === undefined) {
+      if (loaded && !captionTracksOf(props.clip)) {
         const names = await audioTrackNames(loaded.file);
         if (names.length > 1) {
-          const track = await chooseCaptionTrack(names);
-          if (track === null) return;
+          const tracks = await chooseCaptionTracks(names);
+          if (tracks === null) return;
           props.update((clip) => {
-            clip.captions.track = track;
+            clip.captions.tracks = tracks;
+            delete clip.captions.track;
           });
         }
       }
@@ -1477,9 +1503,9 @@ export function ClipEditor(props: ClipEditorProps) {
           onSeek={seekTo}
           captioning={captioning()}
           onCaption={() => void caption()}
-          audioTracks={captionTrack() === null ? [] : audioTracks()}
-          audioTrack={captionTrack() ?? 1}
-          onAudioTrack={hearTrack}
+          audioTracks={audioTracks()}
+          audioTracksOn={captionTracks() ?? []}
+          onAudioTrack={(track) => void toggleTrack(track)}
           finding={finding()}
           onFindFacecam={() => void findFacecam()}
           onCrops={() => setStage("crop")}

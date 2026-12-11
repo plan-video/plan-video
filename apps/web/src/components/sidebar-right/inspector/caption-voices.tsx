@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createResource, createSignal } from "solid-js";
 import { useWorld } from "@plan.video/koota-solid";
 import { Computed, FrameRate, getSceneAncestor, setPlayhead, store } from "@plan.video/runtime";
 import { PanelSection } from "@/components/ui/panel-section";
@@ -12,6 +12,8 @@ import { bringVoiceBack, listVoices, setVoicesAside, type Voice } from "@/lib/ca
 import { listWords } from "@/lib/caption-edit";
 import { captionWordSelection, clearCaptionWordSelection, setCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
 import { t } from "@/lib/i18n";
+import { sceneAudioTracks } from "@/lib/scene-audio";
+import { voiceTrack } from "@/lib/track-words";
 import { useCaptionTranscript } from "./use-caption-transcript";
 
 import type { TranscriptWord } from "@plan.video/assets";
@@ -36,6 +38,16 @@ export function CaptionVoices(props: CaptionVoicesProps) {
   });
 
   const voices = createMemo(() => listVoices(transcript() ?? [], aside()));
+  // Heard on several tracks, a voice is named by its track: "Mic · Voice 1".
+  const [trackNames] = createResource(
+    () => voices().some((voice) => voiceTrack(voice.speaker) !== undefined) && getSceneAncestor(entity()),
+    (scene) => sceneAudioTracks(world, scene),
+  );
+  const voiceName = (voice: Voice, number: number) => {
+    const track = voiceTrack(voice.speaker);
+    const name = t("Voice {number}", { number });
+    return track === undefined ? name : `${trackNames()?.[track - 1] ?? t("Track {number}", { number: track })} · ${name}`;
+  };
   const picked = (voice: Voice) => {
     const selection = captionWordSelection();
     return !voice.off
@@ -86,7 +98,7 @@ export function CaptionVoices(props: CaptionVoicesProps) {
                   onClick={() => pick(voice)}
                 >
                   <span class="text-xs" classList={{ "text-foreground": !voice.off, "text-muted-foreground": voice.off }}>
-                    {t("Voice {number}", { number: index() + 1 })}
+                    {voiceName(voice, index() + 1)}
                     <span class="text-muted-foreground"> · {t("{count, plural, one {# word} other {# words}}", { count: voice.words })}</span>
                   </span>
                   <span class="w-full truncate text-xxs text-muted-foreground" classList={{ "opacity-60": voice.off }}>
@@ -94,7 +106,7 @@ export function CaptionVoices(props: CaptionVoicesProps) {
                   </span>
                 </button>
                 <Switch checked={!voice.off} onChange={(on) => turn(voice, on)} class="flex shrink-0 items-center pr-2">
-                  <SwitchInput aria-label={t("Show captions for {voice}", { voice: t("Voice {number}", { number: index() + 1 }) })} />
+                  <SwitchInput aria-label={t("Show captions for {voice}", { voice: voiceName(voice, index() + 1) })} />
                   <SwitchControl variant="compact">
                     <SwitchThumb variant="compact" />
                   </SwitchControl>

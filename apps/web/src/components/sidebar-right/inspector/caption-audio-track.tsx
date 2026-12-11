@@ -4,10 +4,10 @@
 
 import { Index, Show, createResource } from "solid-js";
 import { useTrait, useWorld } from "@plan.video/koota-solid";
-import { Caption, getSceneAncestor } from "@plan.video/runtime";
+import { Caption, getSceneAncestor, unpackTracks } from "@plan.video/runtime";
 import { PanelSection } from "@/components/ui/panel-section";
 import { useEditor } from "@/engine/hooks";
-import { rememberCaptionTrack } from "@/lib/caption-track";
+import { rememberCaptionTracks, toggledTracks } from "@/lib/caption-track";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { sceneAudioTracks } from "@/lib/scene-audio";
@@ -18,7 +18,7 @@ type CaptionAudioTrackProps = {
   selection: Entity[];
 };
 
-/** Recordings with several audio tracks (OBS's mic on a track of its own) pick the one the captions listen to. */
+/** Recordings with several audio tracks (OBS's mic on a track of its own) pick the ones the captions listen to. */
 export function CaptionAudioTrack(props: CaptionAudioTrackProps) {
   const world = useWorld();
   const editor = useEditor();
@@ -30,32 +30,35 @@ export function CaptionAudioTrack(props: CaptionAudioTrackProps) {
     return scene ? sceneAudioTracks(world, scene) : [];
   });
 
-  const chosen = () => Math.max(1, caption()?.audioTrack ?? 0);
-  const choose = (track: number) => {
-    if (track === chosen()) return;
-    rememberCaptionTrack(track);
-    // Track 1 is the main one, written as no choice at all, so it keeps the transcript it had.
-    editor.editProperty(entity(), "audioTrack", track === 1 ? false : track);
+  const chosen = () => {
+    const tracks = unpackTracks(caption()?.audioTracks ?? "");
+    return tracks.length ? tracks : [1];
+  };
+  const toggle = (track: number) => {
+    const next = toggledTracks(chosen(), track).sort((a, b) => a - b);
+    if (next.join() === chosen().join()) return;
+    rememberCaptionTracks(next);
+    // Track 1 alone is the main one, written as no choice at all, so it keeps the transcript it had.
+    editor.editProperty(entity(), "audioTrack", next.length > 1 ? next : next[0] === 1 ? false : next[0]);
   };
 
   return (
     <Show when={(tracks() ?? []).length > 1}>
-      <PanelSection title={t("Audio track")}>
-        <div class="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t("Audio track")}>
+      <PanelSection title={t("Audio tracks")}>
+        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label={t("Audio tracks")}>
           <Index each={tracks()}>
             {(name, index) => (
               <button
                 type="button"
-                role="radio"
-                aria-checked={index + 1 === chosen()}
+                aria-pressed={chosen().includes(index + 1)}
                 title={name() ?? undefined}
                 class={cx(
                   "h-8 truncate rounded-md px-2 text-xs transition-colors focus-ring",
-                  index + 1 === chosen()
+                  chosen().includes(index + 1)
                     ? "bg-foreground/16 text-foreground"
                     : "bg-accent text-muted-foreground hover:bg-secondary-hover hover:text-foreground",
                 )}
-                onClick={() => choose(index + 1)}
+                onClick={() => toggle(index + 1)}
               >
                 {name() ?? t("Track {number}", { number: index + 1 })}
               </button>

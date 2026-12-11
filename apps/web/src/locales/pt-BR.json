@@ -4616,5 +4616,7 @@
   "Track {number}": "Faixa {number}",
   "No speech found on audio track {number}.": "Nenhuma fala encontrada na faixa de áudio {number}.",
   "Which track is your voice on?": "Em qual faixa está a sua voz?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Este vídeo tem {count, plural, one {# faixa de áudio} other {# faixas de áudio}}. As legendas são feitas a partir da que você escolher, e seus próximos vídeos também vão usá-la."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Este vídeo tem {count, plural, one {# faixa de áudio} other {# faixas de áudio}}. As legendas são feitas a partir da que você escolher, e seus próximos vídeos também vão usá-la.",
+  "Audio tracks": "Faixas de áudio",
+  "No speech found on these audio tracks.": "Nenhuma fala encontrada nessas faixas de áudio."
 }

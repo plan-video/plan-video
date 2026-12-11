@@ -19,6 +19,7 @@ import { killfeedAgent } from "@/lib/killfeed-assets";
 import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
+import { trackVoice, voiceTrack, withoutEchoes } from "@/lib/track-words";
 
 import type { CleanSettings } from "@/lib/clean-sound";
 import { pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
@@ -142,14 +143,15 @@ export type ClipEdit = {
   looked: boolean;
   /**
    * `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***".
-   * `track`: the upload's audio track the words are heard on, from 1; unset, its main one.
+   * `tracks`: the upload's audio tracks the words are heard on, from 1, the first heard first; unset, its main one.
+   * `track`: the one track saved before several could be picked.
    */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; track?: number };
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
-  /** What was heard on the upload's other audio tracks, by track number, so going back to one costs nothing. */
+  /** What was heard on the upload's audio tracks that are off, by track number, so turning one back on costs nothing. */
   heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
   hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
@@ -354,24 +356,66 @@ export function addedClip(at: number, length: number, video: StreamVideo, title:
   };
 }
 
+/** The upload's audio tracks the captions are heard on, from 1, the first heard first; undefined for its main one alone. */
+export const captionTracksOf = (clip: ClipEdit): number[] | undefined =>
+  clip.captions.tracks ?? (clip.captions.track !== undefined ? [clip.captions.track] : undefined);
+
+/** What one track says over the clip, broadcast time, as heard on its own; `quiet` its voices to start switched off. */
+export type TrackHeard = { words: ClipWord[]; quiet: string[] };
+
+const setTracks = (clip: ClipEdit, tracks: number[]) => {
+  clip.captions.tracks = tracks;
+  delete clip.captions.track;
+};
+
+/** Words heard before a second track joined carry none: they're the first track's. */
+const trackOfWord = (clip: ClipEdit, word: ClipWord) => word.track ?? captionTracksOf(clip)?.[0] ?? 1;
+
+/** Puts words among the clip's, leaving out those another track already has at the same moment. */
+function joinWords(clip: ClipEdit, words: ClipWord[], off: string[]) {
+  clip.words = [...clip.words, ...withoutEchoes(clip.words, words)].sort((a, b) => a.start - b.start);
+  if (off.length) clip.captions.off = [...new Set([...(clip.captions.off ?? []), ...off])];
+}
+
 /**
- * Turns the captions to another of the upload's audio tracks, setting this one's words aside. False when
- * that track has to be heard first. Copied both ways: in the editor's store they're proxies, which can't be saved.
+ * Adds what a track says to the clip: its words carry the track, and its voices are its own, so it can be
+ * turned off again. With no `track`, the upload has just the one and its words are the clip's.
  */
-export function hearOnTrack(clip: ClipEdit, track: number): boolean {
-  if (clip.heard) {
-    const { words } = clip;
-    const { off } = clip.captions;
-    (clip.heardTracks ??= {})[clip.captions.track ?? 1] = copied({ words, ...(off ? { off } : {}) });
-  }
-  clip.captions.track = track;
-  const kept = clip.heardTracks?.[track] && copied(clip.heardTracks[track]);
-  if (kept) delete clip.heardTracks![track];
-  clip.words = kept?.words ?? [];
-  if (kept?.off) clip.captions.off = kept.off;
+export function putTrackHeard(clip: ClipEdit, heard: TrackHeard, track?: number): void {
+  if (track === undefined) return joinWords(clip, heard.words, heard.quiet);
+  const tagged = heard.words.map((word) => ({ ...word, track, ...(word.speaker ? { speaker: trackVoice(track, word.speaker) } : {}) }));
+  joinWords(clip, tagged, heard.quiet.map((speaker) => trackVoice(track, speaker)));
+  const tracks = captionTracksOf(clip) ?? [];
+  if (!tracks.includes(track)) setTracks(clip, [...tracks, track]);
+}
+
+/** Takes a track's words out of the captions, kept so turning it back on costs nothing. The last track stays. */
+export function setTrackAside(clip: ClipEdit, track: number): void {
+  const tracks = captionTracksOf(clip) ?? [1];
+  if (tracks.length < 2 || !tracks.includes(track)) return;
+  const first = tracks[0]!;
+  const mine = (word: ClipWord) => trackOfWord(clip, word) === track;
+  const myVoice = (speaker: string) => (voiceTrack(speaker) ?? first) === track;
+  // Copied: in the editor's store they're proxies, which can't be saved.
+  const words = copied(clip.words.filter(mine).map((word) => ({ ...word, track })));
+  const off = (clip.captions.off ?? []).filter(myVoice);
+  (clip.heardTracks ??= {})[track] = { words, ...(off.length ? { off: [...off] } : {}) };
+  clip.words = clip.words.filter((word) => !mine(word));
+  const rest = (clip.captions.off ?? []).filter((speaker) => !myVoice(speaker));
+  if (rest.length) clip.captions.off = rest;
   else delete clip.captions.off;
-  clip.heard = !!kept;
-  return !!kept;
+  setTracks(clip, tracks.filter((entry) => entry !== track));
+}
+
+/** Turns a track heard before back on, with its fixes. False when it has to be heard first. */
+export function bringTrackBack(clip: ClipEdit, track: number): boolean {
+  const saved = clip.heardTracks?.[track];
+  if (!saved) return false;
+  const kept = copied(saved);
+  delete clip.heardTracks![track];
+  joinWords(clip, kept.words.map((word) => ({ ...word, track: word.track ?? track })), kept.off ?? []);
+  setTracks(clip, [...(captionTracksOf(clip) ?? [1]), track]);
+  return true;
 }
 
 /** [start, end) inside what's been heard. */
@@ -517,7 +561,8 @@ export function trimmed(clip: ClipEdit, start: number, end: number): { start: nu
 }
 
 /** `y`: where the word's caption was moved on its own, as a share of the height; unset, it sits with the rest. */
-export type ClipWord = TranscriptWord & { y?: number };
+/** `track`: the upload's audio track it was heard on, when the captions hear several. */
+export type ClipWord = TranscriptWord & { y?: number; track?: number };
 
 
 const fromClipStart = (clip: ClipEdit, word: ClipWord): ClipWord => ({

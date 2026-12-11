@@ -4616,5 +4616,7 @@
   "Track {number}": "音轨 {number}",
   "No speech found on audio track {number}.": "在音轨 {number} 上未检测到语音。",
   "Which track is your voice on?": "你的声音在哪条音轨上？",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "这个视频有 {count, plural, other {# 条音轨}}。字幕会用你选的那条来生成，之后的视频也会用它。"
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "这个视频有 {count, plural, other {# 条音轨}}。字幕会用你选的那条来生成，之后的视频也会用它。",
+  "Audio tracks": "音轨",
+  "No speech found on these audio tracks.": "在这些音轨上未检测到语音。"
 }

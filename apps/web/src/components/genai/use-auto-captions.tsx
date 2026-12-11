@@ -12,7 +12,7 @@ import { captionsSpent, showCaptionsOut } from "@/lib/caption-allowance";
 import { captionBrandStyle, loadCaptionStyles } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
 import type { CaptionTemplate } from "@/lib/caption-templates";
-import { chooseCaptionTrack } from "@/lib/caption-track";
+import { chooseCaptionTracks } from "@/lib/caption-track";
 import { inGuestMode } from "@/lib/guest";
 import { sceneAudioTracks } from "@/lib/scene-audio";
 import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-types";
@@ -49,9 +49,9 @@ export function useAutoCaptions() {
   const canCaption = () => scenes().length > 0;
 
   /** A template picked in the Captions tab wins over the saved brand style. */
-  const insertFresh = (scene: Entity, template: CaptionTemplate | undefined, track: number) => {
+  const insertFresh = (scene: Entity, template: CaptionTemplate | undefined, tracks: number[]) => {
     // Track 1 is written as no choice, so it shares the transcript captions made before tracks could be picked.
-    const heard = track > 1 ? { audioTrack: track } : {};
+    const heard = tracks.length > 1 ? { audioTrack: tracks } : tracks[0]! > 1 ? { audioTrack: tracks[0] } : {};
     const [entity] = editor.insertElement(scene, () =>
       template ? (
         <Captions
@@ -93,11 +93,11 @@ export function useAutoCaptions() {
     }
 
     // Asked before anything is heard, so the hours aren't spent on the wrong track first.
-    const track = await chooseCaptionTrack(await sceneAudioTracks(world, scene).catch(() => []));
-    if (track === null) return true;
+    const tracks = await chooseCaptionTracks(await sceneAudioTracks(world, scene).catch(() => []));
+    if (tracks === null) return true;
     // A subtitle-bound caption shows its file; auto-captions transcribe, so the element is replaced by one that does.
     if (existing?.isAlive()) editor.remove(existing);
-    insertFresh(scene, template, track);
+    insertFresh(scene, template, tracks);
     return true;
   };
 

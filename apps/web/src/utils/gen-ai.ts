@@ -5,7 +5,7 @@
 import { getAssetSpec, isAssetRef, isTransformSpec, isTransformType, parseSource } from "@plan.video/jsx";
 import {
   Ai, AssetId, Audio, GenAi, getAssetFile, getEntityTree, getParentNode, Hidden, isPaintEntity, Muted, Paint,
-  PaintType, Project, Source,
+  PaintType, Project, resolveTranscript, Source,
 } from "@plan.video/runtime";
 import { createEncoder } from "@plan.video/encoder";
 import { createCapture } from "@/engine/capture";
@@ -24,6 +24,7 @@ import { CaptionsRanOut, placeClipWords, segmentWords, transcribeAudio, Transcri
 import { quietVoices, setVoicesAside, voiceLevels, type VoiceLevel } from "@/lib/caption-voices";
 import { speechClips } from "@/lib/scene-audio";
 import { snapToSpeech } from "@/lib/speech-timing";
+import { trackVoice, voiceTrack, withoutEchoes } from "@/lib/track-words";
 import { uploadBlob } from "@/lib/uploads";
 import { removeImageBackground } from "@/lib/background-removal";
 import { track } from "@/lib/analytics";
@@ -32,7 +33,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "somoto";
 
 import type { AspectRatio, AssetInput, AssetRef, AssetSpecInput, GenerateSpec, TransformType } from "@plan.video/jsx";
-import type { Asset, AssetLibrary, AssetType, PartialAsset, ReserveOptions, Transcript } from "@plan.video/assets";
+import type { Asset, AssetLibrary, AssetType, PartialAsset, ReserveOptions, Transcript, TranscriptWord } from "@plan.video/assets";
 import type { FileRef } from "@plan.video/api-contract";
 import type { ExportResult } from "@plan.video/encoder";
 import type { Entity, World } from "koota";
@@ -114,14 +115,20 @@ export class EditorGenAi extends GenAi {
     return promise;
   }
 
-  /** Keyed by scene id + seed + track: the same is the same transcript across sessions; a new seed transcribes again. */
-  public async transcribe(world: World, scene: Entity, seed: number, track = 0): Promise<Asset> {
+  /** Keyed by scene id + seed + tracks: the same is the same transcript across sessions; a new seed transcribes again. */
+  public async transcribe(world: World, scene: Entity, seed: number, tracks: number[] = []): Promise<Asset> {
     await named(scene);
-    const key = transcriptKey(scene, seed, track);
+    const key = transcriptKey(scene, seed, tracks);
     return this.generated(
       key,
       () => ({ type: "TRANSCRIPT", name: `${this.nextCaptionsName()}.json`, title: FAILURE_TITLES.transcript }),
-      (partial) => this.runTranscription(world, scene, key, partial, track),
+      async (partial) => {
+        // One track an earlier take of several heard, as when one is turned off again, is taken from it too.
+        if (tracks.length > 1 || (await this.heardBefore(scene, seed, tracks[0] ?? 1))) {
+          return this.runTrackTranscription(world, scene, seed, key, partial, tracks.length ? tracks : [1]);
+        }
+        return this.runTranscription(world, scene, key, partial, tracks[0] ?? 0);
+      },
     );
   }
 
@@ -331,6 +338,57 @@ export class EditorGenAi extends GenAi {
     });
     if (aside.length > 0 && asset.type === "TRANSCRIPT") this.library.update(asset, { aside });
     return asset;
+  }
+
+  /**
+   * Several tracks, each heard on its own and put together: each track's voices are its own, and words one
+   * track already has at the same moment are left out of the next. A track heard for an earlier take is taken from it.
+   */
+  private async runTrackTranscription(world: World, scene: Entity, seed: number, key: string, partial: PartialAsset, tracks: number[]): Promise<Asset> {
+    assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to the scene to generate captions."));
+    const clips = await speechClips(world, scene);
+    const heard = await Promise.all(tracks.map(async (track) => (await this.heardBefore(scene, seed, track)) ?? (await hearTrack(clips, track))));
+
+    let kept: TranscriptWord[] = [];
+    const segments: Transcript = [];
+    const quiet = new Set<string>();
+    for (const { words, quiet: aside } of heard) {
+      const added = withoutEchoes(kept, words);
+      kept = [...kept, ...added];
+      // Line by line within each track, so two people talking at once don't cut each other's lines into words.
+      segments.push(...segmentWords(added));
+      for (const speaker of aside) quiet.add(speaker);
+    }
+    assert(kept.length > 0, t("No speech found on these audio tracks."));
+    segments.sort((a, b) => (a.words[0]?.start ?? 0) - (b.words[0]?.start ?? 0));
+    const { transcript, aside } = setVoicesAside(segments, [], quiet);
+    assert(transcript.length > 0, t("No speech detected. The audio does not appear to contain recognizable speech."));
+
+    const blob = new Blob([JSON.stringify(transcript)], { type: "application/json" });
+    const asset = await this.library.store(blob, { name: assetName(partial), folder: GENERATED_DIR, generation: { key } });
+    if (aside.length > 0 && asset.type === "TRANSCRIPT") this.library.update(asset, { aside });
+    return asset;
+  }
+
+  /** A track's words from an earlier take of this scene and seed that heard it, its voices tagged with it; null when none did. */
+  private async heardBefore(scene: Entity, seed: number, track: number): Promise<TrackHeard | null> {
+    const base = transcriptKey(scene, seed, []);
+    for (const asset of this.library.list()) {
+      const key = asset.generation?.key;
+      if (asset.type !== "TRANSCRIPT" || !key?.startsWith(base)) continue;
+      const tracks = keyTracks(key.slice(base.length));
+      if (!tracks?.includes(track)) continue;
+      const transcript = await resolveTranscript(asset).catch(() => null);
+      if (!transcript) continue;
+      const words = [...transcript.flatMap((segment) => segment.words), ...(asset.aside ?? [])];
+      const alone = tracks.length === 1;
+      // A take of several tracks tells its tracks' words apart by their voices: one without them can't be split.
+      if (!alone && words.some((word) => voiceTrack(word.speaker) === undefined)) continue;
+      const mine = alone ? words.map((word) => tagTrack(word, track)) : words.filter((word) => voiceTrack(word.speaker) === track);
+      const aside = new Set((asset.aside ?? []).map((word) => (alone ? tagTrack(word, track) : word).speaker).filter((speaker) => speaker !== undefined));
+      return { words: mine, quiet: aside };
+    }
+    return null;
   }
 
   /** For clips whose audio track can't be read. Word times follow the resampled render, so they're less exact. */
@@ -596,12 +654,52 @@ async function named(scene: Entity): Promise<void> {
 }
 
 /** A scene without a source stamp falls back to its entity id, which only holds within the session. */
-function transcriptKey(scene: Entity, seed: number, track: number): string {
+function transcriptKey(scene: Entity, seed: number, tracks: number[]): string {
   const source = scene.get(Source)?.value;
   const locator = source ? parseSource(source)?.locator : undefined;
   const sceneId = typeof locator === "string" ? locator : source ?? String(scene.id());
   // The main track keeps the key every transcript made before track picking has.
-  return `transcript:v1:${sceneId}:${seed}${track > 1 ? `:track${track}` : ""}`;
+  const heard = tracks.length > 1 ? `:tracks${tracks.join("+")}` : (tracks[0] ?? 0) > 1 ? `:track${tracks[0]}` : "";
+  return `transcript:v1:${sceneId}:${seed}${heard}`;
+}
+
+/** The tracks a transcript key's ending names: "" the main one, ":track2", ":tracks2+3". Null for another seed's key. */
+function keyTracks(ending: string): number[] | null {
+  if (ending === "") return [1];
+  const match = /^:tracks?([\d+]+)$/.exec(ending);
+  return match ? match[1]!.split("+").map(Number) : null;
+}
+
+type TrackHeard = { words: TranscriptWord[]; quiet: Set<string> };
+
+/** A clip's voices are `${clip}:${speaker}`: a track goes in front of the speaker. */
+const tagTrack = (word: TranscriptWord, track: number): TranscriptWord => {
+  if (!word.speaker) return word;
+  const at = word.speaker.indexOf(":");
+  const speaker = at < 0 ? trackVoice(track, word.speaker) : `${word.speaker.slice(0, at + 1)}${trackVoice(track, word.speaker.slice(at + 1))}`;
+  return { ...word, speaker };
+};
+
+/** Each clip's audio on one track, as a take of that track alone hears it; its quiet voices are set aside against its own loudest. */
+async function hearTrack(clips: Awaited<ReturnType<typeof speechClips>>, track: number): Promise<TrackHeard> {
+  const levels = new Map<string, VoiceLevel>();
+  const words = (
+    await Promise.all(clips.map(async (clip, index) => {
+      try {
+        const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd, track);
+        if (!extracted) return [];
+        const voice = (speaker: string) => `${index}:${trackVoice(track, speaker)}`;
+        const heard = await hearSpeech(extracted);
+        for (const [speaker, level] of voiceLevels(heard, extracted.envelope)) levels.set(voice(speaker), level);
+        return placeClipWords(heard, clip, extracted.mediaStart).map((word) => (word.speaker ? { ...word, speaker: voice(word.speaker) } : word));
+      } catch (error) {
+        if (error instanceof TranscriptionRefused) throw error;
+        console.warn("[gen-ai] clip transcription failed", error);
+        return [];
+      }
+    }))
+  ).flat();
+  return { words, quiet: quietVoices(levels) };
 }
 
 async function hearSpeech(speech: SpeechWav): Promise<Transcript> {

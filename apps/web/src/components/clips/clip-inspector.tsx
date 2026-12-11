@@ -11,7 +11,7 @@ import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
 import Type from "lucide-solid/icons/letter-t";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -55,6 +55,7 @@ import { learnCaptionWord } from "@/lib/caption-words";
 import type { ClipLook } from "@/lib/clip-templates";
 import { toClipTime, withCuts, wordsCut } from "@/lib/clip-cuts";
 import { cx } from "@/lib/cva";
+import { voiceTrack } from "@/lib/track-words";
 import { msg, t } from "@/lib/i18n";
 import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
@@ -120,8 +121,9 @@ type InspectorProps = {
   onCaption(): void;
   /** The clip file's audio tracks, by the names they were recorded under. */
   audioTracks: (string | null)[];
-  audioTrack: number;
-  /** Hears the words again on another of them. */
+  /** Those the captions hear. */
+  audioTracksOn: number[];
+  /** Turns one on, hearing it if it wasn't before, or off. */
   onAudioTrack(track: number): void;
   /** The facecam is being looked for. */
   finding: boolean;
@@ -599,12 +601,12 @@ function rewords(old: ClipWord[], text: string): ClipWord[] {
   if (next.length === old.length) return old.map(({ unsure: _, ...word }, index) => ({ ...word, text: next[index]! }));
   const start = old[0]!.start;
   const end = old[old.length - 1]!.end;
-  const speaker = old[0]!.speaker;
+  const { speaker, track } = old[0]!;
   const total = next.reduce((sum, word) => sum + word.length + 1, 0);
   let at = start;
   return next.map((word) => {
     const length = ((word.length + 1) / total) * (end - start);
-    const out: ClipWord = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000, ...(speaker ? { speaker } : {}) };
+    const out: ClipWord = { text: word, start: Math.round(at * 1000) / 1000, end: Math.round((at + length * 0.92) * 1000) / 1000, ...(speaker ? { speaker } : {}), ...(track ? { track } : {}) };
     // Keeps the place of the word said around then, if its caption was moved on its own.
     const y = old.findLast((entry) => entry.start <= out.start)?.y;
     if (y !== undefined) out.y = y;
@@ -616,6 +618,12 @@ function rewords(old: ClipWord[], text: string): ClipWord[] {
 /** Game sound and teammates are heard as voices of their own; one switched off keeps its words out of the captions. */
 function VoicesField(props: InspectorProps) {
   const voices = createMemo(() => clipVoices(props.clip));
+  // Heard on several tracks, a voice is named by its track: "Mic · Voice 1".
+  const voiceName = (speaker: string, number: number) => {
+    const track = props.audioTracksOn.length > 1 ? voiceTrack(speaker) : undefined;
+    const name = t("Voice {number}", { number });
+    return track === undefined ? name : `${props.audioTracks[track - 1] ?? t("Track {number}", { number: track })} · ${name}`;
+  };
   return (
     <Show when={voices().length > 1}>
       <Section title={t("Voices")}>
@@ -623,7 +631,7 @@ function VoicesField(props: InspectorProps) {
           <For each={voices()}>
             {(voice, index) => (
               <SwitchRow
-                label={`${t("Voice {number}", { number: index() + 1 })} · ${t("{count, plural, one {# word} other {# words}}", { count: voice.words })}`}
+                label={`${voiceName(voice.speaker, index() + 1)} · ${t("{count, plural, one {# word} other {# words}}", { count: voice.words })}`}
                 description={`“${voice.opening}${voice.words > 8 ? "…" : ""}”`}
                 checked={!voice.off}
                 onChange={(on) =>
@@ -888,13 +896,31 @@ function CaptionsTab(props: InspectorProps) {
       />
       <Show when={props.clip.captions.on}>
         <Show when={props.audioTracks.length > 1}>
-          <FieldGroup label={t("Audio track")}>
-            <Segmented
-              options={props.audioTracks.map((name, index) => ({ id: String(index + 1), label: name ?? t("Track {number}", { number: index + 1 }) }))}
-              value={String(props.audioTrack)}
-              label={t("Audio track")}
-              onChange={(value) => props.onAudioTrack(Number(value))}
-            />
+          <FieldGroup label={t("Audio tracks")}>
+            <div
+              class="grid gap-1.5"
+              style={{ "grid-template-columns": `repeat(${props.audioTracks.length}, minmax(0, 1fr))` }}
+              role="group"
+              aria-label={t("Audio tracks")}
+            >
+              <Index each={props.audioTracks}>
+                {(name, index) => (
+                  <button
+                    type="button"
+                    aria-pressed={props.audioTracksOn.includes(index + 1)}
+                    disabled={props.captioning}
+                    class="h-7 truncate rounded-md px-1 text-xs font-medium outline-none transition-colors focus-ring disabled:opacity-50"
+                    classList={{
+                      "bg-primary text-primary-foreground": props.audioTracksOn.includes(index + 1),
+                      "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": !props.audioTracksOn.includes(index + 1),
+                    }}
+                    onClick={() => props.onAudioTrack(index + 1)}
+                  >
+                    {name() ?? t("Track {number}", { number: index + 1 })}
+                  </button>
+                )}
+              </Index>
+            </div>
           </FieldGroup>
         </Show>
         <Show when={!props.clip.heard}>

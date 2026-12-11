@@ -4616,5 +4616,7 @@
   "Track {number}": "Ścieżka {number}",
   "No speech found on audio track {number}.": "Na ścieżce audio {number} nie znaleziono mowy.",
   "Which track is your voice on?": "Na której ścieżce jest twój głos?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Ten film ma {count, plural, one {# ścieżkę audio} few {# ścieżki audio} many {# ścieżek audio} other {# ścieżki audio}}. Napisy powstaną z tej, którą wybierzesz, a twoje kolejne filmy też jej użyją."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Ten film ma {count, plural, one {# ścieżkę audio} few {# ścieżki audio} many {# ścieżek audio} other {# ścieżki audio}}. Napisy powstaną z tej, którą wybierzesz, a twoje kolejne filmy też jej użyją.",
+  "Audio tracks": "Ścieżki audio",
+  "No speech found on these audio tracks.": "Na tych ścieżkach audio nie znaleziono mowy."
 }

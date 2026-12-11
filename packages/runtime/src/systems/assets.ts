@@ -11,6 +11,7 @@ import { findAssetDuration, findGeometryAsset } from '../utils/time';
 import { computeAudioSyncOffsetCached } from '../media/audio-sync';
 import { store } from '../world/store';
 import { assert } from '../utils/assert';
+import { unpackTracks } from '../utils/audio-tracks';
 
 import type { Entity, World } from 'koota';
 import type { Asset } from '@plan.video/assets';
@@ -48,9 +49,9 @@ export function assetSystem(world: World): void {
 			const scene = getSceneAncestor(entity);
 			if (!scene || hasPendingSources(world, scene, entity)) continue;
 
-			const { seed, track } = entity.get(TranscriptionRequest)!;
+			const { seed, tracks } = entity.get(TranscriptionRequest)!;
 			entity.remove(TranscriptionRequest);
-			resolve(world, entity, ai.transcribe(world, scene, seed, track), true);
+			resolve(world, entity, ai.transcribe(world, scene, seed, unpackTracks(tracks)), true);
 		}
 	}
 

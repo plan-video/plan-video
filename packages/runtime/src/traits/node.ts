@@ -70,8 +70,8 @@ export const GenerationRequest = trait(() => ({ ref: null as AssetRef | null }))
 // through the library.
 export const LoadRequest = trait({ value: '' });
 
-/** On a `<captions>` without a src. The transcript is cached by scene id + seed + track; bumping the seed transcribes again. `track` 0 is each file's main audio track. */
-export const TranscriptionRequest = trait({ seed: 0, track: 0 });
+/** On a `<captions>` without a src. The transcript is cached by scene id + seed + tracks; bumping the seed transcribes again. `tracks` packed as `packTracks` does; empty is each file's main audio track. */
+export const TranscriptionRequest = trait({ seed: 0, tracks: '' });
 
 /** Asset system waits for both assets, cross-correlates the recordings and derives Delay/Trim. Counts as a pending source, so a transcription waits for the clip's placement. */
 export const SyncRequest = trait({ value: '' });
@@ -111,5 +111,5 @@ export const Caption = trait({
 	chars: undefined as number | undefined, // most characters on screen at once, spaces not counted
 	linger: undefined as number | undefined, // seconds words stay after the last is said
 	look: undefined as string | undefined, // a TEXT_LOOKS id worn over the preset; unset = the preset's own
-	audioTrack: 0, // which audio track of each video the words are heard on, from 1; 0 = the file's main one
+	audioTracks: '', // the audio tracks of each video the words are heard on, packed by packTracks; '' = the file's main one
 });

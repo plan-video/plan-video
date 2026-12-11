@@ -4616,5 +4616,7 @@
   "Track {number}": "Spoor {number}",
   "No speech found on audio track {number}.": "Geen spraak gevonden op audiospoor {number}.",
   "Which track is your voice on?": "Op welk spoor staat je stem?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Deze video heeft {count, plural, one {# audiospoor} other {# audiosporen}}. De ondertitels worden gemaakt van het spoor dat je kiest, en je volgende video's gebruiken het ook."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Deze video heeft {count, plural, one {# audiospoor} other {# audiosporen}}. De ondertitels worden gemaakt van het spoor dat je kiest, en je volgende video's gebruiken het ook.",
+  "Audio tracks": "Audiosporen",
+  "No speech found on these audio tracks.": "Geen spraak gevonden op deze audiosporen."
 }

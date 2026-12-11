@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- the same module as solid-js/store, without a declaration file of its own
 import * as browserStore from "solid-js/store/dist/store.js";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, hearOnTrack, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength, toClipTime } from "./clip-cuts";
@@ -592,36 +592,56 @@ describe("clip studio", () => {
     expect(captionImages(clip).map(({ start }) => start)).toEqual([toClipTime(clip, 1010.5)]);
   });
 
-  it("keeps the words heard on each audio track, so going back to one is free and keeps its fixes", () => {
+  it("hears another audio track's voices apart from the first's, without the words both heard", () => {
     const clip = clipFromMoment(moment, video);
-    clip.captions.track = 1;
-    clip.words[1] = { ...clip.words[1]!, text: "No" };
-    clip.captions.off = ["speaker_1"];
-
-    expect(hearOnTrack(clip, 2)).toBe(false);
-    expect([clip.captions.track, clip.heard, clip.words, clip.captions.off]).toEqual([2, false, [], undefined]);
-    clip.words = [{ text: "mic", start: 1010, end: 1010.4 }];
-    clip.heard = true;
-
-    expect(hearOnTrack(clip, 1)).toBe(true);
-    expect([clip.captions.track, clip.heard, clip.words[1]!.text, clip.captions.off]).toEqual([1, true, "No", ["speaker_1"]]);
-    expect(hearOnTrack(clip, 2)).toBe(true);
-    expect(clip.words.map((word) => word.text)).toEqual(["mic"]);
+    const said = (text: string, start: number) => ({ text, start, end: start + 0.3, speaker: "speaker_0" });
+    clip.words = [said("Nice", 1010), said("shot", 1010.4)];
+    // Saved before several tracks could be picked.
+    clip.captions.track = 2;
+    putTrackHeard(clip, { words: [said("nice!", 1010.1), said("thanks", 1011)], quiet: ["speaker_1"] }, 3);
+    expect(captionTracksOf(clip)).toEqual([2, 3]);
+    expect(clip.captions).not.toHaveProperty("track");
+    expect(clip.words.map(({ text, speaker, track }) => [text, speaker, track])).toEqual([
+      ["Nice", "speaker_0", undefined],
+      ["shot", "speaker_0", undefined],
+      ["thanks", "t3:speaker_0", 3],
+    ]);
+    expect(clip.captions.off).toEqual(["t3:speaker_1"]);
   });
 
-  it("keeps another track's words as plain data in the editor's store, so the clip still saves", () => {
+  it("turns a track off and back on without hearing it again, with its fixes, and keeps one on", () => {
+    const clip = clipFromMoment(moment, video);
+    const said = (text: string, start: number) => ({ text, start, end: start + 0.3, speaker: "speaker_0" });
+    clip.words = [said("Nice", 1010)];
+    clip.captions.tracks = [2];
+    clip.captions.off = ["speaker_1"];
+    putTrackHeard(clip, { words: [said("thanks", 1011)], quiet: [] }, 3);
+    clip.words[1] = { ...clip.words[1]!, text: "thx" };
+
+    setTrackAside(clip, 3);
+    expect([captionTracksOf(clip), clip.words.map((word) => word.text)]).toEqual([[2], ["Nice"]]);
+    setTrackAside(clip, 2);
+    expect(captionTracksOf(clip)).toEqual([2]);
+
+    expect(bringTrackBack(clip, 3)).toBe(true);
+    expect([captionTracksOf(clip), clip.words.map((word) => word.text)]).toEqual([[2, 3], ["Nice", "thx"]]);
+    // The first track's words carry no track: they go with it, and come back as its own.
+    setTrackAside(clip, 2);
+    expect([captionTracksOf(clip), clip.words.map((word) => word.text), clip.captions.off]).toEqual([[3], ["thx"], undefined]);
+    expect(bringTrackBack(clip, 2)).toBe(true);
+    expect(clip.words.map(({ text, track }) => [text, track])).toEqual([["Nice", 2], ["thx", 3]]);
+    expect(clip.captions.off).toEqual(["speaker_1"]);
+    expect(bringTrackBack(clip, 5)).toBe(false);
+  });
+
+  it("keeps a track that's off as plain data in the editor's store, so the clip still saves", () => {
     const { createStore, produce, unwrap } = browserStore as typeof import("solid-js/store");
     const [state, set] = createStore({ clip: clipFromMoment(moment, video) });
-    set("clip", produce((clip) => void hearOnTrack(clip, 2)));
-    set("clip", produce((clip) => void (clip.heard = true)));
-    set("clip", produce((clip) => void hearOnTrack(clip, 1)));
+    set("clip", produce((clip) => {
+      clip.captions.tracks = [1];
+      putTrackHeard(clip, { words: [{ text: "mic", start: 1010, end: 1010.3 }], quiet: [] }, 2);
+    }));
+    set("clip", produce((clip) => setTrackAside(clip, 1)));
     expect(() => structuredClone(unwrap(state))).not.toThrow();
-  });
-
-  it("forgets nothing about a track it was never heard on", () => {
-    const clip = clipFromMoment({ ...moment, words: [], heard: false }, video);
-    expect(hearOnTrack(clip, 3)).toBe(false);
-    expect(hearOnTrack(clip, 1)).toBe(false);
-    expect(clip.heardTracks).toBeUndefined();
   });
 });

@@ -4616,5 +4616,7 @@
   "Track {number}": "トラック {number}",
   "No speech found on audio track {number}.": "音声トラック {number} に話し声が見つかりません。",
   "Which track is your voice on?": "あなたの声はどのトラックにありますか？",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "この動画には音声トラックが {count, plural, other {# 本}}あります。選んだトラックから字幕を作り、次の動画でも同じトラックを使います。"
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "この動画には音声トラックが {count, plural, other {# 本}}あります。選んだトラックから字幕を作り、次の動画でも同じトラックを使います。",
+  "Audio tracks": "音声トラック",
+  "No speech found on these audio tracks.": "これらの音声トラックに話し声が見つかりません。"
 }

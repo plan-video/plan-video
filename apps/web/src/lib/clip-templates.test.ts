@@ -38,7 +38,7 @@ function styledClip(): ClipEdit {
 describe("clip templates", () => {
   it("save a clip's look without what's that clip's own, and survive a reload", () => {
     loadClipTemplates("u1");
-    const template = saveClipTemplate("  My   look ", { ...styledClip(), captions: { ...styledClip().captions, track: 3 } })!;
+    const template = saveClipTemplate("  My   look ", { ...styledClip(), captions: { ...styledClip().captions, track: 3, tracks: [2, 3] } })!;
     expect(template.name).toBe("My look");
     expect(template.layout).toBe("game-ui");
     // The facecam is looked for in every clip; the game's UI sits in the same place every stream.
@@ -46,6 +46,7 @@ describe("clip templates", () => {
     expect(template.captions).not.toHaveProperty("off");
     // Which audio track the voice is on is the recording's, not the look's.
     expect(template.captions).not.toHaveProperty("track");
+    expect(template.captions).not.toHaveProperty("tracks");
     expect(template.hook).not.toHaveProperty("text");
     startNewClipsWith(template.id);
     const saved: unknown[] = JSON.parse(stored.get(clipTemplatesKey("u1"))!);
@@ -84,8 +85,9 @@ describe("clip templates", () => {
     expect(clip.captions).toMatchObject({ style: "yellow", size: 90, color: "#FFE14D", words: 2, y: 0.2, off: ["b"] });
     const mine = clipFromMoment(moment, video);
     mine.captions.track = 2;
+    mine.captions.tracks = [2, 3];
     // A look saved while the track went with it still leaves each clip's own.
-    expect(applyLook(mine, { ...look, captions: { ...look.captions, track: 3 } as ClipLook["captions"] }).captions.track).toBe(2);
+    expect(applyLook(mine, { ...look, captions: { ...look.captions, track: 3 } as ClipLook["captions"] }).captions).toMatchObject({ track: 2, tracks: [2, 3] });
     expect(applyLook(clipFromMoment(moment, video), { ...look, captions: { ...look.captions, track: 3 } as ClipLook["captions"] }).captions).not.toHaveProperty("track");
     expect(clip.hook).toMatchObject({ on: true, text: "No way", look: "comic", motion: "slide", seconds: 2 });
     // The kills aren't read yet, so the killfeed stays off until they are, then shows the saved way.

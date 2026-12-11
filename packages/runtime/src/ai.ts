@@ -20,8 +20,8 @@ export abstract class GenAi {
 	/** Content-addressed: the resolved spec's hash is `generation.key`, so the same spec is the same asset across sessions and concurrent declarations share one run. Rejects with the recorded reason when the key stands in error. */
 	public abstract resolve(ref: AssetRef): Promise<Asset>;
 
-	/** Cached by scene id + seed + track across sessions; a new seed transcribes again. Identical concurrent requests share one run. `track` counts each file's audio tracks from 1; 0 is its main one. */
-	public abstract transcribe(world: World, scene: Entity, seed: number, track: number): Promise<Asset>;
+	/** Cached by scene id + seed + tracks across sessions; a new seed transcribes again. Identical concurrent requests share one run. `tracks` count each file's audio tracks from 1, as `audioTracksOf` gives them; none is its main one. */
+	public abstract transcribe(world: World, scene: Entity, seed: number, tracks: number[]): Promise<Asset>;
 
 	/** Declares and resolves in one call, returning the finished asset. */
 	public readonly generate = {

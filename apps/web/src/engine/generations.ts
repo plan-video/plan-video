@@ -8,7 +8,7 @@
 import { isAssetRef } from '@plan.video/jsx';
 import { authoredElement } from '@plan.video/reconciler';
 import {
-	Caption, Generating, GenerationRequest, PendingSource, SourceError, TranscriptionRequest,
+	audioTracksOf, Caption, Generating, GenerationRequest, packTracks, PendingSource, SourceError, TranscriptionRequest,
 } from '@plan.video/runtime';
 
 import type { AssetLibrary, PartialAsset } from '@plan.video/assets';
@@ -31,8 +31,7 @@ export async function retryGeneration(world: World, library: AssetLibrary, parti
 			entity.set(GenerationRequest, { ref: src });
 		} else if (entity.has(Caption)) {
 			entity.add(TranscriptionRequest);
-			const track = Math.round(Number(authored.props.audioTrack));
-			entity.set(TranscriptionRequest, { seed: Number(authored.props.seed) || 0, track: track >= 1 ? track : 0 });
+			entity.set(TranscriptionRequest, { seed: Number(authored.props.seed) || 0, tracks: packTracks(audioTracksOf(authored.props.audioTrack)) });
 		}
 	}
 }

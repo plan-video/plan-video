@@ -4616,5 +4616,7 @@
   "Track {number}": "Spur {number}",
   "No speech found on audio track {number}.": "Auf Audiospur {number} wurde keine Sprache gefunden.",
   "Which track is your voice on?": "Auf welcher Spur ist deine Stimme?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Dieses Video hat {count, plural, one {# Audiospur} other {# Audiospuren}}. Die Untertitel entstehen aus der Spur, die du wählst, und deine nächsten Videos nutzen sie auch."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Dieses Video hat {count, plural, one {# Audiospur} other {# Audiospuren}}. Die Untertitel entstehen aus der Spur, die du wählst, und deine nächsten Videos nutzen sie auch.",
+  "Audio tracks": "Audiospuren",
+  "No speech found on these audio tracks.": "Auf diesen Audiospuren wurde keine Sprache gefunden."
 }

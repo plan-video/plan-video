@@ -4616,5 +4616,7 @@
   "Track {number}": "Kanal {number}",
   "No speech found on audio track {number}.": "{number}. ses kanalında konuşma bulunamadı.",
   "Which track is your voice on?": "Sesin hangi kanalda?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Bu videoda {count, plural, one {# ses kanalı} other {# ses kanalı}} var. Altyazılar seçtiğin kanaldan yapılır ve sonraki videoların da onu kullanır."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Bu videoda {count, plural, one {# ses kanalı} other {# ses kanalı}} var. Altyazılar seçtiğin kanaldan yapılır ve sonraki videoların da onu kullanır.",
+  "Audio tracks": "Ses kanalları",
+  "No speech found on these audio tracks.": "Bu ses kanallarında konuşma bulunamadı."
 }

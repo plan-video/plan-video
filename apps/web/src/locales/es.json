@@ -4616,5 +4616,7 @@
   "Track {number}": "Pista {number}",
   "No speech found on audio track {number}.": "No se encontró voz en la pista de audio {number}.",
   "Which track is your voice on?": "¿En qué pista está tu voz?",
-  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Este vídeo tiene {count, plural, one {# pista de audio} other {# pistas de audio}}. Los subtítulos se hacen con la que elijas, y tus próximos vídeos también la usarán."
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Este vídeo tiene {count, plural, one {# pista de audio} other {# pistas de audio}}. Los subtítulos se hacen con la que elijas, y tus próximos vídeos también la usarán.",
+  "Audio tracks": "Pistas de audio",
+  "No speech found on these audio tracks.": "No se encontró voz en estas pistas de audio."
 }
