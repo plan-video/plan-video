@@ -44,7 +44,7 @@ const MONTHLY_HOURS = { 1: 0.25, 2: 10, 3: 20, 4: 40 };
 /** During a paid plan's free trial (user_data.trial_until), whatever the plan; TRIAL_CAPTION_HOURS in apps/web/src/lib/plans.ts must match. */
 const TRIAL_HOURS = 1;
 /**
- * Clip Studio's listening, kept apart from captions and marked `X-Caption-Use: scan` by services/clips.
+ * Clip Studio's listening, kept apart from captions and marked `X-Caption-Use: scan` with SCAN_KEY by services/clips.
  * Before paying it's a lifetime meter: Free's one stream scan, then a free trial's 5 more, 36 minutes
  * each. On a paid plan it's monthly: 36 minutes for each stream in SCANS_BY_LEVEL in services/clips.
  */
@@ -373,10 +373,19 @@ export async function handleTranscribe(req, res, env) {
   }
 }
 
+/** Scans reach this service under the person's own sign-in, so only the key services/clips holds marks one. */
+function fromClips(req, env) {
+  const sent = Buffer.from(String(req.headers["x-scan-key"] ?? ""));
+  const key = Buffer.from(env.scanKey ?? "");
+  return key.length > 0 && sent.length === key.length && timingSafeEqual(sent, key);
+}
+
 async function transcribe(req, res, env, user) {
-  if (req.headers["x-caption-use"] === "scan-words") return hearAgain(req, res, env, user);
+  const use = req.headers["x-caption-use"];
+  if ((use === "scan" || use === "scan-words") && !fromClips(req, env)) throw new Refused(403, "Only Clip Studio's stream scans listen this way.");
+  if (use === "scan-words") return hearAgain(req, res, env, user);
   const unpaid = user.trial || !(user.level >= 2);
-  const scanning = req.headers["x-caption-use"] === "scan";
+  const scanning = use === "scan";
   const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
   const allowance =
     meter === UNPAID_SCANS ? (user.trial ? TRIAL_SCAN_SECONDS : FREE_SCAN_SECONDS) : meter === MONTHLY_SCANS ? monthlyScanSeconds(user.level) : allowanceFor(user.level, user.trial);

@@ -1291,7 +1291,7 @@
   "Tax ID": "NIP",
   "Billing address": "Adres rozliczeniowy",
   "No billing address on file": "Brak zapisanego adresu rozliczeniowego",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Ta karta miała już darmowy okres próbny, więc okres próbny został zatrzymany i nic nie pobrano. Wybierz plan, aby zacząć już dziś.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Ta metoda płatności miała już darmowy okres próbny, więc okres próbny został zatrzymany i nic nie pobrano. Wybierz plan, aby zacząć już dziś.",
   "Billing": "Płatności",
   "Plans": "Plany",
   "Invoices": "Faktury",

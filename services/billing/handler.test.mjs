@@ -413,6 +413,29 @@ test("a trial on a new card goes on, and one the database couldn't check is chec
   assert.equal(down.sent.some((call) => call.method === "DELETE"), false);
 });
 
+test("a trial paid with Link or UPI is claimed by its Link account or UPI ID, like a card", async (t) => {
+  const paidWith = (method) => ({ ...trialOnCard(null), default_payment_method: method });
+  const claims = [];
+  for (const method of [
+    { type: "link", link: { email: "Someone@Example.com" } },
+    { type: "link", link: { email: " someone@example.com" } },
+    { type: "upi", upi: { vpa: "someone@okbank" } },
+  ]) {
+    t.mock.restoreAll();
+    let sub = paidWith(method);
+    const { answer, sent } = await asPerson(t, "/api/billing/sync", {}, (verb, pathname) => {
+      if (pathname === "/rest/v1/rpc/billing_claim_trial_card") return Response.json(false);
+      if (verb === "DELETE" && pathname === "/v1/subscriptions/sub_t") sub = { ...sub, status: "canceled", metadata: { ...sub.metadata, trial_refused: "card" } };
+      return listed([sub])(verb, pathname);
+    });
+    assert.deepEqual(answer, { level: 1, trialRefused: true }, `a ${method.type} that had a trial before is refused`);
+    claims.push(sent.find((call) => call.path === "/rest/v1/rpc/billing_claim_trial_card").body.card);
+  }
+  assert.equal(claims[0], claims[1], "the same Link account, however it's typed");
+  assert.notEqual(claims[0], claims[2]);
+  assert.ok(claims.every((claim) => /^(link|upi):[0-9a-f]{64}$/.test(claim)), "kept as a hash, not the address itself");
+});
+
 test("starting the plan now undoes a cancel, then ends the trial once the card is charged; outside a trial it's refused", async (t) => {
   const trialing = { ...trialOnCard("fp_new"), cancel_at: 1_900_000_000 };
   let ended = false;

@@ -285,6 +285,21 @@ describe("someone let in by a team", () => {
   });
 });
 
+describe("is_invited, asked before signing in", () => {
+  test("says who may sign in while the app is invite-only, and yes to anyone once it opens, so it tells nobody who is on a team", async () => {
+    const nobody = address("never-invited");
+    assert.equal(await rpc(ANON, "is_invited", { address: nobody }), false);
+    assert.equal(await rpc(ANON, "is_invited", { address: invited.email }), true);
+    gate(false);
+    try {
+      assert.equal(await rpc(ANON, "is_invited", { address: nobody }), true);
+      assert.equal(await rpc(ANON, "is_invited", { address: invited.email }), true);
+    } finally {
+      gate(true);
+    }
+  });
+});
+
 describe("the sign-up hook", () => {
   const hook = (email) => {
     const event = JSON.stringify({ user: email === undefined ? {} : { email } }).replaceAll("'", "''");

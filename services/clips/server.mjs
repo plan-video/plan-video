@@ -36,6 +36,8 @@ const env = {
   // public site: agent shares Free budgets by the last X-Forwarded-For hop, which would then be this server.
   transcribeUrl: clips.TRANSCRIBE_URL || process.env.TRANSCRIBE_URL || "http://127.0.0.1:8792/api/transcribe",
   agentUrl: clips.AGENT_URL || process.env.AGENT_URL || "http://127.0.0.1:8796/api/agent/moments",
+  // The same SCAN_KEY as transcribe.env: it marks a stretch as a scan's, counted apart from captions.
+  scanKey: clips.SCAN_KEY || "",
   ffmpeg: process.env.FFMPEG || "ffmpeg",
   ffprobe: process.env.FFPROBE || "ffprobe",
   ytdlp: process.env.YTDLP || "yt-dlp",

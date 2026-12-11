@@ -265,7 +265,7 @@ async function mayScan(env, user, broadcast, req) {
   }
   const network = inTrial ? null : networkOf(req);
   if (network) {
-    const res = await supabaseCall(env, "/rest/v1/rpc/claim_free_scan_network", user.token, { method: "POST", body: JSON.stringify({ address: network }) }).catch(() => null);
+    const res = await supabaseCall(env, "/rest/v1/rpc/claim_free_scan_network", user.token, { method: "POST", body: JSON.stringify({ key: env.scanKey, address: network }) }).catch(() => null);
     if (!res?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
     if ((await res.json().catch(() => null)) !== true) {
       throw new Refused(402, "Another account on this connection has had the free stream scan this week. Start a free trial to find clips.", { code: "clips_free_network", allowance: TRIAL_SCANS });
@@ -383,6 +383,7 @@ async function askTranscribe(wav, use, { req, user, env, fetchImpl, signal, capt
   const headers = {
     ...onBehalf(req, user, "audio/wav"),
     ...use,
+    ...(env.scanKey ? { "X-Scan-Key": env.scanKey } : {}),
     ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}),
     ...(spoken && /^[a-z]{2,3}([-_][a-z0-9]{2,8})?$/i.test(spoken) ? { "X-Caption-Language": spoken } : {}),
   };
@@ -904,8 +905,17 @@ export async function handleScan(req, res, env, fetchImpl = fetch, { sound, paus
   }
 
   if (scanning.has(user.id)) throw new Refused(409, "You're already finding clips in a stream. Wait for it to finish.");
-  const counter = await mayScan(env, user, broadcastOf(link), req);
-  limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
+  // Held while the plan is checked: scans are only counted once they finish, so two checked at once would both pass.
+  const checking = {};
+  scanning.set(user.id, checking);
+  let counter;
+  try {
+    counter = await mayScan(env, user, broadcastOf(link), req);
+    limit(`scan:${user.id}`, 12, 3600, "That's a lot of streams for one hour. Try again later.");
+  } catch (error) {
+    if (scanning.get(user.id) === checking) scanning.delete(user.id);
+    throw error;
+  }
   const started = startScan(user, key, { link: String(body.link).slice(0, 500), clipWords, chatCommands, find, ...(range ? { range } : {}) }, (say, signal) =>
     scan(link, { req, user, env, say, language: body.language, find, range, again: body.again === true, clipWords, chatCommands, captionWords: captionWordsOf(body.captionWords), trial: counter.unpaid, fetchImpl, signal, ...(sound ? { sound } : {}), ...(pause ? { pause } : {}) }).then(async (result) => {
       await countScan(env, user, counter, result.video.id);

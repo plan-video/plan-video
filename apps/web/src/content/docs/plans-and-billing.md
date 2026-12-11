@@ -51,7 +51,7 @@ Your first paid plan starts with 7 days free. Click **Start free trial** on any 
 - **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.
 - **Cancel during the trial:** choose **Downgrade to Free** before it ends, and you pay nothing. You then move to Free: posts waiting for X don't go out, and past 10 posts a month the rest don't either.
 
-The trial is for people who haven't had a paid plan before, and each card gets one. If the card you add has had a trial on another account, the trial stops and nothing is charged; pick a plan to start it straight away.
+The trial is for people who haven't had a paid plan before, and each card, Link account or UPI ID gets one. If the one you add has had a trial on another account, the trial stops and nothing is charged; pick a plan to start it straight away.
 
 ## More than 100 social accounts
 

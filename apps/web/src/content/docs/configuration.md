@@ -137,13 +137,15 @@ The network's service and the publisher both read these. `meta.env` has no servi
 | `ELEVENLABS_API_KEY` | Required | An [ElevenLabs](https://elevenlabs.io) key with the Speech to Text permission |
 | `ELEVENLABS_VOICE_KEY` | | A key with the Text to Speech permission, for voiceovers. Without it, voiceovers use `ELEVENLABS_API_KEY`, which then needs that permission too. |
 | `DEEPINFRA_API_KEY` | | A [DeepInfra](https://deepinfra.com) key, for Whisper. Clip Studio then listens to streams with it, and ElevenLabs only hears again the stretches its clips are cut from, for their captions. Auto-captions move to Whisper too once the month's ElevenLabs credits are nearly spent. To switch before they run out, give the ElevenLabs key User: Read (`user_read`). Without that, it switches when ElevenLabs refuses for quota. |
+| `SCAN_KEY` | | Marks Clip Studio's stream scans, which count apart from auto-captions. Run `node services/clips/scripts/scan-key.mjs`: put its `SCAN_KEY` line here and in `clips.env`, and run its SQL in Supabase's SQL editor. Without it, Clip Studio can't scan streams. |
 
 ## clips.env
 
-Optional: `clips` works without it.
+Clip Studio needs `SCAN_KEY`; the rest is optional.
 
 | Key | | What it does |
 | --- | --- | --- |
+| `SCAN_KEY` | | The same text as `SCAN_KEY` in `transcribe.env`. |
 | `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Put it at `/var/lib/plan-video-clips/cookies.txt`, the one folder the service can write to, owned by `planvideo-clips` with mode `600`. |
 | `HOST` | | The address it listens on. Default `127.0.0.1`; a private address when `clips` has [a server of its own](/docs/services#clip-studio-on-a-server-of-its-own). |
 | `TRANSCRIBE_URL` | | Where it asks `transcribe`. Default `http://127.0.0.1:8792/api/transcribe`. |

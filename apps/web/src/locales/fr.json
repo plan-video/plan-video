@@ -1291,7 +1291,7 @@
   "Tax ID": "Numéro de TVA",
   "Billing address": "Adresse de facturation",
   "No billing address on file": "Aucune adresse de facturation enregistrée",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Cette carte a déjà bénéficié d’un essai gratuit : l’essai a donc été arrêté et rien n’a été débité. Choisissez un forfait pour commencer dès aujourd’hui.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Ce moyen de paiement a déjà bénéficié d’un essai gratuit : l’essai a donc été arrêté et rien n’a été débité. Choisissez un forfait pour commencer dès aujourd’hui.",
   "Billing": "Facturation",
   "Plans": "Formules",
   "Invoices": "Factures",

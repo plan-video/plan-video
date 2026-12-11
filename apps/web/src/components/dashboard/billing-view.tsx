@@ -55,7 +55,7 @@ export function DashboardBillingView() {
     track("checkout_completed");
     void syncPlan()
       .then(({ trialRefused }) => {
-        if (trialRefused) toast.error(t("This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today."), { duration: 12_000 });
+        if (trialRefused) toast.error(t("This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today."), { duration: 12_000 });
       })
       .catch(() => undefined);
   });

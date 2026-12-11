@@ -184,7 +184,7 @@ function takeChosen(): ChosenPlan | null {
   }
 }
 
-/** Rather than waiting for Stripe's webhook. `trialRefused`: the card had a free trial before, so this one was stopped. */
+/** Rather than waiting for Stripe's webhook. `trialRefused`: the card, Link account or UPI ID had a free trial before, so this one was stopped. */
 export function syncPlan() {
   return call<{ level: number; trialRefused?: boolean }>("POST", "sync", {});
 }

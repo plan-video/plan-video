@@ -1291,7 +1291,7 @@
   "Tax ID": "Steuernummer",
   "Billing address": "Rechnungsadresse",
   "No billing address on file": "Keine Rechnungsadresse hinterlegt",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Diese Karte hatte schon eine kostenlose Testphase, daher wurde die Testphase beendet und nichts berechnet. Wähle einen Plan, um heute zu starten.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Diese Zahlungsmethode hatte schon eine kostenlose Testphase, daher wurde die Testphase beendet und nichts berechnet. Wähle einen Plan, um heute zu starten.",
   "Billing": "Abrechnung",
   "Plans": "Tarife",
   "Invoices": "Rechnungen",

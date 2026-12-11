@@ -1291,7 +1291,7 @@
   "Tax ID": "税号",
   "Billing address": "账单地址",
   "No billing address on file": "尚未添加账单地址",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "这张卡之前已使用过免费试用，因此本次试用已停止，未产生任何扣款。选择一个套餐即可今天开始。",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "此付款方式之前已使用过免费试用，因此本次试用已停止，未产生任何扣款。选择一个套餐即可今天开始。",
   "Billing": "账单",
   "Plans": "套餐",
   "Invoices": "发票",

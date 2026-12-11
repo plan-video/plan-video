@@ -1291,7 +1291,7 @@
   "Tax ID": "세금 ID",
   "Billing address": "청구지 주소",
   "No billing address on file": "등록된 청구지 주소가 없어요",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "이 카드는 이미 무료 체험을 사용해서 체험이 중단되었고, 결제된 금액은 없어요. 오늘 시작하려면 플랜을 선택하세요.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "이 결제 수단은 이미 무료 체험을 사용해서 체험이 중단되었고, 결제된 금액은 없어요. 오늘 시작하려면 플랜을 선택하세요.",
   "Billing": "결제",
   "Plans": "요금제",
   "Invoices": "청구서",

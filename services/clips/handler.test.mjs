@@ -8,7 +8,7 @@ import { handleChannel, handleEmote, handleScan, Line, scan, secondLook, sweepSc
 import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
-const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
+const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", scanKey: "scan-key" };
 const user = { id: "u1", token: "t" };
 const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
@@ -222,7 +222,7 @@ test("a free trial's scan hears at most 36 minutes of a stream, and marks it as 
   await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], trial: true, fetchImpl, sound });
   const sent = (stretches) => stretches.reduce((sum, [from, to]) => sum + (to - from), 0);
   assert.ok(sent(heard) <= 36 * 60, `${sent(heard)} seconds sent`);
-  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan" && headers["X-Scan-Key"] === "scan-key"));
 
   const paid = sayingAt(1100, { length: 3600 });
   await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], fetchImpl: paid.fetchImpl, sound: paid.sound });
@@ -676,7 +676,8 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
       return Response.json(counted.length + counts.length);
     }
     if (pathname === "/rest/v1/rpc/claim_free_scan_network") {
-      const { address } = JSON.parse(init.body);
+      const { key, address } = JSON.parse(init.body);
+      assert.equal(key, "scan-key", "the claim carries SCAN_KEY");
       claims.push(address);
       return Response.json(!taken.includes(address));
     }
@@ -762,6 +763,79 @@ test("Free's scan goes to one account per connection, but a free trial still fin
   const inside = await scanAs(t, { row: free, ip: "10.0.0.2", taken: ["10.0.0.2"] });
   assert.ok(inside.done, "a private address is a proxy, not a person, so it's never claimed");
   assert.deepEqual(inside.claims, []);
+});
+
+test("scans sent at once get one free scan, not one each", async (t) => {
+  const person = `u-${Math.random().toString(36).slice(2)}`;
+  let open;
+  const planRead = new Promise((resolve) => (open = resolve));
+  // Opens the plan read once every scan has either reached it or been turned away.
+  let reads = 0;
+  let settled = 0;
+  let allIn;
+  const arrived = new Promise((resolve) => (allIn = resolve));
+  const tally = () => reads + settled >= 3 && allIn();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/auth/v1/user") return Response.json({ id: person, email: "someone@gmail.com" });
+    if (pathname === "/rest/v1/user_data") {
+      reads += 1;
+      tally();
+      await planRead;
+      return Response.json([{ access_level: 1, trial_until: null }]);
+    }
+    if (pathname === "/rest/v1/trial_clip_scans") return Response.json([]);
+    if (pathname === "/rest/v1/rpc/claim_free_scan_network") return Response.json(true);
+    if (pathname === "/rest/v1/rpc/count_trial_scan") return Response.json(1);
+    throw new Error(`unexpected database call ${pathname}`);
+  });
+  const { fetchImpl, sound } = fakes();
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
+  const calls = [1, 2, 3].map((n) => {
+    const call = page("POST", { link: `https://www.twitch.tv/videos/${Number(VOD) + 1000 + n}` });
+    call.req.headers = { authorization: "Bearer same-person", "x-forwarded-for": "198.51.100.7" };
+    const done = handleScan(call.req, call.res, db, fetchImpl, { sound, pause: async () => {} }).then(
+      () => null,
+      (error) => error,
+    );
+    void done.then(() => (settled += 1, tally()));
+    return { call, done };
+  });
+  await arrived;
+  open();
+  const refused = await Promise.all(calls.map((c) => c.done));
+  assert.equal(reads, 1, "only one scan was checked against the plan");
+  assert.deepEqual(refused.map((error) => error?.status ?? null).sort(), [409, 409, null]);
+  const started = calls[refused.indexOf(null)];
+  await started.call.over;
+  assert.ok(started.call.lines().find((line) => line.type === "done"));
+});
+
+test("a refused scan doesn't hold the person's place", async (t) => {
+  const free = { access_level: 1, trial_until: null };
+  const person = `u-${Math.random().toString(36).slice(2)}`;
+  let counted = ["1"];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/auth/v1/user") return Response.json({ id: person, email: "someone@gmail.com" });
+    if (pathname === "/rest/v1/user_data") return Response.json([free]);
+    if (pathname === "/rest/v1/trial_clip_scans") return Response.json(counted.map((stream) => ({ stream })));
+    if (pathname === "/rest/v1/rpc/claim_free_scan_network") return Response.json(true);
+    if (pathname === "/rest/v1/rpc/count_trial_scan") return Response.json(1);
+    throw new Error(`unexpected database call ${pathname}`);
+  });
+  const { fetchImpl, sound } = fakes();
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
+  const send = () => {
+    const call = page("POST", { link: `https://www.twitch.tv/videos/${VOD}` });
+    call.req.headers = { authorization: "Bearer refused-person", "x-forwarded-for": "198.51.100.7" };
+    return { call, done: handleScan(call.req, call.res, db, fetchImpl, { sound, pause: async () => {} }).then(() => null, (error) => error) };
+  };
+  assert.equal((await send().done)?.body?.code, "clips_free_spent");
+  counted = [];
+  const next = send();
+  assert.equal(await next.done, null, "the refusal left no scan running");
+  await next.call.over;
 });
 
 test("an unreadable plan finds no clips", async (t) => {

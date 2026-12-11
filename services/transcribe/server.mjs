@@ -37,12 +37,15 @@ const env = {
   supabaseUrl: shared.SUPABASE_URL || transcribe.SUPABASE_URL || "",
   supabaseAnonKey: shared.SUPABASE_ANON_KEY || transcribe.SUPABASE_ANON_KEY || "",
   requireInvite: (transcribe.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false",
+  // Shared with services/clips: without it, Clip Studio's scans are refused.
+  scanKey: transcribe.SCAN_KEY || "",
   // Uploads wait here while ElevenLabs works. Not /tmp: on the server that's
   // held in memory, and counts against the service's MemoryMax.
   tmpDir: "/var/tmp",
 };
 
 if (!env.elevenLabsKey) console.warn("transcribe: ELEVENLABS_API_KEY is missing from /etc/plan-video/transcribe.env");
+if (!env.scanKey) console.warn("transcribe: SCAN_KEY is missing from /etc/plan-video/transcribe.env, so Clip Studio can't scan streams");
 
 const ROUTES = new Map([
   ["/api/transcribe", handleTranscribe],
