@@ -283,6 +283,14 @@ describe("the drop hook", () => {
     const [filled] = texts([{ ...text, picture: "pictures/flag.png" }]);
     expect(filled!.children.find((child) => child.tag === "imagePaint")?.props).toEqual({ src: "pictures/flag.png", objectFit: "cover" });
     expect(filled!.props.color).toBe(made!.props.color);
+    // Another face at the nearest weight it has (Anton has only 400), and a glow in place of the look's shadows.
+    const [restyled] = texts([{ ...text, font: "Anton", glow: { color: "#38BDF8", size: 100 } }]);
+    expect(restyled!.props).toMatchObject({ fontFamily: "Anton", fontWeight: 400 });
+    const em = restyled!.props.fontSize as number;
+    expect(restyled!.children.filter((child) => child.tag === "shadow").map((child) => [child.props.color, child.props.blur])).toEqual([
+      ["#38BDF8", Math.round(1.4 * em)],
+      ["#38BDF8", Math.round(0.4 * em)],
+    ]);
     // One that starts after the post ends, or says nothing, isn't there.
     expect(texts([{ ...text, start: 6.5, end: 8 }, { ...text, text: "  " }])).toHaveLength(0);
   });

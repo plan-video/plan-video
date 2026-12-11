@@ -14,7 +14,7 @@ import { msg } from "@/lib/i18n";
 
 import type { TextLookName } from "@plan.video/jsx";
 import type { HookVoice } from "@/lib/clip-sound-effects";
-import type { HookMotion, PostText } from "@/lib/post-builder";
+import type { HookMotion, PostText, TextFont, TextGlow } from "@/lib/post-builder";
 
 export type TextMotion = Exclude<HookMotion, "drop"> | "none";
 export type TextAlign = "left" | "center" | "right";
@@ -39,6 +39,9 @@ export type ClipText = {
   voice?: HookVoice;
   volume?: number;
   picture?: TextPicture;
+  /** A face in place of the look's own, until another look is picked. */
+  font?: TextFont;
+  glow?: TextGlow;
 };
 
 /** A picture the letters are cut out of, cropped to all of them; its `id` changes with the file. */
@@ -52,6 +55,7 @@ export const TEXT_LENGTH = { least: 0.5, most: 30 };
 /** Px on the 1080-wide frame, before the look's own scale. */
 export const TEXT_SIZE = { least: 30, most: 160, first: 64 };
 export const TEXT_WIDTH = { least: 0.2, most: 1, first: 0.8 };
+export const TEXT_GLOW_SIZE = { least: 10, most: 100, first: 50 };
 export const MOST_TEXT_CHARACTERS = 200;
 /** Where a new text goes, a little down from the top, out of the hook's way. */
 const TEXT_SPOT = { x: 0.5, y: 0.3 };
@@ -83,7 +87,7 @@ export function addText(
   clip: TextClip,
   at: number,
   id: string,
-  like?: Partial<Pick<ClipText, "width" | "size" | "look" | "color" | "align" | "motion">>,
+  like?: Partial<Pick<ClipText, "width" | "size" | "look" | "color" | "align" | "motion" | "font" | "glow">>,
 ): ClipText {
   const now = toClipTime(clip, at);
   const showing = (clip.texts ?? []).filter((text) => {
@@ -106,6 +110,8 @@ export function addText(
     ...(like?.color ? { color: like.color } : {}),
     ...(like?.align && like.align !== "center" ? { align: like.align } : {}),
     motion: like?.motion ?? "pop",
+    ...(like?.font ? { font: like.font } : {}),
+    ...(like?.glow ? { glow: { ...like.glow } } : {}),
   };
   clip.texts = [...(clip.texts ?? []), text];
   return text;
@@ -157,5 +163,7 @@ export function postTexts(clip: TextClip): TextOnPost[] {
     width: text.width,
     align: textAlignOf(text),
     ...(text.picture ? { picture: text.picture.blob } : {}),
+    ...(text.font ? { font: text.font } : {}),
+    ...(text.glow ? { glow: text.glow } : {}),
   }));
 }

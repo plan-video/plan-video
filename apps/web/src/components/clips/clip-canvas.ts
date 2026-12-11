@@ -11,7 +11,7 @@ import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText
 import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat, paintChatBox } from "@/lib/clip-chat-messages";
 import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
-import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
+import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
@@ -63,7 +63,7 @@ export const captionLook = (clip: ClipEdit): TextLook => {
 
 export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookOf(clip.hook)) ?? getTextLook("hook")!;
 
-export const textLook = (text: ClipText): TextLook => getTextLook(text.look) ?? getTextLook("hook")!;
+export const textLook = (text: ClipText): TextLook => restyledLook(getTextLook(text.look) ?? getTextLook("hook")!, text);
 
 type Words = { words: ClipWord[]; start: number; end: number };
 
@@ -121,14 +121,22 @@ function wrap(ctx: CanvasRenderingContext2D, words: string[], width: number): st
 function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, look: TextLook, size: number, fill: string | null, picture?: CanvasPattern | null) {
   ctx.lineJoin = "round";
   const colour = fill ?? (typeof look.fill === "string" ? look.fill : look.fill.from);
-  for (const shadow of look.shadows ?? []) {
+  // As the project draws it: an outlined text's shadow is its widest outline's silhouette, and a boxed one's is its box's.
+  const widest = look.strokes?.reduce((best, stroke) => (stroke.width > best.width ? stroke : best));
+  for (const shadow of look.box ? [] : look.shadows ?? []) {
     ctx.save();
     ctx.shadowColor = withOpacity(shadow.color, shadow.opacity ?? 1);
     ctx.shadowBlur = shadow.blur * size;
     ctx.shadowOffsetX = (shadow.x ?? 0) * size;
     ctx.shadowOffsetY = (shadow.y ?? 0) * size;
-    ctx.fillStyle = colour;
-    drawText(ctx, text, x, y);
+    if (widest) {
+      ctx.strokeStyle = widest.color;
+      ctx.lineWidth = widest.width * size;
+      drawText(ctx, text, x, y, true);
+    } else {
+      ctx.fillStyle = colour;
+      drawText(ctx, text, x, y);
+    }
     ctx.restore();
   }
   for (const stroke of look.strokes ?? []) {
@@ -144,19 +152,27 @@ function paintText(ctx: CanvasRenderingContext2D, text: string, x: number, y: nu
 }
 
 /** A look's box behind each line, centred on x = 0 at the font already set, laid out as the project lays it out. */
-function paintBoxes(ctx: CanvasRenderingContext2D, texts: string[], ys: number[], size: number, color: string) {
+function paintBoxes(ctx: CanvasRenderingContext2D, texts: string[], ys: number[], size: number, color: string, shadows: TextLook["shadows"] = []) {
   const lines = texts.map((text, row) => {
     const token = new Token({ chars: text, offset: 0, metrics: ctx.measureText(text), ranges: [] });
     token.setLine({ offsetX: 0, offsetY: ys[row]!, baseline: 0, height: size * 1.2 });
     return [token];
   });
   ctx.save();
-  ctx.fillStyle = color;
-  for (const rect of textBoxes(lines, size)) {
-    ctx.beginPath();
-    ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.radii);
+  ctx.beginPath();
+  for (const rect of textBoxes(lines, size)) ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.radii);
+  for (const shadow of shadows) {
+    ctx.save();
+    ctx.shadowColor = withOpacity(shadow.color, shadow.opacity ?? 1);
+    ctx.shadowBlur = shadow.blur * size;
+    ctx.shadowOffsetX = (shadow.x ?? 0) * size;
+    ctx.shadowOffsetY = (shadow.y ?? 0) * size;
+    ctx.fillStyle = color;
     ctx.fill();
+    ctx.restore();
   }
+  ctx.fillStyle = color;
+  ctx.fill();
   ctx.restore();
 }
 
@@ -218,7 +234,7 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
   ctx.save();
   ctx.translate(cx, middle);
   ctx.scale(pop, pop);
-  if (look.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), lines.map((_, row) => (row - (lines.length - 1) / 2) * leading), size, look.box);
+  if (look.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), lines.map((_, row) => (row - (lines.length - 1) / 2) * leading), size, look.box, look.shadows);
   let index = 0;
   lines.forEach((line, row) => {
     const y = (row - (lines.length - 1) / 2) * leading;
@@ -327,7 +343,7 @@ function drawHook(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, s
   ctx.scale(pop, pop);
   const colors = hookColors(look, hook.color);
   const ys = lines.map((_, row) => (row - (lines.length - 1) / 2) * leading);
-  if (colors.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, colors.box);
+  if (colors.box) paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, colors.box, look.shadows);
   lines.forEach((line, row) => paintText(ctx, line.join(" "), 0, ys[row]!, look, size, colors.fill));
   ctx.restore();
   return rest;
@@ -592,19 +608,20 @@ function drawTexts(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, 
     ctx.translate(middle.x, middle.y + offset);
     ctx.scale(grow, grow);
     // Centred lines share one box shape, as the project draws them; lines against an edge get one each.
-    if (colors.box && align === "center") paintBoxes(ctx, lines, ys, size, colors.box);
+    if (colors.box && align === "center") paintBoxes(ctx, lines, ys, size, colors.box, look.shadows);
+    // Every box goes down before any words, so one line's glow never lands on another's.
+    if (colors.box && align !== "center")
+      lines.forEach((line, row) => {
+        if (!line) return;
+        ctx.save();
+        ctx.translate(lineX(widths[row]!), 0);
+        paintBoxes(ctx, [line], [ys[row]!], size, colors.box!, look.shadows);
+        ctx.restore();
+      });
     const shown = text.picture && images.get(TEXT_BOX + text.picture.id);
     const picture = shown && !("frame" in shown) ? letterPattern(ctx, shown, lines, ys, lineX) : null;
     lines.forEach((line, row) => {
-      if (!line) return;
-      const x = lineX(widths[row]!);
-      if (colors.box && align !== "center") {
-        ctx.save();
-        ctx.translate(x, 0);
-        paintBoxes(ctx, [line], [ys[row]!], size, colors.box);
-        ctx.restore();
-      }
-      paintText(ctx, line, x, ys[row]!, look, size, colors.fill, picture);
+      if (line) paintText(ctx, line, lineX(widths[row]!), ys[row]!, look, size, colors.fill, picture);
     });
     ctx.restore();
     if (outlined === TEXT_BOX + text.id) drawSelection(ctx, box, scale);

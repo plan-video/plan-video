@@ -16,7 +16,7 @@ import {
   onMount,
 } from "solid-js";
 
-import { getTextLook } from "@plan.video/runtime";
+import { WebFonts, getTextLook, type TextLook } from "@plan.video/runtime";
 import type { TextLookName } from "@plan.video/jsx";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -26,6 +26,7 @@ import {
   Segmented,
 } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SliderRow } from "@/components/ui/slider-row";
 import {
   HOOK_LOOKS,
@@ -36,6 +37,7 @@ import {
 import {
   MOST_TEXT_CHARACTERS,
   TEXT_ALIGNS,
+  TEXT_GLOW_SIZE,
   TEXT_LENGTH,
   TEXT_MOTIONS,
   TEXT_SIZE,
@@ -47,8 +49,9 @@ import {
 } from "@/lib/clip-texts";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
+import { restyledLook, type TextFont } from "@/lib/post-builder";
 
-import { useFont } from "./clip-canvas";
+import { fontReady, useFont } from "./clip-canvas";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
 import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
@@ -82,7 +85,7 @@ export function addTextAt(
   let id = "";
   update((open) => {
     const last = open.texts?.at(-1);
-    id = addText(open, start, newImageId(), look ? { ...last, look, color: undefined } : last).id;
+    id = addText(open, start, newImageId(), look ? { ...last, look, color: undefined, font: undefined, glow: undefined } : last).id;
   });
   showInspectorTab("text");
   setEditing(id);
@@ -310,6 +313,7 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
                 onPick={() =>
                   set((text) => {
                     text.look = entry.look;
+                    delete text.font;
                   })
                 }
               />
@@ -317,6 +321,16 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
           </For>
         </div>
       </FieldGroup>
+      <FontField
+        look={getTextLook(props.text.look) ?? getTextLook("hook")!}
+        font={props.text.font}
+        onChange={(font) =>
+          set((text) => {
+            if (font) text.font = font;
+            else delete text.font;
+          })
+        }
+      />
       <ColorField
         value={props.text.color ?? null}
         onChange={(color) =>
@@ -325,6 +339,33 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
           })
         }
       />
+      <ColorField
+        label={t("Glow")}
+        none={t("Off")}
+        value={props.text.glow?.color ?? null}
+        onChange={(color) =>
+          set((text) => {
+            if (color) text.glow = { color, size: text.glow?.size ?? TEXT_GLOW_SIZE.first };
+            else delete text.glow;
+          })
+        }
+      />
+      <Show when={props.text.glow}>
+        {(glow) => (
+          <SliderRow
+            label={t("Glow size")}
+            value={glow().size}
+            min={TEXT_GLOW_SIZE.least}
+            max={TEXT_GLOW_SIZE.most}
+            values={<span class="text-xs tabular-nums text-foreground">{glow().size}</span>}
+            onChange={(value) =>
+              set((text) => {
+                if (text.glow) text.glow.size = Math.round(value);
+              })
+            }
+          />
+        )}
+      </Show>
       <TextPictureField
         picture={props.text.picture}
         onChange={(picture) =>
@@ -458,5 +499,44 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
         />
       </Section>
     </>
+  );
+}
+
+const FONTS = Object.keys(WebFonts) as TextFont[];
+
+/** The face a text is set in: its look's own unless another is picked, each shown in itself. */
+function FontField(props: { look: TextLook; font?: TextFont; onChange(font: TextFont | undefined): void }) {
+  const chosen = () => props.font ?? props.look.font;
+  const face = (font: TextFont) => {
+    const look = restyledLook(props.look, { font });
+    return { "font-family": `"${font}"`, "font-weight": look.weight, "font-style": look.italic ? "italic" : "normal" };
+  };
+  const loadAll = () => {
+    for (const font of FONTS) void fontReady(restyledLook(props.look, { font }));
+  };
+  return (
+    <FieldGroup label={t("Font")}>
+      <Select<TextFont>
+        options={FONTS}
+        value={chosen()}
+        onChange={(font) => font && props.onChange(font === props.look.font ? undefined : font)}
+        onOpenChange={(open) => open && loadAll()}
+        gutter={4}
+        itemComponent={(item) => (
+          <SelectItem item={item.item}>
+            <span class="text-[15px]" style={face(item.item.rawValue)}>
+              {item.item.rawValue}
+            </span>
+          </SelectItem>
+        )}
+      >
+        <SelectTrigger aria-label={t("Font")} class="border border-(--border-input) focus-ring">
+          <SelectValue<TextFont>>{(state) => <span style={face(state.selectedOption())}>{state.selectedOption()}</span>}</SelectValue>
+        </SelectTrigger>
+        <SelectPortal>
+          <SelectContent class="max-h-80" />
+        </SelectPortal>
+      </Select>
+    </FieldGroup>
   );
 }

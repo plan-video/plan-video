@@ -2834,6 +2834,7 @@
   "RGB split": "Décalage RVB",
   "Red and blue edges, like a lens that splits colour.": "Des bords rouges et bleus, comme un objectif qui sépare les couleurs.",
   "Glow": "Lueur",
+  "Glow size": "Taille de la lueur",
   "Soft light around the bright parts of the shot.": "Une lumière douce autour des zones claires du plan.",
   "Light leak": "Fuite de lumière",
   "Warm light that drifts across, like old film.": "Une lumière chaude qui traverse l'image, comme sur une vieille pellicule.",

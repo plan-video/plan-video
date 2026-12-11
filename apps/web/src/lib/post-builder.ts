@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { getTextLook, type GradeValues, type TextLook } from "@plan.video/runtime";
+import { WebFonts, getTextLook, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import {
   LAYOUT_HEIGHT,
@@ -148,7 +148,29 @@ export type PostText = {
   align: "left" | "center" | "right";
   /** A picture filling the letters, keeping its shape and cropped to all of them. */
   picture?: string;
+  /** A face in place of the look's own. */
+  font?: TextFont;
+  glow?: TextGlow;
 };
+
+export type TextFont = keyof typeof WebFonts;
+/** `size`: how far the glow spreads, 50 being the Neon style's. */
+export type TextGlow = { color: string; size: number };
+
+/** A look in another face, at the weight nearest its own the face has; a glow takes the place of its shadows. */
+export function restyledLook(look: TextLook, change: { font?: TextFont; glow?: TextGlow }): TextLook {
+  let next = look;
+  const face = change.font && change.font !== look.font ? WebFonts[change.font] : undefined;
+  if (face) {
+    const weight = face.weights.map(Number).reduce((best, weight) => (Math.abs(weight - look.weight) < Math.abs(best - look.weight) ? weight : best));
+    next = { ...next, font: change.font!, weight };
+  }
+  if (change.glow) {
+    const spread = change.glow.size / 50;
+    next = { ...next, shadows: [{ color: change.glow.color, blur: 0.7 * spread }, { color: change.glow.color, blur: 0.2 * spread }] };
+  }
+  return next;
+}
 
 /** A kill's picture, up from `start` to `end` seconds into the post. */
 export type PostKill = { src: string; width: number; height: number; start: number; end: number };
@@ -904,7 +926,7 @@ function textLines(text: string, size: number, width: number): number {
 
 /** Text put anywhere, in its look, from its `start`. */
 function placedText(text: PostText): PostNode {
-  const look = getTextLook(text.look) ?? getTextLook("hook")!;
+  const look = restyledLook(getTextLook(text.look) ?? getTextLook("hook")!, text);
   const size = Math.round(text.size * look.size);
   const width = Math.round(text.width * LAYOUT_WIDTH);
   const height = Math.round(size * (look.leading ?? 1.05) * (textLines(text.text, size, width) + 1));

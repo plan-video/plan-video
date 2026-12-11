@@ -270,17 +270,14 @@ function renderTokens(ctx: Ctx, world: World, entity: Entity): void {
 		ctx.textAlign = 'start';
 		ctx.textBaseline = 'top';
 
-		// ctx.shadowBlur/OffsetX/OffsetY are in device-pixel space and are not
-		// affected by the current transform, so scale them up to match the
-		// content transform (camera * resolution).
-		const camera = world.get(Root)!.get(Camera);
-		const resolution = (world.get(RenderSurface)?.resolution ?? 1) * getPreviewScale(world);
-		const shadowScale = (camera?.a ?? 1) * resolution;
+		const shadowScale = getShadowScale(world);
+		// A boxed text's shadows are its box's, cast in renderText.
+		const boxed = entity.has(TextBox);
 
 		for (const word of words) {
 			applyFont(ctx, world, entity, word.ranges);
 
-			const shadows = getShadows(world, entity, word.ranges);
+			const shadows = boxed ? [] : getShadows(world, entity, word.ranges);
 
 			// A stroked word's shadow is the widest stroke's silhouette.
 			const widest = findWidestStroke(world, getStrokes(world, entity, word.ranges));
@@ -541,18 +538,54 @@ export function renderText(world: World, entity: Entity, underlay?: TextUnderlay
 		if (lines) {
 			ctx.save();
 			if (box !== null) {
-				ctx.fillStyle = colorToHex(box);
+				ctx.beginPath();
 				for (const rect of textBoxes(lines, store(world, TextStyle).fontSize[entity.id()])) {
-					ctx.beginPath();
 					ctx.roundRect(rect.x, rect.y, rect.width, rect.height, rect.radii);
-					ctx.fill();
 				}
+				castShadows(ctx, world, getShadows(world, entity, []), () => ctx.fill());
+				ctx.fillStyle = colorToHex(box);
+				ctx.fill();
 			}
 			underlay?.(ctx, lines);
 			ctx.restore();
 		}
 	}
 	renderTokens(ctx, world, entity);
+}
+
+/**
+ * ctx.shadowBlur/OffsetX/OffsetY are in device-pixel space and are not affected by the current
+ * transform, so they're scaled up to match the content transform (camera * resolution).
+ */
+function getShadowScale(world: World): number {
+	const camera = world.get(Root)!.get(Camera);
+	const resolution = (world.get(RenderSurface)?.resolution ?? 1) * getPreviewScale(world);
+	return (camera?.a ?? 1) * resolution;
+}
+
+/** Runs `draw` once per shadow, each casting it in the shadow's colour. */
+function castShadows(ctx: Ctx, world: World, shadows: Entity[], draw: () => void) {
+	if (!shadows.length) return;
+	const shadowScale = getShadowScale(world);
+	const offsetStore = store(world, Offset);
+	const blurStore = store(world, Blur);
+	const colorStore = store(world, Color);
+	const opacityStore = store(world, Opacity);
+	ctx.save();
+	const alpha = ctx.globalAlpha;
+	for (const shadow of shadows) {
+		if (shadow.has(Hidden)) continue;
+		const sid = shadow.id();
+		const hasOffset = shadow.has(Offset);
+		ctx.shadowOffsetX = (hasOffset ? offsetStore.x[sid] ?? 0 : 0) * shadowScale;
+		ctx.shadowOffsetY = (hasOffset ? offsetStore.y[sid] ?? 0 : 0) * shadowScale;
+		ctx.shadowBlur = (shadow.has(Blur) ? blurStore.value[sid] ?? 0 : 0) * shadowScale;
+		ctx.shadowColor = colorToHex(colorStore.value[sid] ?? 0x000000);
+		ctx.fillStyle = colorToHex(colorStore.value[sid] ?? 0x000000);
+		ctx.globalAlpha = alpha * (shadow.has(Opacity) ? opacityStore.value[sid] ?? 1 : 1);
+		draw();
+	}
+	ctx.restore();
 }
 
 export type TextBoxRect = TextRunBounds & { radii: [number, number, number, number] };

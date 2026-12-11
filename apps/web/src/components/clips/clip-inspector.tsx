@@ -650,13 +650,13 @@ function VoicesField(props: InspectorProps) {
 }
 
 /** "Auto" keeps the style's own colour; the last swatch opens the system's colour picker for any other. */
-export function ColorField(props: { value: string | null; onChange(color: string | null): void }) {
+export function ColorField(props: { value: string | null; onChange(color: string | null): void; label?: string; none?: string }) {
   const same = (color: string) => props.value?.toLowerCase() === color.toLowerCase();
   const custom = () => props.value !== null && !CAPTION_COLORS.some(same);
   const swatch = "size-6 shrink-0 rounded-full border border-(--plane-border-strong) outline-none ring-offset-2 ring-offset-(--plane-surface-1) focus-ring";
   return (
-    <FieldGroup label={t("Color")}>
-      <div role="radiogroup" aria-label={t("Color")} class="flex items-center justify-between gap-1 pt-0.5">
+    <FieldGroup label={props.label ?? t("Color")}>
+      <div role="radiogroup" aria-label={props.label ?? t("Color")} class="flex items-center justify-between gap-1 pt-0.5">
         <button
           type="button"
           role="radio"
@@ -665,7 +665,7 @@ export function ColorField(props: { value: string | null; onChange(color: string
           classList={{ "bg-(--plane-layer-2) text-foreground ring-2 ring-primary": props.value === null, "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": props.value !== null }}
           onClick={() => props.onChange(null)}
         >
-          {t("Auto")}
+          {props.none ?? t("Auto")}
         </button>
         <For each={CAPTION_COLORS}>
           {(color) => (
