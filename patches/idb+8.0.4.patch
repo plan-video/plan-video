@@ -1,0 +1,26 @@
+diff --git a/node_modules/idb/build/index.cjs b/node_modules/idb/build/index.cjs
+index 96629f49..da0777e8 100644
+--- a/node_modules/idb/build/index.cjs
++++ b/node_modules/idb/build/index.cjs
+@@ -67,6 +67,8 @@ function cacheDonePromiseForTransaction(tx) {
+         tx.addEventListener('error', error);
+         tx.addEventListener('abort', error);
+     });
++    // Made for every transaction, awaited by few: a failure nobody awaits is not an unhandled rejection.
++    done.catch(() => { });
+     // Cache it for later retrieval.
+     transactionDoneMap.set(tx, done);
+ }
+diff --git a/node_modules/idb/build/index.js b/node_modules/idb/build/index.js
+index e3f6c8da..790840f1 100644
+--- a/node_modules/idb/build/index.js
++++ b/node_modules/idb/build/index.js
+@@ -65,6 +65,8 @@ function cacheDonePromiseForTransaction(tx) {
+         tx.addEventListener('error', error);
+         tx.addEventListener('abort', error);
+     });
++    // Made for every transaction, awaited by few: a failure nobody awaits is not an unhandled rejection.
++    done.catch(() => { });
+     // Cache it for later retrieval.
+     transactionDoneMap.set(tx, done);
+ }
