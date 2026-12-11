@@ -19,22 +19,22 @@ const PICTURES = 1;
 
 // Gmail's dark mode recolours backgrounds and words but never pictures, so the sky and the numbered tiles are
 // pictures and the words sit on the plain page, as in the welcome email.
-const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const INK = "#0a0a0a";
-const BODY = "#3f3f46";
-const MUTED = "#a1a1aa";
-const BLUE = "#2f6ff0";
-const LINE = "#ececee";
+export const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const INK = "#0a0a0a";
+export const BODY = "#3f3f46";
+export const MUTED = "#a1a1aa";
+export const BLUE = "#2f6ff0";
+export const LINE = "#ececee";
 
-const escape = (text) =>
+export const escape = (text) =>
   String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
-const shorten = (text, max) => {
+export const shorten = (text, max) => {
   const chars = [...String(text ?? "").replace(/\s+/g, " ").trim()];
   return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : chars.join("");
 };
 
-const spacer = (height) => `
+export const spacer = (height) => `
             <tr><td style="height:${height}px;line-height:${height}px;font-size:0;">&nbsp;</td></tr>`;
 
 export function composeClipsReady({ stream, title, channel, clips, best = [] }, { publicUrl = "https://plan.video" } = {}) {

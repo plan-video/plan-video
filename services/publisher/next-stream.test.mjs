@@ -48,7 +48,7 @@ test("emails a person whose channel just finished a stream, with that stream in 
       noted.push({ table, row });
     },
   };
-  const { fetchImpl } = twitch({ 100: channel([broadcast("102", 5, 3, { title: "ranked grind  until diamond" }), broadcast("100", 72, 3)]) });
+  const { fetchImpl } = twitch({ 100: channel([broadcast("102", 5, 3, { title: "ranked grind  until <diamond> & beyond" }), broadcast("100", 72, 3)]) });
   const mailer = { async send(email) { sent.push(email); return "sent"; } };
   await createNextStreams({ db, mailer, fetchImpl, publicUrl: "https://clips.example.com/", now: () => NOW, log: { error() {} } }).send();
 
@@ -57,9 +57,13 @@ test("emails a person whose channel just finished a stream, with that stream in 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].key, "next-stream-u1");
   assert.equal(sent[0].subject, "NightOwlPlays just finished a stream");
-  assert.match(sent[0].text, /^Hi Sam,\n\nNightOwlPlays just finished streaming: "ranked grind until diamond"\./);
-  assert.ok(sent[0].text.includes("https://clips.example.com/dashboard?dashboard=clips&link=https%3A%2F%2Fwww.twitch.tv%2Fvideos%2F102\n"));
-  assert.match(sent[0].text, /Turn them off: https:\/\/clips\.example\.com\/dashboard\?dashboard=emails$/);
+  const link = "https://clips.example.com/dashboard?dashboard=clips&link=https%3A%2F%2Fwww.twitch.tv%2Fvideos%2F102";
+  assert.match(sent[0].text, /^Hi Sam,\n\nNightOwlPlays just finished streaming: "ranked grind until <diamond> & beyond"\./);
+  assert.ok(sent[0].text.includes(`Clip this stream: ${link}\n`));
+  assert.ok(sent[0].text.includes("Turn them off: https://clips.example.com/dashboard?dashboard=emails\n"));
+  assert.ok(sent[0].html.includes(`href="${link.replaceAll("&", "&amp;")}"`));
+  assert.ok(sent[0].html.includes("ranked grind until &lt;diamond&gt; &amp; beyond"));
+  assert.ok(sent[0].html.includes('src="https://clips.example.com/email/next-stream/1/hero.jpg"'));
   assert.deepEqual(noted, [{ table: "next_stream_emails", row: { user_id: "u1", attempts: 1, sent_at: at(NOW) } }]);
 });
 
