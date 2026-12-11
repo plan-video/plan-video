@@ -2,6 +2,7 @@
 // commands in step, list the clips chat made, disconnect. Twitch's tokens never leave this service.
 
 import * as twitch from "./twitch.mjs";
+import { replyFor } from "./live.mjs";
 import { CHOICES, DEFAULT_REPLY, MOST_REPLY_LETTERS, SETTINGS } from "./store.mjs";
 
 const JSON_MAX = 16 * 1024;
@@ -112,10 +113,47 @@ export function json(res, status, body) {
   res.end(payload);
 }
 
+const HOTKEY_PATH = "/api/twitch/hotkey/";
+
 /** The channel as the dashboard sees it, with the bot's name: a dev server has no bot running, so it reads the saved login. */
-async function shown(channel, { live, store }) {
+async function shown(channel, { env, live, store }) {
   const bot = live?.botLogin() || (await store.botSession().catch(() => null))?.login || "";
-  return { login: channel.login, name: channel.name, picture: channel.picture, commands: channel.commands, settings: channel.settings, listening: live?.listening(channel.broadcasterId) ?? false, bot, moderator: live?.moderator(channel.broadcasterId) ?? false };
+  const link = store.hotkeyLink(channel);
+  return {
+    login: channel.login,
+    name: channel.name,
+    picture: channel.picture,
+    commands: channel.commands,
+    settings: channel.settings,
+    listening: live?.listening(channel.broadcasterId) ?? false,
+    bot,
+    moderator: live?.moderator(channel.broadcasterId) ?? false,
+    hotkey: link ? `${env.publicUrl.replace(/\/+$/, "")}${HOTKEY_PATH}${link}` : null,
+  };
+}
+
+const PRESSED = {
+  cooldown: [200, "Already clipped. Press again once the time between clips has passed."],
+  unauthorized: [409, "plan.video can't clip on your channel anymore. Connect Twitch again in plan.video."],
+  failed: [502, "Twitch couldn't make that clip. Try again in a moment."],
+  unknown: [503, "plan.video isn't listening to your channel right now. Try again in a minute."],
+};
+
+/** The streamer's hotkey link: no sign-in, the link itself is the key. Stream Decks and OBS send a plain GET. */
+async function pressHotkey(req, res, path, { store, live }) {
+  if (req.method !== "GET" && req.method !== "POST") throw new Refused(405, "Use GET or POST.");
+  const link = path.slice(HOTKEY_PATH.length);
+  limit(`twitch-hotkey:${link.split(".")[0]}`, 60, 600);
+  const channel = await store.channelOfHotkey(link);
+  if (!channel) throw new Refused(404, "This hotkey link doesn't work anymore. Copy the new one from plan.video.");
+  if (!live) throw new Refused(503, "Live clipping isn't running on this server.");
+  const outcome = await live.hotkey(channel.broadcasterId);
+  if (outcome.kind === "clipping") {
+    json(res, 200, { clip: `twclip:${outcome.id}`, message: "Clipping. It shows up in plan.video in a few seconds." });
+    return;
+  }
+  const [status, message] = PRESSED[outcome.kind] ?? [409, replyFor(outcome)];
+  json(res, status, status < 300 ? { message } : { error: message });
 }
 
 /** The bot's message after a clip, on one line; empty goes back to the default. */
@@ -189,12 +227,16 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     json(res, 503, { error: "Live clipping isn't set up on this server." });
     return;
   }
+  if (path.startsWith(HOTKEY_PATH)) {
+    await pressHotkey(req, res, path, { store, live });
+    return;
+  }
   const user = await userFor(req, env, fetchImpl);
   limit(`twitch:${user.id}`, 300, 600);
 
   if (req.method === "GET" && path === "/api/twitch/channel") {
     const channel = await store.channel(user.id);
-    json(res, 200, { channel: channel ? await shown(channel, { live, store }) : null });
+    json(res, 200, { channel: channel ? await shown(channel, { env, live, store }) : null });
     return;
   }
 
@@ -257,12 +299,13 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     await store.saveChannel({ userId: user.id, broadcaster, session, commands });
     // A different channel replaces the old one, whose login is ended.
     if (before && before.broadcasterId !== broadcaster.id) {
+      if (before.hotkey) await store.saveHotkey(user.id, false);
       await live?.remove(before.broadcasterId);
       await api.revoke(env, before.session.access, fetchImpl);
     }
-    const channel = { userId: user.id, broadcasterId: broadcaster.id, login: broadcaster.login, name: broadcaster.name, picture: broadcaster.picture, commands, settings: before?.settings ?? { ...SETTINGS }, session };
+    const channel = { userId: user.id, broadcasterId: broadcaster.id, login: broadcaster.login, name: broadcaster.name, picture: broadcaster.picture, commands, settings: before?.settings ?? { ...SETTINGS }, hotkey: before?.broadcasterId === broadcaster.id ? before.hotkey : null, session };
     live?.add(channel);
-    json(res, 200, { channel: await shown(channel, { live, store }) });
+    json(res, 200, { channel: await shown(channel, { env, live, store }) });
     return;
   }
 
@@ -273,7 +316,15 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     await store.saveSettings(user.id, { commands, ...settings });
     const changed = { ...channel, commands: commands ?? channel.commands, settings: { ...channel.settings, ...settings } };
     live?.update(changed);
-    json(res, 200, { channel: await shown(changed, { live, store }) });
+    json(res, 200, { channel: await shown(changed, { env, live, store }) });
+    return;
+  }
+
+  if (path === "/api/twitch/hotkey") {
+    if (typeof body.on !== "boolean") throw new Refused(400, "That setting isn't one plan.video offers.");
+    if (!(await store.channel(user.id))) throw new Refused(404, "Connect Twitch first.");
+    await store.saveHotkey(user.id, body.on);
+    json(res, 200, { channel: await shown(await store.channel(user.id), { env, live, store }) });
     return;
   }
 

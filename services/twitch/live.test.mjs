@@ -489,3 +489,51 @@ test("a connection the conduit won't take is dropped and tried again, backing of
   assert.equal(FakeSocket.all.length, 3);
   live.stop();
 });
+
+test("the streamer's hotkey clips at once, even with chat clipping paused, and posts the link once Twitch has it", async () => {
+  const { live, calls } = liveWith({ polls: 3, rows: [channel({ settings: { ...SETTINGS, paused: true, who: "mods" } })] });
+  await live.start();
+  const heard = [];
+  live.watch((userId, event) => heard.push(event.type));
+  const started = await live.hotkey("b1");
+  assert.equal(started.kind, "clipping");
+  assert.equal(started.id, "Slug1");
+  assert.deepEqual(await started.done, { kind: "clipped", url: "https://clips.twitch.tv/Slug1", id: "Slug1" });
+  assert.deepEqual(calls.clips, [{ token: "streamer", broadcasterId: "b1", title: "", seconds: 30 }]);
+  assert.deepEqual(calls.replies, [{ token: "app", broadcasterId: "b1", botId: "bot1", message: "Clipped! https://clips.twitch.tv/Slug1", replyTo: undefined }]);
+  assert.equal(calls.saved.at(-1).command, "hotkey");
+  assert.equal(calls.saved.at(-1).chatter, "");
+  assert.deepEqual(heard, ["clipping", "clip"]);
+  live.stop();
+});
+
+test("the hotkey and chat share one cooldown, so a moment pressed and typed is clipped once", async () => {
+  const { live, calls, clock } = liveWith();
+  await live.start();
+  await live.onChat(chat("!clip"));
+  assert.deepEqual(await live.hotkey("b1"), { kind: "cooldown" });
+  clock.at += COOLDOWN_MS;
+  await (await live.hotkey("b1")).done;
+  assert.deepEqual(await live.onChat(chat("!clip", { message_id: "m2" })), { kind: "cooldown" });
+  assert.equal(calls.clips.length, 2);
+  live.stop();
+});
+
+test("a hotkey Twitch refuses says why to the one who pressed it, never in chat, and doesn't hold back the next press", async () => {
+  const { live, calls } = liveWith({ create: async () => { throw Object.assign(new Error("not live"), { status: 404 }); } });
+  await live.start();
+  assert.deepEqual(await live.hotkey("b1"), { kind: "offline" });
+  assert.deepEqual(await live.hotkey("b1"), { kind: "offline" });
+  assert.equal(calls.clips.length, 2);
+  assert.deepEqual(calls.replies, []);
+  assert.deepEqual(await live.hotkey("someone-else"), { kind: "unknown" });
+  live.stop();
+});
+
+test("a hotkey whose replies are off clips quietly", async () => {
+  const { live, calls } = liveWith({ rows: [channel({ settings: { ...SETTINGS, replies: false } })] });
+  await live.start();
+  assert.equal((await (await live.hotkey("b1")).done).kind, "clipped");
+  assert.deepEqual(calls.replies, []);
+  live.stop();
+});

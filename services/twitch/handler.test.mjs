@@ -10,7 +10,7 @@ const REDIRECT = "https://plan.video/twitch/callback";
 
 function request(path, body, { method = body ? "POST" : "GET", user = "u1" } = {}) {
   const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-  Object.assign(req, { method, url: path, headers: { authorization: `Bearer token-${user}` } });
+  Object.assign(req, { method, url: path, headers: user ? { authorization: `Bearer token-${user}` } : {} });
   const res = {
     status: 0,
     body: null,
@@ -32,7 +32,7 @@ const supabase = async (url, init) => {
   return Response.json({ id: user });
 };
 
-function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcaster = { id: "b1", login: "lirik", name: "LIRIK", picture: null } } = {}) {
+function setup({ hotkeyOutcome = { kind: "clipping", id: "Slug9", done: Promise.resolve() }, channels = [], scopes = ["channel:bot", "clips:edit"], broadcaster = { id: "b1", login: "lirik", name: "LIRIK", picture: null } } = {}) {
   const rows = new Map(channels.map((channel) => [channel.userId, channel]));
   const calls = { revoked: [], added: [], removed: [], updated: [] };
   const store = {
@@ -45,10 +45,17 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
       Object.assign(row, { commands: commands ?? row.commands, settings: { ...row.settings, ...settings } });
     },
     removeChannel: async (userId) => rows.delete(userId),
+    saveHotkey: async (userId, on) => {
+      const row = rows.get(userId);
+      row.hotkey = on ? `n${(row.hotkey ?? "n0").slice(1) * 1 + 1}` : null;
+    },
+    hotkeyLink: (channel) => (channel.hotkey ? `${channel.broadcasterId}.${channel.hotkey}` : null),
+    channelOfHotkey: async (link) => [...rows.values()].find((row) => row.hotkey && `${row.broadcasterId}.${row.hotkey}` === link) ?? null,
     botSession: async () => ({ login: "savedbot" }),
     clips: async () => [{ id: "Slug1", title: "Ace", seconds: 30, created_at: "2026-11-29T12:00:00Z", thumb: null, chatter: "viewer" }],
   };
-  const live = { add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), update: (channel) => calls.updated.push(channel), listening: () => true, moderator: () => true, botLogin: () => "planvideo" };
+  const pressed = [];
+  const live = { hotkey: async (id) => (pressed.push(id), hotkeyOutcome), add: (channel) => calls.added.push(channel.broadcasterId), remove: async (id) => calls.removed.push(id), update: (channel) => calls.updated.push(channel), listening: () => true, moderator: () => true, botLogin: () => "planvideo" };
   const api = {
     exchangeCode: async () => ({ access: "fresh", refresh: "fresh-refresh", expiresAt: Date.now() + 3600_000, scopes }),
     me: async () => broadcaster,
@@ -63,7 +70,7 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
     }
     return res;
   };
-  return { run, rows, calls };
+  return { run, rows, calls, pressed };
 }
 
 const old = { userId: "u1", broadcasterId: "b0", login: "old", name: "Old", picture: null, commands: ["!clip"], settings: { ...SETTINGS }, session: { access: "old-access", refresh: "old-refresh" } };
@@ -72,7 +79,7 @@ test("connecting a channel keeps its login on the server and starts listening to
   const { run, rows, calls } = setup();
   const res = await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT, commands: ["!clipthis", "bad one"] });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], settings: SETTINGS, listening: true, bot: "planvideo", moderator: true });
+  assert.deepEqual(res.body.channel, { login: "lirik", name: "LIRIK", picture: null, commands: ["!clipthis"], settings: SETTINGS, listening: true, bot: "planvideo", moderator: true, hotkey: null });
   assert.equal(JSON.stringify(res.body).includes("fresh"), false, "no token goes back to the browser");
   assert.equal(rows.get("u1").session.refresh, "fresh-refresh");
   assert.deepEqual(calls.added, ["b1"]);
@@ -94,10 +101,12 @@ test("a login without both permissions is refused and ended", async () => {
 });
 
 test("connecting a different channel replaces the old one and ends its login", async () => {
-  const { run, calls } = setup({ channels: [old] });
+  const { run, rows, calls } = setup({ channels: [{ ...old, hotkey: "n1" }] });
   assert.equal((await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT })).status, 200);
   assert.deepEqual(calls.removed, ["b0"]);
   assert.deepEqual(calls.revoked, ["old-access"]);
+  // The old channel's hotkey link doesn't carry over to the new one.
+  assert.equal(rows.get("u1").hotkey, null);
 });
 
 test("disconnecting stops listening, forgets the login and ends it on Twitch", async () => {
@@ -221,4 +230,39 @@ test("where no bot runs (a dev server), the channel names the bot from its saved
   assert.equal(res.body.channel.bot, "savedbot");
   assert.equal(res.body.channel.moderator, false);
   assert.equal(res.body.channel.listening, false);
+});
+
+test("the streamer turns the hotkey link on, resets it to a new one, turns it off, and sees it with the channel", async () => {
+  const { run } = setup({ channels: [{ ...old }] });
+  assert.equal((await run("/api/twitch/channel")).body.channel.hotkey, null);
+  const first = (await run("/api/twitch/hotkey", { on: true })).body.channel.hotkey;
+  assert.equal(first, "https://plan.video/api/twitch/hotkey/b0.n1");
+  assert.equal((await run("/api/twitch/channel")).body.channel.hotkey, first);
+  assert.equal((await run("/api/twitch/hotkey", { on: true })).body.channel.hotkey, "https://plan.video/api/twitch/hotkey/b0.n2");
+  assert.equal((await run("/api/twitch/hotkey", { on: false })).body.channel.hotkey, null);
+  assert.equal((await run("/api/twitch/hotkey", { on: "yes" })).status, 400);
+  assert.equal((await setup().run("/api/twitch/hotkey", { on: true })).status, 404);
+});
+
+test("pressing the hotkey clips that channel without a sign-in, by GET or POST, and says plainly what happened", async () => {
+  const { run, pressed } = setup({ channels: [{ ...old, hotkey: "n1" }] });
+  const pressedOk = await run("/api/twitch/hotkey/b0.n1", undefined, { user: null });
+  assert.equal(pressedOk.status, 200);
+  assert.equal(pressedOk.body.clip, "twclip:Slug9");
+  assert.equal((await run("/api/twitch/hotkey/b0.n1", {}, { user: null })).status, 200);
+  assert.deepEqual(pressed, ["b0", "b0"]);
+  for (const link of ["b0.n2", "b0", "nothing", "b0.n1/extra"]) assert.equal((await run(`/api/twitch/hotkey/${link}`, undefined, { user: null })).status, 404, link);
+  assert.equal(pressed.length, 2);
+  assert.equal((await run("/api/twitch/hotkey/b0.n1", undefined, { user: null, live: null })).status, 503);
+  assert.equal((await run("/api/twitch/hotkey/b0.n1", undefined, { user: null, method: "DELETE" })).status, 405);
+});
+
+test("a press Twitch refuses, or one inside the wait between clips, answers in words the streamer can act on", async () => {
+  const answers = { cooldown: 200, offline: 409, restricted: 409, unclippable: 409, unauthorized: 409, failed: 502, unknown: 503 };
+  for (const [kind, status] of Object.entries(answers)) {
+    const { run } = setup({ channels: [{ ...old, hotkey: "n1" }], hotkeyOutcome: { kind } });
+    const res = await run("/api/twitch/hotkey/b0.n1", undefined, { user: null });
+    assert.equal(res.status, status, kind);
+    assert.ok((res.body.message ?? res.body.error).length > 10, kind);
+  }
 });

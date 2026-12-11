@@ -10,6 +10,8 @@ import type { StreamVideo } from "@/lib/stream-clips";
 import type { LiveClip } from "@/lib/twitch-live";
 
 export const CHAT_ID = "chat";
+/** The `command` of a clip the streamer made with their hotkey; services/twitch live.mjs has the same. */
+export const HOTKEY = "hotkey";
 export const isChat = (id: string | undefined) => id === CHAT_ID;
 
 /** Where a clip is read from: its own clip when it has one, else the stream it's listed in. */
@@ -23,7 +25,9 @@ export function chatStream(): ClipStream {
 
 export function clipOfChat(clip: LiveClip, fallbackTitle: string): ClipEdit {
   const own = viewerClipStream(clip, fallbackTitle);
-  return { ...own.clips[0]!, video: own.video, typed: 1, command: clip.command, ...(clip.chatter ? { by: clip.chatter } : {}), fresh: true };
+  // A hotkey clip wasn't typed in chat, so it carries no chat mark.
+  const asked = clip.command === HOTKEY ? { command: HOTKEY } : { typed: 1, command: clip.command };
+  return { ...own.clips[0]!, video: own.video, ...asked, ...(clip.chatter ? { by: clip.chatter } : {}), fresh: true };
 }
 
 /** Before the chat page, each clip chat made was saved as a one-clip stream of its own. */

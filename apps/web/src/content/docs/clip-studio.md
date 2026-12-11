@@ -153,6 +153,16 @@ Open the bot button and **Settings**, or go to **Settings → Twitch bot**:
 
 **Disconnect** stops the bot. To remove plan.video from your Twitch account as well, remove it under **Connections** in Twitch's settings.
 
+### Clip with a key
+
+You can also clip with a key while you're live, without typing in chat. In **Settings → Twitch bot**, turn on **Clip with a key** under **Clip hotkey**. plan.video gives you a private link: opening it clips your stream, at your **Clip length** and with the same **Time between clips** as chat. The clip shows up in Clip Studio a few seconds later, marked **Clipped with your hotkey**, and the bot posts the link in chat if **Reply in chat** is on. The hotkey works even when **Clip from chat** is off.
+
+- **On your keyboard:** press **Download script**. In OBS, open **Tools → Scripts**, press **+** and pick the file. Then open **Settings → Hotkeys** in OBS and give **Clip with plan.video** a key. OBS hears the key even while a game has focus.
+- **On a Stream Deck:** add a **Website** action, paste your link, and turn on **GET request in background**.
+- **Anything else** that can open a link works too, such as Streamer.bot or Touch Portal.
+
+Anyone with the link can clip your stream, so keep it to yourself. **New link** makes a new one and the old one stops working; download the OBS script again after that. Turning **Clip with a key** off stops the link.
+
 ## Good to know
 
 - Clips are always 9:16, the shape TikTok, Reels, Shorts and Stories use. Pick the accounts in New post as usual.
