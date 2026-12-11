@@ -8,7 +8,7 @@ import { handleChannel, handleEmote, handleScan, Line, scan, secondLook, sweepSc
 import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
-const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments" };
+const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", scanKey: "scan-key" };
 const user = { id: "u1", token: "t" };
 const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
@@ -222,7 +222,7 @@ test("a free trial's scan hears at most 36 minutes of a stream, and marks it as 
   await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], trial: true, fetchImpl, sound });
   const sent = (stretches) => stretches.reduce((sum, [from, to]) => sum + (to - from), 0);
   assert.ok(sent(heard) <= 36 * 60, `${sent(heard)} seconds sent`);
-  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+  assert.ok(calls.headers.length > 0 && calls.headers.every((headers) => headers["X-Caption-Use"] === "scan" && headers["X-Scan-Key"] === "scan-key"));
 
   const paid = sayingAt(1100, { length: 3600 });
   await scan({ vod: VOD }, { req, user, env, say: () => {}, clipWords: ["clip that"], fetchImpl: paid.fetchImpl, sound: paid.sound });
@@ -676,7 +676,8 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
       return Response.json(counted.length + counts.length);
     }
     if (pathname === "/rest/v1/rpc/claim_free_scan_network") {
-      const { address } = JSON.parse(init.body);
+      const { key, address } = JSON.parse(init.body);
+      assert.equal(key, "scan-key", "the claim carries SCAN_KEY");
       claims.push(address);
       return Response.json(!taken.includes(address));
     }

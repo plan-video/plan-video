@@ -7,17 +7,25 @@ import { after, before, test } from "node:test";
 import { ANON, SERVICE, call, makeUser, refuses, rpc, setLevel, sql } from "./helpers.mjs";
 
 const KEY = randomBytes(32).toString("base64url");
+const SCAN_KEY = randomBytes(32).toString("base64url");
 const hashOf = (key) => createHash("sha256").update(key).digest("hex");
-const store = (hex) =>
-  sql(`insert into private.service_keys (name, hash) values ('billing', decode('${hex}', 'hex')) on conflict (name) do update set hash = excluded.hash;`);
+const store = (name, hex) =>
+  sql(`insert into private.service_keys (name, hash) values ('${name}', decode('${hex}', 'hex')) on conflict (name) do update set hash = excluded.hash;`);
 
-// A stack's own billing key is put back after.
-let kept = "";
+// A stack's own keys are put back after.
+const kept = {};
 before(() => {
-  kept = sql("select encode(hash, 'hex') from private.service_keys where name = 'billing';");
-  store(hashOf(KEY));
+  for (const [name, key] of [["billing", KEY], ["scans", SCAN_KEY]]) {
+    kept[name] = sql(`select encode(hash, 'hex') from private.service_keys where name = '${name}';`);
+    store(name, hashOf(key));
+  }
 });
-after(() => (kept ? store(kept) : sql("delete from private.service_keys where name = 'billing';")));
+after(() => {
+  for (const name of ["billing", "scans"]) {
+    if (kept[name]) store(name, kept[name]);
+    else sql(`delete from private.service_keys where name = '${name}';`);
+  }
+});
 
 const billing = (name, args, token = ANON) => rpc(token, name, { key: KEY, ...args });
 const planOf = (id) => sql(`select coalesce(stripe_customer_id, '-') || ' ' || access_level || ' ' || extra_accounts from public.user_data where id = '${id}';`);
@@ -181,19 +189,22 @@ test("trial clip scans count each stream once, are read by their owner only, and
   assert.equal(sql(`select seconds from public.trial_scan_seconds where user_id = '${person.id}';`), "90");
 });
 
-test("a connection's free scan goes to one account a week, and the addresses aren't kept as given", async () => {
+test("a connection's free scan goes to one account a week, only claimed by clips, and the addresses aren't kept as given", async () => {
   const first = await makeUser("free-network");
   const second = await makeUser("free-network-other");
   const address = `203.0.113.${Math.floor(Math.random() * 250)}`;
-  assert.equal(await rpc(first.token, "claim_free_scan_network", { address }), true);
-  assert.equal(await rpc(first.token, "claim_free_scan_network", { address }), true, "the same account scans again");
-  assert.equal(await rpc(second.token, "claim_free_scan_network", { address }), false);
-  await refuses(rpc(ANON, "claim_free_scan_network", { address }), "42501");
-  await refuses(rpc(second.token, "claim_free_scan_network", { address: "" }), "22023");
+  const claim = (token, args) => rpc(token, "claim_free_scan_network", { key: SCAN_KEY, ...args });
+  await refuses(rpc(second.token, "claim_free_scan_network", { key: "guess", address }), "42501");
+  await refuses(rpc(second.token, "claim_free_scan_network", { key: KEY, address }), "42501");
+  assert.equal(await claim(first.token, { address }), true, "a guessed key claimed nothing");
+  assert.equal(await claim(first.token, { address }), true, "the same account scans again");
+  assert.equal(await claim(second.token, { address }), false);
+  await refuses(claim(ANON, { address }), "42501");
+  await refuses(claim(second.token, { address: "" }), "22023");
   assert.equal(sql(`select count(*) from private.free_scan_networks where position(convert_to('${address}', 'UTF8') in network) > 0 or octet_length(network) <> 32;`), "0");
 
   sql(`update private.free_scan_networks set created_at = now() - interval '8 days' where user_id = '${first.id}';`);
-  assert.equal(await rpc(second.token, "claim_free_scan_network", { address }), true, "a week later the connection is free again");
+  assert.equal(await claim(second.token, { address }), true, "a week later the connection is free again");
   assert.equal(sql(`select count(*) from private.free_scan_networks where user_id = '${first.id}';`), "0", "old claims are cleared");
 });
 

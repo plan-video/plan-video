@@ -11,6 +11,8 @@ import { PassThrough } from "node:stream";
 import { handleTranscribe, handleUsage, json, keytermsOf, queued, Refused, saveBody, wavSeconds, whisperTranscript } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
+/** What services/clips sends with its scans; transcribe reads X-Caption-Use only beside it. */
+const SCAN_KEY = "scan-key";
 const RATE = 16000;
 
 function wavHeader(seconds) {
@@ -192,7 +194,7 @@ async function heldBurst(run, clips, ready) {
 async function setup(options) {
   const fake = fakes(options);
   const tmpDir = await mkdtemp(join(tmpdir(), "transcribe-test-"));
-  const env = { elevenLabsKey: options?.key ?? "key", whisperKey: options?.whisperKey ?? "", supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: false, tmpDir };
+  const env = { elevenLabsKey: options?.key ?? "key", whisperKey: options?.whisperKey ?? "", supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: false, tmpDir, scanKey: SCAN_KEY };
   const app = await serve(env);
   return {
     fake,
@@ -381,7 +383,7 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
     assert.equal(trial.fake.heard, 0);
 
     // Clip Studio's listening has its own 3.6 hours (6 scans of 36 minutes), apart from the spent captions.
-    const scan = { "X-Caption-Use": "scan" };
+    const scan = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY };
     assert.equal((await send(trial.url, tokenFor("trial"), 60, scan)).status, 200);
     assert.equal(trial.fake.scans.get("trial"), 60);
     assert.equal(trial.fake.usage.get("trial"), 3600);
@@ -405,8 +407,24 @@ test("a free trial gives an hour of captions whatever the plan, and the plan's h
   }
 });
 
+test("only services/clips can spend Clip Studio's listening: a browser's scan header is refused, captions untouched", async () => {
+  const run = await setup({ level: 2 });
+  try {
+    for (const headers of [{ "X-Caption-Use": "scan" }, { "X-Caption-Use": "scan", "X-Scan-Key": "guess" }, { "X-Caption-Use": "scan-words", "X-Words-Receipt": "1.x" }]) {
+      const refused = await send(run.url, tokenFor("browser"), 60, headers);
+      assert.equal(refused.status, 403, JSON.stringify(headers));
+    }
+    assert.equal(run.fake.heard, 0);
+    assert.equal(run.fake.monthScans.get("browser"), undefined);
+    assert.equal(run.fake.usage.get("browser"), undefined);
+    assert.equal((await send(run.url, tokenFor("browser"), 60)).status, 200, "plain captions still work");
+  } finally {
+    await run.close();
+  }
+});
+
 test("a paid plan's scans hear 36 minutes a stream each month, apart from its captions", async () => {
-  const scan = { "X-Caption-Use": "scan" };
+  const scan = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY };
   const creator = await setup({ level: 2 });
   try {
     creator.fake.usage.set("creator", 10 * 3600);
@@ -436,7 +454,7 @@ test("a paid plan's scans hear 36 minutes a stream each month, apart from its ca
 test("Free's one stream scan hears 36 minutes on the scan meter, apart from its 15 minutes of captions", async () => {
   const free = await setup({ level: 1 });
   try {
-    const scan = { "X-Caption-Use": "scan" };
+    const scan = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY };
     free.fake.usage.set("free", 900);
     assert.equal((await send(free.url, tokenFor("free"), 60, scan)).status, 200);
     assert.equal(free.fake.scans.get("free"), 60);
@@ -585,9 +603,9 @@ test("the stream's language goes to Whisper and ElevenLabs, so neither hears it 
   const run = await setup({ level: 2, key: "language-key", whisperKey: "whisper-key" });
   try {
     const token = tokenFor("language");
-    const scan = await send(run.url, token, 60, { "X-Caption-Use": "scan", "X-Caption-Language": "en-US" });
+    const scan = await send(run.url, token, 60, { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Caption-Language": "en-US" });
     assert.equal(run.fake.whisperForms[0].get("language"), "en");
-    await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Words-Receipt": scan.headers["x-words-receipt"], "X-Caption-Language": "en-US" });
+    await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Scan-Key": SCAN_KEY, "X-Words-Receipt": scan.headers["x-words-receipt"], "X-Caption-Language": "en-US" });
     assert.equal(run.fake.forms[0].get("language_code"), "en");
 
     assert.equal((await send(run.url, token, 2, { "X-Caption-Language": "TR" })).status, 200);
@@ -614,7 +632,7 @@ test("if ElevenLabs refuses the language it was told, the clip is heard again wi
 test("if Whisper refuses the language it was told, the stretch is heard again without one", async () => {
   const run = await setup({ level: 2, key: "language-refused-key", whisperKey: "whisper-key", whisper: (n) => (n === 1 ? Response.json({ detail: "bad language" }, { status: 422 }) : Response.json(WHISPER_HELLO)) });
   try {
-    assert.equal((await send(run.url, tokenFor("language-refused"), 60, { "X-Caption-Use": "scan", "X-Caption-Language": "en" })).status, 200);
+    assert.equal((await send(run.url, tokenFor("language-refused"), 60, { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Caption-Language": "en" })).status, 200);
     assert.deepEqual(run.fake.whisperForms.map((form) => form.get("language")), ["en", null]);
   } finally {
     await run.close();
@@ -737,7 +755,7 @@ test("a scan hears its stretches with Whisper, and ElevenLabs hears a stretch ag
   const run = await setup({ level: 2, key: "receipt-key", whisperKey: "whisper-key", words });
   try {
     const token = tokenFor("rehear");
-    const scan = { "X-Caption-Use": "scan" };
+    const scan = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY };
     const first = await send(run.url, token, 60, scan);
     assert.equal(first.status, 200);
     assert.equal(run.fake.whisperForms.length, 1);
@@ -746,7 +764,7 @@ test("a scan hears its stretches with Whisper, and ElevenLabs hears a stretch ag
     const receipt = first.headers["x-words-receipt"];
     assert.ok(receipt);
 
-    const again = (who, seconds, headers) => send(run.url, who, seconds, { "X-Caption-Use": "scan-words", ...headers });
+    const again = (who, seconds, headers) => send(run.url, who, seconds, { "X-Caption-Use": "scan-words", "X-Scan-Key": SCAN_KEY, ...headers });
     assert.equal((await again(token, 61, { "X-Words-Receipt": receipt })).status, 403, "other audio");
     assert.equal((await again(tokenFor("someone-else"), 60, { "X-Words-Receipt": receipt })).status, 403, "someone else");
     assert.equal((await again(token, 60, {})).status, 403, "no receipt");
@@ -767,8 +785,8 @@ test("with the month's ElevenLabs credits spent, a scan's stretch isn't heard ag
   const run = await setup({ level: 2, key: "receipt-spent-key", whisperKey: "whisper-key", subscription: () => Response.json({ character_count: 120_000, character_limit: 120_000 }) });
   try {
     const token = tokenFor("rehear-spent");
-    const { headers } = await send(run.url, token, 60, { "X-Caption-Use": "scan" });
-    assert.equal((await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Words-Receipt": headers["x-words-receipt"] })).status, 409);
+    const { headers } = await send(run.url, token, 60, { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY });
+    assert.equal((await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Scan-Key": SCAN_KEY, "X-Words-Receipt": headers["x-words-receipt"] })).status, 409);
     assert.equal(run.fake.heard, 0);
   } finally {
     await run.close();
@@ -778,7 +796,7 @@ test("with the month's ElevenLabs credits spent, a scan's stretch isn't heard ag
 test("without a Whisper key a scan is heard by ElevenLabs, with no receipt", async () => {
   const run = await setup({ level: 2 });
   try {
-    const { status, headers } = await send(run.url, tokenFor("scribe-scan"), 60, { "X-Caption-Use": "scan" });
+    const { status, headers } = await send(run.url, tokenFor("scribe-scan"), 60, { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY });
     assert.equal(status, 200);
     assert.equal(run.fake.heard, 1);
     assert.equal(headers["x-words-receipt"], undefined);
