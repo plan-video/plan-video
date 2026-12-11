@@ -1291,7 +1291,7 @@
   "Tax ID": "Btw-nummer",
   "Billing address": "Factuuradres",
   "No billing address on file": "Geen factuuradres opgeslagen",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Deze kaart heeft al eens een gratis proefperiode gehad, dus de proefperiode is gestopt en er is niets afgeschreven. Kies een abonnement om vandaag te beginnen.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Deze betaalmethode heeft al eens een gratis proefperiode gehad, dus de proefperiode is gestopt en er is niets afgeschreven. Kies een abonnement om vandaag te beginnen.",
   "Billing": "Facturatie",
   "Plans": "Abonnementen",
   "Invoices": "Facturen",

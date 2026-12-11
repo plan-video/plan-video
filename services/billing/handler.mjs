@@ -3,7 +3,7 @@
 // still leave the right plan. Prices are found by lookup key (planvideo_<plan>_<billing>, made
 // by scripts/setup-stripe.mjs); Agency's extra accounts are a second line, planvideo_accounts_<billing>.
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const STRIPE_URL = "https://api.stripe.com/v1";
 /** Every request names its API version, so a Stripe account's default can't change what's sent or read. */
@@ -418,11 +418,22 @@ async function noteFailedCheckout(env, user, body, error) {
   await rpc(env, "billing_checkout_failed", { person: user.id, plan: text(body, "plan").slice(0, 20), message: String(error.message).slice(0, 500) }).catch(() => undefined);
 }
 
-// One free trial per card, on any account: Stripe gives the same card the same fingerprint. Link
-// and other wallets show no fingerprint, so those trials pass. The check runs again on every sync,
+/**
+ * Who pays, the same on every account: a card's fingerprint, or a hash of the Link account's email or the
+ * UPI ID, which show no fingerprint. Null for a method that shows neither.
+ */
+function trialPayer(method) {
+  if (method?.card?.fingerprint) return method.card.fingerprint;
+  const hashed = (kind, value) => `${kind}:${createHash("sha256").update(value.trim().toLowerCase()).digest("hex")}`;
+  if (typeof method?.link?.email === "string" && method.link.email.trim()) return hashed("link", method.link.email);
+  if (typeof method?.upi?.vpa === "string" && method.upi.vpa.trim()) return hashed("upi", method.upi.vpa);
+  return null;
+}
+
+// One free trial per card, Link account or UPI ID, on any account. The check runs again on every sync,
 // so a database that couldn't answer once doesn't let a trial through.
 async function firstTrialOfCard(env, sub) {
-  const card = sub.default_payment_method?.card?.fingerprint;
+  const card = trialPayer(sub.default_payment_method);
   if (!card) return true;
   try {
     return (await rpc(env, "billing_claim_trial_card", { card, subscription: sub.id })) !== false;

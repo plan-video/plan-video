@@ -1291,7 +1291,7 @@
   "Tax ID": "Partita IVA",
   "Billing address": "Indirizzo di fatturazione",
   "No billing address on file": "Nessun indirizzo di fatturazione salvato",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Questa carta ha già avuto una prova gratuita, quindi la prova è stata interrotta e non è stato addebitato nulla. Scegli un piano per iniziare oggi.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Questo metodo di pagamento ha già avuto una prova gratuita, quindi la prova è stata interrotta e non è stato addebitato nulla. Scegli un piano per iniziare oggi.",
   "Billing": "Fatturazione",
   "Plans": "Piani",
   "Invoices": "Fatture",

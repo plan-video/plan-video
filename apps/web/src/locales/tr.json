@@ -1291,7 +1291,7 @@
   "Tax ID": "Vergi numarası",
   "Billing address": "Fatura adresi",
   "No billing address on file": "Kayıtlı fatura adresi yok",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Bu kart daha önce ücretsiz deneme kullandı, bu yüzden deneme durduruldu ve hiçbir ücret alınmadı. Bugün başlamak için bir plan seç.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Bu ödeme yöntemi daha önce ücretsiz deneme kullandı, bu yüzden deneme durduruldu ve hiçbir ücret alınmadı. Bugün başlamak için bir plan seç.",
   "Billing": "Faturalandırma",
   "Plans": "Planlar",
   "Invoices": "Faturalar",

@@ -1291,7 +1291,7 @@
   "Tax ID": "納税者番号",
   "Billing address": "請求先住所",
   "No billing address on file": "請求先住所が登録されていません",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "このカードは以前に無料トライアルを利用しているため、トライアルを停止しました。料金は発生していません。今日から始めるにはプランを選んでください。",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "このお支払い方法は以前に無料トライアルを利用しているため、トライアルを停止しました。料金は発生していません。今日から始めるにはプランを選んでください。",
   "Billing": "お支払い",
   "Plans": "プラン",
   "Invoices": "請求書",

@@ -1291,7 +1291,7 @@
   "Tax ID": "ID fiscal",
   "Billing address": "Endereço de cobrança",
   "No billing address on file": "Nenhum endereço de cobrança cadastrado",
-  "This card has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Este cartão já teve um teste grátis, então o teste foi interrompido e nada foi cobrado. Escolha um plano para começar hoje.",
+  "This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today.": "Este método de pagamento já teve um teste grátis, então o teste foi interrompido e nada foi cobrado. Escolha um plano para começar hoje.",
   "Billing": "Cobrança",
   "Plans": "Planos",
   "Invoices": "Faturas",
