@@ -951,11 +951,31 @@ function roomNow(counted, at, most) {
 }
 
 // apps/web/src/lib/plans.ts
-var EXTRA_ACCOUNT_PRICE = 1;
 var FREE_POSTS_PER_MONTH = 10;
 var [scheduledLimit, setScheduledLimit] = createSignal();
 var [accountsLimit, setAccountsLimit] = createSignal();
 var YEARLY_SAVING = msg("(-20% off)");
+var EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
+var INDIA = /^Asia\/(Kolkata|Calcutta)$/;
+function currencyFor(timeZone2) {
+  if (timeZone2 && EUROPE.test(timeZone2)) return "eur";
+  return timeZone2 && INDIA.test(timeZone2) ? "inr" : "usd";
+}
+function startingCurrency() {
+  if (!globalThis.document) return "usd";
+  try {
+    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return "usd";
+  }
+}
+var [currency, setCurrencySignal] = createSignal(startingCurrency());
+function local(dollarsOrEuros, rupees) {
+  return currency() === "inr" ? rupees : dollarsOrEuros;
+}
+function extraAccountPrice() {
+  return local(1, 99);
+}
 var PLANS = [
   {
     id: "free",
@@ -980,7 +1000,9 @@ var PLANS = [
     id: "creator",
     name: msg("Creator"),
     text: msg("For creators who post every day."),
-    price: { monthly: 19, yearly: 15 },
+    get price() {
+      return local({ monthly: 19, yearly: 15 }, { monthly: 1999, yearly: 1599 });
+    },
     accounts: 15,
     captionHours: 10,
     clipScans: 30,
@@ -1003,7 +1025,9 @@ var PLANS = [
     id: "pro",
     name: msg("Pro"),
     text: msg("For running several brands."),
-    price: { monthly: 39, yearly: 31 },
+    get price() {
+      return local({ monthly: 39, yearly: 31 }, { monthly: 4199, yearly: 3299 });
+    },
     accounts: 40,
     captionHours: 20,
     clipScans: 100,
@@ -1014,28 +1038,22 @@ var PLANS = [
     id: "agency",
     name: msg("Agency"),
     text: msg("For agencies and clients."),
-    price: { monthly: 79, yearly: 63 },
+    get price() {
+      return local({ monthly: 79, yearly: 63 }, { monthly: 8499, yearly: 6699 });
+    },
     accounts: 100,
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
     features: [msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month"), msg("250 GB storage")],
-    extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE }
+    extraAccounts: {
+      included: 100,
+      get price() {
+        return extraAccountPrice();
+      }
+    }
   }
 ];
-var EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
-function currencyFor(timeZone2) {
-  return timeZone2 && EUROPE.test(timeZone2) ? "eur" : "usd";
-}
-function startingCurrency() {
-  if (!globalThis.document) return "usd";
-  try {
-    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  } catch {
-    return "usd";
-  }
-}
-var [currency, setCurrencySignal] = createSignal(startingCurrency());
 
 // apps/web/src/lib/social.ts
 var POST_KINDS = [
