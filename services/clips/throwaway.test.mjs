@@ -13,6 +13,7 @@ test("reads one domain a line, skipping comments, headings and junk", () => {
 test("domains the public lists miss count even before a list loads", () => {
   assert.equal(isThrowaway("oscar.johnson@tmailedu.com"), true);
   assert.equal(isThrowaway("sam_2008_2488@MIVOMAIL.com"), true);
+  assert.equal(isThrowaway("k7mq2x@otp3s.com"), true);
 });
 
 test("a list that fails or comes back short keeps the domains it had", async (t) => {
