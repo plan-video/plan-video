@@ -91,14 +91,14 @@ export function setCurrency(code: string | null | undefined): void {
   if (code === "usd" || code === "eur" || code === "inr") setCurrencySignal(code);
 }
 
-/** Rupee prices are set for India, not converted, so UPI can pay them. services/billing/scripts/setup-stripe.mjs must match. */
+/** India pays about the dollar price, in rupees so UPI can pay it. services/billing/scripts/setup-stripe.mjs must match. */
 function local<T>(dollarsOrEuros: T, rupees: T): T {
   return currency() === "inr" ? rupees : dollarsOrEuros;
 }
 
 /** Agency's accounts past the 100 it includes, a month, billed monthly or yearly alike. */
 export function extraAccountPrice(): number {
-  return local(1, 49);
+  return local(1, 99);
 }
 
 export const PLANS: Plan[] = [
@@ -126,7 +126,7 @@ export const PLANS: Plan[] = [
     name: msg("Creator"),
     text: msg("For creators who post every day."),
     get price() {
-      return local({ monthly: 19, yearly: 15 }, { monthly: 799, yearly: 639 });
+      return local({ monthly: 19, yearly: 15 }, { monthly: 1999, yearly: 1599 });
     },
     accounts: 15,
     captionHours: 10,
@@ -151,7 +151,7 @@ export const PLANS: Plan[] = [
     name: msg("Pro"),
     text: msg("For running several brands."),
     get price() {
-      return local({ monthly: 39, yearly: 31 }, { monthly: 1499, yearly: 1199 });
+      return local({ monthly: 39, yearly: 31 }, { monthly: 4199, yearly: 3299 });
     },
     accounts: 40,
     captionHours: 20,
@@ -164,7 +164,7 @@ export const PLANS: Plan[] = [
     name: msg("Agency"),
     text: msg("For agencies and clients."),
     get price() {
-      return local({ monthly: 79, yearly: 63 }, { monthly: 2999, yearly: 2399 });
+      return local({ monthly: 79, yearly: 63 }, { monthly: 8499, yearly: 6699 });
     },
     accounts: 100,
     captionHours: 40,

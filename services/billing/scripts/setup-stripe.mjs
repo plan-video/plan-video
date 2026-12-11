@@ -13,14 +13,14 @@ if (!key) {
   process.exit(1);
 }
 
-/** Must match lib/plans.ts; yearly is billed as 12 of its month. Rupees are India's own prices, not converted ones. */
+/** Must match lib/plans.ts; yearly is billed as 12 of its month. Rupees are about the dollar price, rounded. */
 const PRICES = {
-  creator: { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 799, yearly: 639 } },
-  pro: { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 1499, yearly: 1199 } },
-  agency: { name: "Agency", monthly: 79, yearly: 63, rupees: { monthly: 2999, yearly: 2399 } },
+  creator: { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 1999, yearly: 1599 } },
+  pro: { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 4199, yearly: 3299 } },
+  agency: { name: "Agency", monthly: 79, yearly: 63, rupees: { monthly: 8499, yearly: 6699 } },
 };
 const ACCOUNT_PRICE = 1;
-const ACCOUNT_RUPEES = 49;
+const ACCOUNT_RUPEES = 99;
 
 // Europe pays in euros, India in rupees (so UPI can pay) and everyone else in dollars at the euro
 // number. Both are currency options on each euro price, so a price keeps its id and subscribers when

@@ -22,8 +22,9 @@ test.each([
 test("a rupee charge above UPI's ₹15,000 starts without a trial", () => {
   const [, creator, pro, agency] = PLANS;
   setCurrency("inr");
-  expect(planPrice(creator!, "monthly")).toBe(799);
-  expect(trialFits(pro!, "yearly")).toBe(true);
+  expect(planPrice(creator!, "monthly")).toBe(1999);
+  expect(trialFits(creator!, "monthly")).toBe(true);
+  expect(trialFits(pro!, "yearly")).toBe(false);
   expect(trialFits(agency!, "monthly")).toBe(true);
   expect(trialFits(agency!, "yearly")).toBe(false);
   expect(trialFits(agency!, "monthly", 400)).toBe(false);
