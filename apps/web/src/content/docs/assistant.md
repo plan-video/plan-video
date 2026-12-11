@@ -26,7 +26,7 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 
 ## When it asks first
 
-It always asks in the chat before it publishes or deletes. It also asks before it saves a post that's due within 10 minutes, or one going to a TikTok profile. A post scheduled further ahead is saved without asking, and you'll see it on your calendar.
+It always asks in the chat before it publishes, deletes, or saves a post that will go out on its own, however far ahead. Drafts are saved without asking, and you'll see them on your calendar.
 
 ## Limits
 

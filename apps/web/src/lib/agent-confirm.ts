@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// What the Assistant asks the person before it does: publishing and deleting always, and posts due within
-// minutes or going to TikTok, where only the person may accept TikTok's terms. Agents at plan.video/mcp are asked
-// by their own app instead, which goes by each tool's annotations.
+// What the Assistant asks the person before it does: publishing, deleting, and any post left to go out on its own,
+// since text it reads (a teammate's caption, a client's approval note) could steer it. A yes to a TikTok profile
+// post is also the person's yes to TikTok's terms. Agents at plan.video/mcp are asked by their own app instead,
+// which goes by each tool's annotations.
 
 export type ConfirmTool = "schedule_post" | "copy_post" | "update_post" | "publish_post" | "delete_post";
 
@@ -38,7 +39,7 @@ export type ConfirmDetails = {
   thread: { text: string; delay: number; files: number }[];
 };
 
-/** A post due sooner than this is as good as Post now, so it asks first. */
+/** A post due sooner than this is shown as going out in a few minutes. */
 export const CONFIRM_LEAD_MS = 10 * 60_000;
 
 export const NOT_CONFIRMED = "The person didn't confirm in plan.video, so nothing was done. Ask them before trying again.";
@@ -47,8 +48,6 @@ export function isSoon(at: Date | null, now = Date.now()): boolean {
   return !!at && at.getTime() - now < CONFIRM_LEAD_MS;
 }
 
-export function needsConfirm(input: { tool: ConfirmTool; scheduled?: boolean; at?: Date | null; tiktokYes?: boolean; now?: number }): boolean {
-  if (input.tool === "publish_post" || input.tool === "delete_post") return true;
-  if (!input.scheduled) return false;
-  return !!input.tiktokYes || isSoon(input.at ?? null, input.now);
+export function needsConfirm(input: { tool: ConfirmTool; scheduled?: boolean }): boolean {
+  return input.tool === "publish_post" || input.tool === "delete_post" || !!input.scheduled;
 }

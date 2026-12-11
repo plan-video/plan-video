@@ -106,9 +106,9 @@ function channelsOf(platforms: readonly string[], choices: AccountChoices | unde
 }
 
 // A no stops the call before anything changes.
-async function askPerson(ctx: ToolContext, request: ConfirmRequest & { scheduled?: boolean; at?: Date | null; tiktokYes?: boolean }) {
-  const { scheduled, at, tiktokYes, ...shown } = request;
-  if (!ctx.confirm || !needsConfirm({ tool: request.tool, scheduled, at, tiktokYes })) return;
+async function askPerson(ctx: ToolContext, request: ConfirmRequest & { scheduled?: boolean }) {
+  const { scheduled, ...shown } = request;
+  if (!ctx.confirm || !needsConfirm({ tool: request.tool, scheduled })) return;
   if (!(await ctx.confirm(shown))) throw new DapiError("canceled", NOT_CONFIRMED);
 }
 
@@ -369,8 +369,6 @@ async function savePost(
       thread,
     }),
     scheduled: scheduling,
-    at: when,
-    tiktokYes: profile,
   });
   const id = newId();
   const error = await savePosts([{
@@ -557,8 +555,6 @@ export const updatePost: ToolHandler<"update_post"> = async (args, ctx) => {
       thread: thread ?? existing.thread,
     }),
     scheduled: status === "scheduled",
-    at,
-    tiktokYes,
   });
 
   const patch: PostPatch = {
