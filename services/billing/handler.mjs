@@ -495,7 +495,7 @@ async function charging(work) {
 
 export const trialAllowed = (subscriptions) => subscriptions.length === 0;
 
-const CURRENCIES = ["usd", "eur"];
+const CURRENCIES = ["usd", "eur", "inr"];
 
 /**
  * The currency the page showed, unless Stripe already bills this customer in one: a customer can't
@@ -505,6 +505,17 @@ export function checkoutCurrency(asked, billed, prices) {
   const wanted = billed || (CURRENCIES.includes(asked) ? asked : undefined);
   if (!wanted) return undefined;
   return prices.every((price) => price.currency === wanted || price.currency_options?.[wanted]) ? wanted : undefined;
+}
+
+/**
+ * UPI AutoPay takes at most ₹15,000 a charge, and Managed Payments can't leave UPI out. Checkout
+ * without a trial offers UPI only within that, so a bigger rupee charge starts paid. lib/plans.ts must match.
+ */
+const UPI_MAX_PAISE = 1_500_000;
+
+export function trialFitsUpi(currency, lines) {
+  if (currency !== "inr") return true;
+  return lines.reduce((total, { price, quantity }) => total + (price.currency_options?.inr?.unit_amount ?? Infinity) * quantity, 0) <= UPI_MAX_PAISE;
 }
 
 // Any switch in a trial happens now and charges nothing: the trial keeps its end, then bills the new plan.
@@ -584,15 +595,17 @@ async function checkout(env, user, body) {
     });
   }
 
-  const trial = trialAllowed(subscriptions);
+  const lines = [{ price, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice, quantity: extras }] : [])];
+  const currency = checkoutCurrency(text(body, "currency"), billed, lines.map((line) => line.price));
+  const trial = trialAllowed(subscriptions) && trialFitsUpi(currency, lines);
   const params = {
     mode: "subscription",
     customer,
-    currency: checkoutCurrency(text(body, "currency"), billed, extras > 0 ? [price, extrasPrice] : [price]),
+    currency,
     payment_method_collection: "always",
     // No limit on payment methods: Stripe's Managed Payments, which sells for us, refuses one with a 400.
     client_reference_id: user.id,
-    line_items: [{ price: price.id, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice.id, quantity: extras }] : [])],
+    line_items: lines.map((line) => ({ price: line.price.id, quantity: line.quantity })),
     success_url: billingUrl(env, "&checkout=success"),
     cancel_url: billingUrl(env),
     allow_promotion_codes: true,

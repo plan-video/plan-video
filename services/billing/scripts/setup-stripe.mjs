@@ -13,18 +13,24 @@ if (!key) {
   process.exit(1);
 }
 
-/** Must match lib/plans.ts; yearly is billed as 12 of its month. */
+/** Must match lib/plans.ts; yearly is billed as 12 of its month. Rupees are India's own prices, not converted ones. */
 const PRICES = {
-  creator: { name: "Creator", monthly: 19, yearly: 15 },
-  pro: { name: "Pro", monthly: 39, yearly: 31 },
-  agency: { name: "Agency", monthly: 79, yearly: 63 },
+  creator: { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 799, yearly: 639 } },
+  pro: { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 1499, yearly: 1199 } },
+  agency: { name: "Agency", monthly: 79, yearly: 63, rupees: { monthly: 2999, yearly: 2399 } },
 };
 const ACCOUNT_PRICE = 1;
+const ACCOUNT_RUPEES = 49;
 
-// Europe pays in euros and everyone else in dollars, at the same number. Dollars are a currency
-// option on each euro price, so a price keeps its id and subscribers when they're added.
-const dollars = (cents) => ({ usd: { unit_amount: cents, tax_behavior: "inclusive" } });
-const hasDollars = (price, cents) => price.currency_options?.usd?.unit_amount === cents && price.currency_options.usd.tax_behavior === "inclusive";
+// Europe pays in euros, India in rupees (so UPI can pay) and everyone else in dollars at the euro
+// number. Both are currency options on each euro price, so a price keeps its id and subscribers when
+// they're added. Stripe can't take a currency option away again.
+const options = (cents, paise) => ({ usd: { unit_amount: cents, tax_behavior: "inclusive" }, inr: { unit_amount: paise, tax_behavior: "inclusive" } });
+const hasOptions = (price, cents, paise) =>
+  Object.entries(options(cents, paise)).every(([currency, want]) => {
+    const has = price.currency_options?.[currency];
+    return has?.unit_amount === want.unit_amount && has.tax_behavior === want.tax_behavior;
+  });
 
 const EVENTS = [
   "checkout.session.completed",
@@ -77,6 +83,7 @@ for (const plan of Object.keys(LEVELS)) {
   for (const billing of BILLINGS) {
     const lookup = lookupKey(plan, billing);
     const cents = billing === "yearly" ? spec.yearly * 12 * 100 : spec.monthly * 100;
+    const paise = spec.rupees[billing] * (billing === "yearly" ? 12 : 1) * 100;
     const interval = billing === "yearly" ? "year" : "month";
     let price = existingPrices.get(lookup);
     const fits =
@@ -94,7 +101,7 @@ for (const plan of Object.keys(LEVELS)) {
         currency: "eur",
         unit_amount: cents,
         recurring: { interval },
-        currency_options: dollars(cents),
+        currency_options: options(cents, paise),
         lookup_key: lookup,
         transfer_lookup_key: true,
         // What the plan costs is what's paid, tax included: Stripe takes VAT and sales tax out of it.
@@ -108,9 +115,9 @@ for (const plan of Object.keys(LEVELS)) {
         await stripe("POST", `/prices/${old.id}`, { active: false, metadata: { app: "planvideo", plan, billing } });
       }
       console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
-    } else if (!hasDollars(price, cents)) {
-      price = await stripe("POST", `/prices/${price.id}`, { currency_options: dollars(cents) });
-      console.log(`  added $${cents / 100}/${interval} to ${lookup}`);
+    } else if (!hasOptions(price, cents, paise)) {
+      price = await stripe("POST", `/prices/${price.id}`, { currency_options: options(cents, paise) });
+      console.log(`  added $${cents / 100} and ₹${paise / 100}/${interval} to ${lookup}`);
     } else console.log(`  price ${lookup} is up to date`);
     ids.push(price.id);
   }
@@ -130,6 +137,7 @@ for (const plan of Object.keys(LEVELS)) {
   for (const billing of BILLINGS) {
     const lookup = accountsKey(billing);
     const cents = ACCOUNT_PRICE * 100 * (billing === "yearly" ? 12 : 1);
+    const paise = ACCOUNT_RUPEES * 100 * (billing === "yearly" ? 12 : 1);
     const interval = billing === "yearly" ? "year" : "month";
     let price = existingPrices.get(lookup);
     const fits =
@@ -140,10 +148,10 @@ for (const plan of Object.keys(LEVELS)) {
       price.recurring?.interval === interval &&
       price.tax_behavior === "inclusive";
     if (fits) {
-      if (hasDollars(price, cents)) console.log(`  price ${lookup} is up to date`);
+      if (hasOptions(price, cents, paise)) console.log(`  price ${lookup} is up to date`);
       else {
-        await stripe("POST", `/prices/${price.id}`, { currency_options: dollars(cents) });
-        console.log(`  added $${cents / 100}/${interval} to ${lookup}`);
+        await stripe("POST", `/prices/${price.id}`, { currency_options: options(cents, paise) });
+        console.log(`  added $${cents / 100} and ₹${paise / 100}/${interval} to ${lookup}`);
       }
       continue;
     }
@@ -153,7 +161,7 @@ for (const plan of Object.keys(LEVELS)) {
       currency: "eur",
       unit_amount: cents,
       recurring: { interval },
-      currency_options: dollars(cents),
+      currency_options: options(cents, paise),
       lookup_key: lookup,
       transfer_lookup_key: true,
       tax_behavior: "inclusive",

@@ -8,14 +8,12 @@ import { intlLocale, msg, t } from "./i18n";
 
 export type Billing = "monthly" | "yearly";
 
-export const EXTRA_ACCOUNT_PRICE = 1;
-
 export type Plan = {
   /** As the billing service names it; the access level is the index in PLANS plus one. */
   id: "free" | "creator" | "pro" | "agency";
   name: string;
   text: string;
-  /** A month, for each billing period, in dollars or euros: the same number in both. */
+  /** A month, for each billing period, in the currency shown: the same number in dollars and euros, India's own in rupees. */
   price: Record<Billing, number>;
   builds?: string;
   /**
@@ -62,6 +60,47 @@ export const YEARLY_PERCENT = "20%";
 
 export const YEARLY_SAVING = msg("(-20% off)");
 
+export type Currency = "usd" | "eur" | "inr";
+
+/** Europe's time zones, Cyprus's and the Atlantic islands that belong to European countries. */
+const EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
+
+const INDIA = /^Asia\/(Kolkata|Calcutta)$/;
+
+/** Europe pays in euros, India in rupees and everyone else in dollars. Without a browser (the build), dollars. */
+export function currencyFor(timeZone: string | undefined): Currency {
+  if (timeZone && EUROPE.test(timeZone)) return "eur";
+  return timeZone && INDIA.test(timeZone) ? "inr" : "usd";
+}
+
+function startingCurrency(): Currency {
+  if (!(globalThis as { document?: unknown }).document) return "usd";
+  try {
+    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  } catch {
+    return "usd";
+  }
+}
+
+const [currency, setCurrencySignal] = createSignal<Currency>(startingCurrency());
+
+export { currency };
+
+/** Someone who has paid before keeps the currency Stripe bills them in. */
+export function setCurrency(code: string | null | undefined): void {
+  if (code === "usd" || code === "eur" || code === "inr") setCurrencySignal(code);
+}
+
+/** Rupee prices are set for India, not converted, so UPI can pay them. services/billing/scripts/setup-stripe.mjs must match. */
+function local<T>(dollarsOrEuros: T, rupees: T): T {
+  return currency() === "inr" ? rupees : dollarsOrEuros;
+}
+
+/** Agency's accounts past the 100 it includes, a month, billed monthly or yearly alike. */
+export function extraAccountPrice(): number {
+  return local(1, 49);
+}
+
 export const PLANS: Plan[] = [
   {
     id: "free",
@@ -86,7 +125,9 @@ export const PLANS: Plan[] = [
     id: "creator",
     name: msg("Creator"),
     text: msg("For creators who post every day."),
-    price: { monthly: 19, yearly: 15 },
+    get price() {
+      return local({ monthly: 19, yearly: 15 }, { monthly: 799, yearly: 639 });
+    },
     accounts: 15,
     captionHours: 10,
     clipScans: 30,
@@ -109,7 +150,9 @@ export const PLANS: Plan[] = [
     id: "pro",
     name: msg("Pro"),
     text: msg("For running several brands."),
-    price: { monthly: 39, yearly: 31 },
+    get price() {
+      return local({ monthly: 39, yearly: 31 }, { monthly: 1499, yearly: 1199 });
+    },
     accounts: 40,
     captionHours: 20,
     clipScans: 100,
@@ -120,13 +163,20 @@ export const PLANS: Plan[] = [
     id: "agency",
     name: msg("Agency"),
     text: msg("For agencies and clients."),
-    price: { monthly: 79, yearly: 63 },
+    get price() {
+      return local({ monthly: 79, yearly: 63 }, { monthly: 2999, yearly: 2399 });
+    },
     accounts: 100,
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
     features: [msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month"), msg("250 GB storage")],
-    extraAccounts: { included: 100, price: EXTRA_ACCOUNT_PRICE },
+    extraAccounts: {
+      included: 100,
+      get price() {
+        return extraAccountPrice();
+      },
+    },
   },
 ];
 
@@ -148,40 +198,23 @@ export function planPrice(plan: Plan, billing: Billing, accounts?: number): numb
 
 /** Plan text that names the price of one more account, which is "{price}" in the words. */
 export function planWords(source: string): string {
-  return t(source, { price: formatPrice(EXTRA_ACCOUNT_PRICE) });
+  return t(source, { price: formatPrice(extraAccountPrice()) });
 }
 
-export type Currency = "usd" | "eur";
-
-/** Europe's time zones, Cyprus's and the Atlantic islands that belong to European countries. */
-const EUROPE = /^(Europe\/|Asia\/(Nicosia|Famagusta)$|Atlantic\/(Canary|Madeira|Azores|Faroe|Reykjavik)$|Arctic\/)/;
-
-/** Europe pays in euros and everyone else in dollars. Without a browser (the build), dollars. */
-export function currencyFor(timeZone: string | undefined): Currency {
-  return timeZone && EUROPE.test(timeZone) ? "eur" : "usd";
-}
-
-function startingCurrency(): Currency {
-  if (!(globalThis as { document?: unknown }).document) return "usd";
-  try {
-    return currencyFor(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  } catch {
-    return "usd";
-  }
-}
-
-const [currency, setCurrencySignal] = createSignal<Currency>(startingCurrency());
-
-export { currency };
-
-/** Someone who has paid before keeps the currency Stripe bills them in. */
-export function setCurrency(code: string | null | undefined): void {
-  if (code === "usd" || code === "eur") setCurrencySignal(code);
-}
-
-/** Every price exists in both: services/billing/scripts/setup-stripe.mjs makes them. */
+/** Every price exists in all three: services/billing/scripts/setup-stripe.mjs makes them. */
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat(intlLocale("en"), { style: "currency", currency: currency().toUpperCase(), currencyDisplay: "narrowSymbol", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+}
+
+/**
+ * UPI AutoPay takes at most ₹15,000 a charge, and Managed Payments can't leave UPI out, so a bigger
+ * rupee plan starts without a trial: Stripe then offers cards only. services/billing must match.
+ */
+export const UPI_MAX_RUPEES = 15_000;
+
+/** Whether this plan can start with a free trial, for someone who still has one. */
+export function trialFits(plan: Plan, billing: Billing, accounts?: number): boolean {
+  return currency() !== "inr" || planPrice(plan, billing, accounts) * (billing === "yearly" ? 12 : 1) <= UPI_MAX_RUPEES;
 }
 
 /** priceNote for someone who can still start a free trial. */
