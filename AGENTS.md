@@ -75,6 +75,15 @@ docs: explain PUBLIC_URL in Self-hosting
 - Changes to sending, scheduling, database migrations, sign-in, permissions or billing land through a pull request, so the checks and review run first. Commit those on a branch and offer the pull request; everything else can go straight to `main`.
 - Never open a pull request unless the developer asks. Pull requests are squash-merged, so the title follows the same format. Changes people can see need before/after images; motion needs a short video.
 
+## The changelog
+
+Before you push or deploy a change people would notice (a `feat`, a `perf`, or a `fix` for something they could have run into), add it to "What's new" in `apps/web/site/src/lib/changelog.ts` in the same go, so the page never falls behind what's live.
+
+- Put it at the top with today's date and a kind (`new`, `improved` or `fixed`). Write it for the people using plan.video: what they can do now and where to find it, not how the code changed. Link its docs page with `href` when there is one.
+- One entry for each thing people would notice. If an entry for it is already there, update that entry instead of adding a second one, and never change an entry's `id`.
+- Leave out `refactor`, `test`, `ci`, `chore` and anything nobody would notice.
+- The changelog is part of the private site, so commit it inside `apps/web/site/`. If that folder is missing, skip this step.
+
 ## Keep out of the repository
 
 - Plans, research notes, audits and scratch files. Keep working material outside the checkout.
