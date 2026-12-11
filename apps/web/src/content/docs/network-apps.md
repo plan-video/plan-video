@@ -28,6 +28,8 @@ Without its keys, a network can't be connected. Everything else keeps working.
 
 Pinterest has no page here: plan.video doesn't post to it yet, so there's no app to register.
 
+Twitch isn't a network plan.video posts to, but Clip Studio's live chat bot needs a [Twitch app](/docs/twitch-app) of its own.
+
 ## How connecting works
 
 <Steps>
