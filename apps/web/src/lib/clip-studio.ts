@@ -140,12 +140,17 @@ export type ClipEdit = {
   /** Where a floating cam was dragged in the preview; left out, it sits where the layout puts it. */
   camSpots?: CamSpots;
   looked: boolean;
-  /** `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***". */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice };
+  /**
+   * `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***".
+   * `track`: the upload's audio track the words are heard on, from 1; unset, its main one.
+   */
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; track?: number };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
   heard: boolean;
+  /** What was heard on the upload's other audio tracks, by track number, so going back to one costs nothing. */
+  heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
   hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
@@ -347,6 +352,26 @@ export function addedClip(at: number, length: number, video: StreamVideo, title:
     score: null,
     reason: "",
   };
+}
+
+/**
+ * Turns the captions to another of the upload's audio tracks, setting this one's words aside. False when
+ * that track has to be heard first. Copied both ways: in the editor's store they're proxies, which can't be saved.
+ */
+export function hearOnTrack(clip: ClipEdit, track: number): boolean {
+  if (clip.heard) {
+    const { words } = clip;
+    const { off } = clip.captions;
+    (clip.heardTracks ??= {})[clip.captions.track ?? 1] = copied({ words, ...(off ? { off } : {}) });
+  }
+  clip.captions.track = track;
+  const kept = clip.heardTracks?.[track] && copied(clip.heardTracks[track]);
+  if (kept) delete clip.heardTracks![track];
+  clip.words = kept?.words ?? [];
+  if (kept?.off) clip.captions.off = kept.off;
+  else delete clip.captions.off;
+  clip.heard = !!kept;
+  return !!kept;
 }
 
 /** [start, end) inside what's been heard. */

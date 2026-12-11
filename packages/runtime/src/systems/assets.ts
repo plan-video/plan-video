@@ -48,9 +48,9 @@ export function assetSystem(world: World): void {
 			const scene = getSceneAncestor(entity);
 			if (!scene || hasPendingSources(world, scene, entity)) continue;
 
-			const seed = entity.get(TranscriptionRequest)!.seed;
+			const { seed, track } = entity.get(TranscriptionRequest)!;
 			entity.remove(TranscriptionRequest);
-			resolve(world, entity, ai.transcribe(world, scene, seed), true);
+			resolve(world, entity, ai.transcribe(world, scene, seed, track), true);
 		}
 	}
 

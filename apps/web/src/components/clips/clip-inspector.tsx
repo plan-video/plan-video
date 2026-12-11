@@ -118,6 +118,11 @@ type InspectorProps = {
   /** Words are being heard for the captions. */
   captioning: boolean;
   onCaption(): void;
+  /** The clip file's audio tracks, by the names they were recorded under. */
+  audioTracks: (string | null)[];
+  audioTrack: number;
+  /** Hears the words again on another of them. */
+  onAudioTrack(track: number): void;
   /** The facecam is being looked for. */
   finding: boolean;
   onFindFacecam(): void;
@@ -882,6 +887,16 @@ function CaptionsTab(props: InspectorProps) {
         }
       />
       <Show when={props.clip.captions.on}>
+        <Show when={props.audioTracks.length > 1}>
+          <FieldGroup label={t("Audio track")}>
+            <Segmented
+              options={props.audioTracks.map((name, index) => ({ id: String(index + 1), label: name ?? t("Track {number}", { number: index + 1 }) }))}
+              value={String(props.audioTrack)}
+              label={t("Audio track")}
+              onChange={(value) => props.onAudioTrack(Number(value))}
+            />
+          </FieldGroup>
+        </Show>
         <Show when={!props.clip.heard}>
           <Button variant="secondary" class="w-full gap-1.5" disabled={props.captioning} onClick={() => props.onCaption()}>
             <Show when={props.captioning}>

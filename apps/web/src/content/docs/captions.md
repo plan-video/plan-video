@@ -59,3 +59,7 @@ Words that might have been misheard are underlined in **Words**, and **to check*
 When more than one person speaks, or your game talks too, select the captions and open **Voices** in the inspector. Each voice shows how it starts, and clicking one shows its words on the timeline.
 
 Auto-captions start with the loudest voices only, which is usually your mic. Quieter voices, like a game's announcer or teammates in voice chat, start switched off. Turn a voice's switch on to add its captions, or off to take them out again.
+
+## Audio tracks
+
+If you record with more than one audio track, like OBS with your mic on a track of its own, plan.video asks which track your voice is on the first time you make captions from such a video. It remembers your answer in this workspace (on this device) for the videos after. To change it, select the captions and pick another under **Audio track** in the inspector: the captions are written again from that track alone, and going back to a track you've used is free. Your video still plays with its first track.

@@ -4611,5 +4611,10 @@
   "This post isn't saved yet. Wait a moment and try again.": "この投稿はまだ保存されていません。少し待ってからもう一度お試しください。",
   "None of this post's networks can publish from plan.video.": "この投稿のネットワークはどれもplan.videoから投稿できません。",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "プロジェクトの動画が書き出されなかったため、投稿に動画がありません。投稿を開いて書き出しをやり直すか動画を添付してから、もう一度投稿してください。",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。"
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "投稿のメディアがplan.videoのストレージに届きませんでした。作成したブラウザーでplan.videoを開き、もう一度投稿してください。",
+  "Audio track": "音声トラック",
+  "Track {number}": "トラック {number}",
+  "No speech found on audio track {number}.": "音声トラック {number} に話し声が見つかりません。",
+  "Which track is your voice on?": "あなたの声はどのトラックにありますか？",
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "この動画には音声トラックが {count, plural, other {# 本}}あります。選んだトラックから字幕を作り、次の動画でも同じトラックを使います。"
 }

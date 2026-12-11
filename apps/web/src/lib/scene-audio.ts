@@ -8,7 +8,7 @@ import {
 } from "@plan.video/runtime";
 
 import { mergeRanges, type TimeRange } from "@/lib/caption-edit";
-import { extractSpeechEnvelope } from "@/lib/clip-audio";
+import { audioTrackNames, extractSpeechEnvelope } from "@/lib/clip-audio";
 import { soundRanges } from "@/lib/speech-timing";
 
 import type { ClipTiming } from "@/lib/transcribe";
@@ -23,6 +23,17 @@ export interface SpeechClip extends ClipTiming {
 /** The origin is the scene time of media time 0, where the picture seeks the same moment. */
 export function speechClips(world: World, scene: Entity): Promise<SpeechClip[]> {
   return sceneClips(world, scene, "heard");
+}
+
+/** The audio tracks of the heard file with the most, by their recorded names: what captions can pick from. */
+export async function sceneAudioTracks(world: World, scene: Entity): Promise<(string | null)[]> {
+  const files = new Map((await speechClips(world, scene)).map((clip) => [clip.asset, clip.file]));
+  let most: (string | null)[] = [];
+  for (const file of files.values()) {
+    const names = await audioTrackNames(file);
+    if (names.length > most.length) most = names;
+  }
+  return most;
 }
 
 /** The video clips that show, muted or not. */

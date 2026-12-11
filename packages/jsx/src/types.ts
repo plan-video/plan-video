@@ -771,6 +771,8 @@ export type CaptionsProps = IdentityProps & TimingProps & OffsetProps & Partial<
   linger?: number;
   /** Part of the transcript cache key (scene id + seed): a new value transcribes the scene again. Default 0. */
   seed?: number;
+  /** Which audio track of each video the words are heard on, counted from 1, for recordings with several (OBS's mic on its own track). Default the file's main one. */
+  audioTrack?: number;
   /** `<Animation>` children. */
   children?: SolidJSX.Element;
 };

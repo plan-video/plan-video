@@ -377,6 +377,11 @@ function syncMediaCrop(entity: Entity, node: SceneNode): void {
 	});
 }
 
+function transcriptionOf(props: Record<string, unknown>) {
+	const track = toNumber(props.audioTrack);
+	return { seed: toNumber(props.seed) ?? 0, track: track !== undefined && track >= 1 ? Math.round(track) : 0 };
+}
+
 function toNumber(value: unknown) {
 	if (value === undefined || value === null || typeof value === 'boolean') {
 		return undefined;
@@ -1240,7 +1245,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 					// A `<captions>` without a src transcribes its scene instead.
 					if (entity.has(Caption)) {
 						entity.add(TranscriptionRequest);
-						entity.set(TranscriptionRequest, { seed: toNumber(node.props.seed) ?? 0 });
+						entity.set(TranscriptionRequest, transcriptionOf(node.props));
 					}
 					return;
 				}
@@ -1495,8 +1500,10 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				entity.set(Caption, { linger: seconds !== undefined && seconds >= 0 ? seconds : undefined });
 				return;
 			}
-			case 'seed': {
+			case 'seed':
+			case 'audioTrack': {
 				if (!entity.has(Caption)) return;
+				if (name === 'audioTrack') entity.set(Caption, { audioTrack: transcriptionOf(node.props).track });
 				// An authored src mounts a transcript directly; there is no
 				// transcription for the seed to key.
 				if (node.props.src !== undefined) return;
@@ -1506,7 +1513,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				// its error must not stay on the caption after the seed moves.
 				entity.remove(PendingSource, Generating, SourceError);
 				entity.add(TranscriptionRequest);
-				entity.set(TranscriptionRequest, { seed: toNumber(value) ?? 0 });
+				entity.set(TranscriptionRequest, transcriptionOf(node.props));
 				return;
 			}
 			case 'workarea': {

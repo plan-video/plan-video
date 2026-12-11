@@ -32,6 +32,7 @@ import { TransformSettings } from "./transform";
 import { CaptionSettings } from "./caption-settings";
 import { CaptionCuts } from "./caption-cuts";
 import { CaptionVoices } from "./caption-voices";
+import { CaptionAudioTrack } from "./caption-audio-track";
 import { CaptionWords } from "./caption-words";
 import { CaptionTools } from "./caption-tools";
 import { CaptionWordStyle } from "./caption-word-style";
@@ -221,6 +222,10 @@ export function Inspector() {
 
             <Show when={includesTarget("caption")}>
               <CaptionTools selection={selection()} />
+            </Show>
+
+            <Show when={includesTarget("caption")}>
+              <CaptionAudioTrack selection={selection()} />
             </Show>
 
             <Show when={includesTarget("caption")}>

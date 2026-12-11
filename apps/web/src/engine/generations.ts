@@ -31,7 +31,8 @@ export async function retryGeneration(world: World, library: AssetLibrary, parti
 			entity.set(GenerationRequest, { ref: src });
 		} else if (entity.has(Caption)) {
 			entity.add(TranscriptionRequest);
-			entity.set(TranscriptionRequest, { seed: Number(authored.props.seed) || 0 });
+			const track = Math.round(Number(authored.props.audioTrack));
+			entity.set(TranscriptionRequest, { seed: Number(authored.props.seed) || 0, track: track >= 1 ? track : 0 });
 		}
 	}
 }

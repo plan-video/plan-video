@@ -12,7 +12,9 @@ import { captionsSpent, showCaptionsOut } from "@/lib/caption-allowance";
 import { captionBrandStyle, loadCaptionStyles } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
 import type { CaptionTemplate } from "@/lib/caption-templates";
+import { chooseCaptionTrack } from "@/lib/caption-track";
 import { inGuestMode } from "@/lib/guest";
+import { sceneAudioTracks } from "@/lib/scene-audio";
 import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-types";
 import { t } from "@/lib/i18n";
 import { toast } from "somoto";
@@ -47,18 +49,21 @@ export function useAutoCaptions() {
   const canCaption = () => scenes().length > 0;
 
   /** A template picked in the Captions tab wins over the saved brand style. */
-  const insertFresh = (scene: Entity, template?: CaptionTemplate) => {
+  const insertFresh = (scene: Entity, template: CaptionTemplate | undefined, track: number) => {
+    // Track 1 is written as no choice, so it shares the transcript captions made before tracks could be picked.
+    const heard = track > 1 ? { audioTrack: track } : {};
     const [entity] = editor.insertElement(scene, () =>
       template ? (
         <Captions
           seed={Date.now()}
+          {...heard}
           look={template.look}
           preset={template.preset}
           colors={template.colors}
           words={newCaptionWords(template.preset)}
         />
       ) : (
-        <Captions seed={Date.now()} look="commentary" words={newCaptionWords(undefined)} />
+        <Captions seed={Date.now()} {...heard} look="commentary" words={newCaptionWords(undefined)} />
       ),
     );
     if (!entity) {
@@ -74,30 +79,26 @@ export function useAutoCaptions() {
     applyCaptionLook(world, editor, entity, words === undefined ? brand : { ...brand, props: { ...brand.props, words } });
   };
 
-  /** Adds captions, or takes the words again if the scene has some. True when it added new ones. */
-  const captionSceneNow = (scene: Entity, template?: CaptionTemplate) => {
+  /** Adds captions, or takes the words again if the scene has some. True when it added new ones, or the person backed out. */
+  const captionSceneNow = async (scene: Entity, template?: CaptionTemplate) => {
     const existing = getEntityTree(world, scene).find(
       (entity) => entity !== scene && entity.has(Caption),
     );
 
-    if (!existing) {
-      insertFresh(scene, template);
-      return true;
+    // A new take: a fresh seed re-transcribes the scene, on the track it was heard on.
+    if (existing && authoredElement(existing)?.props.src === undefined) {
+      editor.editProperty(existing, "seed", Date.now());
+      editor.select(existing);
+      return false;
     }
 
-    const authored = authoredElement(existing);
-
+    // Asked before anything is heard, so the hours aren't spent on the wrong track first.
+    const track = await chooseCaptionTrack(await sceneAudioTracks(world, scene).catch(() => []));
+    if (track === null) return true;
     // A subtitle-bound caption shows its file; auto-captions transcribe, so the element is replaced by one that does.
-    if (authored?.props.src !== undefined) {
-      editor.remove(existing);
-      insertFresh(scene, template);
-      return true;
-    }
-
-    // A new take: a fresh seed re-transcribes the scene.
-    editor.editProperty(existing, "seed", Date.now());
-    editor.select(existing);
-    return false;
+    if (existing?.isAlive()) editor.remove(existing);
+    insertFresh(scene, template, track);
+    return true;
   };
 
   let checking = false;
@@ -120,9 +121,9 @@ export function useAutoCaptions() {
     whenHoursLeft(() => void captionSceneNow(scene, template));
 
   const generate = () =>
-    whenHoursLeft(() => {
+    whenHoursLeft(async () => {
       for (const scene of scenes()) {
-        if (captionSceneNow(scene)) return;
+        if (await captionSceneNow(scene)) return;
       }
     });
 

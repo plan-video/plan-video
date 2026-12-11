@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from "mediabunny";
+import { ALL_FORMATS, AudioBufferSink, BlobSource, Input, type InputAudioTrack } from "mediabunny";
 import { speechEnvelope, type SpeechEnvelope } from "./speech-timing";
 
 /** How much audio before the trim to include, so the first word is not cut in half. */
@@ -22,10 +22,11 @@ export interface SpeechWav {
 
 /**
  * Sample 0 is `mediaStart` on the file's presentation clock, the clock the picture
- * seeks on. Null when the file has no audible audio track.
+ * seeks on. Null when the file has no audible audio track. `track` counts the file's audio tracks from 1;
+ * unset, or past the last, is the file's main one.
  */
-export async function extractSpeechWav(file: Blob, trimStart: number, trimEnd: number): Promise<SpeechWav | null> {
-  const audio = await readMono(file, trimStart, trimEnd);
+export async function extractSpeechWav(file: Blob, trimStart: number, trimEnd: number, track?: number): Promise<SpeechWav | null> {
+  const audio = await readMono(file, trimStart, trimEnd, track);
   if (!audio || peak(audio.samples) < 1e-4) return null;
   const { samples, sampleRate, mediaStart } = audio;
   return { wav: encodeWavMono(samples, sampleRate), mediaStart, sampleRate, envelope: speechEnvelope(samples, sampleRate) };
@@ -60,6 +61,27 @@ export async function audioPeaks(
     peaks[i] = loudest;
   }
   return { peaks, mediaStart, perSecond };
+}
+
+/** One entry per audio track, in file order (OBS's Track 1, 2, 3…), with the name it was recorded under if any. */
+export async function audioTrackNames(file: Blob): Promise<(string | null)[]> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  try {
+    const tracks = await input.getAudioTracks();
+    return await Promise.all(tracks.map(async (track) => (await track.getName())?.trim() || null));
+  } catch {
+    return [];
+  } finally {
+    input.dispose();
+  }
+}
+
+async function pickAudioTrack(input: Input, track: number | undefined): Promise<InputAudioTrack | null> {
+  if (track !== undefined && track > 1) {
+    const chosen = (await input.getAudioTracks())[track - 1];
+    if (chosen) return chosen;
+  }
+  return input.getPrimaryAudioTrack();
 }
 
 /** A sound file's length in seconds; null when it has no audio this browser can play. */
@@ -119,13 +141,14 @@ async function readMono(
   file: Blob,
   trimStart: number,
   trimEnd: number,
+  trackNumber?: number,
 ): Promise<{ samples: Float32Array; sampleRate: number; mediaStart: number } | null> {
   const windowStart = Math.max(0, trimStart - PREROLL_SECONDS);
   const windowEnd = Math.max(windowStart + GAP_SECONDS, trimEnd);
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
 
   try {
-    const track = await input.getPrimaryAudioTrack();
+    const track = await pickAudioTrack(input, trackNumber);
     if (!track) return null;
 
     const sink = new AudioBufferSink(track);

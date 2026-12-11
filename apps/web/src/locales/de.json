@@ -4611,5 +4611,10 @@
   "This post isn't saved yet. Wait a moment and try again.": "Dieser Beitrag ist noch nicht gespeichert. Warte kurz und versuch es noch einmal.",
   "None of this post's networks can publish from plan.video.": "Keines der Netzwerke dieses Beitrags kann von plan.video aus posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Das Video des Projekts wurde nicht exportiert, der Beitrag hat also kein Video. Öffne ihn, wiederhole den Export oder hänge ein Video an und poste ihn dann erneut.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Die Medien des Beitrags sind nie im Speicher von plan.video angekommen. Öffne plan.video in dem Browser, in dem er erstellt wurde, und poste ihn dann erneut."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Die Medien des Beitrags sind nie im Speicher von plan.video angekommen. Öffne plan.video in dem Browser, in dem er erstellt wurde, und poste ihn dann erneut.",
+  "Audio track": "Audiospur",
+  "Track {number}": "Spur {number}",
+  "No speech found on audio track {number}.": "Auf Audiospur {number} wurde keine Sprache gefunden.",
+  "Which track is your voice on?": "Auf welcher Spur ist deine Stimme?",
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Dieses Video hat {count, plural, one {# Audiospur} other {# Audiospuren}}. Die Untertitel entstehen aus der Spur, die du wählst, und deine nächsten Videos nutzen sie auch."
 }

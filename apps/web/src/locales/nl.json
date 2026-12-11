@@ -4611,5 +4611,10 @@
   "This post isn't saved yet. Wait a moment and try again.": "Deze post is nog niet opgeslagen. Wacht even en probeer het opnieuw.",
   "None of this post's networks can publish from plan.video.": "Geen van de netwerken van deze post kan vanuit plan.video posten.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "De video van het project is niet geëxporteerd, dus de post heeft geen video. Open hem, probeer de export opnieuw of voeg een video toe en plaats de post opnieuw.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "De media van de post zijn nooit in de opslag van plan.video aangekomen. Open plan.video in de browser waarin hij is gemaakt en plaats hem opnieuw.",
+  "Audio track": "Audiospoor",
+  "Track {number}": "Spoor {number}",
+  "No speech found on audio track {number}.": "Geen spraak gevonden op audiospoor {number}.",
+  "Which track is your voice on?": "Op welk spoor staat je stem?",
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Deze video heeft {count, plural, one {# audiospoor} other {# audiosporen}}. De ondertitels worden gemaakt van het spoor dat je kiest, en je volgende video's gebruiken het ook."
 }

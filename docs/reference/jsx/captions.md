@@ -32,6 +32,7 @@ Give `src` a transcript file — `.srt`, `.vtt`, or a transcript `.json` — and
 | `chars` | `number` | preset default | Most characters on screen at once, spaces not counted. |
 | `linger` | `number` | `0.3` | Seconds the words stay after the last of them is said, unless the next line starts first. |
 | `seed` | `number` | `0` | Joins the transcript cache key — see [Caching](#caching). Ignored when `src` is set. |
+| `audioTrack` | `number` | main track | Which audio track of each video the words are heard on, counted from 1, for recordings with several (a mic on its own track). A video with fewer tracks is heard on its main one. Joins the cache key; ignored when `src` is set. |
 | `offsetX`, `offsetY` | `number` | `0` | Render-time nudge in px on top of the preset placement; subpixel values are kept. A slide animation drives the same channel and wins while it plays. |
 | `start`, `end`, `sourceIn`, `sourceOut` | `Time` | full transcript | Trim which stretch of the transcript is captioned, using the same [timing](./timing.md) semantics as media nodes. See [Trimming](#trimming). |
 | `id`, `name` | `string` | see [elements.md](./elements.md#common-props) | Address and label. |
@@ -50,7 +51,7 @@ Each preset groups words its own way. `words` and `chars` take that over: a line
 
 ## Caching
 
-A transcript is cached under **the scene's id and the `seed`**, and the cached asset is reused whenever that pair comes up again — so reopening a project transcribes nothing and consumes no credits.
+A transcript is cached under **the scene's id, the `seed` and the `audioTrack`**, and the cached asset is reused whenever they come up again — so reopening a project transcribes nothing and consumes no credits.
 
 The audio itself is not part of the key. **Recutting a scene does not re-transcribe it**: to pick up changed audio, bump `seed`. A value used before replays that take from cache; a value that has not been used for this scene transcribes it again, which costs credits.
 

@@ -4611,5 +4611,10 @@
   "This post isn't saved yet. Wait a moment and try again.": "Esta publicação ainda não foi salva. Aguarde um momento e tente de novo.",
   "None of this post's networks can publish from plan.video.": "Nenhuma das redes desta publicação pode publicar pelo plan.video.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "O vídeo do projeto não foi exportado, então a publicação está sem vídeo. Abra-a, tente exportar de novo ou anexe um vídeo e publique de novo.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "A mídia da publicação nunca chegou ao armazenamento do plan.video. Abra o plan.video no navegador em que ela foi criada e publique de novo."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "A mídia da publicação nunca chegou ao armazenamento do plan.video. Abra o plan.video no navegador em que ela foi criada e publique de novo.",
+  "Audio track": "Faixa de áudio",
+  "Track {number}": "Faixa {number}",
+  "No speech found on audio track {number}.": "Nenhuma fala encontrada na faixa de áudio {number}.",
+  "Which track is your voice on?": "Em qual faixa está a sua voz?",
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Este vídeo tem {count, plural, one {# faixa de áudio} other {# faixas de áudio}}. As legendas são feitas a partir da que você escolher, e seus próximos vídeos também vão usá-la."
 }

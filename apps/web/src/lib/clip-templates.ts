@@ -28,7 +28,7 @@ export type ClipLook = {
   layout: string | null;
   /** Where the layout's other boxes sit (game UI, second camera…), as shares of the source. */
   crops: Crops;
-  captions: Omit<ClipEdit["captions"], "off">;
+  captions: Omit<ClipEdit["captions"], "off" | "track">;
   hook: Omit<ClipEdit["hook"], "text">;
   /** Where the kills were put and their size, when moved; left out, the clip keeps its own. */
   killfeed: { names: KillNames; animation: KillfeedAnimation; vibrate: boolean; shine: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
@@ -68,7 +68,7 @@ function otherCrops(layout: string, crops: Crops): Crops {
 
 export function lookOf(clip: ClipEdit): ClipLook {
   const layout = usesFacecam(clip.layout) ? clip.layout : null;
-  const { off: _off, ...captions } = clip.captions;
+  const { off: _off, track: _track, ...captions } = clip.captions;
   const { text: _text, ...hook } = clip.hook;
   // Set by "use on all"; otherwise the latest caption picture's own.
   const pictureStyle = clip.pictureStyle ?? clip.images?.findLast((image) => image.on === "captions" && image.style)?.style;
@@ -103,8 +103,10 @@ function tagLook(tag: ClipTag): Omit<ClipTag, "name"> {
  * box can then be dragged into place); clips not looked at yet get it when their facecam is.
  */
 export function applyLook(clip: ClipEdit, look: ClipLook, anyLayout = false): ClipEdit {
-  const { off } = clip.captions;
-  clip.captions = { ...look.captions, ...(off ? { off } : {}) };
+  const { off, track } = clip.captions;
+  // Looks saved while the track went with them still carry one.
+  const { track: _track, ...style } = look.captions as ClipEdit["captions"];
+  clip.captions = { ...style, ...(off ? { off } : {}), ...(track !== undefined ? { track } : {}) };
   clip.hook = { ...look.hook, text: clip.hook.text, on: look.hook.on && (clip.hook.on || clip.from === "found") };
   clip.killfeed = { on: false, looked: false, kills: [], ...clip.killfeed, ...look.killfeed };
   if (look.lines) clip.lines = { ...look.lines };

@@ -114,14 +114,14 @@ export class EditorGenAi extends GenAi {
     return promise;
   }
 
-  /** Keyed by scene id + seed: the same pair is the same transcript across sessions; a new seed transcribes again. */
-  public async transcribe(world: World, scene: Entity, seed: number): Promise<Asset> {
+  /** Keyed by scene id + seed + track: the same is the same transcript across sessions; a new seed transcribes again. */
+  public async transcribe(world: World, scene: Entity, seed: number, track = 0): Promise<Asset> {
     await named(scene);
-    const key = transcriptKey(scene, seed);
+    const key = transcriptKey(scene, seed, track);
     return this.generated(
       key,
       () => ({ type: "TRANSCRIPT", name: `${this.nextCaptionsName()}.json`, title: FAILURE_TITLES.transcript }),
-      (partial) => this.runTranscription(world, scene, key, partial),
+      (partial) => this.runTranscription(world, scene, key, partial, track),
     );
   }
 
@@ -283,7 +283,7 @@ export class EditorGenAi extends GenAi {
     }
   }
 
-  private async runTranscription(world: World, scene: Entity, key: string, partial: PartialAsset): Promise<Asset> {
+  private async runTranscription(world: World, scene: Entity, key: string, partial: PartialAsset, track: number): Promise<Asset> {
     assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to the scene to generate captions."));
 
     // Each clip's own audio: a re-rendered mix resamples and reschedules the sound, and the
@@ -293,7 +293,7 @@ export class EditorGenAi extends GenAi {
     const placed = (
       await Promise.all(clips.map(async (clip, index) => {
         try {
-          const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd);
+          const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd, track);
           if (!extracted) return [];
           // Each clip is heard on its own, and its voices are numbered from the first again.
           const voice = (speaker: string) => `${index}:${speaker}`;
@@ -310,6 +310,8 @@ export class EditorGenAi extends GenAi {
       }))
     ).flat();
 
+    // The scene mix only ever holds each file's main track: captioning it would caption the wrong voices.
+    assert(placed.length > 0 || track <= 1, t("No speech found on audio track {number}.", { number: track }));
     // An empty clip read must not win: the scene mix already produced captions for this video.
     const heard = placed.length > 0
       ? segmentWords(placed)
@@ -594,11 +596,12 @@ async function named(scene: Entity): Promise<void> {
 }
 
 /** A scene without a source stamp falls back to its entity id, which only holds within the session. */
-function transcriptKey(scene: Entity, seed: number): string {
+function transcriptKey(scene: Entity, seed: number, track: number): string {
   const source = scene.get(Source)?.value;
   const locator = source ? parseSource(source)?.locator : undefined;
   const sceneId = typeof locator === "string" ? locator : source ?? String(scene.id());
-  return `transcript:v1:${sceneId}:${seed}`;
+  // The main track keeps the key every transcript made before track picking has.
+  return `transcript:v1:${sceneId}:${seed}${track > 1 ? `:track${track}` : ""}`;
 }
 
 async function hearSpeech(speech: SpeechWav): Promise<Transcript> {

@@ -4611,5 +4611,10 @@
   "This post isn't saved yet. Wait a moment and try again.": "Bu gönderi henüz kaydedilmedi. Biraz bekle ve yeniden dene.",
   "None of this post's networks can publish from plan.video.": "Bu gönderinin ağlarından hiçbiri plan.video'dan yayın yapamıyor.",
   "The project's video didn't export, so the post has no video. Open it, retry the export or attach a video, then post it again.": "Projenin videosu dışa aktarılmadı, bu yüzden gönderide video yok. Gönderiyi aç, dışa aktarmayı yeniden dene veya video ekle, sonra yeniden yayınla.",
-  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla."
+  "The post's media never reached plan.video's storage. Open plan.video in the browser it was made in, then post it again.": "Gönderinin medyası plan.video depolamasına hiç ulaşmadı. plan.video'yu gönderinin oluşturulduğu tarayıcıda aç, sonra yeniden yayınla.",
+  "Audio track": "Ses kanalı",
+  "Track {number}": "Kanal {number}",
+  "No speech found on audio track {number}.": "{number}. ses kanalında konuşma bulunamadı.",
+  "Which track is your voice on?": "Sesin hangi kanalda?",
+  "This video has {count, plural, one {# audio track} other {# audio tracks}}. Captions are made from the one you pick, and your next videos use it too.": "Bu videoda {count, plural, one {# ses kanalı} other {# ses kanalı}} var. Altyazılar seçtiğin kanaldan yapılır ve sonraki videoların da onu kullanır."
 }

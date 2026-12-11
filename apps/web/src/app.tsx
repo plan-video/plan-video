@@ -46,6 +46,7 @@ const UpgradeDialog = page(() => import('@/components/upgrade-dialog'), (module)
 const PurchaseSuccess = page(() => import('@/components/purchase-success'), (module) => module.PurchaseSuccess);
 const GuestAccountDialog = page(() => import('@/components/guest-account-dialog'), (module) => module.GuestAccountDialog);
 const CaptionsOutDialog = page(() => import('@/components/captions-out-dialog'), (module) => module.CaptionsOutDialog);
+const CaptionTrackDialog = page(() => import('@/components/caption-track-dialog'), (module) => module.CaptionTrackDialog);
 const ClipsOutDialog = page(() => import('@/components/clips-out-dialog'), (module) => module.ClipsOutDialog);
 const GuestFrame = page(() => import('@/components/guest-frame'), (module) => module.GuestFrame);
 
@@ -123,6 +124,7 @@ function SignedInDialogs() {
         <UpgradeDialog />
         <PurchaseSuccess />
         <CaptionsOutDialog />
+        <CaptionTrackDialog />
         <ClipsOutDialog />
       </Suspense>
     </Show>

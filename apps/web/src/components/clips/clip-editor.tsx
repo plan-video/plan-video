@@ -30,9 +30,10 @@ import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route
 import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
 import { cx } from "@/lib/cva";
+import { captionTrackFor, chooseCaptionTrack, rememberCaptionTrack, rememberedCaptionTrack } from "@/lib/caption-track";
 import { voiceLevels, quietVoices } from "@/lib/caption-voices";
 import type { TimeRange } from "@/lib/caption-edit";
-import { audioPeaks, extractSpeechWav } from "@/lib/clip-audio";
+import { audioPeaks, audioTrackNames, extractSpeechWav } from "@/lib/clip-audio";
 import {
   clipCuts,
   clipLength,
@@ -48,7 +49,7 @@ import {
 } from "@/lib/clip-cuts";
 import { layoutAt } from "@/lib/clip-layouts";
 import { postLayout } from "@/lib/post-builder";
-import { KILL_SIZE, clipKills, clipTimeline, clock, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
+import { KILL_SIZE, clipKills, clipTimeline, clock, hearOnTrack, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
@@ -917,7 +918,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const loaded = media();
     if (!loaded) return false;
     const { range } = props.clip;
-    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end));
+    const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), props.clip.captions.track);
     if (!speech) {
       props.update((clip) => {
         clip.words = [];
@@ -951,8 +952,44 @@ export function ClipEditor(props: ClipEditorProps) {
     return listening;
   };
 
+  const [fetchedTracks] = createResource(
+    () => media()?.file,
+    (file) => audioTrackNames(file),
+  );
+  const audioTracks = () => settled(fetchedTracks) ?? [];
+
+  /**
+   * The track the captions were heard on, or will be; null while it's the person's to pick, which they're asked
+   * as captions are made. Words heard before tracks could be picked came from the main one.
+   */
+  const captionTrack = () =>
+    props.clip.captions.track ?? (props.clip.heard ? 1 : captionTrackFor(audioTracks().length, rememberedCaptionTrack()));
+
+  /** A track heard before gets its words back; any other is heard now. */
+  function hearTrack(track: number) {
+    if (captioning() || track === captionTrack()) return;
+    rememberCaptionTrack(track);
+    let kept = false;
+    props.update((clip) => {
+      kept = hearOnTrack(clip, track);
+    });
+    if (!kept) void caption();
+  }
+
   async function caption() {
     try {
+      // Picked before anything is heard, so the hours aren't spent on the wrong track first.
+      const loaded = media();
+      if (loaded && props.clip.captions.track === undefined) {
+        const names = await audioTrackNames(loaded.file);
+        if (names.length > 1) {
+          const track = await chooseCaptionTrack(names);
+          if (track === null) return;
+          props.update((clip) => {
+            clip.captions.track = track;
+          });
+        }
+      }
       await hear();
     } catch (error) {
       if (error instanceof CaptionsRanOut) return;
@@ -1440,6 +1477,9 @@ export function ClipEditor(props: ClipEditorProps) {
           onSeek={seekTo}
           captioning={captioning()}
           onCaption={() => void caption()}
+          audioTracks={captionTrack() === null ? [] : audioTracks()}
+          audioTrack={captionTrack() ?? 1}
+          onAudioTrack={hearTrack}
           finding={finding()}
           onFindFacecam={() => void findFacecam()}
           onCrops={() => setStage("crop")}

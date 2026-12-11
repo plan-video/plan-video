@@ -3,8 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { describe, expect, it } from "vitest";
+// The browser build: the server one Node resolves to keeps no proxies, and the clip is saved by cloning what they hold.
+// @ts-expect-error -- the same module as solid-js/store, without a declaration file of its own
+import * as browserStore from "solid-js/store/dist/store.js";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, addFreePicture, hearOnTrack, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength, toClipTime } from "./clip-cuts";
@@ -587,5 +590,38 @@ describe("clip studio", () => {
     setLinePictures(clip, [1010.5], { blob: new Blob(), width: 64, height: 64 });
     expect(clip.images!.map((image) => image.at)).toEqual([1010.5]);
     expect(captionImages(clip).map(({ start }) => start)).toEqual([toClipTime(clip, 1010.5)]);
+  });
+
+  it("keeps the words heard on each audio track, so going back to one is free and keeps its fixes", () => {
+    const clip = clipFromMoment(moment, video);
+    clip.captions.track = 1;
+    clip.words[1] = { ...clip.words[1]!, text: "No" };
+    clip.captions.off = ["speaker_1"];
+
+    expect(hearOnTrack(clip, 2)).toBe(false);
+    expect([clip.captions.track, clip.heard, clip.words, clip.captions.off]).toEqual([2, false, [], undefined]);
+    clip.words = [{ text: "mic", start: 1010, end: 1010.4 }];
+    clip.heard = true;
+
+    expect(hearOnTrack(clip, 1)).toBe(true);
+    expect([clip.captions.track, clip.heard, clip.words[1]!.text, clip.captions.off]).toEqual([1, true, "No", ["speaker_1"]]);
+    expect(hearOnTrack(clip, 2)).toBe(true);
+    expect(clip.words.map((word) => word.text)).toEqual(["mic"]);
+  });
+
+  it("keeps another track's words as plain data in the editor's store, so the clip still saves", () => {
+    const { createStore, produce, unwrap } = browserStore as typeof import("solid-js/store");
+    const [state, set] = createStore({ clip: clipFromMoment(moment, video) });
+    set("clip", produce((clip) => void hearOnTrack(clip, 2)));
+    set("clip", produce((clip) => void (clip.heard = true)));
+    set("clip", produce((clip) => void hearOnTrack(clip, 1)));
+    expect(() => structuredClone(unwrap(state))).not.toThrow();
+  });
+
+  it("forgets nothing about a track it was never heard on", () => {
+    const clip = clipFromMoment({ ...moment, words: [], heard: false }, video);
+    expect(hearOnTrack(clip, 3)).toBe(false);
+    expect(hearOnTrack(clip, 1)).toBe(false);
+    expect(clip.heardTracks).toBeUndefined();
   });
 });
