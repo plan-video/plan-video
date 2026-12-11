@@ -113,7 +113,7 @@ Under the preview, the timeline shows the clip's frames, what's said (a line for
 - **Download**, the arrow button beside it, saves it as an MP4.
 - **Open in editor** makes it a project in the [video editor](/docs/editor), where you can change it in every way.
 
-On Free, and in [guest mode](/try), clips you download carry a small plan.video mark in the top right, also when you save them from the editor. Clips you schedule through plan.video go out without it. If you put your channel tag or something else there, the mark moves to the top left. The preview shows it where it will be. Handing such a clip to Premiere Pro or Resolve from the editor needs a paid plan or a trial, since that passes on the video itself. **Remove watermark**, above the preview, offers a [free trial](/docs/plans-and-billing), or an upgrade if you've had one. On a paid plan or a trial, clips export clean, even ones you made on Free.
+Clips download and post without a watermark, on every plan.
 
 You can go back and forth. Change the clip here after editing it in the editor, and the next project made from it keeps the layers you added in the editor: your own sounds, pictures, videos and text. Changes you made there to Clip Studio's own layers, like its captions, are made again from Clip Studio. The last version stays in Projects.
 
