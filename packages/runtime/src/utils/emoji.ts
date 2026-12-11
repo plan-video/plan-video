@@ -96,7 +96,7 @@ export function drawText(ctx: Ctx, text: string, x: number, y: number, stroke = 
 	const align = ctx.textAlign;
 	const width = align === 'left' || align === 'start' ? 0 : ctx.measureText(text).width;
 	let cursor = align === 'center' ? x - width / 2 : align === 'right' || align === 'end' ? x - width : x;
-	const size = Number(/(\d*\.?\d+)px/.exec(ctx.font)?.[1] ?? 16);
+	const size = Number.parseFloat(ctx.font.split(' ').find((part) => part.endsWith('px')) ?? '') || 16;
 	ctx.textAlign = 'left';
 	for (const piece of cut) {
 		const metrics = ctx.measureText(piece.text);
