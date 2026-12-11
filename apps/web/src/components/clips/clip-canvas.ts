@@ -8,7 +8,7 @@
 import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
-import { chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
+import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat, paintChatBox } from "@/lib/clip-chat-messages";
 import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines } from "@/lib/post-builder";
@@ -686,6 +686,9 @@ function drawTag(ctx: CanvasRenderingContext2D, clip: ClipEdit, picture: DrawnTa
 /** Chat messages' ids among the boxes that can be picked up in the preview start with this. */
 export const CHAT_BOX = "chat:";
 
+/** The chat box, as one thing to pick up in the preview: it moves by its left edge and bottom. */
+export const CHAT_STACK = `${CHAT_BOX}*`;
+
 let bakedChats = new Map<string, Promise<HTMLCanvasElement | null>>();
 
 /** The clip's chat messages drawn, by id; ones that fail are left out. */
@@ -696,7 +699,7 @@ export async function drawClipChats(clip: ClipEdit): Promise<DrawnImages> {
   for (const chat of clip.chats ?? []) {
     if (!chat.text.trim()) continue;
     const key = chatKey(look, chat);
-    const picture = bakedChats.get(key) ?? kept.get(key) ?? drawChat(look, chat.text).catch(() => null);
+    const picture = bakedChats.get(key) ?? kept.get(key) ?? drawChat(look, chat).catch(() => null);
     kept.set(key, picture);
     const canvas = await picture;
     if (canvas) drawn.set(chat.id, canvas);
@@ -712,9 +715,17 @@ function drawChats(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, 
     const picture = chats.get(entry.chat.id);
     return picture ? [{ ...entry, picture, height: picture.height }] : [];
   });
+  const look = chatLookOf(clip);
+  if (look.style === "box") {
+    const painted = paintChatBox(ctx, shown, shown.map((entry) => entry.picture), look, time, scale);
+    if (painted) boxes.push({ id: CHAT_STACK, box: painted });
+    drawnBoxes.set(ctx, boxes);
+    return;
+  }
   const places = chatPlaces(shown);
-  const motion = chatMotion(chatLookOf(clip));
-  for (const [i, { chat, start, end, picture }] of shown.entries()) {
+  const motion = chatMotion(look);
+  for (const [i, { chat, start, picture }] of shown.entries()) {
+    const { end } = places[i]!;
     if (time < start || time >= end) continue;
     const box = captionImageBox(null, { width: picture.width, height: picture.height, ...places[i]! });
     boxes.push({ id: CHAT_BOX + chat.id, box });
@@ -855,12 +866,13 @@ function placedBoxes(ctx: CanvasRenderingContext2D, clip: ClipEdit, slots: Slot[
     const own = captionsMiddle === null ? undefined : ownCaptionPlace(clip, start, end);
     boxes.push(captionImageBox(own === undefined ? captionsMiddle : own * LAYOUT_HEIGHT, { width: picture.width, height: picture.height, x: style.x, y: style.y }));
   }
-  if (chats?.size) {
+  if (chats?.size && chatLookOf(clip).style === "box") boxes.push(chatBoxArea(chatLookOf(clip)));
+  else if (chats?.size) {
     const shown = clipChats(clip).flatMap((entry) => {
       const picture = chats.get(entry.chat.id);
       return picture ? [{ ...entry, picture, height: picture.height }] : [];
     });
-    chatPlaces(shown).forEach((place, i) => boxes.push(captionImageBox(null, { width: shown[i]!.picture.width, height: shown[i]!.picture.height, ...place })));
+    chatPlaces(shown).forEach(({ x, y }, i) => boxes.push(captionImageBox(null, { width: shown[i]!.picture.width, height: shown[i]!.picture.height, x, y })));
   }
   const hook = postHook(clip);
   boxes.push(...killBoxes);

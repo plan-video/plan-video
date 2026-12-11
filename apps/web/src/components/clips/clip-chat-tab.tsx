@@ -8,15 +8,18 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { fieldControl } from "@/components/publish/controls";
 import { Segmented } from "@/components/sidebar-left/extension-ui";
 import { SliderRow } from "@/components/ui/slider-row";
-import { CHAT_INS, CHAT_LOOK, CHAT_LOOPS, CHAT_SECONDS, CHAT_SOUNDS, chatLookOf, drawChat, type ClipChatLook } from "@/lib/clip-chat-messages";
+import { CHAT_BOX_SECONDS, CHAT_INS, CHAT_LOOK, CHAT_LOOPS, CHAT_SECONDS, CHAT_SOUNDS, CHAT_STYLES, chatLookOf, drawChat, type ChatStyle, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
+import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { CHAT_BADGES, TIKTOK_NAME_COLOR, type ChatPlatform } from "@/lib/live-chat";
 import { SOUND_FX, type SoundFxId } from "@/lib/sound-fx";
+import { hasChatReplay, nameColor } from "@/lib/stream-chat";
 
 import { tryEffect } from "./effect-sounds";
 import { Section, tileBackdrop, useStill } from "./inspector-parts";
+import { StreamChatPicker } from "./stream-chat-picker";
 
 import type { StreamVideo } from "@/lib/stream-clips";
 
@@ -49,12 +52,12 @@ export function ChatTab(props: ChatTabProps) {
   const at = () => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at ?? props.clip.start)) * 100) / 100;
   const swatches = () => (look().platform === "tiktok" ? [TIKTOK_NAME_COLOR, ...SWATCHES.slice(0, 5)] : SWATCHES);
   const still = useStill(() => props.source ?? null);
-  const sample = () => draft().trim() || chats().at(-1)?.text || t("no way he hit that");
+  const sample = () => draft().trim() || chats().findLast((chat) => !chat.name)?.text || t("no way he hit that");
   const [bubble] = createResource(
     () => JSON.stringify([look().platform, look().name, look().color, look().badges, sample()]),
     async (key) => {
       const [platform, name, color, badges, text] = JSON.parse(key) as [ChatPlatform, string, string, string[], string];
-      return (await drawChat({ ...CHAT_LOOK, platform, name, color, badges }, text)).toDataURL("image/png");
+      return (await drawChat({ ...CHAT_LOOK, platform, name, color, badges }, { text })).toDataURL("image/png");
     },
   );
 
@@ -62,6 +65,10 @@ export function ChatTab(props: ChatTabProps) {
     props.update((clip) => {
       clip.chatLook = { ...clip.chatLook, ...change };
     });
+
+  /** A chat box keeps messages up long enough to read as they rise; pop-ups go back within their own limit. */
+  const setStyle = (style: ChatStyle) =>
+    setLook({ style, seconds: style === "box" ? Math.max(look().seconds, CHAT_BOX_SECONDS) : Math.min(look().seconds, CHAT_SECONDS.most) });
 
   /** Kept in the grid's order, the way the apps line them up. */
   const toggleBadge = (id: string) => {
@@ -134,6 +141,10 @@ export function ChatTab(props: ChatTabProps) {
         </button>
       </div>
 
+      <Show when={hasChatReplay(props.video.id) && !inGuestMode()}>
+        <StreamChatPicker video={props.video} clip={props.clip} update={props.update} onSeek={props.onSeek} />
+      </Show>
+
       <Show when={chats().length}>
         <Section title={t("On this clip")}>
           <ul class="flex flex-col gap-1">
@@ -148,6 +159,11 @@ export function ChatTab(props: ChatTabProps) {
                   >
                     {clock(Math.max(0, chat.at - props.clip.start), true)}
                   </button>
+                  <Show when={chat.name}>
+                    <span class="max-w-24 shrink-0 truncate text-xs font-semibold" style={{ color: nameColor(chat.color) }}>
+                      {chat.name}
+                    </span>
+                  </Show>
                   <input
                     type="text"
                     value={chat.text}
@@ -180,6 +196,12 @@ export function ChatTab(props: ChatTabProps) {
       </Show>
 
       <Section title={t("Look")}>
+        <div class="flex flex-col gap-1.5">
+          <Segmented options={CHAT_STYLES.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={look().style} label={t("How messages show")} onChange={setStyle} />
+          <span class="text-xs text-muted-foreground">
+            {look().style === "box" ? t("New messages push the older ones up, like stream chat. Drag the box on the preview to move it.") : t("Each message pops up on its own.")}
+          </span>
+        </div>
         <Segmented options={PLATFORMS} value={look().platform} label={t("Chat look")} onChange={(platform) => setLook({ platform, color: platform === "tiktok" ? TIKTOK_NAME_COLOR : CHAT_LOOK.color, badges: [] })} />
         <label class="flex flex-col gap-1.5">
           <span class="text-xs text-muted-foreground">{t("Name")}</span>
@@ -264,23 +286,25 @@ export function ChatTab(props: ChatTabProps) {
           label={t("Each one shows for")}
           value={look().seconds}
           min={CHAT_SECONDS.least}
-          max={CHAT_SECONDS.most}
+          max={look().style === "box" ? CHAT_SECONDS.boxMost : CHAT_SECONDS.most}
           step={0.5}
           values={<span class="text-xs tabular-nums text-foreground">{t("{seconds} s", { seconds: look().seconds })}</span>}
           onChange={(seconds) => setLook({ seconds: Math.round(seconds * 2) / 2 })}
         />
       </Section>
 
-      <Section title={t("Animation")}>
-        <div class="flex flex-col gap-1.5">
-          <span class="text-xs text-muted-foreground">{t("Comes in")}</span>
-          <Segmented options={CHAT_INS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={look().comeIn} label={t("Comes in")} onChange={(comeIn) => setLook({ comeIn })} />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <span class="text-xs text-muted-foreground">{t("While it's up")}</span>
-          <Segmented options={CHAT_LOOPS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={look().loop} label={t("While it's up")} onChange={(loop) => setLook({ loop })} />
-        </div>
-      </Section>
+      <Show when={look().style === "pops"}>
+        <Section title={t("Animation")}>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs text-muted-foreground">{t("Comes in")}</span>
+            <Segmented options={CHAT_INS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={look().comeIn} label={t("Comes in")} onChange={(comeIn) => setLook({ comeIn })} />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs text-muted-foreground">{t("While it's up")}</span>
+            <Segmented options={CHAT_LOOPS.map((entry) => ({ id: entry.id, label: t(entry.label) }))} value={look().loop} label={t("While it's up")} onChange={(loop) => setLook({ loop })} />
+          </div>
+        </Section>
+      </Show>
 
       <Section title={t("Sound")}>
         <div role="radiogroup" aria-label={t("Sound each message comes in with")} class="grid grid-cols-3 gap-1.5">

@@ -289,6 +289,9 @@ async function inChatTurn(work) {
   }
 }
 
+/** An emote's picture on Twitch's own server, which lets any page draw it. */
+export const twitchEmote = (id) => `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/static/dark/3.0`;
+
 async function commentsAt(vod, offset, fetchImpl) {
   const payload = await inChatTurn(() => gql(
     [{ operationName: "VideoCommentsByOffsetOrCursor", variables: { videoID: vod, contentOffsetSeconds: offset }, extensions: { persistedQuery: { version: 1, sha256Hash: COMMENTS_QUERY } } }],
@@ -299,10 +302,17 @@ async function commentsAt(vod, offset, fetchImpl) {
     id: node?.id,
     t: Number(node?.contentOffsetSeconds) || 0,
     text: (node?.message?.fragments ?? []).map((part) => part?.text ?? "").join("").slice(0, 200),
+    emotes: Object.fromEntries((node?.message?.fragments ?? []).flatMap((part) => (part?.emote?.emoteID ? [[String(part.text ?? "").trim(), twitchEmote(part.emote.emoteID)]] : []))),
+    name: String(node?.commenter?.displayName || node?.commenter?.login || ""),
+    color: String(node?.message?.userColor ?? ""),
+    badges: (node?.message?.userBadges ?? []).map((badge) => badge?.setID).filter(Boolean),
   }));
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A scan holds a whole broadcast's chat, so it keeps only what it weighs. */
+const brief = (message) => ({ t: message.t, text: message.text });
 
 /**
  * Chat replay for [from, to), where `pageAt(second)` answers the page of `{ id, t, text }` around that second.
@@ -311,7 +321,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * empty page, so an empty one is asked again before moving on. When a page covers less than `step` seconds
  * the rest of that step is skipped, and its messages weigh for the whole step so busy stretches still read as busy.
  */
-async function chatBetween(pageAt, from, to, step, pause, signal, reached = () => {}) {
+async function chatBetween(pageAt, from, to, step, pause, signal, reached = () => {}, keep = brief) {
   const seen = new Set();
   const messages = [];
   let at = from;
@@ -335,7 +345,7 @@ async function chatBetween(pageAt, from, to, step, pause, signal, reached = () =
       last = Math.max(last, message.t);
       if (!message.id || seen.has(message.id)) continue;
       seen.add(message.id);
-      fresh.push({ t: message.t, text: message.text });
+      fresh.push(keep(message));
     }
     if (page.at(-1).t >= to || !fresh.length || last - at >= step) {
       messages.push(...fresh);
@@ -354,6 +364,14 @@ async function chatBetween(pageAt, from, to, step, pause, signal, reached = () =
   reached(to - from);
   return messages;
 }
+
+/** Every message of [from, to) with who wrote it, read whole rather than in samples, for showing on a clip. */
+export function readChatStretch(pageAt, from, to, { pause = wait, signal } = {}) {
+  return chatBetween(pageAt, from, to, 0, pause, signal, () => {}, ({ id, ...message }) => message);
+}
+
+/** A Twitch broadcast's messages in [from, to); see `readChatStretch`. */
+export const twitchChatStretch = (vod, from, to, { fetchImpl = fetch, ...options } = {}) => readChatStretch((at) => commentsAt(vod, at, fetchImpl), from, to, options);
 
 /** The whole broadcast's chat; see `readChatBy`. */
 export function readChat(vod, seconds, { fetchImpl = fetch, ...options } = {}) {

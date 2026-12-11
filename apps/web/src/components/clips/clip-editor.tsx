@@ -47,6 +47,7 @@ import {
   withCuts,
   type Cut,
 } from "@/lib/clip-cuts";
+import { CHAT_BOX_LEFT_MOST, chatLookOf } from "@/lib/clip-chat-messages";
 import { layoutAt } from "@/lib/clip-layouts";
 import { postLayout } from "@/lib/post-builder";
 import { KILL_SIZE, clipKills, clipTimeline, clock, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, type TrackHeard, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
@@ -69,7 +70,7 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
 import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
-import { CHAT_BOX, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookDrawn, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
+import { CHAT_BOX, CHAT_STACK, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookDrawn, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
 import { addTextAt, editingText, setEditingText } from "./clip-text-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
@@ -330,7 +331,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const id = chosenBox();
     setChosenBox(null);
     // Its kills go one at a time, in the Killfeed panel or on the timeline.
-    if (!id || id === KILLFEED_ID) return;
+    if (!id || id === KILLFEED_ID || id === CHAT_STACK) return;
     if (editingPicture() === id) setEditingPicture(null);
     if (TEXT_BOX + editingText() === id) setEditingText(null);
     const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images, texts: props.clip.texts }));
@@ -464,7 +465,10 @@ export function ClipEditor(props: ClipEditorProps) {
     if (hit.id === TAG_ID || hit.id.startsWith(CHAT_BOX)) {
       showInspectorTab("extras");
       openExtension(hit.id === TAG_ID ? TAG_EXTENSION : CHAT_EXTENSION);
-      dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
+      const { box } = chatLookOf(props.clip);
+      // The chat box moves by its left edge and bottom, wherever its messages happen to be.
+      if (hit.id === CHAT_STACK) dragged = { id: hit.id, dx: at.x - box.x * LAYOUT_WIDTH, dy: at.y - box.y * LAYOUT_HEIGHT };
+      else dragged = { id: hit.id, dx: at.x - (hit.box.x + hit.box.width / 2), dy: at.y - (hit.box.y + hit.box.height / 2) };
       hold(event);
       return;
     }
@@ -578,6 +582,12 @@ export function ClipEditor(props: ClipEditorProps) {
       }
       if (id === TAG_ID) {
         clip.tag = { ...clipTagOf(clip.tag), x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+        return;
+      }
+      if (id === CHAT_STACK) {
+        const left = Math.min(CHAT_BOX_LEFT_MOST, Math.max(0, (at.x - dx) / LAYOUT_WIDTH));
+        const bottom = Math.min(1, Math.max(0.2, (at.y - dy) / LAYOUT_HEIGHT));
+        clip.chatLook = { ...clip.chatLook, box: { x: Math.round(left * 1000) / 1000, y: Math.round(bottom * 1000) / 1000 } };
         return;
       }
       if (id.startsWith(CHAT_BOX)) {

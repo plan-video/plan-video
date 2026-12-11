@@ -51,7 +51,7 @@ const CLIP_EXTENSIONS: ClipExtension[] = [
   {
     id: CHAT_EXTENSION,
     name: msg("Chat"),
-    summary: msg("Type a chat message and it pops up on your clip."),
+    summary: msg("Pick messages from the stream's chat, or type your own, and they pop up on your clip."),
     Cover: TwitchChatCover,
     Tab: ChatTab,
   },

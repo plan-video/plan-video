@@ -12,7 +12,8 @@ import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { soundStretch } from "@/lib/clip-audio";
 import { clipEffects, isVoiceover } from "@/lib/clip-sound-effects";
 import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
-import { chatLookOf, chatMotion, chatPlaces, clipChats, drawChat } from "@/lib/clip-chat-messages";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
+import { chatBoxBand, chatLookOf, chatMotion, chatPlaces, chatStackSpans, clipChats, drawChat, paintChatBox, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { clipLength } from "@/lib/clip-cuts";
 import { clipPictures, clipMade, clipPostOptions, hookImages, killMotion, killPlace, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { clipTagOf, tagIn, tagPng, tagWindow } from "@/lib/clip-tag";
@@ -145,13 +146,45 @@ async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions[
 /** The clip's chat messages as pictures for its project, on the post's clock, where they were put. */
 async function clipChatFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["images"]>> {
   const look = chatLookOf(clip);
-  const shown = await Promise.all(clipChats(clip).map(async (entry) => ({ ...entry, canvas: await drawChat(look, entry.chat.text) })));
+  const shown = await Promise.all(clipChats(clip).map(async (entry) => ({ ...entry, canvas: await drawChat(look, entry.chat) })));
+  if (look.style === "box") return chatBoxFiles(shown.map((entry) => ({ ...entry, height: entry.canvas.height })), look);
   const places = chatPlaces(shown.map((entry) => ({ ...entry, height: entry.canvas.height })));
   return Promise.all(
-    shown.map(async ({ canvas, start, end }, i) => {
-      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
-      if (!blob) throw new Error(t("A chat message couldn't be drawn."));
-      return { file: new File([blob], `chat-${i + 1}.png`, { type: "image/png" }), on: "captions" as const, start, end, ...places[i]!, ...chatMotion(look) };
+    shown
+      .map((entry, i) => ({ ...entry, ...places[i]!, i }))
+      .filter((entry) => entry.end > entry.start)
+      .map(async ({ canvas, start, end, x, y, i }) => {
+        const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+        if (!blob) throw new Error(t("A chat message couldn't be drawn."));
+        return { file: new File([blob], `chat-${i + 1}.png`, { type: "image/png" }), on: "captions" as const, start, end, x, y, ...chatMotion(look) };
+      }),
+  );
+}
+
+/** Frames a second while a chat box moves. */
+const CHAT_BOX_RATE = 30;
+
+/**
+ * The chat box for its project, a picture for each stretch it holds still and numbered frames while it moves,
+ * so a long clip with a busy chat stays light. Each is the box's band of the frame, full width.
+ */
+async function chatBoxFiles(shown: { start: number; end: number; height: number; canvas: HTMLCanvasElement }[], look: ClipChatLook): Promise<NonNullable<PostOptions["images"]>> {
+  const band = chatBoxBand(shown, look);
+  const height = Math.max(1, band.bottom - band.top);
+  const placed = { on: "captions" as const, x: 0.5, y: (band.top + height / 2) / LAYOUT_HEIGHT, in: "none" as const, out: "none" as const, loop: "none" as const };
+  const pictures = shown.map((entry) => entry.canvas);
+  const paint = async (time: number, name: string) => {
+    const canvas = new OffscreenCanvas(LAYOUT_WIDTH, height);
+    paintChatBox(canvas.getContext("2d")!, shown, pictures, look, time, 1, band.top);
+    return new File([await canvas.convertToBlob({ type: "image/png" })], name, { type: "image/png" });
+  };
+  return Promise.all(
+    chatStackSpans(shown).map(async ({ start, end, moving }, i) => {
+      if (!moving) return { file: await paint((start + end) / 2, `chat-box-${i + 1}.png`), start, end, ...placed };
+      const count = Math.max(1, Math.ceil((end - start) * CHAT_BOX_RATE - 1e-6));
+      const digits = String(count).length;
+      const frames = await Promise.all(Array.from({ length: count }, (_, frame) => paint(start + frame / CHAT_BOX_RATE, `frame-${String(frame + 1).padStart(digits, "0")}.png`)));
+      return { file: frames[0]!, moving: { frames, frameRate: CHAT_BOX_RATE, width: LAYOUT_WIDTH, height }, start, end, ...placed };
     }),
   );
 }

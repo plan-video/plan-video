@@ -4,9 +4,9 @@
 import { spawn } from "node:child_process";
 
 import { StreamError, pickVideo, piecesBetween, readPieces } from "./hls.mjs";
-import { curlFetch, findKickClips, findKickVideo, kickChannel, kickClipUrl, kickHeaders, kickStreamClips, parseKickLink, readKickChat } from "./kick.mjs";
-import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard, twitchChannel, twitchClipUrl, twitchStreamClips } from "./twitch.mjs";
-import { findYouTubeVideo, heatmapClips, parseYouTubeLink, youtubeAudio, youtubeChannel, youtubeChat, youtubeStretch } from "./youtube.mjs";
+import { curlFetch, findKickClips, findKickVideo, kickChannel, kickClipUrl, kickHeaders, kickChatStretch, kickStreamClips, parseKickLink, readKickChat } from "./kick.mjs";
+import { findPlaylists, findVideo, findViewerClips, parseTwitchLink, readChat, readStoryboard, twitchChannel, twitchChatStretch, twitchClipUrl, twitchStreamClips } from "./twitch.mjs";
+import { findYouTubeVideo, heatmapClips, parseYouTubeLink, youtubeAudio, youtubeChannel, youtubeChat, youtubeChatStretch, youtubeStretch } from "./youtube.mjs";
 import { pieceBytes } from "./audio.mjs";
 import { parseMaster } from "./hls.mjs";
 
@@ -149,6 +149,35 @@ export async function openSource(link, { fetchImpl = fetch, env = {}, dir, signa
     chat: (seconds, stop, onShare) => readChat(video.id, seconds, { fetchImpl, signal: stop, onShare }),
     clips: () => findViewerClips(video.id, fetchImpl),
   };
+}
+
+/** Badges by the names the chat look draws them under; each platform's own names for the same badge lead to one. */
+const BADGE_NAMES = { premium: "prime", partner: "verified", "artist-badge": "artist" };
+const DRAWN_BADGES = new Set(["broadcaster", "moderator", "vip", "founder", "subscriber", "verified", "prime", "turbo", "artist", "staff", "admin"]);
+
+/** Where an emote's picture may be read from: Twitch's and YouTube's servers, or Kick's through plan.video. */
+const EMOTE_URL = /^(https:\/\/static-cdn\.jtvnw\.net\/emoticons\/v2\/[\w-]+\/static\/dark\/3\.0|https:\/\/yt3\.ggpht\.com\/[\w=./-]+|\/api\/clips\/emote\?kick=\d{1,12})$/;
+
+/** A message as the browser gets it: a name, a #RRGGBB colour or "", only badges the chat look can draw, and its emotes' pictures by word. */
+export function chatEntry({ t, text, name = "", color = "", badges = [], emotes = {} }) {
+  const said = String(text).trim();
+  const drawn = [...new Set(badges.map((badge) => BADGE_NAMES[badge] ?? badge).filter((badge) => DRAWN_BADGES.has(badge)))];
+  const words = new Set(said.split(/\s+/));
+  const pictures = Object.entries(emotes).filter(([word, url]) => words.has(word) && word.length <= 50 && EMOTE_URL.test(String(url))).slice(0, 30);
+  return { t, text: said, name: String(name).trim().slice(0, 25), color: /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : "", badges: drawn, ...(pictures.length ? { emotes: Object.fromEntries(pictures) } : {}) };
+}
+
+/** Every chat message of [from, to) of a broadcast by its browser id, with who wrote it; [] where it kept no chat. */
+export async function stretchChat(id, from, to, { fetchImpl = fetch, env = {}, signal } = {}) {
+  const at = sourceOfId(id);
+  if (!at?.vod) return [];
+  let messages;
+  if (at.source === "kick") {
+    const ask = env.kickFetch ?? curlFetch;
+    messages = await kickChatStretch(await findKickVideo(at, ask), from, to, { fetchImpl: ask, signal });
+  } else if (at.source === "youtube") messages = await youtubeChatStretch(at.vod, from, to, { fetchImpl, signal });
+  else messages = await twitchChatStretch(at.vod, from, to, { fetchImpl, signal });
+  return messages.map(chatEntry).filter((message) => message.text);
 }
 
 /** The broadcast a link names, as safe to send, without opening its stream. */

@@ -4,7 +4,7 @@ import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleScan, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
+import { handleChannel, handleEmote, handleScan, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
 import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
@@ -879,4 +879,27 @@ test("without receipts nothing is heard twice", async () => {
   const { calls, fetchImpl, sound } = fakes();
   await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound });
   assert.ok(calls.headers.every((headers) => headers["X-Caption-Use"] === "scan"));
+});
+
+test("a Kick emote is read from Kick's emote files only, sent as the picture it is, and kept", async () => {
+  const asked = [];
+  const gif = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(20)]);
+  const kick = (bytes, status = 200) => async (url) => {
+    asked.push(String(url));
+    return new Response(bytes, { status, headers: { "content-type": "binary/octet-stream" } });
+  };
+  const ask = async (query, fetchImpl) => {
+    const res = { writeHead(status, headers) { Object.assign(this, { status, headers }); }, end(body) { this.body = body; } };
+    await handleEmote({ method: "GET", url: `/api/clips/emote?${query}`, headers: { "x-forwarded-for": "203.0.113.9" } }, res, env, fetchImpl);
+    return res;
+  };
+  const sent = await ask("kick=37226", kick(gif));
+  assert.deepEqual([sent.status, sent.headers["Content-Type"], sent.body.length], [200, "image/gif", 26]);
+  assert.deepEqual(asked, ["https://files.kick.com/emotes/37226/fullsize"]);
+  assert.equal((await ask("kick=37226", kick(null, 500))).status, 200, "kept, so Kick isn't asked again");
+  assert.equal(asked.length, 1);
+
+  await assert.rejects(ask("kick=1", kick("<html>not a picture</html>")), { status: 404 });
+  await assert.rejects(ask("kick=2", kick(null, 404)), { status: 404 });
+  for (const query of ["kick=../x", "kick=", "twitch=1"]) await assert.rejects(ask(query, kick(gif)), { status: 400 });
 });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { parsePieces, pickVideo } from "./hls.mjs";
-import { findPlaylists, findVideo, findViewerClips, parseStoryboard, parseTwitchLink, readChat, twitchChannel } from "./twitch.mjs";
+import { findPlaylists, findVideo, findViewerClips, parseStoryboard, parseTwitchLink, readChat, twitchChannel, twitchChatStretch } from "./twitch.mjs";
 
 test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.deepEqual(parseTwitchLink("https://www.twitch.tv/videos/2940471411?t=1h2m3s"), { vod: "2940471411" });
@@ -74,7 +74,7 @@ function fakeChat(messages, { emptyFirst = new Set() } = {}) {
     if (emptyFirst.delete(offset)) return Response.json([{ data: { video: { comments: { edges: [] } } } }]);
     const from = messages.findIndex((message) => message.t >= offset - 2);
     const page = from === -1 ? [] : messages.slice(from, from + 50);
-    return Response.json([{ data: { video: { comments: { edges: page.map((message) => ({ node: { id: message.id, contentOffsetSeconds: message.t, message: { fragments: [{ text: message.text }] } } })) } } } }]);
+    return Response.json([{ data: { video: { comments: { edges: page.map((message) => ({ node: { id: message.id, commenter: { displayName: message.name }, contentOffsetSeconds: message.t, message: { fragments: message.emote ? [{ text: message.text.replace(message.emote, "") }, { text: message.emote, emote: { emoteID: "25" } }] : [{ text: message.text }], userColor: message.color, userBadges: (message.badges ?? []).map((setID) => ({ setID })) } } })) } } } }]);
   };
   return { fetchImpl, asked };
 }
@@ -102,6 +102,15 @@ test("a busy chat is read in samples that still weigh what chat said, in about t
   const weighed = read.reduce((sum, message) => sum + (message.weight ?? 1), 0);
   assert.ok(Math.abs(weighed / messages.length - 1) < 0.1, `weighs ${weighed} of ${messages.length}`);
   assert.ok(read.at(-1).t > 2900, "reads to the end");
+});
+
+test("a clip's stretch of a busy chat is read whole, with who wrote each message", async () => {
+  const messages = Array.from({ length: 3000 }, (_, i) => ({ id: `m${i}`, t: Math.floor(i / 10), text: `hi ${i} Kappa`, emote: "Kappa", name: `viewer${i}`, color: "#1E90FF", badges: ["subscriber"] }));
+  const { fetchImpl } = fakeChat(messages);
+  const read = await twitchChatStretch("1", 100, 160, { fetchImpl, pause: async () => {} });
+  assert.equal(read.length, 600);
+  assert.ok(read.every((message) => message.t >= 100 && message.t < 160 && !message.weight));
+  assert.deepEqual(read[0], { t: 100, text: "hi 1000 Kappa", emotes: { Kappa: "https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/3.0" }, name: "viewer1000", color: "#1E90FF", badges: ["subscriber"] });
 });
 
 test("stopping a scan stops reading its chat", async () => {

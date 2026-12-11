@@ -18,6 +18,8 @@ export type ChatMessage = {
   badges: string[];
   /** A data URL. TikTok only; without one it draws TikTok's empty profile picture. */
   avatar?: string;
+  /** Pictures for words that are emotes, by the word; a picture that won't load leaves the word. */
+  emotes?: Record<string, string>;
 };
 
 export type ChatBackground = "bubble" | "none";
@@ -192,6 +194,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   if (!loading) {
     loading = new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
+      // Emotes come from the platforms' servers; asked for openly, they can still be drawn into a picture that's saved.
+      if (/^https?:/.test(url)) image.crossOrigin = "anonymous";
       image.onload = () => resolve(image);
       image.onerror = () => reject(new Error("Could not load a chat picture"));
       image.src = url;
@@ -223,18 +227,21 @@ export type ChatToken =
   | { kind: "badge"; width: number; height: number; image: HTMLImageElement; pill?: BadgePill }
   | { kind: "text"; text: string; width: number; font: string; color: string; space?: boolean };
 
-export type PlacedToken = ChatToken & { x: number; line: number };
+/** An emote in a message, drawn as its picture. */
+type EmoteToken = { kind: "emote"; width: number; height: number; image: HTMLImageElement };
+
+export type PlacedToken<T extends ChatToken | EmoteToken = ChatToken> = T & { x: number; line: number };
 
 /** Lays tokens out left to right, wrapping at `maxWidth`; a word too long for a line breaks between letters. */
-export function wrapTokens(tokens: ChatToken[], maxWidth: number, measure: (text: string, font: string) => number): { placed: PlacedToken[]; lines: number; width: number } {
-  const placed: PlacedToken[] = [];
+export function wrapTokens<T extends ChatToken | EmoteToken = ChatToken>(tokens: T[], maxWidth: number, measure: (text: string, font: string) => number): { placed: PlacedToken<T>[]; lines: number; width: number } {
+  const placed: PlacedToken<T>[] = [];
   let x = 0;
   let line = 0;
-  const put = (token: ChatToken) => {
+  const put = (token: T) => {
     placed.push({ ...token, x, line });
     x += token.width;
   };
-  const isSpace = (token: ChatToken | undefined) => token?.kind === "text" && !!token.space;
+  const isSpace = (token: T | undefined) => token?.kind === "text" && !!token.space;
   for (const token of tokens) {
     if (token.kind === "text" && token.space) {
       // A space never starts a line.
@@ -276,9 +283,11 @@ export function words(text: string): { text: string; space: boolean }[] {
 export async function renderChatMessage(platform: ChatPlatform, message: ChatMessage, background: ChatBackground, scale = 1, maxWidth?: number): Promise<HTMLCanvasElement> {
   const look = LOOKS[platform];
   const badgeIds = message.badges.filter((badge) => badgeUrl(platform, badge));
-  const [badgeImages, avatar] = await Promise.all([
+  const emoteWords = [...new Set(words(message.text).map((word) => word.text))].filter((word) => message.emotes?.[word]);
+  const [badgeImages, avatar, emoteImages] = await Promise.all([
     Promise.all(badgeIds.map((badge) => loadImage(badgeUrl(platform, badge)!).catch(() => null))),
     look.avatar ? loadImage(message.avatar || EMPTY_AVATAR).catch(() => loadImage(EMPTY_AVATAR)) : Promise.resolve(null),
+    Promise.all(emoteWords.map(async (word) => [word, await loadImage(message.emotes![word]!).catch(() => null)] as const)).then((loaded) => new Map(loaded)),
     loadFonts(platform).catch(() => undefined),
     emojiReady(`${message.name} ${message.text}`),
   ]);
@@ -293,7 +302,7 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
     return measureCtx.measureText(text).width;
   };
 
-  const tokens: ChatToken[] = [];
+  const tokens: (ChatToken | EmoteToken)[] = [];
   const pillFont = `600 ${PILL.textSize * s}px "${look.font}", Inter, sans-serif`;
   for (const [index, image] of badgeImages.entries()) {
     if (!image) continue;
@@ -314,6 +323,12 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
   if (separator) tokens.push({ kind: "text", text: separator, width: measure(separator, textFont), font: textFont, color: look.textColor });
   tokens.push({ kind: "text", text: " ", width: measure(" ", textFont), font: textFont, color: look.textColor, space: true });
   for (const word of words(message.text)) {
+    const emote = word.space ? null : emoteImages.get(word.text);
+    if (emote) {
+      const height = look.line * s;
+      tokens.push({ kind: "emote", width: (emote.naturalWidth / Math.max(1, emote.naturalHeight)) * height, height, image: emote });
+      continue;
+    }
     tokens.push({ kind: "text", text: word.text, width: measure(word.text, textFont), font: textFont, color: look.textColor, space: word.space });
   }
 
@@ -376,6 +391,8 @@ export async function renderChatMessage(platform: ChatPlatform, message: ChatMes
       ctx.restore();
     } else if (token.kind === "badge") {
       ctx.drawImage(token.image, left + token.x, middle - token.height / 2, token.width - look.badgeGap * s, token.height);
+    } else if (token.kind === "emote") {
+      ctx.drawImage(token.image, left + token.x, middle - token.height / 2, token.width, token.height);
     } else {
       ctx.font = token.font;
       ctx.fillStyle = token.color;

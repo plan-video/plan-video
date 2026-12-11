@@ -21,7 +21,7 @@ import { isThrowaway } from "./throwaway.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
-import { lookUp, openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
+import { lookUp, openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, stretchChat, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
 const MAX_SECONDS = 14 * 3600;
@@ -78,6 +78,7 @@ const results = new Map();
 const channels = new Map();
 const viewerClips = new Map();
 const lookedUp = new Map();
+const stretchChats = new Map();
 
 /** Work that takes its turn, first come first served. */
 export class Line {
@@ -1088,6 +1089,74 @@ export async function handleViewers(req, res, env, fetchImpl = fetch) {
   if (viewerClips.size > 2000) viewerClips.clear();
   viewerClips.set(vod, { clips, until: Date.now() + CHANNEL_MINUTES * 60_000 });
   json(res, 200, { clips });
+}
+
+/** How far past a clip's own ends the page may read chat, so a clip trimmed a little wider still has its messages. */
+const CHAT_MARGIN = 30;
+
+/** `?vod=&start=&end=`: every chat message of that stretch of the broadcast, with who wrote it, as `{ messages }`. */
+export async function handleChat(req, res, env, fetchImpl = fetch) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const user = await userFor(req, env);
+  const query = new URL(req.url, "http://clips").searchParams;
+  const vod = query.get("vod") ?? "";
+  const start = Number(query.get("start"));
+  const end = Number(query.get("end"));
+  if (!sourceOfId(vod)?.vod || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Refused(400, "That stretch of the broadcast can't be read.");
+  if (end - start > MAX_CLIP_SECONDS + 2 * CHAT_MARGIN) throw new Refused(400, "A clip can be at most two minutes.");
+  const key = `${vod}:${Math.floor(start)}:${Math.ceil(end)}`;
+  const kept = stretchChats.get(key);
+  if (kept && kept.until > Date.now()) {
+    json(res, 200, { messages: kept.messages });
+    return;
+  }
+  limit(`chat:${user.id}`, 240, 3600, "That's a lot of chat for one hour. Try again later.");
+  const abort = new AbortController();
+  const stop = () => abort.abort(new Error("The page was closed."));
+  res.on("close", stop);
+  try {
+    const messages = await stretchChat(vod, Math.floor(start), Math.ceil(end), { fetchImpl, env, signal: abort.signal });
+    if (stretchChats.size > 500) stretchChats.clear();
+    stretchChats.set(key, { messages, until: Date.now() + CHANNEL_MINUTES * 60_000 });
+    json(res, 200, { messages });
+  } finally {
+    res.off("close", stop);
+  }
+}
+
+const kickEmotes = new Map();
+
+/** A picture's type from its first bytes: Kick sends its emotes as any old file. */
+export function pictureType(bytes) {
+  const at = (offset, text) => bytes.subarray(offset, offset + text.length).toString("latin1") === text;
+  if (at(0, "\x89PNG")) return "image/png";
+  if (at(0, "GIF8")) return "image/gif";
+  if (at(0, "RIFF") && at(8, "WEBP")) return "image/webp";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  return null;
+}
+
+/**
+ * `?kick=` an emote's number: its picture, from plan.video's own address so the page can draw it into a clip.
+ * Asked by an <img>, so without a sign-in; it only ever reads Kick's emote files.
+ */
+export async function handleEmote(req, res, env, fetchImpl = fetch) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const id = new URL(req.url, "http://clips").searchParams.get("kick") ?? "";
+  if (!/^\d{1,12}$/.test(id)) throw new Refused(400, "That isn't a Kick emote.");
+  let kept = kickEmotes.get(id);
+  if (!kept) {
+    const from = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "").split(",").at(-1).trim();
+    limit(`emote:${from}`, 3000, 3600, "That's a lot of emotes for one hour. Try again later.");
+    const response = await fetchImpl(`https://files.kick.com/emotes/${id}/fullsize`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    const bytes = response?.ok ? Buffer.from(await response.arrayBuffer()) : null;
+    const type = bytes && bytes.length <= 1_000_000 ? pictureType(bytes) : null;
+    if (!type) throw new Refused(404, "That emote couldn't be found on Kick.");
+    if (kickEmotes.size > 3000) kickEmotes.clear();
+    kickEmotes.set(id, (kept = { type, bytes }));
+  }
+  res.writeHead(200, { "Content-Type": kept.type, "Content-Length": kept.bytes.length, "Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff" });
+  res.end(kept.bytes);
 }
 
 const tenorGifs = new Map();

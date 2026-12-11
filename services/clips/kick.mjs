@@ -86,6 +86,9 @@ async function kickJson(path, fetchImpl, pause = wait) {
 /** Kick writes an emote as `[emote:123:name]`; the name is what people mean by it. */
 export const chatText = (content) => String(content ?? "").replace(/\[emote:\d+:([^\]]+)\]/g, "$1").slice(0, 200);
 
+/** Each emote's name in a message, with where its picture is read: through plan.video, as Kick's can't be drawn on a page. */
+export const kickEmotes = (content) => Object.fromEntries([...String(content ?? "").matchAll(/\[emote:(\d+):([^\]]+)\]/g)].map(([, id, name]) => [name, `/api/clips/emote?kick=${id}`]));
+
 const toTime = (value) => {
   const ms = Date.parse(String(value ?? "").replace(" ", "T").replace(/(T[\d:.]+)$/, "$1Z"));
   return Number.isFinite(ms) ? ms : null;
@@ -202,6 +205,35 @@ export async function readKickChat(video, { fetchImpl = curlFetch, step = CHAT_S
   };
   const results = await Promise.all(stretches.map(read));
   return results.flat().sort((a, b) => a.t - b.t);
+}
+
+/** Every message of [from, to) with who wrote it, read whole rather than in samples, for showing on a clip. */
+export async function kickChatStretch(video, from, to, { fetchImpl = curlFetch, pause = wait, signal } = {}) {
+  if (video.channelId === null || video.startedAt === null) return [];
+  const seen = new Set();
+  const out = [];
+  let at = from;
+  while (at < to && !signal?.aborted) {
+    const when = new Date(video.startedAt + at * 1000).toISOString();
+    const page = await kickJson(`/api/v2/channels/${video.channelId}/messages?start_time=${encodeURIComponent(when)}`, fetchImpl, pause).catch(() => null);
+    const answered = (page?.data?.messages ?? []).flatMap((message) => {
+      const ms = toTime(message?.created_at);
+      if (ms === null) return [];
+      const identity = message.sender?.identity;
+      const badges = (identity?.badges ?? []).map((badge) => String(badge?.type ?? "")).filter(Boolean);
+      return [{ id: String(message.id ?? ""), t: (ms - video.startedAt) / 1000, text: chatText(message.content), emotes: kickEmotes(message.content), name: String(message.sender?.username ?? ""), color: String(identity?.color ?? ""), badges }];
+    });
+    let last = at;
+    for (const { id, ...message } of answered) {
+      if (message.t < at || message.t >= to || (id && seen.has(id))) continue;
+      if (id) seen.add(id);
+      out.push(message);
+      last = Math.max(last, message.t);
+    }
+    if (!page || answered.some((message) => message.t >= to)) break;
+    at = last > at ? last : at + CHAT_STEP;
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 /**

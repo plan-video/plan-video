@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { pieceBytes } from "./audio.mjs";
 import { StreamError, parsePieces, piecesBetween } from "./hls.mjs";
-import { readChatBy } from "./twitch.mjs";
+import { readChatBy, readChatStretch } from "./twitch.mjs";
 
 const ID = /^[A-Za-z0-9_-]{11}$/;
 const INFO_MINUTES = 30;
@@ -253,7 +253,10 @@ const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) 
 const CHAT_TIMEOUT_MS = 15_000;
 const PAGE_AHEAD = 20;
 
-/** The chat messages in one of YouTube's replay actions, as `{ id, t, text }`. */
+/** YouTube's chat badges as the Twitch ones that mean the same; a member's own picture reads as subscriber. */
+const YOUTUBE_BADGES = { OWNER: "broadcaster", MODERATOR: "moderator", VERIFIED: "verified" };
+
+/** The chat messages in one of YouTube's replay actions, as `{ id, t, text, name, badges }`. */
 export function chatMessages(item) {
   const action = item?.replayChatItemAction;
   const t = Number(action?.videoOffsetTimeMsec) / 1000;
@@ -261,7 +264,9 @@ export function chatMessages(item) {
   return (action.actions ?? []).flatMap((entry) => {
     const renderer = entry?.addChatItemAction?.item?.liveChatTextMessageRenderer;
     const text = (renderer?.message?.runs ?? []).map((run) => run.text ?? run.emoji?.shortcuts?.[0] ?? "").join("").slice(0, 200);
-    return text ? [{ id: String(renderer.id ?? ""), t, text }] : [];
+    const badges = (renderer?.authorBadges ?? []).map((badge) => YOUTUBE_BADGES[badge?.liveChatAuthorBadgeRenderer?.icon?.iconType] ?? (badge?.liveChatAuthorBadgeRenderer?.customThumbnail ? "subscriber" : null)).filter(Boolean);
+    const emotes = Object.fromEntries((renderer?.message?.runs ?? []).flatMap((run) => (run.emoji?.isCustomEmoji && run.emoji.shortcuts?.[0] && run.emoji.image?.thumbnails?.length ? [[run.emoji.shortcuts[0], run.emoji.image.thumbnails.at(-1).url]] : [])));
+    return text ? [{ id: String(renderer.id ?? ""), t, text, emotes, name: String(renderer.authorName?.simpleText ?? "").replace(/^@/, ""), badges }] : [];
   });
 }
 
@@ -315,9 +320,21 @@ async function chatStart(id, fetchImpl, signal) {
  * second mostly holds what came before it, so the pages after are followed until it reads on like Twitch's.
  */
 export async function youtubeChat(id, seconds, { fetchImpl = fetch, signal, onShare, pause } = {}) {
+  const pageAt = await youtubePages(id, fetchImpl, signal);
+  return pageAt ? readChatBy(pageAt, seconds, { signal, onShare, ...(pause ? { pause } : {}) }) : [];
+}
+
+/** The video's messages in [from, to) with who wrote them, read whole; [] when it kept no chat. */
+export async function youtubeChatStretch(id, from, to, { fetchImpl = fetch, signal, pause } = {}) {
+  const pageAt = await youtubePages(id, fetchImpl, signal);
+  return pageAt ? readChatStretch(pageAt, from, to, { signal, ...(pause ? { pause } : {}) }) : [];
+}
+
+/** Reads the replay's page at a second, or null when the video kept no chat. */
+async function youtubePages(id, fetchImpl, signal) {
   const start = await chatStart(id, fetchImpl, signal);
-  if (!start) return [];
-  const pageAt = async (second) => {
+  if (!start) return null;
+  return async (second) => {
     let { messages, next } = await replayPage(start.seek, second, start, fetchImpl, signal);
     for (let follow = 0; next && follow < 5 && messages.filter((message) => message.t >= second).length < PAGE_AHEAD; follow++) {
       const after = await replayPage(next, second, start, fetchImpl, signal);
@@ -328,7 +345,6 @@ export async function youtubeChat(id, seconds, { fetchImpl = fetch, signal, onSh
     if (!next && !messages.some((message) => message.t >= second)) messages.push({ id: "", t: Infinity, text: "" });
     return messages;
   };
-  return readChatBy(pageAt, seconds, { signal, onShare, ...(pause ? { pause } : {}) });
 }
 
 /**

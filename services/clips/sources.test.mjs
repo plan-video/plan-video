@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { chatText, findKickClips, findKickVideo, kickChannel, kickStreamClips, readKickChat } from "./kick.mjs";
-import { parseChannel, parseLink, sourceOfId } from "./sources.mjs";
+import { chatText, findKickClips, findKickVideo, kickChannel, kickChatStretch, kickStreamClips, readKickChat } from "./kick.mjs";
+import { chatEntry, parseChannel, parseLink, sourceOfId } from "./sources.mjs";
 import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
 import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
@@ -187,7 +187,7 @@ function fakeKick(perSecond, { busyFirst = false } = {}) {
     }
     const from = (Date.parse(new URL(url).searchParams.get("start_time")) - started) / 1000;
     asked.push(from);
-    const messages = Array.from({ length: 16 }, (_, i) => ({ created_at: at(from + i / perSecond), content: i % 2 ? "[emote:1:KEKW]" : "hi" }));
+    const messages = Array.from({ length: 16 }, (_, i) => ({ id: `${from + i / perSecond}`, created_at: at(from + i / perSecond), content: i % 2 ? "[emote:1:KEKW]" : "hi", sender: { username: "kicker", identity: { color: "#75FD46", badges: [{ type: "moderator" }] } } }));
     return { ok: true, status: 200, json: async () => ({ data: { messages } }) };
   };
   return { fetchImpl, asked };
@@ -207,6 +207,23 @@ test("busy Kick chat is sampled, and each sample weighs for the stretch it stand
   const quiet = fakeKick(0.1);
   const all = await readKickChat(kickVideo, { fetchImpl: quiet.fetchImpl, atOnce: 1, pause: async () => {} });
   assert.ok(all.every((message) => !message.weight), "a quiet chat is read whole");
+});
+
+test("a clip's stretch of a busy Kick chat is read whole, with who wrote each message", async () => {
+  const busy = fakeKick(4);
+  const read = await kickChatStretch(kickVideo, 100, 160, { fetchImpl: busy.fetchImpl, pause: async () => {} });
+  assert.equal(read.length, 240);
+  assert.ok(read.every((message, i) => message.t >= 100 && message.t < 160 && (i === 0 || read[i - 1].t < message.t)));
+  assert.deepEqual(read[1], { t: 100.25, text: "KEKW", emotes: { KEKW: "/api/clips/emote?kick=1" }, name: "kicker", color: "#75FD46", badges: ["moderator"] });
+});
+
+test("chat for a clip keeps a real colour and only the badges the chat look can draw, by its names for them", () => {
+  assert.deepEqual(chatEntry({ t: 1, text: " gg ", name: "Viewer", color: "#1e90ff", badges: ["premium", "partner", "qsmp2", "subscriber", "subscriber"] }), { t: 1, text: "gg", name: "Viewer", color: "#1E90FF", badges: ["prime", "verified", "subscriber"] });
+  assert.deepEqual(chatEntry({ t: 1, text: "hi", color: "red" }), { t: 1, text: "hi", name: "", color: "", badges: [] });
+  // Emote pictures only for words the message says, and only from the platforms' own servers or plan.video's Kick path.
+  const emotes = { Kappa: "https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/3.0", KEKW: "/api/clips/emote?kick=1", gone: "/api/clips/emote?kick=2", evil: "https://evil.test/x.png", sneaky: "/api/clips/emote?kick=1&x=1" };
+  assert.deepEqual(chatEntry({ t: 1, text: "Kappa KEKW evil sneaky", emotes }).emotes, { Kappa: emotes.Kappa, KEKW: emotes.KEKW });
+  assert.equal("emotes" in chatEntry({ t: 1, text: "hi", emotes: {} }), false);
 });
 
 test("a Kick clip is placed by when it was made, when Kick doesn't say where it starts", async () => {
@@ -286,8 +303,10 @@ test("a YouTube video without chat replay is read as no chat, without asking for
 });
 
 test("YouTube's chat replay, storyboard, heatmap and pieces are read from what YouTube gives", () => {
-  const item = { replayChatItemAction: { videoOffsetTimeMsec: "4890500", actions: [{ addChatItemAction: { item: { liveChatTextMessageRenderer: { id: "a", message: { runs: [{ text: "gg " }, { emoji: { shortcuts: [":fire:"] } }] } } } } }] } };
-  assert.deepEqual(chatMessages(item), [{ id: "a", t: 4890.5, text: "gg :fire:" }]);
+  const author = { authorName: { simpleText: "@viewer" }, authorBadges: [{ liveChatAuthorBadgeRenderer: { icon: { iconType: "MODERATOR" } } }, { liveChatAuthorBadgeRenderer: { customThumbnail: {} } }] };
+  const own = { isCustomEmoji: true, shortcuts: [":_hype:"], image: { thumbnails: [{ url: "https://yt3.ggpht.com/a=w24" }, { url: "https://yt3.ggpht.com/a=w48" }] } };
+  const item = { replayChatItemAction: { videoOffsetTimeMsec: "4890500", actions: [{ addChatItemAction: { item: { liveChatTextMessageRenderer: { id: "a", ...author, message: { runs: [{ text: "gg " }, { emoji: { shortcuts: [":fire:"] } }, { text: " " }, { emoji: own }] } } } } }] } };
+  assert.deepEqual(chatMessages(item), [{ id: "a", t: 4890.5, text: "gg :fire: :_hype:", emotes: { ":_hype:": "https://yt3.ggpht.com/a=w48" }, name: "viewer", badges: ["moderator", "subscriber"] }]);
   assert.deepEqual(chatMessages({}), []);
 
   const board = youtubeStoryboard([

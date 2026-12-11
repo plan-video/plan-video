@@ -13,7 +13,7 @@ import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength, toClipTime } from "./clip-cuts";
 import { PICTURE_STYLE, bakedImagesKey } from "./clip-pictures";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
-import { chatLookOf, chatMotion, chatPlaces, clipChats } from "./clip-chat-messages";
+import { chatLookOf, chatMotion, chatPlaces, chatStack, chatStackSpans, clipChats } from "./clip-chat-messages";
 import { clipEffects, soundFxSeconds } from "./clip-sound-effects";
 import { clipVisuals } from "./clip-visual-effects";
 import { addText, clipTexts } from "./clip-texts";
@@ -362,7 +362,9 @@ describe("clip studio", () => {
       ["a", 1, 3.5],
       ["b", 11, 13.5],
     ]);
-    // Each message shown comes in with the chat's sound, beside the clip's own effects.
+    // Messages come in silent unless a sound is picked; then each one shown plays it, beside the clip's own effects.
+    expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["start", "late", "long"]);
+    clip.chatLook = { sound: "pop" };
     expect(soundFxSeconds("pop")).toBe(0.14);
     expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
       ["chat-a", 1, 1.14],
@@ -382,11 +384,51 @@ describe("clip studio", () => {
     // One coming in while another is still up goes under it, by its height; a dragged one stays put.
     const placed = (id: string, start: number, end: number, height: number, x: number | null = null, y: number | null = null) => ({ chat: { ...chat(id, 0), x, y }, start, end, height });
     expect(chatPlaces([placed("a", 1, 3.5, 160), placed("dragged", 1.5, 4, 160, 0.2, 0.8), placed("b", 2, 4.5, 260), placed("c", 3, 5, 160), placed("d", 5, 7, 160)])).toEqual([
-      { x: 0.5, y: 0.302 },
-      { x: 0.2, y: 0.8 },
-      { x: 0.5, y: 0.419 },
-      { x: 0.5, y: 0.537 },
-      { x: 0.5, y: 0.302 },
+      { x: 0.5, y: 0.302, end: 3.5 },
+      { x: 0.2, y: 0.8, end: 4 },
+      { x: 0.5, y: 0.419, end: 4.5 },
+      { x: 0.5, y: 0.537, end: 5 },
+      { x: 0.5, y: 0.302, end: 7 },
+    ]);
+    // A busy chat that would run past the bottom clears what's up and starts again at the top; a dragged one stays.
+    expect(chatPlaces([placed("a", 1, 3.5, 260), placed("dragged", 1.1, 3.5, 160, 0.2, 0.8), placed("b", 1.2, 3.7, 260), placed("c", 1.4, 3.9, 260), placed("d", 1.6, 4.1, 260), placed("e", 1.8, 4.3, 260)])).toEqual([
+      { x: 0.5, y: 0.328, end: 1.6 },
+      { x: 0.2, y: 0.8, end: 3.5 },
+      { x: 0.5, y: 0.471, end: 1.6 },
+      { x: 0.5, y: 0.615, end: 1.6 },
+      { x: 0.5, y: 0.328, end: 4.1 },
+      { x: 0.5, y: 0.471, end: 4.3 },
+    ]);
+
+    // A chat box: the newest on its bottom (1344 px), a new one fading in from below as it pushes the rest up, never jumping.
+    const box = { box: { x: 0.06, y: 0.7 } };
+    const a = { start: 1, end: 7, height: 100 };
+    const b = { start: 2, end: 8, height: 120 };
+    expect(chatStack([a, b], 1.5, box)).toEqual([{ index: 0, top: 1244, opacity: 1 }]);
+    expect(chatStack([a, b], 2, box)).toEqual([{ index: 0, top: 1244, opacity: 1 }]);
+    expect(chatStack([a, b], 3, box)).toEqual([
+      { index: 0, top: 1114, opacity: 1 },
+      { index: 1, top: 1224, opacity: 1 },
+    ]);
+    expect(chatStack([a, b], 7.9, box)).toEqual([{ index: 1, top: 1224, opacity: 0.4 }]);
+    // Pushed past the box's top, a message fades away and then isn't drawn.
+    const tall = [1, 2, 3, 4].map((start) => ({ start, end: 20, height: 300 }));
+    expect(chatStack(tall, 5, box).map(({ index, top }) => [index, top])).toEqual([
+      [2, 734],
+      [3, 1044],
+    ]);
+    // Still between arrivals and fades, moving through them, and nothing while no message is up.
+    expect(chatStackSpans([a, b, { start: 20, end: 22, height: 100 }])).toEqual([
+      { start: 1, end: 1.22, moving: true },
+      { start: 1.22, end: 2, moving: false },
+      { start: 2, end: 2.22, moving: true },
+      { start: 2.22, end: 6.75, moving: false },
+      { start: 6.75, end: 7, moving: true },
+      { start: 7, end: 7.75, moving: false },
+      { start: 7.75, end: 8, moving: true },
+      { start: 20, end: 20.22, moving: true },
+      { start: 20.22, end: 21.75, moving: false },
+      { start: 21.75, end: 22, moving: true },
     ]);
 
     const before = clipMade(clip);

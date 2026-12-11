@@ -15,7 +15,7 @@ Everything that needs a secret runs on your server as a small Node.js service. E
 | `mcp` | 8791 | `/mcp` | The MCP server AI agents connect to |
 | `agent` | 8796 | `/api/agent` | The dashboard's Assistant and the editor's caption tools, with Claude |
 | `transcribe` | 8792 | `/api/transcribe` | Auto-captions and voiceovers, with ElevenLabs speech-to-text and text-to-speech; Clip Studio's listening with Whisper on DeepInfra, when its key is set |
-| `clips` | 8800 | `/api/clips/` | Finds clips in Twitch, Kick and YouTube streams for Clip Studio. It also finds the GIF behind a Tenor link, as Tenor's pages can't be read from a browser. It asks `transcribe` and `agent` for each person, and needs ffmpeg, curl and yt-dlp. |
+| `clips` | 8800 | `/api/clips/` | Finds clips in Twitch, Kick and YouTube streams for Clip Studio, and reads a clip's chat for its Chat extra, passing Kick's emote pictures through since Kick's server can't be read from a browser. It also finds the GIF behind a Tenor link, as Tenor's pages can't be read from a browser. It asks `transcribe` and `agent` for each person, and needs ffmpeg, curl and yt-dlp. |
 | `twitch` | 8801 | `/api/twitch/` | Clip Studio's live chat bot: clips on Twitch when chat types a command, and replies. See [Twitch app](/docs/twitch-app). |
 | `billing` | 8799 | `/api/billing/` | Paid plans, with Stripe |
 | `monitor` | | | Checks the server every minute and reports to Healthchecks.io |
