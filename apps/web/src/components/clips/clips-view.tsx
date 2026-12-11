@@ -635,7 +635,10 @@ export function DashboardClipsView() {
                     })
                   }
                   onDelete={removeClip}
-                  onUpNext={(open, next) => void fetchAhead((clip) => videoOf(stream(), clip), open, next)}
+                  onUpNext={(open, next) => {
+                    const shown = stream();
+                    void fetchAhead((clip) => videoOf(shown, clip), open, next);
+                  }}
                   viewers={viewerClips()}
                   onOpenViewer={openViewer}
                   plain={isUploads(stream().video.id) || isChat(stream().video.id)}
