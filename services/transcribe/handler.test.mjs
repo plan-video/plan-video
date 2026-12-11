@@ -601,6 +601,26 @@ test("the stream's language goes to Whisper and ElevenLabs, so neither hears it 
   }
 });
 
+test("if ElevenLabs refuses the language it was told, the clip is heard again without one", async () => {
+  const run = await setup({ level: 2, key: "scribe-language-key", status: (n) => (n === 1 ? 400 : 200) });
+  try {
+    assert.equal((await send(run.url, tokenFor("scribe-language"), 2, { "X-Caption-Language": "en" })).status, 200);
+    assert.deepEqual(run.fake.forms.map((form) => form.get("language_code")), ["en", null]);
+  } finally {
+    await run.close();
+  }
+});
+
+test("if Whisper refuses the language it was told, the stretch is heard again without one", async () => {
+  const run = await setup({ level: 2, key: "language-refused-key", whisperKey: "whisper-key", whisper: (n) => (n === 1 ? Response.json({ detail: "bad language" }, { status: 422 }) : Response.json(WHISPER_HELLO)) });
+  try {
+    assert.equal((await send(run.url, tokenFor("language-refused"), 60, { "X-Caption-Use": "scan", "X-Caption-Language": "en" })).status, 200);
+    assert.deepEqual(run.fake.whisperForms.map((form) => form.get("language")), ["en", null]);
+  } finally {
+    await run.close();
+  }
+});
+
 test("a malformed or oversized keyterm list is no keyterms", () => {
   assert.deepEqual(keytermsOf("%E0%A4%A"), []);
   assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);

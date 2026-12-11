@@ -443,6 +443,9 @@ async function transcribe(req, res, env, user) {
   }
 }
 
+/** A request the service calls malformed; with a language in it, likely one it doesn't take. */
+const refusedLanguage = (language, status) => !!language && (status === 400 || status === 422);
+
 /** `{ segments }`, `{ status, error }` to answer with, or `{ quota }` when the plan's credits ran out. */
 async function askScribe(env, audio, hints) {
   let scribe;
@@ -459,6 +462,7 @@ async function askScribe(env, audio, hints) {
   const payload = await scribe.json().catch(() => null);
   if (scribe.ok) return { segments: toTranscript(payload) };
   console.error(`transcribe: ElevenLabs answered ${scribe.status}: ${errorOf(payload) ?? "no detail"}`);
+  if (refusedLanguage(hints.language, scribe.status)) return askScribe(env, audio, { ...hints, language: null });
   const quota = payload?.detail?.status === "quota_exceeded";
   // 401 from ElevenLabs is our key, not the user's sign-in.
   if (quota || scribe.status === 401 || scribe.status === 403) return { quota, status: 502, error: "Captions aren't available right now. Try again in a moment." };
@@ -484,6 +488,7 @@ async function askWhisper(env, audio, { keyterms = [], language = null } = {}) {
   const payload = await answer.json().catch(() => null);
   if (answer.ok && payload) return { segments: whisperTranscript(payload), whisper: true };
   console.error(`transcribe: DeepInfra answered ${answer.status}: ${errorOf(payload) ?? "no detail"}`);
+  if (refusedLanguage(language, answer.status)) return askWhisper(env, audio, { keyterms });
   return { status: 502, error: "Captions aren't available right now. Try again in a moment." };
 }
 
