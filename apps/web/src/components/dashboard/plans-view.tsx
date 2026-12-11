@@ -14,7 +14,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialFits, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
 import { connectedAccountCount } from "@/lib/social-connections";
 import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
@@ -217,7 +217,7 @@ export function DashboardPlansView() {
               if (at !== undefined) return t("Starts {date}", { date: DAY.format(at) });
               if (level === current()) return billing() === "yearly" ? t("Switch to yearly") : t("Switch to monthly");
               if (level === 1) return t("Downgrade to Free");
-              if (trialDays() > 0) return t("Start free trial");
+              if (trialDays() > 0 && trialFits(plan, billing(), accountsFor(plan))) return t("Start free trial");
               const name = t(plan.name);
               if (trialEnd()) return t("Switch to {plan}", { plan: name });
               return level > current() ? t("Upgrade to {plan}", { plan: name }) : t("Downgrade to {plan}", { plan: name });
@@ -362,7 +362,7 @@ function PlanCard(props: {
           <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts?.value))}</span>
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
-        <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.trialDays > 0 ? trialNote(props.plan, props.billing, props.accounts?.value) : priceNote(props.plan, props.billing, props.accounts?.value)}</p>
+        <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts?.value) ? trialNote(props.plan, props.billing, props.accounts?.value) : priceNote(props.plan, props.billing, props.accounts?.value)}</p>
 
         <div class="mt-auto pt-5">
           <button

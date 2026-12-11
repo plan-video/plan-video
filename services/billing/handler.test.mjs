@@ -36,7 +36,17 @@ test("checkout charges in the currency shown, unless the customer is already bil
   assert.equal(checkoutCurrency("gbp", null, [both]), undefined);
   assert.equal(checkoutCurrency(undefined, null, [both]), undefined);
   // Every line has to exist in that currency, Agency's extra accounts too.
-  assert.equal(checkoutCurrency("usd", null, [both, euroOnly]), undefined);
+  assert.equal(checkoutCurrency("usd", null, [both, euroOnly]), undefined);  assert.equal(checkoutCurrency("inr", null, [{ currency: "eur", currency_options: { inr: {} } }]), "inr");
+});
+
+test("a rupee charge above UPI's ₹15,000 starts without a trial", async () => {
+  const { trialFitsUpi } = await import("./handler.mjs");
+  const rupees = (paise) => ({ currency: "eur", unit_amount: 1900, currency_options: { inr: { unit_amount: paise } } });
+  assert.equal(trialFitsUpi("eur", [{ price: rupees(9_999_900), quantity: 1 }]), true);
+  assert.equal(trialFitsUpi("inr", [{ price: rupees(1_438_800), quantity: 1 }]), true);
+  assert.equal(trialFitsUpi("inr", [{ price: rupees(2_878_800), quantity: 1 }]), false);
+  // Agency's extra accounts count towards the charge.
+  assert.equal(trialFitsUpi("inr", [{ price: rupees(299_900), quantity: 1 }, { price: rupees(4_900), quantity: 300 }]), false);
 });
 
 test("verifySignature takes Stripe's signature and refuses others", () => {

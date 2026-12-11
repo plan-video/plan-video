@@ -19,7 +19,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
 | Team members | Just you | Just you | Unlimited | Unlimited |
 
-Paying yearly saves 20%, paid up front. Prices are in US dollars, and in Europe they're the same numbers in euros: Creator is €19 a month there. Once you've paid, your plan stays in the currency you paid in.
+Paying yearly saves 20%, paid up front. Prices are in US dollars, and in Europe they're the same numbers in euros: Creator is €19 a month there. In India they're in rupees, so you can pay with UPI as well as a card: Creator is ₹1,999, Pro ₹4,199 and Agency ₹8,499 a month. Once you've paid, your plan stays in the currency you paid in.
 
 On every plan, an account and its workspaces can keep up to 100,000 posts. A new post past that isn't saved or sent, and it's marked **Not synced** until you delete some old posts to make room.
 
@@ -45,7 +45,7 @@ Click **Upgrade** at the bottom of the dashboard's left bar (or **Billing** in t
 
 ## Free trial
 
-Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card. Nothing is charged until the trial ends, and the end date shows in **Billing**.
+Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card or UPI. Nothing is charged until the trial ends, and the end date shows in **Billing**. In India, plans billed yearly start straight away instead and are paid by card, as UPI can't take more than ₹15,000 automatically.
 
 - **Everything in the plan, with four limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, 5 minutes of voiceover, and clips found in 5 streams, on top of Free's one. Finding clips listens to up to 36 minutes of each of these streams, apart from the hour of captions. The limits lift when the trial ends.
 - **Start your plan early:** when the trial's auto-captions or stream scans run out, **Start my plan now** ends the trial straight away. Your card is charged then, and the full limits start. If your bank asks you to confirm the payment, Stripe's payment page opens so you can; the trial carries on until it's paid.
@@ -56,7 +56,7 @@ The trial is for people who haven't had a paid plan before, and each card gets o
 
 ## More than 100 social accounts
 
-Agency includes 100 social accounts, and each one more is $1 a month (€1 in Europe). Set how many you need with **Social accounts** on the Agency card, in **Settings** → **Billing** or on the pricing page, before you upgrade. Already on Agency? Change the number there and click **Update social accounts**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
+Agency includes 100 social accounts, and each one more is $1 a month (€1 in Europe, ₹99 in India). Set how many you need with **Social accounts** on the Agency card, in **Settings** → **Billing** or on the pricing page, before you upgrade. Already on Agency? Change the number there and click **Update social accounts**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
 
 ## Change or cancel
 
