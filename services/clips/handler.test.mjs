@@ -13,6 +13,9 @@ const user = { id: "u1", token: "t" };
 const req = { headers: { "x-forwarded-for": "203.0.113.9" } };
 const seconds = 1800;
 
+/** Chat at a steady `perMinute` messages a minute through the broadcast. */
+const chatAt = (perMinute) => Array.from({ length: (seconds / 60) * perMinute }, (_, i) => ({ t: Math.floor((i * 60) / perMinute), text: i % 9 ? "nice" : "LUL" }));
+
 /** Twitch with twelve viewer clips (or `viewerClips` of them), transcription that spends the allowance after `allowance` stretches, and an agent picking from window 0. */
 let made = 0;
 
@@ -241,10 +244,14 @@ test("when the captions run out while listening, the scan says how far it got", 
   assert.match(result.note, /10 hours/);
 });
 
-test("a stream with chat or viewers' clips to go by isn't read whole; one with almost neither is", async () => {
-  const lively = fakes();
-  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: lively.fetchImpl, sound: lively.sound });
-  assert.equal(lively.calls.loudness, 0);
+test("a busy chat's stream isn't read whole; a slow chat's is, even with viewers' clips, and so is one with almost no chat", async () => {
+  const busy = fakes({ chat: chatAt(10) });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: busy.fetchImpl, sound: busy.sound });
+  assert.equal(busy.calls.loudness, 0);
+
+  const slow = fakes({ chat: chatAt(3) });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: slow.fetchImpl, sound: slow.sound });
+  assert.equal(slow.calls.loudness, 1);
 
   const quiet = fakes({ viewerClips: false, chat: [{ t: 300, text: "hi" }, { t: 900, text: "nice" }] });
   const parts = [];
@@ -270,7 +277,7 @@ test("a chat too thin to go by neither picks the stretches heard nor steers the 
 });
 
 test("a stretch heard gets its loudness, measured against the stream's usual level", async () => {
-  const { calls, fetchImpl, sound } = fakes();
+  const { calls, fetchImpl, sound } = fakes({ chat: chatAt(10) });
   // Quiet at -40 dB, then three loud seconds at -12 from 10 s in; the stream usually sits at -30.
   const speechWav = async (audio, from, to) => {
     const samples = new Int16Array(Math.round((to - from) * 16000));

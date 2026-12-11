@@ -215,10 +215,13 @@ export function chatSummary(messages, from, to, top = 8) {
   return { total, lines: lines.map((entry) => (entry.count > 1 ? `${entry.text} ×${entry.count}` : entry.text)) };
 }
 
+const chatPerMinute = (messages, seconds) => messages.reduce((sum, message) => sum + (message.weight ?? 1), 0) / (seconds / 60);
+
 /** Under a message a minute, one "hi" reads as many times chat's usual pace, so such a chat says nothing about the stream. */
-export function thinChat(messages, seconds) {
-  return messages.reduce((sum, message) => sum + (message.weight ?? 1), 0) < seconds / 60;
-}
+export const thinChat = (messages, seconds) => chatPerMinute(messages, seconds) < 1;
+
+/** Under this pace, the stream's own loudness finds noticeably more of what viewers clip than chat alone (clip bench: 46% → 53% under 3 a minute). */
+export const slowChat = (messages, seconds) => chatPerMinute(messages, seconds) < 6;
 
 /** The stream's usual chat per 10 s and loudness, to measure each window's reactions against. `loudBase` is the usual loudness when `loud` holds only some stretches. */
 export function usual({ seconds, messages = [], loud = [], loudBase = null }) {

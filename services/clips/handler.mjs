@@ -18,7 +18,7 @@ import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_M
 import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
 import { isThrowaway } from "./throwaway.mjs";
-import { apart, chatSummary, pickWindows, reactionIn, reactions, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
+import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
 import { lookUp, openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, writeStretch } from "./sources.mjs";
@@ -43,7 +43,7 @@ const SERVER_SCANS = 4;
 const MOST_WAITING = 30;
 /** Reading a whole broadcast's sound keeps a core busy for about a minute an 8-hour stream. */
 const WHOLE_SOUND_AT_ONCE = 1;
-/** Chat under one message a minute and fewer viewer clips than this say too little on their own, nor are enough to weigh clips by. */
+/** Fewer viewer clips than this aren't enough to weigh clips by. */
 const FEW_CLIPS = 3;
 /** Transcribe's line was full: asked again after this, then twice as long. */
 const BUSY_WAIT_MS = 2000;
@@ -431,9 +431,9 @@ export async function scan(link, options) {
 
 /**
  * The broadcast's chat, viewers' clips and loudness, kept a while so a find or a scan of the same broadcast
- * doesn't read them again. Its whole sound is only read when chat and viewers' clips say too little: elsewhere
- * the benchmark found the same moments without it, and it is most of a scan's download and CPU. Then only the
- * stretches heard get their loudness, against the usual level from a few samples (`loudBase`).
+ * doesn't read them again. Its whole sound is only read when chat is slow: a busy chat finds about as much
+ * without it, and it is most of a scan's download and CPU. Then only the stretches heard get their loudness,
+ * against the usual level from a few samples (`loudBase`).
  */
 async function signalsOf(source, id, audio, seconds, { env, fetchImpl, signal, sound, progress = () => {} }) {
   const kept = keptSignals(id);
@@ -445,7 +445,7 @@ async function signalsOf(source, id, audio, seconds, { env, fetchImpl, signal, s
     sound.usualLoudness(audio, seconds, { fetchImpl, ffmpeg: env.ffmpeg, signal }).catch(() => null),
   ]);
   let signals;
-  if (thinChat(messages, seconds) && clips.length < FEW_CLIPS) {
+  if (slowChat(messages, seconds)) {
     await wholeSoundLine.take(signal);
     progress("loudness", 0);
     try {
