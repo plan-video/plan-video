@@ -24,6 +24,8 @@ export type StreamVideo = {
   channel: string;
   login: string;
   game: string;
+  /** What the platform says is spoken, such as "en", for the captions to listen for. */
+  language?: string | null;
   createdAt?: string | null;
   storyboard?: Storyboard | null;
   /** A large still of the broadcast, where the platform has one. */

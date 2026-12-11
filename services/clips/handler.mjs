@@ -342,12 +342,12 @@ export function captionWordsOf(value) {
  * `start`, `{ spent }` once their caption allowance has run out, or null when it couldn't be read. `quiet`
  * are the speakers well under the loudest voice, `loud` each second's loudness.
  */
-async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound, captionWords = [], pause = wait, dir }) {
+async function hear(audio, start, end, { req, user, env, fetchImpl, signal, sound, captionWords = [], spoken = null, pause = wait, dir }) {
   try {
     const wav = await sound.speechWav(audio, start, end, { fetchImpl, ffmpeg: env.ffmpeg, signal });
     if (!wav) return { words: [], quiet: [] };
     // Scans have their own listening time, apart from captions.
-    const res = await askTranscribe(wav, { "X-Caption-Use": "scan" }, { req, user, env, fetchImpl, signal, captionWords, pause });
+    const res = await askTranscribe(wav, { "X-Caption-Use": "scan" }, { req, user, env, fetchImpl, signal, captionWords, spoken, pause });
     if (res.status === 402) return { spent: await errorOf(res) };
     if (res.ok) {
       const receipt = res.headers.get("x-words-receipt");
@@ -364,10 +364,10 @@ async function hear(audio, start, end, { req, user, env, fetchImpl, signal, soun
 }
 
 /** A stretch heard with Whisper, heard again by ElevenLabs on its receipt for the captions people see; null keeps Whisper's words. */
-async function hearAgain({ file, receipt }, start, { req, user, env, fetchImpl, signal, captionWords = [], pause = wait }) {
+async function hearAgain({ file, receipt }, start, { req, user, env, fetchImpl, signal, captionWords = [], spoken = null, pause = wait }) {
   try {
     const wav = await readFile(file);
-    const res = await askTranscribe(wav, { "X-Caption-Use": "scan-words", "X-Words-Receipt": receipt }, { req, user, env, fetchImpl, signal, captionWords, pause });
+    const res = await askTranscribe(wav, { "X-Caption-Use": "scan-words", "X-Words-Receipt": receipt }, { req, user, env, fetchImpl, signal, captionWords, spoken, pause });
     if (res.ok) return voicesOf(await res.json(), wav, start);
     if (res.status !== 409) console.warn(`clips: hearing a stretch again failed: ${await errorOf(res)}`);
   } catch (error) {
@@ -377,8 +377,14 @@ async function hearAgain({ file, receipt }, start, { req, user, env, fetchImpl, 
   return null;
 }
 
-async function askTranscribe(wav, use, { req, user, env, fetchImpl, signal, captionWords, pause }) {
-  const headers = { ...onBehalf(req, user, "audio/wav"), ...use, ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}) };
+/** `spoken` is the stream's own language, which the transcribe service checks before passing it on. */
+async function askTranscribe(wav, use, { req, user, env, fetchImpl, signal, captionWords, spoken, pause }) {
+  const headers = {
+    ...onBehalf(req, user, "audio/wav"),
+    ...use,
+    ...(captionWords.length ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(captionWords)) } : {}),
+    ...(spoken && /^[a-z]{2,3}([-_][a-z0-9]{2,8})?$/i.test(spoken) ? { "X-Caption-Language": spoken } : {}),
+  };
   for (let tries = 1; ; tries++) {
     const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
     if (res.status !== 503 || tries >= BUSY_TRIES) return res;
@@ -546,7 +552,7 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     while (next < jobs.length && !spent && !signal?.aborted) {
       const index = next++;
       const window = jobs[index];
-      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound, captionWords, pause, dir });
+      const got = await hear(audio, window.start, window.end, { req, user, env, fetchImpl, signal, sound, captionWords, spoken: video.language, pause, dir });
       if (got?.spent) spent ??= got.spent;
       else if (got && !spent) {
         heard[index] = got.words;
@@ -676,7 +682,7 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
   const againWorker = async () => {
     while (nextAgain < better.length && !signal?.aborted) {
       const index = better[nextAgain++];
-      const got = await hearAgain(receipts[index], jobs[index].start, { req, user, env, fetchImpl, signal, captionWords, pause });
+      const got = await hearAgain(receipts[index], jobs[index].start, { req, user, env, fetchImpl, signal, captionWords, spoken: video.language, pause });
       if (!got) continue;
       heard[index] = got.words;
       for (const speaker of got.quiet) quiet.add(speaker);

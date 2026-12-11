@@ -581,6 +581,46 @@ test("words the person fixed before go to ElevenLabs as keyterms, and none are s
   }
 });
 
+test("the stream's language goes to Whisper and ElevenLabs, so neither hears it as another; one they don't know is left out", async () => {
+  const run = await setup({ level: 2, key: "language-key", whisperKey: "whisper-key" });
+  try {
+    const token = tokenFor("language");
+    const scan = await send(run.url, token, 60, { "X-Caption-Use": "scan", "X-Caption-Language": "en-US" });
+    assert.equal(run.fake.whisperForms[0].get("language"), "en");
+    await send(run.url, token, 60, { "X-Caption-Use": "scan-words", "X-Words-Receipt": scan.headers["x-words-receipt"], "X-Caption-Language": "en-US" });
+    assert.equal(run.fake.forms[0].get("language_code"), "en");
+
+    assert.equal((await send(run.url, token, 2, { "X-Caption-Language": "TR" })).status, 200);
+    assert.equal(run.fake.forms[1].get("language_code"), "tr");
+    // Twitch's "other" and "asl" (sign language) aren't languages either model hears.
+    for (const language of ["other", "asl", "", "English"]) await send(run.url, token, 2, { "X-Caption-Language": language });
+    await send(run.url, token, 2);
+    assert.deepEqual(run.fake.forms.slice(2).map((form) => form.get("language_code")), [null, null, null, null, null]);
+  } finally {
+    await run.close();
+  }
+});
+
+test("if ElevenLabs refuses the language it was told, the clip is heard again without one", async () => {
+  const run = await setup({ level: 2, key: "scribe-language-key", status: (n) => (n === 1 ? 400 : 200) });
+  try {
+    assert.equal((await send(run.url, tokenFor("scribe-language"), 2, { "X-Caption-Language": "en" })).status, 200);
+    assert.deepEqual(run.fake.forms.map((form) => form.get("language_code")), ["en", null]);
+  } finally {
+    await run.close();
+  }
+});
+
+test("if Whisper refuses the language it was told, the stretch is heard again without one", async () => {
+  const run = await setup({ level: 2, key: "language-refused-key", whisperKey: "whisper-key", whisper: (n) => (n === 1 ? Response.json({ detail: "bad language" }, { status: 422 }) : Response.json(WHISPER_HELLO)) });
+  try {
+    assert.equal((await send(run.url, tokenFor("language-refused"), 60, { "X-Caption-Use": "scan", "X-Caption-Language": "en" })).status, 200);
+    assert.deepEqual(run.fake.whisperForms.map((form) => form.get("language")), ["en", null]);
+  } finally {
+    await run.close();
+  }
+});
+
 test("a malformed or oversized keyterm list is no keyterms", () => {
   assert.deepEqual(keytermsOf("%E0%A4%A"), []);
   assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);

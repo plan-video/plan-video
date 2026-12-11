@@ -75,7 +75,7 @@ export async function readStreamClips(id, { fetchImpl = fetch, env = {} } = {}) 
 }
 
 /** What the browser is told about a broadcast. */
-const shown = ({ id, source, title, seconds, channel, login, game, createdAt, recording, poster }) => ({ id, source, title, seconds, channel, login, game, createdAt, recording, poster: poster ?? null });
+const shown = ({ id, source, title, seconds, channel, login, game, language, createdAt, recording, poster }) => ({ id, source, title, seconds, channel, login, game, language: language ?? null, createdAt, recording, poster: poster ?? null });
 
 async function readText(url, fetchImpl, headers) {
   let res;

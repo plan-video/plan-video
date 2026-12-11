@@ -201,6 +201,7 @@ export async function findYouTubeVideo(link, env, signal) {
     channel: String(data.channel ?? data.uploader ?? ""),
     login: String(data.uploader_id ?? data.channel_id ?? ""),
     game: String(data.categories?.[0] ?? ""),
+    language: typeof data.language === "string" ? data.language : null,
     createdAt: Number.isFinite(stamp) ? new Date(stamp * 1000).toISOString() : null,
     recording: false,
     poster: typeof data.thumbnail === "string" && data.thumbnail.startsWith("https://") ? data.thumbnail : null,

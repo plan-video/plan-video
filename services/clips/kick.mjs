@@ -134,6 +134,7 @@ export async function findKickVideo(link, fetchImpl = curlFetch) {
     channel: video.channel?.username || channel.user?.username || login,
     login,
     game: video.category?.name || "",
+    language: typeof video.language === "string" ? video.language : null,
     createdAt: started ? new Date(started).toISOString() : null,
     recording: !!video.is_live,
     poster: broadcastThumb(master, seconds),
