@@ -17,8 +17,11 @@ export type TwitchBotSettings = { who: "everyone" | "members" | "mods"; cooldown
 /** What the bot says after a clip unless the streamer wrote their own; services/twitch store.mjs has the same. */
 export const DEFAULT_REPLY = "Clipped! {link}";
 export const MOST_REPLY_LETTERS = 200;
-/** `bot` is the bot account's name ("" when unknown); `moderator`, whether its last reply there carried a mod or VIP badge. */
-export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean; bot: string; moderator: boolean };
+/**
+ * `bot` is the bot account's name ("" when unknown); `moderator`, whether its last reply there carried a mod or VIP badge;
+ * `hotkey`, the streamer's secret clip link while the clip hotkey is on.
+ */
+export type TwitchChannel = { login: string; name: string; picture: string | null; commands: string[]; settings: TwitchBotSettings; listening: boolean; bot: string; moderator: boolean; hotkey: string | null };
 /** A clip chat made, as Stream Clipper opens it; `chatter` typed `command`. */
 export type LiveClip = ChannelClip & { chatter: string; command: string };
 
@@ -51,6 +54,8 @@ export const fetchTwitchChannel = async () => (await call<{ channel: TwitchChann
 export const fetchLiveClips = async () => (await call<{ clips: LiveClip[] }>("clips")).clips;
 /** Saves any of the commands and settings; the channel as saved. */
 export const saveTwitchSettings = async (changes: Partial<TwitchBotSettings> & { commands?: string[] }) => (await call<{ channel: TwitchChannel }>("settings", changes)).channel;
+/** Turns the clip hotkey on with a new link (the old one stops working), or off. */
+export const setTwitchHotkey = async (on: boolean) => (await call<{ channel: TwitchChannel }>("hotkey", { on })).channel;
 export const disconnectTwitch = () => call<{ revoked: boolean }>("disconnect", {});
 
 /** Sends the browser to Twitch to allow the bot; it comes back to /twitch/callback. */

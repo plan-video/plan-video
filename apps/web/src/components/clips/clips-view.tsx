@@ -31,7 +31,7 @@ import { TRIAL_CLIP_SCANS, TRIAL_DAYS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
 import { takeHandedUploads } from "@/lib/handed-uploads";
-import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
+import { BETWEEN_STREAMS_MS, CHAT_ID, HOTKEY, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
 import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/lib/clip-templates";
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
@@ -1570,7 +1570,7 @@ function ChatClips(props: {
                     <ChannelCard
                       item={{ id: clip.id, source: "twitch", title: clip.title, seconds: clip.end - clip.start, createdAt: clip.video?.createdAt ?? null, game: clip.video?.game ?? "", thumb: clip.thumb ?? null }}
                       list={props.list}
-                      detail={[clip.by ? t("Clipped by {name}", { name: clip.by }) : (clip.command ?? "!clip"), clock(clip.end - clip.start)]}
+                      detail={[askedBy(clip.by, clip.command), clock(clip.end - clip.start)]}
                       badge={clip.fresh ? t("New") : clip.scheduled ? t("Scheduled") : clip.downloaded ? t("Downloaded") : undefined}
                       accent={clip.fresh}
                       active={props.picked.has(clip.id)}
@@ -1637,9 +1637,13 @@ function ChatClips(props: {
   );
 }
 
+/** Who asked for a live clip: someone in chat, the streamer's hotkey, or just the command. */
+const askedBy = (chatter: string | undefined, command: string | undefined) =>
+  chatter ? t("Clipped by {name}", { name: chatter }) : command === HOTKEY ? t("Clipped with your hotkey") : (command ?? "!clip");
+
 /** A clip Twitch is still making, in the shape of the card it turns into. */
 function ClippingCard(props: { now: Clipping; list: boolean }) {
-  const line = () => (props.now.chatter ? t("Clipped by {name}", { name: props.now.chatter }) : props.now.command);
+  const line = () => askedBy(props.now.chatter, props.now.command);
   const spinner = (size: string) => <Icon name="spinner-loader" class={cx(size, "animate-spin text-muted-foreground")} />;
   return (
     <Show

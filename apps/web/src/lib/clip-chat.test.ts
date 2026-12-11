@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, listedClipIds, videoOf, withChatClips } from "./clip-chat";
+import { CHAT_ID, HOTKEY, chatRuns, chatStream, clipOfChat, foldChatStreams, listedClipIds, videoOf, withChatClips } from "./clip-chat";
 import { addedClip, viewerClipStream, type ClipStream } from "./clip-studio";
 
 import type { LiveClip } from "./twitch-live";
@@ -40,6 +40,9 @@ describe("clips from chat", () => {
     const clip = clipOfChat(live("a", "2026-12-01T10:00:00Z"), "Clip");
     expect(videoOf(chatStream(), clip).id).toBe("twclip:a");
     expect(clip.command).toBe("!clip");
+    expect(clip.typed).toBe(1);
+    const pressed = clipOfChat({ ...live("h", "2026-12-01T11:00:00Z"), chatter: "", command: HOTKEY }, "Clip");
+    expect([pressed.typed, pressed.by, pressed.command]).toEqual([undefined, undefined, HOTKEY]);
     const found = vod("123");
     expect(videoOf(found, found.clips[0]!).id).toBe("123");
   });

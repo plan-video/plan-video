@@ -19,6 +19,7 @@ import { cx } from "@/lib/cva";
 import { MOST_CHAT_COMMANDS, MOST_CHAT_COMMAND_LETTERS, addChatCommand, chatCommands, loadClipWords, removeChatCommand } from "@/lib/clip-words";
 import { inGuestMode } from "@/lib/guest";
 import { rich, t } from "@/lib/i18n";
+import { obsHotkeyScript } from "@/lib/obs-hotkey-script";
 import { ClipsRefused } from "@/lib/stream-clips";
 import {
   DEFAULT_REPLY,
@@ -29,12 +30,14 @@ import {
   loadTwitch,
   saveTwitchSettings,
   setTwitchChannel,
+  setTwitchHotkey,
   startTwitchLogin,
   twitchAvailable,
   twitchChannel,
   type TwitchBotSettings,
   type TwitchChannel,
 } from "@/lib/twitch-live";
+import { downloadObject } from "@/utils/browser";
 
 import { PopoverHeading } from "./channels";
 import { SourceMark } from "./source-mark";
@@ -360,6 +363,114 @@ function ReplyEditor(props: { value: string }) {
   );
 }
 
+/** A way to set the hotkey up: a title, numbered steps, and what to do first. */
+function HotkeySetup(props: { title: string; steps: string[]; action?: JSX.Element; note?: string }) {
+  return (
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center gap-4">
+        <p class="min-w-0 flex-1 text-xs leading-4 text-foreground">{props.title}</p>
+        {props.action}
+      </div>
+      <ol class="flex flex-col gap-1.5">
+        <For each={props.steps}>
+          {(step, index) => (
+            <li class="flex gap-2 text-xs leading-4 text-muted-foreground">
+              <span class="w-3 shrink-0 tabular-nums">{index() + 1}.</span>
+              <span class="min-w-0 flex-1">{step}</span>
+            </li>
+          )}
+        </For>
+      </ol>
+      <Show when={props.note}>
+        <p class="text-xxs text-muted-foreground">{props.note}</p>
+      </Show>
+    </div>
+  );
+}
+
+/** The streamer's own clip key: a secret link that a Stream Deck, or OBS through its script, opens on a press. */
+function HotkeyRows(props: { channel: TwitchChannel; toggle: (title: string, description: string, checked: boolean, onChange: (checked: boolean) => void) => JSX.Element }) {
+  const [busy, setBusy] = createSignal(false);
+  const name = () => t("Clip with plan.video");
+  const turn = async (on: boolean, done?: string) => {
+    setBusy(true);
+    try {
+      setTwitchChannel(await setTwitchHotkey(on));
+      if (done) toast(done);
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(t("Link copied"));
+    } catch {
+      toast.error(t("Couldn't copy the link. Select it and copy it yourself."));
+    }
+  };
+  const download = (link: string) => {
+    const script = obsHotkeyScript(link, {
+      name: name(),
+      about: t("Press your “{name}” key in OBS while you're live on Twitch, and plan.video clips that moment. Set the key in Settings → Hotkeys.", { name: name() }),
+      field: t("Your hotkey link"),
+      noBrowser: t("This OBS has no browser source, so the clip hotkey can't reach plan.video."),
+    });
+    void downloadObject(new Blob([script], { type: "text/plain" }), "plan-video-clip.lua");
+  };
+  return (
+    <>
+      {props.toggle(
+        t("Clip with a key"),
+        t("Press a key while you're live and plan.video clips that moment, at the clip length above. Works even with chat clipping off."),
+        Boolean(props.channel.hotkey),
+        (on) => void turn(on),
+      )}
+      <Show when={props.channel.hotkey}>
+        {(link) => (
+          <>
+            <div class="flex flex-col gap-3">
+              <div class="flex flex-col gap-1">
+                <p class="text-xs leading-4 text-foreground">{t("Your hotkey link")}</p>
+                <p class="text-xs leading-4 text-muted-foreground">{t("Anyone with this link can clip your stream, so keep it to yourself. Make a new one if it gets out.")}</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <input
+                  class={cx(fieldControl, "min-w-0 basis-full font-mono sm:basis-0 sm:flex-1")}
+                  value={link()}
+                  readOnly
+                  spellcheck={false}
+                  aria-label={t("Your hotkey link")}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <Button type="button" variant="secondary" onClick={() => void copy(link())}>
+                  {t("Copy")}
+                </Button>
+                <Button type="button" variant="ghost" class="text-muted-foreground" disabled={busy()} onClick={() => void turn(true, t("New link made. Put it in your hotkey again: the old one no longer works."))}>
+                  {t("New link")}
+                </Button>
+              </div>
+            </div>
+            <HotkeySetup
+              title={t("On your keyboard, with OBS")}
+              action={
+                <Button type="button" variant="secondary" class="shrink-0" onClick={() => download(link())}>
+                  {t("Download script")}
+                </Button>
+              }
+              steps={[t("Download the OBS script. Your link is already in it."), t("In OBS, open Tools → Scripts, press + and pick the file."), t("In OBS, open Settings → Hotkeys and give “{name}” a key.", { name: name() })]}
+              note={t("OBS hears the key even while you're in a game. After making a new link, download the script again.")}
+            />
+            <HotkeySetup title={t("On a Stream Deck")} steps={[t("Add a Website action and paste your link into it."), t("Turn on “GET request in background”.")]} note={t("Streamer.bot, Touch Portal and any other app that can open a link work too.")} />
+          </>
+        )}
+      </Show>
+    </>
+  );
+}
+
 const describe = (channel: TwitchChannel | null | undefined) =>
   channel
     ? t("When someone types {commands} in your chat while you're live, plan.video makes a Twitch clip of that moment.", { commands: channel.commands.join(", ") })
@@ -533,6 +644,15 @@ export function TwitchBotSettingsView() {
             <Show when={twitchChannel()?.settings}>{(settings) => <SettingRows settings={settings()} row={row} toggle={toggle} selectClass="w-44" />}</Show>
           </DashboardDividedStack>
         </DashboardSurfaceSection>
+        <Show when={twitchChannel()}>
+          {(channel) => (
+            <DashboardSurfaceSection title={t("Clip hotkey")}>
+              <DashboardDividedStack>
+                <HotkeyRows channel={channel()} toggle={toggle} />
+              </DashboardDividedStack>
+            </DashboardSurfaceSection>
+          )}
+        </Show>
       </Show>
     </DashboardScrollView>
   );

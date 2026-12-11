@@ -2,7 +2,7 @@
 // the clips made from chat. Logins are sealed with TOKEN_KEY, so the database alone can't read them, and
 // only this service, with the service role, reads the tables.
 
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export function sealer(base64Key) {
   const key = Buffer.from(base64Key || "", "base64");
@@ -26,6 +26,7 @@ export function sealer(base64Key) {
 }
 
 const CLIP_DAYS = 30;
+const HOTKEY_LINK = /^(\d{1,32})\.([\w-]{43})$/;
 
 /** What the bot says once a clip is made, unless the streamer wrote their own: `{link}` and `{user}` are filled in. */
 export const DEFAULT_REPLY = "Clipped! {link}";
@@ -46,6 +47,9 @@ const settingsOf = (row) => ({
 /** `rest(method, path, body?)` is a PostgREST call with the service role. */
 export function createStore({ rest, key }) {
   const box = sealer(key);
+  // A hotkey link is the channel's id and a MAC of its current `hotkey`, so the database never holds the link itself.
+  const hotkeyKey = createHmac("sha256", Buffer.from(key, "base64")).update("plan.video twitch hotkey").digest();
+  const hotkeyMac = (userId, broadcasterId, nonce) => createHmac("sha256", hotkeyKey).update(`${userId}:${broadcasterId}:${nonce}`).digest("base64url");
   const channelOf = (row) =>
     row && {
       userId: row.user_id,
@@ -55,6 +59,7 @@ export function createStore({ rest, key }) {
       picture: row.picture,
       commands: Array.isArray(row.commands) && row.commands.length ? row.commands : ["!clip"],
       settings: settingsOf(row),
+      hotkey: typeof row.hotkey === "string" && row.hotkey ? row.hotkey : null,
       session: box.open(row.sealed, `twitch:${row.user_id}:${row.broadcaster_id}`),
     };
   const sealedFor = (userId, broadcasterId, session) => box.seal(session, `twitch:${userId}:${broadcasterId}`);
@@ -101,6 +106,24 @@ export function createStore({ rest, key }) {
       if (changes.paused !== undefined) row.paused = changes.paused;
       if (changes.reply !== undefined) row.reply = changes.reply === DEFAULT_REPLY ? null : changes.reply;
       await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, row);
+    },
+    /** Turning it on again makes a new link, so any copy of the old one stops working. */
+    async saveHotkey(userId, on) {
+      await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, { hotkey: on ? randomBytes(18).toString("base64url") : null, updated_at: new Date().toISOString() });
+    },
+    /** The secret part of the channel's hotkey link, or null while the hotkey is off. */
+    hotkeyLink(channel) {
+      return channel?.hotkey ? `${channel.broadcasterId}.${hotkeyMac(channel.userId, channel.broadcasterId, channel.hotkey)}` : null;
+    },
+    async channelOfHotkey(link) {
+      const match = HOTKEY_LINK.exec(String(link ?? ""));
+      if (!match) return null;
+      const rows = await rest("GET", `twitch_channels?select=*&broadcaster_id=${eq(match[1])}`);
+      const row = rows?.[0];
+      if (!row?.hotkey) return null;
+      const expected = Buffer.from(hotkeyMac(row.user_id, row.broadcaster_id, row.hotkey));
+      const given = Buffer.from(match[2]);
+      return given.length === expected.length && timingSafeEqual(given, expected) ? channelOf(row) : null;
     },
     async removeChannel(userId) {
       await rest("DELETE", `twitch_channels?user_id=${eq(userId)}`);

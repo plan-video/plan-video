@@ -38,6 +38,8 @@ const ROLE_MS = 30 * 60_000;
 const AHEAD_MS = 5 * 60_000;
 const VALIDATE_MS = 60 * 60_000;
 export const FOLLOW_MS = 5_000;
+/** The `command` a clip made with the streamer's hotkey is saved with. */
+export const HOTKEY = "hotkey";
 const BACKOFF_MS = [1_000, 2_000, 5_000, 15_000, 60_000];
 const SEEN = 500;
 
@@ -232,34 +234,79 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
       return null;
     }
 
-    let outcome;
-    try {
-      const title = titleAfter(event.message.text, command);
-      const { id } = await createClip(channel, title);
-      const chatter = String(event.chatter_user_login ?? "");
-      tell(channel.userId, { type: "clipping", id: `twclip:${id}`, chatter, command, title, at: new Date(at).toISOString() });
-      let clip = null;
-      const appToken = await appAccess();
-      for (let waited = 0; !clip && waited <= CLIP_WAIT_MS; waited += CLIP_POLL_MS) {
-        await pause(CLIP_POLL_MS);
-        clip = await api.getClip(env, appToken, id).catch(() => null);
-      }
-      if (clip) {
-        await store.addClip({ ...clip, userId: channel.userId, broadcasterId: channel.broadcasterId, chatter, command });
-        tell(channel.userId, { type: "clip", id: `twclip:${clip.id}` });
-        outcome = { kind: "clipped", url: clip.url, id: clip.id };
-      } else {
-        tell(channel.userId, { type: "failed", id: `twclip:${id}` });
-        outcome = { kind: "failed" };
-      }
-    } catch (error) {
-      outcome = error.status === 404 ? { kind: "offline" } : error.status === 403 ? { kind: "restricted" } : error.status === 400 && /categor/i.test(error.message) ? { kind: "unclippable" } : { kind: "failed" };
-      // A streamer who took plan.video's access away: say nothing in chat, they'll see it in Stream Clipper.
-      if (error.status === 401) return { kind: "unauthorized" };
-      log.error("twitch: clip not made", error?.message ?? error);
-    }
+    const title = titleAfter(event.message.text, command);
+    const chatter = String(event.chatter_user_login ?? "");
+    const outcome = await clip(channel, { title, chatter, command, at });
+    // A streamer who took plan.video's access away: say nothing in chat, they'll see it in Stream Clipper.
+    if (outcome.kind === "unauthorized") return outcome;
     if (channel.settings.replies) await reply(channel, replyFor(outcome, { message: channel.settings.reply, user: String(event.chatter_user_name || event.chatter_user_login || "") }), event.message_id);
     return outcome;
+  }
+
+  /**
+   * Makes the clip, tells the dashboard and saves it once Twitch has it. `started` hears the moment Twitch
+   * takes the ask (`clipping`) or refuses it; the promise ends with the clip made or not.
+   */
+  async function clip(channel, { title, chatter, command, at }, started = () => {}) {
+    let id;
+    try {
+      ({ id } = await createClip(channel, title));
+    } catch (error) {
+      const outcome = error.status === 401 ? { kind: "unauthorized" } : error.status === 404 ? { kind: "offline" } : error.status === 403 ? { kind: "restricted" } : error.status === 400 && /categor/i.test(error.message) ? { kind: "unclippable" } : { kind: "failed" };
+      if (outcome.kind === "failed") log.error("twitch: clip not made", error?.message ?? error);
+      started(outcome);
+      return outcome;
+    }
+    tell(channel.userId, { type: "clipping", id: `twclip:${id}`, chatter, command, title, at: new Date(at).toISOString() });
+    started({ kind: "clipping", id });
+    let made = null;
+    try {
+      const appToken = await appAccess();
+      for (let waited = 0; !made && waited <= CLIP_WAIT_MS; waited += CLIP_POLL_MS) {
+        await pause(CLIP_POLL_MS);
+        made = await api.getClip(env, appToken, id).catch(() => null);
+      }
+      if (made) await store.addClip({ ...made, userId: channel.userId, broadcasterId: channel.broadcasterId, chatter, command });
+    } catch (error) {
+      log.error("twitch: clip not saved", error?.message ?? error);
+      made = null;
+    }
+    if (!made) {
+      tell(channel.userId, { type: "failed", id: `twclip:${id}` });
+      return { kind: "failed" };
+    }
+    tell(channel.userId, { type: "clip", id: `twclip:${made.id}` });
+    return { kind: "clipped", url: made.url, id: made.id };
+  }
+
+  /**
+   * The streamer's own hotkey (handler.mjs /api/twitch/hotkey/<link>): their clip whether or not chat may
+   * clip, under the same cooldown. Answers once Twitch takes it, with `done` for the rest; a refusal frees
+   * the cooldown so the next press tries again.
+   */
+  async function hotkey(broadcasterId) {
+    let channel = channels.get(broadcasterId);
+    if (!channel) return { kind: "unknown" };
+    const at = now();
+    const previous = lastClip.get(broadcasterId);
+    if (at - (previous ?? -Infinity) < channel.settings.cooldown * 1000) return { kind: "cooldown" };
+    lastClip.set(broadcasterId, at);
+    channel = await latest(channel);
+    if (!channel) {
+      lastClip.delete(broadcasterId);
+      return { kind: "unknown" };
+    }
+    return new Promise((resolve) => {
+      const done = clip(channel, { title: "", chatter: "", command: HOTKEY, at }, (outcome) => {
+        if (outcome.kind === "clipping") return resolve({ ...outcome, done });
+        if (previous === undefined) lastClip.delete(broadcasterId);
+        else lastClip.set(broadcasterId, previous);
+        resolve(outcome);
+      }).then(async (outcome) => {
+        if (outcome.kind === "clipped" && channel.settings.replies) await reply(channel, replyFor(outcome, { message: channel.settings.reply, user: channel.name }));
+        return outcome;
+      });
+    });
   }
 
   async function subscribe(channel) {
@@ -431,6 +478,7 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
 
   return {
     onChat,
+    hotkey,
     async start() {
       for (const channel of await store.channels()) channels.set(channel.broadcasterId, channel);
       open();
