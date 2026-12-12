@@ -30,9 +30,9 @@ const PROCESSING = "https://vod-secure.twitch.tv/_404/404_processing_1280x720.pn
 test("picks the newest broadcast that ended after the scan, not the scanned one, a live one or one that ended too long ago", () => {
   const person = { stream: "100", scanned_at: at(NOW - hours(48)) };
   const of = (videos) => freshStream({ scannedAt: at(NOW - hours(72)), videos }, person, NOW)?.id ?? null;
-  assert.equal(of([broadcast("100", 72, 3), broadcast("101", 10, 4), broadcast("102", 5, 3)]), "102");
-  assert.equal(of([broadcast("103", 1, 0.5, { status: "RECORDING" }), broadcast("101", 10, 4)]), "101");
-  assert.equal(of([broadcast("101", 20, 4)]), null, "ended 16 hours ago");
+  assert.equal(of([broadcast("100", 72, 3), broadcast("101", 8, 6), broadcast("102", 5, 3)]), "102");
+  assert.equal(of([broadcast("103", 1, 0.5, { status: "RECORDING" }), broadcast("101", 8, 6)]), "101");
+  assert.equal(of([broadcast("101", 8, 4)]), null, "ended 4 hours ago");
   // A broadcast that started before they scanned (they picked an older one) isn't new to them.
   assert.equal(of([broadcast("101", 50, 40)]), null);
   assert.equal(of([broadcast("100", 72, 3)]), null);

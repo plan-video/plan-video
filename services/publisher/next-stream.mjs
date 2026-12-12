@@ -11,7 +11,7 @@ export const SCANNED_WITHIN_MS = 30 * 24 * 60 * 60_000;
 /** Each person's channel is looked at no more often than this. */
 export const CHECK_EVERY_MS = 10 * 60_000;
 /** A stream that ended longer ago than this isn't "just finished". */
-export const ENDED_WITHIN_MS = 12 * 60 * 60_000;
+export const ENDED_WITHIN_MS = 3 * 60 * 60_000;
 /** Twitch makes a past broadcast's thumbnail a while after it ends: wait this long for it, then send without one. */
 export const THUMBNAIL_WAIT_MS = 60 * 60_000;
 const PER_PASS = 20;
