@@ -119,11 +119,11 @@ function leaveToPay(pay: string | undefined): boolean {
  * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
-export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom): Promise<CheckoutResult | null> {
+export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips"): Promise<CheckoutResult | null> {
   // Before the request: once it answers, the page leaves for Stripe and could drop the event.
   track("checkout_started", { plan, billing, from });
   try {
-    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency() });
+    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency(), back });
     if (leaveToPay(answer.url ?? answer.pay)) return null;
     return { scheduled: answer.scheduled, updated: answer.updated };
   } catch (error) {
