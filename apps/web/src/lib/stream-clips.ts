@@ -220,15 +220,21 @@ const STRETCH_QUIET_MS = 30_000;
 
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
- * A `preview` is at most 720 lines tall, to watch the stream by.
+ * A `preview` is at most 720 lines tall, to watch the stream by. `onPlay` gets an address a player can read the
+ * cut from by range as soon as it's cut, minutes before a big one has all arrived.
  */
 export async function fetchStretch(
   video: StreamVideo,
   start: number,
   end: number,
-  { signal, preview = false, onProgress }: { signal?: AbortSignal; preview?: boolean; onProgress?(received: number, total: number): void } = {},
+  {
+    signal,
+    preview = false,
+    onProgress,
+    onPlay,
+  }: { signal?: AbortSignal; preview?: boolean; onProgress?(received: number, total: number): void; onPlay?(url: string, offset: number): void } = {},
 ): Promise<{ file: File; offset: number }> {
-  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}) });
+  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}), ...(onPlay ? { play: "1" } : {}) });
   // A connection that stops sending never ends by itself: without this the clip would load until a reload.
   const stalled = new AbortController();
   let timer = setTimeout(() => stalled.abort(), STRETCH_CUT_MS);
@@ -249,6 +255,8 @@ export async function fetchStretch(
     }
     if (!response.ok) throw await refusal(response);
     const offset = Number(response.headers.get("X-Clip-Offset")) || 0;
+    const play = response.headers.get("X-Clip-Play");
+    if (play && onPlay) onPlay(new URL(`/api/clips/play?${new URLSearchParams({ id: play })}`, location.origin).href, offset);
     const total = Number(response.headers.get("Content-Length")) || 0;
     let received = 0;
     const parts: Uint8Array<ArrayBuffer>[] = [];

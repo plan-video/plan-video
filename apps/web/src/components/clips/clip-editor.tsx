@@ -83,10 +83,10 @@ import { useMovingVideos } from "./moving-pictures";
 import { ClipInspector, captionDrag, inspectorTab, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
-import { TemplatePicker, templateForNewClips } from "./clip-templates";
+import { templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
-import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
+import { clipFramesAt, clipMedia, clipPlay, clipProxy, clipStrip, type ClipPlay } from "./clip-media";
 import { StoryboardThumb } from "./clip-list";
 import { CropEditor } from "./crop-editor";
 import { LayoutStrip } from "./clip-layout-strip";
@@ -99,6 +99,7 @@ type Busy = { kind: "schedule" | "download" | "open"; progress: number | null };
 
 /** What the page header shows and does for the open clip. */
 export type ClipActions = {
+  clip: string;
   busy(): Busy | null;
   busyText(): string;
   cancel(): void;
@@ -189,21 +190,36 @@ export function ClipEditor(props: ClipEditorProps) {
   // Opening another clip lets go of this one's downloads, so they don't hold up the next.
   const shut = new AbortController();
   onCleanup(() => shut.abort());
-  const [fetched, { refetch: fetchAgain }] = createResource(
-    () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end }),
-    () => clipMedia(props.video, props.clip, shut.signal),
-  );
+  const opening = () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end });
+  const [fetched, { refetch: fetchMediaAgain }] = createResource(opening, () => clipMedia(props.video, props.clip, shut.signal));
+  const [fetchedPlay, { refetch: fetchPlayAgain }] = createResource(opening, () => clipPlay(props.video, props.clip, shut.signal));
+  const fetchAgain = () => {
+    void fetchMediaAgain();
+    void fetchPlayAgain();
+  };
   // Never read the resources directly: on a fresh load that suspends the whole page onto the
   // full-screen loader until the video arrives, and a failed fetch takes the page down.
   const media = () => settled(fetched);
+  /** The file once it's in; until then the server's copy, which plays long before a big file has arrived. */
+  const playable = () => media() ?? settled(fetchedPlay);
+  const source = createMemo<string | undefined>((was) => {
+    const file = media()?.url;
+    const early = settled(fetchedPlay)?.url;
+    // The file takes over at a pause: changing the player's source stalls it a moment.
+    if (file && was === early && early !== file && playing()) return was;
+    return file ?? early;
+  });
+  /** From the file taking over until its frame is in place, the preview keeps the last frame rather than going black. */
+  const [handingOver, setHandingOver] = createSignal(false);
+  createEffect(on(source, (now, was) => setHandingOver(!!was && was !== now && was === settled(fetchedPlay)?.url && now === media()?.url), { defer: true }));
   const [loadedUrl, setLoadedUrl] = createSignal<string | null>(null);
   // Worked out, never reset: an effect held back by a suspended page would otherwise run after the
   // video loaded and leave the preview black until a reload.
-  const ready = () => fetched.state === "ready" && loadedUrl() === media()?.url;
+  const ready = () => !!source() && loadedUrl() === source();
   /** A clip opened for the first time shows nothing until its facecam is found, so its layout never jumps. */
-  const framing = () => !!media() && !props.clip.looked;
+  const framing = () => !!playable() && !props.clip.looked;
   // Not `fetched.error`: that keeps the last failure while "Try again" fetches.
-  const failed = () => fetched.state === "errored";
+  const failed = () => fetched.state === "errored" && fetchedPlay.state !== "ready";
   const [fetchedStrip] = createResource(
     () => media() && { id: props.clip.id },
     () => clipStrip(props.video, props.clip).catch(() => []),
@@ -260,7 +276,7 @@ export function ClipEditor(props: ClipEditorProps) {
   let markSide: MarkSide = "right";
   const draw = () => {
     const ctx = canvas?.getContext("2d");
-    if (!ctx) return;
+    if (!ctx || handingOver()) return;
     const ratio = window.devicePixelRatio || 1;
     const width = Math.round(canvas.clientWidth * ratio);
     if (!width) return;
@@ -286,6 +302,7 @@ export function ClipEditor(props: ClipEditorProps) {
     still();
     time();
     ready();
+    handingOver();
     settled(drawnKills);
     settled(drawnImages);
     videoFrames();
@@ -620,7 +637,7 @@ export function ClipEditor(props: ClipEditorProps) {
     return clip.heard ? clip.words.filter((word) => insideClip(clip, word) && !cut(word)) : [];
   });
 
-  const fileTime = (clipTime: number) => (media() ? media()!.at(toBroadcast(props.clip, clipTime)) : 0);
+  const fileTime = (clipTime: number) => playable()?.at(toBroadcast(props.clip, clipTime)) ?? 0;
 
   /** Asked for while a video still seeks: only the latest waits, as a stream's frames are slow to reach. */
   let nextSeek: number | null = null;
@@ -628,7 +645,7 @@ export function ClipEditor(props: ClipEditorProps) {
   const seek = (clipTime: number) => {
     const next = Math.min(length(), Math.max(0, clipTime));
     setTime(next);
-    if (!media()) return;
+    if (!playable()) return;
     if (player.seeking && !playing()) nextSeek = fileTime(next);
     else {
       nextSeek = null;
@@ -647,7 +664,7 @@ export function ClipEditor(props: ClipEditorProps) {
     if (nextSeek !== null) {
       player.currentTime = nextSeek;
       nextSeek = null;
-    }
+    } else setHandingOver(false);
     paint();
   };
   const lowSeeked = () => {
@@ -665,7 +682,7 @@ export function ClipEditor(props: ClipEditorProps) {
   };
 
   const tick = () => {
-    const loaded = media();
+    const loaded = playable();
     if (!playing() || !loaded) return;
     const at = props.clip.start + player.currentTime - loaded.at(props.clip.start);
     // A frame early, so a cut's first frame never shows.
@@ -706,7 +723,7 @@ export function ClipEditor(props: ClipEditorProps) {
   onCleanup(stopEffects);
 
   const play = () => {
-    if (!media() || framing()) return;
+    if (!playable() || framing()) return;
     if (time() >= length() - 0.05) seek(0);
     heard = time() - 0.01;
     nextSeek = null;
@@ -739,19 +756,20 @@ export function ClipEditor(props: ClipEditorProps) {
       },
     ),
   );
+  const canPlay = createMemo(() => !!playable());
   createEffect(
-    on(media, (loaded) => {
-      if (!loaded || props.clip.looked) return;
-      void findFacecam(loaded, false);
+    on(canPlay, (can) => {
+      if (!can || props.clip.looked) return;
+      void findFacecam(playable(), false);
     }),
   );
 
   // Per clip, not per stream: streamers move their camera mid-stream.
-  async function findFacecam(loaded = media(), byHand = true) {
+  async function findFacecam(loaded: (ClipPlay & { file?: File }) | undefined = playable(), byHand = true) {
     if (!loaded) return;
     setFinding(true);
     try {
-      const found = await findStreamLook(loaded.file, loaded.at(props.clip.start), loaded.at(props.clip.end), { category: props.video.game });
+      const found = await findStreamLook(loaded.file ?? loaded.url, loaded.at(props.clip.start), loaded.at(props.clip.end), { category: props.video.game });
       // A clip opened for the first time takes the new clips' template's layout; one looked at again keeps its own.
       const wanted = byHand ? preferredLayout(props.clip, templateForNewClips()) : { layout: templateForNewClips()?.layout, crops: templateForNewClips()?.crops };
       const look = styledLook(found, wanted.layout, wanted.crops);
@@ -932,7 +950,7 @@ export function ClipEditor(props: ClipEditorProps) {
   /** Words heard of the clip's whole range, so trims and cuts have them later; the captions are made from them too. */
   /** What one of the upload's audio tracks says over the clip, broadcast time, or its main one's with none. Null once the video's gone. */
   async function listenTo(track: number | undefined): Promise<TrackHeard | null> {
-    const loaded = media();
+    const loaded = media() ?? (await clipMedia(props.video, props.clip, shut.signal).catch(() => null));
     if (!loaded) return null;
     const { range } = props.clip;
     const speech = await extractSpeechWav(loaded.file, loaded.at(range.start), loaded.at(range.end), track);
@@ -1020,7 +1038,7 @@ export function ClipEditor(props: ClipEditorProps) {
   async function caption() {
     try {
       // Picked before anything is heard, so the hours aren't spent on the wrong track first.
-      const loaded = media();
+      const loaded = media() ?? (await clipMedia(props.video, props.clip, shut.signal).catch(() => null));
       if (loaded && !captionTracksOf(props.clip)) {
         const names = await audioTrackNames(loaded.file);
         if (names.length > 1) {
@@ -1165,7 +1183,7 @@ export function ClipEditor(props: ClipEditorProps) {
     return t("Making the clip…");
   };
 
-  const actions: ClipActions = { busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
+  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
   props.onActions(actions);
   onCleanup(() => props.onActions(null, actions));
 
@@ -1201,7 +1219,6 @@ export function ClipEditor(props: ClipEditorProps) {
           </button>
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
           <span class="flex shrink-0 items-center gap-1 lg:absolute lg:left-3">
-            <TemplatePicker clip={props.clip} update={props.update} everyClip={props.everyClip} />
             <Show when={props.clip.score !== null || props.clip.reason}>
               <Popover placement="bottom-start">
                 <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">
@@ -1277,7 +1294,7 @@ export function ClipEditor(props: ClipEditorProps) {
           >
             <video
               ref={player}
-              src={media()?.url}
+              src={source()}
               class="pointer-events-none absolute inset-0 size-full object-contain"
               muted={silent()}
               playsinline
@@ -1287,6 +1304,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 seek(time());
               }}
               onEmptied={() => setLoadedUrl(null)}
+              onError={() => setHandingOver(false)}
               onSeeked={seeked}
               onPlay={() => {
                 setPlaying(true);
@@ -1323,7 +1341,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 else toggle();
               }}
             />
-            <Show when={!media() || fetched.loading || framing()}>
+            <Show when={!playable() || (fetched.loading && !settled(fetchedPlay)) || framing()}>
               <span class={cx("absolute inset-0 grid place-items-center overflow-hidden bg-black", !framing() && "pointer-events-none")}>
                 {/* The clip's first frame, from the stream's seek-bar pictures, until its own picture and layout are in. */}
                 <StoryboardThumb
@@ -1356,7 +1374,7 @@ export function ClipEditor(props: ClipEditorProps) {
               </span>
             </Show>
             {/* Clips that open without words (a viewer's clip, one added by hand) are captioned only when asked: it spends caption hours. The Captions tab has its own button. */}
-            <Show when={media() && !framing() && props.clip.captions.on && !props.clip.heard && inspectorTab() !== "captions"}>
+            <Show when={playable() && !framing() && props.clip.captions.on && !props.clip.heard && inspectorTab() !== "captions"}>
               <span class="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
                 <button
                   type="button"
@@ -1369,7 +1387,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 </button>
               </span>
             </Show>
-            <Show when={media() && !framing() && !playing() && ready()}>
+            <Show when={playable() && !framing() && !playing() && ready()}>
               <span class="pointer-events-none absolute inset-0 grid place-items-center">
                 <span class="grid size-12 place-items-center rounded-full bg-black/35 text-white shadow-lg shadow-black/25 ring-1 ring-white/25 backdrop-blur-md">
                   <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">

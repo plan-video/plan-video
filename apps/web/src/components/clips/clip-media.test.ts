@@ -8,6 +8,7 @@ const held = new Map<number, () => void>();
 const signals = new Map<number, AbortSignal | undefined>();
 const refused = new Map<number, number>();
 const progress = new Map<number, (received: number, total: number) => void>();
+const playable = new Map<number, (url: string, offset: number) => void>();
 vi.mock("@/lib/stream-clips", () => {
   class ClipsRefused extends Error {
     constructor(
@@ -20,10 +21,16 @@ vi.mock("@/lib/stream-clips", () => {
   }
   return {
     ClipsRefused,
-    fetchStretch: (_video: unknown, start: number, _end: number, { signal, onProgress }: { signal?: AbortSignal; onProgress?(received: number, total: number): void } = {}) => {
+    fetchStretch: (
+      _video: unknown,
+      start: number,
+      _end: number,
+      { signal, onProgress, onPlay }: { signal?: AbortSignal; onProgress?(received: number, total: number): void; onPlay?(url: string, offset: number): void } = {},
+    ) => {
       asked.push(start);
       signals.set(start, signal);
       if (onProgress) progress.set(start, onProgress);
+      if (onPlay) playable.set(start, onPlay);
       const status = refused.get(start);
       if (status) return Promise.reject(new ClipsRefused("Refused.", null, status));
       return new Promise((resolve, reject) => {
@@ -51,7 +58,7 @@ vi.mock("@/lib/clip-media-store", () => ({
   },
 }));
 
-const { clipMedia, clipProxy, saveAhead } = await import("./clip-media");
+const { clipMedia, clipPlay, clipProxy, saveAhead } = await import("./clip-media");
 
 const video = { id: "v1" } as StreamVideo;
 const clip = (start: number) => ({ range: { start, end: start + 30 } }) as ClipEdit;
@@ -75,6 +82,7 @@ afterEach(async () => {
   signals.clear();
   refused.clear();
   progress.clear();
+  playable.clear();
   diskFull = false;
 });
 
@@ -288,5 +296,44 @@ describe("a stream clip's video", () => {
     await release(9000);
     await low;
     expect([...kept.keys()]).toEqual([`${keyOf(9000)}:low`]);
+  });
+});
+
+describe("playing a clip before its file is in", () => {
+  it("plays from the server's cut as soon as it's cut, on the file's own clock, from the one download", async () => {
+    const play = clipPlay(video, clip(12000));
+    const media = clipMedia(video, clip(12000));
+    await settle();
+    playable.get(12000)!("https://plan.video/api/clips/play?id=a", 2.5);
+    const early = await play;
+    expect(early.url).toBe("https://plan.video/api/clips/play?id=a");
+    expect(early.at(12010)).toBe(12.5);
+    await release(12000);
+    expect((await media).file).toBeInstanceOf(File);
+    expect(asked).toEqual([12000]);
+  });
+
+  it("plays a clip kept on the device straight from its file", async () => {
+    kept.set(keyOf(13000), { file: new File(["x"], "clip.mp4"), offset: 1 });
+    const play = await clipPlay(video, clip(13000));
+    expect(play.url).toBe((await clipMedia(video, clip(13000))).url);
+    expect(asked).toEqual([]);
+  });
+
+  it("never asks the server to keep a scrub copy or a save ahead", async () => {
+    const low = clipProxy(video, clip(14000));
+    const saved = save(null, [clip(14100)]);
+    await settle();
+    expect(playable.has(14000)).toBe(false);
+    expect(playable.has(14100)).toBe(false);
+    await release(14000);
+    await low;
+    await release(14100);
+    await saved;
+  });
+
+  it("fails with the download when the cut can't be made", async () => {
+    refused.set(15000, 502);
+    await expect(clipPlay(video, clip(15000))).rejects.toThrow("Refused.");
   });
 });
