@@ -110,3 +110,17 @@ test("waits up to an hour after the stream for Twitch's thumbnail, then sends wi
   assert.ok(!sent[0].html.includes("Stream ended") && !sent[0].html.includes("_404"), "no card after the wait");
   assert.ok(sent[1].html.includes(`src="${THUMB}"`), "the first frame when there's no second");
 });
+
+test("skips throwaway addresses without asking Twitch, and checks them again later", async () => {
+  const people = ["a@tmailedu.com", "b@pmmaster.kdns.fr", "c@fraspel.com", "d@example.com"].map((email, i) => ({ user_id: `u${i}`, email, name: "", stream: "100", scanned_at: at(NOW - hours(48)), attempts: 0 }));
+  const noted = [];
+  const sent = [];
+  const db = { async rpc() { return people; }, async upsert(table, row) { noted.push(row); } };
+  const { fetchImpl, asked } = twitch({ 100: channel([broadcast("102", 3, 2, { previewThumbnailURL: THUMB }), broadcast("100", 72, 3)]) });
+  const mailer = { async send(email) { sent.push(email); return "sent"; } };
+  await createNextStreams({ db, mailer, fetchImpl, now: () => NOW, log: { error() {} } }).send();
+
+  assert.deepEqual(sent.map((email) => email.key), ["next-stream-u3"]);
+  assert.deepEqual(asked, ["100"], "Twitch is asked only for the real address");
+  assert.deepEqual(noted.filter((row) => row.checked_at).map((row) => row.user_id), ["u0", "u1", "u2"]);
+});

@@ -4,6 +4,7 @@
 
 import { BLUE, BODY, escape, FONT, INK, LINE, MUTED, shorten, spacer } from "./clips-ready.mjs";
 import { createOnceEmails } from "./once-emails.mjs";
+import { isThrowaway } from "./throwaway.mjs";
 import { firstName, notesOff } from "./trial-thanks.mjs";
 
 /** Scans older than this get no email. */
@@ -239,7 +240,7 @@ export function composeNextStream({ name, channel, avatar, stream }, { publicUrl
   return { subject, html, text };
 }
 
-export function createNextStreams({ db, mailer, unsubscribe, publicUrl, fetchImpl = fetch, now = () => Date.now(), log = console }) {
+export function createNextStreams({ db, mailer, unsubscribe, publicUrl, fetchImpl = fetch, throwaway = isThrowaway, now = () => Date.now(), log = console }) {
   const iso = (time) => new Date(time).toISOString();
   const checked = (person, at) => db.upsert("next_stream_emails", { user_id: person.user_id, checked_at: iso(at) }, "user_id");
 
@@ -253,6 +254,10 @@ export function createNextStreams({ db, mailer, unsubscribe, publicUrl, fetchImp
       const ready = [];
       let failed = 0;
       for (const person of people ?? []) {
+        if (throwaway(person.email)) {
+          await checked(person, at);
+          continue;
+        }
         let fresh = null;
         let channel = null;
         try {

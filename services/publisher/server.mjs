@@ -23,6 +23,7 @@ import { createMedia } from "./media.mjs";
 import { createMailer, createNotices } from "./notices.mjs";
 import { createTrialNudges } from "./trial-nudge.mjs";
 import { createNextStreams } from "./next-stream.mjs";
+import { keepThrowawayDomainsFresh } from "./throwaway.mjs";
 import { createTrialThanks } from "./trial-thanks.mjs";
 import { createCheckoutNotes } from "./checkout-notes.mjs";
 import { UNSUBSCRIBE_PATH, createUnsubscribe } from "./unsubscribe.mjs";
@@ -155,6 +156,7 @@ const trialThanks = founderMailer ? createTrialThanks({ db, publicUrl, unsubscri
 const trialNudges = founderMailer ? createTrialNudges({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 const checkoutNotes = founderMailer ? createCheckoutNotes({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 const nextStreams = founderMailer ? createNextStreams({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
+if (nextStreams) keepThrowawayDomainsFresh();
 // The site's support form emails each report to SUPPORT_TO, with the sender as Reply-To (support.mjs).
 const support = createSupport({
   mailer: own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.SUPPORT_FROM || "plan.video support <hello@plan.video>" }) : null,
