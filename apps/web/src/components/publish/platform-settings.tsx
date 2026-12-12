@@ -453,7 +453,6 @@ export function PlatformSettingsFields(props: {
               {props.settings.instagram.collaborators.length} / {INSTAGRAM_MAX_COLLABORATORS}
             </span>
           }
-          hint={t("Each one gets an invite. Once they accept, the post shows on their profile too.")}
         >
           <TagInput
             label={t("Instagram collaborators")}
@@ -468,7 +467,6 @@ export function PlatformSettingsFields(props: {
         <Show when={hasVideo()}>
           <SwitchRow
             label={t("Also share to feed")}
-            description={t("The Reel shows on your profile grid too.")}
             checked={props.settings.instagram.shareToFeed}
             onChange={(on) => set("instagram", "shareToFeed", on)}
           />
@@ -476,7 +474,6 @@ export function PlatformSettingsFields(props: {
         <Show when={props.kind === "video" && !props.mixed}>
           <SwitchRow
             label={t("Trial reel")}
-            description={t("Shown to people who don't follow you first, to see how it does.")}
             checked={!!props.settings.instagram.trial}
             onChange={(on) => set("instagram", "trial", on ? "auto" : null)}
           />
@@ -484,16 +481,11 @@ export function PlatformSettingsFields(props: {
             {(trial) => (
               <Field label={t("Share with followers")}>
                 <Segmented
-                  label={t("When the trial reel reaches your followers")}
+                  label={t("Share with followers")}
                   options={INSTAGRAM_TRIALS}
                   value={trial()}
                   onChange={(next) => set("instagram", "trial", next)}
                 />
-                <span class="text-xs text-muted-foreground">
-                  {trial() === "auto"
-                    ? t("Instagram shares it with your followers if it does well.")
-                    : t("Share it with your followers from the Reel in the Instagram app.")}
-                </span>
               </Field>
             )}
           </Show>
