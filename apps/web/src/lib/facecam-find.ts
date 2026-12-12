@@ -400,15 +400,16 @@ export function warmFacecamFinder() {
   void detect([]).catch(() => {});
 }
 
-/** Looks at frames between `from` and `to` seconds of `file` and says how to lay out the clip. */
+/** Looks at frames between `from` and `to` seconds of `video`, a file or its address, and says how to lay out the clip. */
 export async function findStreamLook(
-  file: Blob,
+  video: Blob | string,
   from: number,
   to: number,
   { category = "", signal }: { category?: string; signal?: AbortSignal } = {},
 ): Promise<StreamLook> {
-  const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import("mediabunny");
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  const { ALL_FORMATS, BlobSource, CanvasSink, Input, UrlSource } = await import("mediabunny");
+  // An address is read by range: the few frames looked at, not the whole video.
+  const input = new Input({ formats: ALL_FORMATS, source: typeof video === "string" ? new UrlSource(video) : new BlobSource(video) });
   const frames: FacecamFrame[] = [];
   try {
     const track = await input.getPrimaryVideoTrack();

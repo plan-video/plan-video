@@ -21,6 +21,7 @@ import { isThrowaway } from "./throwaway.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
+import { Played, sendPlayed } from "./played.mjs";
 import { lookUp, openSource, parseChannel, parseLink, readChannel, readStreamClips, sourceOfId, stretchChat, writeStretch } from "./sources.mjs";
 
 const MIN_SECONDS = 60;
@@ -1196,8 +1197,11 @@ export async function handleGif(req, res, env, fetchImpl = fetch) {
   json(res, 200, { url: await tenorGif(new URL(req.url, "http://clips").searchParams.get("tenor") ?? "", fetchImpl) });
 }
 
+const played = new Played();
+
 /**
  * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 or 720 with `lines`); `X-Clip-Offset` is where `start` falls in it.
+ * With `play=1` the cut is kept a while, and `X-Clip-Play` names it for /api/clips/play, so a player can start on it before it's all sent.
  */
 export async function handleVideo(req, res, env, fetchImpl = fetch) {
   if (req.method !== "GET") throw new Refused(405, "Use GET.");
@@ -1217,6 +1221,7 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
   const abort = new AbortController();
   const stop = () => abort.abort(new Error("The page was closed."));
   res.on("close", stop);
+  let kept = false;
   try {
     const file = join(dir, "clip.mp4");
     const offset = await writeStretch(vod, start, end, preview || 1080, file, {
@@ -1226,19 +1231,33 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
       remux: (chunks, out) => remux(chunks, out, env.ffmpeg, abort.signal),
     });
     const { size } = await stat(file);
+    const play = query.get("play") === "1" && !abort.signal.aborted ? played.keep(dir, file, size) : null;
+    kept = !!play;
     res.writeHead(200, {
       "Content-Type": "video/mp4",
       "Content-Length": size,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Clip-Offset": offset.toFixed(3),
-      "Access-Control-Expose-Headers": "X-Clip-Offset",
+      ...(play ? { "X-Clip-Play": play } : {}),
+      "Access-Control-Expose-Headers": "X-Clip-Offset, X-Clip-Play",
     });
     await new Promise((resolve, reject) => createReadStream(file).on("error", reject).on("end", resolve).pipe(res));
   } finally {
     res.off("close", stop);
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (!kept) await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * `?id=` a cut kept by /api/clips/video, by byte range. Asked by a <video>, so without a sign-in: the id is
+ * known only to the page that asked for the cut, and lasts minutes.
+ */
+export async function handlePlay(req, res) {
+  if (req.method !== "GET" && req.method !== "HEAD") throw new Refused(405, "Use GET.");
+  const entry = played.get(new URL(req.url, "http://clips").searchParams.get("id") ?? "");
+  if (!entry) throw new Refused(404, "That clip is no longer kept. Open it again.");
+  await sendPlayed(req, res, entry);
 }
 
 /** Joins the pieces into an ordinary MP4 starting at 0, without re-encoding. */

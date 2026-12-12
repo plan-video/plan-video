@@ -8,8 +8,10 @@ import { ClipsRefused, fetchStretch, type StreamVideo } from "@/lib/stream-clips
 
 import type { ClipEdit } from "@/lib/clip-studio";
 
-/** A clip's whole range as a small video; `at(seconds)` turns broadcast time into the file's. */
-export type ClipMedia = { url: string; file: File; offset: number; from: number; at(seconds: number): number };
+/** Where a player reads a clip's range; `at(seconds)` turns broadcast time into the video's. */
+export type ClipPlay = { url: string; offset: number; from: number; at(seconds: number): number };
+/** A clip's whole range as a file. */
+export type ClipMedia = ClipPlay & { file: File };
 
 /** Each is the full picture, up to ~100 MB: the open clip and the two just left stay in memory; the rest wait on the device. */
 const KEEP = 3;
@@ -25,7 +27,7 @@ const STRIP_HEIGHT = 112;
  * A clip's video, and the download behind it: stopped once nothing waits on it any more, so the open clip isn't kept
  * waiting. `holders` asked with a signal and can let go; `held` once anything asked without one.
  */
-type Loading = { media: Promise<ClipMedia>; stop: AbortController; settled: boolean; holders: number; held: boolean };
+type Loading = { media: Promise<ClipMedia>; play: Promise<ClipPlay>; stop: AbortController; settled: boolean; holders: number; held: boolean };
 const media = new Map<string, Loading>();
 const strips = new Map<string, Promise<ClipStrip>>();
 
@@ -57,7 +59,7 @@ function wake() {
 }
 
 /** The clip's range as a file, and where in it the range starts. An upload is its own file, on the clip's clock. */
-async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal, preview = false): Promise<KeptMedia> {
+async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal, preview = false, onPlay?: (url: string, offset: number) => void): Promise<KeptMedia> {
   if (clip.file) return { file: await uploadedFile(clip.file), offset: clip.range.start };
   const key = savedKeyOf(video, clip, preview);
   // Looked for on both sides of the read: a save can finish, or start, while it runs.
@@ -87,7 +89,7 @@ async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal
     if (saving && !saving.joined && saving.share < MOSTLY_SAVED) saving.stop.abort(PAUSED);
   }
   try {
-    const fetched = await fetchStretch(video, clip.range.start, clip.range.end, { preview, signal });
+    const fetched = await fetchStretch(video, clip.range.start, clip.range.end, { preview, signal, onPlay });
     void keepMedia(key, video.id, fetched);
     return fetched;
   } finally {
@@ -107,19 +109,15 @@ function joinSaving(key: string): Promise<KeptMedia> | null {
 function load(cache: Map<string, Loading>, key: string, video: StreamVideo, clip: ClipEdit, preview: boolean): Loading {
   const stop = new AbortController();
   const { start } = clip.range;
-  const entry: Loading = {
-    stop,
-    settled: false,
-    holders: 0,
-    held: false,
-    media: stretchOf(video, clip, stop.signal, preview).then(({ file, offset }) => ({
-      url: URL.createObjectURL(file),
-      file,
-      offset,
-      from: start,
-      at: (seconds: number) => seconds - start + offset,
-    })),
-  };
+  const timing = (url: string, offset: number): ClipPlay => ({ url, offset, from: start, at: (seconds: number) => seconds - start + offset });
+  let playable!: (play: ClipPlay) => void;
+  const early = new Promise<ClipPlay>((resolve) => (playable = resolve));
+  const media = stretchOf(video, clip, stop.signal, preview, preview ? undefined : (url, offset) => playable(timing(url, offset))).then(({ file, offset }) => ({
+    ...timing(URL.createObjectURL(file), offset),
+    file,
+  }));
+  const entry: Loading = { stop, settled: false, holders: 0, held: false, media, play: Promise.race([early, media]) };
+  entry.play.catch(() => {});
   entry.media.then(
     () => (entry.settled = true),
     () => {
@@ -160,8 +158,7 @@ function forget(cache: Map<string, Loading>, key: string) {
   void strip?.then((frames) => frames.forEach((frame) => frame?.close()), () => {});
 }
 
-/** The clip's video. With `signal`, its download stops when that aborts and nothing else is waiting on it. */
-export function clipMedia(video: StreamVideo, clip: ClipEdit, signal?: AbortSignal): Promise<ClipMedia> {
+function opened(video: StreamVideo, clip: ClipEdit, signal: AbortSignal | undefined): Loading {
   const key = keyOf(video, clip);
   let entry = media.get(key);
   if (entry) {
@@ -172,7 +169,20 @@ export function clipMedia(video: StreamVideo, clip: ClipEdit, signal?: AbortSign
     while (media.size > KEEP) forget(media, media.keys().next().value as string);
   }
   hold(media, key, entry, signal);
-  return entry.media;
+  return entry;
+}
+
+/** The clip's video. With `signal`, its download stops when that aborts and nothing else is waiting on it. */
+export function clipMedia(video: StreamVideo, clip: ClipEdit, signal?: AbortSignal): Promise<ClipMedia> {
+  return opened(video, clip, signal).media;
+}
+
+/**
+ * Where to play the clip from soonest: the cut on the server, read by range while the whole file comes, or the
+ * file itself when it's already on the device. Shares `clipMedia`'s download.
+ */
+export function clipPlay(video: StreamVideo, clip: ClipEdit, signal?: AbortSignal): Promise<ClipPlay> {
+  return opened(video, clip, signal).play;
 }
 
 const proxies = new Map<string, Loading>();
