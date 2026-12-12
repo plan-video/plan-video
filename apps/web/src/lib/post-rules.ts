@@ -21,6 +21,8 @@ import {
   youtubePostSettings,
   youtubeTag,
   youtubeTagsLength,
+  type InstagramPostSettings,
+  type InstagramTrial,
   type MediaSummary,
   type PlatformId,
   type PostKind,
@@ -84,6 +86,17 @@ export type TikTokInput = {
   promotion?: TikTokPromotion;
   inbox?: boolean;
 };
+
+export type InstagramInput = { trialReel?: InstagramTrial | "off" };
+
+export const NOT_A_TRIAL_REEL = "Only a Reel, a post with one video, can be an Instagram trial reel. This one goes out as a normal Instagram post.";
+
+export function instagramOf(input: InstagramInput | undefined, existing: InstagramPostSettings | undefined, platforms: readonly PlatformId[]): InstagramPostSettings | undefined {
+  if (!platforms.includes("instagram") || (!input && !existing)) return undefined;
+  const defaults = defaultPlatformSettings().instagram;
+  const trial = input?.trialReel === undefined ? (existing?.trial ?? null) : input.trialReel === "off" ? null : input.trialReel;
+  return { shareToFeed: existing?.shareToFeed ?? defaults.shareToFeed, collaborators: [...(existing?.collaborators ?? defaults.collaborators)], trial };
+}
 
 export function threadOf(input: readonly { text: string; delayMinutes?: number }[] | undefined, platforms: readonly PlatformId[]): ThreadReply[] | undefined {
   if (input === undefined) return undefined;

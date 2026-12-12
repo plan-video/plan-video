@@ -14,6 +14,8 @@ const MAX_STORY_VIDEO_BYTES = 100 * 1024 * 1024;
 
 /** Instagram's code for an account that has posted its most for the day. */
 const OVER_LIMIT = new Set([2207042]);
+/** Instagram's code for an account it doesn't let post trial reels, such as one with too few followers. */
+const NO_TRIAL_REELS = 2207081;
 
 const flow = containers({
   network: "instagram",
@@ -29,7 +31,14 @@ const flow = containers({
     return { state: "working" };
   },
   limitError: (error) => (error?.code === 9 || OVER_LIMIT.has(error?.subcode) ? Date.now() + 60 * 60_000 : null),
+  refused: (error, fields) =>
+    fields.trial_params && error?.subcode === NO_TRIAL_REELS
+      ? new PublishError("Instagram doesn't let this account post trial reels yet. Turn off Trial reel in the post's Instagram settings, then post it again.")
+      : null,
 });
+
+/** How Instagram decides when a trial reel, first shown only to non-followers, reaches followers too. */
+const GRADUATION = new Map([["auto", "SS_PERFORMANCE"], ["manual", "MANUAL"]]);
 
 /** Up to three, by username. */
 function collaboratorsOf(post) {
@@ -78,6 +87,7 @@ export function createInstagram({ photos }) {
             media_type: "REELS",
             video_url: linkOf(delivery, file),
             share_to_feed: post.instagram?.shareToFeed === false ? "false" : "true",
+            ...(GRADUATION.has(post.instagram?.trial) ? { trial_params: JSON.stringify({ graduation_strategy: GRADUATION.get(post.instagram.trial) }) } : {}),
             ...(typeof post.coverTime === "number" && post.coverTime > 0 ? { thumb_offset: String(Math.round(post.coverTime * 1000)) } : {}),
             ...details(post),
           },

@@ -13,13 +13,16 @@ const QUICK_WAIT_MS = 15_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** `statusOf(data)` gives "ready" | "working" | "failed" | "expired"; `limitError(error)` a time to wait when the account posted its most for the day. */
+/**
+ * `statusOf(data)` gives "ready" | "working" | "failed" | "expired"; `limitError(error)` a time to wait when the account
+ * posted its most for the day; `refused(error, fields)`, if given, a clearer error for a container the network turned down.
+ */
 export function containers(config) {
   const name = META_NAMES[config.network];
 
   async function make(session, fields) {
     const made = await metaFetch(`${config.api}/${session.accountId}/${config.create}`, { method: "POST", token: session.accessToken, form: fields, timeout: 120_000 });
-    if (!made.ok || !made.data?.id) throw publishError(config.network, made.error, "take the post's files");
+    if (!made.ok || !made.data?.id) throw config.refused?.(made.error, fields) ?? publishError(config.network, made.error, "take the post's files");
     return String(made.data.id);
   }
 

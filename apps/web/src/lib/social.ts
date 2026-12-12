@@ -411,12 +411,15 @@ export type PlatformSettings = {
     brandedContent: boolean;
     inbox: boolean;
   };
-  instagram: { shareToFeed: boolean; collaborators: string[] };
+  /** `trial` makes a Reel a trial reel: `auto` reaches followers if it does well, `manual` when the person shares it in Instagram. */
+  instagram: { shareToFeed: boolean; collaborators: string[]; trial: InstagramTrial | null };
   youtube: { title: string; privacy: YouTubePrivacy; madeForKids: boolean; tags: string[] };
   /** `community` is the link or number as it was pasted. */
   x: { replies: XReplies; community: string };
   pinterest: { title: string; link: string; board: string };
 };
+
+export type InstagramTrial = "auto" | "manual";
 
 export type TikTokPostSettings = {
   privacy: TikTokPrivacy;
@@ -489,7 +492,7 @@ export type PinterestPostSettings = Omit<PlatformSettings["pinterest"], "link">;
 // The lists are copies: the form's are live store arrays, which the browser can't save.
 
 export function instagramPostSettings(settings: PlatformSettings): InstagramPostSettings {
-  return { shareToFeed: settings.instagram.shareToFeed, collaborators: [...settings.instagram.collaborators] };
+  return { shareToFeed: settings.instagram.shareToFeed, collaborators: [...settings.instagram.collaborators], trial: settings.instagram.trial };
 }
 
 export function xPostSettings(settings: PlatformSettings): XPostSettings {
@@ -503,7 +506,7 @@ export function pinterestPostSettings(settings: PlatformSettings): PinterestPost
 export function defaultPlatformSettings(): PlatformSettings {
   return {
     tiktok: { privacy: null, comments: false, duet: false, stitch: false, disclose: false, yourBrand: false, brandedContent: false, inbox: false },
-    instagram: { shareToFeed: true, collaborators: [] },
+    instagram: { shareToFeed: true, collaborators: [], trial: null },
     youtube: { title: "", privacy: "public", madeForKids: false, tags: [] },
     x: { replies: "everyone", community: "" },
     pinterest: { title: "", link: "", board: "" },

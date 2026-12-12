@@ -83,6 +83,39 @@ test("Instagram: a video is a Reel, left processing while Instagram works on it,
   assert.equal(asked.filter((call) => call.url.includes("media_publish")).length, 1);
 });
 
+test("Instagram: a trial reel asks Instagram to show it to non-followers first, and only a Reel is ever one", async (t) => {
+  const asked = fakeGraph(t);
+  const reel = (trial) => ({ description: "Reel", instagram: { shareToFeed: true, collaborators: [], trial } });
+  const created = async (post, files) => {
+    asked.length = 0;
+    await instagram.send({ post, session: IG, files, delivery: delivery() });
+    return asked.filter((call) => call.method === "POST" && /\/media\?/.test(call.url)).map((call) => call.form);
+  };
+
+  const [auto] = await created(reel("auto"), [video("v1")]);
+  assert.equal(auto.trial_params, JSON.stringify({ graduation_strategy: "SS_PERFORMANCE" }));
+  const [manual] = await created(reel("manual"), [video("v1")]);
+  assert.equal(manual.trial_params, JSON.stringify({ graduation_strategy: "MANUAL" }));
+
+  for (const [post, files] of [
+    [reel(null), [video("v1")]],
+    [{ description: "Saved before trial reels" , instagram: { shareToFeed: true, collaborators: [] } }, [video("v1")]],
+    [reel("auto"), [image("p1")]],
+    [reel("auto"), [video("v1"), image("p1")]],
+    [{ ...reel("auto"), story: true }, [video("v1")]],
+  ]) {
+    for (const form of await created(post, files)) assert.equal(form.trial_params, undefined);
+  }
+});
+
+test("Instagram: an account Instagram won't let post trial reels is told so, and nothing is retried", async (t) => {
+  const refused = { error: { message: "Application does not have permission for this action", code: 10, error_subcode: 2207081 } };
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(refused), { status: 400 }));
+  const post = (trial) => ({ description: "Reel", instagram: { shareToFeed: true, collaborators: [], trial } });
+  await assert.rejects(instagram.send({ post: post("manual"), session: IG, files: [video("v1")], delivery: delivery() }), (error) => /doesn't let this account post trial reels/.test(error.message) && !error.retry && !error.expired);
+  await assert.rejects(instagram.send({ post: post(null), session: IG, files: [video("v1")], delivery: delivery() }), (error) => !/trial reels/.test(error.message));
+});
+
 test("Instagram: several files are a carousel of up to 10, its holder made once the items are ready", async (t) => {
   const asked = fakeGraph(t);
   const files = [video("v1"), ...Array.from({ length: 11 }, (_, index) => image(`p${index}`))];

@@ -447,7 +447,6 @@ export function PlatformSettingsFields(props: {
               {props.settings.instagram.collaborators.length} / {INSTAGRAM_MAX_COLLABORATORS}
             </span>
           }
-          hint={t("Each one gets an invite. Once they accept, the post shows on their profile too.")}
         >
           <TagInput
             label={t("Instagram collaborators")}
@@ -462,10 +461,27 @@ export function PlatformSettingsFields(props: {
         <Show when={hasVideo()}>
           <SwitchRow
             label={t("Also share to feed")}
-            description={t("The Reel shows on your profile grid too.")}
             checked={props.settings.instagram.shareToFeed}
             onChange={(on) => set("instagram", "shareToFeed", on)}
           />
+        </Show>
+        <Show when={props.kind === "video" && !props.mixed}>
+          <SwitchRow
+            label={t("Trial reel")}
+            checked={!!props.settings.instagram.trial}
+            onChange={(on) => set("instagram", "trial", on ? "auto" : null)}
+          />
+          <Show when={props.settings.instagram.trial}>
+            {(trial) => (
+              <div class="pl-4">
+                <SwitchRow
+                  label={t("Share with followers automatically")}
+                  checked={trial() === "auto"}
+                  onChange={(on) => set("instagram", "trial", on ? "auto" : "manual")}
+                />
+              </div>
+            )}
+          </Show>
         </Show>
       </Match>
       <Match when={id === "x"}>

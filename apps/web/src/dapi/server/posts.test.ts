@@ -357,6 +357,26 @@ describe("update_post and copy_post without a tab", () => {
     expect(saved.youtube).toMatchObject({ title: "My short", privacy: "unlisted", tags: ["fun"], short: true });
     expect(saved).toMatchObject({ status: "scheduled", accounts: { youtube: ["yt"] } });
   });
+
+  test("an Instagram trial reel is kept through changes and copies, with the post's collaborators, until it's turned off", async () => {
+    const instagram = { id: "ig", platform: "instagram", handle: "me", ready: true, scope: "", page: false };
+    const { tools, rows } = memoryStore(context({ connections: [...context().connections, instagram] }));
+    const reel = { caption: "Reel", platforms: ["instagram"], day: "2026-12-02", time: "10:00", media: "media:clip" };
+    const view = await ok(tools.run("schedule_post", { ...reel, instagram: { trialReel: "manual" } }));
+    expect(view.warnings).toEqual([]);
+    expect(rows.get(view.id)!.data.instagram).toEqual({ shareToFeed: true, collaborators: [], trial: "manual" });
+
+    rows.get(view.id)!.data.instagram = { shareToFeed: false, collaborators: ["friend"], trial: "manual" };
+    await ok(tools.run("update_post", { id: view.id, caption: "New words" }));
+    expect(rows.get(view.id)!.data.instagram).toEqual({ shareToFeed: false, collaborators: ["friend"], trial: "manual" });
+    const copy = await ok(tools.run("copy_post", { id: view.id, day: "2026-12-03", time: "10:00" }));
+    expect(rows.get(copy.id)!.data.instagram).toEqual({ shareToFeed: false, collaborators: ["friend"], trial: "manual" });
+    await ok(tools.run("update_post", { id: view.id, instagram: { trialReel: "off" } }));
+    expect(rows.get(view.id)!.data.instagram).toEqual({ shareToFeed: false, collaborators: ["friend"], trial: null });
+
+    const picture = await ok(tools.run("schedule_post", { ...reel, media: "media:pic", instagram: { trialReel: "auto" } }));
+    expect(picture.warnings).toContainEqual(expect.stringContaining("Only a Reel"));
+  });
 });
 
 describe("what used to need the tab", () => {
