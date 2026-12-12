@@ -30,6 +30,9 @@ const TOOL_NAMES = new Set(TOOLS.map((tool) => tool.name));
 const DEFAULT_PERSON_BUDGET = 4_000_000;
 const PLAN_SHARES = { 1: 0.25, 2: 1, 3: 2, 4: 4 };
 const DEFAULT_SITE_BUDGET = 200_000_000;
+/** Clip Studio's hooks from Sonnet, a day of plan.video's own: once it's spent, clips keep Haiku's titles. */
+export const DEFAULT_HOOKS_BUDGET = 200_000_000;
+export const HOOKS_SPEND = "moments-hooks";
 /** Free accounts share this part of the site's day, so they never use up what paying ones need. */
 const DEFAULT_FREE_SHARE = 0.5;
 /** Free accounts on one network share one Creator's day, agent and caption tools together. */
@@ -352,6 +355,8 @@ export async function handleUsage(req, res, env) {
     spent: today("agent-spend")?.count ?? 0,
     budget: site,
     freeSpent: today("agent-spend-free")?.count ?? 0,
+    hooksSpent: today(HOOKS_SPEND)?.count ?? 0,
+    hooksBudget: Number(env.hooksBudget) || DEFAULT_HOOKS_BUDGET,
     resetsAt: today("agent-spend") ? new Date(today("agent-spend").reset).toISOString() : null,
   });
 }

@@ -40,6 +40,8 @@ const env = {
   // "Free,Creator,Pro,Agency".
   personBudget: agent.AGENT_PERSON_BUDGET || "",
   siteBudget: Number(agent.AGENT_SITE_BUDGET) || 0,
+  // What Sonnet may spend on Clip Studio's hooks in a day, on plan.video, not anyone's cap.
+  hooksBudget: Number(agent.AGENT_HOOKS_BUDGET) || 0,
   // The share of the site's cap Free accounts can use between them, from 0 to 1.
   freeShare: agent.AGENT_FREE_SHARE ? Number(agent.AGENT_FREE_SHARE) : undefined,
   // What Free accounts on one network can spend in a day, the agent and caption tools together.

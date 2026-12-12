@@ -7,7 +7,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 
-import { budgetsFor, checkBudgets, clientFor, cost, holdBudgets, json, limit, mostCost, Refused, settleBudgets, userFor } from "./handler.mjs";
+import { budgetsFor, checkBudgets, clientFor, cost, DEFAULT_HOOKS_BUDGET, hold, holdBudgets, HOOKS_SPEND, json, limit, mostCost, Refused, settle, settleBudgets, userFor } from "./handler.mjs";
 
 export const MODEL = "claude-haiku-5-5";
 /** Hooks read better from Sonnet, and it's one small call a scan. */
@@ -457,21 +457,16 @@ export async function handleMoments(req, res, env) {
     throw new Refused(400, "Not JSON.");
   }
   const request = readRequest(body);
-  // Better hooks are on plan.video: Sonnet counts toward the site's day, never a person's or a network's.
-  const site = budgets.filter((budget) => budget.name === "agent-spend");
-  const most = mostFor(request);
-  const theirs = holdBudgets(budgets.filter((budget) => !site.includes(budget)), most);
-  let ours;
+  const held = holdBudgets(budgets, mostFor(request));
+  // Better hooks are plan.video's, from a day of their own, so they never use up anyone's cap or the site's.
+  let hooksHeld = null;
   try {
-    ours = holdBudgets(site, most + HOOKS_MOST);
-  } catch (error) {
-    settleBudgets(theirs, 0);
-    throw error;
-  }
+    hooksHeld = hold(HOOKS_SPEND, Number(env.hooksBudget) || DEFAULT_HOOKS_BUDGET, HOOKS_MOST, "");
+  } catch {}
   const client = clientFor(env.anthropicKey);
-  const { answer, used, hooks, failed } = await pickMoments(request, (message) => client.beta.messages.create(message));
-  settleBudgets(theirs, used);
-  settleBudgets(ours, used + hooks);
+  const { answer, used, hooks, failed } = await pickMoments(request, (message) => client.beta.messages.create(message), { hooks: !!hooksHeld });
+  settleBudgets(held, used);
+  if (hooksHeld) settle(hooksHeld, hooks);
   if (answer) json(res, 200, answer);
   else if (failed instanceof Refused) throw failed;
   else json(res, 502, { error: errorText(failed) });
@@ -490,9 +485,9 @@ function mostFor(request) {
 /**
  * Asks about the windows a few at a time with `create` (the Messages API's), all at once. A group that fails
  * or is refused is left out; `answer` is null only when every group failed, with `failed` the first reason.
- * `used` is the picking's cost and `hooks` the hook writer's, kept apart because only the first is a person's.
+ * `used` is the picking's cost and `hooks` the hook writer's, which only runs when `writeHooks` and is plan.video's.
  */
-export async function pickMoments(request, create) {
+export async function pickMoments(request, create, { hooks: writeHooks = true } = {}) {
   const answers = await Promise.all(groupsOf(request).map((group) => create(momentsMessage(contentFor(group))).catch((error) => ({ error }))));
   const picks = [];
   let failed = null;
@@ -505,7 +500,7 @@ export async function pickMoments(request, create) {
     }
   }
   const answer = picks.length || !failed ? answerFor({ moments: picks }, request) : null;
-  const hooks = answer ? await rewriteHooks(answer.moments, request, create) : 0;
+  const hooks = answer && writeHooks ? await rewriteHooks(answer.moments, request, create) : 0;
   return { answer, used: answers.reduce((sum, answer) => sum + cost(answer.usage ?? {}), 0), hooks, failed };
 }
 
