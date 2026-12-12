@@ -918,6 +918,12 @@ test("a database briefly away is asked again, and doesn't cost the person a fini
   assert.equal(away.countTries, 3);
 });
 
+test("a database without the counting function yet still hands over the scan", async (t) => {
+  const missing = await scanAs(t, { row: { access_level: 2, trial_until: null }, countAnswer: 404 });
+  assert.ok(missing.done);
+  assert.equal(missing.countTries, 1);
+});
+
 test("a Tenor post's number gives its GIF file, asked of tenor.com only and never followed elsewhere", async () => {
   const asked = [];
   const tenor = (location, status = 302) => async (url, init) => {

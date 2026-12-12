@@ -319,17 +319,18 @@ function networkOf(req) {
 
 /**
  * Counted with clips' own key, so a sign-in that ran out during the scan can't leave it free. A database that
- * turns the count down (a wrong SCAN_KEY, say) keeps the scan back; one that's briefly away doesn't cost the person it.
+ * turns the count down (a wrong SCAN_KEY, say) keeps the scan back; one that's briefly away, or not yet given the
+ * function (clips deployed first), doesn't cost the person it.
  */
 async function countScan(env, user, counter, broadcast) {
   for (let tries = 1; ; tries++) {
     const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person: user.id, broadcast }) }).catch(() => null);
     if (res?.ok) return;
-    if (res && res.status < 500) {
+    if (res && res.status < 500 && res.status !== 404) {
       console.error(`clips: ${user.id}'s scan of ${broadcast} was refused counting (${res.status})`);
       throw new Refused(503, "Your scan couldn't be saved to your plan. Refresh the page and try again.");
     }
-    if (tries >= 3) {
+    if (tries >= 3 || res?.status === 404) {
       console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted (${res?.status ?? "no answer"})`);
       return;
     }
