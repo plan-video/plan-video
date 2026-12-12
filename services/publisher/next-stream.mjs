@@ -57,7 +57,7 @@ export function freshStream(channel, { stream, scanned_at }, at) {
  */
 const PICTURES = 1;
 
-const PERKS = ["5 more streams to clip", "No watermark on your clips", "Cancel before day 7 and pay nothing"];
+const PERKS = ["5 more streams to clip", "Post as many clips as you like", "Cancel before day 7 and pay nothing"];
 
 export function composeNextStream({ name, channel, stream }, { publicUrl = "https://plan.video" } = {}) {
   const site = publicUrl.replace(/\/+$/, "");
