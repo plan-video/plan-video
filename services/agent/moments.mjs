@@ -457,26 +457,40 @@ export async function handleMoments(req, res, env) {
     throw new Refused(400, "Not JSON.");
   }
   const request = readRequest(body);
-  const held = holdBudgets(budgets, mostFor(request));
+  // Better hooks are on plan.video: Sonnet counts toward the site's day, never a person's or a network's.
+  const site = budgets.filter((budget) => budget.name === "agent-spend");
+  const most = mostFor(request);
+  const theirs = holdBudgets(budgets.filter((budget) => !site.includes(budget)), most);
+  let ours;
+  try {
+    ours = holdBudgets(site, most + HOOKS_MOST);
+  } catch (error) {
+    settleBudgets(theirs, 0);
+    throw error;
+  }
   const client = clientFor(env.anthropicKey);
-  const { answer, used, failed } = await pickMoments(request, (message) => client.beta.messages.create(message));
-  settleBudgets(held, used);
+  const { answer, used, hooks, failed } = await pickMoments(request, (message) => client.beta.messages.create(message));
+  settleBudgets(theirs, used);
+  settleBudgets(ours, used + hooks);
   if (answer) json(res, 200, answer);
   else if (failed instanceof Refused) throw failed;
   else json(res, 502, { error: errorText(failed) });
 }
 
-/** The most a request can cost, in input-token equivalents, before it's sent. */
+const HOOKS_MOST = HOOKS_PRICE * mostCost(0, HOOKS_MAX_TOKENS);
+
+/** The most a request's picking can cost, in input-token equivalents, before it's sent. */
 function mostFor(request) {
   return groupsOf(request).reduce((sum, group) => {
     const pictures = group.windows.filter((window) => window.frames && window.words.length).length;
     return sum + mostCost(Buffer.byteLength(promptFor(group)) + pictures * FRAMES_TOKENS, MAX_TOKENS);
-  }, HOOKS_PRICE * mostCost(0, HOOKS_MAX_TOKENS));
+  }, 0);
 }
 
 /**
  * Asks about the windows a few at a time with `create` (the Messages API's), all at once. A group that fails
  * or is refused is left out; `answer` is null only when every group failed, with `failed` the first reason.
+ * `used` is the picking's cost and `hooks` the hook writer's, kept apart because only the first is a person's.
  */
 export async function pickMoments(request, create) {
   const answers = await Promise.all(groupsOf(request).map((group) => create(momentsMessage(contentFor(group))).catch((error) => ({ error }))));
@@ -492,7 +506,7 @@ export async function pickMoments(request, create) {
   }
   const answer = picks.length || !failed ? answerFor({ moments: picks }, request) : null;
   const hooks = answer ? await rewriteHooks(answer.moments, request, create) : 0;
-  return { answer, used: answers.reduce((sum, answer) => sum + cost(answer.usage ?? {}), hooks), failed };
+  return { answer, used: answers.reduce((sum, answer) => sum + cost(answer.usage ?? {}), 0), hooks, failed };
 }
 
 /**

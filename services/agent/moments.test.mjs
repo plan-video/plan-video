@@ -192,7 +192,7 @@ const SUPABASE = "https://db.test";
 const tokenFor = (id) => `h.${Buffer.from(JSON.stringify({ sub: id })).toString("base64url")}.s`;
 const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).sub;
 
-test("windows go to Haiku six at a time, a group it refuses is left out, Sonnet writes the hooks again, and every call counts toward the daily cap at its price", async (t) => {
+test("windows go to Haiku six at a time, a group it refuses is left out, and Sonnet writes the hooks again on the site's day, never a person's", async (t) => {
   const asked = [];
   const hooked = [];
   const real = globalThis.fetch;
@@ -219,7 +219,6 @@ test("windows go to Haiku six at a time, a group it refuses is left out, Sonnet 
         model: body.model,
         content: refused ? [] : [{ type: "text", text: JSON.stringify({ moments: ids.map((window) => ({ window, start: 2, end: 31, ...marks(8), title: `Window ${window}`, caption: "", reason: "" })) }) }],
         stop_reason: refused ? "refusal" : "end_turn",
-        // Under the cap on their own; Sonnet's hooks at its price take the day over it.
         usage: { input_tokens: 60_000, output_tokens: 0 },
       });
     }
@@ -227,16 +226,16 @@ test("windows go to Haiku six at a time, a group it refuses is left out, Sonnet 
   };
   t.after(() => (globalThis.fetch = real));
 
-  const env = { anthropicKey: "k", supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false, momentsBudget: "150000" };
+  const env = { anthropicKey: "k", supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false, momentsBudget: "150000", siteBudget: "300000" };
   const server = createServer((req, res) => {
     handleMoments(req, res, env).catch((error) => json(res, error instanceof Refused ? error.status : 500, { error: String(error?.message ?? error) }));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  const send = () =>
+  const send = (who = "u-haiku") =>
     new Promise((resolve, reject) => {
       const body = JSON.stringify({ windows: Array.from({ length: 7 }, () => window0), count: 30 });
-      const req = request(`http://127.0.0.1:${server.address().port}/api/agent/moments`, { method: "POST", headers: { authorization: `Bearer ${tokenFor("u-haiku")}`, "content-type": "application/json" } }, (res) => {
+      const req = request(`http://127.0.0.1:${server.address().port}/api/agent/moments`, { method: "POST", headers: { authorization: `Bearer ${tokenFor(who)}`, "content-type": "application/json" } }, (res) => {
         let text = "";
         res.on("data", (chunk) => (text += chunk));
         res.on("end", () => resolve({ status: res.statusCode, body: JSON.parse(text) }));
@@ -254,10 +253,16 @@ test("windows go to Haiku six at a time, a group it refuses is left out, Sonnet 
   assert.match(hooked[0].content, /First try: Window 0\nSaid:\n\[2\.1\] okay watch this/);
   assert.deepEqual(first.body.moments.map((moment) => moment.title).sort(), ["Window 2", "hook 0", "hook 1", "hook 3", "hook 4", "hook 5"]);
   assert.ok(asked.every((call) => call.model === "claude-haiku-5-5" && call.fallbacks === undefined));
-  const second = await send();
-  assert.equal(second.status, 429);
-  assert.match(second.body.error, /today's limit for finding clips/);
-  assert.equal(asked.length, 2);
+  // Haiku's 120k of the person's 150k: Sonnet's 40k a scan would have spent their day.
+  assert.equal((await send()).status, 200);
+  const third = await send();
+  assert.equal(third.status, 429);
+  assert.match(third.body.error, /today's limit for finding clips/);
+  // The site's day counts both: 2 × (120k + 40k) of 300k.
+  const other = await send("u-other");
+  assert.equal(other.status, 429);
+  assert.match(other.body.error, /resting for today/);
+  assert.equal(asked.length, 4);
 });
 
 test("a full scan's request, every window with a busy frame sheet and a minute of talk, is read whole", async (t) => {
