@@ -9,6 +9,8 @@ const signals = new Map<number, AbortSignal | undefined>();
 const refused = new Map<number, number>();
 const progress = new Map<number, (received: number, total: number) => void>();
 const playable = new Map<number, (url: string, offset: number) => void>();
+const readied: number[] = [];
+let readyRefused: number | null = null;
 vi.mock("@/lib/stream-clips", () => {
   class ClipsRefused extends Error {
     constructor(
@@ -21,6 +23,10 @@ vi.mock("@/lib/stream-clips", () => {
   }
   return {
     ClipsRefused,
+    readyStretch: async (_video: unknown, start: number) => {
+      readied.push(start);
+      if (readyRefused) throw new ClipsRefused("Refused.", null, readyRefused);
+    },
     fetchStretch: (
       _video: unknown,
       start: number,
@@ -84,9 +90,33 @@ afterEach(async () => {
   progress.clear();
   playable.clear();
   diskFull = false;
+  readied.length = 0;
+  readyRefused = null;
 });
 
 describe("saveAhead", () => {
+  it("has the server cut the next clips once the open one plays, skipping ones on the device, eight at most", async () => {
+    kept.set(keyOf(5200), { file: new File(["x"], "clip.mp4"), offset: 0 });
+    const next = Array.from({ length: 12 }, (_, i) => clip(5100 + i * 100));
+    const saved = save(clip(5000), next);
+    await settle();
+    expect(readied).toEqual([]);
+    playable.get(5000)!("blob:open", 0);
+    await settle();
+    expect(readied).toEqual([5100, 5300, 5400, 5500, 5600, 5700, 5800, 5900]);
+    await save(null, []);
+    await saved;
+  });
+
+  it("stops having clips cut when the server refuses, such as for the hourly limit", async () => {
+    readyRefused = 429;
+    const saved = save(null, [clip(6100), clip(6200)]);
+    await settle();
+    expect(readied).toEqual([6100]);
+    await save(null, []);
+    await saved;
+  });
+
   it("saves every clip after the open one to the device, one at a time, once the open one is in", async () => {
     const saved = save(clip(100), [clip(200), clip(300), clip(400)]);
     await settle();

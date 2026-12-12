@@ -7,32 +7,46 @@ import { rm } from "node:fs/promises";
 
 const KEEP_MS = 10 * 60_000;
 const MOST_BYTES = 2 * 1024 ** 3;
+/** Cuts made ahead of a click and not read yet, per person: the rest of the room stays for clips being watched. */
+const MOST_AHEAD_EACH = 8;
 // A read under way keeps its open file: removing it only takes the name.
 const removeDir = (dir) => void rm(dir, { recursive: true, force: true }).catch(() => {});
 
 export class Played {
-  /** @type {Map<string, { dir: string; file: string; size: number; timer: ReturnType<typeof setTimeout> }>} */
+  /** @type {Map<string, { dir: string; file: string; size: number; ahead: string | null; timer: ReturnType<typeof setTimeout> }>} */
   #kept = new Map();
   #keepMs;
   #mostBytes;
+  #mostAhead;
   #remove;
 
-  constructor({ keepMs = KEEP_MS, mostBytes = MOST_BYTES, remove = removeDir } = {}) {
+  constructor({ keepMs = KEEP_MS, mostBytes = MOST_BYTES, mostAhead = MOST_AHEAD_EACH, remove = removeDir } = {}) {
     this.#keepMs = keepMs;
     this.#mostBytes = mostBytes;
+    this.#mostAhead = mostAhead;
     this.#remove = remove;
   }
 
-  /** Takes over `dir`, which holds `file`, and returns the id it's read by; the oldest go when they don't all fit. */
-  keep(dir, file, size) {
+  /**
+   * Takes over `dir`, which holds `file`, and returns the id it's read by. `ahead`: whose click it was made
+   * ahead of. When they don't all fit, cuts nobody has read go first, then the ones read longest ago.
+   */
+  keep(dir, file, size, { ahead = null } = {}) {
     const id = randomBytes(16).toString("base64url");
-    this.#kept.set(id, { dir, file, size, timer: this.#expire(id) });
+    this.#kept.set(id, { dir, file, size, ahead, timer: this.#expire(id) });
+    if (ahead) {
+      const theirs = [...this.#kept].filter(([, entry]) => entry.ahead === ahead).map(([old]) => old);
+      for (const old of theirs.slice(0, Math.max(0, theirs.length - this.#mostAhead))) this.drop(old);
+    }
     let total = 0;
     for (const entry of this.#kept.values()) total += entry.size;
-    for (const old of this.#kept.keys()) {
-      if (total <= this.#mostBytes || old === id) break;
-      total -= this.#kept.get(old).size;
-      this.drop(old);
+    for (const unread of [true, false]) {
+      for (const [old, entry] of [...this.#kept]) {
+        if (total <= this.#mostBytes) return id;
+        if (old === id || (unread && !entry.ahead)) continue;
+        total -= entry.size;
+        this.drop(old);
+      }
     }
     return id;
   }
@@ -43,6 +57,7 @@ export class Played {
     if (!entry) return null;
     clearTimeout(entry.timer);
     entry.timer = this.#expire(id);
+    entry.ahead = null;
     // Most recently read last, so it's the last to go for room.
     this.#kept.delete(id);
     this.#kept.set(id, entry);

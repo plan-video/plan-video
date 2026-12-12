@@ -217,11 +217,67 @@ function captionWords(): { captionWords?: string[] } {
 /** The server cuts the whole stretch before sending a byte; once it sends, a pause this long means the connection died. */
 const STRETCH_CUT_MS = 2 * 60_000;
 const STRETCH_QUIET_MS = 30_000;
+/** The server keeps a cut 10 minutes after it was last read: a bit less, so one that's gone isn't counted on. */
+const READY_FOR_MS = 8 * 60_000;
+
+type Ready = { url: string; offset: number; at: number };
+/** Stretches the server has cut ahead of a click, by broadcast and range. */
+const readied = new Map<string, Promise<Ready | null>>();
+const readyKey = (video: StreamVideo, start: number, end: number) => `${video.id}:${start}:${end}`;
+const playUrl = (id: string) => new URL(`/api/clips/play?${new URLSearchParams({ id })}`, location.origin).href;
+
+/**
+ * Has the server cut [start, end) and keep it, so opening it plays at once and its download skips the cut.
+ * Costs the device nothing but the asking. Asked again only once the server may have let it go.
+ */
+export async function readyStretch(video: StreamVideo, start: number, end: number): Promise<void> {
+  const key = readyKey(video, start, end);
+  const known = await readied.get(key)?.catch(() => null);
+  if (known && Date.now() - known.at < READY_FOR_MS) return;
+  const asking = (async () => {
+    const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ready: "1" });
+    let response: Response;
+    try {
+      response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal: AbortSignal.timeout(STRETCH_CUT_MS) });
+    } catch {
+      return null;
+    }
+    if (!response.ok) throw await refusal(response);
+    // A clips service from before `ready` sends the whole video instead.
+    if (!response.headers.get("Content-Type")?.includes("json")) {
+      void response.body?.cancel();
+      return null;
+    }
+    const { play, offset } = (await response.json()) as { play: string | null; offset: number };
+    return play ? { url: playUrl(play), offset, at: Date.now() } : null;
+  })();
+  readied.set(key, asking);
+  const forget = () => readied.get(key) === asking && readied.delete(key);
+  let ready: Ready | null;
+  try {
+    ready = await asking;
+  } catch (error) {
+    forget();
+    throw error;
+  }
+  if (!ready) forget();
+}
+
+/** The cut made ahead for this stretch, waiting for one still being made; null when there's none to count on. */
+async function readyCut(key: string, signal?: AbortSignal): Promise<Ready | null> {
+  const asking = readied.get(key);
+  if (!asking) return null;
+  const left = new Promise<null>((resolve) => signal?.addEventListener("abort", () => resolve(null), { once: true }));
+  const ready = await Promise.race([asking.catch(() => null), left]);
+  if (!ready || Date.now() - ready.at >= READY_FOR_MS) return null;
+  return ready;
+}
 
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
  * A `preview` is at most 720 lines tall, to watch the stream by. `onPlay` gets an address a player can read the
- * cut from by range as soon as it's cut, minutes before a big one has all arrived.
+ * cut from by range as soon as it's cut, minutes before a big one has all arrived. A stretch made ready ahead
+ * comes from that cut.
  */
 export async function fetchStretch(
   video: StreamVideo,
@@ -234,7 +290,6 @@ export async function fetchStretch(
     onPlay,
   }: { signal?: AbortSignal; preview?: boolean; onProgress?(received: number, total: number): void; onPlay?(url: string, offset: number): void } = {},
 ): Promise<{ file: File; offset: number }> {
-  const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}), ...(onPlay ? { play: "1" } : {}) });
   // A connection that stops sending never ends by itself: without this the clip would load until a reload.
   const stalled = new AbortController();
   let timer = setTimeout(() => stalled.abort(), STRETCH_CUT_MS);
@@ -246,17 +301,42 @@ export async function fetchStretch(
     if (signal?.aborted) return error;
     return new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
   };
+  const either = signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal;
   try {
-    let response: Response;
-    try {
-      response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal });
-    } catch (error) {
-      throw unreachable(error);
+    let response: Response | null = null;
+    let offset = 0;
+    const key = readyKey(video, start, end);
+    const ready = preview ? null : await readyCut(key, signal);
+    signal?.throwIfAborted();
+    if (ready) {
+      // The player reads the same cut by range: a cached copy of the whole file would hold its reads up.
+      response = await fetch(ready.url, { cache: "no-store", signal: either }).catch(() => null);
+      signal?.throwIfAborted();
+      if (response?.ok) {
+        ready.at = Date.now();
+        offset = ready.offset;
+        onPlay?.(ready.url, offset);
+      } else {
+        readied.delete(key);
+        response = null;
+      }
     }
-    if (!response.ok) throw await refusal(response);
-    const offset = Number(response.headers.get("X-Clip-Offset")) || 0;
-    const play = response.headers.get("X-Clip-Play");
-    if (play && onPlay) onPlay(new URL(`/api/clips/play?${new URLSearchParams({ id: play })}`, location.origin).href, offset);
+    if (!response) {
+      const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}), ...(onPlay ? { play: "1" } : {}) });
+      try {
+        response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal: either });
+      } catch (error) {
+        throw unreachable(error);
+      }
+      if (!response.ok) throw await refusal(response);
+      offset = Number(response.headers.get("X-Clip-Offset")) || 0;
+      const play = response.headers.get("X-Clip-Play");
+      if (play && onPlay) {
+        // Kept like one made ahead: coming back to this clip plays at once too.
+        readied.set(key, Promise.resolve({ url: playUrl(play), offset, at: Date.now() }));
+        onPlay(playUrl(play), offset);
+      }
+    }
     const total = Number(response.headers.get("Content-Length")) || 0;
     let received = 0;
     const parts: Uint8Array<ArrayBuffer>[] = [];

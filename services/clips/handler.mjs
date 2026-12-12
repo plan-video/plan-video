@@ -1202,6 +1202,7 @@ const played = new Played();
 /**
  * [start, end) of a broadcast as an MP4 cut on the pieces around it, at up to 1080 lines (360 or 720 with `lines`); `X-Clip-Offset` is where `start` falls in it.
  * With `play=1` the cut is kept a while, and `X-Clip-Play` names it for /api/clips/play, so a player can start on it before it's all sent.
+ * With `ready=1` it's cut and kept ahead of a click, and only `{ play, offset }` is sent.
  */
 export async function handleVideo(req, res, env, fetchImpl = fetch) {
   if (req.method !== "GET") throw new Refused(405, "Use GET.");
@@ -1209,6 +1210,7 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
   const query = new URL(req.url, "http://clips").searchParams;
   // A small picture to watch the stream by while picking a moment: a minute at a time, many more of them.
   const preview = ["360", "720"].includes(query.get("lines") ?? "") ? Number(query.get("lines")) : 0;
+  const ahead = !preview && query.get("ready") === "1";
   if (preview) limit(`preview:${user.id}`, 1200, 3600, "That's a lot of watching for one hour. Try again later.");
   else limit(`video:${user.id}`, 120, 3600, "That's a lot of clips for one hour. Try again later.");
   const vod = query.get("vod") ?? "";
@@ -1231,8 +1233,12 @@ export async function handleVideo(req, res, env, fetchImpl = fetch) {
       remux: (chunks, out) => remux(chunks, out, env.ffmpeg, abort.signal),
     });
     const { size } = await stat(file);
-    const play = query.get("play") === "1" && !abort.signal.aborted ? played.keep(dir, file, size) : null;
+    const play = (ahead || query.get("play") === "1") && !abort.signal.aborted ? played.keep(dir, file, size, { ahead: ahead ? user.id : null }) : null;
     kept = !!play;
+    if (ahead) {
+      json(res, 200, { play, offset: Number(offset.toFixed(3)) });
+      return;
+    }
     res.writeHead(200, {
       "Content-Type": "video/mp4",
       "Content-Length": size,

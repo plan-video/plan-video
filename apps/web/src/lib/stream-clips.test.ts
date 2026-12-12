@@ -8,7 +8,7 @@ vi.mock("@/lib/guest", () => ({ askForAccount: () => {}, inGuestMode: () => fals
 vi.mock("@/lib/clips-allowance", () => ({ clipsOutTitle: () => "", showClipsOut: () => null }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) } } }));
 
-const { ClipsRefused, fetchStretch } = await import("./stream-clips");
+const { ClipsRefused, fetchStretch, readyStretch } = await import("./stream-clips");
 
 const video = { id: "123", login: "someone" } as Parameters<typeof fetchStretch>[0];
 
@@ -82,5 +82,82 @@ describe("fetchStretch", () => {
     stop.abort();
     expect(await settled).not.toBeInstanceOf(ClipsRefused);
     expect((fetchMock.mock.calls[0]![1] as RequestInit).signal?.aborted).toBe(true);
+  });
+
+  describe("a stretch made ready ahead", () => {
+    /** The server: `ready=1` answers `ready` (held while `hold` is set), a kept cut answers `kept`, a cut answers a file. */
+    function server({ kept = 200, hold = false } = {}) {
+      const asked: string[] = [];
+      let answer!: () => void;
+      const fetchMock = vi.fn(async (url: string) => {
+        const { pathname, searchParams } = new URL(url, "http://plan.test");
+        asked.push(pathname === "/api/clips/play" ? "play" : searchParams.get("ready") ? "ready" : "cut");
+        if (pathname === "/api/clips/play") return new Response(kept === 200 ? "kept" : null, { status: kept });
+        if (searchParams.get("ready")) {
+          if (hold) await new Promise<void>((resolve) => (answer = resolve));
+          return Response.json({ play: "abc", offset: 2.5 });
+        }
+        return new Response("cut", { headers: { "X-Clip-Offset": "1.5", "X-Clip-Play": "fresh" } });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      vi.stubGlobal("location", { origin: "http://plan.test" });
+      return { asked, answer: () => answer() };
+    }
+    const at = (id: string) => ({ ...video, id });
+
+    it("plays from the cut at once and downloads it from there, without cutting again", async () => {
+      const { asked } = server();
+      await readyStretch(at("r1"), 10, 40);
+      const onPlay = vi.fn();
+      const { file, offset } = await fetchStretch(at("r1"), 10, 40, { onPlay });
+      expect(asked).toEqual(["ready", "play"]);
+      expect(onPlay).toHaveBeenCalledWith(expect.stringContaining("/api/clips/play?id=abc"), 2.5);
+      expect(offset).toBe(2.5);
+      expect(await file.text()).toBe("kept");
+    });
+
+    it("is cut again when the server has let it go", async () => {
+      const { asked } = server({ kept: 404 });
+      await readyStretch(at("r2"), 10, 40);
+      const onPlay = vi.fn();
+      const { offset } = await fetchStretch(at("r2"), 10, 40, { onPlay });
+      expect(asked).toEqual(["ready", "play", "cut"]);
+      expect(onPlay).toHaveBeenCalledWith(expect.stringContaining("id=fresh"), 1.5);
+      expect(offset).toBe(1.5);
+    });
+
+    it("is waited for while it's being made, not cut twice", async () => {
+      const { asked, answer } = server({ hold: true });
+      const readying = readyStretch(at("r3"), 10, 40);
+      await vi.advanceTimersByTimeAsync(0);
+      const loading = fetchStretch(at("r3"), 10, 40);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked).toEqual(["ready"]);
+      answer();
+      await readying;
+      await loading;
+      expect(asked).toEqual(["ready", "play"]);
+    });
+
+    it("an opened clip's own cut is used again, not asked for ahead", async () => {
+      const { asked } = server();
+      await fetchStretch(at("r5"), 10, 40, { onPlay: () => {} });
+      await readyStretch(at("r5"), 10, 40);
+      const onPlay = vi.fn();
+      await fetchStretch(at("r5"), 10, 40, { onPlay });
+      expect(asked).toEqual(["cut", "play"]);
+      expect(onPlay).toHaveBeenCalledWith(expect.stringContaining("id=fresh"), 1.5);
+    });
+
+    it("is asked for again only once the server may have let it go", async () => {
+      const { asked } = server();
+      await readyStretch(at("r4"), 10, 40);
+      await readyStretch(at("r4"), 10, 40);
+      expect(asked).toEqual(["ready"]);
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      await readyStretch(at("r4"), 10, 40);
+      await fetchStretch(at("r4"), 10, 40);
+      expect(asked).toEqual(["ready", "ready", "play"]);
+    });
   });
 });

@@ -4,7 +4,7 @@
 
 import { isKept, keepMedia, keptMedia, MOST_KEPT_BYTES, type KeptMedia } from "@/lib/clip-media-store";
 import { uploadedFile } from "@/lib/clip-uploads";
-import { ClipsRefused, fetchStretch, type StreamVideo } from "@/lib/stream-clips";
+import { ClipsRefused, fetchStretch, readyStretch, type StreamVideo } from "@/lib/stream-clips";
 
 import type { ClipEdit } from "@/lib/clip-studio";
 
@@ -20,6 +20,8 @@ const SAVE_AHEAD = 20;
 const SAVE_AHEAD_BYTES = MOST_KEPT_BYTES / 2;
 /** With data saver on, only the next ones. */
 const SAVE_AHEAD_SAVING_DATA = 2;
+/** Clips the server cuts before they're clicked, so they play at once: as many as it keeps for one person. */
+const READY_AHEAD = 8;
 const STRIP_FRAMES = 24;
 /** Twice the trim bar's height, for sharp frames on retina screens. */
 const STRIP_HEIGHT = 112;
@@ -207,10 +209,29 @@ export function clipProxy(video: StreamVideo, clip: ClipEdit, signal?: AbortSign
 
 const savingData = () => !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
 
+/** Has the server cut the first few of `clips` not on the device yet, one at a time, until a newer run starts. */
+async function readyAhead(run: number, videoOf: (clip: ClipEdit) => StreamVideo, clips: ClipEdit[]) {
+  let asked = 0;
+  for (const clip of clips) {
+    if (run !== saveRun || asked >= READY_AHEAD) return;
+    const video = videoOf(clip);
+    if (await isKept(savedKeyOf(video, clip))) continue;
+    if (run !== saveRun) return;
+    asked += 1;
+    try {
+      await readyStretch(video, clip.range.start, clip.range.end);
+    } catch (error) {
+      if (error instanceof ClipsRefused && (error.status === 400 || error.status === 416)) continue;
+      return;
+    }
+  }
+}
+
 /**
  * Saves `next` to the device one at a time, in order, after `open` has arrived, so opening any of them is instant.
  * The clip being opened always goes first: a save under way stops for it, unless it's mostly done, and starts again
- * after. A newer call replaces this one.
+ * after. Meanwhile the server cuts the first of them, so those play at once even before they're saved. A newer
+ * call replaces this one.
  */
 export async function saveAhead(videoOf: (clip: ClipEdit) => StreamVideo, open: ClipEdit | null, next: ClipEdit[]): Promise<void> {
   const run = ++saveRun;
@@ -220,6 +241,10 @@ export async function saveAhead(videoOf: (clip: ClipEdit) => StreamVideo, open: 
   const wanted = next.filter((clip) => !clip.file).slice(0, savingData() ? SAVE_AHEAD_SAVING_DATA : SAVE_AHEAD);
   const keep = [open, ...wanted].flatMap((clip) => (clip ? [savedKeyOf(videoOf(clip), clip)] : []));
   if (saving && !saving.joined && !keep.includes(saving.key)) saving.stop.abort();
+  // After the open clip's own cut, so the server makes that one first.
+  if (open) await clipPlay(videoOf(open), open, holding).catch(() => {});
+  if (run !== saveRun) return;
+  void readyAhead(run, videoOf, next.filter((clip) => !clip.file));
   if (open) await clipMedia(videoOf(open), open, holding).catch(() => {});
   let bytes = 0;
   for (const clip of wanted) {

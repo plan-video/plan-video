@@ -67,6 +67,38 @@ test("over the room, the clips read longest ago go first, never the one just kep
   assert.equal(played.get("not-an-id"), null);
 });
 
+test("for room, cuts made ahead and never read go before ones being watched", () => {
+  const removed = [];
+  const played = new Played({ mostBytes: 30, remove: (dir) => removed.push(dir) });
+  const [watched, ahead, readAhead, next] = [named("watched"), named("ahead"), named("read-ahead"), named("next")];
+  const idWatched = played.keep(watched.dir, watched.file, watched.size);
+  const idAhead = played.keep(ahead.dir, ahead.file, ahead.size, { ahead: "u1" });
+  const idRead = played.keep(readAhead.dir, readAhead.file, readAhead.size, { ahead: "u1" });
+  played.get(idRead);
+  const idNext = played.keep(next.dir, next.file, next.size, { ahead: "u2" });
+  assert.deepEqual(removed, [ahead.dir]);
+  assert.equal(played.get(idAhead), null);
+  assert.ok(played.get(idWatched));
+  assert.ok(played.get(idRead));
+  assert.ok(played.get(idNext));
+});
+
+test("each person keeps only their newest few cuts made ahead, until one is read", () => {
+  const removed = [];
+  const played = new Played({ mostAhead: 2, remove: (dir) => removed.push(dir) });
+  const [a, b, c, d] = [named("a"), named("b"), named("c"), named("d")];
+  const idA = played.keep(a.dir, a.file, a.size, { ahead: "u1" });
+  played.keep(b.dir, b.file, b.size, { ahead: "u1" });
+  const other = named("other");
+  played.keep(other.dir, other.file, other.size, { ahead: "u2" });
+  played.keep(c.dir, c.file, c.size, { ahead: "u1" });
+  assert.deepEqual(removed, [a.dir]);
+  assert.equal(played.get(idA), null);
+  const idD = played.keep(d.dir, d.file, d.size);
+  played.get(idD);
+  assert.deepEqual(removed, [a.dir], "a cut kept for playing isn't one made ahead");
+});
+
 test("a player reads the part it asks for, and learns the whole size", async (t) => {
   const clip = await clipFile();
   t.after(() => rm(clip.dir, { recursive: true, force: true }));
