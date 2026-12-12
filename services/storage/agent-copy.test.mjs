@@ -55,7 +55,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (!String(url).startsWith("https://sb.test/")) return original(url, init);
   assert.equal(new URL(url).pathname, "/rest/v1/rpc/agent_copy_files");
   asked.push({ token: init.headers.Authorization.slice(7), body: JSON.parse(init.body) });
-  return answer();
+  return answer(asked.at(-1));
 };
 
 after(() => {
@@ -110,4 +110,32 @@ test("a malformed request is refused before the database is asked", async () => 
   await assert.rejects(copy({ owner: "nope", workspace: "default", copies: [{ from: "media/clip", to: "x" }] }, req(CONNECTOR)), { status: 400 });
   await assert.rejects(copy({ owner: OWNER, workspace: "default", copies: [] }, req(CONNECTOR)), { status: 400 });
   assert.equal(asked.length, before);
+});
+
+test("refused requests naming someone don't use up that person's allowance", async () => {
+  const victim = "0f0f0f0f-0000-4000-8000-000000000002";
+  bucket.set(`media/${victim}/clip`, { size: 1000, type: "video/mp4", at: Date.now() - day });
+  const forged = claims({ sub: victim, client_id: "forged" });
+  answer = ({ token }) => (token === forged ? Response.json({ code: "28000", message: "Sign in again." }, { status: 401 }) : Response.json({ level: 1 }));
+  const named = { owner: victim, workspace: "default", copies: [{ from: "media/clip", to: "p5_a" }] };
+  for (let i = 0; i < 600; i++) await assert.rejects(copy(named, req(forged)), { status: 401 });
+  const before = asked.length;
+  await assert.rejects(copy(named, req(forged)), { status: 429 });
+  assert.equal(asked.length, before);
+  assert.deepEqual(await copy(named, req(CONNECTOR)), { copied: 1 });
+  answer = () => Response.json({ level: 1 });
+});
+
+test("calls from the MCP server on this machine don't share one address's limit; proxied calls keep it", async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const ask = (headers = {}) =>
+    original(`http://127.0.0.1:${port}/api/storage/agent-copy`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${CONNECTOR}`, "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ owner: "nope", workspace: "default", copies: [] }),
+    }).then((response) => response.status);
+  for (let i = 0; i < 1201; i++) assert.equal(await ask(), 400);
+  for (let i = 0; i < 1200; i++) assert.equal(await ask({ "X-Forwarded-For": "198.51.100.7" }), 400);
+  assert.equal(await ask({ "X-Forwarded-For": "198.51.100.7" }), 429);
 });

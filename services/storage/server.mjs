@@ -7,6 +7,7 @@
 // Waiting post files (posts/) count against the plan; sent/ ones only against a much larger
 // ceiling, and only a post the publisher says went out can put the files it lists there (see sentFiles).
 
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
@@ -655,7 +656,8 @@ async function agentCopy(body, req) {
   if (!UUID.test(owner) || !ID.test(workspace)) throw new Refused(400, "That isn't a workspace.");
   const copies = Array.isArray(body.copies) ? body.copies : [];
   if (!copies.length || copies.length > 35) throw new Refused(400, "That file can't be stored.");
-  limit(`agent-copy:${owner}`, 600, 3600);
+  // Anyone can name an owner, so only a token the database accepts counts against that owner.
+  limit(`agent-token:${createHash("sha256").update(token).digest("base64url")}`, 600, 3600);
 
   const res = await supabaseCall("/rest/v1/rpc/agent_copy_files", token, {
     method: "POST",
@@ -668,6 +670,7 @@ async function agentCopy(body, req) {
     if (!status) throw new Refused(503, "Cloud storage can't check this workspace right now.");
     throw new Refused(status, typeof found?.message === "string" ? found.message : "That file can't be stored.");
   }
+  limit(`agent-copy:${owner}`, 600, 3600);
   const level = Math.trunc(Number(found?.level)) || 1;
   const plan = PLANS[Math.min(PLANS.length, Math.max(1, level)) - 1];
 
@@ -744,6 +747,9 @@ function readBody(req) {
   });
 }
 
+// services/mcp calls agent routes from this machine for every connector user; requests through the proxy carry X-Forwarded-For.
+const fromThisMachine = (req) => !req.headers["x-forwarded-for"] && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket?.remoteAddress);
+
 const server = createServer(async (req, res) => {
   try {
     const path = (req.url ?? "").split("?")[0];
@@ -752,7 +758,7 @@ const server = createServer(async (req, res) => {
     const agent = AGENT_ROUTES[`${req.method} ${path}`];
     if (!route && !open && !agent) throw new Refused(404, "Not found.");
 
-    limit(`ip:${clientIp(req)}`, 1200, 600);
+    if (!agent || !fromThisMachine(req)) limit(`ip:${clientIp(req)}`, 1200, 600);
 
     const user = open || agent ? null : await userFor(req);
     let body = {};
