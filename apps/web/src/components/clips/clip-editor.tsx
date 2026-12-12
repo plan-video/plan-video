@@ -83,7 +83,7 @@ import { useMovingVideos } from "./moving-pictures";
 import { ClipInspector, captionDrag, inspectorTab, showInspectorTab } from "./clip-inspector";
 import { Virality } from "./virality";
 import { editingPicture, setEditingPicture } from "./picture-style";
-import { TemplatePicker, templateForNewClips } from "./clip-templates";
+import { templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
@@ -99,6 +99,7 @@ type Busy = { kind: "schedule" | "download" | "open"; progress: number | null };
 
 /** What the page header shows and does for the open clip. */
 export type ClipActions = {
+  clip: string;
   busy(): Busy | null;
   busyText(): string;
   cancel(): void;
@@ -1165,7 +1166,7 @@ export function ClipEditor(props: ClipEditorProps) {
     return t("Making the clip…");
   };
 
-  const actions: ClipActions = { busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
+  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
   props.onActions(actions);
   onCleanup(() => props.onActions(null, actions));
 
@@ -1201,7 +1202,6 @@ export function ClipEditor(props: ClipEditorProps) {
           </button>
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
           <span class="flex shrink-0 items-center gap-1 lg:absolute lg:left-3">
-            <TemplatePicker clip={props.clip} update={props.update} everyClip={props.everyClip} />
             <Show when={props.clip.score !== null || props.clip.reason}>
               <Popover placement="bottom-start">
                 <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">

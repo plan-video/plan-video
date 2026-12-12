@@ -457,6 +457,14 @@ export function DashboardClipsView() {
   };
 
   const [clipActions, setClipActions] = createSignal<ClipActions | null>(null);
+  /** A clip picked from the list to open in the full editor: it goes once its own editor is up. */
+  const [toFullEditor, setToFullEditor] = createSignal<string | null>(null);
+  createEffect(() => {
+    const actions = clipActions();
+    if (!actions || actions.clip !== toFullEditor()) return;
+    setToFullEditor(null);
+    actions.openInEditor();
+  });
 
   /** What "Watch on" opens: the open clip's own clip on the chat page, nothing for uploads. */
   const watched = () => {
@@ -547,11 +555,9 @@ export function DashboardClipsView() {
               fallback={
                 <>
                   <RemoveWatermark class="sm:hidden" />
-                  <Button variant="secondary" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => actions().download()}>
+                  <Button variant="secondary" class="gap-1.5 px-2.5" onClick={() => actions().download()}>
                     <Icon name="download" class="size-4" />
-                  </Button>
-                  <Button variant="secondary" class="px-2.5" onClick={() => actions().openInEditor()}>
-                    {t("Open in editor")}
+                    <span class="max-sm:sr-only">{t("Download")}</span>
                   </Button>
                   <Button class="px-2.5" onClick={() => actions().schedule()}>
                     {t("Schedule")}
@@ -630,8 +636,15 @@ export function DashboardClipsView() {
                   clips={stream().clips}
                   board={stream().video.storyboard}
                   active={clipId()}
-                  onOpen={(id) => setParams({ clip: id })}
+                  onOpen={(id) => {
+                    setToFullEditor(null);
+                    setParams({ clip: id });
+                  }}
                   onDuplicate={duplicate}
+                  onFullEditor={(id) => {
+                    setToFullEditor(id);
+                    setParams({ clip: id });
+                  }}
                   onRename={(id, title) =>
                     updateClip(id)((clip) => {
                       clip.title = title;

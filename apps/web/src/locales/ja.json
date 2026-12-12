@@ -670,6 +670,7 @@
   "Sent to New post": "新規投稿に送りました",
   "Downloaded": "ダウンロード済み",
   "Rename": "名前を変更",
+  "Open in full editor": "フルエディターで開く",
   "No one has clipped this stream yet.": "この配信のクリップはまだありません。",
   "Viewers' clips couldn't be loaded. Try again in a moment.": "視聴者のクリップを読み込めませんでした。少ししてからもう一度お試しください。",
   "Clipped by {name}": "{name} のクリップ",

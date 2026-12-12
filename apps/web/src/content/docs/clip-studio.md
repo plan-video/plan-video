@@ -63,8 +63,6 @@ Uploads are kept on this device, not in your account, so they're not in your oth
 
 Each clip opens with a 9:16 preview that plays as the post will look. **Preview on a network** lays TikTok's, Instagram's, YouTube's or Facebook's buttons over it, with a safe zone, so you can see what they'll cover. **Crops** shows the whole stream with the boxes that make each part of the clip.
 
-**Templates**, at the top left of the preview, names the template the clip looks like: click it to use another. See [Templates](#templates).
-
 The tabs:
 
 | Tab | What it does |
@@ -110,26 +108,14 @@ Under the preview, the timeline shows the clip's frames, what's said (a line for
 ### When it's ready
 
 - **Schedule** opens the clip in [New post](/docs/create-a-post) with its title and caption.
-- **Download**, the arrow button beside it, saves it as an MP4.
-- **Open in editor** makes it a project in the [video editor](/docs/editor), where you can change it in every way.
+- **Download** saves it as an MP4.
+- **Open in full editor**, in the clip's **⋯** menu in the list, makes it a project in the [video editor](/docs/editor), where you can change it in every way.
 
 Clips download and post without a watermark, on every plan.
 
 You can go back and forth. Change the clip here after editing it in the editor, and the next project made from it keeps the layers you added in the editor: your own sounds, pictures, videos and text. Changes you made there to Clip Studio's own layers, like its captions, are made again from Clip Studio. The last version stays in Projects.
 
 Your clips and the changes you make are kept on this device.
-
-## Templates
-
-A template keeps a clip's look, without its words or times: the layout, captions, hook style, killfeed, lines, channel tag, and how pictures and chat messages look. The pictures, messages and effects themselves stay with the clip they were added to. Open **Templates** and click **Save this clip** to keep the look of the clip you're on.
-
-Click a template to use it on the open clip. Its **⋯** menu can also:
-
-- **Use on every clip** in the stream or list you're in, with **Undo** if you change your mind.
-- **Use for new clips**, so every clip plan.video finds, or you add or upload, starts with it. It's marked **New clips**.
-- **Update from this clip**, **Rename** or **Delete** a template you made.
-
-**plan.video templates**, such as **Gaming**, **Podcast** and **Just chatting**, are there to start from. You can keep up to 24 of your own, and they follow your account to your other devices.
 
 ## Clip live from Twitch chat
 

@@ -60,6 +60,7 @@ type ClipListProps = {
   active: string | undefined;
   onOpen(id: string): void;
   onDuplicate(id: string): void;
+  onFullEditor(id: string): void;
   onRename(id: string, title: string): void;
   onDelete(id: string): void;
   /** The open clip, if any, and every other one in the order it's likely opened: those after it as shown, then those before. */
@@ -298,6 +299,9 @@ export function ClipList(props: ClipListProps) {
                     </DropdownMenuItem>
                     <DropdownMenuItem tone="neutral" onSelect={() => props.onDuplicate(clip.id)}>
                       {t("Duplicate")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem tone="neutral" onSelect={() => props.onFullEditor(clip.id)}>
+                      {t("Open in full editor")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(clip.id)}>{t("Delete")}</DropdownMenuItem>
