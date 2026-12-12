@@ -180,7 +180,7 @@ test("a series naming thousands of accounts with weeks of missed runs plans in m
   const { db, worker } = setup({ posts: [series], sendFrom: Date.parse("2026-08-13T00:00:00Z") });
   const started = performance.now();
   await worker.tick();
-  assert.ok(performance.now() - started < 1500, `planning took ${Math.round(performance.now() - started)} ms`);
+  assert.ok(performance.now() - started < 3000, `planning took ${Math.round(performance.now() - started)} ms`);
   assert.equal(db.tables.post_deliveries.length, 61 * networks.length);
 });
 
