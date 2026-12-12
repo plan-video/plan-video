@@ -198,13 +198,20 @@ export function createLive({ env, store, api = twitch, Socket = globalThis.WebSo
     }
   }
 
-  /** The channel's commands and settings as saved now: another process (the dev server) may have changed them. */
+  /** The channel's commands and settings as saved now (another process, the dev server, may have changed them); null once it's gone or its owner isn't let in. */
   async function latest(channel) {
-    const saved = await store.channelOfBroadcaster(channel.broadcasterId).catch((error) => {
-      log.error("twitch: settings not read", error?.message ?? error);
-      return channel;
-    });
-    if (!saved) return null;
+    const [saved, allowed] = await Promise.all([
+      store.channelOfBroadcaster(channel.broadcasterId).catch((error) => {
+        log.error("twitch: settings not read", error?.message ?? error);
+        return channel;
+      }),
+      !env.requireInvite ||
+        store.letIn(channel.userId).catch((error) => {
+          log.error("twitch: access not read", error?.message ?? error);
+          return true;
+        }),
+    ]);
+    if (!saved || !allowed) return null;
     channel.commands = saved.commands;
     channel.settings = saved.settings;
     return channel;

@@ -102,6 +102,10 @@ export function createStore({ rest, key }) {
       if (changes.reply !== undefined) row.reply = changes.reply === DEFAULT_REPLY ? null : changes.reply;
       await rest("PATCH", `twitch_channels?user_id=${eq(userId)}`, row);
     },
+    /** Whether the person is let in while plan.video is invite-only (agent_let_in, granted to the service role). */
+    async letIn(userId) {
+      return (await rest("GET", `rpc/agent_let_in?person=${encodeURIComponent(userId)}`)) === true;
+    },
     async removeChannel(userId) {
       await rest("DELETE", `twitch_channels?user_id=${eq(userId)}`);
     },

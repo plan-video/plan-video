@@ -26,13 +26,14 @@ function request(path, body, { method = body ? "POST" : "GET", user = "u1" } = {
   return { req, res };
 }
 
-/** Supabase knows each "token-<id>" as user <id>. */
+/** Supabase knows each "token-<id>" as user <id>, and lets in everyone but "out-…". */
 const supabase = async (url, init) => {
   const user = init.headers.Authorization.replace("Bearer token-", "");
+  if (url.endsWith("/rpc/has_access")) return Response.json(!user.startsWith("out-"));
   return Response.json({ id: user });
 };
 
-function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcaster = { id: "b1", login: "lirik", name: "LIRIK", picture: null } } = {}) {
+function setup({ env: setupEnv = env, channels = [], scopes = ["channel:bot", "clips:edit"], broadcaster = { id: "b1", login: "lirik", name: "LIRIK", picture: null } } = {}) {
   const rows = new Map(channels.map((channel) => [channel.userId, channel]));
   const calls = { revoked: [], added: [], removed: [], updated: [] };
   const store = {
@@ -57,7 +58,7 @@ function setup({ channels = [], scopes = ["channel:bot", "clips:edit"], broadcas
   const run = async (path, body, options) => {
     const { req, res } = request(path, body, options);
     try {
-      await handleTwitch(req, res, path, { env, store, live: options?.live === undefined ? live : options.live, api, fetchImpl: supabase });
+      await handleTwitch(req, res, path, { env: setupEnv, store, live: options?.live === undefined ? live : options.live, api, fetchImpl: supabase });
     } catch (error) {
       return { status: error.status, body: { error: error.message } };
     }
@@ -107,6 +108,24 @@ test("disconnecting stops listening, forgets the login and ends it on Twitch", a
   assert.equal(rows.has("u1"), false);
   assert.deepEqual(calls.removed, ["b0"]);
   assert.deepEqual(calls.revoked, ["old-access"]);
+});
+
+test("someone no longer let in can still pause and disconnect the bot, and nothing else", async () => {
+  const { run, rows } = setup({ env: { ...env, requireInvite: true }, channels: [{ ...old, userId: "out-1" }, { ...old, userId: "in-1", broadcasterId: "b2" }] });
+  const out = { user: "out-1" };
+  assert.equal((await run("/api/twitch/settings", { who: "mods" }, { user: "in-1" })).status, 200);
+
+  assert.equal((await run("/api/twitch/settings", { paused: true }, out)).status, 200);
+  assert.equal(rows.get("out-1").settings.paused, true);
+  for (const change of [{ paused: false }, { paused: true, who: "everyone" }, { commands: ["!x"] }]) {
+    assert.equal((await run("/api/twitch/settings", change, out)).status, 403, JSON.stringify(change));
+  }
+  assert.equal(rows.get("out-1").settings.who, "everyone");
+
+  assert.deepEqual((await run("/api/twitch/disconnect", {}, out)).body, { revoked: true });
+  assert.equal(rows.has("out-1"), false);
+  assert.equal((await run("/api/twitch/channel", undefined, out)).status, 403, "the calls let through didn't let the session in");
+  assert.equal((await run("/api/twitch/connect", { code: "abc", redirectUri: REDIRECT }, out)).status, 403);
 });
 
 test("only the site's own callback can receive a Twitch login", async () => {

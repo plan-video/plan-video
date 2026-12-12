@@ -12,7 +12,7 @@ function channel(extra = {}) {
 }
 
 /** A Twitch that makes clips and answers Get Clips after `polls` tries, and keeps conduits and their subscriptions. */
-function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { conduits: [], subscriptions: [] }, rows = [channel()] } = {}) {
+function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { conduits: [], subscriptions: [] }, rows = [channel()], out = new Set() } = {}) {
   const calls = { clips: [], replies: [], created: [], attached: [], subscribed: [], unsubscribed: [], refreshed: [], saved: [], gets: 0 };
   const api = {
     refreshSession: async (_env, refresh) => {
@@ -69,6 +69,7 @@ function fakes({ create = async () => ({ id: "Slug1" }), polls = 1, twitch = { c
     saveBotSession: async () => {},
     saveSession: async (_channel, session) => calls.saved.push(session),
     addClip: async (clip) => calls.saved.push(clip),
+    letIn: async (userId) => !out.has(userId),
   };
   return { calls, api, store, twitch, rows };
 }
@@ -84,7 +85,7 @@ const chat = (text, extra = {}) => ({ broadcaster_user_id: "b1", chatter_user_id
 
 function liveWith(options = {}, clock = { at: 1_000_000 }) {
   const { calls, api, store, twitch, rows } = fakes(options);
-  const live = createLive({ env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => clock.at, log: { error: () => {} } });
+  const live = createLive({ env: options.env ?? env, store, api, Socket: FakeSocket, pause: async () => {}, now: () => clock.at, log: { error: () => {} } });
   return { live, calls, clock, twitch, rows };
 }
 
@@ -298,6 +299,21 @@ test("settings saved anywhere apply on the next ask: paused, quiet, longer clips
   rows[0].commands = ["!clipThis"];
   assert.equal(await live.onChat(chat("!clip", { message_id: "m5" })), null);
   assert.equal(calls.clips.length, 2);
+  live.stop();
+});
+
+test("with the invite gate on, the bot stops clipping for an owner no longer let in, and starts again once they are", async () => {
+  const out = new Set();
+  const { live, calls, clock } = liveWith({ out, env: { ...env, requireInvite: true } });
+  await live.start();
+  assert.equal((await live.onChat(chat("!clip"))).kind, "clipped");
+  out.add("u1");
+  clock.at += COOLDOWN_MS;
+  assert.equal(await live.onChat(chat("!clip", { message_id: "m2" })), null);
+  assert.equal(calls.clips.length, 1);
+  assert.equal(calls.replies.length, 1);
+  out.delete("u1");
+  assert.equal((await live.onChat(chat("!clip", { message_id: "m3" }))).kind, "clipped", "the refused ask held back no one");
   live.stop();
 });
 
