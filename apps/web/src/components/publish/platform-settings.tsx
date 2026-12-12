@@ -32,7 +32,6 @@ import {
   YOUTUBE_TAGS_LIMIT,
   youtubeTag,
   youtubeTagsLength,
-  type InstagramTrial,
   type PlatformId,
   type PlatformSettings,
   type PostKind,
@@ -158,11 +157,6 @@ const X_REPLIES: { id: XReplies; label: string }[] = [
   { id: "everyone", label: msg("Everyone") },
   { id: "following", label: msg({ message: "Following", context: "who can reply: accounts you follow" }) },
   { id: "mentioned", label: msg("Mentioned") },
-];
-
-const INSTAGRAM_TRIALS: readonly { id: InstagramTrial; label: string }[] = [
-  { id: "auto", label: msg("If it does well") },
-  { id: "manual", label: msg("When I choose") },
 ];
 
 const NAME_LIST = localized((locale) => new Intl.ListFormat(locale, { type: "conjunction" }), "en-GB");
@@ -479,14 +473,13 @@ export function PlatformSettingsFields(props: {
           />
           <Show when={props.settings.instagram.trial}>
             {(trial) => (
-              <Field label={t("Share with followers")}>
-                <Segmented
-                  label={t("Share with followers")}
-                  options={INSTAGRAM_TRIALS}
-                  value={trial()}
-                  onChange={(next) => set("instagram", "trial", next)}
+              <div class="pl-4">
+                <SwitchRow
+                  label={t("Share with followers automatically")}
+                  checked={trial() === "auto"}
+                  onChange={(on) => set("instagram", "trial", on ? "auto" : "manual")}
                 />
-              </Field>
+              </div>
             )}
           </Show>
         </Show>
