@@ -215,13 +215,26 @@ test("one person's flood of rows waits its turn and doesn't hold up anyone else'
     user_id: user,
     connections: ["b1", "b2", "b3"].map((account) => ({ id: account, platform: "bluesky" })),
   });
-  const { db, worker } = setup({ posts: [bluesky("u1", "p1"), bluesky("u1", "p2"), bluesky("u1", "p3"), bluesky("u2", "q1")], planRows: 3 });
+  const { db, worker, advance } = setup({ posts: [bluesky("u1", "p1"), bluesky("u1", "p2"), bluesky("u1", "p3"), bluesky("u2", "q1")], planRows: 3 });
   await worker.tick();
   const planned = () => [...new Set(db.tables.post_deliveries.map((row) => `${row.user_id}/${row.post_id}`))].sort();
   assert.deepEqual(planned(), ["u1/p1", "u2/q1"]);
-  for (let tick = 0; tick < 4; tick++) await worker.tick();
+  for (let tick = 0; tick < 4; tick++) advance(60_000), await worker.tick();
   assert.deepEqual(planned(), ["u1/p1", "u1/p2", "u1/p3", "u2/q1"]);
   assert.equal(db.tables.post_deliveries.length, 12);
+});
+
+test("the row limit holds for a whole pass, and a flood past it leaves room for everyone else", async () => {
+  const one = (user, id) => ({ ...scheduled({ id, platforms: ["bluesky"], accounts: { bluesky: ["b1"] } }), user_id: user, connections: [{ id: "b1", platform: "bluesky" }] });
+  const flood = Array.from({ length: 450 }, (_, i) => one("u1", `p${String(i).padStart(3, "0")}`));
+  const { db, worker, advance } = setup({ posts: [...flood, one("u2", "q1")], planRows: 30 });
+  const count = (user) => db.tables.post_deliveries.filter((row) => row.user_id === user).length;
+  await worker.tick();
+  assert.equal(count("u1"), 30);
+  assert.equal(count("u2"), 1);
+  advance(60_000);
+  await worker.tick();
+  assert.equal(count("u1"), 60);
 });
 
 test("a run that went out stays sent once it's over a day old", async () => {
@@ -327,6 +340,24 @@ test("a post isn't marked as posted while the account it was moved to hasn't bee
   await worker.tick();
   assert.ok(calls.some((call) => call.connection === "tt2"));
   assert.equal(entry.post.status, "posted");
+});
+
+test("a send waiting to retry on a post edited past the account cap still goes out", async () => {
+  let busy = true;
+  const send = (name) => {
+    if (name === "tiktok" && busy) throw new PublishError("TikTok is busy.", { retry: true });
+    return { state: "sent", publishId: `${name}-id` };
+  };
+  const entry = scheduled({ accounts: { tiktok: ["tt1"], youtube: ["yt1"] } });
+  const { db, worker, calls, advance } = setup({ posts: [entry], send });
+  await worker.tick();
+  busy = false;
+  entry.post.accounts = { ...entry.post.accounts, tiktok: ["tt1", ...Array.from({ length: MOST_ACCOUNTS }, (_, i) => `x${i}`)] };
+  advance(10 * 60_000);
+  await worker.dispatch();
+  await worker.pool.idle(() => null);
+  assert.deepEqual(db.tables.post_deliveries.filter((row) => row.platform === "tiktok").map((row) => [row.connection_id, row.state]), [["tt1", "sent"]]);
+  assert.ok(calls.some((call) => call.connection === "tt1"));
 });
 
 test("a send that may work later is tried again with a wait, then fails for good", async () => {

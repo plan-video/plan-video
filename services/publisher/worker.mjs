@@ -237,13 +237,14 @@ export function createWorker({
     const at = now();
     const from = Math.max(at - GRACE_MS, sendFrom);
     const looked = new Set();
+    const spent = new Map();
     let made = 0;
     for (let pages = 0; pages < MAX_DUE_PAGES; pages++) {
       const due = (await db.rpc("publisher_due", { before: iso(at), size: DUE_PAGE })) ?? [];
       // A post changed while this pass ran is due again: it waits for the next pass rather than looping this one.
       const fresh = due.filter((row) => !looked.has(`${row.user_id}|${row.post_id}`));
       for (const row of fresh) looked.add(`${row.user_id}|${row.post_id}`);
-      if (fresh.length) made += await planPosts(fresh, at, from);
+      if (fresh.length) made += await planPosts(fresh, at, from, spent);
       if (due.length < DUE_PAGE || !fresh.length) break;
     }
     forgetFirstSeen(at);
@@ -253,77 +254,79 @@ export function createWorker({
     return made;
   }
 
-  async function planPosts(due, at, from) {
+  // spent holds each owner's rows and notices so far this pass, so the limits hold across pages.
+  async function planPosts(due, at, from, spent) {
     const skipped = skipList();
-    const items = [];
+    const owners = new Map();
     for (const row of due) {
       const item = { user_id: row.user_id, workspace_id: row.workspace_id, time_zone: row.time_zone, connections: row.connections, post: row.post };
       const look = { user_id: row.user_id, post_id: row.post_id, version: row.version, next_run_at: null, planned_through: iso(at) };
-      items.push({ row, item, look });
+      if (!owners.has(row.user_id)) owners.set(row.user_id, []);
+      owners.get(row.user_id).push({ row, item, look });
     }
 
-    const byUser = new Map();
-    const failing = new Map();
-    const waiting = new Set();
-    for (const entry of items) {
-      const { row, item, look } = entry;
-      if ((byUser.get(row.user_id)?.length ?? 0) >= planRows) {
-        waiting.add(entry);
-        continue;
-      }
-      // Gives the sends a turn between posts.
-      await new Promise((resolve) => setImmediate(resolve));
-      if (!row.post || !isPost(row.post)) {
-        if (row.post) skipped.add(row.user_id, new Error("unreadable post"));
-        continue;
-      }
-      if (!sendable(row.post)) continue;
-      try {
-        const timed = timedFor(item, at);
-        const planned = Date.parse(row.planned_through ?? "");
-        const lateFrom = Math.max(Number.isFinite(planned) ? planned : sendFrom, sendFrom, timed);
-        const late = runsBetween(item.post, item.time_zone, lateFrom, from).slice(-MOST_LATE_RUNS);
-        const runs = runsBetween(item.post, item.time_zone, Math.max(from, timed), at);
-        const next = nextRunAfter(item.post, item.time_zone, at);
-        look.next_run_at = next === null ? null : iso(next);
-        if (!runs.length && !late.length) continue;
-        const rows = [
-          ...rowsFor(item.user_id, item.workspace_id, item.connections ?? [], item.post, late, { late: true }),
-          ...rowsFor(item.user_id, item.workspace_id, item.connections ?? [], item.post, runs),
-        ];
-        for (const made of rows) if (made.state === "failed") failing.set(keyOf(made), item);
-        if (!byUser.has(item.user_id)) byUser.set(item.user_id, []);
-        const kept = byUser.get(item.user_id);
-        for (const made of rows) kept.push(made);
-      } catch (error) {
-        skipped.add(item.user_id, error);
-        Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
-      }
-    }
-    skipped.report();
-
+    const looks = [];
     let made = 0;
-    for (const [userId, rows] of byUser) {
+    for (const [userId, entries] of owners) {
+      if (!spent.has(userId)) spent.set(userId, { rows: 0, notices: 0 });
+      const used = spent.get(userId);
+      const rows = [];
+      const failing = new Map();
+      for (const { row, item, look } of entries) {
+        looks.push(look);
+        // Past the limit a post is looked at again shortly, from where it was, so it leaves the due list to the others.
+        if (used.rows + rows.length >= planRows) {
+          Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
+          continue;
+        }
+        // Gives the sends a turn between posts.
+        await new Promise((resolve) => setImmediate(resolve));
+        if (!row.post || !isPost(row.post)) {
+          if (row.post) skipped.add(row.user_id, new Error("unreadable post"));
+          continue;
+        }
+        if (!sendable(row.post)) continue;
+        try {
+          const timed = timedFor(item, at);
+          const planned = Date.parse(row.planned_through ?? "");
+          const lateFrom = Math.max(Number.isFinite(planned) ? planned : sendFrom, sendFrom, timed);
+          const late = runsBetween(item.post, item.time_zone, lateFrom, from).slice(-MOST_LATE_RUNS);
+          const runs = runsBetween(item.post, item.time_zone, Math.max(from, timed), at);
+          const next = nextRunAfter(item.post, item.time_zone, at);
+          look.next_run_at = next === null ? null : iso(next);
+          if (!runs.length && !late.length) continue;
+          const made = [
+            ...rowsFor(item.user_id, item.workspace_id, item.connections ?? [], item.post, late, { late: true }),
+            ...rowsFor(item.user_id, item.workspace_id, item.connections ?? [], item.post, runs),
+          ];
+          for (const one of made) {
+            if (one.state === "failed") failing.set(keyOf(one), item);
+            rows.push(one);
+          }
+        } catch (error) {
+          skipped.add(item.user_id, error);
+          Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
+        }
+      }
+      if (!rows.length) continue;
+      used.rows += rows.length;
       try {
         const inserted = await db.insertNew("post_deliveries", rows, "user_id,post_id,occurrence,platform,connection_id");
         made += inserted.length;
-        let noted = 0;
         for (const row of inserted) {
           const item = failing.get(keyOf(row));
-          if (row.state !== "failed" || !item || noted >= PLAN_NOTICES) continue;
-          noted += 1;
+          if (row.state !== "failed" || !item || used.notices >= PLAN_NOTICES) continue;
+          used.notices += 1;
           await notices?.failed(row, { post: item.post, zone: zoneOrUtc(item.post.timeZone ?? item.time_zone), message: row.error });
         }
         await retryClashes(userId, rows, new Set(inserted.map(keyOf)));
       } catch (error) {
         log.error("[publisher] planning failed for one account", userId, error instanceof Error ? error.message : error);
-        for (const { row, look } of items) {
-          if (row.user_id === userId) Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
-        }
+        for (const { row, look } of entries) Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
       }
     }
-    // A post left for the next pass keeps its look, so it's still due.
-    await db.rpc("publisher_schedule", { items: items.filter((entry) => !waiting.has(entry)).map(({ look }) => look) });
+    skipped.report();
+    await db.rpc("publisher_schedule", { items: looks });
     return made;
   }
 
@@ -458,9 +461,11 @@ export function createWorker({
   }
 
   // Only an account still connected: one disconnected meanwhile fails, so someone hears to reconnect it.
+  // Over the cap no account counts as picked, which isn't the same as this one being taken off.
   const takenOff = (row, post, connections) =>
     !!post?.platforms?.includes(row.platform) &&
     !post.paused &&
+    namedOn(post, row.platform).length <= MOST_ACCOUNTS &&
     connections.some((item) => item.id === row.connection_id && item.platform === row.platform) &&
     !accountsFor(post, row.platform, connections).includes(row.connection_id);
 
