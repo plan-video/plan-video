@@ -98,6 +98,8 @@ export class ClipsRefused extends Error {
   constructor(
     message: string,
     readonly out: ClipsOut | null = null,
+    /** The server's answer, when it gave one. */
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -115,8 +117,8 @@ export async function token(): Promise<string> {
 export async function refusal(response: Response): Promise<ClipsRefused> {
   const body = (await response.json().catch(() => null)) as { error?: string } | null;
   const out = response.status === 402 ? showClipsOut(body) : null;
-  if (out) return new ClipsRefused(clipsOutTitle(out), out);
-  return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }));
+  if (out) return new ClipsRefused(clipsOutTitle(out), out, response.status);
+  return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }), null, response.status);
 }
 
 /** Stops the person's scan on the server; leaving the page doesn't. */
@@ -212,6 +214,10 @@ function captionWords(): { captionWords?: string[] } {
   return words.length ? { captionWords: words } : {};
 }
 
+/** The server cuts the whole stretch before sending a byte; once it sends, a pause this long means the connection died. */
+const STRETCH_CUT_MS = 2 * 60_000;
+const STRETCH_QUIET_MS = 30_000;
+
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
  * A `preview` is at most 720 lines tall, to watch the stream by.
@@ -220,20 +226,50 @@ export async function fetchStretch(
   video: StreamVideo,
   start: number,
   end: number,
-  { signal, preview = false }: { signal?: AbortSignal; preview?: boolean } = {},
+  { signal, preview = false, onProgress }: { signal?: AbortSignal; preview?: boolean; onProgress?(received: number, total: number): void } = {},
 ): Promise<{ file: File; offset: number }> {
   const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}) });
-  let response: Response;
+  // A connection that stops sending never ends by itself: without this the clip would load until a reload.
+  const stalled = new AbortController();
+  let timer = setTimeout(() => stalled.abort(), STRETCH_CUT_MS);
+  const quiet = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), STRETCH_QUIET_MS);
+  };
+  const unreachable = (error: unknown) => {
+    if (signal?.aborted) return error;
+    return new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+  };
   try {
-    response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
+    let response: Response;
+    try {
+      response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal: signal ? AbortSignal.any([signal, stalled.signal]) : stalled.signal });
+    } catch (error) {
+      throw unreachable(error);
+    }
+    if (!response.ok) throw await refusal(response);
+    const offset = Number(response.headers.get("X-Clip-Offset")) || 0;
+    const total = Number(response.headers.get("Content-Length")) || 0;
+    let received = 0;
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    try {
+      const reader = response.body!.getReader();
+      for (;;) {
+        quiet();
+        const { value, done } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        received += value.length;
+        onProgress?.(received, total);
+      }
+    } catch (error) {
+      throw unreachable(error);
+    }
+    const name = `${video.login || "twitch"}-${Math.round(start)}.mp4`;
+    return { file: new File(parts, name, { type: "video/mp4" }), offset };
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) throw await refusal(response);
-  const offset = Number(response.headers.get("X-Clip-Offset")) || 0;
-  const name = `${video.login || "twitch"}-${Math.round(start)}.mp4`;
-  return { file: new File([await response.blob()], name, { type: "video/mp4" }), offset };
 }
 
 /** A channel's past broadcast, as listed: not read yet. `live`: still going out, so a scan reads it as far as it's got. */

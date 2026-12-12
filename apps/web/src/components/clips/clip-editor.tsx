@@ -87,6 +87,7 @@ import { TemplatePicker, templateForNewClips } from "./clip-templates";
 import { drawClipKills } from "./clip-killfeed";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
 import { clipFramesAt, clipMedia, clipProxy, clipStrip } from "./clip-media";
+import { StoryboardThumb } from "./clip-list";
 import { CropEditor } from "./crop-editor";
 import { LayoutStrip } from "./clip-layout-strip";
 import { FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
@@ -185,9 +186,12 @@ export function ClipEditor(props: ClipEditorProps) {
   onCleanup(() => work?.abort());
 
   const length = () => clipLength(props.clip);
-  const [fetched] = createResource(
+  // Opening another clip lets go of this one's downloads, so they don't hold up the next.
+  const shut = new AbortController();
+  onCleanup(() => shut.abort());
+  const [fetched, { refetch: fetchAgain }] = createResource(
     () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end }),
-    () => clipMedia(props.video, props.clip),
+    () => clipMedia(props.video, props.clip, shut.signal),
   );
   // Never read the resources directly: on a fresh load that suspends the whole page onto the
   // full-screen loader until the video arrives, and a failed fetch takes the page down.
@@ -198,6 +202,8 @@ export function ClipEditor(props: ClipEditorProps) {
   const ready = () => fetched.state === "ready" && loadedUrl() === media()?.url;
   /** A clip opened for the first time shows nothing until its facecam is found, so its layout never jumps. */
   const framing = () => !!media() && !props.clip.looked;
+  // Not `fetched.error`: that keeps the last failure while "Try again" fetches.
+  const failed = () => fetched.state === "errored";
   const [fetchedStrip] = createResource(
     () => media() && { id: props.clip.id },
     () => clipStrip(props.video, props.clip).catch(() => []),
@@ -206,7 +212,7 @@ export function ClipEditor(props: ClipEditorProps) {
   // Fetched once the full picture is in, so it never slows the clip opening.
   const [fetchedLow] = createResource(
     () => media() && { id: props.clip.id },
-    () => clipProxy(props.video, props.clip).catch(() => null),
+    () => clipProxy(props.video, props.clip, shut.signal).catch(() => null),
   );
   const lowMedia = () => settled(fetchedLow) ?? null;
   const [lowReady, setLowReady] = createSignal(false);
@@ -1318,9 +1324,34 @@ export function ClipEditor(props: ClipEditorProps) {
               }}
             />
             <Show when={!media() || fetched.loading || framing()}>
-              <span class={cx("absolute inset-0 grid place-items-center", framing() ? "bg-black" : "pointer-events-none")}>
-                <Show when={!fetched.error} fallback={<span class="px-4 text-center text-xs text-white/70">{(fetched.error as Error)?.message || t("The video couldn't be loaded.")}</span>}>
-                  <Icon name="spinner-loader" class="size-6 animate-spin text-white/70" />
+              <span class={cx("absolute inset-0 grid place-items-center overflow-hidden bg-black", !framing() && "pointer-events-none")}>
+                {/* The clip's first frame, from the stream's seek-bar pictures, until its own picture and layout are in. */}
+                <StoryboardThumb
+                  board={props.video.storyboard}
+                  seconds={props.clip.start}
+                  still={props.clip.thumb}
+                  class="absolute top-0 left-1/2 h-full w-auto -translate-x-1/2 scale-110 rounded-none bg-transparent blur-lg brightness-40"
+                />
+                <Show when={!failed()}>
+                  <StoryboardThumb
+                    board={props.video.storyboard}
+                    seconds={props.clip.start}
+                    still={props.clip.thumb}
+                    class="absolute inset-x-0 top-1/2 w-full -translate-y-1/2 rounded-none bg-transparent brightness-60"
+                  />
+                </Show>
+                <Show
+                  when={!failed()}
+                  fallback={
+                    <span class="pointer-events-auto relative flex flex-col items-center gap-3 px-6 text-center text-xs text-white/70">
+                      {(fetched.error as Error)?.message || t("The video couldn't be loaded.")}
+                      <Button variant="secondary" size="small" onClick={() => void fetchAgain()}>
+                        {t("Try again")}
+                      </Button>
+                    </span>
+                  }
+                >
+                  <Icon name="spinner-loader" class="relative size-6 animate-spin text-white/70" />
                 </Show>
               </span>
             </Show>
@@ -1480,7 +1511,7 @@ export function ClipEditor(props: ClipEditorProps) {
             start={props.clip.start}
             end={props.clip.end}
             at={playhead()}
-            frames={strip()}
+            frames={failed() ? [] : strip()}
             framesAt={(times) => clipFramesAt(props.video, props.clip, times)}
             peaks={settled(fetchedPeaks)}
             words={heardWords()}

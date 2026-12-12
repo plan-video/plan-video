@@ -78,10 +78,21 @@ export async function keptMedia(key: string): Promise<KeptMedia | null> {
   }
 }
 
-export async function keepMedia(key: string, vod: string, media: KeptMedia): Promise<void> {
+/** Whether `key`'s video is on this device, without counting as opening it. */
+export async function isKept(key: string): Promise<boolean> {
   try {
     const userId = await owner();
-    if (!userId) return;
+    return !!userId && (await (await database(userId)).getKey("rows", key)) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the video was kept. */
+export async function keepMedia(key: string, vod: string, media: KeptMedia): Promise<boolean> {
+  try {
+    const userId = await owner();
+    if (!userId) return false;
     const db = await database(userId);
     const tx = db.transaction(["videos", "rows"], "readwrite");
     await Promise.all([
@@ -90,8 +101,10 @@ export async function keepMedia(key: string, vod: string, media: KeptMedia): Pro
       tx.done,
     ]);
     await drop(db, overflow(await db.getAll("rows")));
+    return true;
   } catch {
     // Kept or not, the clip opens: it's fetched again next time.
+    return false;
   }
 }
 

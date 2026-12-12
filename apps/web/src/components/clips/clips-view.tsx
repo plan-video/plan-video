@@ -47,7 +47,7 @@ import { AddClip } from "./add-clip";
 import { AddChannel, CARD_GRID, CHANNEL_ORDERS, ChannelCard, ChannelGrid, ChannelSort, ChannelTab, ShowsToggle, tabClass, ToolbarMenu, type ChannelOrder, type Shows } from "./channels";
 import { ClipEditor, RemoveWatermark, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
-import { fetchAhead } from "./clip-media";
+import { saveAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-list";
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
@@ -639,8 +639,9 @@ export function DashboardClipsView() {
                   }
                   onDelete={removeClip}
                   onUpNext={(open, next) => {
+                    if (inGuestMode()) return;
                     const shown = stream();
-                    void fetchAhead((clip) => videoOf(shown, clip), open, next);
+                    void saveAhead((clip) => videoOf(shown, clip), open, next);
                   }}
                   viewers={viewerClips()}
                   onOpenViewer={openViewer}

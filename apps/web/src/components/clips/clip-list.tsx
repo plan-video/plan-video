@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
@@ -62,8 +62,8 @@ type ClipListProps = {
   onDuplicate(id: string): void;
   onRename(id: string, title: string): void;
   onDelete(id: string): void;
-  /** The open clip and the ones after it, in the order shown. */
-  onUpNext?(open: ClipEdit, next: ClipEdit[]): void;
+  /** The open clip, if any, and every other one in the order it's likely opened: those after it as shown, then those before. */
+  onUpNext?(open: ClipEdit | null, next: ClipEdit[]): void;
   viewers?: ViewerClips;
   onOpenViewer?(viewer: ViewerClip): void;
   /** Uploads and clips from chat: listed as they came, with no stream time to sort by or show. */
@@ -81,9 +81,6 @@ type ClipListProps = {
 /** A small icon button in the list's header, beside the sort. */
 export const LIST_TOOL =
   "grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50 data-[expanded]:bg-accent data-[expanded]:text-foreground";
-
-/** How many clips after the open one are fetched ahead. */
-const UP_NEXT = 2;
 
 export function ClipList(props: ClipListProps) {
   const [order, setOrder] = createSignal<ClipOrder>("best");
@@ -104,15 +101,16 @@ export function ClipList(props: ClipListProps) {
     () => {
       const list = sorted();
       const at = list.findIndex((clip) => clip.id === props.active);
-      return at < 0 ? null : { open: list[at]!, next: list.slice(at + 1, at + 1 + UP_NEXT) };
+      return at < 0 ? { open: null, next: list } : { open: list[at]!, next: [...list.slice(at + 1), ...list.slice(0, at)] };
     },
-    null,
-    { equals: (a, b) => a?.open === b?.open && a?.next.length === b?.next.length && !!a?.next.every((clip, i) => clip === b?.next[i]) },
+    undefined,
+    { equals: (a, b) => !!a && !!b && a.open === b.open && a.next.length === b.next.length && a.next.every((clip, i) => clip === b.next[i]) },
   );
   createEffect(() => {
     const now = upNext();
-    if (now) props.onUpNext?.(now.open, now.next);
+    props.onUpNext?.(now.open, now.next);
   });
+  onCleanup(() => props.onUpNext?.(null, []));
 
   // A clip made from a viewer's stays listed after the viewer's goes from the platform.
   const viewerRows = createMemo(() => {

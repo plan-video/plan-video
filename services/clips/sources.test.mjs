@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { chatText, findKickClips, findKickVideo, kickChannel, kickChatStretch, kickStreamClips, readKickChat } from "./kick.mjs";
-import { chatEntry, parseChannel, parseLink, sourceOfId } from "./sources.mjs";
+import { chatEntry, parseChannel, parseLink, sourceOfId, writeStretch } from "./sources.mjs";
 import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
 import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
@@ -351,4 +351,24 @@ test("yt-dlp's refusals are said in words a person can act on", () => {
   assert.match(refusal("ERROR: This live event will begin in 3 hours").message, /still live/);
   assert.match(refusal("ERROR: Sign in to confirm you’re not a bot").message, /blocking our server/);
   assert.equal(refusal("ERROR: Video unavailable").status, 404);
+});
+
+test("a clip's video stops downloading the broadcast's pieces once the page stops asking", async () => {
+  const pieceSignals = [];
+  const fetchImpl = async (url, { signal } = {}) => {
+    if (url.includes("gql")) return Response.json({ data: { videoPlaybackAccessToken: { value: "{}", signature: "s" } } });
+    if (url.includes("usher")) return new Response("#EXTM3U\n#EXT-X-STREAM-INF:RESOLUTION=1920x1080,VIDEO=\"chunked\"\nhttps://vod.test/chunked/index-dvr.m3u8\n");
+    if (url.endsWith(".m3u8")) return new Response("#EXTM3U\n#EXTINF:10,\n0.ts\n#EXTINF:10,\n1.ts\n");
+    pieceSignals.push(signal);
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  };
+  const stop = new AbortController();
+  const remux = async (chunks) => {
+    for await (const _ of chunks);
+  };
+  const writing = writeStretch("880011", 0, 15, 1080, "/nowhere.mp4", { fetchImpl, remux, signal: stop.signal });
+  while (!pieceSignals.length) await new Promise((resolve) => setImmediate(resolve));
+  stop.abort(new Error("The page was closed."));
+  await assert.rejects(writing);
+  assert.ok(pieceSignals.every((signal) => signal.aborted));
 });

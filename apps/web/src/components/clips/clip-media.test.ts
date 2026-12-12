@@ -1,82 +1,260 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClipEdit } from "@/lib/clip-studio";
 import type { StreamVideo } from "@/lib/stream-clips";
 
 const asked: number[] = [];
 const held = new Map<number, () => void>();
-vi.mock("@/lib/stream-clips", () => ({
-  fetchStretch: (_video: unknown, start: number) => {
-    asked.push(start);
-    return new Promise((resolve) => held.set(start, () => resolve({ file: new File(["x"], "clip.mp4"), offset: 0 })));
-  },
-}));
+const signals = new Map<number, AbortSignal | undefined>();
+const refused = new Map<number, number>();
+const progress = new Map<number, (received: number, total: number) => void>();
+vi.mock("@/lib/stream-clips", () => {
+  class ClipsRefused extends Error {
+    constructor(
+      message: string,
+      readonly out: null = null,
+      readonly status?: number,
+    ) {
+      super(message);
+    }
+  }
+  return {
+    ClipsRefused,
+    fetchStretch: (_video: unknown, start: number, _end: number, { signal, onProgress }: { signal?: AbortSignal; onProgress?(received: number, total: number): void } = {}) => {
+      asked.push(start);
+      signals.set(start, signal);
+      if (onProgress) progress.set(start, onProgress);
+      const status = refused.get(start);
+      if (status) return Promise.reject(new ClipsRefused("Refused.", null, status));
+      return new Promise((resolve, reject) => {
+        held.set(start, () => resolve({ file: new File(["x"], "clip.mp4"), offset: 0 }));
+        if (signal?.aborted) reject(signal.reason);
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      });
+    },
+  };
+});
 
 const upload = new File(["y"], "mine.mp4");
 vi.mock("@/lib/clip-uploads", () => ({ uploadedFile: async () => upload }));
 
 const kept = new Map<string, { file: File; offset: number }>();
+let diskFull = false;
 vi.mock("@/lib/clip-media-store", () => ({
+  MOST_KEPT_BYTES: 2 * 1024 ** 3,
+  isKept: async (key: string) => kept.has(key),
   keptMedia: async (key: string) => kept.get(key) ?? null,
-  keepMedia: async (key: string, _vod: string, media: { file: File; offset: number }) => void kept.set(key, media),
+  keepMedia: async (key: string, _vod: string, media: { file: File; offset: number }) => {
+    if (diskFull) return false;
+    kept.set(key, media);
+    return true;
+  },
 }));
 
-const { clipMedia, clipProxy, fetchAhead } = await import("./clip-media");
+const { clipMedia, clipProxy, saveAhead } = await import("./clip-media");
 
 const video = { id: "v1" } as StreamVideo;
 const clip = (start: number) => ({ range: { start, end: start + 30 } }) as ClipEdit;
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const keyOf = (start: number) => `v1::${start}:${start + 30}`;
+const save = (open: ClipEdit | null, next: ClipEdit[]) => saveAhead(() => video, open, next);
+/** Lets the store reads and fetches between steps go through. */
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const release = async (start: number) => {
+  held.get(start)!();
+  await settle();
+};
 
-describe("fetchAhead", () => {
-  beforeEach(() => {
-    asked.length = 0;
-    held.clear();
-  });
+afterEach(async () => {
+  await save(null, []);
+  for (const release of held.values()) release();
+  await settle();
+  asked.length = 0;
+  held.clear();
+  signals.clear();
+  refused.clear();
+  progress.clear();
+  diskFull = false;
+});
 
-  it("waits for the open clip, then fetches the next ones one at a time", async () => {
-    const done = fetchAhead(() => video, clip(100), [clip(200), clip(300)]);
+describe("saveAhead", () => {
+  it("saves every clip after the open one to the device, one at a time, once the open one is in", async () => {
+    const saved = save(clip(100), [clip(200), clip(300), clip(400)]);
     await settle();
     expect(asked).toEqual([100]);
-    held.get(100)!();
-    await settle();
+    await release(100);
     expect(asked).toEqual([100, 200]);
-    held.get(200)!();
-    await settle();
+    await release(200);
     expect(asked).toEqual([100, 200, 300]);
-    held.get(300)!();
-    await done;
+    await release(300);
+    await release(400);
+    await saved;
+    expect([200, 300, 400].every((start) => kept.has(keyOf(start)))).toBe(true);
+
+    await clipMedia(video, clip(300));
+    expect(asked).toEqual([100, 200, 300, 400]);
   });
 
-  it("fetches only the next two, as each is the full picture", async () => {
-    const done = fetchAhead(() => video, clip(500), [clip(600), clip(700), clip(800), clip(900)]);
-    for (const start of [500, 600, 700]) {
-      await settle();
-      held.get(start)!();
-    }
+  it("skips clips already on the device", async () => {
+    kept.set(keyOf(600), { file: new File(["x"], "clip.mp4"), offset: 0 });
+    const saved = save(null, [clip(600), clip(700)]);
     await settle();
-    expect(asked).toEqual([500, 600, 700]);
-    for (const release of held.values()) release();
-    await done;
+    expect(asked).toEqual([700]);
+    await release(700);
+    await saved;
   });
 
-  it("stops when another clip is opened", async () => {
-    const first = fetchAhead(() => video, clip(1000), [clip(1100), clip(1200)]);
+  it("stops saving for a clip being opened, and saves it again once the open one is in", async () => {
+    const saved = save(null, [clip(1100), clip(1200)]);
     await settle();
-    const second = fetchAhead(() => video, clip(2000), [clip(2100)]);
-    held.get(1000)!();
+    expect(asked).toEqual([1100]);
+    const opened = clipMedia(video, clip(1500));
     await settle();
-    expect(asked).toEqual([1000, 2000]);
-    held.get(2000)!();
+    expect(signals.get(1100)?.aborted).toBe(true);
+    expect(asked).toEqual([1100, 1500]);
+    await release(1500);
+    await opened;
+    expect(asked).toEqual([1100, 1500, 1100]);
+    await release(1100);
+    expect(asked).toEqual([1100, 1500, 1100, 1200]);
+    await release(1200);
+    await saved;
+    expect(kept.has(keyOf(1100))).toBe(true);
+  });
+
+  it("lets a save that's mostly done finish while a clip opens, rather than start it over", async () => {
+    const saved = save(null, [clip(1700), clip(1800)]);
     await settle();
-    held.get(2100)!();
+    progress.get(1700)!(90, 100);
+    const opened = clipMedia(video, clip(1900));
+    await settle();
+    expect(signals.get(1700)?.aborted).toBe(false);
+    await release(1700);
+    expect(kept.has(keyOf(1700))).toBe(true);
+    expect(asked).toEqual([1700, 1900]);
+    await release(1900);
+    await opened;
+    expect(asked).toEqual([1700, 1900, 1800]);
+    await release(1800);
+    await saved;
+  });
+
+  it("stops a save only partly done for a clip being opened", async () => {
+    const saved = save(null, [clip(1950)]);
+    await settle();
+    progress.get(1950)!(60, 100);
+    const opened = clipMedia(video, clip(1990));
+    await settle();
+    expect(signals.get(1950)?.aborted).toBe(true);
+    await release(1990);
+    await opened;
+    await release(1950);
+    await saved;
+  });
+
+  it("opens a clip being saved from that same download", async () => {
+    const saved = save(null, [clip(2100)]);
+    await settle();
+    const opened = clipMedia(video, clip(2100));
+    await settle();
+    expect(signals.get(2100)?.aborted).toBe(false);
+    await release(2100);
+    await opened;
+    await saved;
+    expect(asked).toEqual([2100]);
+  });
+
+  it("keeps saving a clip that's up next in a newer list, and stops one that isn't", async () => {
+    const first = save(null, [clip(3100), clip(3200)]);
+    await settle();
+    const second = save(null, [clip(3100), clip(3300)]);
+    await settle();
+    expect(signals.get(3100)?.aborted).toBe(false);
+    await release(3100);
+    expect(asked).toEqual([3100, 3300]);
+    void save(null, []);
+    await settle();
+    expect(signals.get(3300)?.aborted).toBe(true);
     await Promise.all([first, second]);
-    expect(asked).toEqual([1000, 2000, 2100]);
+  });
+
+  it("skips a stretch that can't be read, but stops at a refusal such as the hourly limit", async () => {
+    refused.set(4100, 416);
+    refused.set(4300, 429);
+    const saved = save(null, [clip(4100), clip(4200), clip(4300), clip(4400)]);
+    await settle();
+    expect(asked).toEqual([4100, 4200]);
+    await release(4200);
+    await saved;
+    expect(asked).toEqual([4100, 4200, 4300]);
+  });
+
+  it("stops when the device can't keep what it saves", async () => {
+    diskFull = true;
+    const saved = save(null, [clip(5100), clip(5200)]);
+    await settle();
+    await release(5100);
+    await saved;
+    expect(asked).toEqual([5100]);
+  });
+});
+
+describe("clips opened one after another", () => {
+  it("stops downloading a clip clicked past, unless something else still waits on it", async () => {
+    const left = new AbortController();
+    const passed = clipMedia(video, clip(10000), left.signal);
+    const kept = new AbortController();
+    const needed = clipMedia(video, clip(10100), kept.signal);
+    clipMedia(video, clip(10100)).catch(() => {});
+    await settle();
+    left.abort();
+    kept.abort();
+    await settle();
+    expect(signals.get(10000)?.aborted).toBe(true);
+    expect(signals.get(10100)?.aborted).toBe(false);
+    await expect(passed).rejects.toThrow();
+    await release(10100);
+    await needed;
+  });
+
+  it("lets a save the open clip joined give way again once that clip is left", async () => {
+    const saved = save(null, [clip(11000)]);
+    await settle();
+    const left = new AbortController();
+    const opened = clipMedia(video, clip(11000), left.signal);
+    await settle();
+    left.abort();
+    await expect(opened).rejects.toThrow();
+    const next = clipMedia(video, clip(11500));
+    await settle();
+    expect(signals.get(11000)?.aborted).toBe(true);
+    await release(11500);
+    await next;
+    expect(asked.filter((start) => start === 11000)).toHaveLength(2);
+    await release(11000);
+    await saved;
+  });
+
+  it("stops downloading one dropped from memory before it arrived, and fetches it afresh when opened again", async () => {
+    const opened = [clipMedia(video, clip(6000))];
+    await settle();
+    opened.push(...[6100, 6200, 6300].map((start) => clipMedia(video, clip(start))));
+    await settle();
+    expect(signals.get(6000)?.aborted).toBe(true);
+    expect(signals.get(6100)?.aborted).toBe(false);
+    await expect(opened[0]).rejects.toThrow();
+    const again = clipMedia(video, clip(6000));
+    await settle();
+    expect(asked.filter((start) => start === 6000)).toHaveLength(2);
+    for (const release of held.values()) release();
+    await again;
+    await Promise.allSettled(opened);
   });
 });
 
 describe("an uploaded clip", () => {
   it("reads its own file, on the clip's clock, without fetching", async () => {
-    asked.length = 0;
     const mine = { file: "f1", range: { start: 0, end: 300 }, start: 40, end: 90 } as ClipEdit;
     const loaded = await clipMedia(video, mine);
     expect(loaded.file).toBe(upload);
@@ -88,29 +266,27 @@ describe("an uploaded clip", () => {
 
 describe("a stream clip's video", () => {
   it("is kept on the device after its first fetch, so a reload opens it without fetching", async () => {
-    asked.length = 0;
-    const first = clipMedia(video, clip(5000));
+    const first = clipMedia(video, clip(7000));
     await settle();
-    held.get(5000)!();
+    await release(7000);
     const fetched = await first;
-    expect(kept.get("v1::5000:5030")?.file).toBe(fetched.file);
+    expect(kept.get(keyOf(7000))?.file).toBe(fetched.file);
 
-    const kept5000 = kept.get("v1::5000:5030")!;
+    const kept7000 = kept.get(keyOf(7000))!;
     kept.clear();
-    kept.set("v1::7000:7030", kept5000);
+    kept.set(keyOf(8000), kept7000);
     asked.length = 0;
-    const again = await clipMedia(video, clip(7000));
-    expect(again.file).toBe(kept5000.file);
+    const again = await clipMedia(video, clip(8000));
+    expect(again.file).toBe(kept7000.file);
     expect(asked).toEqual([]);
   });
 
   it("keeps its scrub copy apart from the full picture", async () => {
     kept.clear();
-    asked.length = 0;
-    const low = clipProxy(video, clip(8000));
+    const low = clipProxy(video, clip(9000));
     await settle();
-    held.get(8000)!();
+    await release(9000);
     await low;
-    expect([...kept.keys()]).toEqual(["v1::8000:8030:low"]);
+    expect([...kept.keys()]).toEqual([`${keyOf(9000)}:low`]);
   });
 });

@@ -211,13 +211,13 @@ function copyToMp4(url, out, ffmpeg = "ffmpeg", signal) {
 }
 
 /** The HLS pieces covering [start, end) at up to `lines` tall, for Twitch and Kick. */
-async function hlsStretch(lists, start, end, lines, fetchImpl, headers) {
+async function hlsStretch(lists, start, end, lines, fetchImpl, headers, signal) {
   const picture = pickVideo(lists, lines);
   if (!picture) throw new StreamError(502, "The stream didn't offer its picture.");
   const { init, pieces } = await readPieces(picture.url, fetchImpl, headers);
   const wanted = piecesBetween(pieces, start, end);
   if (!wanted.length) throw new StreamError(416, "That stretch is past the end of the broadcast.");
-  return { chunks: pieceBytes(init, wanted, { fetchImpl, headers }), offset: start - wanted[0].start };
+  return { chunks: pieceBytes(init, wanted, { fetchImpl, headers, signal }), offset: start - wanted[0].start };
 }
 
 const playlists = new Map();
@@ -254,7 +254,7 @@ export async function writeStretch(id, start, end, lines, out, { fetchImpl = fet
       return parseMaster(await readText(video.master, fetchImpl, kickHeaders), video.master);
     });
   } else lists = await cachedLists(id, () => findPlaylists(which.vod, fetchImpl));
-  const { chunks, offset } = await hlsStretch(lists, start, end, lines, fetchImpl, headers);
+  const { chunks, offset } = await hlsStretch(lists, start, end, lines, fetchImpl, headers, signal);
   await remux(chunks, out);
   return offset;
 }
