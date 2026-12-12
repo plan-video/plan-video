@@ -1742,7 +1742,6 @@
   "Cover": "Portada",
   "From {time}": "Fotograma en {time}",
   "Couldn't read frames from this video.": "No se pudieron leer fotogramas de este video.",
-  "Cover from {time}": "Portada en {time}",
   "Cover time": "Momento de la portada",
   "Drag to pick any moment, or tap a frame.": "Arrastra para elegir cualquier momento o toca un fotograma.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} elige su propia portada.} many {{names} eligen su propia portada.} other {{names} eligen su propia portada.}}",

@@ -1742,7 +1742,6 @@
   "Cover": "Copertina",
   "From {time}": "Da {time}",
   "Couldn't read frames from this video.": "Impossibile leggere i fotogrammi di questo video.",
-  "Cover from {time}": "Copertina da {time}",
   "Cover time": "Momento della copertina",
   "Drag to pick any moment, or tap a frame.": "Trascina per scegliere un momento qualsiasi o tocca un fotogramma.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} sceglie la propria copertina.} many {{names} scelgono la propria copertina.} other {{names} scelgono la propria copertina.}}",

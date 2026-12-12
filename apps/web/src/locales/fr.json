@@ -1742,7 +1742,6 @@
   "Cover": "Couverture",
   "From {time}": "À {time}",
   "Couldn't read frames from this video.": "Impossible de lire les images de cette vidéo.",
-  "Cover from {time}": "Couverture à {time}",
   "Cover time": "Moment de la couverture",
   "Drag to pick any moment, or tap a frame.": "Faites glisser pour choisir un moment, ou sélectionnez une image.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} choisit sa propre couverture.} many {{names} choisissent leur propre couverture.} other {{names} choisissent leur propre couverture.}}",

@@ -1742,7 +1742,6 @@
   "Cover": "封面",
   "From {time}": "取自 {time}",
   "Couldn't read frames from this video.": "无法读取此视频的画面帧。",
-  "Cover from {time}": "封面取自 {time}",
   "Cover time": "封面时间点",
   "Drag to pick any moment, or tap a frame.": "拖动选择任意时刻，或点按某一帧。",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, other {{names} 使用自己的封面。}}",

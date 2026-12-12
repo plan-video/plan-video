@@ -1742,7 +1742,6 @@
   "Cover": "Capa",
   "From {time}": "Em {time}",
   "Couldn't read frames from this video.": "Não foi possível ler os quadros deste vídeo.",
-  "Cover from {time}": "Capa em {time}",
   "Cover time": "Momento da capa",
   "Drag to pick any moment, or tap a frame.": "Arraste para escolher qualquer momento ou toque em um quadro.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} escolhe a própria capa.} many {{names} escolhem a própria capa.} other {{names} escolhem a própria capa.}}",

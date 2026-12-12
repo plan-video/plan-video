@@ -1742,7 +1742,6 @@
   "Cover": "カバー",
   "From {time}": "{time}の場面",
   "Couldn't read frames from this video.": "この動画からフレームを読み込めませんでした。",
-  "Cover from {time}": "{time}の場面をカバーに使用",
   "Cover time": "カバーの位置",
   "Drag to pick any moment, or tap a frame.": "ドラッグして好きな場面を選ぶか、フレームをタップしてください。",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, other {{names}は個別にカバーを選びます。}}",

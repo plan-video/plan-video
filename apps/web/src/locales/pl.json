@@ -1742,7 +1742,6 @@
   "Cover": "Okładka",
   "From {time}": "Kadr z {time}",
   "Couldn't read frames from this video.": "Nie udało się odczytać klatek z tego filmu.",
-  "Cover from {time}": "Okładka z {time}",
   "Cover time": "Moment okładki",
   "Drag to pick any moment, or tap a frame.": "Przeciągnij, żeby wybrać dowolny moment, albo kliknij klatkę.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} wybiera własną okładkę.} few {{names} wybierają własne okładki.} many {{names} wybierają własne okładki.} other {{names} wybierają własne okładki.}}",

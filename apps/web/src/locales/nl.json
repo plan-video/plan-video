@@ -1742,7 +1742,6 @@
   "Cover": "Omslag",
   "From {time}": "Beeld op {time}",
   "Couldn't read frames from this video.": "Kon geen frames uit deze video lezen.",
-  "Cover from {time}": "Omslag op {time}",
   "Cover time": "Tijdstip van omslag",
   "Drag to pick any moment, or tap a frame.": "Sleep om een moment te kiezen, of tik op een frame.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} kiest een eigen omslag.} other {{names} kiezen een eigen omslag.}}",

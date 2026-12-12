@@ -1742,7 +1742,6 @@
   "Cover": "커버",
   "From {time}": "{time} 지점",
   "Couldn't read frames from this video.": "이 동영상에서 프레임을 읽지 못했어요.",
-  "Cover from {time}": "{time} 지점의 커버",
   "Cover time": "커버 시점",
   "Drag to pick any moment, or tap a frame.": "드래그해서 원하는 순간을 고르거나 프레임을 탭하세요.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, other {{names}에서는 플랫폼이 직접 커버를 골라요.}}",

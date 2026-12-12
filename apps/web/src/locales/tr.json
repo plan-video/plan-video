@@ -1742,7 +1742,6 @@
   "Cover": "Kapak",
   "From {time}": "{time} anından",
   "Couldn't read frames from this video.": "Bu videodan kare okunamadı.",
-  "Cover from {time}": "Kapak, {time} anından",
   "Cover time": "Kapak zamanı",
   "Drag to pick any moment, or tap a frame.": "Herhangi bir anı seçmek için sürükle ya da bir kareye dokun.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, other {{names} kendi kapağını seçiyor.}}",

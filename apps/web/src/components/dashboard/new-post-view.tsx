@@ -16,7 +16,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { useAskToUpgrade } from "@/components/dashboard/paid-lock";
 import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
-import { Slider, SliderLabel, SliderThumb, SliderTrack } from "@/components/ui/slider";
+import { Slider as SliderPrimitive } from "@kobalte/core/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogPortal } from "@/components/ui/dialog";
@@ -181,7 +181,7 @@ import { createPostProject } from "@/projects/post";
 import { exportProjectVideo, takePostVideo, type PostVideo } from "@/projects/post-export";
 
 const MAX_IMAGES = MEDIA_LIMITS.maxImages;
-const COVER_FRAMES = 8;
+const COVER_STRIP_HEIGHT = 44;
 
 type When = "now" | "queue" | "schedule";
 
@@ -1810,8 +1810,6 @@ function MediaEditor(props: { slot: MediaSlot }) {
   const video = () => (items()[0]?.kind === "video" ? items()[0] : undefined);
   const youtube = () => (slot.platform ? slot.platform === "youtube" : sharingMedia().includes("youtube"));
   const tall = (item: PostMedia) => item.height > item.width;
-  const hasMore = () =>
-    mediaProblems(items()).length > 0 || (post.kind !== "story" && takesCover(slot.platform)) || (!slot.platform && !!post.project);
 
   return (
     <>
@@ -1889,20 +1887,15 @@ function MediaEditor(props: { slot: MediaSlot }) {
         </Match>
         <Match when={video()}>
           {(item) => (
-            <div class="@container">
             <div
-              class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 rounded-xl border p-3 transition-colors"
-              classList={{
-                "border-primary bg-primary/5": dragging(),
-                "border-(--border-input)": !dragging(),
-                // The tall thumbnail spans both rows; without this its height spreads into the gap under the buttons.
-                "@xl:grid-rows-[auto_1fr]": tall(item()) && hasMore(),
-              }}
+              class="flex flex-col gap-3 rounded-xl border p-3 transition-colors"
+              classList={{ "border-primary bg-primary/5": dragging(), "border-(--border-input)": !dragging() }}
               {...handlers}
             >
+              <div class="flex items-start gap-4">
                 <div
-                  class="relative overflow-hidden rounded-lg bg-black"
-                  classList={{ "w-24": tall(item()), "@xl:row-span-2 @xl:w-36": tall(item()) && hasMore(), "w-28 @xl:w-40": !tall(item()) }}
+                  class="relative shrink-0 overflow-hidden rounded-lg bg-black"
+                  classList={{ "w-24": tall(item()), "w-36": !tall(item()) }}
                   style={{ "aspect-ratio": `${item().width || 9} / ${item().height || 16}` }}
                 >
                   <img src={slot.cover()?.src ?? item().poster} alt="" class="size-full object-cover" draggable={false} />
@@ -1910,53 +1903,49 @@ function MediaEditor(props: { slot: MediaSlot }) {
                     {formatDuration(item().duration)}
                   </span>
                 </div>
-                <div class="flex min-w-0 flex-col gap-2.5 py-0.5">
-                  <div class="flex flex-col gap-1">
-                    <span class="truncate text-sm text-foreground">{item().file.name}</span>
-                    <span class="text-xs leading-4 text-muted-foreground">
-                      {tall(item()) ? t("Vertical") : item().height === item().width ? t("Square") : t("Horizontal")} · {item().width}×{item().height} ·{" "}
-                      {formatBytes(item().file.size)}
-                      {youtube()
-                        ? ` · ${youtubeFormat(summarizeMedia(items())) === "short" ? t("YouTube files it as a Short") : t("YouTube files it as a video")}`
-                        : ""}
-                    </span>
+                <div class="flex min-w-0 flex-1 flex-col gap-3 py-0.5">
+                  <div class="flex items-start gap-2">
+                    <div class="flex min-w-0 flex-1 flex-col gap-1">
+                      <span class="truncate text-sm text-foreground">{item().file.name}</span>
+                      <span class="text-xs leading-4 text-muted-foreground">
+                        {tall(item()) ? t("Vertical") : item().height === item().width ? t("Square") : t("Horizontal")} · {item().width}×{item().height} ·{" "}
+                        {formatBytes(item().file.size)}
+                        {youtube()
+                          ? ` · ${youtubeFormat(summarizeMedia(items())) === "short" ? t("YouTube files it as a Short") : t("YouTube files it as a video")}`
+                          : ""}
+                      </span>
+                    </div>
+                    <div class="-mr-1 -mt-1 flex shrink-0 items-center">
+                      <Button variant="ghost" size="icon-square" aria-label={t("Remove video")} onClick={() => remove(item().id)}>
+                        <Icon name="trash" class="size-5 text-muted-foreground" />
+                      </Button>
+                    </div>
                   </div>
+                  <MediaProblems slot={slot} />
                   <div class="flex flex-wrap items-center gap-1.5">
                     <Show when={slot.platform || !post.project}>
-                      <Button variant="secondary" class="gap-1 pl-1" onClick={() => setEditingVideo({ slot, item: item() })}>
-                        <Icon name="scissors" class="size-5" />
+                      <Button variant="secondary" class="gap-1 pl-1.5 text-[12px]!" onClick={() => setEditingVideo({ slot, item: item() })}>
+                        <Icon name="scissors" class="size-4" />
                         {t("Quick edit")}
                       </Button>
                     </Show>
                     <Show when={!slot.platform}>
-                      <Button variant="secondary" class="gap-1 pl-1" disabled={opening()} onClick={() => void openInEditor()}>
-                        <Show when={opening()} fallback={<Icon name="edit-video" class="size-5" />}>
-                          <Icon name="spinner-loader" class="size-5 animate-spin" />
+                      <Button variant="secondary" class="gap-1 pl-1.5 text-[12px]!" disabled={opening()} onClick={() => void openInEditor()}>
+                        <Show when={opening()} fallback={<Icon name="edit-video" class="size-4" />}>
+                          <Icon name="spinner-loader" class="size-4 animate-spin" />
                         </Show>
                         {post.project ? t("Open project") : t("Edit in plan.video")}
                       </Button>
                     </Show>
-                    <span class="flex-1" />
-                    <Button variant="ghost" class="text-muted-foreground" onClick={() => void pick()}>
-                      {t("Replace")}
-                    </Button>
-                    <Button variant="ghost" size="icon-square" aria-label={t("Remove video")} onClick={() => remove(item().id)}>
-                      <Icon name="trash" class="size-5 text-muted-foreground" />
-                    </Button>
                   </div>
-                </div>
-              <Show when={hasMore()}>
-                <div class="col-span-2 flex min-w-0 flex-col gap-3" classList={{ "@xl:col-span-1 @xl:col-start-2": tall(item()) }}>
-                  <MediaProblems slot={slot} />
                   <Show when={post.kind !== "story" && takesCover(slot.platform)}>
                     <CoverPicker slot={slot} media={item()} />
                   </Show>
-                  <Show when={!slot.platform}>
-                    <LinkedProjectRow />
-                  </Show>
                 </div>
+              </div>
+              <Show when={!slot.platform}>
+                <LinkedProjectRow />
               </Show>
-            </div>
             </div>
           )}
         </Match>
@@ -2148,15 +2137,23 @@ function CoverPicker(props: { slot: MediaSlot; media: PostMedia }) {
   const cover = () => props.slot.cover();
   const [frames, setFrames] = createSignal<{ time: number; src: string }[]>([]);
   const [failed, setFailed] = createSignal(false);
+  // The window over the strip has the video's own shape, kept between 9:16 and 16:9.
+  const windowWidth = () =>
+    Math.round(COVER_STRIP_HEIGHT * Math.min(16 / 9, Math.max(9 / 16, (props.media.width || 9) / (props.media.height || 16))));
+  // As many frames as fit uncropped, so a vertical video doesn't show the same slice of every frame.
+  const [count, setCount] = createSignal(0);
+  let strip: HTMLDivElement | undefined;
+  onMount(() => setCount(Math.min(24, Math.max(4, Math.round((strip?.clientWidth ?? 0) / windowWidth())))));
 
   createEffect(
     on(
-      () => props.media.id,
-      () => {
+      () => [props.media.id, count()] as const,
+      ([, wanted]) => {
+        if (!wanted) return;
         let current = true;
         setFrames([]);
         setFailed(false);
-        void videoFrames(props.media, COVER_FRAMES)
+        void videoFrames(props.media, wanted)
           .then((next) => current && setFrames(next))
           .catch(() => current && setFailed(true));
         onCleanup(() => {
@@ -2193,17 +2190,7 @@ function CoverPicker(props: { slot: MediaSlot; media: PostMedia }) {
     }
   };
 
-  const choose = (frame: Cover) => {
-    if (cover()?.time === frame.time) {
-      props.slot.setCover(null);
-      return;
-    }
-    props.slot.setCover({ time: frame.time, src: frame.src });
-    void sharpen(frame.time);
-  };
-
   const pickable = () => !failed() && frames().length > 0 && props.media.duration > 0;
-  const shape = () => (props.media.width > props.media.height ? "16 / 9" : props.media.width === props.media.height ? "1 / 1" : "3 / 4");
 
   const scrub = (time: number) => {
     const nearest = frames().reduce<Cover | undefined>(
@@ -2216,59 +2203,62 @@ function CoverPicker(props: { slot: MediaSlot; media: PostMedia }) {
 
   return (
     <div class="flex flex-col gap-1.5">
-      <div class="flex items-center justify-between text-xs text-muted-foreground">
+      <div class="flex h-5 items-center justify-between text-xs text-muted-foreground">
         <span>{t("Cover")}</span>
-        <Show when={cover()}>{(chosen) => <span class="tabular-nums">{t("From {time}", { time: coverClock(chosen().time) })}</span>}</Show>
+        <Show when={cover()}>
+          {(chosen) => (
+            <span class="flex items-center gap-1 tabular-nums">
+              {t("From {time}", { time: coverClock(chosen().time) })}
+              <button
+                type="button"
+                aria-label={t("Reset")}
+                title={t("Reset")}
+                class="grid size-5 place-items-center rounded-sm hover:text-foreground focus-ring"
+                onClick={() => props.slot.setCover(null)}
+              >
+                <Icon name="close-remove" class="size-3.5" />
+              </button>
+            </span>
+          )}
+        </Show>
       </div>
       <Show
         when={!failed()}
         fallback={<span class="text-xs leading-4 text-muted-foreground">{t("Couldn't read frames from this video.")}</span>}
       >
-      <div class="grid gap-0.5 overflow-hidden rounded-lg" style={{ "grid-template-columns": `repeat(${COVER_FRAMES}, minmax(0, 1fr))` }}>
-        <Show
-          when={frames().length}
-          fallback={
-            <For each={Array.from({ length: COVER_FRAMES })}>
-              {() => <span class="animate-pulse bg-accent" style={{ "aspect-ratio": shape() }} />}
-            </For>
-          }
-        >
-          <For each={frames()}>
-            {(frame) => (
-              <button
-                type="button"
-                aria-pressed={cover()?.time === frame.time}
-                aria-label={t("Cover from {time}", { time: formatDuration(frame.time) })}
-                class="relative overflow-hidden bg-black press focus-ring"
-                style={{ "aspect-ratio": shape() }}
-                classList={{
-                  "outline-2 -outline-offset-2 outline-primary": cover()?.time === frame.time,
-                  "opacity-60 hover:opacity-100": cover() !== null && cover()!.time !== frame.time,
-                }}
-                onClick={() => choose(frame)}
-              >
-                <img src={frame.src} alt="" class="size-full object-cover" draggable={false} />
-              </button>
-            )}
-          </For>
-        </Show>
-      </div>
-      <Show when={pickable()}>
-        <Slider
-          minValue={0}
-          maxValue={props.media.duration}
-          step={1 / 30}
-          value={[cover()?.time ?? 0]}
-          getValueLabel={({ values }) => coverClock(values[0] ?? 0)}
-          onChange={([time]) => time !== undefined && scrub(time)}
-          class="py-1.5"
-        >
-          <SliderLabel class="sr-only">{t("Cover time")}</SliderLabel>
-          <SliderTrack class="bg-(--plane-fill-subtle)">
-            <SliderThumb classList={{ "opacity-50": !cover() }} />
-          </SliderTrack>
-        </Slider>
-      </Show>
+        <div ref={strip} class="relative" style={{ height: `${COVER_STRIP_HEIGHT}px` }}>
+          <div
+            class="absolute inset-0 grid overflow-hidden rounded-md bg-black"
+            style={{ "grid-template-columns": `repeat(${Math.max(1, frames().length)}, minmax(0, 1fr))` }}
+          >
+            <Show when={frames().length} fallback={<span class="col-span-full animate-pulse bg-accent" />}>
+              <For each={frames()}>{(frame) => <img src={frame.src} alt="" class="size-full object-cover opacity-50" draggable={false} />}</For>
+            </Show>
+          </div>
+          <Show when={pickable()}>
+            <SliderPrimitive
+              minValue={0}
+              maxValue={props.media.duration}
+              step={1 / 30}
+              value={[cover()?.time ?? 0]}
+              getValueLabel={({ values }) => coverClock(values[0] ?? 0)}
+              onChange={([time]) => time !== undefined && scrub(time)}
+              class="absolute inset-0 touch-none select-none"
+              style={{ "padding-inline": `${windowWidth() / 2}px` }}
+            >
+              <SliderPrimitive.Label class="sr-only">{t("Cover time")}</SliderPrimitive.Label>
+              <SliderPrimitive.Track class="relative h-full cursor-pointer">
+                <SliderPrimitive.Thumb
+                  class="top-0 block h-full cursor-grab rounded-md border-2 bg-black bg-cover bg-center shadow-md outline-none focus-ring active:cursor-grabbing"
+                  classList={{ "border-white": !!cover(), "border-white/40": !cover() }}
+                  style={{ width: `${windowWidth()}px`, "background-image": `url("${cover()?.src ?? frames()[0]?.src ?? props.media.poster}")` }}
+                >
+                  <SliderPrimitive.Input />
+                </SliderPrimitive.Thumb>
+              </SliderPrimitive.Track>
+            </SliderPrimitive>
+          </Show>
+        </div>
       </Show>
       <Show when={ownCover().length}>
         <p class="text-xs leading-4 text-muted-foreground">

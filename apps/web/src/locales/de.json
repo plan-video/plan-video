@@ -1742,7 +1742,6 @@
   "Cover": "Titelbild",
   "From {time}": "Bei {time}",
   "Couldn't read frames from this video.": "Aus diesem Video konnten keine Einzelbilder gelesen werden.",
-  "Cover from {time}": "Titelbild bei {time}",
   "Cover time": "Zeitpunkt des Titelbilds",
   "Drag to pick any moment, or tap a frame.": "Zieh, um einen beliebigen Moment zu wählen, oder tippe auf ein Einzelbild.",
   "{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}": "{count, plural, one {{names} wählt ein eigenes Titelbild.} other {{names} wählen ihr eigenes Titelbild.}}",
