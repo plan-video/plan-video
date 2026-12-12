@@ -88,7 +88,7 @@ const clock = (seconds) => {
 export function composeNextStream({ name, channel, avatar, stream }, { publicUrl = "https://plan.video" } = {}) {
   const site = publicUrl.replace(/\/+$/, "");
   const images = `${site}/email/next-stream/${PICTURES}`;
-  const link = `${site}/dashboard?dashboard=clips&link=${encodeURIComponent(`https://www.twitch.tv/videos/${stream.id}`)}`;
+  const link = `${site}/dashboard?dashboard=clips&link=${encodeURIComponent(`https://www.twitch.tv/videos/${stream.id}`)}&utm_source=email&utm_campaign=next-stream`;
   const settings = `${site}/dashboard?dashboard=emails`;
   const who = shorten(channel, 40) || "A channel you clipped";
   const title = shorten(stream.title, 60);
@@ -98,6 +98,7 @@ export function composeNextStream({ name, channel, avatar, stream }, { publicUrl
   const subline = shorten(stream.title, 48) || "Ready to clip.";
   const thumbnail = picture(stream.previewThumbnailURL);
   const length = Number(stream.lengthSeconds) > 0 ? `Stream ended · ${clock(Number(stream.lengthSeconds))}` : "Stream ended";
+  const preview = "Its best moments, ready to clip. Creator is free for 7 days.";
   const intro = "Your free stream is used, but Creator is free for 7 days, so you can turn this one into clips too.";
   const button = "Clip this stream";
   const reply = "If something got in the way last time, just reply to this email. It comes straight to me.";
@@ -150,7 +151,7 @@ export function composeNextStream({ name, channel, avatar, stream }, { publicUrl
     </style>
   </head>
   <body class="body" style="margin:0;padding:0;background-color:#ffffff;-webkit-text-size-adjust:100%;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(intro)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(preview)}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;">
       <tr>
         <td align="center" style="padding:24px 12px 48px 12px;">

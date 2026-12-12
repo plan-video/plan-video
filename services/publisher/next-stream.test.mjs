@@ -62,7 +62,7 @@ test("emails a person whose channel just finished a stream, with that stream in 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].key, "next-stream-u1");
   assert.equal(sent[0].subject, "NightOwlPlays just finished a stream");
-  const link = "https://clips.example.com/dashboard?dashboard=clips&link=https%3A%2F%2Fwww.twitch.tv%2Fvideos%2F102";
+  const link = "https://clips.example.com/dashboard?dashboard=clips&link=https%3A%2F%2Fwww.twitch.tv%2Fvideos%2F102&utm_source=email&utm_campaign=next-stream";
   assert.match(sent[0].text, /^Hi Sam,\n\nNightOwlPlays just finished streaming: "ranked grind until <diamond> & beyond"\./);
   assert.ok(sent[0].text.includes(`Clip this stream: ${link}\n`));
   assert.ok(sent[0].text.includes("Turn them off: https://clips.example.com/dashboard?dashboard=emails\n"));
