@@ -42,7 +42,7 @@ While it waits, the post stays on your calendar as **Needs approval**, but nothi
 - Every request and decision is kept with the post's comments, with who made it and when.
 - **Stop asking for approval** in the **…** menu makes it a plain draft again.
 
-To have every post a member makes approved first, turn on **Members need approval** under **Members** on the workspace's **General** page. Members then see **Ask for approval** instead of **Schedule** and **Post now**, and a change they make to a scheduled post waits for approval again. The owner and admins schedule as before.
+To have every post a member makes approved first, turn on **Members need approval** under **Members** on the workspace's **General** page. Members then see **Ask for approval** instead of **Schedule** and **Post now**, and a change they make to a scheduled post waits for approval again. The owner and admins schedule as before. In these workspaces only the owner and admins can approve, signed in to plan.video: someone with the link can still see the post and comment, but not approve it.
 
 ## Client link
 

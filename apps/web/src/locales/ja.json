@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "承認すると、{when}に投稿されます。",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "予定していた時刻を過ぎています。承認すると、チームが新しい日時を設定します。",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "承認するのは、ワークスペースのオーナーと管理者、またはリンクを受け取った人です。",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "承認するのは、plan.video にサインインしたワークスペースのオーナーまたは管理者です。",
   "The team is changing it. It comes back here once it's ready.": "チームが修正中です。準備ができたらここに戻ってきます。",
   "Approve it as it is": "このまま承認",
   "It went out.": "投稿されました。",

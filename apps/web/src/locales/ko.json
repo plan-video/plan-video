@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "승인하면 {when}에 게시돼요.",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "예정 시간이 지났어요. 승인하면 팀이 새 시간을 정해요.",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "워크스페이스 소유자와 관리자, 또는 이들이 링크를 보낸 사람이 승인해요.",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "plan.video에 로그인한 워크스페이스 소유자나 관리자가 승인합니다.",
   "The team is changing it. It comes back here once it's ready.": "팀이 수정하고 있어요. 준비되면 여기로 다시 돌아와요.",
   "Approve it as it is": "이대로 승인",
   "It went out.": "게시됐어요.",

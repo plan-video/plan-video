@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "你批准后将于 {when} 发布。",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "原定时间已过。你批准后，团队会设置新的时间。",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "由工作区的所有者和管理员，或他们发送链接的对象批准。",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "由已登录 plan.video 的工作区所有者或管理员批准。",
   "The team is changing it. It comes back here once it's ready.": "团队正在修改。准备好后会回到这里。",
   "Approve it as it is": "按原样批准",
   "It went out.": "已发布。",

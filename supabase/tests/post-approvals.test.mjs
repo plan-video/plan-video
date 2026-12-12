@@ -203,6 +203,18 @@ test("where members need approval, a member can't schedule or change a scheduled
   // The owner and admins schedule as before.
   assert.equal((await insert(admin, post("ap-10", { status: "scheduled" }))).status, 201);
 
+  // Signed out, the member's own link is no way round it: there only a signed-in owner or admin decides.
+  await made(member, post("ap-8b", pending()));
+  const preview = await share("ap-8b");
+  const seen = await rpc(visitor.token, "get_post_preview", { preview });
+  assert.equal(seen.canReview, false);
+  assert.equal(seen.teamApproves, true);
+  await refuses(rpc(visitor.token, "review_post_preview", { preview, decision: "approved", name: "Client" }), "42501");
+  await refuses(rpc(outsider.token, "review_post_preview", { preview, decision: "approved", name: "Client" }), "42501");
+  assert.equal((await one("ap-8b")).data.approval.state, "pending");
+  assert.equal((await rpc(admin.token, "get_post_preview", { preview })).canReview, true);
+  assert.equal((await rpc(admin.token, "review_post_preview", { preview, decision: "approved", name: "Admin" })).state, "approved");
+
   await rpc(owner.token, "set_workspace_rules", { owner: owner.id, workspace: W1, need_approval: false });
   assert.equal((await insert(member, post("ap-11", { status: "scheduled" }))).status, 201);
 });

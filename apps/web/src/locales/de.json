@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "Er geht {when} raus, sobald du ihn freigibst.",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "Seine geplante Zeit ist vorbei. Sobald du ihn freigibst, gibt ihm das Team eine neue.",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "Der Inhaber und die Admins des Workspace oder die Personen, denen sie den Link geschickt haben, geben ihn frei.",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "Der Inhaber oder ein Admin des Workspace gibt ihn frei, angemeldet bei plan.video.",
   "The team is changing it. It comes back here once it's ready.": "Das Team ändert ihn gerade. Er kommt hierher zurück, sobald er fertig ist.",
   "Approve it as it is": "So freigeben, wie er ist",
   "It went out.": "Er ist rausgegangen.",

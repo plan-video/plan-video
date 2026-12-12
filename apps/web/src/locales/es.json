@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "Se publica {when} cuando la apruebes.",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "Su hora prevista ya pasó. Cuando la apruebes, el equipo le dará una nueva.",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "La aprueban el propietario y los administradores del espacio de trabajo, o quien haya recibido su enlace.",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "Lo aprueba el propietario o un admin del espacio de trabajo, con la sesión iniciada en plan.video.",
   "The team is changing it. It comes back here once it's ready.": "El equipo la está cambiando. Vuelve aquí cuando esté lista.",
   "Approve it as it is": "Aprobarla tal como está",
   "It went out.": "Ya se publicó.",

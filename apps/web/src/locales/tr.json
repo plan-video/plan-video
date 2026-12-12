@@ -2541,6 +2541,7 @@
   "It goes out {when} once you approve it.": "Onayladıktan sonra {when} yayınlanır.",
   "Its planned time has passed. Once you approve it, the team gives it a new one.": "Planlanan zamanı geçti. Onayladıktan sonra ekip yeni bir zaman verir.",
   "The workspace's owner and admins, or whoever they sent the link to, approve it.": "Çalışma alanının sahibi ve yöneticileri ya da bağlantıyı gönderdikleri kişi onaylar.",
+  "The workspace's owner or an admin approves it, signed in to plan.video.": "Onu, plan.video’ya giriş yapmış çalışma alanı sahibi ya da bir yönetici onaylar.",
   "The team is changing it. It comes back here once it's ready.": "Ekip değiştiriyor. Hazır olduğunda buraya geri gelir.",
   "Approve it as it is": "Olduğu gibi onayla",
   "It went out.": "Yayınlandı.",

@@ -64,6 +64,8 @@ export type SharedPreview = {
   approval?: Approval | null;
   /** False for a member of the post's workspace: only its owner, admins and whoever has the link decide. */
   canReview?: boolean;
+  /** The workspace has members need approval on: only its owner and admins decide, signed in. */
+  teamApproves?: boolean;
 };
 
 /** A shared workspace's previews are its owner's (`ownerId`). */
