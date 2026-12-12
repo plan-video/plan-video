@@ -1922,12 +1922,6 @@ function MediaEditor(props: { slot: MediaSlot }) {
                     </span>
                   </div>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <Button variant="secondary" onClick={() => void pick()}>
-                      {t("Replace")}
-                    </Button>
-                    <MediaPicker class={cx(buttonVariants({ variant: "secondary" }), "button-type")} kinds={libraryKinds()} max={1} onPick={(files) => void addFiles(files)}>
-                      {t("From library")}
-                    </MediaPicker>
                     <Show when={slot.platform || !post.project}>
                       <Button variant="secondary" class="gap-1 pl-1" onClick={() => setEditingVideo({ slot, item: item() })}>
                         <Icon name="scissors" class="size-5" />
@@ -1942,16 +1936,10 @@ function MediaEditor(props: { slot: MediaSlot }) {
                         {post.project ? t("Open project") : t("Edit in plan.video")}
                       </Button>
                     </Show>
-                    <Show when={!post.project && !slot.platform}>
-                      <ProjectPicker
-                        class={cx(buttonVariants({ variant: "ghost" }), "button-type gap-1 pl-1 text-muted-foreground")}
-                        onPick={(project) => void attachProject(project)}
-                      >
-                        <Icon name="link" class="size-5" />
-                        {t("Link a project")}
-                      </ProjectPicker>
-                    </Show>
                     <span class="flex-1" />
+                    <Button variant="ghost" class="text-muted-foreground" onClick={() => void pick()}>
+                      {t("Replace")}
+                    </Button>
                     <Button variant="ghost" size="icon-square" aria-label={t("Remove video")} onClick={() => remove(item().id)}>
                       <Icon name="trash" class="size-5 text-muted-foreground" />
                     </Button>
@@ -2089,34 +2077,33 @@ function CropNote(props: { slot: MediaSlot }) {
 function MediaProblems(props: { slot: MediaSlot }) {
   const problems = createMemo(() => mediaProblems(props.slot.items()));
   const video = () => props.slot.items()[0]?.kind === "video";
+  const fixable = () => video() && (props.slot.platform || !post.project);
 
   return (
     <Show when={problems().length}>
       <div class="flex flex-col gap-1 text-xs">
         <For each={problems()}>
-          {(problem) => (
+          {(problem, index) => (
             <span class="flex items-start gap-2 text-foreground">
               <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-destructive/80" />
-              <span class="min-w-0 flex-1">{t(problem)}</span>
+              <span class="min-w-0 flex-1">
+                {t(problem)}
+                <Show when={fixable() && index() === problems().length - 1}>
+                  {" "}
+                  <button
+                    type="button"
+                    class="rounded-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-ring"
+                    onClick={() => setEditingVideo({ slot: props.slot, item: props.slot.items()[0]! })}
+                  >
+                    {t("Fix it")}
+                  </button>
+                </Show>
+              </span>
             </span>
           )}
         </For>
-        <Show when={video()}>
-          <Show
-            when={props.slot.platform || !post.project}
-            fallback={<span class="pl-3.5 leading-4 text-muted-foreground">{t("Edit it in plan.video to trim or reframe it, then export again.")}</span>}
-          >
-            <span class="pl-3.5 leading-4 text-muted-foreground">
-              {t("Trim or crop it here, or edit it in plan.video.")}{" "}
-              <button
-                type="button"
-                class="rounded-sm text-foreground underline-offset-2 hover:underline focus-ring"
-                onClick={() => setEditingVideo({ slot: props.slot, item: props.slot.items()[0]! })}
-              >
-                {t("Quick edit")}
-              </button>
-            </span>
-          </Show>
+        <Show when={video() && !fixable()}>
+          <span class="pl-3.5 leading-4 text-muted-foreground">{t("Edit it in plan.video to trim or reframe it, then export again.")}</span>
         </Show>
       </div>
     </Show>
@@ -2231,7 +2218,7 @@ function CoverPicker(props: { slot: MediaSlot; media: PostMedia }) {
     <div class="flex flex-col gap-1.5">
       <div class="flex items-center justify-between text-xs text-muted-foreground">
         <span>{t("Cover")}</span>
-        <span class="tabular-nums">{cover() ? t("From {time}", { time: coverClock(cover()!.time) }) : t("The platform picks one")}</span>
+        <Show when={cover()}>{(chosen) => <span class="tabular-nums">{t("From {time}", { time: coverClock(chosen().time) })}</span>}</Show>
       </div>
       <Show
         when={!failed()}
@@ -2283,16 +2270,9 @@ function CoverPicker(props: { slot: MediaSlot; media: PostMedia }) {
         </Slider>
       </Show>
       </Show>
-      <Show when={pickable() || ownCover().length}>
+      <Show when={ownCover().length}>
         <p class="text-xs leading-4 text-muted-foreground">
-          {[
-            pickable() ? t("Drag to pick any moment, or tap a frame.") : "",
-            ownCover().length
-              ? t("{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}", { count: ownCover().length, names: listNames(ownCover()) })
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
+          {t("{count, plural, one {{names} picks its own cover.} other {{names} pick their own cover.}}", { count: ownCover().length, names: listNames(ownCover()) })}
         </p>
       </Show>
     </div>
