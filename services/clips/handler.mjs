@@ -317,12 +317,23 @@ function networkOf(req) {
   return `${groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
-/** A scan that can't be counted isn't handed over, or it would be free. */
+/**
+ * Counted with clips' own key, so a sign-in that ran out during the scan can't leave it free. A database that
+ * turns the count down (a wrong SCAN_KEY, say) keeps the scan back; one that's briefly away doesn't cost the person it.
+ */
 async function countScan(env, user, counter, broadcast) {
-  const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, user.token, { method: "POST", body: JSON.stringify({ key: env.scanKey, broadcast }) }).catch(() => null);
-  if (res?.ok) return;
-  console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted (${res?.status ?? "no answer"})`);
-  throw new Refused(503, "Your scan couldn't be saved to your plan. Refresh the page and try again.");
+  for (let tries = 1; ; tries++) {
+    const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person: user.id, broadcast }) }).catch(() => null);
+    if (res?.ok) return;
+    if (res && res.status < 500) {
+      console.error(`clips: ${user.id}'s scan of ${broadcast} was refused counting (${res.status})`);
+      throw new Refused(503, "Your scan couldn't be saved to your plan. Refresh the page and try again.");
+    }
+    if (tries >= 3) {
+      console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted (${res?.status ?? "no answer"})`);
+      return;
+    }
+  }
 }
 
 /** Headers for the services this one asks on the person's behalf: their sign-in and where they are. */

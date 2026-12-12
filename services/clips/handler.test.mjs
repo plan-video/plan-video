@@ -661,6 +661,7 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   const claims = [];
   const months = [];
   const person = `u-${Math.random().toString(36).slice(2)}`;
+  let countTries = 0;
   const db = { supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
@@ -672,9 +673,12 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
       return Response.json(counted.map((stream) => ({ stream })));
     }
     if (pathname === "/rest/v1/rpc/count_trial_scan" || pathname === "/rest/v1/rpc/count_clip_scan") {
-      const { key, broadcast } = JSON.parse(init.body);
+      const { key, person: whose, broadcast } = JSON.parse(init.body);
       assert.equal(key, "scan-key", "the count carries SCAN_KEY");
-      if (countAnswer !== 200) return Response.json({ message: "JWT expired" }, { status: countAnswer });
+      assert.equal(whose, person, "the count names the person");
+      assert.equal(init.headers.Authorization, "Bearer anon", "the count doesn't hang on the person's sign-in");
+      countTries += 1;
+      if (countAnswer !== 200) return Response.json({ message: "no" }, { status: countAnswer });
       counts.push([pathname.slice("/rest/v1/rpc/".length), broadcast]);
       return Response.json(counted.length + counts.length);
     }
@@ -695,7 +699,7 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   let refused = null;
   await handleScan(call.req, call.res, { ...env, ...db }, fetchImpl, { sound, pause: async () => {} }).catch((error) => (refused = error));
   if (!refused) await call.over;
-  return { refused, done: call.lines().find((line) => line.type === "done"), error: call.lines().find((line) => line.type === "error"), counts, claims, months, scanned: calls.transcribe > 0, heard };
+  return { refused, done: call.lines().find((line) => line.type === "done"), error: call.lines().find((line) => line.type === "error"), counts, countTries, claims, months, scanned: calls.transcribe > 0, heard };
 }
 
 const trial = (level = 2) => ({ access_level: level, trial_until: new Date(Date.now() + 86_400_000).toISOString() });
@@ -901,11 +905,17 @@ test("a paid plan finds clips in its streams for the month, can scan a counted o
   assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);
 });
 
-test("a scan that couldn't be counted on the person's plan isn't handed over", async (t) => {
-  const expired = await scanAs(t, { row: { access_level: 2, trial_until: null }, countAnswer: 401 });
-  assert.ok(expired.scanned);
-  assert.equal(expired.done, undefined);
-  assert.match(expired.error?.error, /couldn't be saved to your plan/);
+test("a scan the database refuses to count isn't handed over", async (t) => {
+  const refused = await scanAs(t, { row: { access_level: 2, trial_until: null }, countAnswer: 403 });
+  assert.ok(refused.scanned);
+  assert.equal(refused.done, undefined);
+  assert.match(refused.error?.error, /couldn't be saved to your plan/);
+});
+
+test("a database briefly away is asked again, and doesn't cost the person a finished scan", async (t) => {
+  const away = await scanAs(t, { row: { access_level: 2, trial_until: null }, countAnswer: 503 });
+  assert.ok(away.done);
+  assert.equal(away.countTries, 3);
 });
 
 test("a Tenor post's number gives its GIF file, asked of tenor.com only and never followed elsewhere", async () => {
