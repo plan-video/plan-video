@@ -108,6 +108,14 @@ test("Instagram: a trial reel asks Instagram to show it to non-followers first, 
   }
 });
 
+test("Instagram: an account Instagram won't let post trial reels is told so, and nothing is retried", async (t) => {
+  const refused = { error: { message: "Application does not have permission for this action", code: 10, error_subcode: 2207081 } };
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(refused), { status: 400 }));
+  const post = (trial) => ({ description: "Reel", instagram: { shareToFeed: true, collaborators: [], trial } });
+  await assert.rejects(instagram.send({ post: post("manual"), session: IG, files: [video("v1")], delivery: delivery() }), (error) => /doesn't let this account post trial reels/.test(error.message) && !error.retry && !error.expired);
+  await assert.rejects(instagram.send({ post: post(null), session: IG, files: [video("v1")], delivery: delivery() }), (error) => !/trial reels/.test(error.message));
+});
+
 test("Instagram: several files are a carousel of up to 10, its holder made once the items are ready", async (t) => {
   const asked = fakeGraph(t);
   const files = [video("v1"), ...Array.from({ length: 11 }, (_, index) => image(`p${index}`))];

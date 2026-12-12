@@ -14,6 +14,8 @@ const MAX_STORY_VIDEO_BYTES = 100 * 1024 * 1024;
 
 /** Instagram's code for an account that has posted its most for the day. */
 const OVER_LIMIT = new Set([2207042]);
+/** Instagram's code for an account it doesn't let post trial reels, such as one with too few followers. */
+const NO_TRIAL_REELS = 2207081;
 
 const flow = containers({
   network: "instagram",
@@ -29,6 +31,10 @@ const flow = containers({
     return { state: "working" };
   },
   limitError: (error) => (error?.code === 9 || OVER_LIMIT.has(error?.subcode) ? Date.now() + 60 * 60_000 : null),
+  refused: (error, fields) =>
+    fields.trial_params && error?.subcode === NO_TRIAL_REELS
+      ? new PublishError("Instagram doesn't let this account post trial reels yet. Turn off Trial reel in the post's Instagram settings, then post it again.")
+      : null,
 });
 
 /** How Instagram decides when a trial reel, first shown only to non-followers, reaches followers too. */
