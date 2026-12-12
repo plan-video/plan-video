@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 
-import { answerFor, contentFor, handleMoments, promptFor, readRequest, viralityOf } from "./moments.mjs";
+import { answerFor, contentFor, handleMoments, promptFor, readRequest, rewriteHooks, viralityOf } from "./moments.mjs";
 import { json, Refused } from "./handler.mjs";
 
 const words = (...list) => list.map(([text, start, end]) => ({ text, start, end }));
@@ -26,15 +26,22 @@ test("picks snap to word edges and stay inside their window", () => {
   const outside = answerFor({ moments: [{ window: 3, start: 0, end: 20, ...marks(10), title: "x", caption: "", reason: "" }] }, request);
   assert.deepEqual(outside.moments, []);
 
-  const late = answerFor({ moments: [{ window: 0, start: 55, end: 200, ...marks(5), title: "x", caption: "", reason: "" }] }, request);
+  const late = answerFor({ moments: [{ window: 0, start: 55, end: 200, ...marks(6), title: "x", caption: "", reason: "" }] }, request);
   assert.deepEqual(late.moments.map(({ start, end }) => [start, end]), [[52, 60]]);
 });
 
-test("overlapping picks in one window keep the better one, and the count holds", () => {
+test("overlapping picks in one window keep the better one, the count holds, and a weak payoff never fills it", () => {
   const request = readRequest({ windows: [window0, window0], count: 2 });
   const pick = (window, start, end, mark) => ({ window, start, end, ...marks(mark), title: `t${mark}`, caption: "", reason: "" });
   const { moments } = answerFor({ moments: [pick(0, 0, 30, 4), pick(0, 10, 40, 8), pick(1, 0, 20, 6), pick(1, 30, 50, 1)] }, request);
   assert.deepEqual(moments.map((moment) => moment.title), ["t8", "t6"]);
+  // Room for four, but only two have something to pay off.
+  const roomy = readRequest({ windows: [window0, window0], count: 4 });
+  assert.deepEqual(answerFor({ moments: [pick(0, 0, 30, 5), pick(0, 31, 60, 8), pick(1, 0, 20, 6), pick(1, 30, 50, 1)] }, roomy).moments.map((moment) => moment.title), ["t8", "t6"]);
+  // One point less will do where chat reacted its hardest: here the window's last 30 s.
+  const heat = [...Array(6).fill(0.5), ...Array(6).fill(0.97)];
+  const ranting = readRequest({ windows: [{ ...window0, clips: [], heat }], count: 4 });
+  assert.deepEqual(answerFor({ moments: [pick(0, 2, 20, 5), pick(0, 35, 55, 5)] }, ranting).moments.map((moment) => Math.round(moment.start)), [35]);
 });
 
 test("a moment the streamer marked is kept over better ones when the count is full", () => {
@@ -57,9 +64,9 @@ test("a multi-kill read off the killfeed is named in the prompt and its window k
   const pick = (window, mark, start = 5, end = 30) => ({ window, start, end, ...marks(mark), title: `t${mark}`, caption: "", reason: "" });
   // The multi-kill comes on top of the count, so the other clips keep their place.
   const kept = answerFor({ moments: [pick(0, 9), pick(1, 3)] }, request).moments;
-  assert.deepEqual(kept.map((moment) => [moment.window, moment.parts.kills]), [[1, [50, 50]], [0, undefined]]);
+  assert.deepEqual(kept.map((moment) => [moment.window, moment.parts.kills]), [[0, undefined], [1, [50, 50]]]);
   const more = readRequest({ windows: [window0, window0, window0, { ...window0, kills: [12.4, 15, 19.25] }], count: 2 });
-  assert.deepEqual(answerFor({ moments: [pick(0, 9), pick(1, 8), pick(2, 7), pick(3, 3)] }, more).moments.map((moment) => moment.window), [3, 0, 1]);
+  assert.deepEqual(answerFor({ moments: [pick(0, 9), pick(1, 8), pick(2, 7), pick(3, 3)] }, more).moments.map((moment) => moment.window), [0, 3, 1]);
   // A pick in that window that misses the kills scores as any other.
   assert.equal(answerFor({ moments: [pick(1, 3, 25, 50)] }, request).moments[0].parts.kills, undefined);
 });
@@ -80,25 +87,28 @@ test("virality adds up the model's read, chat's reaction and viewers' clips, in 
   assert.deepEqual(Object.keys(best.parts), ["hook", "payoff", "standalone", "chat"]);
   assert.equal(viralityOf({ hook: -3, payoff: "x", standalone: null }, { heat: 0.3 }).score, 0);
   assert.equal(viralityOf({ hook: 15, payoff: 12, standalone: 99 }, { heat: 7 }).score, 100);
-  assert.ok(viralityOf(marks(5), { heat: 0.95 }).score > viralityOf(marks(8), { heat: 0.5 }).score);
-  // A clip viewers clipped most is worth more than the model's best read of one they didn't.
+  // The model's read leads: a funny or relatable moment chat was quiet on outscores a middling one chat went off over.
+  assert.ok(viralityOf(marks(8), { heat: 0.5 }).score >= 55);
+  assert.ok(viralityOf(marks(8), { heat: 0.5 }).score > viralityOf(marks(4), { heat: 1 }).score);
+  // Chat still counts: with the same read, the moment chat went off over scores higher.
+  assert.ok(viralityOf(marks(6), { heat: 0.95 }).score > viralityOf(marks(6), { heat: 0.5 }).score);
+  // A clip viewers clipped most gets all of viewers' points, and counts as chat's reaction too.
   const clipped = viralityOf(marks(0), { heat: 0, views: 9000, mostViews: 9000 });
-  assert.deepEqual(clipped.parts.viewers, [40, 40]);
-  assert.equal(clipped.score, 75);
-  assert.ok(clipped.score > viralityOf(marks(10), { heat: 1, mostViews: 9000 }).score);
+  assert.deepEqual(clipped.parts.viewers, [25, 25]);
+  assert.equal(clipped.score, 45);
   for (const { score, parts } of [best, clipped, viralityOf({ hook: 7, payoff: 8, standalone: 6 }, { heat: 0.9, views: 40, mostViews: 9000 })]) {
     assert.equal(sum(parts), score);
     assert.equal(outOf(parts), 100);
   }
   const pick = { window: 0, start: 2, end: 31, hook: 7, payoff: 8, standalone: 6, buzz: 9, title: "x", caption: "", reason: "" };
   const { moments } = answerFor({ moments: [pick] }, readRequest({ windows: [window0], count: 1, mostViews: 1500 }));
-  // The stream has viewer clips to weigh by, so the model's read is 25 of the 100.
-  assert.equal(moments[0].score, 18);
+  // The stream has viewer clips to weigh by, so the model's read is 55 of the 100.
+  assert.equal(moments[0].score, 41);
   assert.deepEqual(moments[0].marks, { hook: 7, payoff: 8, standalone: 6, buzz: 9 });
   // Too few to weigh by, they leave their points to the rest, even with a viewer clip in the window.
   const few = answerFor({ moments: [pick] }, readRequest({ windows: [window0], count: 1 })).moments[0];
   assert.deepEqual(Object.keys(few.parts), ["hook", "payoff", "standalone", "chat"]);
-  assert.equal(few.score, 30);
+  assert.equal(few.score, 54);
 });
 
 test("a clip holding a multi-kill never scores below what highlights alone give it, and the rest of Virality adds to it", () => {
@@ -125,7 +135,7 @@ test("a window sent without chat's heat, its chat too thin to go by, leaves the 
   assert.deepEqual(Object.keys(moments[0].parts), ["hook", "payoff", "standalone"]);
 });
 
-test("a clip viewers already clipped comes first, most viewed first, then the rest by score", () => {
+test("a clip viewers clipped most comes first, and a barely watched one doesn't outrank the model's best read", () => {
   const request = readRequest({
     windows: [
       { ...window0, clips: [] },
@@ -137,30 +147,41 @@ test("a clip viewers already clipped comes first, most viewed first, then the re
   });
   const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window}`, caption: "", reason: "" });
   const { moments } = answerFor({ moments: [pick(0, 2, 31, 10), pick(1, 2, 31, 3), pick(2, 30, 31, 2)] }, request);
-  assert.deepEqual(moments.map((moment) => moment.window), [2, 1, 0]);
+  assert.deepEqual(moments.map((moment) => moment.window), [2, 0, 1]);
 });
 
 test("a stretch viewers replayed most, untitled as YouTube gives it, counts like a viewer clip and reaches the model", () => {
   const request = readRequest({ windows: [{ ...window0, clips: [{ title: "", views: 8520, start: 0, end: 60 }] }], mostViews: 10_000 });
   const pick = { window: 0, start: 2, end: 31, ...marks(7), title: "alien", caption: "", reason: "" };
   const [moment] = answerFor({ moments: [pick] }, request).moments;
-  assert.deepEqual(moment.parts.viewers, [39, 40]);
-  assert.deepEqual(moment.parts.chat, [35, 35]);
+  assert.deepEqual(moment.parts.viewers, [25, 25]);
+  assert.deepEqual(moment.parts.chat, [20, 20]);
   assert.match(contentFor(request)[1].text, /Viewers replayed it most: \[0\.0\] to \[60\.0\]/);
   assert.doesNotMatch(contentFor(request)[1].text, /""/);
 });
 
-test("chat's heat outweighs the model's score, both in the order and in which picks the count keeps", () => {
+test("chat's heat weighs on the order and on which picks the count keeps, but a far better read outweighs it", () => {
   // Chat is quiet for the window's first 30 s and goes off after.
   const heat = [...Array(6).fill(0.1), ...Array(6).fill(0.9)];
   const request = readRequest({ windows: [{ ...window0, clips: [], heat }, { ...window0, clips: [], heat }], count: 2 });
   assert.equal(request.windows[0].heat.length, 12);
-  const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window} ${all}`, caption: "", reason: "" });
-  const { moments } = answerFor({ moments: [pick(0, 2, 20, 9), pick(1, 2, 20, 8), pick(1, 35, 55, 6)] }, request);
-  assert.deepEqual(moments.map((moment) => moment.title), ["w1 6", "w0 9"]);
+  const pick = (window, start, end, all) => ({ window, start, end, ...marks(all), title: `w${window} ${all} at ${start}`, caption: "", reason: "" });
+  const { moments } = answerFor({ moments: [pick(0, 2, 20, 7), pick(1, 2, 20, 7), pick(1, 35, 55, 7)] }, request);
+  assert.deepEqual(moments.map((moment) => moment.title), ["w1 7 at 35", "w0 7 at 2"]);
+  // A funny or relatable moment chat stayed quiet on still beats a middling one chat went off over.
+  const better = answerFor({ moments: [pick(0, 2, 20, 9), pick(1, 2, 20, 8), pick(1, 35, 55, 6)] }, request);
+  assert.deepEqual(better.moments.map((moment) => moment.title), ["w0 9 at 2", "w1 8 at 2"]);
   // Heat that isn't a list of numbers from 0 to 1 is dropped rather than trusted.
   assert.deepEqual(readRequest({ windows: [{ ...window0, heat: [0.5, "x", 7] }] }).windows[0].heat, [0.5, 0, 1]);
   assert.deepEqual(readRequest({ windows: [window0] }).windows[0].heat, []);
+});
+
+test("hooks cut short keep the first titles, and the call still counts at Sonnet's price", async () => {
+  const request = readRequest({ windows: [window0], count: 1 });
+  const { moments } = answerFor({ moments: [{ window: 0, start: 2, end: 31, ...marks(8), title: "First try", caption: "", reason: "" }] }, request);
+  const create = async () => ({ content: [{ type: "text", text: '{"hooks":[{"clip":0,"ideas":["a"],"hook":"Half' }], stop_reason: "max_tokens", usage: { input_tokens: 1000, output_tokens: 100 } });
+  assert.equal(await rewriteHooks(moments, request, create), 20 * (1000 + 5 * 100));
+  assert.equal(moments[0].title, "First try");
 });
 
 test("a stream with nothing said is refused before the model is asked", () => {
@@ -171,8 +192,9 @@ const SUPABASE = "https://db.test";
 const tokenFor = (id) => `h.${Buffer.from(JSON.stringify({ sub: id })).toString("base64url")}.s`;
 const idOf = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).sub;
 
-test("windows go to Haiku six at a time, a group it refuses is left out, and every call counts toward the daily cap", async (t) => {
+test("windows go to Haiku six at a time, a group it refuses is left out, Sonnet writes the hooks again, and every call counts toward the daily cap at its price", async (t) => {
   const asked = [];
+  const hooked = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -181,6 +203,12 @@ test("windows go to Haiku six at a time, a group it refuses is left out, and eve
     if (url.startsWith(`${SUPABASE}/rest/v1/user_data?`)) return Response.json([{ access_level: 2 }]);
     if (url.startsWith("https://api.anthropic.com/v1/messages")) {
       const body = JSON.parse(init.body);
+      if (body.system.startsWith("You write the hook")) {
+        hooked.push({ model: body.model, content: body.messages[0].content });
+        // The third clip's hook comes back empty, so it keeps its first title.
+        const hooks = [...body.messages[0].content.matchAll(/<clip id="(\d+)"/g)].map((match) => ({ clip: Number(match[1]), ideas: [], hook: match[1] === "2" ? " " : `hook ${match[1]}` }));
+        return Response.json({ id: "msg_hooks", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: JSON.stringify({ hooks }) }], stop_reason: "end_turn", usage: { input_tokens: 2000, output_tokens: 0 } });
+      }
       const ids = [...JSON.stringify(body.messages).matchAll(/<window id=\\"(\d+)\\"/g)].map((match) => Number(match[1]));
       asked.push({ model: body.model, fallbacks: body.fallbacks, ids });
       const refused = ids.includes(6);
@@ -191,7 +219,8 @@ test("windows go to Haiku six at a time, a group it refuses is left out, and eve
         model: body.model,
         content: refused ? [] : [{ type: "text", text: JSON.stringify({ moments: ids.map((window) => ({ window, start: 2, end: 31, ...marks(8), title: `Window ${window}`, caption: "", reason: "" })) }) }],
         stop_reason: refused ? "refusal" : "end_turn",
-        usage: { input_tokens: 100_000, output_tokens: 0 },
+        // Under the cap on their own; Sonnet's hooks at its price take the day over it.
+        usage: { input_tokens: 60_000, output_tokens: 0 },
       });
     }
     throw new Error(`unexpected fetch ${url}`);
@@ -220,6 +249,10 @@ test("windows go to Haiku six at a time, a group it refuses is left out, and eve
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.deepEqual(first.body.moments.map((moment) => moment.window).sort(), [0, 1, 2, 3, 4, 5]);
   assert.deepEqual(asked.map((call) => call.ids.length).sort(), [1, 6]);
+  assert.equal(hooked.length, 1);
+  assert.equal(hooked[0].model, "claude-sonnet-5-5");
+  assert.match(hooked[0].content, /First try: Window 0\nSaid:\n\[2\.1\] okay watch this/);
+  assert.deepEqual(first.body.moments.map((moment) => moment.title).sort(), ["Window 2", "hook 0", "hook 1", "hook 3", "hook 4", "hook 5"]);
   assert.ok(asked.every((call) => call.model === "claude-haiku-5-5" && call.fallbacks === undefined));
   const second = await send();
   assert.equal(second.status, 429);
