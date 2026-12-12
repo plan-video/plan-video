@@ -28,6 +28,13 @@ after(() => {
 });
 
 const billing = (name, args, token = ANON) => rpc(token, name, { key: KEY, ...args });
+const countScan = (token, name, broadcast, key = SCAN_KEY) => rpc(token, name, { key, broadcast });
+/** Only clips counts a scan: signed in without SCAN_KEY, "333" isn't counted. */
+async function countingNeedsScanKey(token, name) {
+  await refuses(rpc(token, name, { broadcast: "333" }), "PGRST202");
+  for (const key of [null, "guess", KEY]) await refuses(countScan(token, name, "333", key), "42501");
+  await refuses(countScan(ANON, name, "333"), "42501");
+}
 const planOf = (id) => sql(`select coalesce(stripe_customer_id, '-') || ' ' || access_level || ' ' || extra_accounts from public.user_data where id = '${id}';`);
 
 test("billing's key links a customer once and sets the plan", async () => {
@@ -160,13 +167,13 @@ test("a card's first trial keeps it, so another subscription on that card is ref
   await refuses(billing("billing_claim_trial_card", { card: "", subscription: "sub_first" }), "22023");
 });
 
-test("trial clip scans count each stream once, are read by their owner only, and can't be taken back", async () => {
+test("trial clip scans are counted by clips only, each stream once, are read by their owner only, and can't be taken back", async () => {
   const person = await makeUser("trial-scans");
   const other = await makeUser("trial-scans-other");
-  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "111" }), 1);
-  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "111" }), 1);
-  assert.equal(await rpc(person.token, "count_trial_scan", { broadcast: "kick:abc" }), 2);
-  await refuses(rpc(ANON, "count_trial_scan", { broadcast: "111" }), "42501");
+  assert.equal(await countScan(person.token, "count_trial_scan", "111"), 1);
+  assert.equal(await countScan(person.token, "count_trial_scan", "111"), 1);
+  assert.equal(await countScan(person.token, "count_trial_scan", "kick:abc"), 2);
+  await countingNeedsScanKey(person.token, "count_trial_scan");
 
   const own = await call(`/rest/v1/trial_clip_scans?select=stream&user_id=eq.${person.id}`, { token: person.token });
   assert.deepEqual(own.data.map((row) => row.stream).sort(), ["111", "kick:abc"]);
@@ -208,15 +215,15 @@ test("a connection's free scan goes to one account a week, only claimed by clips
   assert.equal(sql(`select count(*) from private.free_scan_networks where user_id = '${first.id}';`), "0", "old claims are cleared");
 });
 
-test("a paid plan's clip scans count each stream once a month, are read by their owner only, and can't be taken back", async () => {
+test("a paid plan's clip scans are counted by clips only, each stream once a month, are read by their owner only, and can't be taken back", async () => {
   const person = await makeUser("month-scans");
   const other = await makeUser("month-scans-other");
-  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "111" }), 1);
-  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "111" }), 1);
+  assert.equal(await countScan(person.token, "count_clip_scan", "111"), 1);
+  assert.equal(await countScan(person.token, "count_clip_scan", "111"), 1);
   // Last month's streams don't count towards this one.
   sql(`insert into public.clip_scans (user_id, month, stream) values ('${person.id}', date_trunc('month', now() at time zone 'utc')::date - interval '1 month', '999');`);
-  assert.equal(await rpc(person.token, "count_clip_scan", { broadcast: "kick:abc" }), 2);
-  await refuses(rpc(ANON, "count_clip_scan", { broadcast: "111" }), "42501");
+  assert.equal(await countScan(person.token, "count_clip_scan", "kick:abc"), 2);
+  await countingNeedsScanKey(person.token, "count_clip_scan");
 
   const theirs = await call(`/rest/v1/clip_scans?select=stream&user_id=eq.${person.id}`, { token: other.token });
   assert.deepEqual(theirs.data, []);

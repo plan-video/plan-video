@@ -4,7 +4,7 @@ import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleEmote, handleScan, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
+import { handleChannel, handleEmote, handleGif, handleScan, Limits, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
 import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
@@ -656,7 +656,7 @@ test("a pick cut well apart from chat's loudest reaction is asked about again, a
  * POSTs a scan of `link` through handleScan for someone with `row` in user_data, and `counted` streams
  * in the table their plan counts in, and returns the answer and the streams it counted.
  */
-async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com", ip = "198.51.100.7", taken = [] }) {
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com", ip = "198.51.100.7", taken = [], countAnswer = 200 }) {
   const counts = [];
   const claims = [];
   const months = [];
@@ -672,7 +672,10 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
       return Response.json(counted.map((stream) => ({ stream })));
     }
     if (pathname === "/rest/v1/rpc/count_trial_scan" || pathname === "/rest/v1/rpc/count_clip_scan") {
-      counts.push([pathname.slice("/rest/v1/rpc/".length), JSON.parse(init.body).broadcast]);
+      const { key, broadcast } = JSON.parse(init.body);
+      assert.equal(key, "scan-key", "the count carries SCAN_KEY");
+      if (countAnswer !== 200) return Response.json({ message: "JWT expired" }, { status: countAnswer });
+      counts.push([pathname.slice("/rest/v1/rpc/".length), broadcast]);
       return Response.json(counted.length + counts.length);
     }
     if (pathname === "/rest/v1/rpc/claim_free_scan_network") {
@@ -692,7 +695,7 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   let refused = null;
   await handleScan(call.req, call.res, { ...env, ...db }, fetchImpl, { sound, pause: async () => {} }).catch((error) => (refused = error));
   if (!refused) await call.over;
-  return { refused, done: call.lines().find((line) => line.type === "done"), counts, claims, months, scanned: calls.transcribe > 0, heard };
+  return { refused, done: call.lines().find((line) => line.type === "done"), error: call.lines().find((line) => line.type === "error"), counts, claims, months, scanned: calls.transcribe > 0, heard };
 }
 
 const trial = (level = 2) => ({ access_level: level, trial_until: new Date(Date.now() + 86_400_000).toISOString() });
@@ -898,6 +901,13 @@ test("a paid plan finds clips in its streams for the month, can scan a counted o
   assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);
 });
 
+test("a scan that couldn't be counted on the person's plan isn't handed over", async (t) => {
+  const expired = await scanAs(t, { row: { access_level: 2, trial_until: null }, countAnswer: 401 });
+  assert.ok(expired.scanned);
+  assert.equal(expired.done, undefined);
+  assert.match(expired.error?.error, /couldn't be saved to your plan/);
+});
+
 test("a Tenor post's number gives its GIF file, asked of tenor.com only and never followed elsewhere", async () => {
   const asked = [];
   const tenor = (location, status = 302) => async (url, init) => {
@@ -976,4 +986,68 @@ test("a Kick emote is read from Kick's emote files only, sent as the picture it 
   await assert.rejects(ask("kick=1", kick("<html>not a picture</html>")), { status: 404 });
   await assert.rejects(ask("kick=2", kick(null, 404)), { status: 404 });
   for (const query of ["kick=../x", "kick=", "twitch=1"]) await assert.rejects(ask(query, kick(gif)), { status: 400 });
+});
+
+test("emotes asked from many addresses don't reset anyone's other limits, and one IPv6 /64 is one address", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ id: "u-gifs" }));
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
+  const tenor = async () => new Response(null, { status: 302, headers: { location: "https://media.tenor.com/a.gif" } });
+  const gif = () => {
+    const res = { headersSent: false, writableEnded: false, writeHead() {}, end() { this.writableEnded = true; } };
+    return handleGif({ method: "GET", url: "/api/clips/gif?tenor=99", headers: { authorization: "Bearer gif-person" } }, res, db, tenor);
+  };
+  const emote = (address) => {
+    const res = { writeHead() {}, end() {} };
+    return handleEmote({ method: "GET", url: "/api/clips/emote?kick=404", headers: { "x-forwarded-for": address } }, res, env, async () => new Response(null, { status: 404 }));
+  };
+  for (let i = 0; i < 300; i++) await gif();
+  await assert.rejects(gif(), { status: 429 });
+  for (let i = 0; i < 10_001; i++) await assert.rejects(emote(`198.18.${i >> 8}.${i & 255}`), { status: 404 });
+  await assert.rejects(gif(), { status: 429 }, "the person's hour still counts");
+
+  for (let i = 0; i < 3000; i++) await assert.rejects(emote(`2001:db8:1:2::${i.toString(16)}`), { status: 404 });
+  await assert.rejects(emote("2001:db8:1:2:ffff::1"), { status: 429 });
+});
+
+test("a full limiter lets go of ended windows first, then the oldest, never of everyone at once", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const limits = new Limits(3);
+  const once = (name, seconds = 3600) => limits.count(name, 1, seconds, "Too many.");
+  once("old");
+  once("brief", 60);
+  once("kept");
+  t.mock.timers.tick(61_000);
+  once("new");
+  assert.throws(() => once("old"), { status: 429 }, "the ended window went first");
+  once("newer");
+  assert.throws(() => once("kept"), { status: 429 });
+  once("old");
+});
+
+test("a stopped scan calls off its requests in flight, and doesn't ask the agent once it's stopped", async () => {
+  for (const held of [env.transcribeUrl, env.agentUrl]) {
+    const { fetchImpl, sound } = fakes();
+    const stop = new AbortController();
+    const signals = [];
+    let entered;
+    const asked = new Promise((resolve) => (entered = resolve));
+    const holding = async (url, init) => {
+      if (String(url) !== held) return fetchImpl(url, init);
+      signals.push(init.signal);
+      entered();
+      if (init.signal.aborted) throw init.signal.reason;
+      return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true }));
+    };
+    const scanning = scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: holding, sound, signal: stop.signal });
+    await asked;
+    stop.abort(new Error("Stopped."));
+    assert.ok(signals.every((signal) => signal.aborted), `${held} was still asked`);
+    await assert.rejects(scanning, /Stopped/);
+  }
+
+  const { calls, fetchImpl, sound } = fakes();
+  const stop = new AbortController();
+  const sheetOf = async () => (stop.abort(new Error("Stopped.")), null);
+  await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound, sheetOf, signal: stop.signal }), /Stopped/);
+  assert.equal(calls.agents, 0);
 });
