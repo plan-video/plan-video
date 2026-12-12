@@ -9,9 +9,10 @@ const at = (ms) => new Date(ms).toISOString();
 const broadcast = (id, startedHoursAgo, lengthHours, extra = {}) => ({ id, title: `stream ${id}`, createdAt: at(NOW - hours(startedHoursAgo)), lengthSeconds: lengthHours * 3600, status: "RECORDED", ...extra });
 
 /** Twitch's answer for the scanned broadcast: when it started, and its channel's latest broadcasts. */
-function twitch(answers) {
+function twitch(answers, frames = []) {
   const asked = [];
-  const fetchImpl = async (_url, { body }) => {
+  const fetchImpl = async (url, { method, body }) => {
+    if (method === "HEAD") return new Response(null, { status: frames.includes(url) ? 200 : 404 });
     const stream = JSON.parse(body).query.match(/video\(id: "(\d+)"\)/)[1];
     asked.push(stream);
     const answer = answers[stream];
@@ -20,7 +21,11 @@ function twitch(answers) {
   };
   return { fetchImpl, asked };
 }
-const channel = (videos, scannedHoursAgo = 72) => ({ createdAt: at(NOW - hours(scannedHoursAgo)), owner: { login: "nightowlplays", displayName: "NightOwlPlays", videos: { edges: videos.map((node) => ({ node })) } } });
+const channel = (videos, scannedHoursAgo = 72) => ({ createdAt: at(NOW - hours(scannedHoursAgo)), owner: { login: "nightowlplays", displayName: "NightOwlPlays", profileImageURL: AVATAR, videos: { edges: videos.map((node) => ({ node })) } } });
+const AVATAR = "https://static-cdn.jtvnw.net/jtv_user_pictures/owl-profile_image-70x70.png";
+const THUMB = "https://static-cdn.jtvnw.net/cf_vods/d1/owl_102//thumb/thumb0-1280x720.jpg";
+const THUMB1 = THUMB.replace("thumb0-", "thumb1-");
+const PROCESSING = "https://vod-secure.twitch.tv/_404/404_processing_1280x720.png";
 
 test("picks the newest broadcast that ended after the scan, not the scanned one, a live one or one that ended too long ago", () => {
   const person = { stream: "100", scanned_at: at(NOW - hours(48)) };
@@ -48,7 +53,7 @@ test("emails a person whose channel just finished a stream, with that stream in 
       noted.push({ table, row });
     },
   };
-  const { fetchImpl } = twitch({ 100: channel([broadcast("102", 5, 3, { title: "ranked grind  until <diamond> & beyond" }), broadcast("100", 72, 3)]) });
+  const { fetchImpl } = twitch({ 100: channel([broadcast("102", 5, 3, { title: "ranked grind  until <diamond> & beyond", previewThumbnailURL: THUMB }), broadcast("100", 72, 3)]) }, [THUMB1]);
   const mailer = { async send(email) { sent.push(email); return "sent"; } };
   await createNextStreams({ db, mailer, fetchImpl, publicUrl: "https://clips.example.com/", now: () => NOW, log: { error() {} } }).send();
 
@@ -63,7 +68,10 @@ test("emails a person whose channel just finished a stream, with that stream in 
   assert.ok(sent[0].text.includes("Turn them off: https://clips.example.com/dashboard?dashboard=emails\n"));
   assert.ok(sent[0].html.includes(`href="${link.replaceAll("&", "&amp;")}"`));
   assert.ok(sent[0].html.includes("ranked grind until &lt;diamond&gt; &amp; beyond"));
-  assert.ok(sent[0].html.includes('src="https://clips.example.com/email/next-stream/1/hero.jpg"'));
+  assert.ok(sent[0].html.includes('src="https://clips.example.com/email/next-stream/2/hero.jpg"'));
+  assert.ok(sent[0].html.includes(`src="${THUMB1}"`), "the stream's own thumbnail, its second frame when Twitch has one");
+  assert.ok(sent[0].html.includes(`src="${AVATAR}"`));
+  assert.ok(sent[0].html.includes("Stream ended · 3:00:00"));
   assert.deepEqual(noted, [{ table: "next_stream_emails", row: { user_id: "u1", attempts: 1, sent_at: at(NOW) } }]);
 });
 
@@ -80,4 +88,25 @@ test("notes the check and sends nothing when the channel hasn't streamed again, 
   assert.deepEqual(noted, people.map((person) => ({ user_id: person.user_id, checked_at: at(NOW) })));
   assert.equal(errors.length, 1);
   assert.match(errors[0], /Twitch didn't answer for 1 next-stream check/);
+});
+
+test("waits up to an hour after the stream for Twitch's thumbnail, then sends without the stream card", async () => {
+  const people = [
+    { stream: "1", ended: 0.5, thumbnail: PROCESSING },
+    { stream: "2", ended: 0.5, thumbnail: undefined },
+    { stream: "3", ended: 1.5, thumbnail: PROCESSING },
+    { stream: "4", ended: 0.2, thumbnail: THUMB },
+  ];
+  const answers = Object.fromEntries(people.map(({ stream, ended, thumbnail }) => [stream, channel([broadcast(`${stream}0`, ended + 2, 2, { previewThumbnailURL: thumbnail })])]));
+  const due = people.map(({ stream }) => ({ user_id: `u${stream}`, email: `${stream}@example.com`, name: "", stream, scanned_at: at(NOW - hours(48)), attempts: 0 }));
+  const noted = [];
+  const sent = [];
+  const db = { async rpc() { return due; }, async upsert(table, row) { noted.push(row); } };
+  const mailer = { async send(email) { sent.push(email); return "sent"; } };
+  await createNextStreams({ db, mailer, fetchImpl: twitch(answers).fetchImpl, now: () => NOW, log: { error() {} } }).send();
+
+  assert.deepEqual(noted.filter((row) => row.checked_at).map((row) => row.user_id), ["u1", "u2"]);
+  assert.deepEqual(sent.map((email) => email.key), ["next-stream-u3", "next-stream-u4"]);
+  assert.ok(!sent[0].html.includes("Stream ended") && !sent[0].html.includes("_404"), "no card after the wait");
+  assert.ok(sent[1].html.includes(`src="${THUMB}"`), "the first frame when there's no second");
 });

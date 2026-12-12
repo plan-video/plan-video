@@ -12,6 +12,8 @@ export const SCANNED_WITHIN_MS = 30 * 24 * 60 * 60_000;
 export const CHECK_EVERY_MS = 10 * 60_000;
 /** A stream that ended longer ago than this isn't "just finished". */
 export const ENDED_WITHIN_MS = 12 * 60 * 60_000;
+/** Twitch makes a past broadcast's thumbnail a while after it ends: wait this long for it, then send without one. */
+export const THUMBNAIL_WAIT_MS = 60 * 60_000;
 const PER_PASS = 20;
 
 const GQL = "https://gql.twitch.tv/gql";
@@ -21,7 +23,7 @@ const TIMEOUT_MS = 10_000;
 
 /** The scanned broadcast's channel and its latest past broadcasts, or null when Twitch no longer has it. */
 export async function twitchChannelOf(stream, fetchImpl = fetch) {
-  const query = `{ video(id: ${JSON.stringify(String(stream))}) { createdAt owner { login displayName videos(first: 3, type: ARCHIVE, sort: TIME) { edges { node { id title createdAt lengthSeconds status } } } } } }`;
+  const query = `{ video(id: ${JSON.stringify(String(stream))}) { createdAt owner { login displayName profileImageURL(width: 70) videos(first: 3, type: ARCHIVE, sort: TIME) { edges { node { id title createdAt lengthSeconds status previewThumbnailURL(width: 1280, height: 720) } } } } } }`;
   const res = await fetchImpl(GQL, {
     method: "POST",
     headers: { "Client-ID": WEB_CLIENT_ID, "Content-Type": "application/json" },
@@ -35,8 +37,26 @@ export async function twitchChannelOf(stream, fetchImpl = fetch) {
     scannedAt: video.createdAt,
     login: video.owner.login,
     name: video.owner.displayName || video.owner.login,
+    avatar: picture(video.owner.profileImageURL),
     videos: (video.owner.videos?.edges ?? []).map((edge) => edge?.node).filter((node) => node?.id),
   };
+}
+
+/** A Twitch picture's address, or null for none or the placeholder it shows while a broadcast is still processing. */
+export function picture(url) {
+  return typeof url === "string" && url.startsWith("https://") && !/\/_404\/|404_processing/.test(url) ? url : null;
+}
+
+/** Twitch's first frame is often a "starting soon" or break screen: use its second when it has one. */
+export async function laterFrame(url, fetchImpl = fetch) {
+  const later = url.replace(/\/thumb0-(\d+x\d+\.jpg)$/, "/thumb1-$1");
+  if (later === url) return url;
+  try {
+    const res = await fetchImpl(later, { method: "HEAD", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return res.ok ? later : url;
+  } catch {
+    return url;
+  }
 }
 
 /** The newest broadcast that started after the scanned one and the scan, and ended within the last ENDED_WITHIN_MS. */
@@ -55,11 +75,17 @@ export function freshStream(channel, { stream, scanned_at }, at) {
  * The pictures' folder in /email/next-stream (apps/web/public). A changed picture goes in a new folder: Gmail keeps
  * its own copy of each address, and emails already sent still load the old ones.
  */
-const PICTURES = 1;
+const PICTURES = 2;
 
 const PERKS = ["5 more streams to clip", "Post as many clips as you like", "Cancel before day 7 and pay nothing"];
 
-export function composeNextStream({ name, channel, stream }, { publicUrl = "https://plan.video" } = {}) {
+const clock = (seconds) => {
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), Math.floor(seconds % 60)];
+  const two = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
+};
+
+export function composeNextStream({ name, channel, avatar, stream }, { publicUrl = "https://plan.video" } = {}) {
   const site = publicUrl.replace(/\/+$/, "");
   const images = `${site}/email/next-stream/${PICTURES}`;
   const link = `${site}/dashboard?dashboard=clips&link=${encodeURIComponent(`https://www.twitch.tv/videos/${stream.id}`)}`;
@@ -70,6 +96,8 @@ export function composeNextStream({ name, channel, stream }, { publicUrl = "http
   const subject = `${who} just finished a stream`;
   const headline = `${who} just finished a stream.`;
   const subline = shorten(stream.title, 48) || "Ready to clip.";
+  const thumbnail = picture(stream.previewThumbnailURL);
+  const length = Number(stream.lengthSeconds) > 0 ? `Stream ended · ${clock(Number(stream.lengthSeconds))}` : "Stream ended";
   const intro = "Your free stream is used, but Creator is free for 7 days, so you can turn this one into clips too.";
   const button = "Clip this stream";
   const reply = "If something got in the way last time, just reply to this email. It comes straight to me.";
@@ -116,6 +144,8 @@ export function composeNextStream({ name, channel, stream }, { publicUrl = "http
       @media (max-width: 620px) {
         .pad { padding-left: 20px !important; padding-right: 20px !important; }
         .headline { font-size: 26px !important; line-height: 32px !important; }
+        .thumb-cell { width: 108px !important; }
+        .thumb { width: 96px !important; height: 54px !important; }
       }
     </style>
   </head>
@@ -130,9 +160,28 @@ export function composeNextStream({ name, channel, stream }, { publicUrl = "http
             </tr>${spacer(44)}
             <tr>
               <td class="pad headline" style="padding:0 40px;text-align:center;font-size:30px;line-height:36px;font-weight:600;letter-spacing:-0.03em;color:${INK};">
-                ${escape(headline)}<br /><span style="color:${MUTED};">${escape(subline)}</span>
+                ${escape(headline)}${thumbnail ? "" : `<br /><span style="color:${MUTED};">${escape(subline)}</span>`}
               </td>
-            </tr>${spacer(20)}
+            </tr>${thumbnail ? `${spacer(28)}
+            <tr>
+              <td class="pad" style="padding:0 64px;">
+                <a href="${escape(link)}" target="_blank" style="display:block;text-decoration:none;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${LINE};border-radius:16px;border-collapse:separate;">
+                    <tr>
+                      <td class="thumb-cell" width="148" valign="middle" style="padding:12px 0 12px 12px;"><img class="thumb" src="${escape(thumbnail)}" width="136" height="77" alt="${escape(`${who}'s stream`)}" style="display:block;width:136px;height:77px;border:0;border-radius:10px;background-color:#18181b;object-fit:cover;" /></td>
+                      <td valign="middle" style="padding:12px 16px 12px 14px;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${avatar ? `
+                          <td valign="middle" style="padding:0 8px 0 0;"><img src="${escape(avatar)}" width="20" height="20" alt="" style="display:block;width:20px;height:20px;border:0;border-radius:999px;" /></td>` : ""}
+                          <td valign="middle" style="font-size:14px;line-height:20px;font-weight:600;color:${INK};">${escape(who)}</td>
+                        </tr></table>
+                        <div style="padding-top:4px;font-size:14px;line-height:20px;color:${BODY};">${escape(shorten(stream.title, 60) || "Past broadcast")}</div>
+                        <div style="padding-top:2px;font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap;">${escape(length)}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </a>
+              </td>
+            </tr>${spacer(28)}` : spacer(20)}
             <tr>
               <td class="pad" style="padding:0 64px;text-align:center;font-size:17px;line-height:28px;color:${BODY};">${escape(intro)}</td>
             </tr>${spacer(32)}
@@ -211,13 +260,15 @@ export function createNextStreams({ db, mailer, unsubscribe, publicUrl, fetchImp
         } catch {
           failed++;
         }
-        if (fresh) ready.push({ ...person, channel: channel.name, next: fresh });
+        if (fresh && !picture(fresh.previewThumbnailURL) && at - fresh.end < THUMBNAIL_WAIT_MS) fresh = null;
+        if (fresh && picture(fresh.previewThumbnailURL)) fresh = { ...fresh, previewThumbnailURL: await laterFrame(fresh.previewThumbnailURL, fetchImpl) };
+        if (fresh) ready.push({ ...person, channel: channel.name, avatar: channel.avatar, next: fresh });
         else await checked(person, at);
       }
       if (failed) log.error(`[publisher] Twitch didn't answer for ${failed} next-stream check(s); they're tried again in 10 minutes`);
       return ready;
     },
-    compose: (person) => composeNextStream({ name: person.name, channel: person.channel, stream: person.next }, { publicUrl }),
+    compose: (person) => composeNextStream({ name: person.name, channel: person.channel, avatar: person.avatar, stream: person.next }, { publicUrl }),
     headers: (person) => unsubscribe?.headers(person.user_id, "notes"),
     now,
     log,
