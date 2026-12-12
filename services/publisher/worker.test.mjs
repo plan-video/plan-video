@@ -172,6 +172,18 @@ test("a series' runs missed while the publisher was down fail, and the ones stil
   assert.equal(calls.length, 1);
 });
 
+test("a series naming thousands of accounts with weeks of missed runs plans in moments", async () => {
+  const networks = ["tiktok", "youtube", "bluesky", "linkedin"];
+  const connections = networks.flatMap((platform) => Array.from({ length: 5000 }, (_, i) => ({ id: `${platform}${i}`, platform })));
+  const accounts = Object.fromEntries(networks.map((platform) => [platform, Array.from({ length: 5000 }, (_, i) => `gone${i}`)]));
+  const series = { ...scheduled({ day: "2026-08-13", recurrence: "every:1:day", platforms: networks, accounts }), connections };
+  const { db, worker } = setup({ posts: [series], sendFrom: Date.parse("2026-08-13T00:00:00Z") });
+  const started = performance.now();
+  await worker.tick();
+  assert.ok(performance.now() - started < 1500, `planning took ${Math.round(performance.now() - started)} ms`);
+  assert.equal(db.tables.post_deliveries.length, 61 * networks.length);
+});
+
 test("a run that went out stays sent once it's over a day old", async () => {
   const { db, worker, restart, calls, advance } = setup({ posts: [scheduled()], sendFrom: T0 - 60_000 });
   await worker.tick();

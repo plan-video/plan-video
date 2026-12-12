@@ -462,6 +462,13 @@ describe("the publisher", () => {
     assert.ok(page.some((row) => row.user_id === quiet.id));
   });
 
+  test("a new post is looked over from when it was saved, not from before", async () => {
+    const before = Date.now() - 60_000;
+    assert.equal((await insert(owner, owner.id, "w", post("planned-from-now"))).status, 201);
+    const planned = Date.parse((await schedule(owner.id, "planned-from-now")).planned_through);
+    assert.ok(planned >= before && planned <= Date.now() + 60_000);
+  });
+
   test("the publisher keeps its next look only for a post unchanged since it read it", async () => {
     const row = await one(owner.id, "own-1");
     const later = "2030-01-01T09:00:00.000Z";

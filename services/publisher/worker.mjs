@@ -79,9 +79,9 @@ function namedOn(post, platform) {
 // Only a post naming no account here falls back to the one connected; a post whose named
 // accounts were all removed goes out from none, never from an account nobody picked.
 export function accountsFor(post, platform, connections) {
-  const list = connections.filter((item) => item.platform === platform && ID.test(item.id ?? "")).map((item) => item.id);
-  const chosen = namedOn(post, platform);
-  if (chosen.length) return list.filter((id) => chosen.includes(id));
+  const list = [...new Set(connections.filter((item) => item.platform === platform && ID.test(item.id ?? "")).map((item) => item.id))];
+  const chosen = new Set(namedOn(post, platform));
+  if (chosen.size) return list.filter((id) => chosen.has(id));
   return list.length === 1 ? list : [];
 }
 
@@ -125,11 +125,13 @@ export function createWorker({
   function rowsFor(userId, workspaceId, connections, post, runs, { requested = false, late = false } = {}) {
     if (!isPost(post) || typeof workspaceId !== "string" || !workspaceId || workspaceId.length > 100) return [];
     const rows = [];
+    if (!runs.length) return rows;
+    const platforms = [...new Set(post.platforms ?? [])].filter((platform) => networks[platform]);
+    const chosen = new Map(platforms.map((platform) => [platform, accountsFor(post, platform, connections)]));
     for (const run of runs) {
-      for (const platform of new Set(post.platforms ?? [])) {
-        if (!networks[platform]) continue;
+      for (const platform of platforms) {
         const base = { user_id: userId, workspace_id: workspaceId, post_id: post.id, occurrence: run.occurrence, platform, due_at: iso(run.dueAt), requested };
-        const accounts = accountsFor(post, platform, connections);
+        const accounts = chosen.get(platform);
         if (!accounts.length) {
           rows.push({ ...base, connection_id: "none", state: "failed", error: noAccount(post, platform, connections), next_at: iso(run.dueAt) });
           continue;
