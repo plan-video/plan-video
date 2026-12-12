@@ -31,6 +31,9 @@ const flow = containers({
   limitError: (error) => (error?.code === 9 || OVER_LIMIT.has(error?.subcode) ? Date.now() + 60 * 60_000 : null),
 });
 
+/** How Instagram decides when a trial reel, first shown only to non-followers, reaches followers too. */
+const GRADUATION = new Map([["auto", "SS_PERFORMANCE"], ["manual", "MANUAL"]]);
+
 /** Up to three, by username. */
 function collaboratorsOf(post) {
   const named = Array.isArray(post.instagram?.collaborators) ? post.instagram.collaborators : [];
@@ -78,6 +81,7 @@ export function createInstagram({ photos }) {
             media_type: "REELS",
             video_url: linkOf(delivery, file),
             share_to_feed: post.instagram?.shareToFeed === false ? "false" : "true",
+            ...(GRADUATION.has(post.instagram?.trial) ? { trial_params: JSON.stringify({ graduation_strategy: GRADUATION.get(post.instagram.trial) }) } : {}),
             ...(typeof post.coverTime === "number" && post.coverTime > 0 ? { thumb_offset: String(Math.round(post.coverTime * 1000)) } : {}),
             ...details(post),
           },

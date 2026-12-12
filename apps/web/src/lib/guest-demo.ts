@@ -139,7 +139,7 @@ function settingsFor(sample: Sample): Partial<StoredEvent> {
   return {
     ...(has("tiktok") ? { tiktok: { privacy: "public", comments: true, duet: false, stitch: false, yourBrand: false, brandedContent: false } } : {}),
     ...(has("youtube") ? { youtube: { title: t(sample.title), description: "", privacy: "public", madeForKids: false, tags: [] } } : {}),
-    ...(has("instagram") ? { instagram: { shareToFeed: true, collaborators: [] } } : {}),
+    ...(has("instagram") ? { instagram: { shareToFeed: true, collaborators: [], trial: null } } : {}),
     ...(has("x") ? { x: { replies: "everyone", community: "" } } : {}),
   };
 }

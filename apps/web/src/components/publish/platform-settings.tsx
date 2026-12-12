@@ -32,6 +32,7 @@ import {
   YOUTUBE_TAGS_LIMIT,
   youtubeTag,
   youtubeTagsLength,
+  type InstagramTrial,
   type PlatformId,
   type PlatformSettings,
   type PostKind,
@@ -157,6 +158,11 @@ const X_REPLIES: { id: XReplies; label: string }[] = [
   { id: "everyone", label: msg("Everyone") },
   { id: "following", label: msg({ message: "Following", context: "who can reply: accounts you follow" }) },
   { id: "mentioned", label: msg("Mentioned") },
+];
+
+const INSTAGRAM_TRIALS: readonly { id: InstagramTrial; label: string }[] = [
+  { id: "auto", label: msg("If it does well") },
+  { id: "manual", label: msg("When I choose") },
 ];
 
 const NAME_LIST = localized((locale) => new Intl.ListFormat(locale, { type: "conjunction" }), "en-GB");
@@ -466,6 +472,31 @@ export function PlatformSettingsFields(props: {
             checked={props.settings.instagram.shareToFeed}
             onChange={(on) => set("instagram", "shareToFeed", on)}
           />
+        </Show>
+        <Show when={props.kind === "video" && !props.mixed}>
+          <SwitchRow
+            label={t("Trial reel")}
+            description={t("Shown to people who don't follow you first, to see how it does.")}
+            checked={!!props.settings.instagram.trial}
+            onChange={(on) => set("instagram", "trial", on ? "auto" : null)}
+          />
+          <Show when={props.settings.instagram.trial}>
+            {(trial) => (
+              <Field label={t("Share with followers")}>
+                <Segmented
+                  label={t("When the trial reel reaches your followers")}
+                  options={INSTAGRAM_TRIALS}
+                  value={trial()}
+                  onChange={(next) => set("instagram", "trial", next)}
+                />
+                <span class="text-xs text-muted-foreground">
+                  {trial() === "auto"
+                    ? t("Instagram shares it with your followers if it does well.")
+                    : t("Share it with your followers from the Reel in the Instagram app.")}
+                </span>
+              </Field>
+            )}
+          </Show>
         </Show>
       </Match>
       <Match when={id === "x"}>

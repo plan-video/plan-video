@@ -41,6 +41,15 @@ const TikTokSettings = z.object({
   inbox: z.boolean().optional().describe("Send the video to the TikTok inbox instead of posting it to the profile. The person finishes it in TikTok."),
 });
 
+const InstagramSettings = z.object({
+  trialReel: z
+    .enum(["off", "auto", "manual"])
+    .optional()
+    .describe(
+      "Make a Reel (a post with one video) a trial reel, shown first to people who don't follow the account: auto shares it with followers if it does well, manual leaves that to the user in the Instagram app, off is a normal Reel. Default off.",
+    ),
+});
+
 const ThreadReply = z.object({
   text: z.string().min(1).describe("The words. X takes 280 characters, Bluesky 300, and a LinkedIn comment 1,250."),
   delayMinutes: z
@@ -111,6 +120,7 @@ const postFields = {
   link: z.string().optional().describe("A destination link stored on the post."),
   youtube: YouTubeSettings.optional(),
   tiktok: TikTokSettings.optional(),
+  instagram: InstagramSettings.optional(),
   repeat: Repeat.optional().describe("Repeat from the first day, for as long as the post stays scheduled."),
   thread: Thread.optional(),
 };
@@ -207,6 +217,7 @@ export const copyPost = defineTool({
     tiktok: TikTokSettings.optional().describe(
       "Changes to the copy's TikTok settings.",
     ),
+    instagram: InstagramSettings.optional().describe("Changes to the copy's Instagram settings."),
   }),
   output: ScheduledPost,
 });

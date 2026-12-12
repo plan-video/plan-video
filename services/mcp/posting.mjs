@@ -34,6 +34,11 @@ var TikTokSettings = z.object({
   ),
   inbox: z.boolean().optional().describe("Send the video to the TikTok inbox instead of posting it to the profile. The person finishes it in TikTok.")
 });
+var InstagramSettings = z.object({
+  trialReel: z.enum(["off", "auto", "manual"]).optional().describe(
+    "Make a Reel (a post with one video) a trial reel, shown first to people who don't follow the account: auto shares it with followers if it does well, manual leaves that to the user in the Instagram app, off is a normal Reel. Default off."
+  )
+});
 var ThreadReply = z.object({
   text: z.string().min(1).describe("The words. X takes 280 characters, Bluesky 300, and a LinkedIn comment 1,250."),
   delayMinutes: z.int().min(0).max(1440).optional().describe("Minutes after the post, or the follow-up before it, that this one goes out: 0, 1, 5, 15, 30, 60, 180, 360, 720 or 1440. Others are rounded to the nearest. Default 0.")
@@ -84,6 +89,7 @@ var postFields = {
   link: z.string().optional().describe("A destination link stored on the post."),
   youtube: YouTubeSettings.optional(),
   tiktok: TikTokSettings.optional(),
+  instagram: InstagramSettings.optional(),
   repeat: Repeat.optional().describe("Repeat from the first day, for as long as the post stays scheduled."),
   thread: Thread.optional()
 };
@@ -169,7 +175,8 @@ var copyPost = defineTool({
     thread: Thread.optional().describe("Follow-ups for the copy, in place of the original's. Omit to keep the original's, or pass [] for none."),
     tiktok: TikTokSettings.optional().describe(
       "Changes to the copy's TikTok settings."
-    )
+    ),
+    instagram: InstagramSettings.optional().describe("Changes to the copy's Instagram settings.")
   }),
   output: ScheduledPost
 });
@@ -417,7 +424,7 @@ var listMedia = defineTool({
   })
 });
 
-// node_modules/solid-js/dist/server.js
+// ../../../../../../../Users/Smit/plan.video/node_modules/solid-js/dist/server.js
 var ERROR = /* @__PURE__ */ Symbol("error");
 function castError(err) {
   if (err instanceof Error) return err;
@@ -1344,7 +1351,7 @@ function youtubePostSettings(settings, description = "", extra) {
 function defaultPlatformSettings() {
   return {
     tiktok: { privacy: null, comments: false, duet: false, stitch: false, disclose: false, yourBrand: false, brandedContent: false, inbox: false },
-    instagram: { shareToFeed: true, collaborators: [] },
+    instagram: { shareToFeed: true, collaborators: [], trial: null },
     youtube: { title: "", privacy: "public", madeForKids: false, tags: [] },
     x: { replies: "everyone", community: "" },
     pinterest: { title: "", link: "", board: "" }
@@ -1439,6 +1446,13 @@ function scheduleProblem(at, zone = timeZone(), now = Date.now()) {
 var CAPTION_NOTE = "One caption is stored for every platform on a post. If it is over a platform's limit, shorten it or leave that platform off.";
 var PUBLISHES = new Set(PUBLISHING_PLATFORMS);
 var NEEDS_FILE = /* @__PURE__ */ new Set(["tiktok", "youtube", "instagram"]);
+var NOT_A_TRIAL_REEL = "Only a Reel, a post with one video, can be an Instagram trial reel. This one goes out as a normal Instagram post.";
+function instagramOf(input, existing, platforms) {
+  if (!platforms.includes("instagram") || !input && !existing) return void 0;
+  const defaults = defaultPlatformSettings().instagram;
+  const trial = input?.trialReel === void 0 ? existing?.trial ?? null : input.trialReel === "off" ? null : input.trialReel;
+  return { shareToFeed: existing?.shareToFeed ?? defaults.shareToFeed, collaborators: [...existing?.collaborators ?? defaults.collaborators], trial };
+}
 function threadOf(input, platforms) {
   if (input === void 0) return void 0;
   const thread = input.filter((reply) => reply.text.trim()).map((reply) => {
@@ -2303,6 +2317,10 @@ var kindOf = (shared, own) => {
   const all = [shared, ...Object.values(own)].filter((item) => !!item);
   return all.some((item) => item.kind === "video") ? "video" : all.length ? "image" : "text";
 };
+var isReel = (shared, own) => {
+  const files = own.instagram ?? shared;
+  return files?.kind === "video" && files.names.length === 1;
+};
 var knownShape = (media) => media && media.width > 0 ? media : null;
 async function copyOnto(session, postId, shared, own) {
   const ids = /* @__PURE__ */ new Map();
@@ -2363,7 +2381,7 @@ async function creatorOf(session, account) {
 var headedToProfile = (platforms, tiktok) => platforms.includes("tiktok") && !tiktok?.inbox;
 var tiktokHeld = (session) => `Saved as a draft: TikTok asks the user to accept its terms in plan.video before a post goes to their profile. Tell them to open it in plan.video's calendar (${session.options.site}/dashboard) and press Schedule. Other networks on this post wait with it: to schedule them now, make them a post of their own. Or set tiktok.inbox true to send it to their TikTok inbox at its time, where they finish it in TikTok.`;
 var withRules = (session, saved, next) => approvalRules(saved, next, { approver: session.scope.role !== "member", membersNeedApproval: session.scope.membersNeedApproval }, new Date(session.now).toISOString());
-async function saveNew(session, args, shared, own, youtubeBefore) {
+async function saveNew(session, args, shared, own, youtubeBefore, instagramBefore) {
   const { scope } = session;
   const platforms = sortPlatforms(args.platforms);
   refuseSoon(platforms);
@@ -2387,10 +2405,12 @@ async function saveNew(session, args, shared, own, youtubeBefore) {
   const media = mediaOn(shared, own);
   const youtube = youtubeOf(args.youtube, youtubeBefore, platforms, caption, knownShape(media("youtube")));
   const tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok) : void 0;
+  const instagram = instagramOf(args.instagram, instagramBefore, platforms);
   const held = scheduling && headedToProfile(platforms, tiktok);
   requireTikTok(platforms, tiktok, scheduling && !held);
   const warnings = assertFits({ kind: kindOf(shared, own), platforms, caption, title: youtube?.title || title, media });
   if (held) warnings.push(tiktokHeld(session));
+  if (instagram?.trial && !isReel(shared, own)) warnings.push(NOT_A_TRIAL_REEL);
   const { repeat, repeatEnd } = repeatOf(args.repeat, day);
   const thread = threadOf(args.thread, platforms);
   const id = newId();
@@ -2411,6 +2431,7 @@ async function saveNew(session, args, shared, own, youtubeBefore) {
       coverTime: null,
       ...tiktok ? { tiktok } : {},
       ...youtube ? { youtube } : {},
+      ...instagram ? { instagram } : {},
       ...thread?.length ? { thread } : {},
       recurrence,
       recurrenceExceptions: [],
@@ -2498,11 +2519,13 @@ async function copyPost2(session, args) {
       tiktok: tiktok || args.tiktok ? {
         ...tiktok ? { privacy: tiktok.privacy, comments: tiktok.comments, duet: tiktok.duet, stitch: tiktok.stitch, promotion, inbox: tiktok.inbox } : {},
         ...definedOnly(args.tiktok)
-      } : void 0
+      } : void 0,
+      instagram: args.instagram
     },
     shared,
     own,
-    youtube
+    youtube,
+    original.instagram
   );
 }
 async function updatePost2(session, args) {
@@ -2540,6 +2563,7 @@ async function updatePost2(session, args) {
   const media = mediaOn(attached.shared, attached.own);
   const youtube = youtubeOf(args.youtube, existing.youtube, platforms, caption, knownShape(media("youtube")), args.caption !== void 0 ? title : existing.youtube?.title);
   const tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok, existing.tiktok) : void 0;
+  const instagram = instagramOf(args.instagram, existing.instagram, platforms);
   const retimedOnly = Object.entries(args).every(([key, value]) => value === void 0 || ["id", "day", "time", "draft", "repeat"].includes(key));
   const accepted = existing.status === "scheduled" && headedToProfile(existing.platforms, existing.tiktok) && retimedOnly;
   const held = status === "scheduled" && headedToProfile(platforms, tiktok) && !accepted;
@@ -2550,6 +2574,7 @@ async function updatePost2(session, args) {
     ...removedAccountNotes(connected(scope), platforms, choices)
   ];
   if (held) warnings.push(tiktokHeld(session));
+  if (instagram?.trial && !isReel(attached.shared, attached.own)) warnings.push(NOT_A_TRIAL_REEL);
   const retimed = day !== existing.day || (time ?? "00:00") !== existing.start || !time !== existing.allDay || status !== existing.status;
   const built = args.repeat ? repeatOf(args.repeat, day) : null;
   const recurrence = args.repeat === null ? null : built ? built.repeat || null : existing.recurrence;
@@ -2576,6 +2601,8 @@ async function updatePost2(session, args) {
   else delete next.tiktok;
   if (youtube) next.youtube = youtube;
   else delete next.youtube;
+  if (instagram) next.instagram = instagram;
+  else delete next.instagram;
   const replies = thread === void 0 ? existing.thread : thread;
   if (replies?.length) next.thread = replies;
   else delete next.thread;

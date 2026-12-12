@@ -39,6 +39,8 @@ import {
   tiktokCreatorView,
   tiktokOf,
   youtubeOf,
+  instagramOf,
+  NOT_A_TRIAL_REEL,
   PUBLISHES,
 } from "@/lib/post-rules";
 import {
@@ -49,6 +51,7 @@ import {
   sortPlatforms,
   type MediaSummary,
   type PlatformId,
+  type InstagramPostSettings,
   type PostKind,
   type TikTokPostSettings,
   type YouTubePostSettings,
@@ -297,6 +300,11 @@ const kindOf = (shared: Attached | null, own: Partial<Record<string, Attached>>)
   return all.some((item) => item.kind === "video") ? "video" : all.length ? "image" : "text";
 };
 
+const isReel = (shared: Attached | null, own: Partial<Record<string, Attached>>) => {
+  const files = own.instagram ?? shared;
+  return files?.kind === "video" && files.names.length === 1;
+};
+
 /** A YouTube Short is told by its shape and length, unknown for files already on a post. */
 const knownShape = (media: MediaSummary | null) => (media && media.width > 0 ? media : null);
 
@@ -378,8 +386,15 @@ const withRules = <T extends StoredEvent>(session: Session, saved: StoredEvent |
 
 type NewPost = Omit<ToolArgs<"schedule_post">, "media">;
 
-/** `youtube` is a copied post's own settings, whose Short it keeps: a file already on a post has no shape to tell by. */
-async function saveNew(session: Session, args: NewPost, shared: Attached | null, own: Partial<Record<string, Attached>>, youtubeBefore?: YouTubePostSettings) {
+/** The `before` settings are a copied post's own: its Short (a file already on a post has no shape to tell by) and its Instagram collaborators. */
+async function saveNew(
+  session: Session,
+  args: NewPost,
+  shared: Attached | null,
+  own: Partial<Record<string, Attached>>,
+  youtubeBefore?: YouTubePostSettings,
+  instagramBefore?: InstagramPostSettings,
+) {
   const { scope } = session;
   const platforms = sortPlatforms(args.platforms);
   refuseSoon(platforms);
@@ -404,10 +419,12 @@ async function saveNew(session: Session, args: NewPost, shared: Attached | null,
   const media = mediaOn(shared, own);
   const youtube = youtubeOf(args.youtube, youtubeBefore, platforms, caption, knownShape(media("youtube")));
   const tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok) : undefined;
+  const instagram = instagramOf(args.instagram, instagramBefore, platforms);
   const held = scheduling && headedToProfile(platforms, tiktok);
   requireTikTok(platforms, tiktok, scheduling && !held);
   const warnings = assertFits({ kind: kindOf(shared, own), platforms, caption, title: youtube?.title || title, media });
   if (held) warnings.push(tiktokHeld(session));
+  if (instagram?.trial && !isReel(shared, own)) warnings.push(NOT_A_TRIAL_REEL);
   const { repeat, repeatEnd } = repeatOf(args.repeat, day);
   const thread = threadOf(args.thread, platforms);
 
@@ -429,6 +446,7 @@ async function saveNew(session: Session, args: NewPost, shared: Attached | null,
       coverTime: null,
       ...(tiktok ? { tiktok } : {}),
       ...(youtube ? { youtube } : {}),
+      ...(instagram ? { instagram } : {}),
       ...(thread?.length ? { thread } : {}),
       recurrence,
       recurrenceExceptions: [],
@@ -539,10 +557,12 @@ async function copyPost(session: Session, args: ToolArgs<"copy_post">) {
               ...definedOnly(args.tiktok),
             }
           : undefined,
+      instagram: args.instagram,
     },
     shared,
     own,
     youtube,
+    original.instagram,
   );
 }
 
@@ -587,6 +607,7 @@ async function updatePost(session: Session, args: ToolArgs<"update_post">) {
   const media = mediaOn(attached.shared, attached.own);
   const youtube = youtubeOf(args.youtube, existing.youtube, platforms, caption, knownShape(media("youtube")), args.caption !== undefined ? title : existing.youtube?.title);
   const tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok, existing.tiktok) : undefined;
+  const instagram = instagramOf(args.instagram, existing.instagram, platforms);
   // The user's yes in plan.video was to what's scheduled: a new time keeps it, any other change asks again.
   const retimedOnly = Object.entries(args).every(([key, value]) => value === undefined || ["id", "day", "time", "draft", "repeat"].includes(key));
   const accepted = existing.status === "scheduled" && headedToProfile(existing.platforms, existing.tiktok) && retimedOnly;
@@ -598,6 +619,7 @@ async function updatePost(session: Session, args: ToolArgs<"update_post">) {
     ...removedAccountNotes(connected(scope), platforms, choices),
   ];
   if (held) warnings.push(tiktokHeld(session));
+  if (instagram?.trial && !isReel(attached.shared, attached.own)) warnings.push(NOT_A_TRIAL_REEL);
   const retimed = day !== existing.day || (time ?? "00:00") !== existing.start || !time !== existing.allDay || status !== existing.status;
 
   const built = args.repeat ? repeatOf(args.repeat, day) : null;
@@ -626,6 +648,8 @@ async function updatePost(session: Session, args: ToolArgs<"update_post">) {
   else delete next.tiktok;
   if (youtube) next.youtube = youtube;
   else delete next.youtube;
+  if (instagram) next.instagram = instagram;
+  else delete next.instagram;
   const replies = thread === undefined ? existing.thread : thread;
   if (replies?.length) next.thread = replies;
   else delete next.thread;

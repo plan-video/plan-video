@@ -46,6 +46,8 @@ import {
   tiktokOf,
   toProfile,
   youtubeOf,
+  instagramOf,
+  NOT_A_TRIAL_REEL,
   awaitingApproval,
   heldWarning,
   tiktokCreatorView,
@@ -56,7 +58,7 @@ import type { ToolHandler, ToolContext } from "../handler";
 import type { PostPatch } from "@/components/calendar/store";
 import type { StoredEvent } from "@/components/calendar/types";
 import type { AccountChoices, SocialConnection } from "@/lib/social-connections";
-import type { MediaSummary, PlatformId, PostKind, TikTokPostSettings, YouTubePostSettings } from "@/lib/social";
+import type { InstagramPostSettings, MediaSummary, PlatformId, PostKind, TikTokPostSettings, YouTubePostSettings } from "@/lib/social";
 
 const SIGN_IN = "Sign in to plan.video before scheduling posts.";
 
@@ -140,7 +142,7 @@ function detailsOf(post: {
 }
 
 const whatGoesOut = (post: StoredEvent) =>
-  JSON.stringify([post.day, post.start, post.allDay, post.status, post.description, ownCaptions(post), post.platforms, post.accounts, post.link, post.files, post.ownFiles, post.youtube, post.tiktok, post.thread, post.recurrence, post.recurrenceEnd]);
+  JSON.stringify([post.day, post.start, post.allDay, post.status, post.description, ownCaptions(post), post.platforms, post.accounts, post.link, post.files, post.ownFiles, post.youtube, post.tiktok, post.instagram, post.thread, post.recurrence, post.recurrenceEnd]);
 
 const keptFiles = (post: StoredEvent) => new Set([...(post.files ?? []), ...Object.values(post.ownFiles ?? {}).flatMap((ids) => ids ?? [])]).size;
 
@@ -257,6 +259,11 @@ const kindOf = (shared: Attached | null, own: Partial<Record<string, Attached>>)
   return all.some((item) => item.kind === "video") ? "video" : all.length ? "image" : "text";
 };
 
+const isReel = (shared: Attached | null, own: Partial<Record<string, Attached>>) => {
+  const files = own.instagram ?? shared;
+  return files?.kind === "video" && files.files.length === 1;
+};
+
 const fileTitle = (attached: Attached | null) => attached?.files[0]?.name.replace(/\.[^.]+$/, "");
 
 const postView = (post: StoredEvent, warnings: string[] = []) => postViewOf(post, { connections: socialConnections(), timeZone: timeZone() }, warnings);
@@ -316,6 +323,7 @@ async function savePost(
   own: Partial<Record<string, Attached>>,
   ctx: ToolContext,
   tool: Extract<ConfirmTool, "schedule_post" | "copy_post"> = "schedule_post",
+  instagramBefore?: InstagramPostSettings,
 ) {
   const platforms = sortPlatforms(args.platforms);
   refuseSoon(platforms);
@@ -339,8 +347,10 @@ async function savePost(
   const media = mediaOn(attached, own);
   const youtube = youtubeOf(args.youtube, undefined, platforms, caption, media("youtube"));
   let tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok) : undefined;
+  const instagram = instagramOf(args.instagram, instagramBefore, platforms);
   requireTikTok(platforms, tiktok, scheduling);
   const warnings = assertFits({ kind: kindOf(attached, own), platforms, caption, title: youtube?.title || title, media });
+  if (instagram?.trial && !isReel(attached, own)) warnings.push(NOT_A_TRIAL_REEL);
   const profile = scheduling && toProfile(platforms, tiktok);
   if (scheduling && toProfile(platforms, tiktok)) {
     requireAsking(ctx);
@@ -380,6 +390,7 @@ async function savePost(
     link: args.link,
     tiktok,
     youtube,
+    instagram,
     thread,
     when,
     untimed: !scheduling && !time,
@@ -447,11 +458,13 @@ export const copyPost: ToolHandler<"copy_post"> = async (args, ctx) => {
               ...definedOnly(args.tiktok),
             }
           : undefined,
+      instagram: args.instagram,
     },
     await attach(files.shared, false),
     own,
     ctx,
     "copy_post",
+    original.instagram,
   );
 };
 
@@ -515,8 +528,10 @@ export const updatePost: ToolHandler<"update_post"> = async (args, ctx) => {
   const media = mediaOn(saved.shared, saved.own);
   const youtube = youtubeOf(args.youtube, existing.youtube, platforms, caption, media("youtube"), args.caption !== undefined ? title : existing.youtube?.title);
   let tiktok = platforms.includes("tiktok") ? tiktokOf(args.tiktok, existing.tiktok) : undefined;
+  const instagram = instagramOf(args.instagram, existing.instagram, platforms);
   requireTikTok(platforms, tiktok, status === "scheduled");
   const warnings = [...assertFits({ kind: kindOf(saved.shared, saved.own), platforms, caption, own, title: youtube?.title || title, media }), ...removedAccounts(platforms, choices)];
+  if (instagram?.trial && !isReel(saved.shared, saved.own)) warnings.push(NOT_A_TRIAL_REEL);
   let tiktokYes = false;
   if (status === "scheduled" && toProfile(platforms, tiktok)) {
     // A post already set to go to the profile was agreed to; one newly headed there, or with new answers, needs a yes again.
@@ -573,6 +588,8 @@ export const updatePost: ToolHandler<"update_post"> = async (args, ctx) => {
   else if (tiktok) patch.tiktok = tiktok;
   if (!platforms.includes("youtube")) patch.youtube = null;
   else if (youtube) patch.youtube = youtube;
+  if (!platforms.includes("instagram")) patch.instagram = null;
+  else if (instagram) patch.instagram = instagram;
   if (args.repeat === null) {
     patch.repeat = null;
     patch.repeatEnd = null;

@@ -47,7 +47,7 @@ import {
 import { canApprove, mustAskForApproval, type Approval } from "@/lib/approval-state";
 import { approvalRules } from "@/lib/post-rules";
 import type { Base } from "@/lib/post-sync-core";
-import type { TikTokPostSettings, YouTubePostSettings } from "@/lib/social";
+import type { InstagramPostSettings, TikTokPostSettings, YouTubePostSettings } from "@/lib/social";
 import type {
   Calendar,
   CalendarEvent,
@@ -983,6 +983,7 @@ export type PostPatch = {
   link?: string;
   tiktok?: TikTokPostSettings | null;
   youtube?: YouTubePostSettings | null;
+  instagram?: InstagramPostSettings | null;
   captions?: Partial<Record<string, string>>;
   /** `null` or empty removes them. */
   thread?: StoredEvent["thread"] | null;
@@ -1016,6 +1017,7 @@ export function revisePost(id: string, patch: PostPatch): string | undefined {
 
   const tiktok = patch.tiktok === undefined ? existing.tiktok : (patch.tiktok ?? undefined);
   const youtube = patch.youtube === undefined ? existing.youtube : (patch.youtube ?? undefined);
+  const instagram = patch.instagram === undefined ? existing.instagram : (patch.instagram ?? undefined);
   const dayChanged = day !== existing.day;
   const repeatChanged = recurrence !== existing.recurrence;
 
@@ -1039,6 +1041,8 @@ export function revisePost(id: string, patch: PostPatch): string | undefined {
   else delete next.tiktok;
   if (youtube) next.youtube = youtube;
   else delete next.youtube;
+  if (instagram) next.instagram = instagram;
+  else delete next.instagram;
   const thread = patch.thread === undefined ? existing.thread : (patch.thread ?? undefined);
   if (thread?.length) next.thread = thread;
   else delete next.thread;

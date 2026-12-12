@@ -83,6 +83,31 @@ test("Instagram: a video is a Reel, left processing while Instagram works on it,
   assert.equal(asked.filter((call) => call.url.includes("media_publish")).length, 1);
 });
 
+test("Instagram: a trial reel asks Instagram to show it to non-followers first, and only a Reel is ever one", async (t) => {
+  const asked = fakeGraph(t);
+  const reel = (trial) => ({ description: "Reel", instagram: { shareToFeed: true, collaborators: [], trial } });
+  const created = async (post, files) => {
+    asked.length = 0;
+    await instagram.send({ post, session: IG, files, delivery: delivery() });
+    return asked.filter((call) => call.method === "POST" && /\/media\?/.test(call.url)).map((call) => call.form);
+  };
+
+  const [auto] = await created(reel("auto"), [video("v1")]);
+  assert.equal(auto.trial_params, JSON.stringify({ graduation_strategy: "SS_PERFORMANCE" }));
+  const [manual] = await created(reel("manual"), [video("v1")]);
+  assert.equal(manual.trial_params, JSON.stringify({ graduation_strategy: "MANUAL" }));
+
+  for (const [post, files] of [
+    [reel(null), [video("v1")]],
+    [{ description: "Saved before trial reels" , instagram: { shareToFeed: true, collaborators: [] } }, [video("v1")]],
+    [reel("auto"), [image("p1")]],
+    [reel("auto"), [video("v1"), image("p1")]],
+    [{ ...reel("auto"), story: true }, [video("v1")]],
+  ]) {
+    for (const form of await created(post, files)) assert.equal(form.trial_params, undefined);
+  }
+});
+
 test("Instagram: several files are a carousel of up to 10, its holder made once the items are ready", async (t) => {
   const asked = fakeGraph(t);
   const files = [video("v1"), ...Array.from({ length: 11 }, (_, index) => image(`p${index}`))];

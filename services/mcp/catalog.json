@@ -282,6 +282,20 @@
               }
             }
           },
+          "instagram": {
+            "type": "object",
+            "properties": {
+              "trialReel": {
+                "description": "Make a Reel (a post with one video) a trial reel, shown first to people who don't follow the account: auto shares it with followers if it does well, manual leaves that to the user in the Instagram app, off is a normal Reel. Default off.",
+                "type": "string",
+                "enum": [
+                  "off",
+                  "auto",
+                  "manual"
+                ]
+              }
+            }
+          },
           "repeat": {
             "description": "Repeat from the first day, for as long as the post stays scheduled.",
             "type": "object",
@@ -472,6 +486,21 @@
               "inbox": {
                 "description": "Send the video to the TikTok inbox instead of posting it to the profile. The person finishes it in TikTok.",
                 "type": "boolean"
+              }
+            }
+          },
+          "instagram": {
+            "description": "Changes to the copy's Instagram settings.",
+            "type": "object",
+            "properties": {
+              "trialReel": {
+                "description": "Make a Reel (a post with one video) a trial reel, shown first to people who don't follow the account: auto shares it with followers if it does well, manual leaves that to the user in the Instagram app, off is a normal Reel. Default off.",
+                "type": "string",
+                "enum": [
+                  "off",
+                  "auto",
+                  "manual"
+                ]
               }
             }
           }
@@ -685,6 +714,20 @@
               "inbox": {
                 "description": "Send the video to the TikTok inbox instead of posting it to the profile. The person finishes it in TikTok.",
                 "type": "boolean"
+              }
+            }
+          },
+          "instagram": {
+            "type": "object",
+            "properties": {
+              "trialReel": {
+                "description": "Make a Reel (a post with one video) a trial reel, shown first to people who don't follow the account: auto shares it with followers if it does well, manual leaves that to the user in the Instagram app, off is a normal Reel. Default off.",
+                "type": "string",
+                "enum": [
+                  "off",
+                  "auto",
+                  "manual"
+                ]
               }
             }
           },
