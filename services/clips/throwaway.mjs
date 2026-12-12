@@ -6,8 +6,8 @@ const LISTS = [
   "https://raw.githubusercontent.com/7c/fakefilter/main/txt/data.txt",
 ];
 const DAY = 86_400_000;
-// Ones seen getting a free scan that neither list has yet; add more as they turn up.
-const OURS = new Set(["blongmail.com", "kdns.fr", "mivomail.com", "otp3s.com", "tmailedu.com"]);
+// Ones seen getting a free scan that neither list has yet; add more as they turn up, here and in services/publisher/throwaway.mjs.
+const OURS = new Set(["blongmail.com", "fraspel.com", "kdns.fr", "mivomail.com", "otp3s.com", "tmailedu.com"]);
 
 const known = new Map(LISTS.map((url) => [url, new Set()]));
 
