@@ -92,7 +92,8 @@ export type HetznerServer =
     }
   | { problem: "not-found" | "refused" | "limited" | "no-answer" };
 
-export type AgentUsage = { model: string; usdPerMillion: number; spent: number; budget: number; freeSpent: number; resetsAt: string | null };
+/** hooksSpent and hooksBudget: Sonnet rewriting Clip Studio's hooks, on a day of its own (absent from older services). */
+export type AgentUsage = { model: string; usdPerMillion: number; spent: number; budget: number; freeSpent: number; resetsAt: string | null; hooksSpent?: number; hooksBudget?: number };
 
 /** The ElevenLabs plan behind Auto-captions (services/transcribe, /api/transcribe/usage). Credits are what ElevenLabs calls characters. */
 export type ElevenLabsPlan =
@@ -196,6 +197,7 @@ export function xSpend(report: Pick<AdminReport, "x_posts_month" | "x_links_mont
 export const captionSpend = (report: Pick<AdminReport, "caption_seconds_month" | "prices">) => (Number(report.caption_seconds_month) / 3600) * report.prices.captionHour;
 
 export const agentSpend = (agent: AgentUsage) => (agent.spent / 1_000_000) * agent.usdPerMillion;
+export const hooksSpend = (agent: AgentUsage) => ((agent.hooksSpent ?? 0) / 1_000_000) * agent.usdPerMillion;
 
 /** What paid plans bring in a month, as if everyone paid monthly. */
 export function monthlyRevenue(plans: Record<string, number>): number {
@@ -217,6 +219,7 @@ export function gauges(report: AdminReport, networks: NetworkSummary[], agent: A
     all.push({ source: "ElevenLabs", meter: { label: msg("Credits this period"), used: elevenLabs.used, limit: elevenLabs.limit, unit: "count", resetAt: elevenLabs.resetsAt } });
   }
   if (agent && agent.budget) all.push({ source: msg("Assistant"), meter: { label: msg("Spending cap today"), used: (agent.spent / agent.budget) * 100, limit: 100, unit: "percent", resetAt: agent.resetsAt } });
+  if (agent?.hooksBudget) all.push({ source: msg("Clip hooks"), meter: { label: msg("Spending cap today"), used: ((agent.hooksSpent ?? 0) / agent.hooksBudget) * 100, limit: 100, unit: "percent" } });
   const machine = report.server?.machine;
   if (machine) {
     for (const meter of machineMeters(machine)) all.push({ source: msg("Server"), meter });

@@ -10,6 +10,7 @@ import {
   NEAR,
   NETWORK_NAMES,
   agentSpend,
+  hooksSpend,
   attention,
   captionSpend,
   gauges,
@@ -144,6 +145,18 @@ function CostsSection(props: { report: AdminReport; agent: AgentUsage | null }) 
             <>
               <MeterRow meter={{ label: t("Assistant, share of today's spending cap"), used: agent().budget ? (agent().spent / agent().budget) * 100 : 0, limit: 100, unit: "percent" }} />
               <Row label={t("Assistant today, in dollars")} hint={t("cap {cap}", { cap: usd((agent().budget / 1_000_000) * agent().usdPerMillion) })} value={usd(agentSpend(agent()))} />
+              <Show when={agent().hooksBudget}>
+                {(cap) => (
+                  <>
+                    <MeterRow meter={{ label: t("Clip hooks, share of today's spending cap"), used: ((agent().hooksSpent ?? 0) / cap()) * 100, limit: 100, unit: "percent" }} />
+                    <Row
+                      label={t("Clip hooks today, in dollars")}
+                      hint={t("Sonnet, cap {cap}; past it, clips keep their first hooks", { cap: usd((cap() / 1_000_000) * agent().usdPerMillion) })}
+                      value={usd(hooksSpend(agent()))}
+                    />
+                  </>
+                )}
+              </Show>
             </>
           )}
         </Show>
