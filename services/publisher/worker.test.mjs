@@ -342,23 +342,29 @@ test("a post isn't marked as posted while the account it was moved to hasn't bee
   assert.equal(entry.post.status, "posted");
 });
 
-test("a send waiting to retry on a post edited past the account cap still goes out", async () => {
-  let busy = true;
-  const send = (name) => {
-    if (name === "tiktok" && busy) throw new PublishError("TikTok is busy.", { retry: true });
-    return { state: "sent", publishId: `${name}-id` };
-  };
-  const entry = scheduled({ accounts: { tiktok: ["tt1"], youtube: ["yt1"] } });
-  const { db, worker, calls, advance } = setup({ posts: [entry], send });
-  await worker.tick();
-  busy = false;
-  entry.post.accounts = { ...entry.post.accounts, tiktok: ["tt1", ...Array.from({ length: MOST_ACCOUNTS }, (_, i) => `x${i}`)] };
-  advance(10 * 60_000);
-  await worker.dispatch();
-  await worker.pool.idle(() => null);
-  assert.deepEqual(db.tables.post_deliveries.filter((row) => row.platform === "tiktok").map((row) => [row.connection_id, row.state]), [["tt1", "sent"]]);
-  assert.ok(calls.some((call) => call.connection === "tt1"));
-});
+for (const kept of [true, false]) {
+  test(`a send waiting to retry on a post edited past the account cap fails with why${kept ? "" : ", its account left out"}`, async () => {
+    let busy = true;
+    const send = (name) => {
+      if (name === "tiktok" && busy) throw new PublishError("TikTok is busy.", { retry: true });
+      return { state: "sent", publishId: `${name}-id` };
+    };
+    const entry = scheduled({ accounts: { tiktok: ["tt1"], youtube: ["yt1"] } });
+    const { db, worker, calls, advance } = setup({ posts: [entry], send });
+    await worker.tick();
+    busy = false;
+    const others = Array.from({ length: MOST_ACCOUNTS + (kept ? 0 : 1) }, (_, i) => `x${i}`);
+    entry.post.accounts = { ...entry.post.accounts, tiktok: kept ? ["tt1", ...others] : others };
+    advance(10 * 60_000);
+    await worker.dispatch();
+    await worker.pool.idle(() => null);
+    const tiktok = db.tables.post_deliveries.filter((row) => row.platform === "tiktok");
+    assert.deepEqual(tiktok.map((row) => [row.connection_id, row.state]), [["tt1", "failed"]]);
+    assert.match(tiktok[0].error, /names more than 100 TikTok accounts/);
+    assert.equal(calls.filter((call) => call.name === "tiktok").length, 1);
+    assert.equal(entry.post.status, "scheduled");
+  });
+}
 
 test("a send that may work later is tried again with a wait, then fails for good", async () => {
   const { db, worker, calls, advance } = setup({

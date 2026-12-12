@@ -461,7 +461,7 @@ export function createWorker({
   }
 
   // Only an account still connected: one disconnected meanwhile fails, so someone hears to reconnect it.
-  // Over the cap no account counts as picked, which isn't the same as this one being taken off.
+  // Over the cap no account counts as picked, which isn't the same as this one being taken off: stillWanted fails it.
   const takenOff = (row, post, connections) =>
     !!post?.platforms?.includes(row.platform) &&
     !post.paused &&
@@ -483,6 +483,7 @@ export function createWorker({
     if (post.paused) return "The post was paused before it went out.";
     if (awaitingApproval(post)) return "The post was sent for approval before it went out.";
     if (!post.platforms?.includes(row.platform)) return `${NAMES[row.platform]} was taken off the post before it went out.`;
+    if (namedOn(post, row.platform).length > MOST_ACCOUNTS) return noAccount(post, row.platform, []);
     if (row.requested) return null;
     if (post.status !== "scheduled") return "The post was moved to drafts before it went out.";
     const dueAt = dueAtOf(post, zone, row.occurrence);
