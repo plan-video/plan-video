@@ -4,13 +4,13 @@ import test from "node:test";
 import { PublishError } from "./errors.mjs";
 import { fakeDb } from "./fake-db.mjs";
 import { FREE_POSTS_PER_MONTH, OVER_MONTH, createPlanLimits } from "./plans.mjs";
-import { GRACE_MS, LATE, accountsFor, createWorker, nextUuid } from "./worker.mjs";
+import { GRACE_MS, LATE, MOST_ACCOUNTS, MOST_LATE_RUNS, accountsFor, createWorker, nextUuid } from "./worker.mjs";
 
 const T0 = Date.parse("2026-10-12T16:00:00Z");
 const VIDEO = { key: "posts/u1/p1", size: 10, type: "video/mp4", kind: "video" };
 const picture = (id) => ({ key: `posts/u1/${id}`, size: 10, type: "image/jpeg", kind: "image" });
 
-function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0, wait = async () => {} } = {}) {
+function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0, planRows, wait = async () => {} } = {}) {
   let clock = T0;
   const stored = new Map([["p1", file]]);
   const looked = [];
@@ -53,6 +53,7 @@ function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0,
       media,
       networks: { tiktok: network("tiktok"), youtube: network("youtube"), bluesky: network("bluesky"), linkedin },
       sendFrom,
+      planRows,
       wait,
       now: () => clock,
       log: { error() {} },
@@ -181,7 +182,46 @@ test("a series naming thousands of accounts with weeks of missed runs plans in m
   const started = performance.now();
   await worker.tick();
   assert.ok(performance.now() - started < 3000, `planning took ${Math.round(performance.now() - started)} ms`);
-  assert.equal(db.tables.post_deliveries.length, 61 * networks.length);
+  assert.equal(db.tables.post_deliveries.length, (MOST_LATE_RUNS + 1) * networks.length);
+});
+
+test("a network naming more accounts than any plan has fails there with a reason, and the others go out", async () => {
+  const many = (count) => Array.from({ length: count }, (_, i) => `tt${i}`);
+  const connections = [...many(MOST_ACCOUNTS + 1).map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
+  const { db, worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS + 1) } }), connections }] });
+  await worker.tick();
+  assert.deepEqual(calls.map((call) => call.name), ["youtube"]);
+  const tiktok = db.tables.post_deliveries.filter((row) => row.platform === "tiktok");
+  assert.deepEqual(tiktok.map((row) => [row.connection_id, row.state]), [["none", "failed"]]);
+  assert.match(tiktok[0].error, /more than 100 TikTok accounts/);
+
+  const fine = setup({ posts: [{ ...scheduled({ platforms: ["tiktok"], accounts: { tiktok: many(MOST_ACCOUNTS) } }), connections }] });
+  await fine.worker.tick();
+  assert.equal(fine.calls.length, MOST_ACCOUNTS);
+});
+
+test("a series missed for months gets rows for its last month of runs", async () => {
+  const series = scheduled({ day: "2026-06-01", recurrence: "every:1:day", platforms: ["tiktok"] });
+  const { db, worker } = setup({ posts: [series], sendFrom: Date.parse("2026-05-01T00:00:00Z") });
+  await worker.tick();
+  const late = db.tables.post_deliveries.filter((row) => row.error === LATE).map((row) => row.occurrence).sort();
+  assert.equal(late.length, MOST_LATE_RUNS);
+  assert.equal(late.at(-1), "2026-10-11");
+});
+
+test("one person's flood of rows waits its turn and doesn't hold up anyone else's post", async () => {
+  const bluesky = (user, id) => ({
+    ...scheduled({ id, platforms: ["bluesky"], accounts: { bluesky: ["b1", "b2", "b3"] } }),
+    user_id: user,
+    connections: ["b1", "b2", "b3"].map((account) => ({ id: account, platform: "bluesky" })),
+  });
+  const { db, worker } = setup({ posts: [bluesky("u1", "p1"), bluesky("u1", "p2"), bluesky("u1", "p3"), bluesky("u2", "q1")], planRows: 3 });
+  await worker.tick();
+  const planned = () => [...new Set(db.tables.post_deliveries.map((row) => `${row.user_id}/${row.post_id}`))].sort();
+  assert.deepEqual(planned(), ["u1/p1", "u2/q1"]);
+  for (let tick = 0; tick < 4; tick++) await worker.tick();
+  assert.deepEqual(planned(), ["u1/p1", "u1/p2", "u1/p3", "u2/q1"]);
+  assert.equal(db.tables.post_deliveries.length, 12);
 });
 
 test("a run that went out stays sent once it's over a day old", async () => {

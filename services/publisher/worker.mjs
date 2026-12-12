@@ -17,6 +17,14 @@ const LIMIT_SLACK_MS = 60 * 60_000;
 export const LATE = "This post's time passed over a day ago while plan.video couldn't send it, so it didn't go out. Post it now, or give it a new time.";
 export const AWAITING_APPROVAL = "This post is waiting for approval. Once it's approved it goes out at its time.";
 export const NEEDS_APPROVAL = "Posts in this workspace need approval before they go out. Ask for approval instead.";
+/** Past every plan's accounts. Anyone can list made-up accounts in their own account state, so planning stops here. */
+export const MOST_ACCOUNTS = 100;
+/** A post missed for longer (publisher down, or a series saved starting long ago) gets a row for its last month of runs. */
+export const MOST_LATE_RUNS = 31;
+/** One person's share of a planning pass; their other posts wait for the next one. */
+export const PLAN_ROWS = 20_000;
+/** Failed sends noted for one person in a pass, so a flood of them can't hold up anyone else's planning. */
+const PLAN_NOTICES = 100;
 /** Slack for a post saved as due "now" whose time was given a few moments after its minute. */
 const TIMED_SLACK_MS = 5 * 60_000;
 const BACKOFF_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000];
@@ -79,6 +87,7 @@ function namedOn(post, platform) {
 // Only a post naming no account here falls back to the one connected; a post whose named
 // accounts were all removed goes out from none, never from an account nobody picked.
 export function accountsFor(post, platform, connections) {
+  if (namedOn(post, platform).length > MOST_ACCOUNTS) return [];
   const list = [...new Set(connections.filter((item) => item.platform === platform && ID.test(item.id ?? "")).map((item) => item.id))];
   const chosen = new Set(namedOn(post, platform));
   if (chosen.size) return list.filter((id) => chosen.has(id));
@@ -87,6 +96,7 @@ export function accountsFor(post, platform, connections) {
 
 function noAccount(post, platform, connections) {
   const name = NAMES[platform];
+  if (namedOn(post, platform).length > MOST_ACCOUNTS) return `This post names more than ${MOST_ACCOUNTS} ${name} accounts. Pick fewer, then post it.`;
   if (!connections.some((item) => item.platform === platform)) return `Connect ${name} in Connections, then post it.`;
   if (namedOn(post, platform).length) return `Its ${name} account was removed. Pick which ${name} account it goes out from, then post it.`;
   return `Pick which ${name} account it goes out from, then post it.`;
@@ -113,6 +123,7 @@ export function createWorker({
   sendsAtOnce = SENDS_AT_ONCE,
   perUser = PER_USER,
   memoryBudget = MEMORY_BUDGET,
+  planRows = PLAN_ROWS,
   wait = pause,
   now = () => Date.now(),
   log = console,
@@ -253,7 +264,15 @@ export function createWorker({
 
     const byUser = new Map();
     const failing = new Map();
-    for (const { row, item, look } of items) {
+    const waiting = new Set();
+    for (const entry of items) {
+      const { row, item, look } = entry;
+      if ((byUser.get(row.user_id)?.length ?? 0) >= planRows) {
+        waiting.add(entry);
+        continue;
+      }
+      // Gives the sends a turn between posts.
+      await new Promise((resolve) => setImmediate(resolve));
       if (!row.post || !isPost(row.post)) {
         if (row.post) skipped.add(row.user_id, new Error("unreadable post"));
         continue;
@@ -263,7 +282,7 @@ export function createWorker({
         const timed = timedFor(item, at);
         const planned = Date.parse(row.planned_through ?? "");
         const lateFrom = Math.max(Number.isFinite(planned) ? planned : sendFrom, sendFrom, timed);
-        const late = runsBetween(item.post, item.time_zone, lateFrom, from);
+        const late = runsBetween(item.post, item.time_zone, lateFrom, from).slice(-MOST_LATE_RUNS);
         const runs = runsBetween(item.post, item.time_zone, Math.max(from, timed), at);
         const next = nextRunAfter(item.post, item.time_zone, at);
         look.next_run_at = next === null ? null : iso(next);
@@ -274,7 +293,8 @@ export function createWorker({
         ];
         for (const made of rows) if (made.state === "failed") failing.set(keyOf(made), item);
         if (!byUser.has(item.user_id)) byUser.set(item.user_id, []);
-        byUser.get(item.user_id).push(...rows);
+        const kept = byUser.get(item.user_id);
+        for (const made of rows) kept.push(made);
       } catch (error) {
         skipped.add(item.user_id, error);
         Object.assign(look, { next_run_at: iso(at + RETRY_LOOK_MS), planned_through: row.planned_through ?? null });
@@ -287,9 +307,12 @@ export function createWorker({
       try {
         const inserted = await db.insertNew("post_deliveries", rows, "user_id,post_id,occurrence,platform,connection_id");
         made += inserted.length;
+        let noted = 0;
         for (const row of inserted) {
           const item = failing.get(keyOf(row));
-          if (row.state === "failed" && item) await notices?.failed(row, { post: item.post, zone: zoneOrUtc(item.post.timeZone ?? item.time_zone), message: row.error });
+          if (row.state !== "failed" || !item || noted >= PLAN_NOTICES) continue;
+          noted += 1;
+          await notices?.failed(row, { post: item.post, zone: zoneOrUtc(item.post.timeZone ?? item.time_zone), message: row.error });
         }
         await retryClashes(userId, rows, new Set(inserted.map(keyOf)));
       } catch (error) {
@@ -299,7 +322,8 @@ export function createWorker({
         }
       }
     }
-    await db.rpc("publisher_schedule", { items: items.map(({ look }) => look) });
+    // A post left for the next pass keeps its look, so it's still due.
+    await db.rpc("publisher_schedule", { items: items.filter((entry) => !waiting.has(entry)).map(({ look }) => look) });
     return made;
   }
 
