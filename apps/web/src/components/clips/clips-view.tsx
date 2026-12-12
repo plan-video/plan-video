@@ -26,7 +26,8 @@ import { track } from "@/lib/analytics";
 import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
-import { billingAccount } from "@/lib/billing";
+import { billingAccount, syncPlan } from "@/lib/billing";
+import { takeHeldScan } from "@/lib/held-scan";
 import { TRIAL_CLIP_SCANS, TRIAL_DAYS } from "@/lib/plans";
 import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
@@ -316,6 +317,35 @@ export function DashboardClipsView() {
       find(pasted);
     }),
   );
+  // Back from Checkout: the plan is read from Stripe now, then the stream they went to pay for is clipped.
+  let heldChecked = false;
+  createEffect(
+    on([userId, loaded], ([user, ready]) => {
+      if (!user || !ready || heldChecked) return;
+      heldChecked = true;
+      const held = takeHeldScan(user);
+      if (params.checkout !== "success") return;
+      setParams({ checkout: undefined }, { replace: true });
+      track("checkout_completed", { from: "clips" });
+      const reopen = () => {
+        if (!held) return;
+        setLink(held.link);
+        find(held.link, held.again);
+      };
+      void syncPlan()
+        .then(({ level, trialRefused }) => {
+          if (trialRefused) {
+            toast.error(t("This payment method has had a free trial before, so the trial was stopped and nothing was charged. Pick a plan to start it today."), { duration: 12_000 });
+            return;
+          }
+          if (!held) return;
+          if (level < 2) return reopen();
+          toast.success(held.trial ? t("Your free trial has started. Finding clips now.") : t("You're on Creator now. Finding clips now."));
+          startFinding({ link: held.link, again: held.again }, { find: held.find, ...(held.range ? { range: held.range } : {}) });
+        })
+        .catch(reopen);
+    }),
+  );
   createEffect(
     on(loaded, (ready) => {
       const files = ready ? takeHandedUploads() : [];
@@ -489,6 +519,18 @@ export function DashboardClipsView() {
     () => (!inGuestMode() && auth.user() && !auth.isPro() ? auth.user()!.id : undefined),
     () => billingAccount().catch(() => null),
   );
+  /** Read as the Find sheet opens, so Free's used scan is offered there instead of refused after. */
+  const [askScans] = createResource(
+    () => {
+      const id = userId();
+      return asking() && id && !inGuestMode() ? { id, level: auth.accessLevel(), ask: asking() } : undefined;
+    },
+    ({ id, level }) => clipScans(id, level).catch(() => null),
+  );
+  const findSpent = () => {
+    const now = askScans();
+    return now && !billing.loading && now.left <= 0 && !now.monthly && !now.trial ? { trialDays: trialDays() } : undefined;
+  };
   /** Free with a trial still to take: the offer stands where "Find clips again" was, since Free's rescans are mostly used up. */
   const trialDays = () => (auth.isPro() ? 0 : (billing()?.trialDays ?? 0));
 
@@ -587,6 +629,7 @@ export function DashboardClipsView() {
       </DashboardPageHeader>
       <FindClipsSheet
         ask={asking()}
+        spent={findSpent()}
         onClose={() => setAsking(null)}
         onFind={startFinding}
         onOpen={(id) => {

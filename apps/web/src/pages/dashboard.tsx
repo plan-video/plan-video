@@ -394,8 +394,11 @@ export function DashboardPage() {
 
   /** Read now: the invite effect takes it off the address. Someone joining a team has that team's accounts already. */
   const cameByInvite = !!params.invite;
-  /** Read now too: Clip Studio takes it off the address. A stream link pasted on the homepage goes to its clips first; the guide waits for the next visit. */
-  const cameWithLink = typeof params.link === "string";
+  /**
+   * Read now too: Clip Studio takes these off the address. A stream link pasted on the homepage goes to its clips first,
+   * as does a stream paid for at Checkout; the guide waits for the next visit.
+   */
+  const cameWithLink = typeof params.link === "string" || (params.dashboard === "clips" && params.checkout === "success");
   const onboarding = () => {
     const user = auth.user();
     if (!user || auth.isGuest() || cameWithLink) return false;

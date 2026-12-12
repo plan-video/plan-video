@@ -32,7 +32,8 @@ function loadingScreenUp(): Accessor<boolean> {
 export function PurchaseSuccess() {
   const [params, setParams] = useSearchParams();
   const loading = loadingScreenUp();
-  const open = createMemo(() => (shown() || params.checkout === "success") && !loading());
+  // Clip Studio greets a return from Checkout itself, with the scan it was sent to start.
+  const open = createMemo(() => (shown() || (params.checkout === "success" && params.dashboard !== "clips")) && !loading());
 
   const close = (next?: string) => {
     setShown(false);

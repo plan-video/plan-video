@@ -242,6 +242,18 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   assert.equal(paid.get("payment_method_types[0]"), null);
 });
 
+test("checkout sends Clip Studio's buyers back to Clip Studio, anyone else to Billing", async (t) => {
+  const urls = async (body) => {
+    t.mock.restoreAll();
+    const { sent } = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly", ...body }, listed([]));
+    const session = sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
+    return [session.get("success_url"), session.get("cancel_url")];
+  };
+  assert.deepEqual(await urls({ back: "clips" }), ["https://plan.test/dashboard?dashboard=clips&checkout=success", "https://plan.test/dashboard?dashboard=clips"]);
+  assert.deepEqual(await urls({}), ["https://plan.test/dashboard?dashboard=billing&checkout=success", "https://plan.test/dashboard?dashboard=billing"]);
+  assert.deepEqual(await urls({ back: "https://evil.test" }), ["https://plan.test/dashboard?dashboard=billing&checkout=success", "https://plan.test/dashboard?dashboard=billing"]);
+});
+
 test("a switch during the trial happens now, charges nothing, keeps the trial and undoes a cancel", async (t) => {
   const trialing = { id: "sub_t", status: "trialing", cancel_at: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_pro_monthly" } }] } };
   const { status, answer, sent } = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly" }, listed([trialing]));

@@ -466,7 +466,10 @@ async function portalConfiguration(env) {
   return id;
 }
 
-const billingUrl = (env, extra = "") => `${env.publicUrl}/dashboard?dashboard=billing${extra}`;
+const pageUrl = (env, page, extra = "") => `${env.publicUrl}/dashboard?dashboard=${page}${extra}`;
+const billingUrl = (env, extra = "") => pageUrl(env, "billing", extra);
+/** Dashboard pages Checkout may return to; Clip Studio picks up the stream it was about to clip. */
+const BACK_PAGES = new Set(["billing", "clips"]);
 
 function text(body, key) {
   return typeof body[key] === "string" ? body[key] : "";
@@ -609,6 +612,7 @@ async function checkout(env, user, body) {
   const lines = [{ price, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice, quantity: extras }] : [])];
   const currency = checkoutCurrency(text(body, "currency"), billed, lines.map((line) => line.price));
   const trial = trialAllowed(subscriptions) && trialFitsUpi(currency, lines);
+  const back = BACK_PAGES.has(text(body, "back")) ? text(body, "back") : "billing";
   const params = {
     mode: "subscription",
     customer,
@@ -617,8 +621,8 @@ async function checkout(env, user, body) {
     // No limit on payment methods: Stripe's Managed Payments, which sells for us, refuses one with a 400.
     client_reference_id: user.id,
     line_items: lines.map((line) => ({ price: line.price.id, quantity: line.quantity })),
-    success_url: billingUrl(env, "&checkout=success"),
-    cancel_url: billingUrl(env),
+    success_url: pageUrl(env, back, "&checkout=success"),
+    cancel_url: pageUrl(env, back),
     allow_promotion_codes: true,
     billing_address_collection: "auto",
     tax_id_collection: { enabled: true },

@@ -2,20 +2,29 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
+import { useAuth } from "@/context/auth";
+import { track } from "@/lib/analytics";
+import { startCheckout } from "@/lib/billing";
 import { clock } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
+import { holdScan } from "@/lib/held-scan";
 import { msg, t } from "@/lib/i18n";
+import { PLANS, formatPrice } from "@/lib/plans";
 import { findsHighlights, lookUpStream, type ScanFind, type ScanRange } from "@/lib/stream-clips";
 
 /** What's known of a stream before finding clips in it: a channel's listing has it all, a pasted link nothing. */
 export type StreamShown = { title: string; seconds: number; game: string; poster?: string | null; channel?: string };
 export type FindAsk = { link: string; again?: boolean; video?: StreamShown; found?: string };
 export type FindChoice = { find: ScanFind; range?: ScanRange };
+/** Free's one scan is used, so Creator is offered where the scan would be refused; `trialDays` is 0 once the trial is taken. */
+export type FindSpent = { trialDays: number };
+
+const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 
 const FINDS: { value: ScanFind; label: string }[] = [
   { value: "both", label: msg("Both") },
@@ -27,7 +36,7 @@ const FINDS: { value: ScanFind; label: string }[] = [
 const STEP = 60;
 
 /** Asks what to find in a stream, and where, before finding clips in it. */
-export function FindClipsSheet(props: { ask: FindAsk | null; onClose(): void; onFind(ask: FindAsk, choice: FindChoice): void; onOpen(id: string): void }) {
+export function FindClipsSheet(props: { ask: FindAsk | null; spent?: FindSpent; onClose(): void; onFind(ask: FindAsk, choice: FindChoice): void; onOpen(id: string): void }) {
   // Kept while the sheet closes, so it doesn't empty as it fades.
   const [shown, setShown] = createSignal<FindAsk | null>(null);
   createEffect(() => props.ask && setShown(props.ask));
@@ -37,7 +46,7 @@ export function FindClipsSheet(props: { ask: FindAsk | null; onClose(): void; on
         <DialogContent class="flex w-[min(480px,calc(100%-2rem))] flex-col gap-5 p-5 sm:max-w-none" onOpenAutoFocus={(event: Event) => event.preventDefault()}>
           <DialogTitle class="text-[15px] font-medium">{t("Find clips")}</DialogTitle>
           <Show when={shown()} keyed>
-            {(ask) => <Choices ask={ask} onFind={(choice) => props.onFind(ask, choice)} onOpen={props.onOpen} />}
+            {(ask) => <Choices ask={ask} spent={props.spent} onFind={(choice) => props.onFind(ask, choice)} onOpen={props.onOpen} />}
           </Show>
         </DialogContent>
       </DialogPortal>
@@ -45,7 +54,7 @@ export function FindClipsSheet(props: { ask: FindAsk | null; onClose(): void; on
   );
 }
 
-function Choices(props: { ask: FindAsk; onFind(choice: FindChoice): void; onOpen(id: string): void }) {
+function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindChoice): void; onOpen(id: string): void }) {
   const abort = new AbortController();
   onCleanup(() => abort.abort());
   const [video] = createResource(() => props.ask.video ?? lookUpStream(props.ask.link, { signal: abort.signal }));
@@ -58,12 +67,13 @@ function Choices(props: { ask: FindAsk; onFind(choice: FindChoice): void; onOpen
   // The last step can fall short of the stream's end.
   const shownEnd = () => (span()[1] >= seconds() - STEP ? seconds() : span()[1]);
 
-  const start = () => {
+  const choice = (): FindChoice => {
     const from = span()[0];
     const end = shownEnd();
     const whole = !range() || (from <= 0 && end >= seconds());
-    props.onFind({ find: highlights() ? find() : "both", ...(whole ? {} : { range: { from, to: end } }) });
+    return { find: highlights() ? find() : "both", ...(whole ? {} : { range: { from, to: end } }) };
   };
+  const start = () => props.onFind(choice());
 
   return (
     <>
@@ -127,12 +137,17 @@ function Choices(props: { ask: FindAsk; onFind(choice: FindChoice): void; onOpen
         </section>
       </Show>
 
+      <Show when={props.spent}>
+        {(spent) => <SpentOffer trialDays={spent().trialDays} link={props.ask.link} again={!!props.ask.again || !!props.ask.found} choice={choice} found={props.ask.found} onOpen={props.onOpen} />}
+      </Show>
       <Show
-        when={props.ask.found}
+        when={!props.spent && props.ask.found}
         fallback={
-          <Button class="h-9 w-full text-[13px] font-medium" onClick={start}>
-            {props.ask.again ? t("Find clips again") : t("Find clips")}
-          </Button>
+          <Show when={!props.spent}>
+            <Button class="h-9 w-full text-[13px] font-medium" onClick={start}>
+              {props.ask.again ? t("Find clips again") : t("Find clips")}
+            </Button>
+          </Show>
         }
       >
         {(id) => (
@@ -147,5 +162,42 @@ function Choices(props: { ask: FindAsk; onFind(choice: FindChoice): void; onOpen
         )}
       </Show>
     </>
+  );
+}
+
+/** In place of the Find button: Creator, for this stream, before the server would refuse the scan. */
+function SpentOffer(props: { trialDays: number; link: string; again: boolean; choice(): FindChoice; found?: string; onOpen(id: string): void }) {
+  const auth = useAuth();
+  const [opening, setOpening] = createSignal(false);
+  const trial = () => props.trialDays > 0;
+  onMount(() => track("clips_limit_shown", { code: "clips_free_spent", at: "find" }));
+  const start = async () => {
+    track("clips_limit_chosen", { code: "clips_free_spent", choice: trial() ? "start_trial" : "upgrade", at: "find" });
+    setOpening(true);
+    const userId = auth.user()?.id;
+    if (userId) holdScan(userId, { link: props.link, again: props.again, trial: trial(), ...props.choice() });
+    await startCheckout("creator", "monthly", undefined, "clips_limit", "clips");
+    setOpening(false);
+  };
+  return (
+    <div class="flex flex-col gap-2.5">
+      <p class="text-[13px] text-muted-foreground">
+        {trial()
+          ? t("Your free scan is used. Try Creator free for {days} days.", { days: props.trialDays })
+          : t("Your free scan is used. Creator is {price} a month.", { price: formatPrice(CREATOR.price.monthly) })}
+      </p>
+      <div class={cx("grid gap-2", props.found && "grid-cols-2")}>
+        <Show when={props.found}>
+          {(id) => (
+            <Button variant="secondary" class="h-9 text-[13px] font-medium" onClick={() => props.onOpen(id())}>
+              {t("Open clips")}
+            </Button>
+          )}
+        </Show>
+        <Button class="h-9 w-full text-[13px] font-medium" disabled={opening()} onClick={() => void start()}>
+          {trial() ? t("Find clips with a free trial") : t("Find clips with {plan}", { plan: t(CREATOR.name) })}
+        </Button>
+      </div>
+    </div>
   );
 }
