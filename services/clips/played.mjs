@@ -7,16 +7,20 @@ import { rm } from "node:fs/promises";
 
 const KEEP_MS = 10 * 60_000;
 const MOST_BYTES = 2 * 1024 ** 3;
+// A read under way keeps its open file: removing it only takes the name.
+const removeDir = (dir) => void rm(dir, { recursive: true, force: true }).catch(() => {});
 
 export class Played {
   /** @type {Map<string, { dir: string; file: string; size: number; timer: ReturnType<typeof setTimeout> }>} */
   #kept = new Map();
   #keepMs;
   #mostBytes;
+  #remove;
 
-  constructor({ keepMs = KEEP_MS, mostBytes = MOST_BYTES } = {}) {
+  constructor({ keepMs = KEEP_MS, mostBytes = MOST_BYTES, remove = removeDir } = {}) {
     this.#keepMs = keepMs;
     this.#mostBytes = mostBytes;
+    this.#remove = remove;
   }
 
   /** Takes over `dir`, which holds `file`, and returns the id it's read by; the oldest go when they don't all fit. */
@@ -50,8 +54,7 @@ export class Played {
     if (!entry) return;
     this.#kept.delete(id);
     clearTimeout(entry.timer);
-    // A read under way keeps its open file: removing it only takes the name.
-    void rm(entry.dir, { recursive: true, force: true }).catch(() => {});
+    this.#remove(entry.dir);
   }
 
   #expire(id) {

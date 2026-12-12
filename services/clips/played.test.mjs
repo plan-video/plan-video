@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,10 +14,8 @@ async function clipFile(bytes = Buffer.from("0123456789")) {
   return { dir, file, size: bytes.length };
 }
 
-const gone = async (dir) => {
-  for (let i = 0; i < 50 && existsSync(dir); i++) await new Promise((resolve) => setImmediate(resolve));
-  return !existsSync(dir);
-};
+/** A kept clip as `Played` sees it: removing its folder is the test's to watch. */
+const named = (name, size = 10) => ({ dir: `/kept/${name}`, file: `/kept/${name}/clip.mp4`, size });
 
 test("byte ranges as a player asks for them, within the file", () => {
   assert.deepEqual(byteRange("bytes=0-", 10), [0, 9]);
@@ -36,24 +33,24 @@ test("byte ranges as a player asks for them, within the file", () => {
 
 test("a kept clip goes after minutes unread, and each read gives it the full time again", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const played = new Played({ keepMs: 60_000 });
-  const clip = await clipFile();
+  const removed = [];
+  const played = new Played({ keepMs: 60_000, remove: (dir) => removed.push(dir) });
+  const clip = named("a");
   const id = played.keep(clip.dir, clip.file, clip.size);
   t.mock.timers.tick(50_000);
   assert.ok(played.get(id));
   t.mock.timers.tick(50_000);
   assert.ok(played.get(id), "read 50 s ago");
+  assert.deepEqual(removed, []);
   t.mock.timers.tick(60_000);
   assert.equal(played.get(id), null);
-  assert.ok(await gone(clip.dir));
+  assert.deepEqual(removed, [clip.dir]);
 });
 
-test("over the room, the clips read longest ago go first, never the one just kept", async () => {
-  const played = new Played({ mostBytes: 25 });
-  const a = await clipFile();
-  const b = await clipFile();
-  const c = await clipFile();
-  const big = await clipFile(Buffer.alloc(40));
+test("over the room, the clips read longest ago go first, never the one just kept", () => {
+  const removed = [];
+  const played = new Played({ mostBytes: 25, remove: (dir) => removed.push(dir) });
+  const [a, b, c, big] = [named("a"), named("b"), named("c"), named("big", 40)];
   const idA = played.keep(a.dir, a.file, a.size);
   const idB = played.keep(b.dir, b.file, b.size);
   played.get(idA);
@@ -61,16 +58,18 @@ test("over the room, the clips read longest ago go first, never the one just kep
   assert.equal(played.get(idB), null);
   assert.ok(played.get(idA));
   assert.ok(played.get(idC));
-  assert.ok(await gone(b.dir));
+  assert.deepEqual(removed, [b.dir]);
   const idBig = played.keep(big.dir, big.file, big.size);
   assert.ok(played.get(idBig));
   assert.equal(played.get(idA), null);
   assert.equal(played.get(idC), null);
+  assert.deepEqual(removed, [b.dir, a.dir, c.dir]);
   assert.equal(played.get("not-an-id"), null);
 });
 
 test("a player reads the part it asks for, and learns the whole size", async (t) => {
   const clip = await clipFile();
+  t.after(() => rm(clip.dir, { recursive: true, force: true }));
   const server = createServer((req, res) => void sendPlayed(req, res, clip));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
