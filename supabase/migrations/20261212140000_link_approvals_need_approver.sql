@@ -1,3 +1,16 @@
+-- The rule outlives a move to a plan without a team, where it no longer applies.
+create or replace function public.members_need_approval(owner uuid, workspace text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.team_plan(owner) and coalesce((
+    select r.members_need_approval from public.workspace_rules r where r.owner_id = owner and r.workspace_id = workspace
+  ), false);
+$$;
+
 -- A preview link is enough to approve, except where members need approval: a member can always
 -- open their own post's link signed out, so there only a signed-in owner or admin decides.
 create or replace function public.may_review_by_link(owner uuid, workspace text)

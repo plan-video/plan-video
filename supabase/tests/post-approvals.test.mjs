@@ -215,6 +215,16 @@ test("where members need approval, a member can't schedule or change a scheduled
   assert.equal((await rpc(admin.token, "get_post_preview", { preview })).canReview, true);
   assert.equal((await rpc(admin.token, "review_post_preview", { preview, decision: "approved", name: "Admin" })).state, "approved");
 
+  // The rule outlives a move to a plan without a team, where it no longer applies: the link approves again.
+  await made(owner, post("ap-8c", pending()));
+  const kept = await share("ap-8c");
+  await setLevel(owner.id, 2);
+  const shown = await rpc(visitor.token, "get_post_preview", { preview: kept });
+  assert.equal(shown.canReview, true);
+  assert.equal(shown.teamApproves, false);
+  assert.equal((await rpc(visitor.token, "review_post_preview", { preview: kept, decision: "approved", name: "Client" })).state, "approved");
+  await setLevel(owner.id, 3);
+
   await rpc(owner.token, "set_workspace_rules", { owner: owner.id, workspace: W1, need_approval: false });
   assert.equal((await insert(member, post("ap-11", { status: "scheduled" }))).status, 201);
 });
