@@ -16,16 +16,16 @@ import { isReloadingAfterModuleError } from './components/route-error'
 // Sentry starts after load so the first paint doesn't wait; earlier errors are kept and sent then.
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN as string | undefined
 if (import.meta.env.PROD && sentryDsn) {
-  const early: unknown[] = []
+  const early: { error: unknown; filename?: string }[] = []
   // An error event can come without an error (a ResizeObserver loop, another site's script); Sentry would file it as "null".
   const keep = (event: ErrorEvent | PromiseRejectionEvent) => {
     const error = event instanceof ErrorEvent ? event.error : event.reason
-    if (error != null) early.push(error)
+    if (error != null) early.push({ error, filename: event instanceof ErrorEvent ? event.filename : undefined })
   }
   window.addEventListener('error', keep)
   window.addEventListener('unhandledrejection', keep)
   const start = () =>
-    void Promise.all([import('@sentry/solid'), import('./lib/sentry-scrub')]).then(([{ init, captureException }, { FOREIGN_ERRORS, OWN_SCRIPTS, scrubBreadcrumb, scrubEvent }]) => {
+    void Promise.all([import('@sentry/solid'), import('./lib/sentry-scrub')]).then(([{ init, captureException }, { FOREIGN_ERRORS, OWN_SCRIPTS, raisedByOwnScript, scrubBreadcrumb, scrubEvent }]) => {
       init({
         dsn: sentryDsn,
         allowUrls: [OWN_SCRIPTS],
@@ -39,7 +39,7 @@ if (import.meta.env.PROD && sentryDsn) {
       })
       window.removeEventListener('error', keep)
       window.removeEventListener('unhandledrejection', keep)
-      for (const error of early) captureException(error)
+      for (const kept of early) if (raisedByOwnScript(kept)) captureException(kept.error)
     })
   if (document.readyState === 'complete') window.setTimeout(start)
   else window.addEventListener('load', () => window.setTimeout(start), { once: true })

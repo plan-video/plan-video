@@ -5,7 +5,7 @@
 import { eventFiltersIntegration } from "@sentry/solid";
 import { describe, expect, test } from "vitest";
 
-import { FOREIGN_ERRORS, OWN_SCRIPTS, analyticsUrl, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
+import { FOREIGN_ERRORS, OWN_SCRIPTS, analyticsUrl, raisedByOwnScript, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
 
 describe("what goes to the error reports", () => {
   test.each([
@@ -83,6 +83,14 @@ describe("what goes to the error reports", () => {
     expect(raised("SyntaxError", "Failed to execute 'insertBefore' on 'Node': Unexpected token '<'")).toBeNull();
     expect(raised("SyntaxError", "Failed to execute 'querySelector' on 'Document': 'a[' is not a valid selector.")).not.toBeNull();
     expect(raised("TypeError", "Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.")).not.toBeNull();
+  });
+
+  test("an error raised before Sentry started is kept only if one of our scripts raised it", () => {
+    // A script that fails to parse has no stack, so allowUrls can't judge it once it reaches Sentry.
+    expect(raisedByOwnScript({ filename: "https://plan.video/projects/9a828834" })).toBe(false);
+    expect(raisedByOwnScript({ filename: "chrome-extension://abc/inject.js" })).toBe(false);
+    expect(raisedByOwnScript({ filename: "https://plan.video/assets/editor-Ab12.js" })).toBe(true);
+    expect(raisedByOwnScript({})).toBe(true);
   });
 });
 
