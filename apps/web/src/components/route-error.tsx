@@ -8,6 +8,7 @@ import { useLocation } from "@solidjs/router";
 import { appRoute } from "@/hooks/use-project-route";
 import { site } from "@/lib/site";
 import { t } from "@/lib/i18n";
+import { isModuleLoadError } from "@/lib/module-load-error";
 
 const RELOADED_KEY = "route-error.reloaded";
 
@@ -16,12 +17,6 @@ let reloading = false;
 /** Errors after this are the old page going away. */
 export function isReloadingAfterModuleError() {
   return reloading;
-}
-
-/** The browser's wording when a page's code could not be fetched (Chrome, Safari, Firefox). */
-export function isModuleLoadError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(message);
 }
 
 /**

@@ -12,8 +12,8 @@ export const OWN_SCRIPTS = /^https?:\/\/[^/]+\/assets\/[^/]+\.js/;
 // Vite's chunk preload. The app never adds scripts as text, so these come from extensions; the page carries on.
 export const FOREIGN_ERRORS = [/^SyntaxError: Failed to execute '(appendChild|insertBefore|replaceChild|append|prepend|before|after|replaceWith)' on '\w+':/];
 
-/** A rejection carries no filename, so it is kept. */
-export const raisedByOwnScript = ({ filename }: { filename?: string }) => filename === undefined || OWN_SCRIPTS.test(filename);
+/** A rejection, or an error the browser couldn't place, carries no filename and is kept. */
+export const raisedByOwnScript = ({ filename }: { filename?: string }) => !filename || OWN_SCRIPTS.test(filename);
 
 const LINK_IN_PATH = /\/(connect|p)\/[^/]+/;
 const ADDRESS = /https?:\/\/[^\s"'<>]+/g;

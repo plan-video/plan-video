@@ -91,6 +91,7 @@ describe("what goes to the error reports", () => {
     expect(raisedByOwnScript({ filename: "chrome-extension://abc/inject.js" })).toBe(false);
     expect(raisedByOwnScript({ filename: "https://plan.video/assets/editor-Ab12.js" })).toBe(true);
     expect(raisedByOwnScript({})).toBe(true);
+    expect(raisedByOwnScript({ filename: "" })).toBe(true);
   });
 });
 
