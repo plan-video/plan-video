@@ -70,7 +70,7 @@ import { hasFailed, isGoingOut } from "@/components/publish/publisher";
 import { WorkspaceSwitcher } from "@/components/dashboard/workspace-switcher";
 import { useAuth } from "@/context/auth";
 import { finishOnboarding, onboardingDue, onboardingStep } from "@/lib/onboarding";
-import { refreshTeam, showInvite, teamInvites } from "@/lib/team";
+import { TEAM_LEVEL, refreshTeam, showInvite, teamInvites } from "@/lib/team";
 import { beginSyncing } from "@/lib/sync-start";
 import { activeWorkspaceId, firstNameFrom, loadWorkspaces, setWorkspaceOwnerName, sharedWorkspaces, switchWorkspace } from "@/lib/workspaces";
 import { TeamInviteDialog } from "@/components/dashboard/team-invite";
@@ -429,7 +429,9 @@ export function DashboardPage() {
   useDeliveries(() => auth.user()?.id);
 
   createEffect(on([() => auth.user()?.id, activeWorkspaceId], () => void loadOwnPreviews()));
-  createEffect(on([() => (auth.isGuest() ? undefined : auth.user()?.id), activeWorkspaceId], ([id]) => void loadWorkspaceRules(id)));
+  createEffect(
+    on([() => (auth.isGuest() ? undefined : auth.user()?.id), activeWorkspaceId, () => auth.accessLevel() >= TEAM_LEVEL], ([id, , team]) => void loadWorkspaceRules(id, team)),
+  );
   let previewSync: ReturnType<typeof setTimeout> | undefined;
   createEffect(
     on([allPosts, calendarLoaded, ownPreviews], () => {

@@ -27,7 +27,7 @@ Have a client, or someone on your team, approve a post before it goes out. Askin
     In **New post**, pick the post's time and click **Ask for approval**. For a post already on your calendar, click it and choose **Ask for approval** from the **…** menu, or from **Share**.
   </Step>
   <Step title="Send the link">
-    Click **Copy link** and send it. Whoever has it sees the post as it will go out, and clicks **Approve** or **Request changes** with a note. They give their name, and need no account.
+    Click **Copy link** and send it. Whoever has it sees the post as it will go out, and clicks **Approve** or **Request changes** with a note. They give their name, and need no account. Where members need approval (see below), the link is for comments, and the owner or an admin approves.
   </Step>
   <Step title="It goes out">
     Once it's approved, the post is scheduled for its time and goes out on its own.

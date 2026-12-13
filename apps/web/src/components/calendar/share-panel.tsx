@@ -14,7 +14,7 @@ import { cloudEnabled } from "@/lib/cloud-storage";
 import { askForAccount } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { paidToolsLocked } from "@/lib/paid-tools";
-import { awaitingApproval } from "@/lib/approval-state";
+import { awaitingApproval, teamApproves } from "@/lib/approval-state";
 import { askForApproval } from "@/lib/approvals";
 import { loadPreview, mediaLeftOut, previewLink, previewOf, sharePost, stopSharing } from "@/lib/post-previews";
 import { copyApprovalLink, personName } from "./approval-card";
@@ -116,7 +116,9 @@ export function SharePanel(props: { post: StoredEvent; onBack(): void }) {
               </div>
               <Show when={waiting()}>
                 <p class="text-xs leading-4 text-muted-foreground">
-                  {t("It's waiting for approval. Whoever has the link can approve it or ask for changes, without an account.")}
+                  {teamApproves()
+                    ? t("It's waiting for approval. Whoever has the link can see it and comment, without an account. The workspace's owner or an admin approves it, signed in to plan.video.")
+                    : t("It's waiting for approval. Whoever has the link can approve it or ask for changes, without an account.")}
                 </p>
               </Show>
               <Show when={noMedia()}>

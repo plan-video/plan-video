@@ -66,10 +66,14 @@ export function membersNeedApproval(userId: string | undefined): boolean {
   return !!scope && known?.key === keyOf(scope) && known.membersNeedApproval;
 }
 
+/** Where members need approval, a preview link no longer approves: only a signed-in owner or admin does. */
+export const teamApproves = () => membersNeedApproval(lastUser);
+
 /** This person's posts here wait for approval before they're scheduled. */
 export const mustAskForApproval = (userId: string | undefined) => workspaceRole() === "member" && membersNeedApproval(userId);
 
 let reading: string | null = null;
+let lastUser: string | undefined;
 
 /** Null when it can't be read. */
 export async function readWorkspaceRules(scope: TeamScope): Promise<boolean | null> {
@@ -82,15 +86,16 @@ export async function readWorkspaceRules(scope: TeamScope): Promise<boolean | nu
   return error ? null : !!(data as { members_need_approval?: boolean } | null)?.members_need_approval;
 }
 
-/** Quiet when the table isn't there yet. */
-export async function loadWorkspaceRules(userId: string | undefined): Promise<void> {
+/** Quiet when the table isn't there yet. `teamPlan`: the person's own plan has a team, as the rule needs. */
+export async function loadWorkspaceRules(userId: string | undefined, teamPlan: boolean): Promise<void> {
+  lastUser = userId;
   const scope = subject(userId);
   if (!scope) return;
   const key = keyOf(scope);
   reading = key;
   const found = await readWorkspaceRules(scope);
   if (found === null || reading !== key) return;
-  setRules({ key, membersNeedApproval: found });
+  setRules({ key, membersNeedApproval: found && (!!activeScope() || teamPlan) });
 }
 
 export async function setMembersNeedApproval(scope: TeamScope, on: boolean): Promise<string | undefined> {
