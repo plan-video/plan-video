@@ -17,8 +17,8 @@ const LIMIT_SLACK_MS = 60 * 60_000;
 export const LATE = "This post's time passed over a day ago while plan.video couldn't send it, so it didn't go out. Post it now, or give it a new time.";
 export const AWAITING_APPROVAL = "This post is waiting for approval. Once it's approved it goes out at its time.";
 export const NEEDS_APPROVAL = "Posts in this workspace need approval before they go out. Ask for approval instead.";
-/** Past every plan's accounts. Anyone can list made-up accounts in their own account state, so planning stops here. */
-export const MOST_ACCOUNTS = 100;
+/** Billing's MAX_ACCOUNTS, so past every plan. Anyone can list made-up accounts in their own account state, so planning stops here. */
+export const MOST_ACCOUNTS = 1000;
 /** A post missed for longer (publisher down, or a series saved starting long ago) gets a row for its last month of runs. */
 export const MOST_LATE_RUNS = 31;
 /** One person's share of a planning pass; their other posts wait for the next one. */
@@ -84,10 +84,16 @@ function namedOn(post, platform) {
   return typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.filter((id) => typeof id === "string") : [];
 }
 
+function overCap(post) {
+  let named = 0;
+  for (const platform of new Set(post.platforms ?? [])) named += namedOn(post, platform).length;
+  return named > MOST_ACCOUNTS;
+}
+
 // Only a post naming no account here falls back to the one connected; a post whose named
 // accounts were all removed goes out from none, never from an account nobody picked.
 export function accountsFor(post, platform, connections) {
-  if (namedOn(post, platform).length > MOST_ACCOUNTS) return [];
+  if (overCap(post)) return [];
   const list = [...new Set(connections.filter((item) => item.platform === platform && ID.test(item.id ?? "")).map((item) => item.id))];
   const chosen = new Set(namedOn(post, platform));
   if (chosen.size) return list.filter((id) => chosen.has(id));
@@ -96,7 +102,7 @@ export function accountsFor(post, platform, connections) {
 
 function noAccount(post, platform, connections) {
   const name = NAMES[platform];
-  if (namedOn(post, platform).length > MOST_ACCOUNTS) return `This post names more than ${MOST_ACCOUNTS} ${name} accounts. Pick fewer, then post it.`;
+  if (overCap(post)) return `This post names more than ${MOST_ACCOUNTS} accounts. Pick fewer, then post it.`;
   if (!connections.some((item) => item.platform === platform)) return `Connect ${name} in Connections, then post it.`;
   if (namedOn(post, platform).length) return `Its ${name} account was removed. Pick which ${name} account it goes out from, then post it.`;
   return `Pick which ${name} account it goes out from, then post it.`;
@@ -465,7 +471,7 @@ export function createWorker({
   const takenOff = (row, post, connections) =>
     !!post?.platforms?.includes(row.platform) &&
     !post.paused &&
-    namedOn(post, row.platform).length <= MOST_ACCOUNTS &&
+    !overCap(post) &&
     connections.some((item) => item.id === row.connection_id && item.platform === row.platform) &&
     !accountsFor(post, row.platform, connections).includes(row.connection_id);
 
@@ -483,7 +489,7 @@ export function createWorker({
     if (post.paused) return "The post was paused before it went out.";
     if (awaitingApproval(post)) return "The post was sent for approval before it went out.";
     if (!post.platforms?.includes(row.platform)) return `${NAMES[row.platform]} was taken off the post before it went out.`;
-    if (namedOn(post, row.platform).length > MOST_ACCOUNTS) return noAccount(post, row.platform, []);
+    if (overCap(post)) return noAccount(post, row.platform, []);
     if (row.requested) return null;
     if (post.status !== "scheduled") return "The post was moved to drafts before it went out.";
     const dueAt = dueAtOf(post, zone, row.occurrence);

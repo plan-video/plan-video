@@ -185,17 +185,24 @@ test("a series naming thousands of accounts with weeks of missed runs plans in m
   assert.equal(db.tables.post_deliveries.length, (MOST_LATE_RUNS + 1) * networks.length);
 });
 
-test("a network naming more accounts than any plan has fails there with a reason, and the others go out", async () => {
-  const many = (count) => Array.from({ length: count }, (_, i) => `tt${i}`);
-  const connections = [...many(MOST_ACCOUNTS + 1).map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
-  const { db, worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS + 1) } }), connections }] });
+test("an Agency post can name more than a hundred accounts on one network", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => `tt${i}`);
+  const connections = [...many.map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
+  const { worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many, youtube: ["yt1"] } }), connections }] });
   await worker.tick();
-  assert.deepEqual(calls.map((call) => call.name), ["youtube"]);
-  const tiktok = db.tables.post_deliveries.filter((row) => row.platform === "tiktok");
-  assert.deepEqual(tiktok.map((row) => [row.connection_id, row.state]), [["none", "failed"]]);
-  assert.match(tiktok[0].error, /more than 100 TikTok accounts/);
+  assert.equal(calls.length, 151);
+});
 
-  const fine = setup({ posts: [{ ...scheduled({ platforms: ["tiktok"], accounts: { tiktok: many(MOST_ACCOUNTS) } }), connections }] });
+test("a post naming more accounts than any plan has fails on every network with a reason", async () => {
+  const many = (count) => Array.from({ length: count }, (_, i) => `tt${i}`);
+  const connections = [...many(MOST_ACCOUNTS).map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
+  const { db, worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS), youtube: ["yt1"] } }), connections }] });
+  await worker.tick();
+  assert.equal(calls.length, 0);
+  assert.deepEqual(db.tables.post_deliveries.map((row) => [row.platform, row.connection_id, row.state]), [["tiktok", "none", "failed"], ["youtube", "none", "failed"]]);
+  assert.match(db.tables.post_deliveries[0].error, /names more than 1000 accounts/);
+
+  const fine = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS - 1), youtube: ["yt1"] } }), connections }] });
   await fine.worker.tick();
   assert.equal(fine.calls.length, MOST_ACCOUNTS);
 });
@@ -360,7 +367,7 @@ for (const kept of [true, false]) {
     await worker.pool.idle(() => null);
     const tiktok = db.tables.post_deliveries.filter((row) => row.platform === "tiktok");
     assert.deepEqual(tiktok.map((row) => [row.connection_id, row.state]), [["tt1", "failed"]]);
-    assert.match(tiktok[0].error, /names more than 100 TikTok accounts/);
+    assert.match(tiktok[0].error, /names more than 1000 accounts/);
     assert.equal(calls.filter((call) => call.name === "tiktok").length, 1);
     assert.equal(entry.post.status, "scheduled");
   });
