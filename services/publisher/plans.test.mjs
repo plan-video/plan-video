@@ -62,6 +62,7 @@ function setup({ posts = [], level = 1, youtube, networks, media, session = {} }
     calls,
     failing,
     planLimits,
+    users,
     setLevel: (next) => (users[0].access_level = next),
     advance: (ms) => (clock += ms),
     rowsOf: (id) => db.tables.post_deliveries.filter((row) => row.post_id === id),
@@ -150,6 +151,25 @@ test("Post now is refused once the month's posts are used, and goes again after 
   await context.worker.request("u1", "now");
   await context.worker.tick();
   assert.deepEqual(context.calls.map((call) => call.post), ["now"]);
+});
+
+test("while a trial's first charge is owed, what was scheduled goes out as in the trial, for 15 days at most", async () => {
+  const posts = [...Array.from({ length: 11 }, (_, index) => post(`p${index}`, 1 + index * 0.1)), ...Array.from({ length: 4 }, (_, index) => post(`v${index}`, 1 + index * 0.01, { platforms: ["youtube"] }))];
+  const context = setup({ posts });
+  context.users[0].trial_until = new Date(T0 - 24 * HOUR).toISOString();
+  await runUntil(context, 3);
+  assert.equal(context.calls.length, 15);
+  assert.ok(posts.every((one) => context.rowsOf(one.post.id)[0].state === "sent"));
+  assert.equal(await context.planLimits.plugsAllowed("u1"), true);
+  // Post now is a new send, so it's held to Free.
+  context.db.posts.push(post("now", 5));
+  await assert.rejects(context.worker.request("u1", "now"), { message: OVER_MONTH });
+
+  context.advance(15 * 24 * HOUR);
+  context.db.posts.push(post("late", 15 * 24 + 4));
+  await runUntil(context, 2);
+  assert.equal(context.rowsOf("late")[0].error, OVER_MONTH);
+  assert.equal(await context.planLimits.plugsAllowed("u1"), false);
 });
 
 test("an upload the network already started carries on though the month is used meanwhile", async () => {

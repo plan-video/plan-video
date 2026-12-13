@@ -368,12 +368,14 @@ export async function syncCustomer(env, customer, knownUserId) {
     best = bestSubscription(subscriptions);
   }
   // Billing still shows and manages the overdue subscription; only the plan it gives waits for a payment.
-  if (best && unpaidAfterTrial(best.sub)) best = bestSubscription(subscriptions.filter((sub) => !unpaidAfterTrial(sub)));
+  const owed = best && unpaidAfterTrial(best.sub) ? best.sub : null;
+  if (owed) best = bestSubscription(subscriptions.filter((sub) => !unpaidAfterTrial(sub)));
   const level = best?.level ?? 1;
+  const trialSub = best ? (isTrial(best.sub) ? best.sub : null) : owed;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
   if ((await rpc(env, "billing_set_plan", plan)) === true) {
-    await setTrial(env, customer, best);
+    await setTrial(env, customer, trialSub);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
     return level;
@@ -391,16 +393,17 @@ export async function syncCustomer(env, customer, knownUserId) {
   // Only a paying customer takes over the link; a lapsed one leaves the current one alone.
   if (best) {
     await rpc(env, "billing_set_plan", { ...plan, person: userId });
-    await setTrial(env, customer, best);
+    await setTrial(env, customer, trialSub);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
   }
   return level;
 }
 
-// Its own call, so the plan is still written to a database without trial_until.
-async function setTrial(env, customer, best) {
-  const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
+// Its own call, so the plan is still written to a database without trial_until. While a trial's first
+// charge is owed it stays on the trial's end, which the publisher reads to send what was scheduled.
+async function setTrial(env, customer, sub) {
+  const until = sub?.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
 }
 

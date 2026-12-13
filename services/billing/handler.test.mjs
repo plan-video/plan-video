@@ -326,18 +326,27 @@ test("a trial whose first charge failed drops to Free while Stripe retries; a fa
     t.mock.method(globalThis, "fetch", async (url, init = {}) => {
       const { pathname } = new URL(url);
       if (pathname === "/rest/v1/rpc/billing_set_plan") written = JSON.parse(init.body).level;
+      if (pathname === "/rest/v1/rpc/billing_set_trial") until = JSON.parse(init.body).until;
       return listed(subscriptions)(init.method ?? "GET", pathname) ?? Response.json(true);
     });
     const level = await syncCustomer({ stripeKey: "sk", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", databaseKey: "billing" }, "cus_1");
     assert.equal(written, level);
     return level;
   };
+  let until;
+  // trial_until stays on the trial's end while its charge is owed, so the publisher still sends what was scheduled.
   assert.equal(await level([overdue(trialEnd)]), 1);
+  assert.equal(until, new Date(trialEnd * 1000).toISOString());
   assert.equal(await level([overdue(trialEnd + 1)]), 1);
   assert.equal(await level([overdue(trialEnd), sub("active", "planvideo_creator_monthly")]), 2);
+  assert.equal(until, null);
   assert.equal(await level([overdue(trialEnd + 30 * 86_400)]), 3);
+  assert.equal(until, null);
   assert.equal(await level([overdue(1_800_000_000, { trial_end: null, metadata: {} })]), 3);
   assert.equal(await level([{ ...overdue(trialEnd), status: "active" }]), 3);
+  assert.equal(until, null);
+  assert.equal(await level([{ ...overdue(trialEnd), status: "canceled" }]), 1);
+  assert.equal(until, null);
 });
 
 test("picking a plan while the first charge after a trial is unpaid opens that charge to pay, and changes nothing", async (t) => {

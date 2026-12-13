@@ -16,6 +16,8 @@ export const X_POSTS_PER_DAY = 50;
 export const X_TRIAL = { posts: 25, links: 5 };
 const DAY_MS = 24 * 60 * 60_000;
 export const MONTH_MS = 30 * DAY_MS;
+/** Billing keeps a past trial_until while Stripe retries the trial's first charge, which it gives up on within two weeks. */
+const OWED_MS = 15 * DAY_MS;
 /** The most any of the counts above can be: rows are counted by reading them, and PostgREST answers with up to 1000. */
 const MOST_COUNTED = 1000;
 
@@ -51,6 +53,19 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
     return found;
   }
 
+  /** On Free while a trial's first charge is owed: what was scheduled still goes out as in the trial. */
+  async function owed(userId) {
+    const row = await db.selectOne("user_data", { id: userId }, "trial_until").catch(() => null);
+    const ended = Date.parse(row?.trial_until ?? "");
+    return ended <= now() && now() - ended < OWED_MS;
+  }
+
+  /** The plan a scheduled send goes out on: Creator's while a trial's first charge is owed. */
+  async function sendingLevel(userId) {
+    const level = (await levels([userId])).get(userId);
+    return level <= 1 && (await owed(userId)) ? 2 : level;
+  }
+
   // Sends this check let through and the database may still show as only claimed. The publisher is one
   // process, and checks take turns, so two sends at once can't both take the last of the month.
   const cleared = new Set();
@@ -72,7 +87,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
 
   /** Before a Free owner's send reaches the network. One an earlier try got to the network already counts. */
   async function postAllowed(row) {
-    if (row.publish_id || (await levels([row.user_id])).get(row.user_id) > 1) return;
+    if (row.publish_id || (await sendingLevel(row.user_id)) > 1) return;
     await alone(async () => {
       if ((await postsThisMonth(row.user_id, row.id)).length >= FREE_POSTS_PER_MONTH) throw new PublishError(OVER_MONTH);
       cleared.add(row.id);
@@ -96,7 +111,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
     let most;
     let recent;
     try {
-      most = youtube[(await levels([userId])).get(userId)];
+      most = youtube[await sendingLevel(userId)];
       recent = await db.uploadsSince(userId, platform, new Date(now() - DAY_MS).toISOString(), most);
     } catch (error) {
       if (!(error instanceof PublishError) || error.retry) throw error;
@@ -114,14 +129,20 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
 
   /** Plugs are on paid plans. A workspace's posts are its owner's, so they follow the owner's plan. */
   async function plugsAllowed(userId) {
-    return (await levels([userId])).get(userId) > 1;
+    return (await sendingLevel(userId)) > 1;
   }
 
-  /** The plan's X posts and links, cut to X_TRIAL's during a trial. A trial that can't be read is left out, as before trials. */
-  async function xCaps(userId) {
+  /**
+   * The plan's X posts and links, cut to X_TRIAL's during a trial, and for a send while the trial's first
+   * charge is owed. A trial that can't be read is left out, as before trials.
+   */
+  async function xCaps(userId, sending = false) {
     const level = (await levels([userId])).get(userId);
     const caps = { level, posts: x.posts[level] ?? 0, links: x.links[level] ?? 0, trial: false };
-    if (level <= 1) return caps;
+    if (level <= 1) {
+      if (!sending || !(await owed(userId))) return caps;
+      return { level: 2, posts: Math.min(x.posts[2] ?? 0, X_TRIAL.posts), links: Math.min(x.links[2] ?? 0, X_TRIAL.links), trial: true };
+    }
     const row = await db.selectOne("user_data", { id: userId }, "trial_until").catch((error) => {
       log.error(`publisher: trial for ${userId} not read:`, error?.message ?? error);
       return null;
@@ -135,7 +156,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
    * A count that can't be read stops the post too, since X bills for it either way.
    */
   async function xAllowed(userId, link) {
-    const { level, posts: most, links: mostLinks, trial } = await xCaps(userId);
+    const { level, posts: most, links: mostLinks, trial } = await xCaps(userId, true);
     if (level <= 1 || !most) throw new PublishError("Posting to X needs a paid plan. Upgrade, then post it again.");
     const at = now();
     const since = new Date(at - MONTH_MS).toISOString();

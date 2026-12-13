@@ -102,6 +102,22 @@ test("a free trial posts to X up to 25 times, 5 with links, whatever the plan, u
   assert.deepEqual((await limits.usage("u1")).x.posts.most, 800);
 });
 
+test("while a trial's first charge is owed, X posts go out with the trial's 25 and 5, for 15 days at most", async () => {
+  const { limits, made, users, advance } = setup(1);
+  users[0].trial_until = new Date(T0 - DAY).toISOString();
+  made(4, HOUR, true);
+  await limits.xAllowed("u1", true);
+  made(1, HOUR, true);
+  assert.match((await refusal(limits.xAllowed("u1", true))).message, /5 X posts with a link/);
+  made(20, HOUR);
+  assert.match((await refusal(limits.xAllowed("u1", false))).message, /up to 25 times/);
+  assert.equal((await limits.usage("u1")).level, 1);
+
+  users[0].trial_until = new Date(T0 - 14 * DAY).toISOString();
+  advance(DAY);
+  assert.match((await refusal(limits.xAllowed("u1", false))).message, /paid plan/);
+});
+
 test("a trial that can't be read leaves the plan's X posts as they are", async () => {
   const { db, made } = setup(2);
   const limits = createPlanLimits({ db, now: () => T0, log: { error() {} } });
