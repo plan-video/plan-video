@@ -9,7 +9,8 @@ const KEEP_MS = 15 * 60 * 1000;
 const canReturnTo = (path: string) =>
   path.startsWith('/oauth/consent?') ||
   /^\/(docs|changelog)(?=$|[/?#])/.test(path) ||
-  /^\/dashboard\?dashboard=clips(?:&link=[^&#]*)?$/.test(path);
+  /^\/dashboard\?dashboard=clips(?:&link=[^&#]*)?$/.test(path) ||
+  path === '/dashboard?dashboard=billing';
 
 /** Anything not on the list is ignored. */
 export function rememberReturn(path: string): void {

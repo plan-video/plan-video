@@ -27,9 +27,14 @@ describe("return after sign-in", () => {
     expect(roundTrip("/dashboard?dashboard=clips")).toBe("/dashboard?dashboard=clips");
   });
 
+  it("brings a plan picked on the pricing page to Billing, where its checkout resumes", () => {
+    expect(roundTrip("/dashboard?dashboard=billing")).toBe("/dashboard?dashboard=billing");
+  });
+
   it("ignores anywhere else", () => {
     expect(roundTrip("//evil.example/dashboard?dashboard=clips")).toBeNull();
-    expect(roundTrip("/dashboard?dashboard=billing")).toBeNull();
+    expect(roundTrip("/dashboard?dashboard=account")).toBeNull();
+    expect(roundTrip("/dashboard?dashboard=billing&next=//evil.example")).toBeNull();
     expect(roundTrip("/dashboard?dashboard=clips&link=a&dashboard=billing")).toBeNull();
     expect(roundTrip("/dashboard?dashboard=clips#x")).toBeNull();
   });
