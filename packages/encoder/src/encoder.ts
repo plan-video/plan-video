@@ -33,7 +33,6 @@ import type { ExportResult } from './types';
 
 /** Web Audio renders in blocks of this many samples, and suspends only between them. */
 const AUDIO_QUANTUM = 128;
-const AUDIO_STEP_SECONDS = 0.5;
 
 /** Anything else under the stage means the caller has not finished preparing the world. */
 /** Draws the frame, then again once emoji it found still loading have arrived. */
@@ -260,18 +259,18 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 			let lastAudioSampleCount = 0;
 
-			// Without the shared counter: render the audio up to `seconds`, suspending it there.
+			// Without the shared counter: render the audio up to `seconds` and wait for it to get there,
+			// so each frame's volumes apply from that frame on, as with the counter.
 			const audioLength = Math.ceil(duration * sampleRate);
-			let audioSuspended: Promise<void> | null = null;
 			let audioAllowed = 0;
 			const allowAudioTo = async (seconds: number) => {
 				const until = Math.min(audioLength, Math.floor((seconds * sampleRate) / AUDIO_QUANTUM) * AUDIO_QUANTUM);
-				if (until < audioLength && until - audioAllowed < AUDIO_STEP_SECONDS * sampleRate) return;
-				await audioSuspended;
+				if (until <= audioAllowed) return;
 				audioAllowed = until;
-				audioSuspended = until < audioLength ? offlineAudioCtx.suspend(until / sampleRate) : null;
+				const reached = until < audioLength ? offlineAudioCtx.suspend(until / sampleRate) : null;
 				if (audioRenderingCompleted) await offlineAudioCtx.resume();
 				else audioRenderingCompleted = offlineAudioCtx.startRendering();
+				await reached;
 			};
 
 			for (let frame = 0; frame < totalFrames; frame++) {
