@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { Readable } from "node:stream";
 
-import { bestSubscription, form, handleBilling, planOfPrice, verifySignature } from "./handler.mjs";
+import { bestSubscription, form, handleBilling, planOfPrice, syncCustomer, verifySignature } from "./handler.mjs";
 
 const sub = (status, lookup_key, extra = {}) => ({ id: `sub_${lookup_key}_${status}`, status, items: { data: [{ price: { lookup_key } }] }, ...extra });
 
@@ -308,6 +308,36 @@ test("sync gives the bonus streams while a plan started without its trial is liv
   assert.equal((await bonus([{ ...started, metadata: {} }])).scans, 0);
   assert.equal((await bonus([{ ...started, metadata: { trial: "true" } }])).scans, 0);
   assert.equal((await bonus([{ ...started, status: "trialing", trial_end: 1_900_000_000, metadata: { trial: "true", start_bonus: "true" } }])).scans, 0);
+});
+
+test("a trial whose first charge failed drops to Free while Stripe retries; a failed renewal keeps the plan", async (t) => {
+  const trialEnd = 1_900_000_000;
+  const overdue = (periodStart, extra = {}) => ({
+    id: "sub_t",
+    status: "past_due",
+    trial_end: trialEnd,
+    metadata: { trial: "true" },
+    items: { data: [{ current_period_start: periodStart, price: { lookup_key: "planvideo_pro_monthly" } }] },
+    ...extra,
+  });
+  const level = async (subscriptions) => {
+    t.mock.restoreAll();
+    let written;
+    t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/rest/v1/rpc/billing_set_plan") written = JSON.parse(init.body).level;
+      return listed(subscriptions)(init.method ?? "GET", pathname) ?? Response.json(true);
+    });
+    const level = await syncCustomer({ stripeKey: "sk", supabaseUrl: "https://db.test", supabaseAnonKey: "anon", databaseKey: "billing" }, "cus_1");
+    assert.equal(written, level);
+    return level;
+  };
+  assert.equal(await level([overdue(trialEnd)]), 1);
+  assert.equal(await level([overdue(trialEnd + 1)]), 1);
+  assert.equal(await level([overdue(trialEnd), sub("active", "planvideo_creator_monthly")]), 2);
+  assert.equal(await level([overdue(trialEnd + 30 * 86_400)]), 3);
+  assert.equal(await level([overdue(1_800_000_000, { trial_end: null, metadata: {} })]), 3);
+  assert.equal(await level([{ ...overdue(trialEnd), status: "active" }]), 3);
 });
 
 test("the plan is still written when the database can't take the trial or the bonus yet", async (t) => {

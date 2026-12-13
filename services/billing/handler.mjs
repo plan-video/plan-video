@@ -10,7 +10,7 @@ const STRIPE_URL = "https://api.stripe.com/v1";
 export const STRIPE_VERSION = "2026-09-30.endive";
 export const LEVELS = { creator: 2, pro: 3, agency: 4 };
 export const BILLINGS = ["monthly", "yearly"];
-/** past_due keeps the plan while Stripe retries the card. */
+/** past_due keeps the plan while Stripe retries the card, unless nothing was ever paid (see unpaidAfterTrial). */
 const LIVE = new Set(["active", "trialing", "past_due"]);
 const JSON_MAX = 16 * 1024;
 const WEBHOOK_MAX = 1024 * 1024;
@@ -272,6 +272,11 @@ const accountsItem = (items) => items?.find((item) => isAccountsPrice(item.price
 
 /** Newer API versions keep the period end on the item. */
 const periodEnd = (sub) => (sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? 0) * 1000;
+const periodStart = (sub) => sub.items?.data?.[0]?.current_period_start ?? sub.current_period_start ?? 0;
+
+/** The first charge after a trial failed: nothing was ever paid, so Stripe's retries don't keep the plan. */
+// Ending a trial early with trial_end=now starts the period a second or so after trial_end.
+const unpaidAfterTrial = (sub) => sub.status === "past_due" && !!sub.trial_end && periodStart(sub) - sub.trial_end < 3600;
 
 export function bestSubscription(subscriptions) {
   let best = null;
@@ -362,6 +367,8 @@ export async function syncCustomer(env, customer, knownUserId) {
     subscriptions = subscriptions.filter((sub) => sub !== best.sub);
     best = bestSubscription(subscriptions);
   }
+  // Billing still shows and manages the overdue subscription; only the plan it gives waits for a payment.
+  if (best && unpaidAfterTrial(best.sub)) best = bestSubscription(subscriptions.filter((sub) => !unpaidAfterTrial(sub)));
   const level = best?.level ?? 1;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
