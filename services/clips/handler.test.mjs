@@ -900,6 +900,13 @@ test("a paid plan finds clips in its streams for the month, can scan a counted o
   assert.equal(proSpent.refused?.body.allowance, 100);
 
   t.mock.restoreAll();
+  const bonus = await scanAs(t, { row: { ...creator, bonus_scans: 10 }, counted: streams(39) });
+  assert.ok(bonus.done, "a plan started without its trial scans its 10 bonus streams too");
+  t.mock.restoreAll();
+  const bonusSpent = await scanAs(t, { row: { ...creator, bonus_scans: 10 }, counted: streams(40) });
+  assert.equal(bonusSpent.refused?.body.allowance, 40);
+
+  t.mock.restoreAll();
   const ended = await scanAs(t, { row: { access_level: 2, trial_until: new Date(Date.now() - 1000).toISOString() }, counted: streams(5) });
   assert.ok(ended.done);
   assert.deepEqual(ended.counts, [["count_clip_scan", ended.done.video.id]]);

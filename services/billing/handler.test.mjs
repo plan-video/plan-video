@@ -242,6 +242,19 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   assert.equal(paid.get("payment_method_types[0]"), null);
 });
 
+test("starting now skips the trial and marks the subscription for the bonus, only for someone who could have had a trial", async (t) => {
+  const first = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly", now: true }, listed([]));
+  const session = first.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
+  assert.equal(session.get("subscription_data[trial_period_days]"), null);
+  assert.equal(session.get("subscription_data[metadata][trial]"), null);
+  assert.equal(session.get("subscription_data[metadata][start_bonus]"), "true");
+
+  t.mock.restoreAll();
+  const again = await asPerson(t, "/api/billing/checkout", { plan: "creator", billing: "monthly", now: true }, listed([sub("canceled", "planvideo_creator_monthly")]));
+  const paid = again.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
+  assert.equal(paid.get("subscription_data[metadata][start_bonus]"), null);
+});
+
 test("checkout sends Clip Studio's buyers back to Clip Studio, anyone else to Billing", async (t) => {
   const urls = async (body) => {
     t.mock.restoreAll();
@@ -282,14 +295,30 @@ test("sync writes when a trial ends, and none for a gifted plan", async (t) => {
   assert.equal(gifted.sent.find((call) => call.path === "/rest/v1/rpc/billing_set_trial").body.until, null);
 });
 
-test("the plan is still written when the database can't take the trial yet", async (t) => {
+test("sync gives the bonus streams while a plan started without its trial is live, and takes them back after", async (t) => {
+  const bonus = async (subs) => {
+    t.mock.restoreAll();
+    const { sent } = await asPerson(t, "/api/billing/sync", {}, listed(subs));
+    return sent.find((call) => call.path === "/rest/v1/rpc/billing_set_bonus")?.body;
+  };
+  const started = { id: "sub_n", status: "active", metadata: { start_bonus: "true" }, items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] } };
+  assert.deepEqual(await bonus([started]), { key: "billing", customer: "cus_1", scans: 10 });
+  assert.equal((await bonus([{ ...started, status: "past_due" }])).scans, 10);
+  assert.equal((await bonus([{ ...started, status: "canceled" }])).scans, 0);
+  assert.equal((await bonus([{ ...started, metadata: {} }])).scans, 0);
+  assert.equal((await bonus([{ ...started, metadata: { trial: "true" } }])).scans, 0);
+  assert.equal((await bonus([{ ...started, status: "trialing", trial_end: 1_900_000_000, metadata: { trial: "true", start_bonus: "true" } }])).scans, 0);
+});
+
+test("the plan is still written when the database can't take the trial or the bonus yet", async (t) => {
   t.mock.method(console, "error", () => undefined);
-  const trial = { id: "sub_t", status: "trialing", trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] } };
-  const { status, answer } = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
-    pathname === "/rest/v1/rpc/billing_set_trial" ? new Response("no such function", { status: 404 }) : listed([trial])(method, pathname),
+  const trial = { id: "sub_t", status: "trialing", created: 1_899_400_000, trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] } };
+  const { status, answer, sent } = await asPerson(t, "/api/billing/sync", {}, (method, pathname) =>
+    pathname === "/rest/v1/rpc/billing_set_trial" || pathname === "/rest/v1/rpc/billing_set_bonus" ? new Response("no such function", { status: 404 }) : listed([trial])(method, pathname),
   );
   assert.equal(status, 200);
   assert.deepEqual(answer, { level: 2 });
+  assert.ok(sent.some((call) => call.path === "/rest/v1/rpc/billing_set_conversion"));
 });
 
 test("sync notes when the customer started a trial and first paid, and nothing for a gift", async (t) => {

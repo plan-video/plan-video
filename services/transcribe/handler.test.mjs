@@ -43,7 +43,7 @@ const HELLO = [{ type: "word", text: "Hello.", start: 0, end: 0.5 }];
 
 const WHISPER_HELLO = { segments: [{ start: 0, end: 0.5, no_speech_prob: 0, avg_logprob: -0.2 }], words: [{ word: " Hello.", start: 0, end: 0.5 }] };
 
-function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO, scribeAnswer = null, whisper = () => Response.json(WHISPER_HELLO) } = {}) {
+function fakes({ level = 1, trialUntil = null, bonus = 0, status = () => 200, admins = [], subscription = () => Response.json({}), words = HELLO, scribeAnswer = null, whisper = () => Response.json(WHISPER_HELLO) } = {}) {
   const usage = new Map();
   const scans = new Map();
   const monthScans = new Map();
@@ -54,7 +54,7 @@ function fakes({ level = 1, trialUntil = null, status = () => 200, admins = [], 
     if (url.startsWith("http://127.0.0.1")) return real(input, init);
     const token = (init.headers?.Authorization ?? "").replace("Bearer ", "");
     if (url === `${SUPABASE}/auth/v1/user`) return Response.json({ id: idOf(token) });
-    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil }]);
+    if (url.startsWith(`${SUPABASE}/rest/v1/user_data`)) return Response.json([{ access_level: level, trial_until: trialUntil, bonus_scans: bonus }]);
     if (url === `${SUPABASE}/rest/v1/rpc/is_admin`) return Response.json(admins.includes(idOf(token)));
     if (url === "https://api.elevenlabs.io/v1/user/subscription") return subscription(init.headers["xi-api-key"]);
     if (url.startsWith(`${SUPABASE}/rest/v1/trial_scan_seconds`)) {
@@ -448,6 +448,13 @@ test("a paid plan's scans hear 36 minutes a stream each month, apart from its ca
     assert.equal((await send(pro.url, tokenFor("pro"), 60, scan)).status, 200, "Pro hears 100 streams' worth");
   } finally {
     await pro.close();
+  }
+  const bonus = await setup({ level: 2, bonus: 10 });
+  try {
+    bonus.fake.monthScans.set("bonus", 30 * 36 * 60);
+    assert.equal((await send(bonus.url, tokenFor("bonus"), 60, scan)).status, 200, "bonus streams hear 36 minutes each too");
+  } finally {
+    await bonus.close();
   }
 });
 

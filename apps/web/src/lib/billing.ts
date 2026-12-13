@@ -34,7 +34,7 @@ export type BillingSummary = {
 export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
 
 /** `accounts` is for Agency with more than it includes. */
-export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number };
+export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number; now?: boolean };
 
 /** Where the checkout was started, for analytics. */
 export type CheckoutFrom = "plans" | "site" | "clips_limit" | "watermark" | "clips_offer";
@@ -116,14 +116,15 @@ function leaveToPay(pay: string | undefined): boolean {
 }
 
 /**
+ * `now` skips the free trial someone could have had, for START_BONUS_SCANS more streams a month.
  * Upgrades leave for Stripe and resolve null; a downgrade is set for the renewal; Agency with extra accounts
  * going yearly is charged at once and resolves `updated`. Errors are toasted and resolve null.
  */
-export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips"): Promise<CheckoutResult | null> {
+export async function startCheckout(plan: PaidPlan, billing: Billing, accounts?: number, from?: CheckoutFrom, back?: "clips", now?: boolean): Promise<CheckoutResult | null> {
   // Before the request: once it answers, the page leaves for Stripe and could drop the event.
-  track("checkout_started", { plan, billing, from });
+  track("checkout_started", { plan, billing, from, ...(now ? { now } : {}) });
   try {
-    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency(), back });
+    const answer = await call<{ url?: string; pay?: string } & CheckoutResult>("POST", "checkout", { plan, billing, accounts, currency: currency(), back, now: now || undefined });
     if (leaveToPay(answer.url ?? answer.pay)) return null;
     return { scheduled: answer.scheduled, updated: answer.updated };
   } catch (error) {
@@ -173,12 +174,12 @@ export function takeCheckout(): Promise<ChosenPlan | null> {
 
 function takeChosen(): ChosenPlan | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; at?: unknown } | null;
+    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; now?: unknown; at?: unknown } | null;
     localStorage.removeItem(CHOSEN_KEY);
     if (typeof saved?.plan !== "string" || !(saved.plan in LEVEL_OF_PLAN)) return null;
     if (saved.billing !== "monthly" && saved.billing !== "yearly") return null;
     if (typeof saved.at !== "number" || Date.now() - saved.at > CHOSEN_MS) return null;
-    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: typeof saved.accounts === "number" ? saved.accounts : undefined };
+    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: typeof saved.accounts === "number" ? saved.accounts : undefined, ...(saved.now === true ? { now: true } : {}) };
   } catch {
     return null;
   }

@@ -4,6 +4,7 @@
 
 import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 
+import { TrialChoice, type TrialPick } from "@/components/trial-choice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
@@ -169,23 +170,26 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
 function SpentOffer(props: { trialDays: number; link: string; again: boolean; choice(): FindChoice; found?: string; onOpen(id: string): void }) {
   const auth = useAuth();
   const [opening, setOpening] = createSignal(false);
+  const [pick, setPick] = createSignal<TrialPick>("trial");
   const trial = () => props.trialDays > 0;
   onMount(() => track("clips_limit_shown", { code: "clips_free_spent", at: "find" }));
   const start = async () => {
-    track("clips_limit_chosen", { code: "clips_free_spent", choice: trial() ? "start_trial" : "upgrade", at: "find" });
+    const now = trial() && pick() === "now";
+    track("clips_limit_chosen", { code: "clips_free_spent", choice: now ? "start_now" : trial() ? "start_trial" : "upgrade", at: "find" });
     setOpening(true);
     const userId = auth.user()?.id;
-    if (userId) holdScan(userId, { link: props.link, again: props.again, trial: trial(), ...props.choice() });
-    await startCheckout("creator", "monthly", undefined, "clips_limit", "clips");
+    if (userId) holdScan(userId, { link: props.link, again: props.again, trial: trial() && !now, ...props.choice() });
+    await startCheckout("creator", "monthly", undefined, "clips_limit", "clips", now);
     setOpening(false);
   };
   return (
     <div class="flex flex-col gap-2.5">
       <p class="text-[13px] text-muted-foreground">
-        {trial()
-          ? t("Your free scan is used. Try Creator free for {days} days.", { days: props.trialDays })
-          : t("Your free scan is used. Creator is {price} a month.", { price: formatPrice(CREATOR.price.monthly) })}
+        {trial() ? t("Your free scan is used. Carry on with Creator:") : t("Your free scan is used. Creator is {price} a month.", { price: formatPrice(CREATOR.price.monthly) })}
       </p>
+      <Show when={trial()}>
+        <TrialChoice tone="panel" pick={pick()} onPick={setPick} twitch={/twitch\.tv/i.test(props.link)} />
+      </Show>
       <div class={cx("grid gap-2", props.found && "grid-cols-2")}>
         <Show when={props.found}>
           {(id) => (
@@ -195,7 +199,7 @@ function SpentOffer(props: { trialDays: number; link: string; again: boolean; ch
           )}
         </Show>
         <Button class="h-9 w-full text-[13px] font-medium" disabled={opening()} onClick={() => void start()}>
-          {trial() ? t("Find clips with a free trial") : t("Find clips with {plan}", { plan: t(CREATOR.name) })}
+          {trial() && pick() === "trial" ? t("Find clips with a free trial") : t("Find clips with {plan}", { plan: t(CREATOR.name) })}
         </Button>
       </div>
     </div>

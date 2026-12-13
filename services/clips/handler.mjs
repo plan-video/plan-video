@@ -246,8 +246,15 @@ async function countedStreams(env, user, path) {
   return ((await res.json().catch(() => null)) ?? []).map((scanned) => scanned.stream);
 }
 
+/** user_data.bonus_scans, read apart so a database without it still gives the plan's streams. */
+async function bonusScans(env, user) {
+  const res = await supabaseCall(env, `/rest/v1/user_data?select=bonus_scans&id=eq.${user.id}`, user.token).catch(() => null);
+  const [row] = res?.ok ? await res.json().catch(() => []) : [];
+  return Math.max(0, Math.trunc(Number(row?.bonus_scans) || 0));
+}
+
 /**
- * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month. Before paying, Free finds
+ * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month, plus any bonus_scans. Before paying, Free finds
  * them in FREE_SCANS streams, not for a throwaway email address and for one account per connection a week,
  * and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
  * again. An unreadable row finds none, so an outage never grants scans. Returns how the stream is counted
@@ -260,7 +267,7 @@ async function mayScan(env, user, broadcast, req) {
   if (!(level >= 1)) throw new Refused(402, "Finding clips comes with Creator and up.", { code: "clips_plan" });
   const inTrial = Date.parse(row.trial_until ?? "") > Date.now();
   if (level >= 2 && !inTrial) {
-    const allowance = SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))];
+    const allowance = SCANS_BY_LEVEL[Math.min(4, Math.trunc(level))] + (await bonusScans(env, user));
     const streams = await countedStreams(env, user, `/rest/v1/clip_scans?select=stream&user_id=eq.${user.id}&month=eq.${thisMonth()}`);
     if (!streams.includes(broadcast) && streams.length >= allowance) {
       const resets = nextMonth();

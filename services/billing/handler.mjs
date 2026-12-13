@@ -23,6 +23,8 @@ export const INCLUDED_ACCOUNTS = 100;
 export const MAX_ACCOUNTS = 1000;
 /** Only for someone who has never had a subscription, and Checkout always takes a card. */
 export const TRIAL_DAYS = 7;
+/** Streams a month on top of the plan's, for as long as a plan started without its free trial lasts. START_BONUS_SCANS in apps/web/src/lib/plans.ts must match. */
+export const START_BONUS_SCANS = 10;
 
 export function extrasFor(total) {
   if (typeof total !== "number" || !Number.isFinite(total)) return undefined;
@@ -365,6 +367,7 @@ export async function syncCustomer(env, customer, knownUserId) {
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
   if ((await rpc(env, "billing_set_plan", plan)) === true) {
     await setTrial(env, customer, best);
+    await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
     return level;
   }
@@ -382,6 +385,7 @@ export async function syncCustomer(env, customer, knownUserId) {
   if (best) {
     await rpc(env, "billing_set_plan", { ...plan, person: userId });
     await setTrial(env, customer, best);
+    await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
   }
   return level;
@@ -391,6 +395,13 @@ export async function syncCustomer(env, customer, knownUserId) {
 async function setTrial(env, customer, best) {
   const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
+}
+
+/** Kept on the subscription, so plan switches keep it and a cancelled plan ends it. */
+const bonusScans = (best) => (best && !isTrial(best.sub) && best.sub.metadata?.start_bonus === "true" ? START_BONUS_SCANS : 0);
+
+async function setBonus(env, customer, best) {
+  await rpc(env, "billing_set_bonus", { customer, scans: bonusScans(best) }).catch((error) => console.error(`billing: bonus for ${customer} not written: ${error.message}`));
 }
 
 /** When the customer first started a free trial and first paid anything: a gift or a 100% discount isn't paying. */
@@ -611,7 +622,9 @@ async function checkout(env, user, body) {
 
   const lines = [{ price, quantity: 1 }, ...(extras > 0 ? [{ price: extrasPrice, quantity: extras }] : [])];
   const currency = checkoutCurrency(text(body, "currency"), billed, lines.map((line) => line.price));
-  const trial = trialAllowed(subscriptions) && trialFitsUpi(currency, lines);
+  // Skipping the trial someone could have had earns START_BONUS_SCANS.
+  const startNow = body.now === true && trialAllowed(subscriptions);
+  const trial = !startNow && trialAllowed(subscriptions) && trialFitsUpi(currency, lines);
   const back = BACK_PAGES.has(text(body, "back")) ? text(body, "back") : "billing";
   const params = {
     mode: "subscription",
@@ -634,7 +647,7 @@ async function checkout(env, user, body) {
           trial_period_days: TRIAL_DAYS,
           trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
         }
-      : { metadata: { user_id: user.id, plan } },
+      : { metadata: { user_id: user.id, plan, ...(startNow ? { start_bonus: "true" } : {}) } },
     metadata: { user_id: user.id },
   };
   // Managed Payments refuses some Checkout fields with a 400: a currency it won't take mustn't stop the sale.

@@ -7,6 +7,7 @@ import { Match, Show, Switch, createResource, createSignal } from "solid-js";
 import ScissorsLucide from "lucide-solid/icons/scissors";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { TrialChoice, type TrialPick } from "@/components/trial-choice";
 import { ChargedToday, StartPlanNowButton } from "@/components/start-plan-now";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogPortal, DialogTitle } from "@/components/ui/dialog";
@@ -15,7 +16,7 @@ import { track } from "@/lib/analytics";
 import { billingAccount, startCheckout } from "@/lib/billing";
 import { clipsOut, clipsOutTitle, closeClipsOut } from "@/lib/clips-allowance";
 import { intlLocale, t } from "@/lib/i18n";
-import { PLANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, formatPrice } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, formatPrice } from "@/lib/plans";
 
 const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 
@@ -70,7 +71,7 @@ export function ClipsOutDialog() {
               event.preventDefault();
               (event.currentTarget as HTMLElement).focus();
             }}
-            class="w-[380px] gap-0 rounded-xl border-border-strong bg-popover p-5 outline-none"
+            class="w-[400px] gap-0 rounded-xl border-border-strong bg-popover p-5 outline-none"
           >
             <div class="flex items-start justify-between">
               <div class="grid size-9 place-items-center rounded-lg bg-accent text-foreground ring-1 ring-border-strong">
@@ -147,38 +148,36 @@ function TrialOffer(props: { title: string; watermark: boolean; onChose(choice: 
   const [account] = createResource(() => billingAccount().catch(() => null));
   const trial = () => (account()?.trialDays ?? TRIAL_DAYS) > 0;
   const [opening, setOpening] = createSignal(false);
+  const [pick, setPick] = createSignal<TrialPick>("trial");
   const price = () => formatPrice(CREATOR.price.monthly);
   const start = async () => {
-    props.onChose(trial() ? "start_trial" : "upgrade");
+    const now = trial() && pick() === "now";
+    props.onChose(now ? "start_now" : trial() ? "start_trial" : "upgrade");
     setOpening(true);
-    await startCheckout("creator", "monthly", undefined, props.watermark ? "watermark" : "clips_limit");
+    await startCheckout("creator", "monthly", undefined, props.watermark ? "watermark" : "clips_limit", undefined, now);
     setOpening(false);
   };
   return (
     <>
       <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{props.title}</DialogTitle>
-      <DialogDescription class={`mt-1.5 text-[13px] leading-5 text-muted-foreground ${props.watermark ? "min-h-5" : "min-h-10"}`}>
+      <DialogDescription class="mt-1.5 min-h-5 text-[13px] leading-5 text-muted-foreground">
         <Show when={!account.loading}>
-          <Show
-            when={trial()}
-            fallback={
-              props.watermark
-                ? t("Your clips export clean on Creator.")
-                : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })
-            }
-          >
-            {props.watermark
-              ? t("Try Creator free for {days} days and your clips export clean.", { days: TRIAL_DAYS })
-              : t("Try Creator free for {days} days to find clips in {count} more streams. Then {price} a month.", { days: TRIAL_DAYS, count: TRIAL_CLIP_SCANS, price: price() })}
-          </Show>
+          {props.watermark
+            ? t("Your clips export clean on Creator.")
+            : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })}
         </Show>
       </DialogDescription>
+      <Show when={!account.loading && trial()}>
+        <TrialChoice class="mt-4" tone="panel" pick={pick()} onPick={setPick} />
+      </Show>
       <div class="mt-5 flex items-center gap-1.5">
         <Button type="button" variant="ghost" class="-ml-2.5 text-muted-foreground" onClick={props.onComparePlans}>
           {t("Compare plans")}
         </Button>
         <Button type="button" class="ml-auto" autofocus disabled={opening() || account.loading} onClick={() => void start()}>
-          <span classList={{ invisible: account.loading }}>{trial() ? t("Start free trial") : t("Upgrade to {plan}", { plan: t(CREATOR.name) })}</span>
+          <span classList={{ invisible: account.loading }}>
+            {trial() && pick() === "trial" ? t("Start free trial") : trial() ? t("Start {plan} now", { plan: t(CREATOR.name) }) : t("Upgrade to {plan}", { plan: t(CREATOR.name) })}
+          </span>
         </Button>
       </div>
     </>

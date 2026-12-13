@@ -35,7 +35,6 @@ import {
   planPrice,
   TRIAL_CAPTION_HOURS,
   TRIAL_CLIP_SCANS,
-  trialNote,
 } from "@/lib/plans";
 import { fetchStretch, type StreamVideo } from "@/lib/stream-clips";
 
@@ -46,6 +45,8 @@ import {
   hookLook,
   textLook,
 } from "./clip-canvas";
+import { TrialChoice, type TrialPick } from "@/components/trial-choice";
+
 import { StoryboardThumb } from "./clip-list";
 import { templateForNewClips } from "./clip-templates";
 
@@ -81,6 +82,7 @@ export function ScanOffer(props: {
   onFree(): void;
 }) {
   const [opening, setOpening] = createSignal(false);
+  const [pick, setPick] = createSignal<TrialPick>("trial");
   const best = [...props.stream.clips].sort(
     (a, b) => (b.score ?? -1) - (a.score ?? -1),
   )[0];
@@ -101,11 +103,12 @@ export function ScanOffer(props: {
     props.onFree();
     navigate(dashboardRoute("billing"));
   };
-  const trial = async () => {
+  const checkout = async () => {
+    const now = pick() === "now";
     if (props.preview) return props.onFree();
-    track("clips_offer_chosen", { choice: "trial" });
+    track("clips_offer_chosen", { choice: now ? "now" : "trial" });
     setOpening(true);
-    await startCheckout("creator", "monthly", undefined, "clips_offer");
+    await startCheckout("creator", "monthly", undefined, "clips_offer", undefined, now);
     setOpening(false);
   };
 
@@ -183,7 +186,7 @@ export function ScanOffer(props: {
             ref={plans}
             class="mt-6 flex w-full flex-col gap-3 max-lg:order-3 max-lg:mt-0"
           >
-            {/* As Billing shows the plans, so the choice reads as the same thing. */}
+            {/* As Billing shows the plans, so the choice reads as the same thing. Rows are shared so the buttons and lists line up. */}
             <div class="grid gap-3 md:grid-cols-2">
               <Plan
                 color="sky"
@@ -205,9 +208,16 @@ export function ScanOffer(props: {
                 color="lavender"
                 name={t(CREATOR.name)}
                 text={t(CREATOR.text)}
-                badge={t("{days} days free", { days: props.trialDays })}
                 price={formatPrice(planPrice(CREATOR, "monthly"))}
-                note={trialNote(CREATOR, "monthly")}
+                choice={
+                  <TrialChoice
+                    tone="card"
+                    pick={pick()}
+                    onPick={setPick}
+                    // Twitch's ids are plain numbers; Kick's and YouTube's carry their name.
+                    twitch={!props.stream.video.id.includes(":")}
+                  />
+                }
                 heading={t("Everything in {plan}, plus:", {
                   plan: t(FREE.name),
                 })}
@@ -221,10 +231,10 @@ export function ScanOffer(props: {
                   }),
                   t("Unlimited posts per month"),
                 ]}
-                label={t("Start free trial")}
+                label={pick() === "now" ? t("Start {plan} now", { plan: t(CREATOR.name) }) : t("Start free trial")}
                 filled
                 busy={opening()}
-                onChoose={() => void trial()}
+                onChoose={() => void checkout()}
               />
             </div>
             <div class="flex items-start justify-between gap-x-6 gap-y-1 max-lg:flex-col max-lg:items-center">
@@ -428,7 +438,8 @@ function Plan(props: {
   text: string;
   badge?: string;
   price: string;
-  note: string;
+  note?: string;
+  choice?: JSX.Element;
   heading: string;
   lines: string[];
   label: string;
@@ -445,7 +456,7 @@ function Plan(props: {
   return (
     <article
       class={cx(
-        "flex flex-col rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-layer-1) p-1.5",
+        "row-span-2 grid grid-rows-subgrid gap-0 rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-layer-1) p-1.5",
         props.class,
       )}
       style={ink()}
@@ -469,10 +480,16 @@ function Plan(props: {
           </span>
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
-        <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.note}</p>
+        <Show when={props.note}>
+          <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.note}</p>
+        </Show>
+        <Show when={props.choice}>
+          <div class="mt-4">{props.choice}</div>
+        </Show>
+        <div class="min-h-5 flex-1" />
         <button
           type="button"
-          class="press mt-5 inline-flex h-8 w-full items-center justify-center rounded-md px-2 text-[13px] font-medium transition-colors focus-ring disabled:pointer-events-none"
+          class="press inline-flex h-8 w-full items-center justify-center rounded-md px-2 text-[13px] font-medium transition-colors focus-ring disabled:pointer-events-none"
           classList={{
             "bg-[#0a0a0a] text-[#fff] hover:bg-[#000]/80 disabled:bg-[#000]/45":
               props.filled,

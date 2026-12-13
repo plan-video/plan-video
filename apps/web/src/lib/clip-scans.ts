@@ -26,7 +26,9 @@ export async function clipScans(userId: string, level: number): Promise<ClipScan
   const trial = !plan.error && Date.parse((plan.data as { trial_until?: string | null } | null)?.trial_until ?? "") > Date.now();
   const free = PLANS[0]!.clipScans;
   if (level >= 2 && !trial) {
-    const allowance = planOfLevel(level).clipScans;
+    // Apart from trial_until, as services/clips reads it: a database without the column still gives the plan's streams.
+    const bonus = await supabase.from("user_data").select("bonus_scans").eq("id", userId).maybeSingle();
+    const allowance = planOfLevel(level).clipScans + Math.max(0, Number((bonus.data as { bonus_scans?: number } | null)?.bonus_scans) || 0);
     const [scans, heard] = await Promise.all([
       supabase.from("clip_scans").select("stream", { count: "exact", head: true }).eq("user_id", userId).eq("month", thisMonth()),
       supabase.from("scan_usage").select("seconds").eq("user_id", userId).eq("month", thisMonth()).maybeSingle(),

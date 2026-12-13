@@ -14,7 +14,8 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialFits, trialLimits, trialNote, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialFits, trialCharge, trialLimits, type Billing, type Plan } from "@/lib/plans";
+import { StartChoiceDialog } from "@/components/start-choice-dialog";
 import { connectedAccountCount } from "@/lib/social-connections";
 import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
@@ -42,6 +43,8 @@ type Choice = { plan: Plan; billing: Billing };
 export function DashboardPlansView() {
   const auth = useAuth();
   const [billing, setBilling] = createSignal<Billing>("monthly");
+  // The plan whose trial button was pressed, asked whether to start now instead.
+  const [starting, setStarting] = createSignal<Choice>();
   // Which button is busy, so a second click doesn't start another checkout.
   const [leaving, setLeaving] = createSignal<string>();
   // Kept while the dialog fades out, so its words don't empty.
@@ -118,6 +121,7 @@ export function DashboardPlansView() {
       setConfirmOpen(true);
       return;
     }
+    if (trialDays() > 0 && trialFits(choice.plan, choice.billing, accountsFor(choice.plan))) return setStarting(choice);
     void go(choice.plan.id, () => startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans"));
   };
 
@@ -252,6 +256,17 @@ export function DashboardPlansView() {
         <p class="pt-2 text-center text-xs leading-5 text-balance text-muted-foreground">{trialLimits()}</p>
       </Show>
 
+      <StartChoiceDialog
+        choice={starting() && { plan: starting()!.plan, billing: starting()!.billing, accounts: accountsFor(starting()!.plan) }}
+        busy={!!leaving()}
+        onClose={() => setStarting(undefined)}
+        onContinue={(now) => {
+          const choice = starting();
+          if (!choice) return;
+          void go(choice.plan.id, () => startCheckout(choice.plan.id as PaidPlan, choice.billing, accountsFor(choice.plan), "plans", undefined, now));
+        }}
+      />
+
       <AlertDialog open={confirmOpen()} onOpenChange={(open) => !leaving() && setConfirmOpen(open)}>
         <AlertDialogContent>
           <Show when={confirming()}>
@@ -362,7 +377,11 @@ function PlanCard(props: {
           <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts?.value))}</span>
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
-        <p class="mt-2 text-xs leading-4 text-[#000]/55">{props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts?.value) ? trialNote(props.plan, props.billing, props.accounts?.value) : priceNote(props.plan, props.billing, props.accounts?.value)}</p>
+        <p class="mt-2 text-xs leading-4 text-[#000]/55">
+          {props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts?.value)
+            ? trialCharge(props.plan, props.billing, props.accounts?.value)
+            : priceNote(props.plan, props.billing, props.accounts?.value)}
+        </p>
 
         <div class="mt-auto pt-5">
           <button

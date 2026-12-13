@@ -61,6 +61,7 @@ test("without billing's key, or signed in as a person, nothing is read or change
     ["billing_link_customer", { person: person.id, previous: null, customer: "cus_thief" }],
     ["billing_set_plan", { customer: "cus_thief", level: 4, extras: 900, person: person.id }],
     ["billing_set_trial", { customer: "cus_thief", until: "2099-01-01T00:00:00Z" }],
+    ["billing_set_bonus", { customer: "cus_thief", scans: 1000 }],
     ["billing_claim_trial_card", { card: "fp_thief", subscription: "sub_thief" }],
     ["billing_set_conversion", { customer: "cus_thief", trial_started: null, paid: "2026-01-01T00:00:00Z" }],
     ["billing_checkout_failed", { person: person.id, plan: "pro", message: "made up" }],
@@ -83,6 +84,18 @@ test("billing's key sets and clears a trial's end, which the person can read but
   await refuses(rpc(person.token, "billing_set_trial", { key: KEY, customer: "cus_trial", until: null }), "42501");
   assert.equal(await billing("billing_set_trial", { customer: "cus_trial", until: null }), true);
   assert.equal(sql(`select trial_until is null from public.user_data where id = '${person.id}';`), "t");
+});
+
+test("billing's key sets and clears bonus streams, which the person can read but not change", async () => {
+  const person = await makeUser("billing-bonus");
+  await billing("billing_link_customer", { person: person.id, previous: null, customer: "cus_bonus" });
+  const bonus = () => sql(`select bonus_scans from public.user_data where id = '${person.id}';`);
+  assert.equal(bonus(), "0");
+  assert.equal(await billing("billing_set_bonus", { customer: "cus_bonus", scans: 10 }), true);
+  assert.equal(bonus(), "10");
+  await refuses(rpc(person.token, "billing_set_bonus", { key: KEY, customer: "cus_bonus", scans: 1000 }), "42501");
+  assert.equal(await billing("billing_set_bonus", { customer: "cus_bonus", scans: 0 }), true);
+  assert.equal(bonus(), "0");
 });
 
 test("billing's key writes when a trial started and when someone first paid; a null keeps what's there", async () => {
