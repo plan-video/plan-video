@@ -31,6 +31,10 @@ import type { Entity, World } from 'koota';
 import type { EncoderConfig } from './interfaces';
 import type { ExportResult } from './types';
 
+/** Web Audio renders in blocks of this many samples, and suspends only between them. */
+const AUDIO_QUANTUM = 128;
+const AUDIO_STEP_SECONDS = 0.5;
+
 /** Anything else under the stage means the caller has not finished preparing the world. */
 /** Draws the frame, then again once emoji it found still loading have arrived. */
 export async function renderFrame(world: World): Promise<void> {
@@ -175,8 +179,12 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const audioWorkletUrl = createAudioWorkletUrl();
 	await offlineAudioCtx.audioWorklet.addModule(audioWorkletUrl);
 
-	const sharedBuffer = new SharedArrayBuffer(4);
-	const sharedUint32Array = new Uint32Array(sharedBuffer);
+	// The audio may never render past the frames drawn: they schedule its sounds. Safari can't be
+	// cross-origin isolated here, so it has no SharedArrayBuffer and suspend() paces it instead.
+	// Firefox has no OfflineAudioContext.suspend(), so the shared counter stays wherever it can.
+	const sharedUint32Array = globalThis.crossOriginIsolated && typeof SharedArrayBuffer === 'function'
+		? new Uint32Array(new SharedArrayBuffer(4))
+		: null;
 	const mixNode = offlineAudioCtx.createGain();
 
 	const sinkNode = new AudioWorkletNode(offlineAudioCtx, 'sink', {
@@ -245,17 +253,31 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 
 			let audioRenderingDone = false;
 			let audioRenderingCompleted: Promise<AudioBuffer> | null = null;
-			if (audioEnabled) {
+			if (audioEnabled && sharedUint32Array) {
 				audioRenderingCompleted = offlineAudioCtx.startRendering();
 				audioRenderingCompleted.then(() => { audioRenderingDone = true; });
 			}
 
 			let lastAudioSampleCount = 0;
 
+			// Without the shared counter: render the audio up to `seconds`, suspending it there.
+			const audioLength = Math.ceil(duration * sampleRate);
+			let audioSuspended: Promise<void> | null = null;
+			let audioAllowed = 0;
+			const allowAudioTo = async (seconds: number) => {
+				const until = Math.min(audioLength, Math.floor((seconds * sampleRate) / AUDIO_QUANTUM) * AUDIO_QUANTUM);
+				if (until < audioLength && until - audioAllowed < AUDIO_STEP_SECONDS * sampleRate) return;
+				await audioSuspended;
+				audioAllowed = until;
+				audioSuspended = until < audioLength ? offlineAudioCtx.suspend(until / sampleRate) : null;
+				if (audioRenderingCompleted) await offlineAudioCtx.resume();
+				else audioRenderingCompleted = offlineAudioCtx.startRendering();
+			};
+
 			for (let frame = 0; frame < totalFrames; frame++) {
 				if (canceled) {
 					await output.cancel();
-					Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
+					if (sharedUint32Array) Atomics.store(sharedUint32Array, 0, 2 ** 31 - 1);
 					return { type: 'canceled' };
 				}
 
@@ -295,7 +317,10 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 					await videoSource.add(timestamp, frameDuration);
 				}
 
-				if (audioEnabled) {
+				if (audioEnabled && !sharedUint32Array) {
+					await audioSourcePromise;
+					await allowAudioTo(timestamp);
+				} else if (audioEnabled && sharedUint32Array) {
 					await audioSourcePromise;
 
 					while (Atomics.load(sharedUint32Array, 0) > sampleRate && !audioRenderingDone) {
@@ -316,9 +341,10 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 			);
 
 			if (audioEnabled) {
+				if (!sharedUint32Array) await allowAudioTo(Infinity);
 				assert(audioRenderingCompleted !== null, 'Audio rendering was not started');
 
-				Atomics.add(
+				if (sharedUint32Array) Atomics.add(
 					sharedUint32Array,
 					0,
 					Math.ceil(duration * sampleRate) + sampleRate - lastAudioSampleCount,
@@ -362,11 +388,11 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 function audioWorkletCode() {
 	// eslint-disable-next-line no-undef
 	class SinkProcessor extends AudioWorkletProcessor {
-		buffer: Uint32Array;
+		buffer: Uint32Array | null;
 
 		constructor(options: {
 			processorOptions: {
-				buffer: Uint32Array;
+				buffer: Uint32Array | null;
 			};
 		}) {
 			super();
@@ -383,7 +409,7 @@ function audioWorkletCode() {
 			const output = outputs[0];
 			const renderQuantum = output[0].length;
 
-			while (Atomics.load(this.buffer, 0) < renderQuantum);
+			if (this.buffer) while (Atomics.load(this.buffer, 0) < renderQuantum);
 
 			const planarBuffer = new Float32Array(output.length * output[0].length);
 			for (let channel = 0; channel < Math.min(input.length, output.length); channel++) {
@@ -392,7 +418,7 @@ function audioWorkletCode() {
 
 			this.port.postMessage(planarBuffer, [planarBuffer.buffer]);
 
-			Atomics.sub(this.buffer, 0, renderQuantum);
+			if (this.buffer) Atomics.sub(this.buffer, 0, renderQuantum);
 
 			return true;
 		}
