@@ -4664,6 +4664,7 @@
   "Start {plan}": "{plan} 시작하기",
   "Start with the free trial, or start now with more streams.": "무료 체험으로 시작하거나, 더 많은 방송과 함께 지금 시작하세요.",
   "Try free for {days} days": "{days}일 무료 체험",
-  "{count} streams to try it out. Then {price} a month from {date}, unless you cancel.": "체험용 방송 {count}개. 해지하지 않으면 {date}부터 매달 {price}.",
-  "{count} streams to try it out. Then {price} a year from {date}, unless you cancel.": "체험용 방송 {count}개. 해지하지 않으면 {date}부터 매년 {price}."
+  "{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.": "체험용 방송 {count}개. 카드 등록 필요, 해지하지 않으면 {date}부터 매달 {price}.",
+  "{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.": "체험용 방송 {count}개. 카드 또는 UPI 등록 필요, 해지하지 않으면 {date}부터 매달 {price}.",
+  "{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.": "체험용 방송 {count}개. 카드 등록 필요, 해지하지 않으면 {date}부터 매년 {price}."
 }

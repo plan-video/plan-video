@@ -4664,6 +4664,7 @@
   "Start {plan}": "{plan} planını başlat",
   "Start with the free trial, or start now with more streams.": "Ücretsiz denemeyle başla ya da daha fazla yayınla hemen başla.",
   "Try free for {days} days": "{days} gün ücretsiz dene",
-  "{count} streams to try it out. Then {price} a month from {date}, unless you cancel.": "Denemek için {count} yayın. Sonra iptal etmezsen {date} tarihinden itibaren ayda {price}.",
-  "{count} streams to try it out. Then {price} a year from {date}, unless you cancel.": "Denemek için {count} yayın. Sonra iptal etmezsen {date} tarihinden itibaren yılda {price}."
+  "{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.": "Denemek için {count} yayın. Kart gerekli; iptal etmezsen {date} tarihinden itibaren ayda {price}.",
+  "{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.": "Denemek için {count} yayın. Kart veya UPI gerekli; iptal etmezsen {date} tarihinden itibaren ayda {price}.",
+  "{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.": "Denemek için {count} yayın. Kart gerekli; iptal etmezsen {date} tarihinden itibaren yılda {price}."
 }

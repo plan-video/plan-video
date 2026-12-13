@@ -6,7 +6,7 @@ import { For, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { PLANS, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, formatPrice, planPrice, trialChargeDate, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, currency, formatPrice, planPrice, trialChargeDate, type Billing, type Plan } from "@/lib/plans";
 
 const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 
@@ -29,8 +29,10 @@ export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): v
       cost: t("{price} today", { price: formatPrice(0) }),
       text:
         billing() === "yearly"
-          ? t("{count} streams to try it out. Then {price} a year from {date}, unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() })
-          : t("{count} streams to try it out. Then {price} a month from {date}, unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() }),
+          ? t("{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() })
+          : currency() === "inr"
+            ? t("{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() })
+            : t("{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() }),
     },
     {
       pick: "now",

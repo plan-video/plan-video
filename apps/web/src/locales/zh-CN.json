@@ -4664,6 +4664,7 @@
   "Start {plan}": "开始 {plan}",
   "Start with the free trial, or start now with more streams.": "先免费试用，或立即开始并获得更多直播场次。",
   "Try free for {days} days": "免费试用 {days} 天",
-  "{count} streams to try it out. Then {price} a month from {date}, unless you cancel.": "试用期可用 {count} 场直播。之后从 {date} 起每月 {price}，除非你取消。",
-  "{count} streams to try it out. Then {price} a year from {date}, unless you cancel.": "试用期可用 {count} 场直播。之后从 {date} 起每年 {price}，除非你取消。"
+  "{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.": "试用期可用 {count} 场直播。需要绑定银行卡，从 {date} 起每月 {price}，除非你取消。",
+  "{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.": "试用期可用 {count} 场直播。需要绑定银行卡或 UPI，从 {date} 起每月 {price}，除非你取消。",
+  "{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.": "试用期可用 {count} 场直播。需要绑定银行卡，从 {date} 起每年 {price}，除非你取消。"
 }
