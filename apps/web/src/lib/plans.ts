@@ -18,7 +18,7 @@ export type Plan = {
   builds?: string;
   /**
    * Each kind of line sits at the same index on every plan, as the pricing page sets them side by side:
-   * accounts, posts, Clip Studio, storage, then the rest. A plan lists only what it adds to the one below.
+   * Clip Studio, posts, X, accounts, storage, then the rest. A plan lists only what it adds to the one below.
    */
   features: string[];
   recommended?: boolean;
@@ -113,11 +113,11 @@ export const PLANS: Plan[] = [
     captionHours: 0.25,
     clipScans: 1,
     features: [
-      msg("3 social accounts"),
-      msg("10 posts a month"),
       msg("Clip Studio, 1 stream to try"),
-      msg("5 GB storage"),
+      msg("10 posts a month"),
       msg("Every network but X"),
+      msg("3 social accounts"),
+      msg("5 GB storage"),
       msg("Posts, carousels, stories and videos"),
       msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
@@ -135,10 +135,10 @@ export const PLANS: Plan[] = [
     clipScans: 30,
     builds: msg("Free"),
     features: [
-      msg("15 social accounts"),
+      msg("Clip Studio, 30 streams a month"),
       msg("Unlimited posts per month"),
       msg("150 posts to X a month"),
-      msg("Clip Studio, 30 streams a month"),
+      msg("15 social accounts"),
       msg("50 GB storage"),
       msg("Bulk and CSV scheduling"),
       msg("4K video export"),
@@ -159,7 +159,7 @@ export const PLANS: Plan[] = [
     captionHours: 20,
     clipScans: 100,
     builds: msg("Creator"),
-    features: [msg("40 social accounts"), msg("400 posts to X a month"), msg("Clip Studio, 100 streams a month"), msg("150 GB storage"), msg("Unlimited team members")],
+    features: [msg("Clip Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")],
   },
   {
     id: "agency",
@@ -172,7 +172,7 @@ export const PLANS: Plan[] = [
     captionHours: 40,
     clipScans: 200,
     builds: msg("Pro"),
-    features: [msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("Clip Studio, 200 streams a month"), msg("250 GB storage")],
+    features: [msg("Clip Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
     extraAccounts: {
       included: 100,
       get price() {
