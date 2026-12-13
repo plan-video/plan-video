@@ -10,7 +10,7 @@ const STRIPE_URL = "https://api.stripe.com/v1";
 export const STRIPE_VERSION = "2026-09-30.endive";
 export const LEVELS = { creator: 2, pro: 3, agency: 4 };
 export const BILLINGS = ["monthly", "yearly"];
-/** past_due keeps the plan while Stripe retries the card. */
+/** past_due keeps the plan while Stripe retries the card, unless nothing was ever paid (see unpaidAfterTrial). */
 const LIVE = new Set(["active", "trialing", "past_due"]);
 const JSON_MAX = 16 * 1024;
 const WEBHOOK_MAX = 1024 * 1024;
@@ -272,6 +272,11 @@ const accountsItem = (items) => items?.find((item) => isAccountsPrice(item.price
 
 /** Newer API versions keep the period end on the item. */
 const periodEnd = (sub) => (sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end ?? 0) * 1000;
+const periodStart = (sub) => sub.items?.data?.[0]?.current_period_start ?? sub.current_period_start ?? 0;
+
+/** The first charge after a trial failed: nothing was ever paid, so Stripe's retries don't keep the plan. */
+// Ending a trial early with trial_end=now starts the period a second or so after trial_end.
+const unpaidAfterTrial = (sub) => sub.status === "past_due" && !!sub.trial_end && periodStart(sub) - sub.trial_end < 3600;
 
 export function bestSubscription(subscriptions) {
   let best = null;
@@ -362,11 +367,15 @@ export async function syncCustomer(env, customer, knownUserId) {
     subscriptions = subscriptions.filter((sub) => sub !== best.sub);
     best = bestSubscription(subscriptions);
   }
+  // Billing still shows and manages the overdue subscription; only the plan it gives waits for a payment.
+  const owed = best && unpaidAfterTrial(best.sub) ? best.sub : null;
+  if (owed) best = bestSubscription(subscriptions.filter((sub) => !unpaidAfterTrial(sub)));
   const level = best?.level ?? 1;
+  const trialSub = best ? (isTrial(best.sub) ? best.sub : null) : owed;
 
   const plan = { customer, level, extras: best?.extraAccounts ?? 0 };
   if ((await rpc(env, "billing_set_plan", plan)) === true) {
-    await setTrial(env, customer, best);
+    await setTrial(env, customer, trialSub);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
     return level;
@@ -384,16 +393,17 @@ export async function syncCustomer(env, customer, knownUserId) {
   // Only a paying customer takes over the link; a lapsed one leaves the current one alone.
   if (best) {
     await rpc(env, "billing_set_plan", { ...plan, person: userId });
-    await setTrial(env, customer, best);
+    await setTrial(env, customer, trialSub);
     await setBonus(env, customer, best);
     await setConversion(env, customer, subscriptions);
   }
   return level;
 }
 
-// Its own call, so the plan is still written to a database without trial_until.
-async function setTrial(env, customer, best) {
-  const until = best && isTrial(best.sub) && best.sub.trial_end ? new Date(best.sub.trial_end * 1000).toISOString() : null;
+// Its own call, so the plan is still written to a database without trial_until. While a trial's first
+// charge is owed it stays on the trial's end, which the publisher reads to send what was scheduled.
+async function setTrial(env, customer, sub) {
+  const until = sub?.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null;
   await rpc(env, "billing_set_trial", { customer, until }).catch((error) => console.error(`billing: trial for ${customer} not written: ${error.message}`));
 }
 
@@ -574,6 +584,12 @@ async function checkout(env, user, body) {
   const subscriptions = await subscriptionsOf(env, customer);
   const current = bestSubscription(subscriptions);
   if (current) {
+    // What's owed comes first: a switch would bill on top of it and leave the plan still waiting.
+    if (unpaidAfterTrial(current.sub)) {
+      const sub = await stripe(env, "GET", `/subscriptions/${current.sub.id}`, { expand: ["latest_invoice"] });
+      const owed = sub.latest_invoice?.status === "open" ? sub.latest_invoice.hosted_invoice_url : undefined;
+      if (owed) return { pay: owed };
+    }
     // By plan rather than price: someone on an older price of the same plan keeps it.
     if (current.plan === plan && current.billing === billing) throw new Refused(409, "You're on this plan already.");
     const kept = plan === ACCOUNTS_PLAN ? asked ?? current.extraAccounts : 0;
