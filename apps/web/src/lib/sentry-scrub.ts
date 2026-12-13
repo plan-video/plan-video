@@ -8,6 +8,10 @@
 // Every script the app runs is built into /assets. Code a browser extension adds to the page as text reports the page's own address instead.
 export const OWN_SCRIPTS = /^https?:\/\/[^/]+\/assets\/[^/]+\.js/;
 
+// Chrome reports a script added as text that fails to parse under whatever call was adding a node at the time, often
+// Vite's chunk preload. The app never adds scripts as text, so these come from extensions; the page carries on.
+export const FOREIGN_ERRORS = [/^SyntaxError: Failed to execute '(appendChild|insertBefore|replaceChild|append|prepend|before|after|replaceWith)' on '\w+':/];
+
 const LINK_IN_PATH = /\/(connect|p)\/[^/]+/;
 const ADDRESS = /https?:\/\/[^\s"'<>]+/g;
 

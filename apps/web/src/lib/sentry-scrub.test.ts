@@ -5,7 +5,7 @@
 import { eventFiltersIntegration } from "@sentry/solid";
 import { describe, expect, test } from "vitest";
 
-import { OWN_SCRIPTS, analyticsUrl, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
+import { FOREIGN_ERRORS, OWN_SCRIPTS, analyticsUrl, scrubAddressFields, scrubBreadcrumb, scrubEvent, scrubUrl } from "./sentry-scrub";
 
 describe("what goes to the error reports", () => {
   test.each([
@@ -71,6 +71,18 @@ describe("what goes to the error reports", () => {
     expect(thrownIn("https://www.googletagmanager.com/gtag/js")).toBeNull();
     expect(thrownIn("https://plan.video/dashboard", "https://plan.video/assets/index-B7FGr_m_.js")).not.toBeNull();
     expect(thrownIn("https://self-hosted.test/assets/editor-Ab12.js", "[native code]")).not.toBeNull();
+  });
+
+  test("drops a script someone else added as text that failed to parse", () => {
+    const filter = eventFiltersIntegration({ allowUrls: [OWN_SCRIPTS], ignoreErrors: FOREIGN_ERRORS });
+    const client = { getOptions: () => ({}) } as unknown as Parameters<NonNullable<typeof filter.processEvent>>[2];
+    const raised = (type: string, value: string) =>
+      filter.processEvent!({ exception: { values: [{ type, value, stacktrace: { frames: [{ filename: "https://plan.video/assets/index-O2ws30UA.js", lineno: 2 }] } }] } }, {}, client);
+    // Chrome reports it under whichever of our calls was adding a node at the time, such as Vite's chunk preload.
+    expect(raised("SyntaxError", "Failed to execute 'appendChild' on 'Node': Invalid or unexpected token")).toBeNull();
+    expect(raised("SyntaxError", "Failed to execute 'insertBefore' on 'Node': Unexpected token '<'")).toBeNull();
+    expect(raised("SyntaxError", "Failed to execute 'querySelector' on 'Document': 'a[' is not a valid selector.")).not.toBeNull();
+    expect(raised("TypeError", "Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.")).not.toBeNull();
   });
 });
 
