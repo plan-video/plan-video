@@ -581,6 +581,12 @@ async function checkout(env, user, body) {
   const subscriptions = await subscriptionsOf(env, customer);
   const current = bestSubscription(subscriptions);
   if (current) {
+    // What's owed comes first: a switch would bill on top of it and leave the plan still waiting.
+    if (unpaidAfterTrial(current.sub)) {
+      const sub = await stripe(env, "GET", `/subscriptions/${current.sub.id}`, { expand: ["latest_invoice"] });
+      const owed = sub.latest_invoice?.status === "open" ? sub.latest_invoice.hosted_invoice_url : undefined;
+      if (owed) return { pay: owed };
+    }
     // By plan rather than price: someone on an older price of the same plan keeps it.
     if (current.plan === plan && current.billing === billing) throw new Refused(409, "You're on this plan already.");
     const kept = plan === ACCOUNTS_PLAN ? asked ?? current.extraAccounts : 0;

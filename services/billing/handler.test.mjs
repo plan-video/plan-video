@@ -340,6 +340,18 @@ test("a trial whose first charge failed drops to Free while Stripe retries; a fa
   assert.equal(await level([{ ...overdue(trialEnd), status: "active" }]), 3);
 });
 
+test("picking a plan while the first charge after a trial is unpaid opens that charge to pay, and changes nothing", async (t) => {
+  const overdue = { id: "sub_t", status: "past_due", trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ id: "si_plan", current_period_start: 1_900_000_000, price: { lookup_key: "planvideo_creator_monthly" } }] } };
+  const { status, answer, sent } = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, (method, pathname) =>
+    method === "GET" && pathname === "/v1/subscriptions/sub_t"
+      ? Response.json({ ...overdue, latest_invoice: { status: "open", hosted_invoice_url: "https://invoice.stripe.test/i/first" } })
+      : listed([overdue])(method, pathname),
+  );
+  assert.equal(status, 200);
+  assert.deepEqual(answer, { pay: "https://invoice.stripe.test/i/first" });
+  assert.equal(sent.some((call) => call.method === "POST" && call.path.startsWith("/v1/")), false);
+});
+
 test("the plan is still written when the database can't take the trial or the bonus yet", async (t) => {
   t.mock.method(console, "error", () => undefined);
   const trial = { id: "sub_t", status: "trialing", created: 1_899_400_000, trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ price: { lookup_key: "planvideo_creator_monthly" } }] } };
