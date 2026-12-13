@@ -60,26 +60,35 @@ function grantedToApp(token) {
   }
 }
 
-async function userFor(req, env, fetchImpl) {
+const supabaseCall = (env, fetchImpl, token, path, init = {}) =>
+  fetchImpl(`${env.supabaseUrl}${path}`, { ...init, headers: { apikey: env.supabaseAnonKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(5000) });
+
+/** The signed-in person's session; `allowed` turns true only once has_access said so, and a refusal is asked again next time. */
+async function sessionFor(req, env, fetchImpl) {
   const header = req.headers.authorization ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token || token.length > 4096 || grantedToApp(token)) throw new Refused(401, "Sign in to connect Twitch.");
   const cached = SESSIONS.get(token);
-  if (cached && cached.until > Date.now()) return cached.user;
+  if (cached && cached.until > Date.now()) return cached;
 
-  const call = (path, init = {}) =>
-    fetchImpl(`${env.supabaseUrl}${path}`, { ...init, headers: { apikey: env.supabaseAnonKey, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(5000) });
-  const res = await call("/auth/v1/user");
+  const res = await supabaseCall(env, fetchImpl, token, "/auth/v1/user");
   const user = res.ok ? await res.json() : null;
   if (typeof user?.id !== "string") throw new Refused(401, "Sign in to connect Twitch.");
-  if (env.requireInvite) {
-    const access = await call("/rest/v1/rpc/has_access", { method: "POST", body: "{}" });
-    if (!access.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
-  }
   if (SESSIONS.size > 5000) SESSIONS.clear();
-  SESSIONS.set(token, { user: { id: user.id }, until: Date.now() + 60_000 });
-  return { id: user.id };
+  const session = { token, user: { id: user.id }, allowed: !env.requireInvite, until: Date.now() + 60_000 };
+  SESSIONS.set(token, session);
+  return session;
 }
+
+async function letIn(session, env, fetchImpl) {
+  if (session.allowed) return;
+  const access = await supabaseCall(env, fetchImpl, session.token, "/rest/v1/rpc/has_access", { method: "POST", body: "{}" });
+  if (!access.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
+  session.allowed = true;
+}
+
+/** Someone no longer let in can still stop the bot acting for them: pause it or disconnect. */
+const onlyStops = (path, body) => path === "/api/twitch/disconnect" || (path === "/api/twitch/settings" && body?.paused === true && Object.keys(body).length === 1);
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -189,8 +198,10 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
     json(res, 503, { error: "Live clipping isn't set up on this server." });
     return;
   }
-  const user = await userFor(req, env, fetchImpl);
+  const session = await sessionFor(req, env, fetchImpl);
+  const { user } = session;
   limit(`twitch:${user.id}`, 300, 600);
+  if (req.method !== "POST") await letIn(session, env, fetchImpl);
 
   if (req.method === "GET" && path === "/api/twitch/channel") {
     const channel = await store.channel(user.id);
@@ -227,6 +238,7 @@ export async function handleTwitch(req, res, path, { env, store, live, api = twi
 
   if (req.method !== "POST") throw new Refused(405, "Use POST.");
   const body = await readBody(req);
+  if (!onlyStops(path, body)) await letIn(session, env, fetchImpl);
 
   if (path === "/api/twitch/authorize") {
     const redirectUri = typeof body.redirectUri === "string" ? body.redirectUri : "";

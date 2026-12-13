@@ -72,7 +72,6 @@ export class Refused extends Error {
 }
 
 const sessions = new Map();
-const windows = new Map();
 /** Each person's one scan or find at a time, by its owner, so a stopped one's late finish frees no one else's. */
 const scanning = new Map();
 const results = new Map();
@@ -132,18 +131,39 @@ export class Line {
 const scanLine = new Line(SERVER_SCANS, MOST_WAITING);
 const wholeSoundLine = new Line(WHOLE_SOUND_AT_ONCE);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const stopsWith = (signal, ms) => AbortSignal.any([signal, AbortSignal.timeout(ms)].filter(Boolean));
 
-function limit(name, max, seconds, message) {
-  const now = Date.now();
-  const entry = windows.get(name);
-  if (!entry || entry.reset <= now) {
-    if (windows.size > 10_000) windows.clear();
-    windows.set(name, { count: 1, reset: now + seconds * 1000 });
-    return;
+/** Counts by name in windows of time. Full, it lets go of ended windows, then the oldest, so a flood of new names resets no one else's. */
+export class Limits {
+  constructor(most = 10_000) {
+    this.most = most;
+    this.windows = new Map();
   }
-  entry.count += 1;
-  if (entry.count > max) throw new Refused(429, message);
+
+  count(name, max, seconds, message) {
+    const now = Date.now();
+    const entry = this.windows.get(name);
+    if (!entry || entry.reset <= now) {
+      this.windows.delete(name);
+      if (this.windows.size >= this.most) {
+        for (const [old, { reset }] of this.windows) if (reset <= now) this.windows.delete(old);
+        for (const old of this.windows.keys()) {
+          if (this.windows.size < this.most) break;
+          this.windows.delete(old);
+        }
+      }
+      this.windows.set(name, { count: 1, reset: now + seconds * 1000 });
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > max) throw new Refused(429, message);
+  }
 }
+
+const people = new Limits();
+/** Emotes are asked without a sign-in, so their counts are kept apart from people's. */
+const addresses = new Limits();
+const limit = (name, max, seconds, message) => people.count(name, max, seconds, message);
 
 // OAuth-client tokens (Claude's connector, say) carry `client_id` and only work at /mcp.
 function grantedToApp(token) {
@@ -297,9 +317,24 @@ function networkOf(req) {
   return `${groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`;
 }
 
+/**
+ * Counted with clips' own key, so a sign-in that ran out during the scan can't leave it free. A database that
+ * turns the count down (a wrong SCAN_KEY, say) keeps the scan back; one that's briefly away, or not yet given the
+ * function (clips deployed first), doesn't cost the person it.
+ */
 async function countScan(env, user, counter, broadcast) {
-  const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, user.token, { method: "POST", body: JSON.stringify({ broadcast }) }).catch(() => null);
-  if (!res?.ok) console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted`);
+  for (let tries = 1; ; tries++) {
+    const res = await supabaseCall(env, `/rest/v1/rpc/${counter.count}`, env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person: user.id, broadcast }) }).catch(() => null);
+    if (res?.ok) return;
+    if (res && res.status < 500 && res.status !== 404) {
+      console.error(`clips: ${user.id}'s scan of ${broadcast} was refused counting (${res.status})`);
+      throw new Refused(503, "Your scan couldn't be saved to your plan. Refresh the page and try again.");
+    }
+    if (tries >= 3 || res?.status === 404) {
+      console.error(`clips: ${user.id}'s scan of ${broadcast} wasn't counted (${res?.status ?? "no answer"})`);
+      return;
+    }
+  }
 }
 
 /** Headers for the services this one asks on the person's behalf: their sign-in and where they are. */
@@ -389,7 +424,7 @@ async function askTranscribe(wav, use, { req, user, env, fetchImpl, signal, capt
     ...(spoken && /^[a-z]{2,3}([-_][a-z0-9]{2,8})?$/i.test(spoken) ? { "X-Caption-Language": spoken } : {}),
   };
   for (let tries = 1; ; tries++) {
-    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: AbortSignal.timeout(300_000) });
+    const res = await fetchImpl(env.transcribeUrl, { method: "POST", headers, body: wav, signal: stopsWith(signal, 300_000) });
     if (res.status !== 503 || tries >= BUSY_TRIES) return res;
     await pause(BUSY_WAIT_MS * 2 ** (tries - 1));
     if (signal?.aborted) throw signal.reason;
@@ -627,6 +662,7 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     }
   };
   await Promise.all(Array.from({ length: TRANSCRIBE_AT_ONCE }, sheetWorker));
+  signal?.throwIfAborted();
   const base = usual(signals);
   const body = {
     stream: { title: video.title, channel: video.channel, game: video.game },
@@ -650,7 +686,7 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     }),
   };
   const askAgent = async (windows, count) => {
-    const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify({ ...body, count, windows }), signal: AbortSignal.timeout(300_000) });
+    const res = await fetchImpl(env.agentUrl, { method: "POST", headers: onBehalf(req, user, "application/json"), body: JSON.stringify({ ...body, count, windows }), signal: stopsWith(signal, 300_000) });
     if (!res.ok) throw new Refused(res.status === 429 ? 429 : 502, await errorOf(res));
     return (await res.json())?.moments ?? [];
   };
@@ -1157,8 +1193,7 @@ export async function handleEmote(req, res, env, fetchImpl = fetch) {
   if (!/^\d{1,12}$/.test(id)) throw new Refused(400, "That isn't a Kick emote.");
   let kept = kickEmotes.get(id);
   if (!kept) {
-    const from = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "").split(",").at(-1).trim();
-    limit(`emote:${from}`, 3000, 3600, "That's a lot of emotes for one hour. Try again later.");
+    addresses.count(networkOf(req) ?? "private", 3000, 3600, "That's a lot of emotes for one hour. Try again later.");
     const response = await fetchImpl(`https://files.kick.com/emotes/${id}/fullsize`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
     const bytes = response?.ok ? Buffer.from(await response.arrayBuffer()) : null;
     const type = bytes && bytes.length <= 1_000_000 ? pictureType(bytes) : null;

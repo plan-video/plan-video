@@ -215,7 +215,7 @@ var updatePost = defineTool({
 var askForApproval = defineTool({
   name: "ask_for_approval",
   title: "Ask for approval",
-  description: "Ask for a post to be approved before it goes out, by a client or by the workspace's owner or an admin. It stays on the calendar at its time but off the schedule until it's approved; approving schedules it. Returns the link to send to whoever approves: they approve or ask for changes there without an account. Give the user the link. Comes with paid plans.",
+  description: "Ask for a post to be approved before it goes out, by a client or by the workspace's owner or an admin. It stays on the calendar at its time but off the schedule until it's approved; approving schedules it. Returns the link to send to whoever approves: they approve or ask for changes there without an account, except where members need approval, where anyone with it can only comment and the owner or an admin approves, signed in. Give the user the link. Comes with paid plans.",
   input: z.object({
     id: z.string().min(1).describe("A draft or scheduled post, from list_posts.")
   }),

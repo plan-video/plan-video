@@ -4,13 +4,13 @@ import test from "node:test";
 import { PublishError } from "./errors.mjs";
 import { fakeDb } from "./fake-db.mjs";
 import { FREE_POSTS_PER_MONTH, OVER_MONTH, createPlanLimits } from "./plans.mjs";
-import { GRACE_MS, LATE, accountsFor, createWorker, nextUuid } from "./worker.mjs";
+import { GRACE_MS, LATE, MOST_ACCOUNTS, MOST_LATE_RUNS, accountsFor, createWorker, nextUuid } from "./worker.mjs";
 
 const T0 = Date.parse("2026-10-12T16:00:00Z");
 const VIDEO = { key: "posts/u1/p1", size: 10, type: "video/mp4", kind: "video" };
 const picture = (id) => ({ key: `posts/u1/${id}`, size: 10, type: "image/jpeg", kind: "image" });
 
-function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0, wait = async () => {} } = {}) {
+function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0, planRows, wait = async () => {} } = {}) {
   let clock = T0;
   const stored = new Map([["p1", file]]);
   const looked = [];
@@ -53,6 +53,7 @@ function setup({ posts, rules, send, check, publish, file = VIDEO, sendFrom = 0,
       media,
       networks: { tiktok: network("tiktok"), youtube: network("youtube"), bluesky: network("bluesky"), linkedin },
       sendFrom,
+      planRows,
       wait,
       now: () => clock,
       log: { error() {} },
@@ -172,6 +173,77 @@ test("a series' runs missed while the publisher was down fail, and the ones stil
   assert.equal(calls.length, 1);
 });
 
+test("a series naming thousands of accounts with weeks of missed runs plans in moments", async () => {
+  const networks = ["tiktok", "youtube", "bluesky", "linkedin"];
+  const connections = networks.flatMap((platform) => Array.from({ length: 5000 }, (_, i) => ({ id: `${platform}${i}`, platform })));
+  const accounts = Object.fromEntries(networks.map((platform) => [platform, Array.from({ length: 5000 }, (_, i) => `gone${i}`)]));
+  const series = { ...scheduled({ day: "2026-08-13", recurrence: "every:1:day", platforms: networks, accounts }), connections };
+  const { db, worker } = setup({ posts: [series], sendFrom: Date.parse("2026-08-13T00:00:00Z") });
+  const started = performance.now();
+  await worker.tick();
+  assert.ok(performance.now() - started < 3000, `planning took ${Math.round(performance.now() - started)} ms`);
+  assert.equal(db.tables.post_deliveries.length, (MOST_LATE_RUNS + 1) * networks.length);
+});
+
+test("an Agency post can name more than a hundred accounts on one network", async () => {
+  const many = Array.from({ length: 150 }, (_, i) => `tt${i}`);
+  const connections = [...many.map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
+  const { worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many, youtube: ["yt1"] } }), connections }] });
+  await worker.tick();
+  assert.equal(calls.length, 151);
+});
+
+test("a post naming more accounts than any plan has fails on every network with a reason", async () => {
+  const many = (count) => Array.from({ length: count }, (_, i) => `tt${i}`);
+  const connections = [...many(MOST_ACCOUNTS).map((id) => ({ id, platform: "tiktok" })), { id: "yt1", platform: "youtube" }];
+  const { db, worker, calls } = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS), youtube: ["yt1"] } }), connections }] });
+  await worker.tick();
+  assert.equal(calls.length, 0);
+  assert.deepEqual(db.tables.post_deliveries.map((row) => [row.platform, row.connection_id, row.state]), [["tiktok", "none", "failed"], ["youtube", "none", "failed"]]);
+  assert.match(db.tables.post_deliveries[0].error, /names more than 1000 accounts/);
+
+  const fine = setup({ posts: [{ ...scheduled({ accounts: { tiktok: many(MOST_ACCOUNTS - 1), youtube: ["yt1"] } }), connections }] });
+  await fine.worker.tick();
+  assert.equal(fine.calls.length, MOST_ACCOUNTS);
+});
+
+test("a series missed for months gets rows for its last month of runs", async () => {
+  const series = scheduled({ day: "2026-06-01", recurrence: "every:1:day", platforms: ["tiktok"] });
+  const { db, worker } = setup({ posts: [series], sendFrom: Date.parse("2026-05-01T00:00:00Z") });
+  await worker.tick();
+  const late = db.tables.post_deliveries.filter((row) => row.error === LATE).map((row) => row.occurrence).sort();
+  assert.equal(late.length, MOST_LATE_RUNS);
+  assert.equal(late.at(-1), "2026-10-11");
+});
+
+test("one person's flood of rows waits its turn and doesn't hold up anyone else's post", async () => {
+  const bluesky = (user, id) => ({
+    ...scheduled({ id, platforms: ["bluesky"], accounts: { bluesky: ["b1", "b2", "b3"] } }),
+    user_id: user,
+    connections: ["b1", "b2", "b3"].map((account) => ({ id: account, platform: "bluesky" })),
+  });
+  const { db, worker, advance } = setup({ posts: [bluesky("u1", "p1"), bluesky("u1", "p2"), bluesky("u1", "p3"), bluesky("u2", "q1")], planRows: 3 });
+  await worker.tick();
+  const planned = () => [...new Set(db.tables.post_deliveries.map((row) => `${row.user_id}/${row.post_id}`))].sort();
+  assert.deepEqual(planned(), ["u1/p1", "u2/q1"]);
+  for (let tick = 0; tick < 4; tick++) advance(60_000), await worker.tick();
+  assert.deepEqual(planned(), ["u1/p1", "u1/p2", "u1/p3", "u2/q1"]);
+  assert.equal(db.tables.post_deliveries.length, 12);
+});
+
+test("the row limit holds for a whole pass, and a flood past it leaves room for everyone else", async () => {
+  const one = (user, id) => ({ ...scheduled({ id, platforms: ["bluesky"], accounts: { bluesky: ["b1"] } }), user_id: user, connections: [{ id: "b1", platform: "bluesky" }] });
+  const flood = Array.from({ length: 450 }, (_, i) => one("u1", `p${String(i).padStart(3, "0")}`));
+  const { db, worker, advance } = setup({ posts: [...flood, one("u2", "q1")], planRows: 30 });
+  const count = (user) => db.tables.post_deliveries.filter((row) => row.user_id === user).length;
+  await worker.tick();
+  assert.equal(count("u1"), 30);
+  assert.equal(count("u2"), 1);
+  advance(60_000);
+  await worker.tick();
+  assert.equal(count("u1"), 60);
+});
+
 test("a run that went out stays sent once it's over a day old", async () => {
   const { db, worker, restart, calls, advance } = setup({ posts: [scheduled()], sendFrom: T0 - 60_000 });
   await worker.tick();
@@ -276,6 +348,30 @@ test("a post isn't marked as posted while the account it was moved to hasn't bee
   assert.ok(calls.some((call) => call.connection === "tt2"));
   assert.equal(entry.post.status, "posted");
 });
+
+for (const kept of [true, false]) {
+  test(`a send waiting to retry on a post edited past the account cap fails with why${kept ? "" : ", its account left out"}`, async () => {
+    let busy = true;
+    const send = (name) => {
+      if (name === "tiktok" && busy) throw new PublishError("TikTok is busy.", { retry: true });
+      return { state: "sent", publishId: `${name}-id` };
+    };
+    const entry = scheduled({ accounts: { tiktok: ["tt1"], youtube: ["yt1"] } });
+    const { db, worker, calls, advance } = setup({ posts: [entry], send });
+    await worker.tick();
+    busy = false;
+    const others = Array.from({ length: MOST_ACCOUNTS + (kept ? 0 : 1) }, (_, i) => `x${i}`);
+    entry.post.accounts = { ...entry.post.accounts, tiktok: kept ? ["tt1", ...others] : others };
+    advance(10 * 60_000);
+    await worker.dispatch();
+    await worker.pool.idle(() => null);
+    const tiktok = db.tables.post_deliveries.filter((row) => row.platform === "tiktok");
+    assert.deepEqual(tiktok.map((row) => [row.connection_id, row.state]), [["tt1", "failed"]]);
+    assert.match(tiktok[0].error, /names more than 1000 accounts/);
+    assert.equal(calls.filter((call) => call.name === "tiktok").length, 1);
+    assert.equal(entry.post.status, "scheduled");
+  });
+}
 
 test("a send that may work later is tried again with a wait, then fails for good", async () => {
   const { db, worker, calls, advance } = setup({

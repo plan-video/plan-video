@@ -27,7 +27,7 @@ Have a client, or someone on your team, approve a post before it goes out. Askin
     In **New post**, pick the post's time and click **Ask for approval**. For a post already on your calendar, click it and choose **Ask for approval** from the **…** menu, or from **Share**.
   </Step>
   <Step title="Send the link">
-    Click **Copy link** and send it. Whoever has it sees the post as it will go out, and clicks **Approve** or **Request changes** with a note. They give their name, and need no account.
+    Click **Copy link** and send it. Whoever has it sees the post as it will go out, and clicks **Approve** or **Request changes** with a note. They give their name, and need no account. Where members need approval (see below), the link is for comments, and the owner or an admin approves.
   </Step>
   <Step title="It goes out">
     Once it's approved, the post is scheduled for its time and goes out on its own.
@@ -42,7 +42,7 @@ While it waits, the post stays on your calendar as **Needs approval**, but nothi
 - Every request and decision is kept with the post's comments, with who made it and when.
 - **Stop asking for approval** in the **…** menu makes it a plain draft again.
 
-To have every post a member makes approved first, turn on **Members need approval** under **Members** on the workspace's **General** page. Members then see **Ask for approval** instead of **Schedule** and **Post now**, and a change they make to a scheduled post waits for approval again. The owner and admins schedule as before.
+To have every post a member makes approved first, turn on **Members need approval** under **Members** on the workspace's **General** page. Members then see **Ask for approval** instead of **Schedule** and **Post now**, and a change they make to a scheduled post waits for approval again. The owner and admins schedule as before. In these workspaces only the owner and admins can approve, signed in to plan.video: someone with the link can still see the post and comment, but not approve it.
 
 ## Client link
 

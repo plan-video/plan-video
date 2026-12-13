@@ -130,7 +130,9 @@ export function ApprovalPanel(props: { previewId: string; preview: SharedPreview
                       ? timeAhead(props.preview)
                         ? t("It goes out {when} once you approve it.", { when: props.when })
                         : t("Its planned time has passed. Once you approve it, the team gives it a new one.")
-                      : t("The workspace's owner and admins, or whoever they sent the link to, approve it.")}
+                      : props.preview.teamApproves
+                        ? t("The workspace's owner or an admin approves it, signed in to plan.video.")
+                        : t("The workspace's owner and admins, or whoever they sent the link to, approve it.")}
                   </p>
                 </div>
               </div>

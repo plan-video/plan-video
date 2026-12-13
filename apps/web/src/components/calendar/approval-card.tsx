@@ -9,7 +9,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { ago } from "@/components/publish/preview-comments";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
-import { APPROVAL_LABELS, approvalOf, canApprove, type Approval } from "@/lib/approval-state";
+import { APPROVAL_LABELS, approvalOf, canApprove, teamApproves, type Approval } from "@/lib/approval-state";
 import { askForApproval, decide, type Decision } from "@/lib/approvals";
 import { askForAccount } from "@/lib/guest";
 import { t } from "@/lib/i18n";
@@ -35,7 +35,11 @@ export function personName(user: { email?: string; user_metadata?: Record<string
 export async function copyApprovalLink(id: string) {
   try {
     await navigator.clipboard.writeText(previewLink(id));
-    toast.success(t("Link copied"), { description: t("Whoever has it can approve this post or ask for changes, without an account.") });
+    toast.success(t("Link copied"), {
+      description: teamApproves()
+        ? t("Whoever has it can see this post and comment. The workspace's owner or an admin approves it.")
+        : t("Whoever has it can approve this post or ask for changes, without an account."),
+    });
   } catch {
     toast.error(t("Could not copy"), { description: t("The browser blocked the clipboard.") });
   }
