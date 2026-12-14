@@ -205,4 +205,5 @@ node services/billing/scripts/db-key.mjs
 | --- | --- | --- |
 | `HC_PING_URL` | | Your check's ping address from [Healthchecks.io](https://healthchecks.io). Without it, problems only go to `journalctl -u plan-video-monitor`. |
 | `PUBLIC_URL` | | Your site's address. The watchdog loads it and the publisher's health from outside, and checks its certificate. Default `https://plan.video`. |
+| `HC_YOUTUBE_PING_URL` | | A second check's ping address, for Clip Studio reading YouTube alone. Set its period to 1 minute. Without it, YouTube problems go to `HC_PING_URL`. |
 | `OTHER_PORTS` | | Services on other servers for the watchdog to check, as `name:host:port` separated by spaces, like `clips:10.0.0.3:8800`. |

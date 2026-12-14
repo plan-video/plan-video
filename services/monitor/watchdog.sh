@@ -79,6 +79,14 @@ lasting() {
   fi
 }
 
+# Clip Studio reads YouTube through a sign-in YouTube ends every week or two. Says nothing where clips isn't installed.
+youtube() {
+  local body
+  body=$(curl -s --max-time 10 "$SITE/api/clips/health") || return 0
+  printf '%s' "$body" | grep -q '"youtube":{"ok":false' || return 0
+  echo "Clip Studio can't read YouTube: $(printf '%s' "$body" | sed -n 's/.*"problem":"\([^"]*\)".*/\1/p')"
+}
+
 # Crashes since the last run: Restart=always brings a service back within seconds, so they'd go unseen.
 crashes() {
   local cursor=$STATE/journal-cursor
@@ -97,6 +105,14 @@ if [ -n "$problems" ]; then
   problems=$(passing)
 fi
 problems=$(printf '%s\n%s\n%s\n' "$problems" "$(lasting)" "$($dry && echo || crashes)" | sed '/^$/d')
+
+# With a check of its own, a YouTube block that lasts days can't hide a server problem behind an alert already sent.
+blocked=$(youtube)
+if [ -n "${HC_YOUTUBE_PING_URL:-}" ]; then
+  $dry && echo "${blocked:-YouTube can be read}" || curl -fsS -m 10 --retry 3 -o /dev/null --data-raw "${blocked:-YouTube can be read}" "$HC_YOUTUBE_PING_URL${blocked:+/fail}"
+else
+  problems=$(printf '%s\n%s\n' "$problems" "$blocked" | sed '/^$/d')
+fi
 
 if [ -n "$problems" ]; then
   echo "$problems" >&2

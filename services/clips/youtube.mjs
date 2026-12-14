@@ -102,6 +102,40 @@ export function downloadShare(line) {
 // The service has no home folder for yt-dlp's cache. YouTube needs a JavaScript runtime, and yt-dlp only looks for deno itself.
 const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", "--js-runtimes", `node:${process.execPath}`, ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
 
+// Up since 2009 and seen everywhere: when it can't be read, no YouTube link can.
+const CHECK_VIDEO = "dQw4w9WgXcQ";
+const CHECK_EVERY_MS = 30 * 60_000;
+const RECHECK_MS = 5 * 60_000;
+
+/** Health after one check, and when to check next. One failure can be a hiccup; two in a row are a problem. */
+export function afterCheck(health, error, now) {
+  if (!error) return { health: { ok: true, checkedAt: now }, next: CHECK_EVERY_MS };
+  const failures = (health.failures ?? 0) + 1;
+  if (failures < 2) return { health: { ...health, failures, checkedAt: now }, next: RECHECK_MS };
+  return { health: { ok: false, problem: error.message, since: health.ok === false ? health.since : now, failures, checkedAt: now }, next: RECHECK_MS };
+}
+
+/** Asks YouTube now and then whether it still answers this server, for the watchdog to read at /api/clips/health. */
+export function watchYouTube(env) {
+  let health = { ok: null };
+  const check = async () => {
+    let error = null;
+    try {
+      await run(env.ytdlp || "yt-dlp", [...ytArgs(env), "--simulate", "--no-playlist", `https://www.youtube.com/watch?v=${CHECK_VIDEO}`], { timeout: 60_000 });
+    } catch (caught) {
+      error = caught;
+    }
+    const was = health.ok;
+    const after = afterCheck(health, error, new Date().toISOString());
+    health = after.health;
+    if (health.ok === false && was !== false) console.warn(`clips: YouTube can't be read: ${health.problem}`);
+    if (health.ok && was === false) console.log("clips: YouTube can be read again");
+    setTimeout(check, after.next).unref();
+  };
+  setTimeout(check, 60_000).unref();
+  return () => health;
+}
+
 async function info(id, env, signal) {
   const kept = infos.get(id);
   if (kept && kept.until > Date.now()) return kept.info;

@@ -171,8 +171,11 @@ Health answers `200` with `"ok": true`, or `503` with a list of problems: posts 
 - Caddy and each `plan-video-*` unit are running, and each port answers.
 - The site and the publisher's health answer.
 - Memory, disk space and the TLS certificate are fine.
+- Clip Studio can still read YouTube. `clips` asks YouTube every 30 minutes and says how it went at `/api/clips/health`. Where `clips` isn't installed, this check stays quiet.
 
 It pings `HC_PING_URL` from `/etc/plan-video/monitor.env` when all is well, and its `/fail` address when something isn't. [Healthchecks.io](https://healthchecks.io) then emails you about problems, and also when the server stops checking in.
+
+YouTube asks a server to sign in now and then, and a cookies file stops working after a week or two (see `YTDLP_COOKIES`), so this can stay broken for a while. Give it a check of its own with `HC_YOUTUBE_PING_URL`, so it can't hide a server problem behind an alert you've already had. Without it, YouTube goes in with the rest.
 
 To set it up:
 

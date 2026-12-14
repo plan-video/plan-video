@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chatText, findKickClips, findKickVideo, kickChannel, kickChatStretch, kickStreamClips, readKickChat } from "./kick.mjs";
 import { chatEntry, parseChannel, parseLink, sourceOfId, writeStretch } from "./sources.mjs";
 import { twitchChannel, twitchStreamClips } from "./twitch.mjs";
-import { chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
+import { afterCheck, chatMessages, downloadShare, heatmapClips, refusal, youtubeChat, youtubeRenditions, youtubeStoryboard } from "./youtube.mjs";
 
 const UUID = "db689b68-5d13-4eb7-8851-779ff19115ee";
 
@@ -344,6 +344,24 @@ test("how much of YouTube's sound is down is read from yt-dlp's progress, with i
   assert.equal(downloadShare("planvideo-progress 500 NA 1000.5"), 500 / 1000.5);
   assert.equal(downloadShare("planvideo-progress 500 NA NA"), null);
   assert.equal(downloadShare("/tmp/scan/audio.m4a"), null);
+});
+
+test("YouTube counts as unreadable after two failed checks in a row, and as readable after one good one", () => {
+  const blocked = refusal("ERROR: Sign in to confirm you’re not a bot");
+  let { health, next } = afterCheck({ ok: true }, blocked, "t1");
+  assert.equal(health.ok, true, "one failure can be a hiccup");
+  assert.equal(next, 5 * 60_000);
+  ({ health, next } = afterCheck(health, blocked, "t2"));
+  assert.equal(health.ok, false);
+  assert.match(health.problem, /blocking our server/);
+  assert.equal(health.since, "t2");
+  ({ health } = afterCheck(health, blocked, "t3"));
+  assert.equal(health.since, "t2", "keeps when it started");
+  ({ health, next } = afterCheck(health, null, "t4"));
+  assert.deepEqual(health, { ok: true, checkedAt: "t4" });
+  assert.equal(next, 30 * 60_000);
+  ({ health } = afterCheck(health, blocked, "t5"));
+  assert.equal(health.ok, true, "the count starts again after a good check");
 });
 
 test("yt-dlp's refusals are said in words a person can act on", () => {
