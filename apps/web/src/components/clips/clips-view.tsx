@@ -63,7 +63,7 @@ import { justFoundStream, setJustFoundStream } from "./scan-ready";
 function vodOf(link: string): string | null {
   const text = link.trim();
   if (/^\d{6,12}$/.test(text)) return text;
-  const twitch = /twitch\.tv\/(?:[^/]+\/v\/|videos\/)(\d{6,12})/i.exec(text)?.[1];
+  const twitch = /twitch\.tv\/(?:[^/]+\/(?:v|video)\/|videos\/)(\d{6,12})/i.exec(text)?.[1];
   if (twitch) return twitch;
   const kick = /kick\.com\/(?:video|[^/]+\/videos)\/([0-9a-f-]{36})/i.exec(text)?.[1];
   if (kick) return `kick:${kick.toLowerCase()}`;

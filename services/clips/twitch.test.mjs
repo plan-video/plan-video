@@ -8,6 +8,7 @@ test("links to a broadcast or a channel are read, anything else isn't", () => {
   assert.deepEqual(parseTwitchLink("https://www.twitch.tv/videos/2940471411?t=1h2m3s"), { vod: "2940471411" });
   assert.deepEqual(parseTwitchLink("m.twitch.tv/videos/2940471411"), { vod: "2940471411" });
   assert.deepEqual(parseTwitchLink("twitch.tv/lirik/v/2940471411"), { vod: "2940471411" });
+  assert.deepEqual(parseTwitchLink("https://www.twitch.tv/lirik/video/2940471411"), { vod: "2940471411" });
   assert.deepEqual(parseTwitchLink("https://twitch.tv/Lirik"), { channel: "lirik" });
   assert.deepEqual(parseTwitchLink("https://twitch.tv/lirik/videos?filter=archives"), { channel: "lirik" });
   assert.equal(parseTwitchLink("https://twitch.tv/directory"), null);

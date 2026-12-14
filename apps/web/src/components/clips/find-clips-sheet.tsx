@@ -90,8 +90,13 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
             </Show>
           </div>
         </Show>
-        <div class="aspect-video w-full overflow-hidden rounded-lg bg-muted">
-          <Show when={!video.error && video()?.poster}>{(poster) => <img src={poster()} alt="" class="size-full object-cover" />}</Show>
+        <div class="grid aspect-video w-full place-items-center overflow-hidden rounded-lg bg-muted">
+          <Show
+            when={!video.error && video()?.poster}
+            fallback={<Show when={video.error}><p class="max-w-[36ch] px-6 text-center text-[13px] text-muted-foreground">{video.error instanceof Error ? video.error.message : t("Couldn't reach plan.video. Try again in a moment.")}</p></Show>}
+          >
+            {(poster) => <img src={poster()} alt="" class="size-full object-cover" />}
+          </Show>
         </div>
       </div>
 

@@ -32,7 +32,7 @@ export function parseTwitchLink(input) {
   if (!/^(www\.|m\.)?twitch\.tv$/i.test(url.hostname)) return null;
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts[0] === "videos" && /^\d{6,12}$/.test(parts[1] ?? "")) return { vod: parts[1] };
-  if (parts.length >= 3 && parts[1] === "v" && /^\d{6,12}$/.test(parts[2])) return { vod: parts[2] };
+  if (parts.length >= 3 && (parts[1] === "v" || parts[1] === "video") && /^\d{6,12}$/.test(parts[2])) return { vod: parts[2] };
   if (parts.length === 1 && LOGIN.test(parts[0]) && !NOT_CHANNELS.has(parts[0].toLowerCase())) return { channel: parts[0].toLowerCase() };
   if (parts.length === 2 && parts[1] === "videos" && LOGIN.test(parts[0])) return { channel: parts[0].toLowerCase() };
   return null;
