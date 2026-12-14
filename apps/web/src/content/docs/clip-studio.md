@@ -143,4 +143,4 @@ Open the bot button and **Settings**, or go to **Settings → Twitch bot**:
 
 - Clips are always 9:16, the shape TikTok, Reels, Shorts and Stories use. Pick the accounts in New post as usual.
 - In [guest mode](/try) you can upload a video and try the editor, but finding clips in streams needs a free account.
-- Clip Studio isn't in the rail on phones; use a computer.
+- On a phone, Clip Studio is in the bar at the bottom of the screen. A clip's preview stays at the top while you scroll its timeline and tabs. **Open in full editor** needs a computer, so it's left out of the menu there.

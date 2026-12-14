@@ -650,23 +650,24 @@ export function DashboardPage() {
         <nav
           aria-label={t("Apps")}
           class={cx(
-            "z-[26] flex h-full w-(--rail-width) shrink-0 flex-col bg-(--plane-canvas) px-2 pt-2 pb-3 max-md:h-14 max-md:w-full max-md:flex-row max-md:gap-0 max-md:border-t max-md:border-(--plane-border-subtle) max-md:bg-(--plane-surface-1) max-md:p-0 max-md:*:min-w-0 max-md:*:flex-1 max-md:*:gap-0.5",
+            "z-[26] flex h-full w-(--rail-width) shrink-0 flex-col bg-(--plane-canvas) px-2 pt-2 pb-3 max-md:h-15 max-md:w-full max-md:flex-row max-md:gap-0 max-md:border-t max-md:border-(--plane-border-subtle) max-md:bg-(--plane-surface-1) max-md:p-0 max-md:*:min-w-0 max-md:*:flex-1 max-md:*:gap-1 max-md:px-1",
             dashboardRailLabels() ? "gap-4" : "gap-2",
-            view() === "new-post" && "max-md:hidden",
+            // Composing a post and editing a clip take the whole phone screen; both have their own way back.
+            (view() === "new-post" || (view() === "clips" && typeof params.clip === "string")) && "max-md:hidden",
           )}
         >
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "home"} onClick={() => openRail("home")} icon="home" label={t(RAIL_LABELS.home)} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
-            <Show when={!CLOSED_VIEWS.includes("clips")}>
-              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => (readyStream() ? openReadyStream(readyStream()!) : openRail("clips"))} icon="clips" label="Clip Studio">
-                <Show when={readyStream()}>
-                  <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
-                </Show>
-              </DashboardIconRailItem>
-            </Show>
           </div>
+          <Show when={!CLOSED_VIEWS.includes("clips")}>
+            <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "clips"} onClick={() => (readyStream() ? openReadyStream(readyStream()!) : openRail("clips"))} icon="clips" label="Clip Studio">
+              <Show when={readyStream()}>
+                <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
+              </Show>
+            </DashboardIconRailItem>
+          </Show>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
           <div class="contents max-md:hidden">
@@ -679,7 +680,10 @@ export function DashboardPage() {
               <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={view() === "billing"} onClick={() => setView("billing")} icon="upgrade" label={t("Upgrade")} />
             </div>
           </Show>
-          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "settings" && !(upgradeInRail() && view() === "billing")} onClick={() => openRail("settings")} icon="settings" label={t("Settings")} />
+          {/* Phones reach Settings from the avatar menu, which leaves room for Clip Studio. */}
+          <div class="contents max-md:hidden">
+            <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "settings" && !(upgradeInRail() && view() === "billing")} onClick={() => openRail("settings")} icon="settings" label={t("Settings")} />
+          </div>
         </nav>
 
         <div class="relative min-h-0 min-w-0 flex-grow overflow-hidden pr-2 pb-2 max-md:p-0">

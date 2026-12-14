@@ -74,10 +74,10 @@ export function DashboardIconRailItem(props: {
       >
       <span
         class={cx(
-          "relative flex size-8 items-center justify-center rounded-md transition-colors",
+          "relative flex size-8 items-center justify-center rounded-md transition-colors max-md:h-7 max-md:w-13 max-md:rounded-full",
           props.active
-            ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary) max-md:bg-transparent max-md:text-(--plane-accent-primary)"
-            : "text-(--plane-text-tertiary) group-hover:bg-(--plane-layer-transparent-hover) group-hover:text-(--plane-text-primary) max-md:text-(--plane-text-secondary)",
+            ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
+            : "text-(--plane-text-tertiary) group-hover:bg-(--plane-layer-transparent-hover) group-hover:text-(--plane-text-primary) max-md:text-(--plane-text-secondary) max-md:group-hover:bg-transparent",
         )}
       >
         <PlaneIcon name={props.icon} class="size-5" />
@@ -87,8 +87,8 @@ export function DashboardIconRailItem(props: {
         {/* CJK would break a name between any two characters; it wraps between words instead. */}
         <span
           class={cx(
-            "text-center text-xxs leading-[1.1] font-medium [word-break:keep-all] transition-colors max-md:truncate",
-            props.active ? "text-(--plane-text-primary) max-md:text-(--plane-accent-primary)" : "text-(--plane-text-tertiary) group-hover:text-(--plane-text-secondary) max-md:text-(--plane-text-secondary)",
+            "text-center text-xxs leading-[1.1] font-medium [word-break:keep-all] transition-colors max-md:max-w-full max-md:truncate max-md:text-[10px] max-md:leading-3",
+            props.active ? "text-(--plane-text-primary)" : "text-(--plane-text-tertiary) group-hover:text-(--plane-text-secondary) max-md:text-(--plane-text-secondary)",
           )}
         >
           {props.label}
