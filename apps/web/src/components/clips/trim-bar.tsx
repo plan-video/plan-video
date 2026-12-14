@@ -140,8 +140,8 @@ export function TrimBar(props: TrimBarProps) {
     const box = track.getBoundingClientRect();
     return from() + Math.min(1, Math.max(0, (clientX - box.left) / box.width)) * span();
   };
-  /** Over its moment, so it lines up with the cuts, but never under a handle. */
-  const playhead = () => `clamp(calc(${at(props.start)}% + ${HANDLE}px), ${at(props.at)}%, calc(${at(props.end)}% - ${HANDLE}px))`;
+  // Over the trim handles at the clip's ends, so it moves with every moment of the clip.
+  const playhead = () => `${at(props.at)}%`;
 
   const zoomTo = (next: number, anchor: number) => {
     const ratio = (anchor - from()) / span();
@@ -727,7 +727,7 @@ export function TrimBar(props: TrimBarProps) {
         <Show when={hover() !== null && !dragging()}>
           <span class="pointer-events-none absolute top-6 bottom-0 w-px -translate-x-1/2 bg-foreground/30" style={{ left: `${at(hover()!)}%` }} />
         </Show>
-        {/* Under the trim handles (z-10), which the playhead sits next to at the clip's ends. */}
+        {/* Under the trim handles (z-10), which the playhead crosses at the clip's ends: there the ruler grabs it. */}
         <span class="absolute top-1 bottom-0 z-[8] w-3 -translate-x-1/2 cursor-ew-resize" style={{ left: playhead() }} aria-hidden="true" onPointerDown={drag("seek")} />
         <div class="pointer-events-none absolute top-1 bottom-0 z-20 flex -translate-x-1/2 flex-col items-center" style={{ left: playhead() }}>
           <span class="h-3 w-2.5 shrink-0 rounded-t-[2px] bg-foreground [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
