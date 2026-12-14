@@ -19,6 +19,7 @@ import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
 import { isThrowaway } from "./throwaway.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
+import { withoutVoiceLines } from "./voice-lines.mjs";
 import { quietSpeakers } from "./voices.mjs";
 import { heatAlong, rankedWindows } from "./window-model.mjs";
 import { Played, sendPlayed } from "./played.mjs";
@@ -647,12 +648,14 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
     .filter((entry) => entry.words.length);
   const overlapsKills = (window) => killWindows.some((other) => other.start < window.end && window.start < other.end);
   const killsInside = (window) => killWindows.flatMap((other) => other.kills).filter((at) => at >= window.start && at <= window.end);
+  // The model doesn't read Valorant's voice lines, so a loud stretch where only they talk isn't asked about.
+  const spoken = (words) => (valorant ? withoutVoiceLines(words) : words);
   const sent = [
     ...marked.map((entry) => ({ ...entry, kills: killsInside(entry.window) })),
     ...killed,
     ...found
       .map((window, index) => ({ window, words: heard[asked.length + index] }))
-      .filter((entry) => entry.words?.length && !overlapsMarked(entry.window) && !overlapsKills(entry.window))
+      .filter((entry) => entry.words?.length && spoken(entry.words).length && !overlapsMarked(entry.window) && !overlapsKills(entry.window))
       .slice(0, Math.max(0, MOST_SENT - Math.min(marked.length, MOST_MARKED) - killed.length)),
   ];
   if (!sent.length && !runs.length) throw new Refused(spent ? 402 : 422, spent ?? "No speech was heard in the parts of the stream that stood out.");
@@ -681,7 +684,8 @@ async function scanIn(link, { req, user, env, say, language, find = "both", rang
       const summary = chatSummary(chat, window.start, window.end);
       return {
         length: window.end - window.start,
-        words,
+        // A window asked for or holding kills goes with its voice lines when they're all it has.
+        words: spoken(words).length ? spoken(words) : words,
         chat: summary.lines,
         chatTotal: summary.total,
         ...reactions(window, { messages: chat, loud, clips }, base),

@@ -572,6 +572,26 @@ test("a Valorant stream's multi-kills each become a clip holding every kill, wit
   assert.equal(read, 0);
 });
 
+test("the agent doesn't read a Valorant stream's voice lines, and a stretch where only they talk isn't asked about", async () => {
+  const ult = [{ text: "Get", start: 2, end: 2.2 }, { text: "out", start: 2.2, end: 2.4 }, { text: "of", start: 2.4, end: 2.5 }, { text: "my", start: 2.5, end: 2.6 }, { text: "way!", start: 2.6, end: 3 }];
+  const streamer = [{ text: "no", start: 10, end: 10.4 }, { text: "way!", start: 10.5, end: 11 }];
+  const texts = (words) => words.map((word) => word.text).join(" ");
+
+  const mixed = fakes({ game: "VALORANT", words: [...ult, ...streamer] });
+  const result = await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: mixed.fetchImpl, sound: mixed.sound, find: "viral" });
+  assert.ok(mixed.calls.agent.windows.every((window) => texts(window.words) === "no way!"));
+  // Captions keep every word.
+  assert.equal(texts(result.moments[0].words), "Get out of my way! no way!");
+
+  const only = fakes({ game: "VALORANT", words: ult });
+  await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: only.fetchImpl, sound: only.sound, find: "viral" }), { status: 422 });
+  assert.equal(only.calls.agents, 0);
+
+  const other = fakes({ words: ult });
+  await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: other.fetchImpl, sound: other.sound });
+  assert.equal(texts(other.calls.agent.windows[0].words), "Get out of my way!");
+});
+
 test("viewers' clips weigh the clips only when there are a few, and a clip asked for over a multi-kill is told its kills", async () => {
   const many = fakes();
   await scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: many.fetchImpl, sound: many.sound });
