@@ -157,10 +157,11 @@ export function createNotifications(open: (view: DashboardView) => void) {
 
   // Signals rather than resources, so a fetch doesn't suspend the dashboard.
   const [billing, setBilling] = createSignal<Billing>();
-  const proUserId = createMemo(() => (auth.isPro() ? userId() : undefined));
+  // Free with a Stripe customer too: an unpaid first charge after a trial leaves the account on Free.
+  const billedUserId = createMemo(() => (auth.isPro() || auth.hasStripeCustomer() ? userId() : undefined));
   createEffect(
     on(
-      proUserId,
+      billedUserId,
       (userId) => {
         setBilling(undefined);
         if (!userId) return;
