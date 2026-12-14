@@ -171,17 +171,20 @@ export function ClipInspector(props: InspectorProps) {
   };
   createEffect(on(tab, leave, { defer: true }));
   onCleanup(leave);
+  let body!: HTMLDivElement;
+  // Stacked under the preview, a new tab is brought up to just below the tabs, or only its first line would show.
+  createEffect(on(tab, () => matchMedia("(max-width: 1023px)").matches && queueMicrotask(() => body.scrollIntoView({ block: "start" })), { defer: true }));
   return (
     <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
       {/* A rail down the right edge on wide screens, so the tab's own controls get the full height. */}
       <div
-        class="grid shrink-0 auto-cols-[minmax(64px,1fr)] grid-flow-col gap-1 overflow-x-auto px-2 pt-2 pb-1 lg:order-last lg:flex lg:w-[76px] lg:flex-col lg:overflow-y-auto lg:border-l lg:border-(--plane-border-subtle) lg:p-1.5"
+        class="grid shrink-0 auto-cols-[minmax(64px,1fr)] grid-flow-col gap-1 overflow-x-auto px-2 pt-2 pb-1 max-lg:sticky max-lg:top-(--clip-stage) max-lg:z-10 max-lg:border-b max-lg:border-(--plane-border-subtle) max-lg:bg-(--plane-surface-1) lg:order-last lg:flex lg:w-[76px] lg:flex-col lg:overflow-y-auto lg:border-l lg:border-(--plane-border-subtle) lg:p-1.5"
         role="tablist"
         aria-label={t("Edit")}
       >
         <For each={TABS}>{(entry) => <InspectorTabButton id={entry.id} label={t(entry.label)} icon={entry.icon} />}</For>
       </div>
-      <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20">
+      <div ref={body} class="isolate flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pb-20 max-lg:min-h-[calc(100svh-var(--clip-stage)-80px)]">
         <Switch>
           <Match when={tab() === "layout"}>
             <LayoutTab {...props} />

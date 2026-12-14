@@ -43,6 +43,10 @@ export function SliderRow(props: SliderRowProps) {
     dragging = true;
   };
 
+  const touchOnThumb = (event: PointerEvent) => {
+    if (event.pointerType === "touch" && !(event.target as Element).closest('[role="slider"]')) event.stopPropagation();
+  };
+
   // A pointer leaves focus on the thumb, where the editor's shortcuts (undo, play) don't fire.
   // Kobalte refocuses it right after onChangeEnd, so this has to run later. Keyboard use keeps focus.
   const endDrag = () => {
@@ -61,8 +65,10 @@ export function SliderRow(props: SliderRowProps) {
           <div class="flex shrink-0 items-center gap-1.5">{props.values}</div>
         </div>
       </Show>
+      {/* On touch only the thumb moves it, like a phone's own sliders, so a finger scrolling past doesn't change the value. */}
       <SliderPrimitive
-        class="w-full touch-none select-none"
+        ref={(element: HTMLElement) => element.addEventListener("pointerdown", touchOnThumb, { capture: true })}
+        class="w-full touch-pan-y select-none"
         minValue={props.min}
         maxValue={props.max}
         step={props.step ?? 1}
@@ -80,7 +86,7 @@ export function SliderRow(props: SliderRowProps) {
               />
             )}
           </For>
-          <SliderPrimitive.Thumb class="top-px block h-4.5 w-1 rounded-full bg-foreground outline-none focus-ring" onPointerDown={startDrag}>
+          <SliderPrimitive.Thumb class="top-px block h-4.5 w-1 rounded-full bg-foreground outline-none focus-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-x-4 pointer-coarse:after:-inset-y-3 pointer-coarse:after:content-['']" onPointerDown={startDrag}>
             <SliderPrimitive.Input aria-label={props.label} />
           </SliderPrimitive.Thumb>
         </SliderPrimitive.Track>

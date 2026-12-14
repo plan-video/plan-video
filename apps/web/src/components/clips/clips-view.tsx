@@ -625,7 +625,27 @@ export function DashboardClipsView() {
       <Show when={drop.over() && (!loaded() || scan() || open.stream)}>
         <DropHint />
       </Show>
-      <DashboardPageHeader crumbs={crumbs()} noPhoneCrumbs={!!selected()}>
+      <DashboardPageHeader
+        crumbs={crumbs()}
+        noPhoneCrumbs={!!selected()}
+        nav={
+          <Show when={!offered() && selected()}>
+            {(clip) => (
+              <div class="flex min-w-0 flex-1 items-center gap-1 md:hidden">
+                <button
+                  type="button"
+                  aria-label={t("All clips")}
+                  class="-ml-1 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring"
+                  onClick={() => setParams({ clip: undefined })}
+                >
+                  <PlaneIcon name="chevron-left" class="size-4" />
+                </button>
+                <span class="min-w-0 truncate text-sm font-medium text-foreground">{clip().title || t("Untitled clip")}</span>
+              </div>
+            )}
+          </Show>
+        }
+      >
         <Show when={clipActions()}>
           {(actions) => (
             <Show
@@ -1387,7 +1407,7 @@ function Start(props: {
           <section data-slot="clip-streams" class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
               <Show when={streamChannels().length || chatOffered()} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Recent")}</h3>}>
-                <div role="tablist" aria-label={t("Streams")} class="flex min-w-0 flex-wrap items-center gap-0.5">
+                <div role="tablist" aria-label={t("Streams")} class="flex min-w-0 flex-wrap items-center gap-0.5 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:py-0.5 max-md:[scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] max-md:*:shrink-0">
                   <Show when={recent().length}>
                     <button type="button" role="tab" aria-selected={current() === RECENT} class={cx(tabClass(current() === RECENT), "px-2")} onClick={() => choose(RECENT)}>
                       {t("Recent")}
@@ -1421,7 +1441,7 @@ function Start(props: {
                   </Show>
                 </div>
               </Show>
-              <div class="ml-auto flex flex-wrap items-center gap-2">
+              <div class="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:flex-nowrap">
                 <Show when={!onChat()}>
                 <Show
                   when={channel()}
@@ -1453,7 +1473,7 @@ function Start(props: {
                   )}
                 </Show>
                 </Show>
-                <div role="group" aria-label={t("View")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
+                <div role="group" aria-label={t("View")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px] max-md:ml-auto">
                   <For each={VIEWS}>
                     {(entry) => (
                       <button

@@ -132,13 +132,13 @@ export function ToolbarMenu<T extends string>(props: {
         as={PlaneButton}
         variant={props.filter && current()?.id !== props.options[0]?.id ? "tertiary" : "ghost"}
         size="lg"
-        class="shrink-0 gap-1 pr-1.5"
+        class="shrink-0 gap-1 pr-1.5 max-md:min-w-0 max-md:shrink"
       >
         <Show when={props.filter}>
           <PlaneIcon name="preferences" class="size-3.5 text-(--plane-text-placeholder)" />
         </Show>
         <span class="sr-only">{props.name}</span>
-        {current()?.label}
+        <span class="truncate">{current()?.label}</span>
         <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
       </DropdownMenuTrigger>
       <DropdownMenuPortal>

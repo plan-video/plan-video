@@ -317,7 +317,7 @@ export function ClipList(props: ClipListProps) {
                   as="button"
                   type="button"
                   aria-label={t("More")}
-                  class="absolute top-1.5 right-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 outline-none press group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-ring focus-visible:opacity-100 data-[expanded]:opacity-100 max-md:opacity-100"
+                  class="absolute top-1.5 right-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 outline-none press group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-ring focus-visible:opacity-100 data-[expanded]:opacity-100 max-md:opacity-100 pointer-coarse:top-0.5 pointer-coarse:size-8"
                 >
                   <Icon name="more-three-dots-small-horizontal" class="size-5" />
                 </DropdownMenuTrigger>
@@ -329,7 +329,8 @@ export function ClipList(props: ClipListProps) {
                     <DropdownMenuItem tone="neutral" onSelect={() => props.onDuplicate(clip.id)}>
                       {t("Duplicate")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem tone="neutral" onSelect={() => props.onFullEditor(clip.id)}>
+                    {/* The full editor refuses screens this small. */}
+                    <DropdownMenuItem tone="neutral" class="too-small:hidden" onSelect={() => props.onFullEditor(clip.id)}>
                       {t("Open in full editor")}
                     </DropdownMenuItem>
                     <DropdownMenuItem tone="neutral" onSelect={() => props.onHide(clip.id, !clip.hidden)}>
@@ -412,7 +413,7 @@ function ViewerList(props: {
                           as="button"
                           type="button"
                           aria-label={t("More")}
-                          class="absolute top-1.5 right-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 outline-none press group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-ring focus-visible:opacity-100 data-[expanded]:opacity-100 max-md:opacity-100"
+                          class="absolute top-1.5 right-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 outline-none press group-hover:opacity-100 hover:bg-accent hover:text-foreground focus-ring focus-visible:opacity-100 data-[expanded]:opacity-100 max-md:opacity-100 pointer-coarse:top-0.5 pointer-coarse:size-8"
                         >
                           <Icon name="more-three-dots-small-horizontal" class="size-5" />
                         </DropdownMenuTrigger>

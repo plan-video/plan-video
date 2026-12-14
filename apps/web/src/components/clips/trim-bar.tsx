@@ -489,6 +489,8 @@ export function TrimBar(props: TrimBarProps) {
         props.onSelect([Math.min(anchor, to), Math.max(anchor, to)]);
       },
       (last) => {
+        // Cancelled: the finger went on to scroll the page.
+        if (last.type === "pointercancel") return;
         if (!moved) props.onClickAt(inClip(secondsAt(last.clientX)));
         else if (props.selection && props.selection[1] - props.selection[0] < LEAST_PICK) props.onSelect(null);
       },
@@ -557,7 +559,7 @@ export function TrimBar(props: TrimBarProps) {
       aria-valuemax={Math.round(props.range.end * 10) / 10}
       aria-valuenow={Math.round((edge === "start" ? props.start : props.end) * 10) / 10}
       aria-valuetext={clock(edge === "start" ? props.start : props.end, true)}
-      class="group absolute inset-y-0 z-10 grid cursor-ew-resize place-items-center bg-primary outline-none focus-ring"
+      class="group absolute inset-y-0 z-10 grid cursor-ew-resize touch-none place-items-center bg-primary outline-none focus-ring"
       classList={{ "rounded-l-lg": edge === "start", "rounded-r-lg": edge === "end" }}
       style={{ left: edge === "start" ? `${at(props.start)}%` : `calc(${at(props.end)}% - ${HANDLE}px)`, width: `${HANDLE}px` }}
       onPointerDown={drag(edge)}
@@ -594,7 +596,7 @@ export function TrimBar(props: TrimBarProps) {
     <div class="flex flex-col gap-1.5">
       <div
         ref={track}
-        class="relative touch-none overflow-x-clip text-foreground select-none"
+        class="relative touch-pan-y overflow-x-clip text-foreground select-none"
         onPointerMove={(event) => event.buttons === 0 && setHover(secondsAt(event.clientX))}
         onPointerLeave={() => setHover(null)}
       >

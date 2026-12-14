@@ -1206,19 +1206,20 @@ export function ClipEditor(props: ClipEditorProps) {
   const cqw = (value: number) => `${value}cqw`;
 
   return (
-    <div class="flex min-h-0 min-w-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
-      <section class="flex min-h-0 min-w-0 flex-1 flex-col max-lg:min-h-[640px]">
+    // Stacked on phones and tablets: the preview stays pinned while the timeline and tabs scroll under it, and shrinks while typing so the keyboard leaves room.
+    <div class="flex min-h-0 min-w-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto max-lg:scroll-pt-[calc(var(--clip-stage)+80px)] max-lg:[--clip-stage:clamp(240px,44svh,520px)] max-lg:has-[aside_:is(textarea,input[type=text],input:not([type])):focus]:[--clip-stage:clamp(120px,22svh,200px)]">
+      <section class="flex min-h-0 min-w-0 flex-1 flex-col max-lg:contents">
         <div class="relative flex h-11 shrink-0 items-center gap-2 border-b border-(--plane-border-subtle) px-3">
           <button
             type="button"
             aria-label={t("All clips")}
-            class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring lg:hidden"
+            class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring max-md:hidden lg:hidden"
             onClick={props.onBack}
           >
             <PlaneIcon name="chevron-left" class="size-4" />
           </button>
-          <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground lg:hidden">{props.clip.title || t("Untitled clip")}</span>
-          <span class="flex shrink-0 items-center gap-1 lg:absolute lg:left-3">
+          <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground max-md:hidden lg:hidden">{props.clip.title || t("Untitled clip")}</span>
+          <span class="flex shrink-0 items-center gap-1 max-md:mr-auto lg:absolute lg:left-3">
             <Show when={props.clip.score !== null || props.clip.reason}>
               <Popover placement="bottom-start">
                 <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">
@@ -1273,7 +1274,7 @@ export function ClipEditor(props: ClipEditorProps) {
           </Show>
         </div>
 
-        <div class="relative min-h-0 flex-1 overflow-hidden bg-(--plane-surface-2) p-4">
+        <div class="relative min-h-0 flex-1 overflow-hidden bg-(--plane-surface-2) p-4 max-lg:sticky max-lg:top-0 max-lg:z-20 max-lg:h-(--clip-stage) max-lg:flex-none max-lg:p-3">
           <div class="flex size-full items-center justify-center gap-4 [container-type:size]">
           <Show when={cropping()}>
             <div class="shrink-0" style={{ width: CROP_WIDTH }}>
@@ -1408,8 +1409,8 @@ export function ClipEditor(props: ClipEditorProps) {
           </div>
         </div>
 
-        <div class="@container flex shrink-0 flex-col gap-3.5 border-t border-(--plane-border-subtle) px-4 pt-3 pb-4">
-          <div class="flex flex-wrap items-center gap-2 @4xl:grid @4xl:grid-cols-[1fr_auto_1fr]">
+        <div class="@container isolate flex shrink-0 flex-col gap-3.5 border-t border-(--plane-border-subtle) px-4 pt-3 pb-4">
+          <div class="flex flex-wrap items-center gap-2 @4xl:grid @4xl:grid-cols-[1fr_auto_1fr] pointer-coarse:[&_button]:min-h-9 pointer-coarse:[&_button]:min-w-9">
             <div class="flex items-center gap-0.5">
               <Button variant="ghost" size="icon-square" aria-label={t("Undo")} title={`${t("Undo")} (${MAC ? "⌘Z" : "Ctrl+Z"})`} disabled={!past().length} onClick={undo}>
                 <Undo2 class={GLYPH} aria-hidden="true" />
