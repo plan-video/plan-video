@@ -265,7 +265,7 @@ export function DashboardClipsView() {
     const stream = open.stream;
     // Reads the clip param itself: a found stream reopening clears it while selected() stays empty, so the memo wouldn't rerun this.
     if (!stream || !wide() || stream.clips.some((clip) => clip.id === clipId())) return;
-    const best = [...stream.clips].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0];
+    const best = stream.clips.filter((clip) => !clip.hidden).sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0];
     if (best) setParams({ clip: best.id }, { replace: true });
   });
 
@@ -391,6 +391,39 @@ export function DashboardClipsView() {
     });
   };
 
+  /** The stream's found clips as the list shows them: hiding or deleting the open one opens the next. */
+  const [listed, setListed] = createSignal<string[]>([]);
+  const nextAfter = (id: string) => {
+    const ids = listed();
+    const at = ids.indexOf(id);
+    return at < 0 ? undefined : (ids[at + 1] ?? ids[at - 1]);
+  };
+
+  const hideClip = (id: string, hidden: boolean) => {
+    const stream = open.stream;
+    if (!stream?.clips.some((clip) => clip.id === id)) return;
+    const wasOpen = clipId() === id;
+    const next = nextAfter(id);
+    const set = (on: boolean) =>
+      updateClip(id)((clip) => {
+        if (on) clip.hidden = true;
+        else delete clip.hidden;
+      });
+    set(hidden);
+    if (!hidden) return;
+    if (wasOpen) setParams({ clip: next }, { replace: true });
+    toast(t("Clip hidden"), {
+      action: {
+        label: t("Undo"),
+        onClick: () => {
+          if (open.stream?.video.id !== stream.video.id) return;
+          set(false);
+          if (wasOpen) setParams({ clip: id }, { replace: true });
+        },
+      },
+    });
+  };
+
   const removeClip = (id: string) => {
     const stream = open.stream;
     const clip = stream?.clips.find((entry) => entry.id === id);
@@ -403,8 +436,10 @@ export function DashboardClipsView() {
     }
     const index = stream.clips.indexOf(clip);
     const kept = structuredClone(unwrap(clip));
+    const wasOpen = clipId() === id;
+    const next = nextAfter(id);
     setOpen("stream", "clips", (clips) => clips.filter((entry) => entry.id !== id));
-    if (clipId() === id) setParams({ clip: undefined }, { replace: true });
+    if (wasOpen) setParams({ clip: next }, { replace: true });
     persist();
     toast(t("Clip deleted"), {
       action: {
@@ -413,6 +448,7 @@ export function DashboardClipsView() {
           if (open.stream?.video.id !== stream.video.id) return;
           setOpen("stream", "clips", (clips) => [...clips.slice(0, index), kept, ...clips.slice(index)]);
           persist();
+          if (wasOpen) setParams({ clip: id }, { replace: true });
         },
       },
     });
@@ -694,6 +730,8 @@ export function DashboardClipsView() {
                     })
                   }
                   onDelete={removeClip}
+                  onHide={hideClip}
+                  onOrder={setListed}
                   onUpNext={(open, next) => {
                     if (inGuestMode()) return;
                     const shown = stream();
@@ -892,7 +930,7 @@ const streamName = (stream: ClipStream) => (isUploads(stream.video.id) ? t("Your
 
 /** How many clips a stream has; a viewer's clip, or one chat made live, says what it is. */
 function streamCount(stream: ClipStream) {
-  if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length });
+  if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.filter((clip) => !clip.hidden).length });
   const command = stream.clips.find((clip) => clip.typed)?.command;
   const length = clock(stream.video.seconds);
   return command ? t("{command} in chat · {length}", { command, length }) : t("Viewer clip · {length}", { length });

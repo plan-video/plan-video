@@ -63,8 +63,11 @@ type ClipListProps = {
   onFullEditor(id: string): void;
   onRename(id: string, title: string): void;
   onDelete(id: string): void;
+  onHide(id: string, hidden: boolean): void;
   /** The open clip, if any, and every other one in the order it's likely opened: those after it as shown, then those before. */
   onUpNext?(open: ClipEdit | null, next: ClipEdit[]): void;
+  /** The found clips' ids in the order shown, hidden ones only while they're shown. */
+  onOrder?(ids: string[]): void;
   viewers?: ViewerClips;
   onOpenViewer?(viewer: ViewerClip): void;
   /** Uploads and clips from chat: listed as they came, with no stream time to sort by or show. */
@@ -87,13 +90,15 @@ export function ClipList(props: ClipListProps) {
   const [order, setOrder] = createSignal<ClipOrder>("best");
   const [tab, setTab] = createSignal<ClipTab>("found");
   const [renaming, setRenaming] = createSignal<string | null>(null);
+  const [showHidden, setShowHidden] = createSignal(false);
+  const hiddenCount = createMemo(() => props.clips.filter((clip) => clip.hidden && !clip.viewer).length);
   const tabOf = (id: string | undefined) => (props.clips.find((clip) => clip.id === id)?.viewer ? "viewers" : "found");
   let lists!: HTMLDivElement;
   createEffect(on(() => props.active, (id) => id && setTab(tabOf(id))));
   // A clip opened from the stream map can be far down the list.
   createEffect(on(() => props.active, () => queueMicrotask(() => lists.querySelector('ul:not(.hidden) [aria-current="true"]')?.scrollIntoView({ block: "nearest" }))));
   const sorted = createMemo(() => {
-    const clips = props.clips.filter((clip) => !clip.viewer);
+    const clips = props.clips.filter((clip) => !clip.viewer && (!clip.hidden || showHidden()));
     if (props.plain) return clips;
     if (order() === "time") return clips.sort((a, b) => a.start - b.start);
     return clips.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.start - b.start);
@@ -112,6 +117,8 @@ export function ClipList(props: ClipListProps) {
     props.onUpNext?.(now.open, now.next);
   });
   onCleanup(() => props.onUpNext?.(null, []));
+  createEffect(() => props.onOrder?.(sorted().map((clip) => clip.id)));
+  onCleanup(() => props.onOrder?.([]));
 
   // A clip made from a viewer's stays listed after the viewer's goes from the platform.
   const viewerRows = createMemo(() => {
@@ -174,6 +181,19 @@ export function ClipList(props: ClipListProps) {
           </div>
         </Show>
         <div class="-mr-1 flex shrink-0 items-center gap-0.5">
+        <Show when={tab() === "found" && hiddenCount()}>
+          <button
+            type="button"
+            aria-pressed={showHidden()}
+            aria-label={showHidden() ? t("Leave out hidden clips") : t("Show {count, plural, one {# hidden clip} other {# hidden clips}}", { count: hiddenCount() })}
+            title={showHidden() ? t("Leave out hidden clips") : t("Show {count, plural, one {# hidden clip} other {# hidden clips}}", { count: hiddenCount() })}
+            class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xxs text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-ring aria-pressed:bg-accent aria-pressed:text-foreground"
+            onClick={() => setShowHidden((shown) => !shown)}
+          >
+            <Icon name={showHidden() ? "eye-on" : "eye-off"} class="size-3.5" />
+            {hiddenCount()}
+          </button>
+        </Show>
         <Show when={!props.plain}>
           <DropdownMenu placement="bottom-end">
             <DropdownMenuTrigger
@@ -211,7 +231,7 @@ export function ClipList(props: ClipListProps) {
         <ViewerList rows={viewerRows()} viewers={props.viewers} board={props.board} active={props.active} order={order()} onOpen={props.onOpen} onOpenViewer={props.onOpenViewer} onDuplicate={props.onDuplicate} />
       </Show>
       <Show when={tab() === "found" && !sorted().length}>
-        <p class="px-4 py-8 text-center text-xs text-muted-foreground">{props.empty ?? (props.plain ? t("No uploads yet. Upload a video, or drop one here.") : t("No clips here yet. Add one from the button above."))}</p>
+        <p class="px-4 py-8 text-center text-xs text-muted-foreground">{hiddenCount() ? t("Every clip here is hidden.") : props.empty ?? (props.plain ? t("No uploads yet. Upload a video, or drop one here.") : t("No clips here yet. Add one from the button above."))}</p>
       </Show>
       <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2" classList={{ hidden: tab() !== "found" || !sorted().length }}>
         <For each={sorted()}>
@@ -222,7 +242,7 @@ export function ClipList(props: ClipListProps) {
                 aria-current={props.active === clip.id ? "true" : undefined}
                 title={clip.reason || undefined}
                 class="flex w-full items-stretch gap-2.5 rounded-lg p-1.5 pr-8 text-left outline-none press focus-ring"
-                classList={{ "bg-(--plane-layer-2)": props.active === clip.id, "hover:bg-(--plane-layer-1)": props.active !== clip.id }}
+                classList={{ "bg-(--plane-layer-2)": props.active === clip.id, "hover:bg-(--plane-layer-1)": props.active !== clip.id, "opacity-50": !!clip.hidden }}
                 onClick={() => props.onOpen(clip.id)}
               >
                 <span class="relative w-[clamp(96px,38%,144px)] shrink-0">
@@ -283,6 +303,15 @@ export function ClipList(props: ClipListProps) {
                   }}
                 />
               </Show>
+              <button
+                type="button"
+                aria-label={clip.hidden ? t("Unhide clip") : t("Hide clip")}
+                title={clip.hidden ? t("Unhide clip") : t("Hide clip")}
+                class="absolute top-2.5 left-2.5 grid size-6 place-items-center rounded-full bg-black/55 text-white/90 opacity-0 shadow-sm ring-1 ring-white/15 backdrop-blur-md transition outline-none group-hover:opacity-100 hover:bg-black/80 hover:text-white focus-ring focus-visible:opacity-100 max-md:hidden"
+                onClick={() => props.onHide(clip.id, !clip.hidden)}
+              >
+                <Icon name={clip.hidden ? "eye-on" : "eye-off"} class="size-3.5" />
+              </button>
               <DropdownMenu placement="bottom-end">
                 <DropdownMenuTrigger
                   as="button"
@@ -302,6 +331,9 @@ export function ClipList(props: ClipListProps) {
                     </DropdownMenuItem>
                     <DropdownMenuItem tone="neutral" onSelect={() => props.onFullEditor(clip.id)}>
                       {t("Open in full editor")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem tone="neutral" onSelect={() => props.onHide(clip.id, !clip.hidden)}>
+                      {clip.hidden ? t("Unhide") : t("Hide")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => props.onDelete(clip.id)}>{t("Delete")}</DropdownMenuItem>

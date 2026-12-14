@@ -22,6 +22,7 @@ import EllipsisLucide from "lucide-solid/icons/ellipsis";
 import EraserLucide from "lucide-solid/icons/eraser";
 import ExternalLinkLucide from "lucide-solid/icons/external-link";
 import EyeLucide from "lucide-solid/icons/eye";
+import EyeOffLucide from "lucide-solid/icons/eye-off";
 import FileTextLucide from "lucide-solid/icons/file-text";
 import FlipHorizontalLucide from "lucide-solid/icons/carets-to-axis-dashed-vertical";
 import FlipVerticalLucide from "lucide-solid/icons/carets-to-axis-dashed-horizontal";
@@ -121,6 +122,7 @@ const LUCIDE: Record<string, Glyph> = {
   emoji: SmilePlusLucide,
   "external-link": ExternalLinkLucide,
   "eye-on": EyeLucide,
+  "eye-off": EyeOffLucide,
   expand: Maximize2Lucide,
   favorite: StarLucide,
   favorited: StarLucide,

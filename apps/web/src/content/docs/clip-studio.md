@@ -13,7 +13,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail. You also get an email with a link straight to the clips, so you can close plan.video and come back later. To get it only when plan.video is closed, or never, change **Clips ready** in **Settings → Emails**.
   </Step>
   <Step title="Edit and post">
-    Click a clip to open it in the editor. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.
+    Click a clip to open it in the editor. To clear out clips you don't want, point at one in the list and press **Hide clip** on its picture: if it was open, the next clip opens, and **Undo** brings it back. To get rid of one for good, pick **Delete** in its **…** menu. The eye with a number at the top of the list shows the hidden ones again, and **Unhide clip** returns one to the list. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.
   </Step>
 </Steps>
 
@@ -25,7 +25,7 @@ Each clip has a **Virality** score out of 100: how hard chat reacted, whether vi
 
 ### Find clips again
 
-Press **Find clips again** under a stream's list of clips to look again, for example for **Highlights** after **Viral moments**, or in another part of the stream. The clips it found there before, of the kind you pick, are found afresh, so the list doesn't keep old picks. Clips you made into a video, scheduled, downloaded or added yourself always stay, and new moments are added above them. Pasting the link of a stream you already found clips in asks the same, with **Open clips** to go straight to them. Finding again in the same month doesn't count as another stream.
+Press **Find clips again** under a stream's list of clips to look again, for example for **Highlights** after **Viral moments**, or in another part of the stream. The clips it found there before, of the kind you pick, are found afresh, so the list doesn't keep old picks. Clips you made into a video, scheduled, downloaded, hid or added yourself always stay, and new moments are added above them. Pasting the link of a stream you already found clips in asks the same, with **Open clips** to go straight to them. Finding again in the same month doesn't count as another stream.
 
 ### Find a moment the scan missed
 

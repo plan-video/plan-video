@@ -180,6 +180,8 @@ export type ClipEdit = {
   project?: { key: string; made: string; fps?: number | null; sources?: string[] };
   scheduled?: boolean;
   downloaded?: boolean;
+  /** Left out of the list until it's shown again; kept, so finding clips again doesn't bring the moment back. */
+  hidden?: true;
   /** Made from a viewer's clip of the stream: listed with theirs, not with the found ones. */
   viewer?: { id: string; views: number; by: string };
   /** Uploaded: the kept file it's read from, on its own clock; see `clip-uploads.ts`. */
@@ -444,14 +446,14 @@ export function heardOf(stream: ClipStream): Heard {
 
 /**
  * A stream's clips after finding them again: found clips of the kind and stretch looked in are found afresh,
- * unless they were made, scheduled or downloaded. New moments mostly inside a clip that stays are left out.
+ * unless they were made, scheduled, downloaded or hidden. New moments mostly inside a clip that stays are left out.
  */
 export function foundAgain(before: ClipEdit[], found: ClipEdit[], looked: { find?: ScanFind; range?: ScanRange }): ClipEdit[] {
   const { find = "both", range } = looked;
   const redone = (clip: ClipEdit) =>
     clip.from === "found" &&
     !clip.viewer && !clip.file && !clip.video &&
-    !clip.project && !clip.scheduled && !clip.downloaded &&
+    !clip.project && !clip.scheduled && !clip.downloaded && !clip.hidden &&
     (find === "both" || (find === "highlights") === !!clip.kills) &&
     (!range || (range.from <= (clip.start + clip.end) / 2 && (clip.start + clip.end) / 2 <= range.to));
   const kept = before.filter((clip) => !redone(clip));
@@ -517,7 +519,7 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
 }
 
 /** A copy is the person's own, listed with the found clips. */
-export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined });
+export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined, hidden: undefined });
 
 /** What the clip editor's undo steps back through: the trim, cuts, splits and what's placed on the lanes. */
 export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; layouts: LayoutPart[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; texts: ClipText[]; hookSeconds: number };

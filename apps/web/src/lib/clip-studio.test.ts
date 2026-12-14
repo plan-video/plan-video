@@ -220,6 +220,8 @@ describe("clip studio", () => {
     expect(foundAgain(before, [], { find: "highlights" }).map((clip) => clip.id)).toEqual(["made", "unused", "outside", "added"]);
     expect(foundAgain(before, [], {}).map((clip) => clip.id)).toEqual(["made", "added"]);
     expect(foundAgain([], [fresh], {}).map((clip) => clip.id)).toEqual(["fresh"]);
+    const hidden = { ...unused, id: "hidden", hidden: true as const };
+    expect(foundAgain([hidden], [{ ...unused, id: "again" }], {}).map((clip) => clip.id)).toEqual(["hidden"]);
   });
 
   it("only makes a new project when something the video shows changed", () => {
