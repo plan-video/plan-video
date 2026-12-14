@@ -35,6 +35,15 @@ const MOST_IN_ROUND = 5;
  */
 const BUSY_SPAN = 180;
 const BUSY_KILLS = 8;
+/**
+ * Team deathmatch, where the streamer's own kills can come slower than that: the killfeed never goes quiet. A round
+ * has ten deaths at most, then a buy phase, so a fight of entries this many, none further apart than `FIGHT_GAP`, is respawning.
+ * Measured: competitive's biggest 9–11, team deathmatch's 16–39.
+ */
+const FIGHT_GAP = 15;
+const RESPAWN_ENTRIES = 15;
+/** A run this near a respawning fight is in the same match. */
+const RESPAWN_NEAR = 120;
 /** Sightings at 10 a second shorter than this are flicker, not an entry. */
 const SETTLED_FRAMES = 5;
 const TIMEOUT_MS = 120_000;
@@ -91,6 +100,19 @@ function rounds(run) {
   let cut = 1;
   for (let i = 2; i < run.length; i++) if (run[i] - run[i - 1] > run[cut] - run[cut - 1]) cut = i;
   return [...rounds(run.slice(0, cut)), ...rounds(run.slice(cut))];
+}
+
+/** Stretches where the killfeed shows a respawning mode: fights of `RESPAWN_ENTRIES` entries or more. */
+export function respawning(entries) {
+  const fights = [];
+  for (const at of [...entries].sort((a, b) => a - b)) {
+    const last = fights.at(-1);
+    if (last && at - last.end <= FIGHT_GAP) {
+      last.end = at;
+      last.entries++;
+    } else fights.push({ start: at, end: at, entries: 1 });
+  }
+  return fights.filter((fight) => fight.entries >= RESPAWN_ENTRIES).map(({ start, end }) => ({ start, end }));
 }
 
 /**
@@ -190,7 +212,9 @@ async function readStretch(id, start, end, sharp, { dir, env, fetchImpl, signal,
     // Every entry on screen counts, even the same enemy twice: a Phoenix killed in his ult and then for real is two kills to a viewer.
     const tracks = sharp ? sightingsOnce(tracker.kills().filter((track) => track.seen >= SETTLED_FRAMES)) : tracker.kills();
     const at = (mine) => tracks.filter((track) => track.mine === mine).map((track) => +track.first.toFixed(2));
-    return { kills: at("killer"), deaths: at("victim"), ...(sharp ? {} : { away, shown }) };
+    // Every entry, anyone's, seen twice so not a frame's noise.
+    const entries = () => tracker.entries().filter((track) => track.seen >= 2).map((track) => +track.first.toFixed(2));
+    return { kills: at("killer"), deaths: at("victim"), ...(sharp ? {} : { away, shown, entries: entries() }) };
   } finally {
     await rm(file, { force: true }).catch(() => {});
   }
@@ -242,8 +266,10 @@ export async function findMultiKills(id, seconds, { from = 0, dir, env = {}, fet
   });
   const quickKills = quick.flatMap((found) => found.kills);
   const quickDeaths = quick.flatMap((found) => found.deaths);
+  const respawns = respawning(quick.flatMap((found) => found.entries ?? []));
   const busy = (run) => {
     const middle = (run[0] + run.at(-1)) / 2;
+    if (respawns.some((fight) => fight.start - RESPAWN_NEAR <= run.at(-1) && run[0] <= fight.end + RESPAWN_NEAR)) return true;
     return quickKills.filter((at) => Math.abs(at - middle) <= BUSY_SPAN / 2).length > BUSY_KILLS;
   };
   // Two seen in the quick pass is enough to look: it misses some.

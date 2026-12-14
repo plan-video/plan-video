@@ -67,6 +67,23 @@ test("a deathmatch's runs of kills aren't read: they come one after another ther
   assert.deepEqual(sharpReads, [490]);
 });
 
+test("team deathmatch's runs aren't read either: its killfeed never goes quiet, while a round has ten deaths at most", async () => {
+  const sharpReads = [];
+  // Team deathmatch until 420: an entry every 7 s, the streamer's own kills too few to tell it by. A real round from 1280, then the buy phase.
+  const teamDeathmatch = Array.from({ length: 27 }, (_, index) => 230 + index * 7);
+  const round = [1280, 1286, 1291, 1295, 1300, 1302, 1305, 1309, 1312, 1318, 1321];
+  const read = async (id, start, end, sharp) => {
+    if (sharp) {
+      sharpReads.push(start);
+      return { kills: [], deaths: [] };
+    }
+    if (start === 0) return { kills: [396, 398, 410], deaths: [], entries: teamDeathmatch };
+    return start === 1200 ? { kills: [1300, 1305], deaths: [], entries: [...round, 1380, 1384] } : { kills: [], deaths: [], entries: [] };
+  };
+  await findMultiKills("1", 1800, { read });
+  assert.deepEqual(sharpReads, [1290]);
+});
+
 test("kills in a clip shown on stream aren't the streamer's: the game wasn't on screen long before them", async () => {
   // Discord until 470, then a viewer's clip with an ace in it; the streamer's own game from 1000.
   const away = Array.from({ length: 30 }, (_, index) => 412 + index * 2);
