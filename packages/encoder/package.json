@@ -24,7 +24,7 @@
     "mediabunny": "^1.66.5"
   },
   "devDependencies": {
-    "@types/audioworklet": "^0.0.102",
+    "@types/audioworklet": "^0.0.103",
     "@webgpu/types": "^0.1.74",
     "typescript": "~5.9.3"
   }
