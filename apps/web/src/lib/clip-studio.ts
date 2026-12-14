@@ -170,6 +170,8 @@ export type ClipEdit = {
   thumb?: string;
   /** The streamer's kills in a row in it, as the scan read them off Valorant's killfeed. */
   kills?: number;
+  /** When each of those kills came in, in broadcast seconds. */
+  killTimes?: number[];
   /** Valorant's killfeed over the clip, read off the stream; `looked` once it has been read. Saved before the rest were. */
   killfeed?: { on: boolean; looked: boolean; kills: ClipKill[]; names?: KillNames; animation?: KillfeedAnimation; vibrate?: boolean; shine?: boolean; flash?: boolean; x?: number | null; y?: number | null; size?: number };
   /** Pictures added to it: one riding the hook, others popping up over the captions. */
@@ -330,6 +332,7 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     ...(moment.typed ? { typed: moment.typed, command: moment.command } : {}),
     ...(moment.thumb ? { thumb: moment.thumb } : {}),
     ...(moment.kills ? { kills: moment.kills } : {}),
+    ...(moment.killTimes?.length ? { killTimes: moment.killTimes } : {}),
   };
 }
 

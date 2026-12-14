@@ -12,7 +12,7 @@ import Sparkles from "lucide-solid/icons/sparkles";
 import Type from "lucide-solid/icons/letter-t";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
-import { clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
+import { clipCuts, clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
 import { effectLabel, effectPlays, isVoiceover } from "@/lib/clip-sound-effects";
 import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, pictureLength, type ClipEdit } from "@/lib/clip-studio";
@@ -108,23 +108,49 @@ function inFocus(item: LaneItem): boolean {
   }
 }
 
-/** A hairline along the bottom of the frames for each thing on the clip, one line per lane in use, so none hides another. */
+/** The kills the scan found, each with whether the post leaves it out (outside the trim or in a cut). */
+const killsOf = (clip: ClipEdit) =>
+  (clip.killTimes ?? []).map((at) => ({ at, off: at < clip.start || at >= clip.end || clipCuts(clip).some(([from, to]) => at >= from && at < to) }));
+
+/** A crosshair on the ruler at each kill the scan found. */
+export function KillPins(props: { view: TrimView; clip: ClipEdit }) {
+  return (
+    <For each={killsOf(props.clip)}>
+      {(kill) => (
+        <span
+          class={cx("pointer-events-none absolute -bottom-1 grid size-3.5 -translate-x-1/2 place-items-center rounded-full bg-rose-500 text-white", kill.off && "opacity-40")}
+          style={{ left: `${props.view.at(kill.at)}%` }}
+          aria-hidden="true"
+        >
+          <Crosshair class="size-2.5" stroke-width={3} />
+        </span>
+      )}
+    </For>
+  );
+}
+
+/** A hairline along the bottom of the frames for each thing on the clip, one line per lane in use, so none hides another; a tick under each kill's crosshair. */
 export function ClipMarks(props: { view: TrimView; video: StreamVideo; clip: ClipEdit }) {
   const items = createMemo(() => laneItems(props.clip, props.video));
   const used = createMemo(() => MARK_ORDER.filter((lane) => items().some((item) => LANE_OF[item.kind] === lane)));
   return (
-    <For each={items()}>
-      {(item) => (
-        <span
-          class={cx("pointer-events-none absolute h-0.5 min-w-[3px] rounded-full", MARK[LANE_OF[item.kind]], item.off && "opacity-40")}
-          style={{
-            bottom: `${2 + used().indexOf(LANE_OF[item.kind]) * 3}px`,
-            left: `${props.view.at(item.start)}%`,
-            width: `${props.view.at(item.end) - props.view.at(item.start)}%`,
-          }}
-        />
-      )}
-    </For>
+    <>
+      <For each={items()}>
+        {(item) => (
+          <span
+            class={cx("pointer-events-none absolute h-0.5 min-w-[3px] rounded-full", MARK[LANE_OF[item.kind]], item.off && "opacity-40")}
+            style={{
+              bottom: `${2 + used().indexOf(LANE_OF[item.kind]) * 3}px`,
+              left: `${props.view.at(item.start)}%`,
+              width: `${props.view.at(item.end) - props.view.at(item.start)}%`,
+            }}
+          />
+        )}
+      </For>
+      <For each={killsOf(props.clip)}>
+        {(kill) => <span class={cx("pointer-events-none absolute top-0 h-[5px] w-0.5 -translate-x-1/2 bg-rose-500", kill.off && "opacity-40")} style={{ left: `${props.view.at(kill.at)}%` }} />}
+      </For>
+    </>
   );
 }
 

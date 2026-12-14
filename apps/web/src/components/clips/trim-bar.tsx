@@ -84,6 +84,8 @@ type TrimBarProps = {
   lanes?(view: TrimView): JSX.Element;
   /** Drawn along the frames' bottom edge; never takes a press. */
   marks?(view: TrimView): JSX.Element;
+  /** Drawn on the ruler; never takes a press. */
+  ruler?(view: TrimView): JSX.Element;
 };
 
 /** The step for arrow keys and nudges: a frame at 30 fps. */
@@ -614,6 +616,7 @@ export function TrimBar(props: TrimBarProps) {
               </>
             )}
           </For>
+          {props.ruler?.(view)}
         </div>
         {props.above?.(view)}
         <div class="relative mt-1 cursor-pointer" style={{ height: `${FRAMES_HEIGHT + (lines().length ? WORDS_HEIGHT : 0) + WAVE_HEIGHT}px` }} onPointerDown={pick}>

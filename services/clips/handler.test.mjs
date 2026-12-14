@@ -564,6 +564,8 @@ test("a Valorant stream's multi-kills each become a clip holding every kill, wit
   // The ace's end wasn't heard, and isn't listened for: a clip of its own, captioned when it's made.
   assert.ok(heard.every(([from, to]) => to <= 1510 || from >= 1535), JSON.stringify(heard));
   assert.deepEqual([ace.start, ace.end, ace.title, ace.score, ace.heard], [1497, 1514, "ACE", 70, false]);
+  // Each kill's broadcast second comes along, so the clip can show when they happen.
+  assert.deepEqual([three.killTimes, ace.killTimes], [[1000, 1004.2, 1041], [1500, 1502, 1505, 1509, 1511]]);
   assert.deepEqual(lines.find((line) => line.step === "kills"), { type: "step", step: "kills", share: 0.5 });
 
   const other = fakes();
@@ -616,6 +618,7 @@ test("highlights alone read only the killfeed of the part asked for, and viral m
   assert.deepEqual(asked, [[600, 1200]]);
   assert.deepEqual([calls.transcribe, calls.agents, calls.chat], [0, 0, 0]);
   assert.deepEqual(result.moments.map(({ start, end, title, kills, heard }) => [start, end, title, kills, heard]), [[697, 712, "3K", 3, false]]);
+  assert.deepEqual(result.moments[0].killTimes, [700, 702, 705]);
 
   const none = fakes({ game: "VALORANT" });
   await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl: none.fetchImpl, sound: none.sound, multiKills: async () => [], find: "highlights" }), { status: 422 });

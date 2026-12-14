@@ -91,7 +91,7 @@ import { StoryboardThumb } from "./clip-list";
 import { CropEditor } from "./crop-editor";
 import { LayoutStrip } from "./clip-layout-strip";
 import { FRAME, TrimBar, type ClipPeaks, type TrimBarApi } from "./trim-bar";
-import { ClipLanes, ClipMarks } from "./clip-lanes";
+import { ClipLanes, ClipMarks, KillPins } from "./clip-lanes";
 
 import type { StreamVideo } from "@/lib/stream-clips";
 
@@ -1548,6 +1548,7 @@ export function ClipEditor(props: ClipEditorProps) {
             above={(view) => <LayoutStrip view={view} clip={props.clip} splits={shownSplits()} at={playhead()} update={props.update} onSeek={seekTo} />}
             lanes={(view) => <ClipLanes view={view} video={props.video} clip={props.clip} update={props.update} onSeek={seekTo} />}
             marks={(view) => <ClipMarks view={view} video={props.video} clip={props.clip} />}
+            ruler={(view) => <KillPins view={view} clip={props.clip} />}
           />
         </div>
       </section>

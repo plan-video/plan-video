@@ -61,6 +61,8 @@ export type StreamMoment = {
   thumb?: string;
   /** The streamer's kills in a row in it, read off Valorant's killfeed. */
   kills?: number;
+  /** When each of those kills came in, in broadcast seconds. */
+  killTimes?: number[];
   /** Found without listening, so its words weren't written down. */
   heard?: false;
 };

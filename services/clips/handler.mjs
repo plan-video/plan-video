@@ -810,7 +810,7 @@ function readKills(video, { from, until, multiKills, dir, env, fetchImpl, signal
 }
 
 /**
- * Every multi-kill becomes a clip holding all its kills, `kills` saying how many: the pick over it is stretched
+ * Every multi-kill becomes a clip holding all its kills, `kills` saying how many and `killTimes` when: the pick over it is stretched
  * to them, or, with no pick there, a clip of its own is cut around them, named as the game calls it.
  */
 export function withKills(moments, killWindows, { seconds, timeline = [], quiet = new Set() }) {
@@ -819,6 +819,7 @@ export function withKills(moments, killWindows, { seconds, timeline = [], quiet 
     const count = window.kills.length;
     const first = window.kills[0];
     const last = window.kills.at(-1);
+    const killTimes = window.kills.map((at) => +at.toFixed(2));
     const start = Math.max(0, +(first - KILL_ROOM).toFixed(2));
     const end = Math.min(seconds, +(last + KILL_ROOM).toFixed(2));
     const moment = moments.find((each) => !each.kills && each.start < last && first < each.end);
@@ -826,7 +827,7 @@ export function withKills(moments, killWindows, { seconds, timeline = [], quiet 
       moment.start = Math.min(moment.start, start);
       moment.end = Math.max(end, Math.min(Math.max(moment.end, end), moment.start + MAX_CLIP_SECONDS));
       const around = { start: Math.min(moment.window?.start ?? moment.start, moment.start), end: Math.max(moment.window?.end ?? moment.end, moment.end) };
-      Object.assign(moment, { window: around, ...wordsIn(around.start, around.end), kills: count });
+      Object.assign(moment, { window: around, ...wordsIn(around.start, around.end), kills: count, killTimes });
       continue;
     }
     const name = count >= 5 ? "ACE" : `${count}K`;
@@ -841,6 +842,7 @@ export function withKills(moments, killWindows, { seconds, timeline = [], quiet 
       window: { start: window.start, end: window.end },
       ...wordsIn(window.start, window.end),
       kills: count,
+      killTimes,
     });
   }
 }
