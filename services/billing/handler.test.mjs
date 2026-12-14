@@ -461,6 +461,31 @@ test("the account shows a customer billed in dollars what they pay in dollars", 
   assert.equal(answer.currency, "usd");
 });
 
+test("an overdue account links Stripe's page for the bill, and says when the plan waits for it", async (t) => {
+  const overdue = { id: "sub_t", status: "past_due", trial_end: 1_900_000_000, metadata: { trial: "true" }, items: { data: [{ current_period_start: 1_900_000_000, price: { lookup_key: "planvideo_creator_monthly", unit_amount: 1900 }, quantity: 1 }] } };
+  const accountOf = async (subscription, invoice) =>
+    (
+      await asPerson(t, "/api/billing/account", {}, (method, pathname) => {
+        if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
+        if (pathname.startsWith("/v1/subscription_schedules")) return Response.json({});
+        if (pathname === "/v1/subscriptions/sub_t") return Response.json({ ...subscription, latest_invoice: invoice });
+        return listed([subscription])(method, pathname);
+      }, "GET")
+    ).answer.summary;
+  const open = { status: "open", hosted_invoice_url: "https://invoice.stripe.test/i/first" };
+
+  const first = await accountOf(overdue, open);
+  assert.equal(first.payUrl, open.hosted_invoice_url);
+  assert.equal(first.owed, true);
+
+  const renewal = await accountOf({ ...overdue, items: { data: [{ ...overdue.items.data[0], current_period_start: 1_900_000_000 + 30 * 86_400 }] } }, open);
+  assert.equal(renewal.payUrl, open.hosted_invoice_url);
+  assert.equal(renewal.owed, false);
+
+  assert.equal((await accountOf(overdue, { ...open, status: "paid" })).payUrl, null);
+  assert.equal((await accountOf({ ...overdue, status: "active" }, open)).payUrl, null);
+});
+
 const trialOnCard = (fingerprint) => ({
   id: "sub_t",
   status: "trialing",

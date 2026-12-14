@@ -28,6 +28,10 @@ export type BillingSummary = {
   scheduled: ScheduledChange | null;
   /** When the free trial ends and the first charge is made; null outside a trial, and for a gifted plan. */
   trialEnd: number | null;
+  /** Stripe's page for an overdue bill: retries never pass a bank's check, and a new card doesn't pay it. */
+  payUrl: string | null;
+  /** The first charge after the trial is unpaid, so the plan waits for it (the account is on Free). */
+  owed: boolean;
 };
 
 /** `at` is in ms. */

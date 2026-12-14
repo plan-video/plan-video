@@ -377,13 +377,20 @@ export function createNotifications(open: (view: DashboardView) => void) {
     const renews = data.summary?.currentPeriodEnd;
     const plan = data.summary ? t(planOfLevel(LEVEL_OF_PLAN[data.summary.plan]).name) : t("your plan");
     if (data.summary?.status === "past_due") {
+      const pay = data.summary.payUrl;
       list.push({
         id: `payment-failed:${renews}`,
         tone: "error",
         icon: "billing",
         title: t("Your last payment didn't go through"),
-        body: t("Stripe will try your card again. Update it to keep {plan}.", { plan }),
-        actions: [{ label: t("Update card"), run: () => void openBillingPortal("payment") }],
+        body: !pay
+          ? t("Stripe will try your card again. Update it to keep {plan}.", { plan })
+          : data.summary.owed
+            ? t("You're on Free until it's paid. Pay the bill to get {plan} back.", { plan })
+            : t("Pay the bill to keep {plan}.", { plan }),
+        actions: pay
+          ? [{ label: t("Pay bill"), run: () => void (window.location.href = pay) }]
+          : [{ label: t("Update card"), run: () => void openBillingPortal("payment") }],
       });
     }
     const trialEnd = data.summary?.trialEnd;
