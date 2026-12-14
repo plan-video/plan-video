@@ -1703,11 +1703,13 @@ function BestTimes(props: { posts: readonly AnalyticsPost[] }) {
           <For each={slots()}>
             {(slot) => (
               <div class="flex items-center gap-3 border-b border-border-strong px-4 py-2 last:border-b-0">
-                <span class="w-36 shrink-0 text-xs text-foreground">
-                  {t("{day} at {time}", { day: t(WEEKDAY_NAMES[slot.day]), time: hourLabel(slot.hour) })}
-                </span>
-                <span class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">
-                  {t("{views} views, {count, plural, one {# post} other {# posts}}", { views: compactNumber(slot.medianViews), count: slot.posts })}
+                <span class="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
+                  <span class="w-36 shrink-0 text-xs text-foreground max-sm:w-auto">
+                    {t("{day} at {time}", { day: t(WEEKDAY_NAMES[slot.day]), time: hourLabel(slot.hour) })}
+                  </span>
+                  <span class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">
+                    {t("{views} views, {count, plural, one {# post} other {# posts}}", { views: compactNumber(slot.medianViews), count: slot.posts })}
+                  </span>
                 </span>
                 <Show
                   when={!queued(slot)}

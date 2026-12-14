@@ -25,7 +25,7 @@ const CONNECTOR_URL = `${import.meta.env.VITE_APP_URL || window.location.origin}
 type Grant = { clientId: string; name: string; grantedAt: string };
 
 async function fetchGrants(): Promise<Grant[]> {
-  if (!supabase) return [];
+  if (!supabase || !(await supabase.auth.getSession()).data.session) return [];
   const { data, error } = await supabase.auth.oauth.listGrants();
   if (error) throw new Error(error.message);
   return data.map((grant) => ({ clientId: grant.client.id, name: grant.client.name || t("An app"), grantedAt: grant.granted_at }));
@@ -65,14 +65,14 @@ function DashboardClaudeSection() {
       <DashboardTitledSection title="Claude">
         <DashboardSurfaceCard class="flex flex-col gap-3">
           <DashboardInfoActionRow
-            layout="inline"
+            layout="responsive-md"
             leadingSize="sm"
             title={t("Plan Video connector")}
             leading={<Icon name="claude" class="text-foreground" />}
             description={t("In Claude, open Customize, then Connectors, add a custom connector and paste this URL.")}
             action={
-              <div class="flex shrink-0 items-center gap-2">
-                <div class="flex h-7 w-41 items-center rounded-md bg-input px-2">
+              <div class="flex shrink-0 items-center gap-2 max-md:w-full">
+                <div class="flex h-7 w-41 items-center rounded-md bg-input px-2 max-md:min-w-0 max-md:flex-1">
                   <span class="min-w-0 flex-1 truncate text-xs text-foreground">{CONNECTOR_URL}</span>
                 </div>
                 <Button variant="secondary" onClick={copy}>
@@ -89,7 +89,7 @@ function DashboardClaudeSection() {
         </p>
       </DashboardTitledSection>
 
-      <Show when={grants()?.length}>
+      <Show when={!grants.error && grants()?.length}>
         <DashboardTitledSection title={t("Connected apps")}>
           <DashboardSurfaceCard class="flex flex-col gap-3">
             <DashboardDividedStack>
