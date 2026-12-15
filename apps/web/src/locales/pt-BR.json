@@ -4664,6 +4664,7 @@
   "Start {plan}": "Começar o {plan}",
   "Start with the free trial, or start now with more streams.": "Comece com o teste grátis ou comece agora com mais streams.",
   "Try free for {days} days": "Teste grátis por {days} dias",
-  "{count} streams to try it out. Then {price} a month from {date}, unless you cancel.": "{count} streams para experimentar. Depois, {price} por mês a partir de {date}, a menos que você cancele.",
-  "{count} streams to try it out. Then {price} a year from {date}, unless you cancel.": "{count} streams para experimentar. Depois, {price} por ano a partir de {date}, a menos que você cancele."
+  "{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.": "{count} streams para experimentar. Precisa de cartão: {price} por mês a partir de {date}, a menos que você cancele.",
+  "{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.": "{count} streams para experimentar. Precisa de cartão ou UPI: {price} por mês a partir de {date}, a menos que você cancele.",
+  "{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.": "{count} streams para experimentar. Precisa de cartão: {price} por ano a partir de {date}, a menos que você cancele."
 }

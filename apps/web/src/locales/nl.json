@@ -4664,6 +4664,7 @@
   "Start {plan}": "{plan} starten",
   "Start with the free trial, or start now with more streams.": "Begin met de gratis proefperiode, of begin nu met meer streams.",
   "Try free for {days} days": "{days} dagen gratis proberen",
-  "{count} streams to try it out. Then {price} a month from {date}, unless you cancel.": "{count} streams om het te proberen. Daarna {price} per maand vanaf {date}, tenzij je opzegt.",
-  "{count} streams to try it out. Then {price} a year from {date}, unless you cancel.": "{count} streams om het te proberen. Daarna {price} per jaar vanaf {date}, tenzij je opzegt."
+  "{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.": "{count} streams om het te proberen. Kaart nodig, vanaf {date} {price} per maand, tenzij je opzegt.",
+  "{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.": "{count} streams om het te proberen. Kaart of UPI nodig, vanaf {date} {price} per maand, tenzij je opzegt.",
+  "{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.": "{count} streams om het te proberen. Kaart nodig, vanaf {date} {price} per jaar, tenzij je opzegt."
 }
