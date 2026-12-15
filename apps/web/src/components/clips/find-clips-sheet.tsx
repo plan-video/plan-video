@@ -21,7 +21,8 @@ import { findsHighlights, lookUpStream, type ScanFind, type ScanRange } from "@/
 /** What's known of a stream before finding clips in it: a channel's listing has it all, a pasted link nothing. */
 export type StreamShown = { title: string; seconds: number; game: string; poster?: string | null; channel?: string };
 export type FindAsk = { link: string; again?: boolean; video?: StreamShown; found?: string };
-export type FindChoice = { find: ScanFind; range?: ScanRange };
+/** `shown` is the stream as the sheet showed it, for the scan to show until the server names it. */
+export type FindChoice = { find: ScanFind; range?: ScanRange; shown?: StreamShown };
 /** Free's one scan is used, so Creator is offered where the scan would be refused; `trialDays` is 0 once the trial is taken. */
 export type FindSpent = { trialDays: number };
 
@@ -74,7 +75,10 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
     const whole = !range() || (from <= 0 && end >= seconds());
     return { find: highlights() ? find() : "both", ...(whole ? {} : { range: { from, to: end } }) };
   };
-  const start = () => props.onFind(choice());
+  const start = () => {
+    const shown = video.error ? undefined : video();
+    props.onFind({ ...choice(), ...(shown ? { shown } : {}) });
+  };
 
   return (
     <>

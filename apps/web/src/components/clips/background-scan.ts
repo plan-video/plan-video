@@ -16,9 +16,10 @@ import { ClipsRefused, scanStream, stopScanning, type ScanFind, type ScanRange, 
 import { templateForNewClips } from "./clip-templates";
 import { openReadyStream, setJustFoundStream, setReadyStream } from "./scan-ready";
 
-/** `since` is when the current step began. */
-export type Scan = { link: string; video: StreamVideo | null; step: ScanStep | null; whole: boolean; since: number };
-export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[]; find?: ScanFind; range?: ScanRange };
+/** `since` is when the current step began; `shown` is what the person picked, until the server names the stream. */
+export type Scan = { link: string; video: StreamVideo | null; shown: ScanShown | null; step: ScanStep | null; whole: boolean; find: ScanFind; since: number };
+export type ScanShown = { title: string; poster?: string | null; channel?: string };
+export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[]; find?: ScanFind; range?: ScanRange; shown?: ScanShown };
 
 const [scan, setScan] = createSignal<Scan | null>(null);
 const [starting, setStarting] = createSignal(false);
@@ -66,7 +67,7 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       signal: controller.signal,
       onAccepted: () => {
         setStarting(false);
-        setScan({ link: request.link, video: null, step: null, whole: request.clipWords.length > 0, since: Date.now() });
+        setScan({ link: request.link, video: null, shown: request.shown ?? null, step: null, whole: request.clipWords.length > 0, find: request.find ?? "both", since: Date.now() });
       },
       onVideo: (video) => setScan((now) => now && { ...now, video }),
       onStep: (step) => {

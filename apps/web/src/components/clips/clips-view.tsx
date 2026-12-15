@@ -3,16 +3,25 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
-import { Portal } from "solid-js/web";
+import { Dynamic, Portal } from "solid-js/web";
+import AudioLines from "lucide-solid/icons/audio-lines";
+import Captions from "lucide-solid/icons/captions";
+import Check from "lucide-solid/icons/check";
+import Crosshair from "lucide-solid/icons/crosshair";
+import LinkIcon from "lucide-solid/icons/link";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
 import MessageCircle from "lucide-solid/icons/message-circle";
+import Sparkles from "lucide-solid/icons/sparkles";
 import { toast } from "somoto";
 
+import CLOUDS from "@/assets/images/sky-clouds.webp";
 import { LogoMark } from "@/components/brand/logo";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { ChatArt } from "@/components/dashboard/empty-art";
+import { SkyStars } from "@/components/dashboard/onboarding-preview";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { createProjectMarquee } from "@/components/dashboard/project-marquee";
 import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
@@ -38,6 +47,7 @@ import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-wor
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
+import { dashboardTheme } from "@/lib/dashboard-theme";
 import { inGuestMode } from "@/lib/guest";
 import { loadPace, secondsLeft } from "@/lib/scan-pace";
 import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
@@ -1803,30 +1813,41 @@ function streamDay(at: number) {
 
 const STEPS = [
   { id: "open", label: msg("Opening the stream"), waiting: msg("Waiting for a free spot") },
-  { id: "listening", label: msg("Listening to it and reading chat"), sound: msg("Downloading the stream’s sound"), loudness: msg("Chat was quiet, so listening to the whole stream") },
-  { id: "transcribing", label: msg("Writing down what was said in the best parts"), whole: msg("Writing down everything said, to hear your clip words"), kills: msg("Finding your highlights in the killfeed") },
+  { id: "listening", label: msg("Listening and reading chat"), sound: msg("Downloading the stream’s sound"), loudness: msg("Chat was quiet, so listening to the whole stream") },
+  { id: "transcribing", label: msg("Writing down the best parts"), whole: msg("Writing down everything said"), kills: msg("Finding your highlights in the killfeed") },
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
 
+/** The homepage's slide card, a night navy in both themes. */
+const NAVY_CARD = "radial-gradient(80% 60% at 50% 0%, rgb(255 255 255 / 0.08), transparent 70%), linear-gradient(180deg, #1b2668, #121b50 60%, #0d1542)";
+
 function Scanning(props: { scan: Scan; onStop(): void }) {
+  // Highlights alone are read off the killfeed: nothing is listened to, written down or picked.
+  const highlights = () => props.scan.find === "highlights";
+  const steps = () =>
+    highlights()
+      ? [
+          { label: t(STEPS[0].label), icon: LinkIcon },
+          { label: t(STEPS[2].kills), icon: Crosshair },
+        ]
+      : [
+          { label: t(STEPS[0].label), icon: LinkIcon },
+          { label: t(STEPS[1].label), icon: AudioLines },
+          { label: t(props.scan.whole ? STEPS[2].whole : STEPS[2].label), icon: Captions },
+          { label: t(STEPS[3].label), icon: Sparkles },
+        ];
   const current = () => {
     const step = props.scan.step?.step;
+    if (highlights()) return step === "kills" ? 1 : 0;
     return step === "listening" ? 1 : step === "transcribing" || step === "kills" ? 2 : step === "picking" ? 3 : 0;
   };
-  const within = () => {
-    const step = props.scan.step;
-    if (step?.step === "listening" || step?.step === "kills") return step.share ?? 0;
-    if (step?.step !== "transcribing") return 0;
-    return step.of ? (step.heard ?? 0) / step.of : step.total ? step.done / step.total : 0;
-  };
-  const label = () => {
-    const step = STEPS[current()];
+  /** What the step under way is busy with, where its name doesn't say. */
+  const detail = () => {
     const now = props.scan.step;
-    if ("kills" in step && now?.step === "kills") return t(step.kills);
-    if ("whole" in step && props.scan.whole) return t(step.whole);
-    if ("waiting" in step && now?.step === "waiting") return t(step.waiting);
-    if ("sound" in step && now?.step === "listening" && (now.part === "sound" || now.part === "loudness")) return t(step[now.part]);
-    return t(step.label);
+    if (now?.step === "waiting") return [t(STEPS[0].waiting), now.ahead ? t("{count} ahead", { count: now.ahead }) : ""].filter(Boolean).join(" · ");
+    if (now?.step === "listening" && (now.part === "sound" || now.part === "loudness")) return t(STEPS[1][now.part]);
+    if (now?.step === "kills" && !highlights()) return t(STEPS[2].kills);
+    return "";
   };
 
   const pace = loadPace();
@@ -1842,70 +1863,101 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
   }, null);
   const leftText = () => {
     const seconds = left();
-    const step = props.scan.step;
-    if (step?.step === "waiting") return step.ahead ? t("{count} ahead", { count: step.ahead }) : "";
-    if (seconds === null) return "";
+    if (props.scan.step?.step === "waiting" || seconds === null) return "";
     if (seconds <= 5) return t("Almost done");
     if (seconds < 60) return t("About {count, plural, one {# second} other {# seconds}} left", { count: seconds });
     return t("About {count, plural, one {# minute} other {# minutes}} left", { count: Math.round(seconds / 60) });
   };
 
+  const dark = () => dashboardTheme() === "dark";
+  // What the person picked stands in until the server names the stream.
+  const poster = () => (props.scan.video ?? props.scan.shown)?.poster;
+  const [drawn, setDrawn] = createSignal(false);
+  const link = () => {
+    const video = props.scan.video;
+    return (video ? sourceUrl(video.id, video.source, video.login) : props.scan.link).replace(/^https?:\/\/(www\.)?/, "");
+  };
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10 max-md:py-6">
-      <div class="m-auto flex w-full max-w-[600px] flex-col md:-translate-y-[4vh]">
-        <div class="relative aspect-video w-full overflow-hidden rounded-xl bg-(--plane-fill-subtle)">
-          <Show
-            when={props.scan.video?.poster}
-            fallback={
-              <Show when={props.scan.video?.storyboard}>
-                {(board) => <StoryboardThumb board={board()} seconds={(props.scan.video?.seconds ?? 0) * 0.1} class="absolute inset-0 size-full rounded-none" />}
-              </Show>
-            }
-          >
-            {(poster) => <img src={poster()} alt="" class="absolute inset-0 size-full object-cover" />}
-          </Show>
-          <Show when={props.scan.video}>
-            {(video) => (
-              <>
-                <SourceMark id={video().source ?? "twitch"} class="absolute top-3 left-3 size-6 rounded-md" />
-                <span class="absolute right-3 bottom-3 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums">{clock(video().seconds)}</span>
-              </>
-            )}
-          </Show>
-        </div>
+    <div class="flex min-h-0 flex-1 flex-col p-4 max-sm:p-2">
+      <div class="onboarding-sky relative isolate flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl">
+        <Show when={dark()}>
+          <SkyStars />
+        </Show>
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 bg-[length:max(125%,1875px)_auto] bg-bottom bg-no-repeat"
+          style={{ "background-image": `url(${CLOUDS})`, ...(dark() ? { filter: "brightness(0.9) opacity(0.72)" } : {}) }}
+        />
+        <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size]">
+          <div class="flex min-h-full flex-col items-center justify-center gap-[clamp(1.25rem,3.6cqh,2.25rem)] px-6 py-[clamp(1.5rem,5cqh,3.5rem)] text-center max-sm:px-4">
+            <div>
+              <h2 class="text-[length:clamp(2.25rem,min(1rem+3cqw,0.5rem+6.4cqh),4.25rem)] leading-[1.04] font-[500] tracking-[-0.03em] text-balance text-[#fff]">{t("Finding your clips")}</h2>
+              <p class="mt-3 min-h-[1.5em] text-[length:clamp(1rem,0.7rem+0.5cqw,1.25rem)] text-pretty text-[#fff]/80 tabular-nums">{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
+            </div>
 
-        <div class="mt-4 flex min-w-0 flex-col gap-0.5">
-          <h2 class="truncate text-base font-semibold text-foreground">{props.scan.video?.title || t("Finding clips…")}</h2>
-          <span class="truncate text-sm text-muted-foreground">{props.scan.video?.channel || props.scan.link}</span>
-        </div>
-
-        <div class="mt-7 flex flex-col gap-3" role="status">
-          <div class="flex items-center gap-2.5">
-            <Icon name="spinner-loader" class="size-4.5 shrink-0 animate-spin text-primary" />
-            <span class="min-w-0 flex-1 text-[15px] font-medium text-pretty text-foreground">{label()}</span>
-            <Show when={leftText()}>
-              <span class="shrink-0 text-sm text-muted-foreground tabular-nums">{leftText()}</span>
-            </Show>
-          </div>
-          <div class="grid grid-cols-4 gap-1.5" aria-hidden="true">
-            <For each={STEPS}>
-              {(_, index) => (
-                <span class="h-1 overflow-hidden rounded-full bg-(--plane-fill-subtle)">
-                  <span
-                    class="block h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
-                    style={{ width: `${index() < current() ? 100 : index() === current() ? Math.max(12, within() * 100) : 0}%` }}
-                  />
+            <div
+              class="w-[min(100%,60rem,max(18rem,calc((100cqh-23rem)*1.6)))] rounded-3xl p-3 inset-ring inset-ring-[#fff]/10 shadow-[0_40px_80px_-30px_rgb(3_10_40/0.8)] max-sm:rounded-2xl max-sm:p-2"
+              style={{ background: NAVY_CARD }}
+            >
+              <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-[#fff]/[0.06]">
+                <Show
+                  when={poster()}
+                  fallback={
+                    <Show when={props.scan.video?.storyboard}>
+                      {(board) => <StoryboardThumb board={board()} seconds={(props.scan.video?.seconds ?? 0) * 0.1} class="absolute inset-0 size-full rounded-none" />}
+                    </Show>
+                  }
+                >
+                  {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
+                </Show>
+              </div>
+              <div class="mt-3 flex h-12 min-w-0 items-center gap-3 rounded-full bg-[#fff]/[0.06] pr-1.5 pl-4 inset-ring inset-ring-[#fff]/15 max-sm:mt-2">
+                <LinkIcon class="size-4 shrink-0 text-[#fff]/60" stroke-width={2} />
+                <span class="min-w-0 flex-1 truncate text-left text-[15px] text-[#fff]/85">{link()}</span>
+                <span class="flex h-9 shrink-0 items-center gap-2 rounded-full bg-[#fff] px-4 text-[14px] font-medium text-[#1e40af]">
+                  <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" stroke-width={2.25} />
+                  {t("Finding clips")}
                 </span>
-              )}
-            </For>
-          </div>
-        </div>
+              </div>
+            </div>
 
-        <div class="mt-7 flex items-center gap-4 max-sm:flex-col max-sm:items-stretch">
-          <p class="flex-1 text-sm text-pretty text-muted-foreground">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
-          <Button variant="secondary" class="shrink-0" onClick={props.onStop}>
-            {t("Stop")}
-          </Button>
+            <ol class="flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:flex-col">
+              <Index each={steps()}>
+                {(step, index) => (
+                  <li
+                    aria-current={index === current() ? "step" : undefined}
+                    class={cx(
+                      "flex h-10 min-w-0 items-center gap-2 rounded-lg px-3.5 text-[14px] font-medium transition-colors duration-500",
+                      index === current()
+                        ? "bg-[#fff] text-[#0d1542] shadow-[0_6px_18px_-6px_rgb(3_10_40/0.5)]"
+                        : cx("bg-[#121b50] inset-ring inset-ring-[#fff]/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]", index < current() ? "text-[#fff]/85" : "text-[#fff]/50"),
+                    )}
+                  >
+                    <Switch fallback={<Dynamic component={step().icon} class="size-4 shrink-0" stroke-width={2} />}>
+                      <Match when={index < current()}>
+                        <Check class="size-4 shrink-0" stroke-width={2.5} />
+                      </Match>
+                      <Match when={index === current()}>
+                        <LoaderCircle class="size-4 shrink-0 animate-spin motion-reduce:animate-none" stroke-width={2.25} />
+                      </Match>
+                    </Switch>
+                    <span class="truncate">{step().label}</span>
+                  </li>
+                )}
+              </Index>
+            </ol>
+            <p role="status" class="sr-only">
+              {steps()[current()]?.label}
+            </p>
+
+            <div class="flex min-h-10 items-center gap-3 rounded-full bg-[#121b50] py-1 pr-1 pl-4 inset-ring inset-ring-[#fff]/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] max-sm:rounded-2xl max-sm:py-2 max-sm:pr-2">
+              <p class="text-left text-[13px] leading-5 text-pretty text-[#fff]/70">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
+              <button type="button" onClick={props.onStop} class="flex h-8 shrink-0 items-center rounded-full bg-[#fff]/12 px-3.5 text-[13px] font-medium text-[#fff] transition-colors hover:bg-[#fff]/20">
+                {t("Stop")}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
