@@ -8,7 +8,7 @@ import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 
 /**
- * As services/clips answers a 402: no plan that finds clips, Free's one scan used or refused (a throwaway email, or a connection
+ * As services/clips answers a 402: no plan that finds clips, Free's one scan used or refused (an email address at no big provider, or an inbox or connection
  * whose free scan another account had this week), a free trial's streams all used,
  * or a paid plan's for the month. Or, asked for on the page, clips that export without the watermark.
  */
@@ -30,7 +30,7 @@ export const closeClipsOut = () => setOut(null);
 export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_plan") return t("Finding clips comes with Creator");
   if (info.code === "clips_free_spent") return t("You've used your free stream scan");
-  if (info.code === "clips_free_email") return t("Free scans need a regular email address");
+  if (info.code === "clips_free_email") return t("Free scans need an address like Gmail or Outlook, or Google Workspace");
   if (info.code === "clips_free_network") return t("This connection has had its free scan this week");
   if (info.code === "clips_watermark") return t("Export clips without the watermark");
   if (info.code === "clips_month_spent") return t("You've used this month's stream scans");

@@ -4,6 +4,7 @@
 // person's own sign-in, so the caption allowance and the agent's spending caps count as they always do.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { BlockList, isIP } from "node:net";
@@ -17,7 +18,7 @@ import { findMultiKills, isValorant } from "./kills.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
-import { isThrowaway } from "./throwaway.mjs";
+import { inboxOf, knownInbox } from "./inboxes.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { withoutVoiceLines } from "./voice-lines.mjs";
 import { quietSpeakers } from "./voices.mjs";
@@ -197,7 +198,7 @@ async function userFor(req, env) {
     const access = await supabaseCall(env, "/rest/v1/rpc/has_access", token, { method: "POST", body: "{}" }).catch(() => null);
     if (!access?.ok || (await access.json()) !== true) throw new Refused(403, "This account hasn't been let in yet.");
   }
-  const known = { id: user.id, email: user.email, token };
+  const known = { id: user.id, inbox: knownInbox(user) ? inboxOf(user.email) : null, token };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
   return known;
@@ -256,7 +257,7 @@ async function bonusScans(env, user) {
 
 /**
  * Finding clips comes with Creator and up, in SCANS_BY_LEVEL streams a month, plus any bonus_scans. Before paying, Free finds
- * them in FREE_SCANS streams, not for a throwaway email address and for one account per connection a week,
+ * them in FREE_SCANS streams, only at a known inbox (inboxes.mjs) and for one account per inbox and per connection a week,
  * and a free trial in TRIAL_SCANS more. A stream already counted can be scanned
  * again. An unreadable row finds none, so an outage never grants scans. Returns how the stream is counted
  * once it's done: `unpaid` scans also hear less.
@@ -289,18 +290,24 @@ async function mayScan(env, user, broadcast, req) {
   if (!inTrial && streams.length >= FREE_SCANS) {
     throw new Refused(402, "You've used your free stream scan. Start a free trial to find clips in more streams.", { code: "clips_free_spent", allowance: TRIAL_SCANS });
   }
-  if (!inTrial && isThrowaway(user.email)) {
-    throw new Refused(402, "Free stream scans need a regular email address, not a throwaway one. Start a free trial to find clips.", { code: "clips_free_email", allowance: TRIAL_SCANS });
+  if (!inTrial && !user.inbox) {
+    throw new Refused(402, "Free stream scans need an address at a big provider like Gmail, Outlook, iCloud or Yahoo, or a Google Workspace sign-in. Start a free trial to find clips.", { code: "clips_free_email", allowance: TRIAL_SCANS });
+  }
+  if (!inTrial && !(await claimFree(env, user, `inbox:${createHash("sha256").update(user.inbox).digest("base64url")}`))) {
+    throw new Refused(402, "You've used your free stream scan. Start a free trial to find clips in more streams.", { code: "clips_free_spent", allowance: TRIAL_SCANS });
   }
   const network = inTrial ? null : networkOf(req);
-  if (network) {
-    const res = await supabaseCall(env, "/rest/v1/rpc/claim_free_scan_network", user.token, { method: "POST", body: JSON.stringify({ key: env.scanKey, address: network }) }).catch(() => null);
-    if (!res?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
-    if ((await res.json().catch(() => null)) !== true) {
-      throw new Refused(402, "Another account on this connection has had the free stream scan this week. Start a free trial to find clips.", { code: "clips_free_network", allowance: TRIAL_SCANS });
-    }
+  if (network && !(await claimFree(env, user, network))) {
+    throw new Refused(402, "Another account on this connection has had the free stream scan this week. Start a free trial to find clips.", { code: "clips_free_network", allowance: TRIAL_SCANS });
   }
   return counter;
+}
+
+/** Claims `address` (a connection, or an inbox's hash) for this account's free scan: false if another account had it this week. */
+async function claimFree(env, user, address) {
+  const res = await supabaseCall(env, "/rest/v1/rpc/claim_free_scan_network", user.token, { method: "POST", body: JSON.stringify({ key: env.scanKey, address }) }).catch(() => null);
+  if (!res?.ok) throw new Refused(503, "Finding clips isn't available right now. Try again in a moment.");
+  return (await res.json().catch(() => null)) === true;
 }
 
 const PRIVATE = new BlockList();

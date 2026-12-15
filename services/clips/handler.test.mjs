@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 
 import { wav } from "./audio.mjs";
 import { handleChannel, handleEmote, handleGif, handleScan, Limits, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
-import { refreshThrowawayDomains } from "./throwaway.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", scanKey: "scan-key" };
@@ -679,7 +678,7 @@ test("a pick cut well apart from chat's loudest reaction is asked about again, a
  * POSTs a scan of `link` through handleScan for someone with `row` in user_data, and `counted` streams
  * in the table their plan counts in, and returns the answer and the streams it counted.
  */
-async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com", ip = "198.51.100.7", taken = [], countAnswer = 200 }) {
+async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/videos/${VOD}`, length, clipWords, email = "someone@gmail.com", identities = [], metadata = {}, ip = "198.51.100.7", taken = [], countAnswer = 200 }) {
   const counts = [];
   const claims = [];
   const months = [];
@@ -689,7 +688,7 @@ async function scanAs(t, { row, counted = [], link = `https://www.twitch.tv/vide
   t.mock.method(globalThis, "fetch", async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     // A person of their own, so no earlier test's scan or result is kept for them.
-    if (pathname === "/auth/v1/user") return Response.json({ id: person, email });
+    if (pathname === "/auth/v1/user") return Response.json({ id: person, email, identities, user_metadata: metadata });
     if (pathname === "/rest/v1/user_data") return row ? Response.json([row]) : new Response("down", { status: 503 });
     if (pathname === "/rest/v1/trial_clip_scans" || pathname === "/rest/v1/clip_scans") {
       if (searchParams.has("month")) months.push(searchParams.get("month"));
@@ -745,28 +744,63 @@ test("Free finds clips in one stream, hearing at most 36 minutes, and can scan t
   assert.ok(again.done, "the free stream scans again");
 });
 
-test("a throwaway email address gets no free scan, but a free trial still finds clips", async (t) => {
-  const list = Array.from({ length: 1000 }, (_, i) => `temp${i}.example`).concat("meetincome.com").join("\n");
-  await refreshThrowawayDomains(async () => new Response(list));
+test("Free's scan needs a big provider's inbox or a Google Workspace sign-in, but a free trial finds clips with any", async (t) => {
   const free = { access_level: 1, trial_until: null };
+  const workspace = (email, hd) => [{ provider: "google", identity_data: { email, custom_claims: { hd } } }];
 
-  const throwaway = await scanAs(t, { row: free, email: "cidete6765@meetincome.com" });
-  assert.equal(throwaway.refused?.status, 402);
-  assert.equal(throwaway.refused.body.code, "clips_free_email");
-  assert.equal(throwaway.scanned, false);
+  const burner = await scanAs(t, { row: free, email: "pul4422@newinbox.test" });
+  assert.equal(burner.refused?.status, 402);
+  assert.equal(burner.refused.body.code, "clips_free_email");
+  assert.equal(burner.scanned, false);
 
-  t.mock.restoreAll();
-  const underIt = await scanAs(t, { row: free, email: "x@mail.MEETINCOME.com" });
-  assert.equal(underIt.refused?.body.code, "clips_free_email");
-
-  t.mock.restoreAll();
-  const trialing = await scanAs(t, { row: trial(), email: "cidete6765@meetincome.com" });
-  assert.ok(trialing.done, "a free trial scans with any email address");
+  for (const email of ["someone@hotmail.dk", "Someone@Yahoo.co.in", "someone@proton.me"]) {
+    t.mock.restoreAll();
+    assert.ok((await scanAs(t, { row: free, email })).done, `${email} scans`);
+  }
 
   t.mock.restoreAll();
-  const lasting = await scanAs(t, { row: free, email: "someone@income.com" });
-  assert.ok(lasting.done, "a domain that only ends like a throwaway one scans");
+  assert.ok((await scanAs(t, { row: free, email: "me@drulk.tv", identities: workspace("me@drulk.tv", "drulk.tv") })).done, "a Workspace sign-in scans");
+
+  t.mock.restoreAll();
+  assert.ok((await scanAs(t, { row: free, email: "me@brand.tv", identities: workspace("me@brand.tv", "agency.com") })).done, "so does one at a Workspace's second domain");
+
+  t.mock.restoreAll();
+  const claimed = await scanAs(t, { row: free, email: "me@newinbox.test", identities: workspace("me@gmail.com", "newinbox.test"), metadata: { custom_claims: { hd: "newinbox.test" } } });
+  assert.equal(claimed.refused?.body.code, "clips_free_email", "only Google's own claim for this address counts");
+
+  t.mock.restoreAll();
+  assert.equal((await scanAs(t, { row: free, email: "me@gmail.com.newinbox.test" })).refused?.body.code, "clips_free_email");
+
+  t.mock.restoreAll();
+  assert.ok((await scanAs(t, { row: trial(), email: "pul4422@newinbox.test" })).done, "a free trial scans with any email address");
 });
+
+test("Free's scan goes to one account per inbox, however its address is spelled", async (t) => {
+  const free = { access_level: 1, trial_until: null };
+  const first = await scanAs(t, { row: free, email: "Pul.Ka@gmail.com" });
+  assert.ok(first.done);
+  const inbox = first.claims.find((claim) => claim.startsWith("inbox:"));
+  assert.ok(inbox && !inbox.includes("pul"), "the inbox is claimed, hashed");
+
+  for (const email of ["pulka+2@gmail.com", "p.u.l.k.a@googlemail.com"]) {
+    t.mock.restoreAll();
+    const again = await scanAs(t, { row: free, email, taken: [inbox] });
+    assert.equal(again.refused?.body.code, "clips_free_spent", `${email} is the same inbox`);
+    assert.equal(again.scanned, false);
+  }
+
+  t.mock.restoreAll();
+  const outlook = (await scanAs(t, { row: free, email: "pul.ka@outlook.com" })).claims.find((claim) => claim.startsWith("inbox:"));
+  t.mock.restoreAll();
+  assert.ok((await scanAs(t, { row: free, email: "pulka@outlook.com", taken: [outlook] })).done, "dots only fold away at Gmail");
+  t.mock.restoreAll();
+  assert.equal((await scanAs(t, { row: free, email: "pul.ka+clips@outlook.com", taken: [outlook] })).refused?.body.code, "clips_free_spent");
+
+  t.mock.restoreAll();
+  assert.deepEqual((await scanAs(t, { row: trial(), email: "pulka+2@gmail.com", taken: [inbox] })).claims, [], "a free trial claims nothing");
+});
+
+const networks = (scan) => scan.claims.filter((claim) => !claim.startsWith("inbox:"));
 
 test("Free's scan goes to one account per connection, but a free trial still finds clips", async (t) => {
   const free = { access_level: 1, trial_until: null };
@@ -778,7 +812,7 @@ test("Free's scan goes to one account per connection, but a free trial still fin
   t.mock.restoreAll();
   const first = await scanAs(t, { row: free, ip: "2001:db8:aa:bb:1:2:3:4" });
   assert.ok(first.done, "a connection's first account scans");
-  assert.deepEqual(first.claims, ["2001:db8:aa:bb::/64"], "the last hop counts, and IPv6 by its /64");
+  assert.deepEqual(networks(first), ["2001:db8:aa:bb::/64"], "the last hop counts, and IPv6 by its /64");
 
   t.mock.restoreAll();
   const again = await scanAs(t, { row: free, counted: [VOD], ip: "203.0.113.5", taken: ["203.0.113.5"] });
@@ -792,7 +826,7 @@ test("Free's scan goes to one account per connection, but a free trial still fin
   t.mock.restoreAll();
   const inside = await scanAs(t, { row: free, ip: "10.0.0.2", taken: ["10.0.0.2"] });
   assert.ok(inside.done, "a private address is a proxy, not a person, so it's never claimed");
-  assert.deepEqual(inside.claims, []);
+  assert.deepEqual(networks(inside), []);
 });
 
 test("scans sent at once get one free scan, not one each", async (t) => {

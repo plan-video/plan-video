@@ -1,5 +1,4 @@
-// Throwaway inbox domains, so founder notes only go to lasting email addresses. services/clips/throwaway.mjs keeps the
-// same lists for Free's stream scan: add a domain to OURS in both.
+// Throwaway inbox domains, so founder notes only go to lasting email addresses.
 // Both lists leave out privacy relays (Hide My Email, Duck, SimpleLogin) and are fetched again daily,
 // since temp-mail sites move to new domains every few days. Until one loads, only OURS are refused.
 const LISTS = [
@@ -7,7 +6,7 @@ const LISTS = [
   "https://raw.githubusercontent.com/7c/fakefilter/main/txt/data.txt",
 ];
 const DAY = 86_400_000;
-// Ones seen getting a free scan that neither list has yet; add more as they turn up.
+// Throwaway domains neither list has yet; add more as they turn up.
 const OURS = new Set(["blongmail.com", "fraspel.com", "kdns.fr", "mivomail.com", "otp3s.com", "shahnli.com", "tmailedu.com", "tolltrucks.com"]);
 
 const known = new Map(LISTS.map((url) => [url, new Set()]));
