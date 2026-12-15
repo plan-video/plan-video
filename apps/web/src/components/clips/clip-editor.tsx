@@ -1219,8 +1219,15 @@ export function ClipEditor(props: ClipEditorProps) {
             <PlaneIcon name="chevron-left" class="size-4" />
           </button>
           <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground max-md:hidden lg:hidden">{props.clip.title || t("Untitled clip")}</span>
-          <span class="flex shrink-0 items-center gap-1 max-md:mr-auto lg:absolute lg:left-3">
-            <Show when={props.clip.score !== null || props.clip.reason}>
+          <span class="flex shrink-0 items-center gap-1 max-md:mr-auto lg:hidden">
+            <Show
+              when={props.clip.reason || props.clip.parts || props.clip.marks || props.clip.said || props.clip.typed}
+              fallback={
+                <Show when={props.clip.score !== null}>
+                  <span class="px-2 text-xs font-medium text-muted-foreground tabular-nums">{t("Virality {score}", { score: props.clip.score })}</span>
+                </Show>
+              }
+            >
               <Popover placement="bottom-start">
                 <PopoverTrigger class="flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground tabular-nums outline-none press hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground">
                   {props.clip.score === null ? t("Virality") : t("Virality {score}", { score: props.clip.score })}

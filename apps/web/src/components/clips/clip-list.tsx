@@ -6,6 +6,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, o
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
+import { HoverCard, HoverCardContent, HoverCardPortal, HoverCardTrigger } from "@/components/ui/hover-card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { clipLength } from "@/lib/clip-cuts";
 import { clock, viewerKey, type ClipEdit } from "@/lib/clip-studio";
@@ -14,6 +15,7 @@ import { msg, t } from "@/lib/i18n";
 
 import { viewCount } from "./channels";
 import { StreamMap, type MapClip } from "./stream-map";
+import { Virality } from "./virality";
 
 import type { Storyboard, ViewerClip } from "@/lib/stream-clips";
 
@@ -255,7 +257,18 @@ export function ClipList(props: ClipListProps) {
                   <span class="line-clamp-2 text-xs font-medium text-foreground">{clip.title || t("Untitled clip")}</span>
                   <span class="flex items-center gap-1.5 text-xxs text-muted-foreground tabular-nums">
                     <Show when={order() === "best" && clip.score !== null} fallback={props.plain ? null : clock(clip.start)}>
-                      {t("Virality {score}", { score: clip.score ?? 0 })}
+                      <Show when={clip.reason || clip.parts || clip.marks || clip.said || clip.typed} fallback={t("Virality {score}", { score: clip.score ?? 0 })}>
+                        <HoverCard placement="right-start" openDelay={300} closeDelay={100}>
+                          <HoverCardTrigger as="span" title="" class="cursor-default hover:text-foreground">
+                            {t("Virality {score}", { score: clip.score ?? 0 })}
+                          </HoverCardTrigger>
+                          <HoverCardPortal>
+                            <HoverCardContent class="z-[10000] w-80 rounded-xl p-4">
+                              <Virality clip={clip} />
+                            </HoverCardContent>
+                          </HoverCardPortal>
+                        </HoverCard>
+                      </Show>
                     </Show>
                     <Show when={clip.said}>
                       {(phrase) => (
