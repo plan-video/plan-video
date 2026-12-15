@@ -720,6 +720,16 @@ export function ClipEditor(props: ClipEditorProps) {
     }),
   );
   createEffect(on(playing, (now) => !now && stopEffects()));
+
+  let playedFrom: number | null = null;
+  /** Adds the seconds played since it last started to the clip's `watched`. */
+  const noteWatched = () => {
+    if (playedFrom === null) return;
+    const seconds = (performance.now() - playedFrom) / 1000;
+    playedFrom = null;
+    if (seconds >= 0.5) props.update((clip) => void (clip.watched = Math.round(((clip.watched ?? 0) + seconds) * 10) / 10));
+  };
+  createEffect(on(playing, (now) => (now ? (playedFrom ??= performance.now()) : noteWatched()), { defer: true }));
   onCleanup(stopEffects);
 
   const play = () => {
@@ -1135,8 +1145,9 @@ export function ClipEditor(props: ClipEditorProps) {
   const close = () => {
     if (closed) return;
     closed = true;
+    noteWatched();
     const clip = props.clip as ClipEdit | undefined;
-    track("clip_closed", { outcome, seconds_open: Math.round((performance.now() - openedAt) / 1000), ...(clip ? clipLook(clip) : {}) });
+    track("clip_closed", { outcome, seconds_open: Math.round((performance.now() - openedAt) / 1000), seconds_watched: Math.round(clip?.watched ?? 0), ...(clip ? clipLook(clip) : {}) });
   };
   onMount(() => {
     track("clip_opened", { source: clipLook(props.clip).source, score: props.clip.score ?? undefined });
