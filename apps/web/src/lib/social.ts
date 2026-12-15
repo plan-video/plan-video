@@ -198,6 +198,15 @@ export function sortPlatforms(ids: Iterable<PlatformId>): PlatformId[] {
   return PLATFORM_IDS.filter((id) => picked.has(id));
 }
 
+/** These post a vertical clip as a TikTok, a Reel or a Short; Facebook posts it as an ordinary Page video. */
+export const SHORT_VIDEO_PLATFORMS: readonly PlatformId[] = ["tiktok", "instagram", "youtube"];
+
+/** Where a clip goes unless the person picks: its short-video networks among `connected`, or all of `connected` without one. */
+export function clipPlatforms(connected: readonly PlatformId[]): PlatformId[] {
+  const short = connected.filter((id) => SHORT_VIDEO_PLATFORMS.includes(id));
+  return sortPlatforms(short.length ? short : connected);
+}
+
 /** Characters as people count them: an emoji is one. */
 export function captionLength(text: string): number {
   return [...text].length;

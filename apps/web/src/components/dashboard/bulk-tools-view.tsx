@@ -84,6 +84,7 @@ import {
   listNames,
   youtubeFormat,
   platformsFor,
+  SHORT_VIDEO_PLATFORMS,
   socialPlatform,
   sortPlatforms,
   type PlatformId,
@@ -120,7 +121,6 @@ import {
 } from "@/lib/social-media";
 
 const MAX_POSTS = 50;
-const DEFAULT_PLATFORMS: PlatformId[] = ["tiktok", "instagram", "youtube"];
 const STORY_PLATFORMS = platformsFor("story");
 const READ_AT_ONCE = 4;
 const SEND_AT_ONCE = 3;
@@ -587,7 +587,7 @@ function BulkTools() {
     if (!bulk.posts.length) {
       batch(() => {
         // A batch doesn't start on a network it can't get ready: one with no account, or a TikTok that can't say who may watch.
-        if (!bulk.platforms.length) setBulk("platforms", DEFAULT_PLATFORMS.filter((id) => connectionsFor(id).some((account) => id !== "tiktok" || account.tiktok)));
+        if (!bulk.platforms.length) setBulk("platforms", SHORT_VIDEO_PLATFORMS.filter((id) => connectionsFor(id).some((account) => id !== "tiktok" || account.tiktok)));
         if (!modeChosen && queueSlots().length) setScheduleMode("queue");
         const today = localDateKey(new Date());
         if (bulk.startDay < today) setBulk("startDay", shiftDay(today, 1));

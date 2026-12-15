@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { xLength } from "./social";
+import { clipPlatforms, xLength } from "./social";
 import { fileTitle, postableExport } from "./social-media";
 
 describe("postableExport", () => {
@@ -61,5 +61,17 @@ describe("xLength", () => {
     expect(xLength("plan.video/news")).toBe(23);
     expect(xLength("a.co")).toBe(23);
     expect(xLength("@plan.video")).toBe(11);
+  });
+});
+
+describe("clipPlatforms", () => {
+  it("sends a clip to the short-video networks it has accounts on, and not to the feeds", () => {
+    expect(clipPlatforms(["youtube", "x", "linkedin", "tiktok", "facebook", "threads", "bluesky"])).toEqual(["tiktok", "youtube"]);
+    expect(clipPlatforms(["instagram"])).toEqual(["instagram"]);
+  });
+
+  it("keeps every connected network when none of them is a short-video one", () => {
+    expect(clipPlatforms(["x", "facebook"])).toEqual(["x", "facebook"]);
+    expect(clipPlatforms([])).toEqual([]);
   });
 });

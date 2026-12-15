@@ -13,7 +13,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail. You also get an email with a link straight to the clips, so you can close plan.video and come back later. To get it only when plan.video is closed, or never, change **Clips ready** in **Settings → Emails**.
   </Step>
   <Step title="Edit and post">
-    Click a clip to open it in the editor. To clear out clips you don't want, point at one in the list and press **Hide clip** on its picture: if it was open, the next clip opens, and **Undo** brings it back. To get rid of one for good, pick **Delete** in its **…** menu. The eye with a number at the top of the list shows the hidden ones again, and **Unhide clip** returns one to the list. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), where you pick the accounts.
+    Click a clip to open it in the editor. To clear out clips you don't want, point at one in the list and press **Hide clip** on its picture: if it was open, the next clip opens, and **Undo** brings it back. To get rid of one for good, pick **Delete** in its **…** menu. The eye with a number at the top of the list shows the hidden ones again, and **Unhide clip** returns one to the list. When it's ready, **Schedule** sends it to [New post](/docs/create-a-post), ready to go out.
   </Step>
 </Steps>
 
@@ -107,7 +107,7 @@ Under the preview, the timeline shows the clip's frames, what's said (a line for
 
 ### When it's ready
 
-- **Schedule** opens the clip in [New post](/docs/create-a-post) with its title and caption.
+- **Schedule** opens the clip in [New post](/docs/create-a-post) with its title and caption. It starts on TikTok, Instagram and YouTube, if you've connected them, and takes your next free [Auto-schedule](/docs/scheduling#auto-schedule) time if you've set times up. Change anything there, or press **Auto-schedule**.
 - **Download** saves it as an MP4.
 - **Open in full editor**, in the clip's **⋯** menu in the list, makes it a project in the [video editor](/docs/editor), where you can change it in every way.
 
@@ -141,6 +141,6 @@ Open the bot button and **Settings**, or go to **Settings → Twitch bot**:
 
 ## Good to know
 
-- Clips are always 9:16, the shape TikTok, Reels, Shorts and Stories use. Pick the accounts in New post as usual.
+- Clips are always 9:16, the shape TikTok, Reels, Shorts and Stories use. In New post you can add any other account, such as X or a Facebook Page.
 - In [guest mode](/try) you can upload a video and try the editor, but finding clips in streams needs a free account.
 - On a phone, Clip Studio is in the bar at the bottom of the screen. A clip's preview stays at the top while you scroll its timeline and tabs. **Open in full editor** needs a computer, so it's left out of the menu there.

@@ -104,6 +104,7 @@ import {
   captionLength,
   captionLengthOn,
   checkPost,
+  clipPlatforms,
   settingsIssues,
   defaultPlatformSettings,
   instagramPostSettings,
@@ -358,6 +359,8 @@ const copyOwnMedia = () =>
   ) as Composer["ownMedia"];
 
 let linkedVideo: PostVideo | null = null;
+/** The words the last clip came with. */
+let lastWords: { caption: string; title: string } | null = null;
 
 async function attachProject(project: ProjectInfo & { cover?: Blob | null }, handed: PostVideo | null = null) {
   pendingCover = null;
@@ -866,11 +869,27 @@ export function DashboardNewPostView() {
         const handed = takePostVideo(key);
         const words = takeHandedWords(key);
         const project = await findProject(key);
-        if (project) {
-          await attachProject(project, handed);
-          if (words && !post.caption.trim()) setPost("caption", words.caption);
-          if (words && !post.settings.youtube.title.trim()) setPost("settings", "youtube", "title", words.title);
-        } else toast.error(t("That project is no longer on your list"));
+        if (!project) {
+          toast.error(t("That project is no longer on your list"));
+          return;
+        }
+        const fresh = !hasContent();
+        const unpicked = !post.platforms.length;
+        await attachProject(project, handed);
+        if (!words) return;
+        // A clip's words replace the last clip's while those are as they were handed.
+        const last = lastWords;
+        lastWords = words;
+        if (!post.caption.trim() || post.caption === last?.caption) setPost("caption", words.caption);
+        if (!post.settings.youtube.title.trim() || post.settings.youtube.title === last?.title) setPost("settings", "youtube", "title", words.title);
+        if (unpicked) {
+          const platforms = clipPlatforms(platformsFor("video").filter((id) => PUBLISHING_PLATFORMS.includes(id) && connectionsFor(id).length > 0));
+          batch(() => {
+            setPost("platforms", platforms);
+            setPost("accounts", reconcile(accountsForPlatforms(platforms)));
+          });
+        }
+        if (fresh && queuedAt()) setPost("when", "queue");
       },
     ),
   );
