@@ -1,5 +1,6 @@
 // Free's stream scan goes only to inboxes that take some effort to make, since temp-mail sites move to new domains faster
-// than any blocklist: a big provider's address, or a Google Workspace account at its own domain.
+// than any blocklist: a big provider's address, or a Google Workspace account. Privacy relays (duck.com, SimpleLogin) and
+// mail.com hand out addresses without limit, so they're left out.
 const tlds = (brand, list) => list.map((tld) => `${brand}.${tld}`);
 const BIG = new Set([
   "gmail.com",
@@ -21,6 +22,9 @@ const BIG = new Set([
   "protonmail.com",
   "protonmail.ch",
   "pm.me",
+  "fastmail.com",
+  "fastmail.fm",
+  "hey.com",
   ...tlds("gmx", ["de", "net", "at", "ch", "com", "fr", "es", "co.uk", "us"]),
   "web.de",
   "t-online.de",
@@ -81,8 +85,9 @@ const BIG = new Set([
 ]);
 
 /**
- * Whether `user` (as GoTrue's /auth/v1/user returns it) may have Free's stream scan. `hd` is read from the Google identity,
- * which only Google sets: user_metadata is the person's own to edit.
+ * Whether `user` (as GoTrue's /auth/v1/user returns it) may have Free's stream scan. `hd` marks a Workspace account (at its
+ * primary domain, which an alias domain's address doesn't share) and is read from the Google identity, which only Google
+ * sets: user_metadata is the person's own to edit.
  */
 export function knownInbox(user) {
   const email = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
@@ -92,6 +97,16 @@ export function knownInbox(user) {
   const identities = Array.isArray(user.identities) ? user.identities : [];
   return identities.some((identity) => {
     const data = identity?.provider === "google" ? identity.identity_data : null;
-    return String(data?.custom_claims?.hd ?? "").toLowerCase() === domain && String(data?.email ?? "").toLowerCase() === email;
+    return Boolean(data?.custom_claims?.hd) && String(data?.email ?? "").toLowerCase() === email;
   });
+}
+
+/** The inbox `email` lands in, so one inbox's `+tags` (and, at Gmail, dots) count as one address. */
+export function inboxOf(email) {
+  const address = String(email ?? "").trim().toLowerCase();
+  const at = address.lastIndexOf("@");
+  let [local, domain] = [address.slice(0, at), address.slice(at + 1)];
+  local = local.split("+")[0];
+  if (domain === "gmail.com" || domain === "googlemail.com") [local, domain] = [local.replaceAll(".", ""), "gmail.com"];
+  return `${local}@${domain}`;
 }
