@@ -5,23 +5,14 @@
 import { useSearchParams } from "@solidjs/router";
 import { For, Index, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { createStore, produce, unwrap } from "solid-js/store";
-import { Dynamic, Portal } from "solid-js/web";
-import AudioLines from "lucide-solid/icons/audio-lines";
-import Captions from "lucide-solid/icons/captions";
-import Check from "lucide-solid/icons/check";
-import Crosshair from "lucide-solid/icons/crosshair";
-import LinkIcon from "lucide-solid/icons/link";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
+import { Portal } from "solid-js/web";
 import MessageCircle from "lucide-solid/icons/message-circle";
-import Sparkles from "lucide-solid/icons/sparkles";
 import { toast } from "somoto";
 
-import CLOUDS from "@/assets/images/sky-clouds.webp";
 import { LogoMark } from "@/components/brand/logo";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { ChatArt } from "@/components/dashboard/empty-art";
-import { SkyStars } from "@/components/dashboard/onboarding-preview";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { createProjectMarquee } from "@/components/dashboard/project-marquee";
 import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
@@ -47,9 +38,8 @@ import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-wor
 import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { dashboardTheme } from "@/lib/dashboard-theme";
 import { inGuestMode } from "@/lib/guest";
-import { loadPace, secondsLeft } from "@/lib/scan-pace";
+import { loadPace, secondsLeft, stepShare } from "@/lib/scan-pace";
 import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
 import { isInputTarget } from "@/utils";
@@ -1819,24 +1809,13 @@ const STEPS = [
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
 
-/** The homepage's slide card, a night navy in both themes. */
-const NAVY_CARD = "radial-gradient(80% 60% at 50% 0%, rgb(255 255 255 / 0.08), transparent 70%), linear-gradient(180deg, #1b2668, #121b50 60%, #0d1542)";
-
 function Scanning(props: { scan: Scan; onStop(): void }) {
   // Highlights alone are read off the killfeed: nothing is listened to, written down or picked.
   const highlights = () => props.scan.find === "highlights";
   const steps = () =>
     highlights()
-      ? [
-          { label: t(STEPS[0].label), icon: LinkIcon },
-          { label: t(STEPS[2].kills), icon: Crosshair },
-        ]
-      : [
-          { label: t(STEPS[0].label), icon: LinkIcon },
-          { label: t(STEPS[1].label), icon: AudioLines },
-          { label: t(props.scan.whole ? STEPS[2].whole : STEPS[2].label), icon: Captions },
-          { label: t(STEPS[3].label), icon: Sparkles },
-        ];
+      ? [t(STEPS[0].label), t(STEPS[2].kills)]
+      : [t(STEPS[0].label), t(STEPS[1].label), t(props.scan.whole ? STEPS[2].whole : STEPS[2].label), t(STEPS[3].label)];
   const current = () => {
     const step = props.scan.step?.step;
     if (highlights()) return step === "kills" ? 1 : 0;
@@ -1870,7 +1849,16 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
     return t("About {count, plural, one {# minute} other {# minutes}} left", { count: Math.round(seconds / 60) });
   };
 
-  const dark = () => dashboardTheme() === "dark";
+  // Listening's parts each report from zero, so the bar keeps what it has shown until the step changes.
+  const share = createMemo<{ step: number; share: number }>(
+    (shown) => {
+      const next = stepShare(pace, { step: props.scan.step, ranFor: (now() - props.scan.since) / 1000 });
+      return { step: current(), share: shown.step === current() ? Math.max(shown.share, next) : next };
+    },
+    { step: -1, share: 0 },
+  );
+  const fill = (index: number) => (index < current() ? 1 : index > current() ? 0 : share().share);
+
   // What the person picked stands in until the server names the stream.
   const poster = () => (props.scan.video ?? props.scan.shown)?.poster;
   const [drawn, setDrawn] = createSignal(false);
@@ -1878,30 +1866,26 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
     const video = props.scan.video;
     return (video ? sourceUrl(video.id, video.source, video.login) : props.scan.link).replace(/^https?:\/\/(www\.)?/, "");
   };
+  const title = () => props.scan.video?.title || props.scan.shown?.title || link();
+  const facts = () => {
+    const video = props.scan.video;
+    return [video?.channel || props.scan.shown?.channel, video?.game, video?.seconds ? clock(video.seconds) : ""].filter(Boolean).join(" · ");
+  };
 
   return (
     <div class="flex min-h-0 flex-1 flex-col p-4 max-sm:p-2">
-      <div class="onboarding-sky relative isolate flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl">
-        <Show when={dark()}>
-          <SkyStars />
-        </Show>
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 bg-[length:max(125%,1875px)_auto] bg-bottom bg-no-repeat"
-          style={{ "background-image": `url(${CLOUDS})`, ...(dark() ? { filter: "brightness(0.9) opacity(0.72)" } : {}) }}
-        />
+      <div class="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
         <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size]">
           <div class="flex min-h-full flex-col items-center justify-center gap-[clamp(1.25rem,3.6cqh,2.25rem)] px-6 py-[clamp(1.5rem,5cqh,3.5rem)] text-center max-sm:px-4">
             <div>
-              <h2 class="text-[length:clamp(2.25rem,min(1rem+3cqw,0.5rem+6.4cqh),4.25rem)] leading-[1.04] font-[500] tracking-[-0.03em] text-balance text-[#fff]">{t("Finding your clips")}</h2>
-              <p class="mt-3 min-h-[1.5em] text-[length:clamp(1rem,0.7rem+0.5cqw,1.25rem)] text-pretty text-[#fff]/80 tabular-nums">{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
+              <h2 class="text-[length:clamp(2.25rem,min(1rem+3cqw,0.5rem+6.4cqh),4.25rem)] leading-[1.04] font-[500] tracking-[-0.03em] text-balance text-foreground">{t("Finding your clips")}</h2>
+              <p class="mt-3 min-h-[1.5em] text-[length:clamp(1rem,0.7rem+0.5cqw,1.25rem)] text-pretty text-muted-foreground tabular-nums">{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
             </div>
 
             <div
-              class="w-[min(100%,60rem,max(18rem,calc((100cqh-23rem)*1.6)))] rounded-3xl p-3 inset-ring inset-ring-[#fff]/10 shadow-[0_40px_80px_-30px_rgb(3_10_40/0.8)] max-sm:rounded-2xl max-sm:p-2"
-              style={{ background: NAVY_CARD }}
+              class="w-[min(100%,60rem,max(18rem,calc((100cqh-23rem)*1.6)))] rounded-3xl bg-(--plane-surface-2) p-3 inset-ring inset-ring-(--plane-border-subtle) max-sm:rounded-2xl max-sm:p-2"
             >
-              <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-[#fff]/[0.06]">
+              <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
                 <Show
                   when={poster()}
                   fallback={
@@ -1913,51 +1897,46 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
                   {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
                 </Show>
               </div>
-              <div class="mt-3 flex h-12 min-w-0 items-center gap-3 rounded-full bg-[#fff]/[0.06] pr-1.5 pl-4 inset-ring inset-ring-[#fff]/15 max-sm:mt-2">
-                <LinkIcon class="size-4 shrink-0 text-[#fff]/60" stroke-width={2} />
-                <span class="min-w-0 flex-1 truncate text-left text-[15px] text-[#fff]/85">{link()}</span>
-                <span class="flex h-9 shrink-0 items-center gap-2 rounded-full bg-[#fff] px-4 text-[14px] font-medium text-[#1e40af]">
-                  <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" stroke-width={2.25} />
-                  {t("Finding clips")}
-                </span>
+              <div class="flex min-w-0 items-center gap-4 px-2 pt-4 text-left max-sm:px-1 max-sm:pt-3">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-[16px] font-medium text-foreground">{title()}</p>
+                  <Show when={facts()}>
+                    <p class="mt-0.5 truncate text-[14px] text-muted-foreground tabular-nums">{facts()}</p>
+                  </Show>
+                </div>
+                <button
+                  type="button"
+                  onClick={props.onStop}
+                  class="flex h-9 shrink-0 items-center rounded-full bg-muted px-4 text-[14px] font-medium text-foreground inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-border-subtle)"
+                >
+                  {t("Stop")}
+                </button>
               </div>
+              <ol class="grid gap-1.5 px-2 pt-4 pb-2 max-sm:px-1 max-sm:pb-1" style={{ "grid-template-columns": `repeat(${steps().length}, minmax(0, 1fr))` }}>
+                <Index each={steps()}>
+                  {(label, index) => (
+                    <li
+                      aria-current={index === current() ? "step" : undefined}
+                      class={cx("min-w-0 text-left text-[13px] font-medium transition-colors duration-500", index === current() ? "text-foreground" : index < current() ? "text-foreground/75" : "text-muted-foreground/70")}
+                    >
+                      <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
+                        <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${fill(index) * 100}%` }} />
+                      </span>
+                      <span class="mt-2.5 block truncate max-sm:hidden">{label()}</span>
+                    </li>
+                  )}
+                </Index>
+              </ol>
+              <p class="px-1 pb-1 text-left text-[13px] font-medium text-foreground sm:hidden">{steps()[current()]}</p>
             </div>
 
-            <ol class="flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:flex-col">
-              <Index each={steps()}>
-                {(step, index) => (
-                  <li
-                    aria-current={index === current() ? "step" : undefined}
-                    class={cx(
-                      "flex h-10 min-w-0 items-center gap-2 rounded-lg px-3.5 text-[14px] font-medium transition-colors duration-500",
-                      index === current()
-                        ? "bg-[#fff] text-[#0d1542] shadow-[0_6px_18px_-6px_rgb(3_10_40/0.5)]"
-                        : cx("bg-[#121b50] inset-ring inset-ring-[#fff]/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]", index < current() ? "text-[#fff]/85" : "text-[#fff]/50"),
-                    )}
-                  >
-                    <Switch fallback={<Dynamic component={step().icon} class="size-4 shrink-0" stroke-width={2} />}>
-                      <Match when={index < current()}>
-                        <Check class="size-4 shrink-0" stroke-width={2.5} />
-                      </Match>
-                      <Match when={index === current()}>
-                        <LoaderCircle class="size-4 shrink-0 animate-spin motion-reduce:animate-none" stroke-width={2.25} />
-                      </Match>
-                    </Switch>
-                    <span class="truncate">{step().label}</span>
-                  </li>
-                )}
-              </Index>
-            </ol>
             <p role="status" class="sr-only">
-              {steps()[current()]?.label}
+              {steps()[current()]}
             </p>
 
-            <div class="flex min-h-10 items-center gap-3 rounded-full bg-[#121b50] py-1 pr-1 pl-4 inset-ring inset-ring-[#fff]/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] max-sm:rounded-2xl max-sm:py-2 max-sm:pr-2">
-              <p class="text-left text-[13px] leading-5 text-pretty text-[#fff]/70">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
-              <button type="button" onClick={props.onStop} class="flex h-8 shrink-0 items-center rounded-full bg-[#fff]/12 px-3.5 text-[13px] font-medium text-[#fff] transition-colors hover:bg-[#fff]/20">
-                {t("Stop")}
-              </button>
-            </div>
+            <p class="text-[13px] leading-5 text-pretty text-muted-foreground">
+              {t("You can leave this page: your clips will be here when they’re ready.")}
+            </p>
           </div>
         </div>
       </div>

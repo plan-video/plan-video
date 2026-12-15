@@ -45,6 +45,26 @@ export function learnPace(took: Partial<Pace>) {
   }
 }
 
+/** How far the step under way has got, 0 to 1: by what the server reports where it reports it, else by its time against the usual. */
+export function stepShare(pace: Pace, { step, ranFor }: Pick<ScanAt, "step" | "ranFor">): number {
+  // A guess from time alone stops short of full, so a slow step never looks done.
+  const timed = (expected: number) => Math.min(0.9, ranFor / expected);
+  switch (step?.step) {
+    case undefined:
+      return timed(pace.open);
+    case "waiting":
+      return 0;
+    case "listening":
+      return step.part && step.share !== undefined ? Math.min(1, step.share) : timed(pace.listening);
+    case "transcribing":
+      return Math.min(1, step.of ? (step.heard ?? 0) / step.of : step.total ? step.done / step.total : 0);
+    case "kills":
+      return Math.min(1, step.share ?? 0);
+    case "picking":
+      return timed(pace.picking);
+  }
+}
+
 /** Where a scan is: `ranFor` is how long its step (or listening's part) has run; `seconds` is the stream's length. */
 export type ScanAt = { step: ScanStep | null; ranFor: number; whole: boolean; seconds: number };
 

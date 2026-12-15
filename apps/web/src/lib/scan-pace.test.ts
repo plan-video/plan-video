@@ -9,7 +9,7 @@ import type { ScanStep } from "./stream-clips";
 const stored = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) });
 
-const { USUAL_PACE, learnPace, loadPace, secondsLeft } = await import("./scan-pace");
+const { USUAL_PACE, learnPace, loadPace, secondsLeft, stepShare } = await import("./scan-pace");
 
 const pace = { open: 3, listening: 11, stretch: 1, picking: 13 };
 const left = (step: ScanStep | null, ranFor: number, { whole = false, seconds = 7200 } = {}) => secondsLeft(pace, { step, ranFor, whole, seconds });
@@ -50,6 +50,15 @@ describe("time left in a scan", () => {
 
   it("makes no guess while waiting for a spot", () => {
     expect(left({ step: "waiting", ahead: 2 }, 5)).toBeNull();
+  });
+});
+
+describe("how far the step under way has got", () => {
+  it("goes by the server's progress where it reports it, and never calls a step done on time alone", () => {
+    expect(stepShare(pace, { step: { step: "transcribing", done: 6, total: 12, heard: 900, of: 3600 }, ranFor: 20 })).toBe(0.25);
+    expect(stepShare(pace, { step: { step: "listening", part: "loudness", share: 0.4 }, ranFor: 300 })).toBe(0.4);
+    expect(stepShare(pace, { step: { step: "picking" }, ranFor: 6.5 })).toBe(0.5);
+    expect(stepShare(pace, { step: { step: "picking" }, ranFor: 60 })).toBe(0.9);
   });
 });
 
