@@ -687,7 +687,7 @@ export function DashboardPage() {
         </nav>
 
         <div class="relative min-h-0 min-w-0 flex-grow overflow-hidden pr-2 pb-2 max-md:p-0">
-          <div class="depth-frame relative flex size-full overflow-hidden rounded-xl border border-(--plane-border-subtle) max-md:rounded-none max-md:border-0">
+          <div class="depth-frame relative flex size-full overflow-hidden rounded-lg border border-(--plane-border-subtle) max-md:rounded-none max-md:border-0">
             <Show when={drawerOpen()}>
               <button type="button" aria-label={t("Close")} class="absolute inset-0 z-30 bg-black/50 md:hidden" onClick={() => setDrawerOpen(false)} />
             </Show>

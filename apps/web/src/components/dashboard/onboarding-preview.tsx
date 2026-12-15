@@ -146,7 +146,7 @@ function DashboardWindow(props: { workspace: Workspace; name: string; slots: rea
           <For each={RAIL}>{(item, index) => <PreviewRailItem icon={item.icon} label={item.label} active={index() === 0} />}</For>
         </div>
 
-        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-xl border-t border-l border-(--plane-border-subtle) bg-(--plane-surface-1)">
+        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-(--plane-border-subtle) bg-(--plane-surface-1)">
           <div class="flex w-[250px] shrink-0 flex-col border-r border-(--plane-border-subtle)">
             <p class="flex h-11 shrink-0 items-center px-5 text-[15px] leading-5 font-medium tracking-[-0.01em] text-(--plane-text-primary)">{t(RAIL[0]!.label)}</p>
             <div class="px-3 pt-1">
