@@ -28,7 +28,7 @@ import {
   setLayoutCropRounding,
   setLayoutCropShape,
 } from "@/engine/stream-layout";
-import { CROP_COLORS, CROP_LABELS, CROP_SHAPES, coverRect, cropStyle, slotRounding } from "@/lib/stream-layouts";
+import { CROP_COLORS, CROP_LABELS, CROP_SHAPES, cropStyle, slotRounding, slotView } from "@/lib/stream-layouts";
 import { t } from "@/lib/i18n";
 
 import type { Box, CropId, CropShape } from "@/lib/stream-layouts";
@@ -95,7 +95,7 @@ function CropEditor(): JSX.Element {
       const crop = crops[slot.crop];
       if (!crop || slot.blur || out[slot.crop]) continue;
       const px = { x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height };
-      const part = coverRect(px, slot.box.width / slot.box.height);
+      const part = slotView(slot, px);
       out[slot.crop] = { x: part.x / width, y: part.y / height, width: part.width / width, height: part.height / height };
     }
     return out;

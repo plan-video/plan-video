@@ -9,7 +9,7 @@ import { getTextLook } from "@plan.video/runtime";
 import { HOOK_IMAGE_DELAY, HOOK_SIZE, HOOK_SOUND_SECONDS, HOOK_Y, KILL_HEIGHT, KILL_RISE_SECONDS, buildPost, captionsClearOfKills, captionsPlace, dropKeys, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type PostHook, type PostImage } from "./post-builder";
 import { tagWindow } from "./clip-tag";
 import { visualPose, visualTracks, type PostVisual } from "./clip-visual-effects";
-import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, type Box, type Slot } from "./stream-layouts";
+import { GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, coverRect, feedArea, gameOf, layoutLines, slotView, type Box, type Slot } from "./stream-layouts";
 
 const source = { width: 1920, height: 1080 };
 
@@ -72,9 +72,9 @@ describe("postLayout", () => {
       expect(shown.x + shown.width).toBeLessThanOrEqual(source.width + 1e-6);
       expect(shown.y + shown.height).toBeLessThanOrEqual(source.height + 1e-6);
     }
-    // Just past the camera's edge, not as far as the room beside it allows.
+    // Just past the camera's edge and the room kept for a frame round it, not as far as the room beside it allows.
     const shown = shownGameplay({ x: 0, y: 0.3, width: 0.4, height: 0.45 });
-    expect(shown.x).toBeCloseTo((0.4 + 0.005) * source.width, 0);
+    expect(shown.x).toBeCloseTo(0.4 * source.width + 0.06 * 0.45 * source.height, 0);
   });
 
   it("clears a facecam in a corner by zooming in a little, staying near the middle", () => {
@@ -84,6 +84,53 @@ describe("postLayout", () => {
     const shown = coverRect(crops.gameplay!, slot.box.width / slot.box.height);
     expect(shown.x + shown.width).toBeLessThanOrEqual(facecam.x * source.width);
     expect(Math.abs(shown.x + shown.width / 2 - source.width / 2)).toBeLessThan(0.05 * source.width);
+  });
+
+  it("gives a tall camera's band less height before the gameplay zooms in or shows the camera twice", () => {
+    // A camera a quarter of the stream wide and nearly as tall, over a shooter's minimap.
+    const facecam = { x: 30 / 1920, y: 94 / 1080, width: 436 / 1920, height: 354 / 1080 };
+    const natural = (LAYOUT_WIDTH * 354) / 436;
+    for (const layout of ["split", "valorant-stacked"]) {
+      const { slots, crops } = postLayout(layout, source, { facecam });
+      const slot = slots.find((entry) => entry.crop === "gameplay" && !entry.blur)!;
+      const shown = coverRect(crops.gameplay!, slot.box.width / slot.box.height);
+      expect(shown.x + shown.width / 2).toBeCloseTo(source.width / 2, 6);
+      expect(shown.y).toBeCloseTo(0, 6);
+      expect(shown.height).toBeCloseTo(source.height, 6);
+      // Clear of the camera, and of a frame drawn round it.
+      expect(shown.x).toBeGreaterThanOrEqual(466 + 14);
+      const band = slots.find((entry) => entry.crop === "facecam")!.box.height;
+      expect(band).toBeLessThan(natural);
+      expect(band).toBeGreaterThanOrEqual(natural * 0.75 - 1);
+      // The crop itself stays the whole camera: only the band shows less of it.
+      expect(crops.facecam).toEqual({ x: 30, y: 94, width: 436, height: 354 });
+    }
+  });
+
+  it("cuts a camera too tall for its slot more at the foot than over the head, in the post too", () => {
+    const facecam = { x: 30 / 1920, y: 94 / 1080, width: 436 / 1920, height: 354 / 1080 };
+    const { slots, crops } = postLayout("valorant-stacked", source, { facecam });
+    const slot = slots.find((entry) => entry.crop === "facecam")!;
+    const view = slotView(slot, crops.facecam!);
+    const cut = 354 - view.height;
+    expect(cut).toBeGreaterThan(50);
+    expect(view.y - 94).toBeCloseTo(cut / 3, 6);
+    const scene = buildPost({ name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 4 }], layoutId: "valorant-stacked", captions: null, crops: { facecam } });
+    const all = (node: typeof scene): (typeof scene)[] => [node, ...node.children.flatMap(all)];
+    const video = all(scene).find((node) => node.tag === "video" && node.props.name === "Facecam 1")!;
+    expect(video.props.y).toBe(Math.round(slot.box.y - (view.y * slot.box.width) / view.width));
+    // One wider than its slot still loses its sides evenly.
+    const wide = slotView({ crop: "facecam", box: { x: 0, y: 0, width: 400, height: 400 } }, { x: 100, y: 50, width: 640, height: 360 });
+    expect(wide).toEqual({ x: 240, y: 50, width: 360, height: 360 });
+  });
+
+  it("never trims a camera past 16:9 for the gameplay", () => {
+    const facecam = { x: 0, y: 0.1, width: 0.3, height: 0.3 };
+    const { slots } = postLayout("split", source, { facecam });
+    expect(slots.find((entry) => entry.crop === "facecam")!.box.height).toBe(Math.round((LAYOUT_WIDTH * 0.3 * 1080) / (0.3 * 1920)));
+    // A 4:3 one gives up no more than a quarter of its height.
+    const classic = postLayout("split", source, { facecam: { x: 0, y: 0.1, width: 0.3, height: 0.4 } });
+    expect(classic.slots.find((entry) => entry.crop === "facecam")!.box.height).toBeGreaterThanOrEqual(LAYOUT_WIDTH * 0.75 * 0.75 - 1);
   });
 
   it("leaves the facecam in the gameplay of a layout that doesn't show it", () => {

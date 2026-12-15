@@ -12,7 +12,7 @@ import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, dr
 import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
-import { LAYOUT_HEIGHT, LAYOUT_WIDTH, coverRect, layoutLines, type Box, type Slot } from "@/lib/stream-layouts";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, layoutLines, slotView, type Box, type Slot } from "@/lib/stream-layouts";
 import { bakeKey, bakePicture, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { forgetGifs, movingDrawn, type MovingDrawn } from "./moving-pictures";
 import { clipLength, toBroadcast } from "@/lib/clip-cuts";
@@ -979,7 +979,7 @@ export function drawClip(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: nu
     for (const [index, slot] of slots.entries()) {
       const crop = crops[slot.crop];
       if (!crop) continue;
-      const shown = coverRect(crop, slot.box.width / slot.box.height);
+      const shown = slotView(slot, crop);
       const box = { x: slot.box.x * scale, y: slot.box.y * scale, width: slot.box.width * scale, height: slot.box.height * scale };
       ctx.save();
       ctx.beginPath();

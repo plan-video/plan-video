@@ -573,6 +573,16 @@ export function coverRect(crop: Box, aspect: number): Box {
   return { x: crop.x, y: crop.y + (crop.height - height) / 2, width: crop.width, height };
 }
 
+/** Of the height a camera loses to a slot shorter than it, the share cut over the head: faces sit high in a camera. */
+const CAMERA_TOP = 1 / 3;
+
+/** The part of its crop a slot shows. */
+export function slotView(slot: Slot, crop: Box): Box {
+  const shown = coverRect(crop, slot.box.width / slot.box.height);
+  if (slot.crop !== "facecam" && slot.crop !== "facecam2") return shown;
+  return { ...shown, y: crop.y + (crop.height - shown.height) * CAMERA_TOP };
+}
+
 export function toPixels(crops: Crops, width: number, height: number): Crops {
   const out: Crops = {};
   for (const [id, box] of Object.entries(crops) as [CropId, Box][]) {
@@ -606,7 +616,7 @@ export function drawLayout(
     const crop = crops[slot.crop];
     if (!crop) continue;
     const { box } = slot;
-    const shown = coverRect(crop, box.width / box.height);
+    const shown = slotView(slot, crop);
 
     ctx.save();
     ctx.beginPath();

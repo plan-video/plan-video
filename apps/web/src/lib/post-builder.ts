@@ -14,6 +14,7 @@ import {
   layoutLines,
   feedArea,
   placeCams,
+  slotView,
   toPixels,
   type Box,
   type CamSpots,
@@ -247,7 +248,7 @@ const node = (tag: string, props: Record<string, unknown>, children: PostNode[] 
 /** Scaled so the crop's visible part fills the slot exactly, with a mask keeping only the slot. */
 function slotVideo(clip: PostClip, slot: Slot, crop: Box, start: number, sound: number, name: string): PostNode {
   const { box } = slot;
-  const shown = coverRect(crop, box.width / box.height);
+  const shown = slotView(slot, crop);
   const scale = box.width / shown.width;
   const x = Math.round(box.x - shown.x * scale);
   const y = Math.round(box.y - shown.y * scale);
@@ -293,13 +294,37 @@ function layoutFor(layoutId: string, clip: { width: number; height: number }, fo
   const fractions: Crops = {};
   for (const spec of layout.crops) fractions[spec.id] = found[spec.id] ?? defaultCrop(spec, clip.width / clip.height);
   let crops = toPixels(fractions, clip.width, clip.height);
-  const slots = placeCams(layout.slots(crops).filter((slot) => crops[slot.crop]), spots);
+  /** The layout's slots when the facecam's band shows only `facecam` of the camera. */
+  const slotsFor = (facecam?: Box) => placeCams(layout.slots(facecam ? { ...crops, facecam } : crops).filter((slot) => crops[slot.crop]), spots);
+  const gameIn = (slots: Slot[]) => slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
+  let slots = slotsFor();
   // Untouched, the gameplay is centred and as tall as the stream, so the crosshair and the score bar stay in view.
-  const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
-  if (game && fractions.gameplay && !found.gameplay) {
+  if (gameIn(slots) && fractions.gameplay && !found.gameplay) {
     // Only a layout showing the facecam keeps it out of the gameplay; elsewhere it's the only view of the streamer.
-    const shown = slots.some((slot) => slot.crop === "facecam" && !slot.blur);
-    fractions.gameplay = gameplayBeside(shown ? found.facecam : undefined, (game.box.width / game.box.height) * (clip.height / clip.width), picture);
+    const camIn = (slots: Slot[]) => slots.find((slot) => slot.crop === "facecam" && !slot.blur);
+    const band = camIn(slots);
+    const cam = band && found.facecam ? withRoom(found.facecam, clip) : undefined;
+    const beside = ({ box }: Slot) => gameplayBeside(cam, (box.width / box.height) * (clip.height / clip.width), picture);
+    let best = beside(gameIn(slots)!);
+    const facecam = crops.facecam;
+    if (best.cost > 0 && band && facecam && facecam.height > 0) {
+      // A band that shows less of the camera's height leaves the gameplay a narrower crop, further from the camera.
+      const aspect = facecam.width / facecam.height;
+      const least = Math.max(1 - MOST_TRIM, aspect / WIDEST_CAM);
+      for (let keep = 1 - TRIM_STEP; keep >= least - 1e-9; keep -= TRIM_STEP) {
+        const trimmed = slotsFor(coverRect(facecam, aspect / keep));
+        const game = gameIn(trimmed);
+        const shorter = camIn(trimmed);
+        if (!game || !shorter) continue;
+        const next = beside(game);
+        const cost = next.cost + TRIM_COST * Math.max(0, 1 - shorter.box.height / band.box.height);
+        if (cost < best.cost) {
+          best = { box: next.box, cost };
+          slots = trimmed;
+        }
+      }
+    }
+    fractions.gameplay = best.box;
     crops = toPixels(fractions, clip.width, clip.height);
   }
   return { slots, crops };
@@ -307,22 +332,41 @@ function layoutFor(layoutId: string, clip: { width: number; height: number }, fo
 
 /** Kept off the camera's soft edge, as a share of the source. */
 const CAMERA_MARGIN = 0.005;
+/** Kept clear around a camera for a frame drawn round it, as a share of its shorter side: the facecam finder crops inside one up to this thick (`MOST_FRAME`). */
+const CAMERA_ROOM = 0.06;
 /** Most of the crop a stream's facecam may cover at its edge before the crop moves: more shows a face twice. */
 const SLIVER = 0.025;
 /** The crop's middle, as a share of each side, that a facecam may never reach into. */
 const MIDDLE = 0.6;
 /** Most the crop zooms in to clear a facecam, before the picture goes soft. */
 const MOST_ZOOM = 1.6;
+/** Most of its height a camera's band gives up to the gameplay, and the widest it shows the camera then: a 4:3 one down to 16:9. */
+const MOST_TRIM = 0.25;
+const WIDEST_CAM = 16 / 9;
+const TRIM_STEP = 0.025;
+/** What each costs, per unit: zooming in, moving off the crosshair (as a share of the picture), trimming the camera's band, and facecam left in the crop. */
+const ZOOM_COST = 1.5;
+const OFF_COST = 8;
+const TRIM_COST = 0.3;
+const SLIVER_COST = 6;
+
+/** The facecam with the room kept around it, as shares of the source. */
+function withRoom(facecam: Box, clip: { width: number; height: number }): Box {
+  const room = CAMERA_ROOM * Math.min(facecam.width * clip.width, facecam.height * clip.height);
+  const x = Math.max(CAMERA_MARGIN, room / clip.width);
+  const y = Math.max(CAMERA_MARGIN, room / clip.height);
+  return { x: facecam.x - x, y: facecam.y - y, width: facecam.width + 2 * x, height: facecam.height + 2 * y };
+}
 
 const overlapOf = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
 /**
  * The gameplay crop of `aspect` (as shares of the source) inside `picture`, centred on the crosshair and as
- * tall as the picture. A sliver of facecam at its edge stays; more is cleared by zooming in a little and
- * moving the crop as little as it takes, so the crosshair stays near the middle.
+ * tall as the picture, and what it costs to look at. A sliver of `cam` at its edge stays; more is cleared by
+ * zooming in a little and moving the crop as little as it takes, so the crosshair stays near the middle.
  */
-function gameplayBeside(facecam: Box | undefined, aspect: number, picture: Box = { x: 0, y: 0, width: 1, height: 1 }): Box {
+function gameplayBeside(cam: Box | undefined, aspect: number, picture: Box = { x: 0, y: 0, width: 1, height: 1 }): { box: Box; cost: number } {
   const middleX = picture.x + picture.width / 2;
   const middleY = picture.y + picture.height / 2;
   const fit = (area: Box): Box => {
@@ -332,11 +376,11 @@ function gameplayBeside(facecam: Box | undefined, aspect: number, picture: Box =
   };
   // Wider than the picture, it keeps the picture's height and the slot trims the sides.
   const centred = aspect > picture.width / picture.height ? { ...picture } : fit(picture);
-  if (!facecam) return centred;
-  const cam = { x: facecam.x - CAMERA_MARGIN, y: facecam.y - CAMERA_MARGIN, width: facecam.width + 2 * CAMERA_MARGIN, height: facecam.height + 2 * CAMERA_MARGIN };
+  if (!cam) return { box: centred, cost: 0 };
   const inset = (1 - MIDDLE) / 2;
   const middleOf = (box: Box): Box => ({ x: box.x + box.width * inset, y: box.y + box.height * inset, width: box.width * MIDDLE, height: box.height * MIDDLE });
-  if (overlapOf(centred, cam) <= SLIVER * centred.width * centred.height && !overlapOf(middleOf(centred), cam)) return centred;
+  const sliver = overlapOf(centred, cam) / (centred.width * centred.height);
+  if (sliver <= SLIVER && !overlapOf(middleOf(centred), cam)) return { box: centred, cost: SLIVER_COST * sliver };
 
   const right = picture.x + picture.width;
   const bottom = picture.y + picture.height;
@@ -361,11 +405,11 @@ function gameplayBeside(facecam: Box | undefined, aspect: number, picture: Box =
       if (overlapOf(box, cam) > 1e-9) continue;
       // Moving off the crosshair shows more than zooming in does.
       const off = Math.abs(box.x + width / 2 - middleX) / picture.width + Math.abs(box.y + height / 2 - middleY) / picture.height;
-      const price = 1.5 * (zoom - 1) + 8 * off;
+      const price = ZOOM_COST * (zoom - 1) + OFF_COST * off;
       if (price < cost) [best, cost] = [box, price];
     }
   }
-  return best ?? centred;
+  return { box: best ?? centred, cost };
 }
 
 const clampShare = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);

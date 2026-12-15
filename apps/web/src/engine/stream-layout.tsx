@@ -40,12 +40,12 @@ import {
 	CROP_SHAPES,
 	LAYOUT_HEIGHT,
 	LAYOUT_WIDTH,
-	coverRect,
 	cropStyle,
 	defaultCrop,
 	getStreamLayout,
 	reshapeCrop,
 	slotRounding,
+	slotView,
 	styleSlots,
 	toPixels,
 } from '@/lib/stream-layouts';
@@ -259,7 +259,7 @@ export function applyStreamLayout(world: World): void {
 function placeSlot(world: World, clip: Entity, slot: Slot, crop: Box, source: { width: number; height: number }): void {
 	const editor = getDocumentEditor(world);
 	const { box } = slot;
-	const shown = coverRect(crop, box.width / box.height);
+	const shown = slotView(slot, crop);
 
 	editor.editProperty(clip, 'keepAspectRatio', false);
 	if ((clip.get(Rotation)?.value ?? 0) !== 0) editor.editProperty(clip, 'rotation', 0);
