@@ -574,7 +574,8 @@ export function DashboardClipsView() {
     ({ id, level }) => clipScans(id, level).catch(() => null),
   );
   const findSpent = () => {
-    const now = askScans();
+    // Read only once it's in: reading it while it loads suspends the page, and Clip Studio's grids reload behind the sheet.
+    const now = askScans.state === "ready" ? askScans() : undefined;
     return now && !billing.loading && now.left <= 0 && !now.monthly && !now.trial ? { trialDays: trialDays() } : undefined;
   };
   /** Free with a trial still to take: the offer stands where "Find clips again" was, since Free's rescans are mostly used up. */
