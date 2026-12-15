@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { detectorSize, lookOf, pictureArea, steadyEdges, type FoundPerson } from "./facecam-find";
+import { detectorSize, lookOf, pictureArea, pictureInside, steadyEdges, type FoundPerson } from "./facecam-find";
 
 const person = (x: number, y: number, width: number, height: number, score = 0.9): FoundPerson => ({ x, y, width, height, score });
 
@@ -50,6 +50,29 @@ describe("lookOf", () => {
     expect(crop.y).toBeCloseTo(10 / height, 2);
     expect(crop.x + crop.width).toBeCloseTo(44 / width, 2);
     expect(crop.y + crop.height).toBeCloseTo(34 / height, 2);
+  });
+
+  it("finds the far side of a wide camera whose person sits to one side of it, past a fridge's edge", () => {
+    // A camera at x 90–154, y 10–54; the person sits at its right, and a fridge stands most of the way down its left side.
+    const width = 160;
+    const height = 90;
+    const pictures = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x >= 90 && x < 154 && y >= 10 && y < 54;
+          const inPerson = ((x - 137 - (f % 2)) / 13) ** 2 + ((y - 50) / 24) ** 2 < 1;
+          const room = x < 104 && y < 41 ? 90 : 170 + x * 0.3;
+          const value = inCamera ? (inPerson ? 50 : room) : 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const found = Array.from({ length: 6 }, () => [person(122 / width, 26 / height, 30 / width, 28 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+    expect(crop.x).toBeCloseTo(90 / width, 2);
+    expect(crop.x + crop.width).toBeCloseTo(154 / width, 2);
   });
 
   it("reaches the frame's edge across a still room and its shelves, and stops at a top border the game washes out", () => {
@@ -102,6 +125,58 @@ describe("lookOf", () => {
     expect(crop.y).toBeLessThanOrEqual(11 / height);
   });
 
+  it("takes the top border that runs the camera's whole width, not a shelf's line over the person's head", () => {
+    // A camera at x 0–60, 44 rows tall, flush with the frame's top or 10 rows down where the game washes a little
+    // of its border out in two frames. A shelf 5 rows down crosses the person and stops short of both sides.
+    const width = 160;
+    const height = 90;
+    for (const top of [0, 10]) {
+      const pictures = Array.from({ length: 6 }, (_, f) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const inCamera = x < 60 && y >= top && y < top + 44;
+            const inPerson = ((x - 34 - (f % 2)) / 11) ** 2 + ((y - top - 44) / 32) ** 2 < 1;
+            const onShelf = x >= 18 && x < 44 && y >= top + 5 && y < top + 7;
+            const game = f < 2 && y === top - 1 && x >= 26 && x < 29 ? 170 + x : 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+            const value = inCamera ? (inPerson ? 50 : onShelf ? 90 : 170 + x) : game;
+            data.set([value, value, value, 255], (y * width + x) * 4);
+          }
+        }
+        return { data, width, height };
+      });
+      const found = Array.from({ length: 6 }, () => [person(22 / width, (top + 12) / height, 24 / width, 32 / height)]);
+      const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+      expect(crop.y).toBeCloseTo(top / height, 2);
+      expect(crop.x + crop.width).toBeCloseTo(60 / width, 2);
+    }
+  });
+
+  it("takes a faint top border over the person's head before a shelf's line through it", () => {
+    // A camera at x 0–60, y 10–54 whose top border the game washes out along a good part in two frames. A shelf
+    // runs the room's whole width 5 rows under the top of the person's head, hidden only behind the head itself.
+    const width = 160;
+    const height = 90;
+    const pictures = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x < 60 && y >= 10 && y < 54;
+          const inPerson = ((x - 34 - (f % 2)) / 11) ** 2 + ((y - 54) / 32) ** 2 < 1;
+          const onShelf = y >= 27 && y < 29;
+          const game = f < 2 && y === 9 && x < 26 ? 170 + x : 128 + 100 * Math.sin(x * 0.21 + y * 0.13 + f * 1.7);
+          const value = inCamera ? (inPerson ? 50 : onShelf ? 90 : 170 + x) : game;
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    // The detector's box takes in the shoulders, so the shelf shows inside it on both sides of the head.
+    const found = Array.from({ length: 6 }, () => [person(14 / width, 22 / height, 40 / width, 32 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
+    expect(crop.y).toBeCloseTo(10 / height, 2);
+  });
+
   it("doesn't reach the far edge of a frozen game for a camera's faint top border", () => {
     // A camera at x 0–44, y 40–64 over a game that stands still, as in a timeout; the game above
     // matches the camera's top row along part of it.
@@ -122,7 +197,9 @@ describe("lookOf", () => {
     });
     const found = Array.from({ length: 6 }, () => [person(12 / width, 47 / height, 23 / width, 17 / height)]);
     const crop = lookOf(found, { edges: steadyEdges(pictures) }).crops.facecam!;
-    expect(crop.y).toBeCloseTo(40 / height, 2);
+    // Within a row, which the stream's own size settles: the strip that matches the camera has an edge of its own a row up.
+    expect(crop.y).toBeGreaterThanOrEqual(39 / height);
+    expect(crop.y).toBeLessThanOrEqual(40 / height);
   });
 
   it("ends the camera at the person's cut-off when its bottom border is lost on a dark game", () => {
@@ -178,6 +255,148 @@ describe("lookOf", () => {
     }
   });
 
+  it("crops to the picture inside a frame drawn round the camera, on every side, whatever colour the frame turns", () => {
+    // At the stream's size a camera at x 12–132, y 30–102 with a frame 3 px thick, so its picture is x 15–129,
+    // y 33–99. The frame changes colour: as bright as the room in two frames, as bright as the game in the rest.
+    const width = 480;
+    const height = 270;
+    const sharp = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      const frame = f < 2 ? [255, 170, 230] : [150, 110, 255];
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x >= 12 && x < 132 && y >= 30 && y < 102;
+          const inPicture = x >= 15 && x < 129 && y >= 33 && y < 99;
+          const inPerson = ((x - 72 - (f % 2) * 6) / 20) ** 2 + ((y - 90) / 40) ** 2 < 1;
+          const room = 200 + (x % 7);
+          const game = 128 + 60 * Math.sin(x * 0.07 + y * 0.043 + f * 1.7);
+          const pixel = inPicture ? (inPerson ? [50, 50, 50] : [room, room, room]) : inCamera ? frame : [game, game, game];
+          data.set([...pixel, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    // The frames people are found on are a third the size, each pixel the mean of nine.
+    const pictures = sharp.map((frame) => {
+      const data = new Uint8ClampedArray((width / 3) * (height / 3) * 4);
+      for (let y = 0; y < height / 3; y++) {
+        for (let x = 0; x < width / 3; x++) {
+          for (let c = 0; c < 4; c++) {
+            let sum = 0;
+            for (let dy = 0; dy < 3; dy++) for (let dx = 0; dx < 3; dx++) sum += frame.data[((y * 3 + dy) * width + x * 3 + dx) * 4 + c]!;
+            data[(y * (width / 3) + x) * 4 + c] = sum / 9;
+          }
+        }
+      }
+      return { data, width: width / 3, height: height / 3 };
+    });
+    const found = Array.from({ length: 6 }, () => [person(42 / width, 50 / height, 60 / width, 52 / height)]);
+    const crop = lookOf(found, { edges: steadyEdges(pictures), pictures, sharp }).crops.facecam!;
+    // Inside the frame, and within a few pixels of the picture's own edge.
+    expect(crop.x * width).toBeGreaterThanOrEqual(15);
+    expect(crop.x * width).toBeLessThanOrEqual(18);
+    expect(crop.y * height).toBeGreaterThanOrEqual(33);
+    expect(crop.y * height).toBeLessThanOrEqual(36);
+    expect((crop.x + crop.width) * width).toBeLessThanOrEqual(129);
+    expect((crop.x + crop.width) * width).toBeGreaterThanOrEqual(126);
+    expect((crop.y + crop.height) * height).toBeLessThanOrEqual(99);
+    expect((crop.y + crop.height) * height).toBeGreaterThanOrEqual(96);
+  });
+
+  it("keeps a camera without a frame to its own edges at the stream's size", () => {
+    // A camera at x 12–132, y 30–102 straight over the game, with a door's edge down the room 5 px in from its left.
+    const width = 480;
+    const height = 270;
+    const sharp = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const inCamera = x >= 12 && x < 132 && y >= 30 && y < 102;
+          const inPerson = ((x - 72 - (f % 2) * 3) / 30) ** 2 + ((y - 90) / 40) ** 2 < 1;
+          const room = x < 17 ? 120 : 200 + (x % 7);
+          const value = inCamera ? (inPerson ? 50 : room) : 128 + 60 * Math.sin(x * 0.07 + y * 0.043 + f * 1.7);
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const camera = { x: 12 / width, y: 30 / height, width: 120 / width, height: 72 / height };
+    const crop = pictureInside(camera, sharp);
+    // The door costs a few pixels of room, never more than a frame is thick; the other sides stay put.
+    expect(crop.x * width).toBeGreaterThanOrEqual(12);
+    expect(crop.x * width).toBeLessThanOrEqual(12 + 0.06 * 72 + 8);
+    expect(crop.y * height).toBeGreaterThanOrEqual(30);
+    expect(crop.y * height).toBeLessThanOrEqual(32);
+    expect((crop.x + crop.width) * width).toBeLessThanOrEqual(132);
+    expect((crop.x + crop.width) * width).toBeGreaterThanOrEqual(130);
+    expect((crop.y + crop.height) * height).toBeLessThanOrEqual(102);
+    expect((crop.y + crop.height) * height).toBeGreaterThanOrEqual(100);
+  });
+
+  it("widens a camera cut at a shelf's edge to where its top and bottom borders end, never past a hard edge", () => {
+    // The camera is drawn at x 80–200, 72 px tall from `top`, its left side on a line that is there only part of the way down.
+    const width = 480;
+    const height = 270;
+    const stream = (left: number, panel: boolean, top = 30, bar = false) =>
+      Array.from({ length: 6 }, (_, f) => {
+        const data = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const inCamera = x >= left && x < 200 && y >= top && y < top + 72;
+            const inPerson = ((x - 140 - (f % 2) * 3) / 30) ** 2 + ((y - top - 60) / 40) ** 2 < 1;
+            const onShelf = !panel && x >= 60 && x < 80 && y >= top + 4 && y < top + 43;
+            const room = panel && x < 80 ? 90 : onShelf ? 120 : 200 + (x % 7);
+            const inBar = bar && x < 200 && y >= top + 72 && y < top + 84;
+            const value = inCamera ? (inPerson ? 50 : room) : inBar ? 20 : 128 + 60 * Math.sin(x * 0.07 + y * 0.043 + f * 1.7);
+            data.set([value, value, value, 255], (y * width + x) * 4);
+          }
+        }
+        return { data, width, height };
+      });
+    const drawn = { x: 80 / width, y: 30 / height, width: 120 / width, height: 72 / height };
+    // The room runs on past a shelf to the camera's real left side, 12 px in or at the frame's edge.
+    for (const left of [12, 0]) {
+      const crop = pictureInside(drawn, stream(left, false));
+      expect(crop.x * width).toBeGreaterThanOrEqual(left);
+      expect(crop.x * width).toBeLessThanOrEqual(left + 2);
+      expect((crop.x + crop.width) * width).toBeGreaterThanOrEqual(198);
+      expect((crop.x + crop.width) * width).toBeLessThanOrEqual(200);
+      expect(crop.y * height).toBeLessThanOrEqual(32);
+      expect((crop.y + crop.height) * height).toBeGreaterThanOrEqual(100);
+    }
+    // A still panel as tall as the camera sits beside it: their borders run on, but the camera's side is a hard line.
+    const beside = pictureInside(drawn, stream(12, true));
+    expect(beside.x * width).toBeGreaterThanOrEqual(80);
+    expect(beside.x * width).toBeLessThanOrEqual(82);
+    // Flush with the frame's top there is only a bottom border to follow, and a bar under it that runs on past its corner.
+    for (const bar of [false, true]) {
+      const flush = pictureInside({ ...drawn, y: 0 }, stream(12, false, 0, bar));
+      expect(flush.x * width).toBeGreaterThanOrEqual(12);
+      expect(flush.x * width).toBeLessThanOrEqual(14);
+    }
+  });
+
+  it("doesn't stretch a camera down to the far edge of a dark bar under it", () => {
+    // A camera at x 60–360, y 30–230 whose dark desk runs into a bar just as dark, 11 px tall, under it.
+    const width = 480;
+    const height = 270;
+    const sharp = Array.from({ length: 6 }, (_, f) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const across = x >= 60 && x < 360;
+          const room = y >= 200 ? 44 : 200 + (x % 7);
+          const value = across && y >= 30 && y < 230 ? room : across && y >= 230 && y < 241 ? 40 : 128 + 60 * Math.sin(x * 0.07 + y * 0.043 + f * 1.7);
+          data.set([value, value, value, 255], (y * width + x) * 4);
+        }
+      }
+      return { data, width, height };
+    });
+    const crop = pictureInside({ x: 60 / width, y: 30 / height, width: 300 / width, height: 200 / height }, sharp);
+    expect((crop.y + crop.height) * height).toBeLessThanOrEqual(230);
+    expect((crop.y + crop.height) * height).toBeGreaterThanOrEqual(228);
+  });
+
   it("finds black bars that stay through the clip, beside a camera that sits over one", () => {
     // Bars 9 rows tall at the top and bottom; the camera at x 0–40, y 2–30 reaches into the top one.
     const width = 160;
@@ -200,6 +419,13 @@ describe("lookOf", () => {
     expect(picture.width).toBe(1);
     expect(picture.y).toBeCloseTo(9 / height, 5);
     expect(picture.y + picture.height).toBeCloseTo(81 / height, 5);
+    // A frame drawn round the camera, bright where it crosses the bar, is left out with it.
+    const framed = frames.map((frame) => {
+      const data = frame.data.slice();
+      for (let y = 1; y < 31; y++) for (let x = 0; x < 41; x++) if (x === 40 || y === 1 || y === 30) data.set([255, 170, 230, 255], (y * width + x) * 4);
+      return { ...frame, data };
+    });
+    expect(pictureArea(framed, camera)).toEqual(picture);
     expect(pictureArea(frames.map((frame) => ({ ...frame, data: frame.data.map(() => 200) })))).toBeNull();
   });
 

@@ -15,6 +15,9 @@ export type FoundPerson = Box & { score: number };
 export type StreamLook = { layout: "split" | "fullscreen"; crops: Crops; picture?: Box };
 
 const FRAMES = 6;
+/** People are found on frames this wide; a camera's edges are read off frames up to `SHARP_WIDTH` wide. */
+const FOUND_WIDTH = 640;
+const SHARP_WIDTH = 1920;
 const MIN_SCORE = 0.5;
 const SAME_PLACE = 0.5;
 const STAYS = 0.6;
@@ -31,15 +34,27 @@ const BAR_DARK = 24;
 const BAR_SHARE = 0.97;
 /** Darkness past this share of the frame, on a side, is a dark game rather than a bar. */
 const MAX_BAR = 0.2;
-/** A pixel whose brightness step (0–255) holds at least this much in every frame is on an edge. */
+/** A pixel whose colour step (0–255) holds at least this much in every frame is on an edge. */
 const EDGE_STEP = 10;
+/** The same at the stream's own size, where video noise isn't averaged away. */
+const SHARP_STEP = 12;
+/** A frame drawn round a camera is at most this thick, as a share of the camera's shorter side; `CAMERA_ROOM` in post-builder keeps the gameplay that far off. */
+const MOST_FRAME = 0.06;
+/** The frames people are found on put a camera's side at most this many of the stream's pixels off. */
+const SIDE_SLACK = 8;
+/** Kept inside the picture's edge, in the stream's pixels: video smears a frame's colour a pixel or two into it. */
+const SOFT_EDGE = 2;
 /** A line is a camera's border when at least this share of it is edge: a head's outline covers only part. */
 const MIN_BORDER = 0.5;
 /** The picture's own edge counts as this much border, for cameras flush in a corner. */
 const FRAME_BORDER = 0.75;
+/** At the stream's size a camera's hard edge, and each line of a frame drawn round it, holds along this share of a side; a line in its room seldom does. */
+const SURE_BORDER = 0.75;
 /** How far past the person a camera's border is looked for, and how far into them, as shares of their size. */
 const REACH_OUT = 0.8;
 const REACH_IN = 0.25;
+/** Further to the sides: people sit to one side of a wide camera. */
+const REACH_ASIDE = 1.2;
 /** A camera cuts its person off at its bottom edge, so it looks only this far below them: past it is an overlay's edge. */
 const REACH_BELOW = 0.15;
 /** The frame's edge counts as a border this far from the person, as a share of their size, when the room stays still out to it. */
@@ -84,6 +99,10 @@ function overlap(a: Box, b: Box): number {
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
+/** How far apart pixels `a` and `b` of `data` are in colour: their widest gap in red, green or blue. */
+const colourStep = (data: Uint8ClampedArray, a: number, b: number) =>
+  Math.max(Math.abs(data[a * 4]! - data[b * 4]!), Math.abs(data[a * 4 + 1]! - data[b * 4 + 1]!), Math.abs(data[a * 4 + 2]! - data[b * 4 + 2]!));
+
 type Seen = FoundPerson & { frame: number };
 
 /** The person who stays in one place the most frames, with where they were each time. */
@@ -111,10 +130,11 @@ const middleOf = (matches: FoundPerson[]): Box => ({
 });
 
 /**
- * Per pixel, how sharp its step from the pixel above (`rows`) and to its left (`columns`) stays in
- * every frame: the second weakest, so one frame where both sides match doesn't hide it. A game moves
- * and its edges drop out; the border of a camera laid over it stays. `moving` marks the pixels that
- * change between most neighbouring frames, as a game does and a camera's room doesn't.
+ * Per pixel, how sharp its step in colour from the pixel above (`rows`) and to its left (`columns`) stays
+ * in every frame: the second weakest, so one frame where both sides match doesn't hide it. A game moves
+ * and its edges drop out; the border of a camera laid over it stays, and a coloured one can be as bright
+ * as what's beside it. `moving` marks the pixels that change between most neighbouring frames, as a game
+ * does and a camera's room doesn't.
  */
 export type SteadyEdges = { width: number; height: number; rows: Float32Array; columns: Float32Array; moving: Uint8Array };
 
@@ -138,8 +158,8 @@ export function steadyEdges(frames: FacecamFrame[]): SteadyEdges | null {
     [luma, before] = [before, luma];
     for (let i = 0; i < size; i++) luma[i] = 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!;
     for (let i = 0; i < size; i++) {
-      if (i >= width) keep(rows, i, Math.abs(luma[i]! - luma[i - width]!));
-      if (i % width) keep(columns, i, Math.abs(luma[i]! - luma[i - 1]!));
+      if (i >= width) keep(rows, i, colourStep(data, i, i - width));
+      if (i % width) keep(columns, i, colourStep(data, i, i - 1));
       if (f && Math.abs(luma[i]! - before[i]!) > CHANGE_STEP) changes[i]!++;
     }
   });
@@ -164,11 +184,11 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
   const x1 = Math.max(x0 + 1, px(person.x + person.width * 0.85, width));
   const y0 = px(person.y + person.height * 0.15, height);
   const y1 = Math.max(y0 + 1, px(person.y + person.height * 0.85, height));
-  const rowScore = (y: number) => {
+  const rowScore = (from: number, to: number) => (y: number) => {
     if (y <= 0 || y >= height) return FRAME_BORDER;
     let on = 0;
-    for (let x = x0; x < x1; x++) if (rows[y * width + x]! >= EDGE_STEP) on++;
-    return on / (x1 - x0);
+    for (let x = from; x < to; x++) if (rows[y * width + x]! >= EDGE_STEP) on++;
+    return on / (to - from);
   };
   const columnScore = (from: number, to: number) => (x: number) => {
     if (x <= 0 || x >= width) return FRAME_BORDER;
@@ -198,9 +218,9 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
   };
   /**
    * Edge `at` lies between pixel lines `at - 1` and `at`. `outward` is -1 for the left and top. The frame's edge counts
-   * up to `frameReach` away, as a share of the frame.
+   * up to `frameReach` away, as a share of the frame. Of the lines `score` makes a border, the one `rank` puts first.
    */
-  const strongest = (score: (at: number) => number, lineMoving: (at: number) => number, near: number, from: number, to: number, outward: 1 | -1, size: number, extent: number, frameReach: number) => {
+  const strongest = (score: (at: number) => number, lineMoving: (at: number) => number, near: number, from: number, to: number, outward: 1 | -1, size: number, extent: number, frameReach: number, rank = score) => {
     const room = roomEnd(lineMoving, outward < 0 ? Math.floor(near * size) - 1 : Math.ceil(near * size), outward, size);
     let low = Math.max(0, Math.round(from * size));
     let high = Math.min(size, Math.round(to * size));
@@ -213,11 +233,12 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
     const frameEdge = outward < 0 ? 0 : 1;
     if (room.edge && Math.abs(frameEdge - near) <= frameReach) candidates.push(frameEdge * size);
     let best: number | null = null;
-    let strongestScore = MIN_BORDER;
+    let first = 0;
     for (const at of candidates) {
-      const value = score(at);
-      if (value > strongestScore) {
-        strongestScore = value;
+      if (score(at) <= MIN_BORDER) continue;
+      const value = rank(at);
+      if (value > first) {
+        first = value;
         best = at;
       }
     }
@@ -225,17 +246,22 @@ function borderOf(person: Box, edges: SteadyEdges): Sides {
   };
   const right = person.x + person.width;
   const bottom = person.y + person.height;
-  const top = strongest(rowScore, rowMoving, person.y, person.y - person.height * REACH_OUT, person.y + person.height * REACH_IN, -1, height, person.height, person.height * FRAME_REACH);
-  const foot = strongest(rowScore, rowMoving, bottom, bottom - person.height * REACH_IN, bottom + person.height * REACH_BELOW, 1, height, person.height, person.height * REACH_BELOW);
+  const alongPerson = rowScore(x0, x1);
+  const topBy = (reachIn: number, rank?: (at: number) => number) =>
+    strongest(alongPerson, rowMoving, person.y, person.y - person.height * REACH_OUT, person.y + person.height * reachIn, -1, height, person.height, person.height * FRAME_REACH, rank);
+  const head = topBy(REACH_IN);
+  const foot = strongest(alongPerson, rowMoving, bottom, bottom - person.height * REACH_IN, bottom + person.height * REACH_BELOW, 1, height, person.height, person.height * REACH_BELOW);
   // A camera's side runs its full height; a shelf or door in the room beside the person doesn't.
-  const from = top === null ? y0 : px(top, height);
+  const from = head === null ? y0 : px(head, height);
   const sideScore = columnScore(from, foot === null ? y1 : Math.max(from + 1, px(foot, height)));
-  return {
-    left: strongest(sideScore, columnMoving, person.x, person.x - person.width * REACH_OUT, person.x + person.width * REACH_IN, -1, width, person.width, person.width * FRAME_REACH),
-    top,
-    right: strongest(sideScore, columnMoving, right, right - person.width * REACH_IN, right + person.width * REACH_OUT, 1, width, person.width, person.width * FRAME_REACH),
-    bottom: foot,
-  };
+  const left = strongest(sideScore, columnMoving, person.x, person.x - person.width * REACH_ASIDE, person.x + person.width * REACH_IN, -1, width, person.width, person.width * FRAME_REACH);
+  const end = strongest(sideScore, columnMoving, right, right - person.width * REACH_IN, right + person.width * REACH_ASIDE, 1, width, person.width, person.width * FRAME_REACH);
+  // Its top runs its full width too, where a shelf or a lamp over the person's head stops short, so there both count. Not at the bottom: bars and badges sit over its corners.
+  const across = left === null ? x0 : px(left, width);
+  const alongTop = rowScore(across, end === null ? x1 : Math.max(across + 1, px(end, width)));
+  const both = (at: number) => alongPerson(at) + alongTop(at);
+  // A line through the person's head is a shelf behind them, unless there is none over it.
+  return { left, top: topBy(BLUR, both) ?? topBy(REACH_IN, both), right: end, bottom: foot };
 }
 
 /** Each side of `padded` moved to the camera's border around `person`; a side with no clear edge stays where it was. */
@@ -247,6 +273,96 @@ export function cameraAround(person: Box, padded: Box, edges: SteadyEdges): Box 
   const end = or(sides.right, padded.x + padded.width, edges.width);
   const foot = or(sides.bottom, padded.y + padded.height, edges.height);
   return { x: left, y: top, width: end - left, height: foot - top };
+}
+
+/**
+ * The camera's own picture around `camera`, read off `frames` at the stream's own size. A frame drawn round a
+ * camera has an outer edge and an inner one, too close to tell apart on the frames people are found on, so
+ * each side moves to the innermost sure line within a frame's thickness of it. A side with no line stays.
+ */
+export function pictureInside(camera: Box, frames: FacecamFrame[]): Box {
+  const first = frames[0];
+  if (!first || frames.length < 3 || frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) return camera;
+  const { width, height } = first;
+  const left = Math.round(camera.x * width);
+  const top = Math.round(camera.y * height);
+  const right = Math.round((camera.x + camera.width) * width);
+  const bottom = Math.round((camera.y + camera.height) * height);
+  const reach = Math.max(SIDE_SLACK, Math.round(Math.min(right - left, bottom - top) * MOST_FRAME));
+  if (right - left <= 4 * reach || bottom - top <= 4 * reach) return camera;
+  /** Whether the step in colour between pixel lines `at - 1` and `at` holds, `along` the line, in all frames but one. */
+  const holds = (across: boolean, at: number, along: number) => {
+    const here = across ? at * width + along : along * width + at;
+    const there = here - (across ? width : 1);
+    let weakest = Infinity;
+    let next = Infinity;
+    for (const { data } of frames) {
+      const step = colourStep(data, here, there);
+      if (step < weakest) [weakest, next] = [step, weakest];
+      else if (step < next) next = step;
+    }
+    return next >= SHARP_STEP;
+  };
+  type Line = { at: number; share: number };
+  /** How much of the line at `at` holds, measured clear of the camera's corners. */
+  const shareOf = (across: boolean, at: number) => {
+    const from = (across ? left : top) + reach;
+    const to = (across ? right : bottom) - reach;
+    let on = 0;
+    for (let along = from; along < to; along++) if (holds(across, at, along)) on++;
+    return on / (to - from);
+  };
+  /** The lines near the side at `near`, innermost first, from `reach` inside it to the slack outside: further out is the far edge of a bar or a thick frame. */
+  const linesBy = (across: boolean, near: number, outward: 1 | -1, size: number) => {
+    const found: Line[] = [];
+    for (let at = near - outward * reach; at !== near + outward * (SIDE_SLACK + 1); at += outward) {
+      if (at < 1 || at > size - 1) continue;
+      const share = shareOf(across, at);
+      if (share >= MIN_BORDER) found.push({ at, share });
+    }
+    return found;
+  };
+  /** The line a side sits on: the innermost sure one, which is the inside of a frame when one is drawn, else the strongest. */
+  const sideOn = (found: Line[]) => found.find((line) => line.share >= SURE_BORDER) ?? found.reduce<Line | null>((best, line) => (line.share > (best?.share ?? 0) ? line : best), null);
+  const tops = linesBy(true, top, -1, height);
+  const feet = linesBy(true, bottom, 1, height);
+  // The frame's own edge shows no line to follow.
+  const borders = [...(top > 0 ? [tops] : []), ...(bottom < height ? [feet] : [])];
+  /**
+   * A camera's top and bottom borders end at its corners, so a side with no sure line of its own, drawn on a shelf's
+   * edge or a lamp's glow in the room, moves out to where they stop, or to the first sure line on the way: a bar
+   * under a camera can run on past its corner. A stretch of border is twice the slack long.
+   */
+  const side = (near: number, outward: 1 | -1) => {
+    const own = sideOn(linesBy(false, near, outward, width));
+    if (!borders.length || borders.some((rows) => !rows.length) || (own && own.share >= SURE_BORDER)) return own?.at ?? null;
+    const stretch = 2 * SIDE_SLACK;
+    const runs = (rows: Line[], from: number) => {
+      let on = 0;
+      for (let x = from; x < from + stretch; x++) if (rows.some((row) => holds(true, row.at, x))) on++;
+      return on >= stretch * MIN_BORDER;
+    };
+    let far = near;
+    while (far > 0 && far < width) {
+      const from = clamp(outward < 0 ? far - stretch : far, 0, width - stretch);
+      if (!borders.every((rows) => runs(rows, from))) break;
+      far += outward;
+      if (far > 0 && far < width && shareOf(false, far) >= SURE_BORDER) break;
+    }
+    if (far === near) return own?.at ?? null;
+    if (far <= 0 || far >= width) return far;
+    return sideOn(linesBy(false, far, outward, width))?.at ?? far;
+  };
+  const start = side(left, -1);
+  const end = side(right, 1);
+  const head = sideOn(tops);
+  const foot = sideOn(feet);
+  // The frame's own edge has no frame's colour smeared into it.
+  const x = start === null ? camera.x : start === 0 ? 0 : (start + SOFT_EDGE) / width;
+  const y = head === null ? camera.y : (head.at + SOFT_EDGE) / height;
+  const far = end === null ? camera.x + camera.width : end === width ? 1 : (end - SOFT_EDGE) / width;
+  const low = foot === null ? camera.y + camera.height : (foot.at - SOFT_EDGE) / height;
+  return { x, y, width: far - x, height: low - y };
 }
 
 /** Whether a steady border runs around `person` inside the picture, away from its edges, as a camera laid over a game has. */
@@ -285,7 +401,7 @@ function changingShare(pictures: FacecamFrame[], at: number, box: Box): number {
   return Math.min(...shares);
 }
 
-/** The part of the frame inside black bars (letterbox or pillarbox) that stay in every frame, or null without any. `cover` is left out: a camera may sit over a bar. */
+/** The part of the frame inside black bars (letterbox or pillarbox) that stay in every frame, or null without any. `cover` and a frame round it are left out: a camera may sit over a bar. */
 export function pictureArea(frames: FacecamFrame[], cover?: Box): Box | null {
   const first = frames[0];
   if (!first || frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) return null;
@@ -294,8 +410,10 @@ export function pictureArea(frames: FacecamFrame[], cover?: Box): Box | null {
   for (const { data } of frames) {
     for (let i = 0; i < brightest.length; i++) brightest[i] = Math.max(brightest[i]!, 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!);
   }
+  // The extra pixel is the one a frame's edge blurs into at this size.
+  const reach = cover ? MOST_FRAME * Math.min(cover.width * width, cover.height * height) + 1 : 0;
   const covered = (x: number, y: number) =>
-    !!cover && x >= cover.x * width && x < (cover.x + cover.width) * width && y >= cover.y * height && y < (cover.y + cover.height) * height;
+    !!cover && x >= cover.x * width - reach && x < (cover.x + cover.width) * width + reach && y >= cover.y * height - reach && y < (cover.y + cover.height) * height + reach;
   const isBar = (pixels: [number, number][]) => {
     let seen = 0;
     let dark = 0;
@@ -321,10 +439,13 @@ export function pictureArea(frames: FacecamFrame[], cover?: Box): Box | null {
   return { x: left / width, y: top / height, width: (width - left - right) / width, height: (height - top - bottom) / height };
 }
 
-/** The layout and crops a stream's frames call for, from the people found on each (on a 16:9 source). */
+/**
+ * The layout and crops a stream's frames call for, from the people found on each (on a 16:9 source).
+ * `sharp` are the same frames at the stream's own size, for a camera's edges to the pixel.
+ */
 export function lookOf(
   frames: FoundPerson[][],
-  { cameraOnly = false, edges = null, pictures = null }: { cameraOnly?: boolean; edges?: SteadyEdges | null; pictures?: FacecamFrame[] | null } = {},
+  { cameraOnly = false, edges = null, pictures = null, sharp = null }: { cameraOnly?: boolean; edges?: SteadyEdges | null; pictures?: FacecamFrame[] | null; sharp?: FacecamFrame[] | null } = {},
 ): StreamLook {
   const facecam = (person: FoundPerson) =>
     person.width >= MIN_WIDTH && Math.abs(person.x + person.width / 2 - 0.5) >= OFF_CENTRE && (!cameraOnly || person.height < MAX_OVERLAY_HEIGHT);
@@ -344,8 +465,8 @@ export function lookOf(
     const width = (9 / 16) * (9 / 16);
     return { layout: "fullscreen", crops: { gameplay: { x: clamp(centre - width / 2, 0, 1 - width), y: 0, width, height: 1 } } };
   }
-  const withPicture = (look: StreamLook): StreamLook => {
-    const picture = pictures && pictureArea(pictures, look.crops.facecam);
+  const withPicture = (look: StreamLook, camera?: Box): StreamLook => {
+    const picture = pictures && pictureArea(pictures, camera);
     return picture ? { ...look, picture } : look;
   };
   if (!matches.length) return withPicture(noFacecam());
@@ -356,7 +477,13 @@ export function lookOf(
   const y = clamp(box.y - padY, 0, 1);
   // No margin below: a camera cuts its person off at its bottom edge, so one there would be game.
   const padded = { x, y, width: Math.min(1 - x, box.width + 2 * padX), height: Math.min(1, box.y + box.height - CUT_OFF) - y };
-  return withPicture({ layout: "split", crops: { facecam: edges ? cameraAround(box, padded, edges) : padded } });
+  const camera = edges ? cameraAround(box, padded, edges) : padded;
+  const shown = sharp ? pictureInside(camera, sharp) : camera;
+  // Black bars are looked for clear of both: the picture can reach past the camera first drawn.
+  const x0 = Math.min(camera.x, shown.x);
+  const y0 = Math.min(camera.y, shown.y);
+  const both = { x: x0, y: y0, width: Math.max(camera.x + camera.width, shown.x + shown.width) - x0, height: Math.max(camera.y + camera.height, shown.y + shown.height) - y0 };
+  return withPicture({ layout: "split", crops: { facecam: shown } }, both);
 }
 
 /**
@@ -411,11 +538,14 @@ export async function findStreamLook(
   // An address is read by range: the few frames looked at, not the whole video.
   const input = new Input({ formats: ALL_FORMATS, source: typeof video === "string" ? new UrlSource(video) : new BlobSource(video) });
   const frames: FacecamFrame[] = [];
+  const sharp: FacecamFrame[] = [];
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track || !(await track.canDecode())) return noFacecam();
-    const width = Math.min(640, track.displayWidth);
-    const sink = new CanvasSink(track, { width, height: Math.round((width * track.displayHeight) / track.displayWidth), fit: "fill", poolSize: 1 });
+    const width = Math.min(SHARP_WIDTH, track.displayWidth);
+    const height = Math.round((width * track.displayHeight) / track.displayWidth);
+    const sink = new CanvasSink(track, { width, height, fit: "fill", poolSize: 1 });
+    const small = smallCanvas(Math.min(FOUND_WIDTH, width), width, height);
     const times = Array.from({ length: FRAMES }, (_, i) => from + ((to - from) * (i + 0.5)) / FRAMES);
     for await (const wrapped of sink.canvasesAtTimestamps(times)) {
       signal?.throwIfAborted();
@@ -423,13 +553,24 @@ export async function findStreamLook(
       const canvas = wrapped.canvas as HTMLCanvasElement | OffscreenCanvas;
       const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
       const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      frames.push({ data: image.data, width: image.width, height: image.height });
+      sharp.push({ data: image.data, width: image.width, height: image.height });
+      small.ctx.drawImage(canvas, 0, 0, small.width, small.height);
+      const shrunk = small.ctx.getImageData(0, 0, small.width, small.height);
+      frames.push({ data: shrunk.data, width: shrunk.width, height: shrunk.height });
     }
   } finally {
     input.dispose();
   }
   if (!frames.length) return noFacecam();
-  return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category), edges: steadyEdges(frames), pictures: frames });
+  return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category), edges: steadyEdges(frames), pictures: frames, sharp });
+}
+
+/** A canvas `width` wide, shaped like a frame of `fullWidth` by `fullHeight`, to draw frames down onto. */
+function smallCanvas(width: number, fullWidth: number, fullHeight: number) {
+  const height = Math.round((width * fullHeight) / fullWidth);
+  const canvas = typeof OffscreenCanvas === "undefined" ? Object.assign(document.createElement("canvas"), { width, height }) : new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  return { ctx, width, height };
 }
 
 /** Frames a second of `file`'s picture, or null when it can't be read. */
