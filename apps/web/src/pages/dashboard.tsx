@@ -657,7 +657,7 @@ export function DashboardPage() {
           )}
         >
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "home"} onClick={() => openRail("home")} icon="home" label={t(RAIL_LABELS.home)} />
-          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work" || (isPhone() && rail() === "plugs")} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
+          <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "work"} onClick={() => openRail("work")} icon="calendar" label={t(RAIL_LABELS.work)} />
           <div class="contents max-md:hidden">
             <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "projects"} onClick={() => openRail("projects")} icon="project" label={t("Projects")} />
           </div>
@@ -670,9 +670,6 @@ export function DashboardPage() {
           </Show>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
-          <div class="contents max-md:hidden">
-            <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "plugs"} onClick={() => openRail("plugs")} icon="plug" label={t("Plugs")} />
-          </div>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "analytics"} onClick={() => openRail("analytics")} icon="analytics" label={t("Analytics")} />
           <div class="min-h-0 flex-1 max-md:hidden" />
           <Show when={upgradeInRail()}>
@@ -761,9 +758,6 @@ export function DashboardPage() {
                   <DashboardSidebarSection>
                     <PageLink view="calendar" badge={sendingBadge()} />
                     <PageLink view="bulk-tools" />
-                    <div class="contents md:hidden">
-                      <PageLink view="plugs" />
-                    </div>
                   </DashboardSidebarSection>
                   <DashboardSidebarSection title={t("Posts")}>
                     <For each={POST_PAGES}>
