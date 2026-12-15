@@ -26,5 +26,6 @@ export function handleStream(req: IncomingMessage, res: ServerResponse, env: Cli
 export function handleChat(req: IncomingMessage, res: ServerResponse, env: ClipsEnv, fetchImpl?: typeof fetch): Promise<void>;
 export function handleEmote(req: IncomingMessage, res: ServerResponse, env: ClipsEnv, fetchImpl?: typeof fetch): Promise<void>;
 export function handlePlay(req: IncomingMessage, res: ServerResponse): Promise<void>;
+export function handleMusic(req: IncomingMessage, res: ServerResponse, env: ClipsEnv): Promise<void>;
 export function handleGif(req: IncomingMessage, res: ServerResponse, env: ClipsEnv, fetchImpl?: typeof fetch): Promise<void>;
 export function json(res: ServerResponse, status: number, body: unknown): void;
