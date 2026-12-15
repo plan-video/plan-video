@@ -1588,6 +1588,8 @@ export function ClipEditor(props: ClipEditorProps) {
           finding={finding()}
           onFindFacecam={() => void findFacecam()}
           onCrops={() => setStage("crop")}
+          playing={playing()}
+          onPlay={(on) => (on ? play() : player.pause())}
         />
       </aside>
     </div>

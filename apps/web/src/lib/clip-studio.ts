@@ -204,6 +204,8 @@ export type ClipEdit = {
   reduceNoise?: true;
   /** The clip's own sound brought to the loudness short videos play at. */
   evenLoudness?: true;
+  /** An upload's audio tracks heard, 1-based and mixed; its first alone when unset. */
+  soundTracks?: number[];
   /** The network's logo and the channel's name over the clip; see `clip-tag.ts`. */
   tag?: ClipTag;
   /** Sound effects dropped on it; see `clip-sound-effects.ts`. */
@@ -233,9 +235,15 @@ export const MOST_FADE_SECONDS = 5;
 
 export const soundOf = (clip: ClipEdit): number => clip.sound ?? 1;
 
-/** How the clip's own sound is cleaned up; null when it plays as it was, or isn't heard. */
-export const cleaningOf = (clip: ClipEdit): CleanSettings | null =>
-  (clip.reduceNoise || clip.evenLoudness) && soundOf(clip) > 0 ? { noise: !!clip.reduceNoise, loudness: !!clip.evenLoudness } : null;
+export const soundTracksOf = (clip: ClipEdit): number[] => (clip.soundTracks?.length ? clip.soundTracks : [1]);
+
+/** How the clip's own sound is changed: cleaned up, or mixed from other tracks. Null when it plays as it was, or isn't heard. */
+export function cleaningOf(clip: ClipEdit): (CleanSettings & { tracks?: number[] }) | null {
+  const tracks = soundTracksOf(clip);
+  const mixed = tracks.length > 1 || tracks[0] !== 1;
+  if (!(clip.reduceNoise || clip.evenLoudness || mixed) || soundOf(clip) <= 0) return null;
+  return { noise: !!clip.reduceNoise, loudness: !!clip.evenLoudness, ...(mixed ? { tracks } : {}) };
+}
 
 /** Seconds of music a post of `length` plays: from where it comes in until it's cut short, or the post or the file ends. */
 export const musicSeconds = (music: ClipMusic, length: number) => Math.max(0, Math.min(music.length ?? Infinity, length - (music.at ?? 0), music.seconds - music.from));

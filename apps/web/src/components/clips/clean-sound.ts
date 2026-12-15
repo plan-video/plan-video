@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The clip's own sound, cleaned up once for its trim: the preview plays it and the post is made with it.
+// The clip's own sound, cleaned up or mixed from its tracks once for its trim: the preview plays it and the post is made with it.
 
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
@@ -53,13 +53,16 @@ const KEEP = 2;
 const cleaned = new Map<string, Promise<CleanedSound | null>>();
 
 /** The clip's trim of `media` with its sound cleaned up; null when the file has no sound to clean. */
-export function cleanedSound(media: ClipMedia, start: number, end: number, settings: CleanSettings): Promise<CleanedSound | null> {
+export function cleanedSound(media: ClipMedia, start: number, end: number, settings: CleanSettings & { tracks?: number[] }): Promise<CleanedSound | null> {
   const from = media.at(start);
   const seconds = end - start;
-  const key = `${fileId(media.file)}:${from}:${seconds}:${settings.noise}:${settings.loudness}`;
+  const { noise, loudness, tracks } = settings;
+  const key = `${fileId(media.file)}:${from}:${seconds}:${noise}:${loudness}:${tracks?.join(",") ?? ""}`;
   const kept = cleaned.get(key);
   if (kept) return kept;
-  const pending = readStretch(media.file, from, seconds).then(async (read) => (read ? { channels: await cleanOffPage(read.channels, read.sampleRate, settings), sampleRate: read.sampleRate, from } : null));
+  const pending = readStretch(media.file, from, seconds, tracks).then(async (read) =>
+    read ? { channels: noise || loudness ? await cleanOffPage(read.channels, read.sampleRate, { noise, loudness }) : read.channels, sampleRate: read.sampleRate, from } : null,
+  );
   pending.catch(() => cleaned.delete(key));
   cleaned.set(key, pending);
   while (cleaned.size > KEEP) cleaned.delete(cleaned.keys().next().value!);
@@ -97,7 +100,7 @@ export function useCleanPreview(props: { clip(): ClipEdit; media(): ClipMedia | 
   const [sound, setSound] = createSignal<CleanedSound | null>(null);
   const wanted = createMemo(() => {
     const settings = cleaningOf(props.clip());
-    return settings ? `${settings.noise}:${settings.loudness}:${props.clip().start}:${props.clip().end}` : "";
+    return settings ? `${settings.noise}:${settings.loudness}:${settings.tracks?.join(",") ?? ""}:${props.clip().start}:${props.clip().end}` : "";
   });
 
   createEffect(

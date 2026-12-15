@@ -3,29 +3,25 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import Play from "lucide-solid/icons/play";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { SliderRow } from "@/components/ui/slider-row";
 import { readSound } from "@/lib/clip-audio";
-import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, effectLabel, isVoiceover, soundFxSeconds, type ClipSoundEffect, type EffectSound } from "@/lib/clip-sound-effects";
+import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, isSpoken, nextEffectAt, soundFxSeconds, type ClipSoundEffect, type EffectSound } from "@/lib/clip-sound-effects";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { keepFile } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
 import { SOUND_FX, renderSoundFx, type SoundFxId } from "@/lib/sound-fx";
 
 import { tryEffect } from "./effect-sounds";
-import { FieldGroup } from "@/components/publish/controls";
-
-import { Section } from "./inspector-parts";
+import { VolumeRow } from "./inspector-parts";
 
 type EffectsProps = {
   clip: ClipEdit;
   update(change: (clip: ClipEdit) => void): void;
   /** The playhead, in broadcast seconds. */
   at: number;
-  onSeek(at: number): void;
 };
 
 const MOST_BYTES = 20 * 1024 * 1024;
@@ -75,23 +71,27 @@ function SoundShape(props: { id: SoundFxId }) {
   );
 }
 
-/** Sounds to drop at the playhead, and the ones on the clip, in order. */
-export function SoundEffects(props: EffectsProps) {
+/** Sounds to drop at the playhead, after any already there: a click adds one and plays it; its shape plays it without adding. */
+export function SoundEffectsPage(props: EffectsProps) {
   const [reading, setReading] = createSignal(false);
-  // Voiceovers have their own section and volume.
-  const effects = createMemo(() => (props.clip.effects ?? []).filter((effect) => !isVoiceover(effect)).sort((a, b) => a.at - b.at));
-  const volume = () => effects()[0]?.volume ?? EFFECT_VOLUME;
-  const at = () => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at)) * 100) / 100;
+  const [added, setAdded] = createSignal<string | null>(null);
+  let shown: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(shown));
+  const volume = () => props.clip.effects?.find((effect) => !isSpoken(effect))?.volume ?? EFFECT_VOLUME;
 
-  const add = (effect: EffectSound) =>
+  const add = (effect: EffectSound, key: string) => {
     props.update((clip) => {
-      const entry: ClipSoundEffect = { ...effect, id: newImageId(), at: at(), volume: clip.effects?.find((other) => !isVoiceover(other))?.volume ?? EFFECT_VOLUME };
+      const entry: ClipSoundEffect = { ...effect, id: newImageId(), at: nextEffectAt(clip, props.at), volume: clip.effects?.find((other) => !isSpoken(other))?.volume ?? EFFECT_VOLUME };
       clip.effects = [...(clip.effects ?? []), entry];
     });
+    setAdded(key);
+    clearTimeout(shown);
+    shown = setTimeout(() => setAdded(null), 1200);
+  };
 
   const addMade = (sound: SoundFxId) => {
     tryEffect(sound, volume());
-    add({ sound, seconds: soundFxSeconds(sound) });
+    add({ sound, seconds: soundFxSeconds(sound) }, sound);
   };
 
   const addOwn = () =>
@@ -104,7 +104,7 @@ export function SoundEffects(props: EffectsProps) {
         if (seconds > MOST_EFFECT_SECONDS) return void toast(t("That sound is too long"), { description: t("Sound effects can be up to {seconds} seconds. Add longer sounds as music.", { seconds: MOST_EFFECT_SECONDS }) });
         const id = newImageId();
         await keepFile(id, file);
-        add({ file: id, name: file.name.replace(/\.[^.]+$/, "").trim() || t("Sound"), seconds: Math.round(seconds * 100) / 100 });
+        add({ file: id, name: file.name.replace(/\.[^.]+$/, "").trim() || t("Sound"), seconds: Math.round(seconds * 100) / 100 }, "own");
       } catch (error) {
         toast.error(t("The sound couldn't be added"), { description: (error as Error).message });
       } finally {
@@ -112,100 +112,61 @@ export function SoundEffects(props: EffectsProps) {
       }
     });
 
-  const remove = (id: string) =>
-    props.update((clip) => {
-      clip.effects = clip.effects?.filter((effect) => effect.id !== id);
-      if (!clip.effects?.length) delete clip.effects;
-    });
-
+  const chip = "flex h-8 min-w-0 items-center gap-2 rounded-md text-xs outline-none transition-colors focus-ring";
   return (
-    <Section title={t("Sound effects")}>
-      <Show when={effects().length}>
-        <FieldGroup label={t("On this clip")} class="gap-2">
-          <ul class="flex flex-col gap-1">
-            <For each={effects()}>
-              {(effect) => (
-                <li class="flex h-8 items-center gap-2 rounded-md bg-accent pl-1 pr-1">
-                  <button
-                    type="button"
-                    class="h-6 shrink-0 rounded px-1.5 text-xs tabular-nums text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                    title={t("Go to it")}
-                    onClick={() => props.onSeek(effect.at)}
-                  >
-                    {clock(Math.max(0, effect.at - props.clip.start), true)}
-                  </button>
-                  <span class="min-w-0 flex-1 truncate text-xs text-foreground">{"sound" in effect ? t(effectLabel(effect)) : effectLabel(effect)}</span>
-                  <button
-                    type="button"
-                    class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                    aria-label={t("Remove")}
-                    title={t("Remove")}
-                    onClick={() => remove(effect.id)}
-                  >
-                    <Icon name="trash" class="size-3.5" />
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </FieldGroup>
-        <SliderRow
-          label={t("Effects volume")}
-          value={Math.round(volume() * 100)}
-          min={0}
-          max={100}
-          values={<span class="text-xs tabular-nums text-foreground">{t("{percent}%", { percent: Math.round(volume() * 100) })}</span>}
-          onChange={(next) =>
-            props.update((clip) => {
-              for (const effect of clip.effects ?? []) if (!isVoiceover(effect)) effect.volume = Math.round(next) / 100;
-            })
-          }
-        />
-      </Show>
-      <div class="grid grid-cols-3 gap-x-2 gap-y-3">
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-muted-foreground">{t("Click one to add it at {time}.", { time: clock(Math.max(0, nextEffectAt(props.clip, props.at) - props.clip.start), true) })}</p>
+      <div class="grid grid-cols-2 gap-1.5">
         <For each={SOUND_FX}>
           {(entry) => (
-            <div class="group relative flex min-w-0 flex-col items-center gap-1.5">
+            <div class="group flex min-w-0 items-center rounded-md bg-(--plane-layer-1) transition-colors hover:bg-accent">
               <button
                 type="button"
-                class="flex w-full min-w-0 flex-col items-center gap-1.5 rounded-lg text-xxs outline-none focus-ring"
-                title={t("Add at the playhead")}
-                onClick={() => addMade(entry.id)}
-              >
-                <span class="flex h-12 w-full items-center rounded-md bg-(--plane-layer-1) px-2.5 text-muted-foreground ring-offset-2 ring-offset-(--plane-surface-1) transition-[box-shadow,color] group-hover:text-foreground group-hover:ring-1 group-hover:ring-(--plane-border-strong)">
-                  <span class="h-7 w-full">
-                    <SoundShape id={entry.id} />
-                  </span>
-                </span>
-                <span class="w-full truncate text-center text-muted-foreground group-hover:text-foreground">{t(entry.label)}</span>
-              </button>
-              <button
-                type="button"
-                class="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-background/80 text-foreground opacity-0 shadow-xs outline-none transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
-                aria-label={t("Play")}
+                class="group/play grid h-8 w-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-ring"
+                aria-label={t("Play {name}", { name: t(entry.label) })}
                 title={t("Play")}
                 onClick={() => tryEffect(entry.id, volume())}
               >
-                <Play class="size-2.5 fill-current" aria-hidden="true" />
+                <span class="h-3.5 w-5 group-hover:hidden group-focus-visible/play:hidden">
+                  <SoundShape id={entry.id} />
+                </span>
+                <Play class="hidden size-3 fill-current group-hover:block group-focus-visible/play:block" aria-hidden="true" />
+              </button>
+              <button type="button" class={`${chip} flex-1 pr-2 text-left text-foreground`} title={t("Add at the playhead")} onClick={() => addMade(entry.id)}>
+                <span class="min-w-0 flex-1 truncate">{t(entry.label)}</span>
+                <Show when={added() === entry.id}>
+                  <Icon name="confirm-check" class="size-3.5 shrink-0 text-muted-foreground" />
+                </Show>
               </button>
             </div>
           )}
         </For>
         <button
           type="button"
-          class="group flex min-w-0 flex-col items-center gap-1.5 rounded-lg text-xxs outline-none focus-ring disabled:opacity-60"
+          class={`${chip} justify-center border border-dashed border-(--plane-border-strong) px-2 text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-60`}
           disabled={reading()}
           title={t("A short sound of your own, up to {seconds} seconds", { seconds: MOST_EFFECT_SECONDS })}
           onClick={addOwn}
         >
-          <span class="grid h-12 w-full place-items-center rounded-md border border-dashed border-(--plane-border-strong) text-muted-foreground transition-colors group-hover:border-solid group-hover:text-foreground">
-            <Show when={!reading()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
-              <Icon name="plus-add" class="size-4" />
-            </Show>
-          </span>
-          <span class="w-full truncate text-center text-muted-foreground group-hover:text-foreground">{t("Your own")}</span>
+          <Show when={!reading()} fallback={<Icon name="spinner-loader" class="size-3.5 animate-spin" />}>
+            <Icon name={added() === "own" ? "confirm-check" : "plus-add"} class="size-3.5" />
+          </Show>
+          {t("Your own")}
         </button>
       </div>
-    </Section>
+      <Show when={props.clip.effects?.some((effect) => !isSpoken(effect))}>
+        <div class="mt-3">
+          <VolumeRow
+            label={t("Volume")}
+            value={volume()}
+            onChange={(share) =>
+              props.update((clip) => {
+                for (const effect of clip.effects ?? []) if (!isSpoken(effect)) effect.volume = share;
+              })
+            }
+          />
+        </div>
+      </Show>
+    </div>
   );
 }

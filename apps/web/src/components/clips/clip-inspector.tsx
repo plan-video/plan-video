@@ -6,7 +6,6 @@ import AudioLines from "lucide-solid/icons/audio-lines";
 import ClosedCaption from "lucide-solid/icons/closed-caption";
 import FishingHook from "lucide-solid/icons/fishing-hook";
 import ImageIcon from "lucide-solid/icons/image";
-import Mic from "lucide-solid/icons/mic";
 import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
@@ -66,8 +65,7 @@ import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images
 import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
 import { AudioTab } from "./clip-audio-tab";
-import { SoundEffects } from "./clip-sound-effects";
-import { CaptionVoiceButton, CaptionVoiceField, HookVoiceButton, HookVoiceField, SpokenBox, VoiceoverSection, spokenTextarea } from "./clip-voiceover";
+import { CaptionVoiceButton, CaptionVoiceField, HookVoiceButton, HookVoiceField, SpokenBox, spokenTextarea } from "./clip-voiceover";
 import { VisualEffectsTab } from "./clip-visual-effects-tab";
 import { ColorSection } from "./clip-color";
 import { ExtensionsTab } from "./clip-extensions";
@@ -80,7 +78,7 @@ import { CropEditor } from "./crop-editor";
 import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
 
-export type InspectorTab = "layout" | "captions" | "hook" | "text" | "media" | "effects" | "color" | "sound" | "voice" | "extras";
+export type InspectorTab = "layout" | "captions" | "hook" | "text" | "media" | "effects" | "color" | "audio" | "extras";
 
 type TabIcon = (props: { class?: string }) => JSX.Element;
 
@@ -92,8 +90,7 @@ const TABS: { id: InspectorTab; label: string; icon: TabIcon }[] = [
   { id: "media", label: msg("Media"), icon: ImageIcon },
   { id: "effects", label: msg("Effects"), icon: Sparkles },
   { id: "color", label: msg("Color"), icon: Palette },
-  { id: "sound", label: msg("Sound"), icon: AudioLines },
-  { id: "voice", label: msg({ message: "Voice", context: "short tab name" }), icon: Mic },
+  { id: "audio", label: msg("Audio"), icon: AudioLines },
   { id: "extras", label: msg("Extras"), icon: Sticker },
 ];
 
@@ -130,6 +127,9 @@ type InspectorProps = {
   onFindFacecam(): void;
   /** Opens the big view of every crop. */
   onCrops(): void;
+  /** The preview is playing; a recording plays it along. */
+  playing: boolean;
+  onPlay(play: boolean): void;
 };
 
 const [tab, setTab] = createSignal<InspectorTab>("layout");
@@ -211,12 +211,8 @@ export function ClipInspector(props: InspectorProps) {
           <Match when={tab() === "color"}>
             <ColorSection clip={props.clip} update={props.update} source={props.source} />
           </Match>
-          <Match when={tab() === "sound"}>
-            <AudioTab clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
-            <SoundEffects clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
-          </Match>
-          <Match when={tab() === "voice"}>
-            <VoiceoverSection clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
+          <Match when={tab() === "audio"}>
+            <AudioTab clip={props.clip} update={props.update} audioTracks={props.audioTracks} at={props.at} onSeek={props.onSeek} playing={props.playing} onPlay={props.onPlay} />
           </Match>
           <Match when={tab() === "extras"}>
             <ExtensionsTab {...props} />

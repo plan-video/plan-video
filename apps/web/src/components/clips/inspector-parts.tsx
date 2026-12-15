@@ -7,6 +7,7 @@
 import { For, Show, createEffect, createSignal, onCleanup, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { SliderRow } from "@/components/ui/slider-row";
 import { LINE_COLORS } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -70,6 +71,21 @@ export function Section(props: { title?: string; trailing?: JSX.Element; childre
       </Show>
       {props.children}
     </section>
+  );
+}
+
+/** A volume from 0 to 100%, for a share from 0 to 1. */
+export function VolumeRow(props: { label: string; value: number; muted?: string; onChange(share: number): void }) {
+  const percent = () => Math.round(props.value * 100);
+  return (
+    <SliderRow
+      label={props.label}
+      value={percent()}
+      min={0}
+      max={100}
+      values={<span class="text-xs tabular-nums text-foreground">{percent() === 0 && props.muted ? props.muted : t("{percent}%", { percent: percent() })}</span>}
+      onChange={(next) => props.onChange(Math.round(next) / 100)}
+    />
   );
 }
 

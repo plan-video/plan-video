@@ -4,8 +4,7 @@
 
 // Words read aloud on a clip: the hook, texts and captions as they show, and voiceovers typed in at the playhead.
 
-import Play from "lucide-solid/icons/play";
-import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
+import { Show, createMemo, createSignal, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -21,7 +20,7 @@ import {
   VOICEOVER_VOLUME,
   captionVoiceLines,
   hookVoiceReady,
-  isVoiceover,
+  isSpoken,
   type Voiceover,
 } from "@/lib/clip-sound-effects";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
@@ -40,7 +39,7 @@ import { textVoiceReady, type ClipText } from "@/lib/clip-texts";
 
 import { madeCaptionVoice, makeClipVoice, unvoicedLines } from "./clip-voice";
 import { showInspectorTab } from "./clip-inspector";
-import { Section } from "./inspector-parts";
+import { Section, VolumeRow } from "./inspector-parts";
 
 type VoiceProps = {
   clip: ClipEdit;
@@ -48,6 +47,9 @@ type VoiceProps = {
   /** The playhead, in broadcast seconds. */
   at: number;
   onSeek(at: number): void;
+  /** The preview, which a recording plays along with. */
+  playing?: boolean;
+  onPlay?(play: boolean): void;
 };
 
 function refused(error: unknown, title: string) {
@@ -589,20 +591,12 @@ export function CaptionVoiceField(props: VoiceProps) {
   );
 }
 
-/** Words typed in, read aloud from the playhead; the captions show them too. */
-export function VoiceoverSection(props: VoiceProps) {
+/** Words typed in, read aloud from the playhead in a voice picked here; the clip's read-aloud captions and hook under it. */
+export function AiVoicePage(props: VoiceProps & { onAdded(): void }) {
   const [text, setText] = createSignal("");
   const [voice, setVoice] = createSignal(lastVoice());
   const [making, setMaking] = createSignal(false);
-  const voiceovers = createMemo(() =>
-    (props.clip.effects ?? []).filter(isVoiceover).sort((a, b) => a.at - b.at),
-  );
-  const volume = () => voiceovers()[0]?.volume ?? VOICEOVER_VOLUME;
-  const at = () =>
-    Math.round(
-      Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at)) *
-        100,
-    ) / 100;
+  const at = () => Math.round(Math.min(props.clip.end - 0.05, Math.max(props.clip.start, props.at)) * 100) / 100;
 
   const add = async () => {
     const words = text().trim();
@@ -617,7 +611,7 @@ export function VoiceoverSection(props: VoiceProps) {
         const entry: Voiceover = {
           id: newImageId(),
           at: start,
-          volume: clip.effects?.find(isVoiceover)?.volume ?? VOICEOVER_VOLUME,
+          volume: clip.effects?.find(isSpoken)?.volume ?? VOICEOVER_VOLUME,
           file: made.file,
           name: made.text,
           seconds: made.seconds,
@@ -627,6 +621,7 @@ export function VoiceoverSection(props: VoiceProps) {
       });
       setText("");
       void hear(made.file);
+      if (props.clip.id === clipId) props.onAdded();
     } catch (error) {
       refused(error, t("The voiceover couldn't be made"));
     } finally {
@@ -634,127 +629,57 @@ export function VoiceoverSection(props: VoiceProps) {
     }
   };
 
-  const remove = (id: string) =>
-    props.update((clip) => {
-      clip.effects = clip.effects?.filter((effect) => effect.id !== id);
-      if (!clip.effects?.length) delete clip.effects;
-    });
-
   return (
     <>
-      <Section title={t("Voiceover")}>
-        <Show when={voiceovers().length}>
-          <FieldGroup label={t("On this clip")} class="gap-2">
-            <ul class="flex flex-col gap-1">
-              <For each={voiceovers()}>
-                {(entry) => (
-                  <li class="flex h-8 items-center gap-2 rounded-md bg-accent pl-1 pr-1">
-                    <button
-                      type="button"
-                      class="h-6 shrink-0 rounded px-1.5 text-xs tabular-nums text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                      title={t("Go to it")}
-                      onClick={() => props.onSeek(entry.at)}
-                    >
-                      {clock(Math.max(0, entry.at - props.clip.start), true)}
-                    </button>
-                    <button
-                      type="button"
-                      class="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                      aria-label={t("Play it")}
-                      title={t("Play it")}
-                      onClick={() => void hear(entry.file)}
-                    >
-                      <Play class="size-3 translate-x-px" fill="currentColor" aria-hidden="true" />
-                    </button>
-                    <span
-                      class="min-w-0 flex-1 truncate text-xs text-foreground"
-                      title={entry.voice.text}
-                    >
-                      {entry.voice.text}
-                    </span>
-                    <span class="shrink-0 text-xs text-muted-foreground">
-                      {voiceOf(entry.voice.voice).name}
-                    </span>
-                    <button
-                      type="button"
-                      class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                      aria-label={t("Remove")}
-                      title={t("Remove")}
-                      onClick={() => remove(entry.id)}
-                    >
-                      <Icon name="trash" class="size-3.5" />
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </FieldGroup>
-          <SliderRow
-            label={t("Voiceover volume")}
-            value={Math.round(volume() * 100)}
-            min={0}
-            max={100}
-            values={
-              <span class="text-xs tabular-nums text-foreground">
-                {t("{percent}%", { percent: Math.round(volume() * 100) })}
-              </span>
-            }
-            onChange={(next) =>
-              props.update((clip) => {
-                for (const effect of clip.effects ?? [])
-                  if (isVoiceover(effect)) effect.volume = Math.round(next) / 100;
-              })
-            }
-          />
-        </Show>
-        <FieldGroup
-          label={t("What the voice says")}
-          trailing={
-            <Show when={text().length}>
-              <span class="tabular-nums">
-                {text().length}/{MOST_VOICE_CHARACTERS}
-              </span>
-            </Show>
-          }
-        >
-          <textarea
-            class={cx(fieldControlBase, "min-h-16 resize-none py-1.5")}
-            maxLength={MOST_VOICE_CHARACTERS}
-            placeholder={t("Type what the voice says")}
-            aria-label={t("What the voice says")}
-            value={text()}
-            onInput={(event) => setText(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
-                void add();
-            }}
-          />
-        </FieldGroup>
-        <FieldGroup label={t("Voice")}>
-          <VoicePicker
-            value={voice()}
-            onChange={(id) => {
-              setVoice(id);
-              rememberVoice(id);
-            }}
-          />
-        </FieldGroup>
-        <Button
-          class="w-full"
-          disabled={!text().trim() || making()}
-          onClick={() => void add()}
-        >
-          <Show
-            when={making()}
-            fallback={t("Add voiceover at {time}", {
-              time: clock(Math.max(0, at() - props.clip.start), true),
-            })}
-          >
-            <Icon name="spinner-loader" class="size-4 animate-spin" />
-            {t("Making the voice…")}
+      <FieldGroup
+        label={t("What the voice says")}
+        trailing={
+          <Show when={text().length}>
+            <span class="tabular-nums">
+              {text().length}/{MOST_VOICE_CHARACTERS}
+            </span>
           </Show>
-        </Button>
-      </Section>
+        }
+      >
+        <textarea
+          class={cx(fieldControlBase, "min-h-16 resize-none py-1.5")}
+          maxLength={MOST_VOICE_CHARACTERS}
+          placeholder={t("Type what the voice says")}
+          aria-label={t("What the voice says")}
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void add();
+          }}
+        />
+      </FieldGroup>
+      <FieldGroup label={t("Voice")}>
+        <VoicePicker
+          compact
+          value={voice()}
+          onChange={(id) => {
+            setVoice(id);
+            rememberVoice(id);
+          }}
+        />
+      </FieldGroup>
+      <Button class="w-full" disabled={!text().trim() || making()} onClick={() => void add()}>
+        <Show when={making()} fallback={t("Add voiceover at {time}", { time: clock(Math.max(0, at() - props.clip.start), true) })}>
+          <Icon name="spinner-loader" class="size-4 animate-spin" />
+          {t("Making the voice…")}
+        </Show>
+      </Button>
+      <Show when={props.clip.effects?.some(isSpoken)}>
+        <VolumeRow
+          label={t("Voice volume")}
+          value={props.clip.effects?.find(isSpoken)?.volume ?? VOICEOVER_VOLUME}
+          onChange={(share) =>
+            props.update((clip) => {
+              for (const effect of clip.effects ?? []) if (isSpoken(effect)) effect.volume = share;
+            })
+          }
+        />
+      </Show>
       <ReadAloud {...props} />
     </>
   );

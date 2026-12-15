@@ -14,7 +14,7 @@ import { clipLength, toClipTime } from "./clip-cuts";
 import { PICTURE_STYLE, bakedImagesKey } from "./clip-pictures";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
 import { chatLookOf, chatMotion, chatPlaces, chatStack, chatStackSpans, clipChats } from "./clip-chat-messages";
-import { clipEffects, soundFxSeconds } from "./clip-sound-effects";
+import { clipEffects, nextEffectAt, soundFxSeconds } from "./clip-sound-effects";
 import { clipVisuals } from "./clip-visual-effects";
 import { addText, clipTexts } from "./clip-texts";
 
@@ -236,6 +236,10 @@ describe("clip studio", () => {
     expect(clipMade({ ...clip, evenLoudness: true })).not.toBe(clipMade({ ...clip, reduceNoise: true }));
     // Muted, there's nothing to clean.
     expect(clipMade({ ...clip, sound: 0, reduceNoise: true })).toBe(clipMade({ ...clip, sound: 0 }));
+    // Hearing other tracks of an upload changes the post's sound; its first track alone is how it always played.
+    expect(clipMade({ ...clip, soundTracks: [1] })).toBe(clipMade(clip));
+    expect(clipMade({ ...clip, soundTracks: [1, 3] })).not.toBe(clipMade(clip));
+    expect(clipMade({ ...clip, soundTracks: [2] })).not.toBe(clipMade({ ...clip, soundTracks: [1, 3] }));
     const music ={ file: "song", name: "Song", seconds: 90, from: 0, volume: 0.3, fadeIn: 0, fadeOut: 1 };
     expect(clipMade({ ...clip, music })).not.toBe(clipMade(clip));
     expect(clipMade({ ...clip, music: { ...music, from: 30 } })).not.toBe(clipMade({ ...clip, music }));
@@ -339,6 +343,19 @@ describe("clip studio", () => {
     expect(captionedWords(clip).map((word) => word.text)).toEqual(["no", "way!", "watch", "this"]);
     clip.hook.text = "No way he hit that";
     expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["v"]);
+  });
+  it("adds a sound after the ones already starting at the playhead, across a cut, and never past the clip's end", () => {
+    const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
+    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, sound: "pop" as const });
+    clip.effects = [effect("a", 1012, 0.5), effect("b", 1012.5, 0.5), effect("edge", 1019.8, 0.5), effect("last", clip.end - 0.05, 1)];
+    expect(nextEffectAt(clip, 1012)).toBe(1013);
+    expect(nextEffectAt(clip, 1019.8)).toBe(1022.3);
+    expect(nextEffectAt(clip, 1016)).toBe(1016);
+    expect(nextEffectAt(clip, 900)).toBe(clip.start);
+    expect(nextEffectAt(clip, clip.end)).toBe(clip.end - 0.05);
+    // A voice at the playhead doesn't move a sound.
+    clip.effects = [{ id: "v", at: 1016, volume: 1, seconds: 2, file: "voice-1", name: "hi", recorded: true }];
+    expect(nextEffectAt(clip, 1016)).toBe(1016);
   });
   it("plays sound effects and shows chat messages on the clip's own clock, never from a cut or outside the trim", () => {
     const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };

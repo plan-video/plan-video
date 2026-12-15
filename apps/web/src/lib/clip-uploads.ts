@@ -28,8 +28,11 @@ export function uploadsStream(): ClipStream {
   return { video, clips: [], createdAt: now, updatedAt: now };
 }
 
+/** A song in the person's music, its file kept under `id` like an upload's. */
+export type SavedMusic = { id: string; name: string; seconds: number; addedAt: number; link?: string };
+
 // Files stay out of the clips' own store: that one is written again on every edit, and a video would be copied each time.
-type FilesDB = IDBPDatabase<{ files: { key: string; value: { id: string; file: File } } }>;
+type FilesDB = IDBPDatabase<{ files: { key: string; value: { id: string; file: File } }; music: { key: string; value: SavedMusic } }>;
 const databases = new Map<string, Promise<FilesDB>>();
 /** This visit's files, and a guest's only copy. */
 const held = new Map<string, File>();
@@ -41,9 +44,10 @@ async function owner(): Promise<string | undefined> {
 function database(userId: string): Promise<FilesDB> {
   let open = databases.get(userId);
   if (!open) {
-    open = openDB(`plan-video-clip-files.${userId}`, 1, {
-      upgrade(db) {
-        db.createObjectStore("files", { keyPath: "id" });
+    open = openDB(`plan-video-clip-files.${userId}`, 2, {
+      upgrade(db, from) {
+        if (from < 1) db.createObjectStore("files", { keyPath: "id" });
+        if (from < 2) db.createObjectStore("music", { keyPath: "id" });
       },
     }) as Promise<FilesDB>;
     databases.set(userId, open);
@@ -69,11 +73,37 @@ export async function uploadedFile(id: string): Promise<File> {
   return row.file;
 }
 
-/** Drops files no saved clip uses: run as the page opens, so a deletion can still be undone until then. */
+/** A guest's music, for this visit only. */
+const heldMusic = new Map<string, SavedMusic>();
+
+export async function musicList(): Promise<SavedMusic[]> {
+  const userId = await owner();
+  const rows = userId ? await (await database(userId)).getAll("music") : [...heldMusic.values()];
+  return rows.sort((a, b) => b.addedAt - a.addedAt);
+}
+
+export async function keepMusic(music: SavedMusic, file: File): Promise<void> {
+  await keepFile(music.id, file);
+  heldMusic.set(music.id, music);
+  const userId = await owner();
+  if (userId) await (await database(userId)).put("music", music);
+}
+
+/** Off the list; its file goes once no clip uses it either. */
+export async function forgetMusic(id: string): Promise<void> {
+  heldMusic.delete(id);
+  const userId = await owner();
+  if (userId) await (await database(userId)).delete("music", id);
+}
+
+/** Drops files no saved clip or saved music uses: run as the page opens, so a deletion can still be undone until then. */
 export async function forgetUnusedFiles(userId: string | undefined, streams: ClipStream[]): Promise<void> {
   if (!userId) return;
-  const used = new Set(streams.flatMap((stream) => stream.clips.flatMap((clip) => [clip.file, clip.music?.file, ...effectFiles(clip), ...(clip.images ?? []).map((image) => image.moving?.video)].filter((id): id is string => !!id))));
   const db = await database(userId);
+  const used = new Set([
+    ...streams.flatMap((stream) => stream.clips.flatMap((clip) => [clip.file, clip.music?.file, ...effectFiles(clip), ...(clip.images ?? []).map((image) => image.moving?.video)].filter((id): id is string => !!id))),
+    ...(await db.getAllKeys("music")),
+  ]);
   for (const id of await db.getAllKeys("files")) if (!used.has(id)) await db.delete("files", id);
 }
 

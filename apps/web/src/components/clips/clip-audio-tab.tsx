@@ -2,86 +2,138 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// A clip's sound: how loud the stream is, and music of the person's own under it.
+// A clip's sound in one place: what's added to it, how loud each kind plays, and how clean the stream itself is.
 
-import Music from "lucide-solid/icons/eighth-notes";
-import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
-import { toast } from "somoto";
+import Mic from "lucide-solid/icons/mic";
+import Music from "lucide-solid/icons/sixteenth-notes";
+import PartyPopper from "lucide-solid/icons/party-popper";
+import Speech from "lucide-solid/icons/speech";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { FieldGroup, SwitchRow } from "@/components/publish/controls";
 import { SliderRow } from "@/components/ui/slider-row";
-import { readSound } from "@/lib/clip-audio";
-import { clipLength } from "@/lib/clip-cuts";
-import { MOST_FADE_SECONDS, MUSIC_FADES, MUSIC_VOLUME, clock, musicFade, musicSeconds, newImageId, soundOf, type ClipEdit, type ClipMusic } from "@/lib/clip-studio";
-import { keepFile, uploadedFile } from "@/lib/clip-uploads";
-import { t } from "@/lib/i18n";
+import { clipLength, toBroadcast } from "@/lib/clip-cuts";
+import { EFFECT_VOLUME, VOICEOVER_VOLUME, effectLabel, effectPlays, isSpoken, isVoiceover, type ClipSoundEffect } from "@/lib/clip-sound-effects";
+import { clock, musicFade, musicSeconds, soundOf, soundTracksOf, type ClipEdit } from "@/lib/clip-studio";
+import { uploadedFile } from "@/lib/clip-uploads";
+import { msg, t } from "@/lib/i18n";
+import { voiceOf } from "@/lib/voiceover";
 
-import { Section } from "./inspector-parts";
-import { SongPart } from "./song-part";
-
-/** A long WAV is about this; anything bigger is rarely music for a short clip. */
-const MOST_BYTES = 100 * 1024 * 1024;
+import { MusicPage } from "./clip-music";
+import { RecordVoice } from "./clip-record-voice";
+import { SoundEffectsPage } from "./clip-sound-effects";
+import { AiVoicePage } from "./clip-voiceover";
+import { Section, VolumeRow } from "./inspector-parts";
 
 type AudioProps = {
   clip: ClipEdit;
   update(change: (clip: ClipEdit) => void): void;
+  /** The clip file's audio tracks, by the names they were recorded under. */
+  audioTracks: (string | null)[];
   /** The playhead, in broadcast seconds. */
   at: number;
   onSeek(at: number): void;
+  /** The preview is playing; a recording plays it along. */
+  playing: boolean;
+  onPlay(play: boolean): void;
 };
 
-const percent = (share: number) => Math.round(share * 100);
-const value = (text: string) => <span class="text-xs tabular-nums text-foreground">{text}</span>;
+type AudioPage = "home" | "music" | "effects" | "voice";
+const [page, setPage] = createSignal<AudioPage>("home");
 
-function pickMusic(onPicked: (file: File) => void) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "audio/*";
-  input.onchange = () => {
-    const file = input.files?.[0];
-    if (file) onPicked(file);
-  };
-  input.click();
-}
+/** Opens a page of the Audio tab, as a click on its lane does. */
+export const openAudioPage = setPage;
+/** The clip the open page is for: another clip opens on the Audio tab's first page. */
+let pageClip: string | undefined;
+
+const percent = (share: number) => Math.round(share * 100);
+const shown = (text: string) => <span class="text-xs tabular-nums text-foreground">{text}</span>;
+
+const PAGES: { id: Exclude<AudioPage, "home">; title: string }[] = [
+  { id: "music", title: msg("Music") },
+  { id: "effects", title: msg("Sound effects") },
+  { id: "voice", title: msg("Voiceover") },
+];
 
 export function AudioTab(props: AudioProps) {
-  const [reading, setReading] = createSignal(false);
-  const music = () => props.clip.music;
-  const setMusic = (change: Partial<ClipMusic>) =>
-    props.update((clip) => {
-      if (clip.music) clip.music = { ...clip.music, ...change };
-    });
+  createEffect(() => {
+    if (pageClip !== undefined && pageClip !== props.clip.id) setPage("home");
+    pageClip = props.clip.id;
+  });
+  const opened = () => PAGES.find((entry) => entry.id === page());
+  return (
+    <Show when={opened()} keyed fallback={<AudioHome {...props} />}>
+      {(entry) => (
+        <>
+          <div class="-mb-1 -ml-1 flex min-w-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={t("Back to audio")}
+              title={t("Back to audio")}
+              class="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
+              onClick={() => setPage("home")}
+            >
+              <Icon name="chevron-left" />
+            </button>
+            <span class="min-w-0 truncate text-[13px] font-medium text-foreground">{t(entry.title)}</span>
+          </div>
+          <div class="flex flex-col gap-5">
+            <Switch>
+              <Match when={entry.id === "music"}>
+                <MusicPage clip={props.clip} update={props.update} />
+              </Match>
+              <Match when={entry.id === "effects"}>
+                <SoundEffectsPage clip={props.clip} update={props.update} at={props.at} />
+              </Match>
+              <Match when={entry.id === "voice"}>
+                <AiVoicePage clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} onAdded={() => setPage("home")} />
+              </Match>
+            </Switch>
+          </div>
+        </>
+      )}
+    </Show>
+  );
+}
 
-  const add = () =>
-    pickMusic(async (file) => {
-      if (file.size > MOST_BYTES) return void toast(t("That file is too big"), { description: t("Pick one under 100 MB.") });
-      setReading(true);
-      try {
-        const seconds = await readSound(file);
-        if (!seconds) return void toast(t("That file can't be used as music"), { description: t("Try an MP3, WAV or M4A.") });
-        const id = newImageId();
-        await keepFile(id, file);
-        const name = file.name.replace(/\.[^.]+$/, "").trim() || t("Music");
-        props.update((clip) => {
-          clip.music = { file: id, name, seconds: Math.round(seconds * 100) / 100, from: 0, volume: clip.music?.volume ?? MUSIC_VOLUME, fadeIn: clip.music?.fadeIn ?? MUSIC_FADES.fadeIn, fadeOut: clip.music?.fadeOut ?? MUSIC_FADES.fadeOut, ...(clip.music?.at ? { at: clip.music.at } : {}) };
-        });
-      } catch (error) {
-        toast.error(t("The music couldn't be added"), { description: (error as Error).message });
-      } finally {
-        setReading(false);
-      }
+const addButton = "flex h-9 min-w-0 items-center gap-2 rounded-md bg-(--plane-layer-1) px-2.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-accent focus-ring disabled:opacity-60";
+
+function AddButton(props: { icon: JSX.Element; label: string; onClick(): void }) {
+  return (
+    <button type="button" class={addButton} onClick={props.onClick}>
+      <span class="shrink-0 text-muted-foreground">{props.icon}</span>
+      <span class="truncate">{props.label}</span>
+    </button>
+  );
+}
+
+function AudioHome(props: AudioProps) {
+  const effects = createMemo(() => (props.clip.effects ?? []).filter((effect) => !isSpoken(effect)));
+  const spoken = createMemo(() => (props.clip.effects ?? []).filter(isSpoken));
+  const setVolumes = (pick: (effect: ClipSoundEffect) => boolean, next: number) =>
+    props.update((clip) => {
+      for (const effect of clip.effects ?? []) if (pick(effect)) effect.volume = next;
     });
 
   return (
     <>
-      <Section title={t("Audio")}>
+      <Section title={t("Add")}>
+        <div class="grid grid-cols-2 gap-1.5">
+          <AddButton icon={<Music class="size-4" aria-hidden="true" />} label={t("Music")} onClick={() => setPage("music")} />
+          <AddButton icon={<PartyPopper class="size-4" aria-hidden="true" />} label={t("Sound effect")} onClick={() => setPage("effects")} />
+          <RecordVoice clip={props.clip} update={props.update} at={props.at} playing={props.playing} onPlay={props.onPlay} class={addButton} />
+          <AddButton icon={<Speech class="size-4" aria-hidden="true" />} label={t("Voiceover")} onClick={() => setPage("voice")} />
+        </div>
+      </Section>
+      <OnThisClip {...props} />
+      <Section title={t("Mix")}>
         <SliderRow
           label={t("Original audio")}
           value={percent(soundOf(props.clip))}
           min={0}
           max={100}
-          values={value(soundOf(props.clip) === 0 ? t("Muted") : t("{percent}%", { percent: percent(soundOf(props.clip)) }))}
+          values={shown(soundOf(props.clip) === 0 ? t("Muted") : t("{percent}%", { percent: percent(soundOf(props.clip)) }))}
           onChange={(next) =>
             props.update((clip) => {
               const share = Math.round(next) / 100;
@@ -90,9 +142,30 @@ export function AudioTab(props: AudioProps) {
             })
           }
         />
+        <Show when={props.audioTracks.length > 1}>
+          <TracksYouHear {...props} />
+        </Show>
+        <Show when={props.clip.music}>
+          {(music) => (
+            <VolumeRow
+              label={t("Music")}
+              value={music().volume}
+              onChange={(volume) =>
+                props.update((clip) => {
+                  if (clip.music) clip.music = { ...clip.music, volume };
+                })
+              }
+            />
+          )}
+        </Show>
+        <Show when={spoken().length}>
+          <VolumeRow label={t("Voices")} value={spoken()[0]?.volume ?? VOICEOVER_VOLUME} onChange={(share) => setVolumes(isSpoken, share)} />
+        </Show>
+        <Show when={effects().length}>
+          <VolumeRow label={t("Sound effects")} value={effects()[0]?.volume ?? EFFECT_VOLUME} onChange={(share) => setVolumes((effect) => !isSpoken(effect), share)} />
+        </Show>
         <SwitchRow
           label={t("Reduce noise")}
-          description={t("Takes out hum, fan noise and hiss.")}
           checked={!!props.clip.reduceNoise}
           disabled={soundOf(props.clip) === 0}
           onChange={(on) =>
@@ -104,7 +177,6 @@ export function AudioTab(props: AudioProps) {
         />
         <SwitchRow
           label={t("Even out loudness")}
-          description={t("As loud as other videos in the feed, without distortion.")}
           checked={!!props.clip.evenLoudness}
           disabled={soundOf(props.clip) === 0}
           onChange={(on) =>
@@ -114,79 +186,122 @@ export function AudioTab(props: AudioProps) {
             })
           }
         />
-        <FieldGroup label={t("Your own sound")}>
-          <div class="flex h-9 items-center rounded-md border border-(--border-input) bg-input transition-colors focus-within:border-primary hover:border-(--plane-border-strong)">
-            <button
-              type="button"
-              disabled={reading()}
-              class="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-1.5 pr-2 text-left text-xs outline-none disabled:opacity-60"
-              title={music() ? t("Replace") : undefined}
-              onClick={add}
-            >
-              <span class="grid size-6 shrink-0 place-items-center text-muted-foreground">
-                <Show when={!reading()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
-                  <Music class="size-4" aria-hidden="true" />
-                </Show>
-              </span>
-              <Show when={music()} fallback={<span class="text-muted-foreground">{t("Add music")}</span>}>
-                {(shown) => (
-                  <>
-                    <span class="min-w-0 flex-1 truncate text-foreground">{shown().name}</span>
-                    <span class="shrink-0 tabular-nums text-muted-foreground">{clock(shown().seconds)}</span>
-                  </>
-                )}
-              </Show>
-            </button>
-            <Show when={music()}>
-              <button
-                type="button"
-                class="mr-1 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-                aria-label={t("Remove music")}
-                title={t("Remove music")}
-                onClick={() =>
-                  props.update((clip) => {
-                    delete clip.music;
-                  })
-                }
-              >
-                <Icon name="trash" class="size-4" />
-              </button>
-            </Show>
-          </div>
-        </FieldGroup>
-        <Show when={music()}>
-          {(shown) => (
-            <>
-              <SongPart music={shown()} length={Math.min(shown().length ?? Infinity, clipLength(props.clip) - (shown().at ?? 0))} onFrom={(from) => setMusic({ from })} />
-              <SliderRow
-                label={t("Music volume")}
-                value={percent(shown().volume)}
-                min={0}
-                max={100}
-                values={value(t("{percent}%", { percent: percent(shown().volume) }))}
-                onChange={(next) => setMusic({ volume: Math.round(next) / 100 })}
-              />
-              <FadeSlider label={t("Fade in")} value={shown().fadeIn ?? 0} onChange={(fadeIn) => setMusic({ fadeIn })} />
-              <FadeSlider label={t("Fade out")} value={shown().fadeOut ?? 0} onChange={(fadeOut) => setMusic({ fadeOut })} />
-            </>
-          )}
-        </Show>
       </Section>
     </>
   );
 }
 
-function FadeSlider(props: { label: string; value: number; onChange(seconds: number): void }) {
+type Entry = { key: string; icon: JSX.Element; at: number; name: string; detail: string; open(): void; seek: number; remove(): void };
+
+/** Everything added to the clip, in the order it plays. */
+function OnThisClip(props: AudioProps) {
+  const entries = createMemo<Entry[]>(() => {
+    const clip = props.clip;
+    const list: Entry[] = [];
+    if (clip.music) {
+      list.push({
+        key: "music",
+        icon: <Music class="size-3.5" aria-hidden="true" />,
+        at: clip.music.at ?? 0,
+        name: clip.music.name,
+        detail: clock(musicSeconds(clip.music, clipLength(clip))),
+        seek: toBroadcast(clip, clip.music.at ?? 0),
+        open: () => setPage("music"),
+        remove: () =>
+          props.update((next) => {
+            delete next.music;
+          }),
+      });
+    }
+    for (const effect of clip.effects ?? []) {
+      const spoken = isSpoken(effect);
+      list.push({
+        key: effect.id,
+        icon: isVoiceover(effect) ? <Speech class="size-3.5" aria-hidden="true" /> : spoken ? <Mic class="size-3.5" aria-hidden="true" /> : <PartyPopper class="size-3.5" aria-hidden="true" />,
+        at: Math.max(0, effect.at - clip.start),
+        seek: effect.at,
+        name: isVoiceover(effect) ? effect.voice.text : spoken ? t("Your voice") : "sound" in effect ? t(effectLabel(effect)) : effectLabel(effect),
+        detail: isVoiceover(effect) ? voiceOf(effect.voice.voice).name : clock(effectPlays(effect), !spoken),
+        open: () => props.onSeek(effect.at),
+        remove: () =>
+          props.update((next) => {
+            next.effects = next.effects?.filter((other) => other.id !== effect.id);
+            if (!next.effects?.length) delete next.effects;
+          }),
+      });
+    }
+    return list.sort((a, b) => a.at - b.at);
+  });
+  const row = "flex min-w-0 items-center gap-2 rounded px-1 outline-none focus-ring";
   return (
-    <SliderRow
-      label={props.label}
-      value={props.value}
-      min={0}
-      max={MOST_FADE_SECONDS}
-      step={0.1}
-      values={value(props.value ? t("{seconds} s", { seconds: props.value.toFixed(1) }) : t("Off"))}
-      onChange={(next) => props.onChange(Math.round(next * 10) / 10)}
-    />
+    <Show when={entries().length}>
+      <Section title={t("On this clip")}>
+        <ul class="flex flex-col gap-1">
+          <For each={entries()}>
+            {(entry) => (
+              <li class="flex h-8 items-center gap-1 rounded-md bg-(--plane-layer-1) pr-1 pl-1.5 text-xs">
+                <span class="grid size-5 shrink-0 place-items-center text-muted-foreground">{entry.icon}</span>
+                <button
+                  type="button"
+                  class={`${row} h-6 shrink-0 tabular-nums text-muted-foreground hover:text-foreground`}
+                  title={t("Go to it")}
+                  onClick={() => props.onSeek(entry.seek)}
+                >
+                  {clock(entry.at, true)}
+                </button>
+                <button type="button" class={`${row} h-6 flex-1 text-left text-foreground hover:underline`} title={entry.name} onClick={entry.open}>
+                  <span class="truncate">{entry.name}</span>
+                </button>
+                <span class="shrink-0 tabular-nums text-muted-foreground">{entry.detail}</span>
+                <button
+                  type="button"
+                  class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+                  aria-label={t("Remove")}
+                  title={t("Remove")}
+                  onClick={entry.remove}
+                >
+                  <Icon name="trash" class="size-3.5" />
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Section>
+    </Show>
+  );
+}
+
+function TracksYouHear(props: AudioProps) {
+  return (
+    <FieldGroup label={t("Tracks you hear")}>
+      <div class="grid gap-1.5" style={{ "grid-template-columns": `repeat(${props.audioTracks.length}, minmax(0, 1fr))` }} role="group" aria-label={t("Tracks you hear")}>
+        <Index each={props.audioTracks}>
+          {(name, index) => {
+            const on = () => soundTracksOf(props.clip).includes(index + 1);
+            return (
+              <button
+                type="button"
+                aria-pressed={on()}
+                class="h-7 truncate rounded-md px-1 text-xs font-medium outline-none transition-colors focus-ring"
+                classList={{ "bg-primary text-primary-foreground": on(), "bg-(--plane-layer-1) text-muted-foreground hover:text-foreground": !on() }}
+                title={on() && soundTracksOf(props.clip).length === 1 ? t("One track stays on. Turn the volume down to mute the clip.") : undefined}
+                onClick={() =>
+                  props.update((clip) => {
+                    const now = soundTracksOf(clip);
+                    const next = on() ? now.filter((track) => track !== index + 1) : [...now, index + 1].sort((a, b) => a - b);
+                    if (!next.length) return;
+                    if (next.length === 1 && next[0] === 1) delete clip.soundTracks;
+                    else clip.soundTracks = next;
+                  })
+                }
+              >
+                {name() ?? t("Track {number}", { number: index + 1 })}
+              </button>
+            );
+          }}
+        </Index>
+      </div>
+    </FieldGroup>
   );
 }
 

@@ -20,8 +20,8 @@ import type { VoiceWord } from "@/lib/voiceover";
  */
 export type ClipSoundEffect = { id: string; at: number; volume: number; from?: number; length?: number } & EffectSound;
 
-/** What plays, and for how long. `voice`: typed words a voice reads, which the captions show too. */
-export type EffectSound = { seconds: number } & ({ sound: SoundFxId } | { file: string; name: string; voice?: SpokenWords });
+/** What plays, and for how long. `voice`: typed words a voice reads, which the captions show too. `recorded`: the person's own voice, from their microphone. */
+export type EffectSound = { seconds: number } & ({ sound: SoundFxId } | { file: string; name: string; voice?: SpokenWords; recorded?: true });
 
 /** `voice`: the voice's id; `words`: their times from the voice's start. */
 export type SpokenWords = { voice: string; text: string; words: VoiceWord[] };
@@ -35,6 +35,9 @@ export type CaptionVoice = { voice: string; volume?: number; made?: { text: stri
 export type Voiceover = ClipSoundEffect & { file: string; name: string; voice: SpokenWords };
 
 export const isVoiceover = (effect: ClipSoundEffect): effect is Voiceover => "file" in effect && !!effect.voice;
+
+/** A voice over the clip, made from typed words or recorded, with its own volume apart from the sound effects. */
+export const isSpoken = (effect: ClipSoundEffect): effect is ClipSoundEffect & { file: string; name: string } => "file" in effect && (!!effect.voice || !!effect.recorded);
 
 /** Voices read over what's heard, at full loudness. */
 export const VOICEOVER_VOLUME = 1;
@@ -60,6 +63,20 @@ export function soundFxSeconds(id: SoundFxId): number {
 
 /** Seconds it plays: its `length`, or until the sound ends. */
 export const effectPlays = (effect: Pick<ClipSoundEffect, "seconds" | "from" | "length">) => Math.max(0, Math.min(effect.length ?? Infinity, effect.seconds - (effect.from ?? 0)));
+
+/** Where a sound added at `at` goes: after the sounds already starting there, so a second one isn't hidden under the first. */
+export function nextEffectAt(clip: CutClip & { effects?: ClipSoundEffect[] }, at: number): number {
+  const latest = clip.end - 0.05;
+  const asked = round(Math.min(latest, Math.max(clip.start, at)));
+  const sounds = (clip.effects ?? []).filter((effect) => !isSpoken(effect));
+  let when = asked;
+  for (let there = sounds.find((effect) => Math.abs(effect.at - when) < 0.05); there; there = sounds.find((effect) => Math.abs(effect.at - when) < 0.05)) {
+    const after = round(toBroadcast(clip, toClipTime(clip, there.at) + effectPlays(there)));
+    if (after <= when || after > latest) return asked;
+    when = after;
+  }
+  return when;
+}
 
 /** A made sound's label, or the name of a file of one's own. */
 export const effectLabel = (effect: ClipSoundEffect) => ("sound" in effect ? (SOUND_FX.find((entry) => entry.id === effect.sound)?.label ?? effect.sound) : effect.name);

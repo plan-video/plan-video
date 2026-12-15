@@ -18,6 +18,7 @@ import { findMultiKills, isValorant } from "./kills.mjs";
 import { chatCommandsOf, clipWordsOf, findSaid, findTyped, markedWindows, MOST_MARKED, restOfStream } from "./said.mjs";
 import { StreamError } from "./hls.mjs";
 import { kickVideoId } from "./kick.mjs";
+import { musicFromLink, parseMusicLink } from "./music.mjs";
 import { inboxOf, knownInbox } from "./inboxes.mjs";
 import { apart, chatSummary, pickWindows, reactionIn, reactions, slowChat, thinChat, usual, viewersCut, wholeSentences, withReaction } from "./signals.mjs";
 import { withoutVoiceLines } from "./voice-lines.mjs";
@@ -1137,6 +1138,44 @@ export async function handleStream(req, res, env, fetchImpl = fetch) {
     json(res, 200, { video });
   } finally {
     res.off("close", stop);
+  }
+}
+
+/** Music links read at once; more wait their turn. */
+const musicLine = new Line(3, 20);
+
+/** `?link=` a YouTube or SoundCloud link: its sound as an M4A, its title in `X-Music-Title`. */
+export async function handleMusic(req, res, env, { read = musicFromLink } = {}) {
+  if (req.method !== "GET") throw new Refused(405, "Use GET.");
+  const user = await userFor(req, env);
+  const link = parseMusicLink(new URL(req.url, "http://clips").searchParams.get("link") ?? "");
+  if (!link) throw new Refused(400, "Paste a link to a song or video on YouTube or SoundCloud.");
+  limit(`music:${user.id}`, 30, 3600, "That's a lot of music for one hour. Try again later.");
+  const abort = new AbortController();
+  const stop = () => abort.abort(new Error("The page was closed."));
+  res.on("close", stop);
+  const dir = await mkdtemp(join(env.tmpDir || tmpdir(), "music-"));
+  try {
+    await musicLine.take(abort.signal);
+    let found;
+    try {
+      found = await read(link, dir, env, abort.signal);
+    } finally {
+      musicLine.give();
+    }
+    const { size } = await stat(found.path);
+    res.writeHead(200, {
+      "Content-Type": "audio/mp4",
+      "Content-Length": size,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Music-Title": encodeURIComponent(found.title),
+      "Access-Control-Expose-Headers": "X-Music-Title",
+    });
+    await new Promise((resolve, reject) => createReadStream(found.path).on("error", reject).on("end", resolve).pipe(res));
+  } finally {
+    res.off("close", stop);
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 

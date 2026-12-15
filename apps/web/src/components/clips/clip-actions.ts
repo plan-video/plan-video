@@ -10,7 +10,7 @@ import { findProject } from "@/components/publish/project-picker";
 import { getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
 import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { soundStretch } from "@/lib/clip-audio";
-import { clipEffects, isVoiceover } from "@/lib/clip-sound-effects";
+import { clipEffects, isSpoken } from "@/lib/clip-sound-effects";
 import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 import { chatBoxBand, chatLookOf, chatMotion, chatPlaces, chatStackSpans, clipChats, drawChat, paintChatBox, type ClipChatLook } from "@/lib/clip-chat-messages";
@@ -102,7 +102,7 @@ async function clipMusicFile(clip: ClipEdit): Promise<PostOptions["music"]> {
   const seconds = musicSeconds(music, length);
   if (seconds <= 0 || music.volume <= 0) return undefined;
   const found = await uploadedFile(music.file).catch(() => {
-    throw new Error(t("This clip's music isn't on this device any more. Add it again in the Sound tab."));
+    throw new Error(t("This clip's music isn't on this device any more. Add it again in the Audio tab."));
   });
   const stretch = await soundStretch(found, music.from, seconds, (at) => musicFade(music, at, length));
   if (!stretch) throw new Error(t("The music couldn't be read. Try another file."));
@@ -131,12 +131,12 @@ async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions[
   const made = (sound: SoundFxId) => Promise.resolve(soundFxFile(sound));
   const own = (id: string, voice: boolean) =>
     uploadedFile(id).catch(() => {
-      throw new Error(voice ? t("A voiceover on this clip isn't on this device any more. Make it again in the Voice tab.") : t("A sound effect on this clip isn't on this device any more. Add it again in the Sound tab."));
+      throw new Error(voice ? t("A voiceover on this clip isn't on this device any more. Make it again in the Audio tab.") : t("A sound effect on this clip isn't on this device any more. Add it again in the Audio tab."));
     });
   const fileOf = (key: string, read: () => Promise<File>) => files.get(key) ?? (files.set(key, read()), files.get(key)!);
   return Promise.all(
     clipEffects(clip).map(async ({ effect, start, end }) => {
-      const voice = isVoiceover(effect) || effect.id === "hook-voice" || /^(text|caption)-voice:/.test(effect.id);
+      const voice = isSpoken(effect) || effect.id === "hook-voice" || /^(text|caption)-voice:/.test(effect.id);
       const file = await ("sound" in effect ? fileOf(`fx:${effect.sound}`, () => made(effect.sound)) : fileOf(effect.file, () => own(effect.file, voice)));
       return { file, start, end, volume: effect.volume, ...(voice ? { name: t("Voiceover") } : {}), ...(effect.from ? { sourceIn: effect.from } : {}) };
     }),

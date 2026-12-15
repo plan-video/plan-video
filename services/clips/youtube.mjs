@@ -36,7 +36,7 @@ export function parseYouTubeLink(input) {
   return null;
 }
 
-function run(command, args, { timeout = 120_000, signal, onLine } = {}) {
+export function run(command, args, { timeout = 120_000, signal, onLine } = {}) {
   return new Promise((resolve, reject) => {
     // Its own process group: the standalone yt-dlp is a launcher plus a worker, and only a polite stop
     // to both lets the launcher delete the copy of itself it unpacked.
@@ -100,7 +100,7 @@ export function downloadShare(line) {
 }
 
 // The service has no home folder for yt-dlp's cache. YouTube needs a JavaScript runtime, and yt-dlp only looks for deno itself.
-const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", "--js-runtimes", `node:${process.execPath}`, ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
+export const ytArgs = (env) => ["--no-update", "--no-warnings", "--no-cache-dir", "--js-runtimes", `node:${process.execPath}`, ...(env.ytdlpCookies ? ["--cookies", env.ytdlpCookies] : [])];
 
 // Up since 2009 and seen everywhere: when it can't be read, no YouTube link can.
 const CHECK_VIDEO = "dQw4w9WgXcQ";

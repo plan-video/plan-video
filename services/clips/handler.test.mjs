@@ -2,9 +2,12 @@ import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { PassThrough, Readable } from "node:stream";
 import assert from "node:assert/strict";
+import { readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { wav } from "./audio.mjs";
-import { handleChannel, handleEmote, handleGif, handleScan, Limits, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
+import { handleChannel, handleEmote, handleGif, handleMusic, handleScan, Limits, Line, scan, secondLook, sweepScans, tenorGif } from "./handler.mjs";
 
 const VOD = "2940471411";
 const env = { transcribeUrl: "http://transcribe.test/api/transcribe", agentUrl: "http://agent.test/api/agent/moments", scanKey: "scan-key" };
@@ -1130,4 +1133,52 @@ test("a stopped scan calls off its requests in flight, and doesn't ask the agent
   const sheetOf = async () => (stop.abort(new Error("Stopped.")), null);
   await assert.rejects(scan({ vod: VOD }, { req, user, env, say: () => {}, fetchImpl, sound, sheetOf, signal: stop.signal }), /Stopped/);
   assert.equal(calls.agents, 0);
+});
+
+test("music from a link is sent with its title, and a failed read frees its place and its folder", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (new URL(url).pathname === "/auth/v1/user") return Response.json({ id: `u-${Math.random().toString(36).slice(2)}`, email: "someone@gmail.com" });
+    throw new Error(`unexpected call ${url}`);
+  });
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false, tmpDir: tmpdir() };
+  const dirs = [];
+  const ask = (read) => {
+    const res = new PassThrough();
+    const sent = [];
+    res.on("data", (chunk) => sent.push(chunk));
+    res.writeHead = (status, headers) => Object.assign(res, { status, headers });
+    const req = { method: "GET", url: "/api/clips/music?link=https%3A%2F%2Fyoutu.be%2FjNQXAC9IVRw", headers: { authorization: "Bearer music-person" } };
+    const done = handleMusic(req, res, db, {
+      read: async (link, dir) => {
+        dirs.push(dir);
+        return read(link, dir);
+      },
+    });
+    return { res, done, body: () => Buffer.concat(sent).toString() };
+  };
+  // More failures than the line has places: a leaked place would leave the last read waiting forever.
+  for (let i = 0; i < 4; i++) await assert.rejects(ask(async () => Promise.reject(Object.assign(new Error("YouTube couldn't be read."), { status: 502 }))).done, { status: 502 });
+  const ok = ask(async (link, dir) => {
+    assert.equal(link.url, "https://www.youtube.com/watch?v=jNQXAC9IVRw");
+    const path = join(dir, "music.m4a");
+    await writeFile(path, "sound");
+    return { title: "Ünïcode – song", path };
+  });
+  await ok.done;
+  assert.equal(ok.res.status, 200);
+  assert.equal(decodeURIComponent(ok.res.headers["X-Music-Title"]), "Ünïcode – song");
+  assert.equal(ok.body(), "sound");
+  const left = new Set(await readdir(tmpdir()));
+  assert.deepEqual(dirs.filter((dir) => left.has(dir.split("/").pop())), [], "every folder was removed");
+});
+
+test("music is only read for someone signed in, and only from YouTube or SoundCloud", async (t) => {
+  let read = false;
+  const anonymous = { method: "GET", url: "/api/clips/music?link=https%3A%2F%2Fyoutu.be%2FjNQXAC9IVRw", headers: {} };
+  await assert.rejects(handleMusic(anonymous, new PassThrough(), env, { read: async () => (read = true) }), { status: 401 });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ id: "u-link", email: "someone@gmail.com" }));
+  const db = { ...env, supabaseUrl: "https://db.test", supabaseAnonKey: "anon", requireInvite: false };
+  const elsewhere = { method: "GET", url: "/api/clips/music?link=http%3A%2F%2F169.254.169.254%2Flatest", headers: { authorization: "Bearer link-person" } };
+  await assert.rejects(handleMusic(elsewhere, new PassThrough(), db, { read: async () => (read = true) }), { status: 400 });
+  assert.equal(read, false);
 });

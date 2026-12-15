@@ -5,7 +5,7 @@
 import AtSign from "lucide-solid/icons/at-sign";
 import AudioLines from "lucide-solid/icons/audio-lines";
 import Crosshair from "lucide-solid/icons/crosshair";
-import Music from "lucide-solid/icons/eighth-notes";
+import Music from "lucide-solid/icons/sixteenth-notes";
 import FishingHook from "lucide-solid/icons/fishing-hook";
 import MessageSquare from "lucide-solid/icons/message-square";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -25,6 +25,7 @@ import { t } from "@/lib/i18n";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
+import { openAudioPage } from "./clip-audio-tab";
 import { inspectorTab, showInspectorTab } from "./clip-inspector";
 import { TAG_EXTENSION } from "./clip-tag-tab";
 import { setEditingText } from "./clip-text-tab";
@@ -94,10 +95,8 @@ function inFocus(item: LaneItem): boolean {
       return freePicture(item);
     case "effects":
       return item.kind === "visual";
-    case "sound":
-      return item.kind === "music" || (item.kind === "sound" && !isVoiceover(item.effect));
-    case "voice":
-      return item.kind === "sound" && isVoiceover(item.effect);
+    case "audio":
+      return item.kind === "music" || item.kind === "sound";
     case "extras": {
       const open = openedExtension();
       const extension = item.kind === "chat" ? CHAT_EXTENSION : item.kind === "tag" ? TAG_EXTENSION : item.kind === "kill" ? KILLFEED_EXTENSION : undefined;
@@ -273,9 +272,11 @@ export function ClipLanes(props: ClipLanesProps) {
         showInspectorTab("effects");
         return openVisualEffect(item.effect.id);
       case "sound":
-        return showInspectorTab(isVoiceover(item.effect) ? "voice" : "sound");
+        openAudioPage("home");
+        return showInspectorTab("audio");
       case "music":
-        return showInspectorTab("sound");
+        openAudioPage("music");
+        return showInspectorTab("audio");
       case "tag":
       case "chat":
       case "kill":

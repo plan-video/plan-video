@@ -99,21 +99,32 @@ export async function readSound(file: Blob): Promise<number | null> {
   }
 }
 
-/** `seconds` of the file from `from`, placed by their timestamps, in up to two channels. Null when it has no audio this browser can play. */
-export async function readStretch(file: Blob, from: number, seconds: number): Promise<{ channels: Float32Array[]; sampleRate: number } | null> {
+/**
+ * `seconds` of the file from `from`, placed by their timestamps, in up to two channels: its main track, or the
+ * 1-based `tracks` mixed together at the first one's rate. Null when none has audio this browser can play.
+ */
+export async function readStretch(file: Blob, from: number, seconds: number, tracks?: number[]): Promise<{ channels: Float32Array[]; sampleRate: number } | null> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
   try {
-    const track = await input.getPrimaryAudioTrack();
-    if (!track || !(await track.canDecode())) return null;
-    const sampleRate = track.sampleRate;
-    const count = Math.min(2, track.numberOfChannels) || 1;
+    const all = tracks?.length ? await input.getAudioTracks() : [];
+    const picked = tracks?.length ? tracks.map((track) => all[track - 1]).filter((track): track is InputAudioTrack => !!track) : [await input.getPrimaryAudioTrack()].filter((track): track is InputAudioTrack => !!track);
+    const playable: InputAudioTrack[] = [];
+    for (const track of picked) if (await track.canDecode()) playable.push(track);
+    if (!playable.length) return null;
+    const sampleRate = playable[0]!.sampleRate;
+    const count = Math.min(2, Math.max(...playable.map((track) => track.numberOfChannels))) || 1;
     const length = Math.round(seconds * sampleRate);
     const channels = Array.from({ length: count }, () => new Float32Array(length));
-    for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(from, from + seconds)) {
-      const offset = Math.round((timestamp - from) * buffer.sampleRate);
-      for (let channel = 0; channel < count; channel++) {
-        const data = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
-        for (let i = Math.max(0, -offset); i < data.length && offset + i < length; i++) channels[channel]![offset + i] = data[i] ?? 0;
+    for (const track of playable) {
+      const step = track.sampleRate / sampleRate;
+      for await (const { buffer, timestamp } of new AudioBufferSink(track).buffers(from, from + seconds)) {
+        const offset = Math.round((timestamp - from) * sampleRate);
+        const size = Math.floor(buffer.length / step);
+        for (let channel = 0; channel < count; channel++) {
+          const data = buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1));
+          const into = channels[channel]!;
+          for (let i = Math.max(0, -offset); i < size && offset + i < length; i++) into[offset + i]! += data[step === 1 ? i : Math.round(i * step)] ?? 0;
+        }
       }
     }
     return { channels, sampleRate };
