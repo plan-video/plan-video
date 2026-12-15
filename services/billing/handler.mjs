@@ -348,6 +348,12 @@ async function scheduleSwitch(env, sub, price, extras = 0, extrasPrice) {
   return updated.phases[1].start_date * 1000;
 }
 
+/** Stripe's page for the subscription's unpaid bill, where a declined card can be changed or a bank's check passed. */
+async function openInvoiceUrl(env, sub) {
+  const full = await stripe(env, "GET", `/subscriptions/${sub.id}`, { expand: ["latest_invoice"] });
+  return full.latest_invoice?.status === "open" ? full.latest_invoice.hosted_invoice_url ?? null : null;
+}
+
 async function subscriptionsOf(env, customer) {
   const list = await stripe(env, "GET", "/subscriptions", {
     customer,
@@ -586,8 +592,7 @@ async function checkout(env, user, body) {
   if (current) {
     // What's owed comes first: a switch would bill on top of it and leave the plan still waiting.
     if (unpaidAfterTrial(current.sub)) {
-      const sub = await stripe(env, "GET", `/subscriptions/${current.sub.id}`, { expand: ["latest_invoice"] });
-      const owed = sub.latest_invoice?.status === "open" ? sub.latest_invoice.hosted_invoice_url : undefined;
+      const owed = await openInvoiceUrl(env, current.sub);
       if (owed) return { pay: owed };
     }
     // By plan rather than price: someone on an older price of the same plan keeps it.
@@ -723,6 +728,8 @@ async function account(env, user) {
         status: best.sub.status,
         scheduled: await scheduledChange(env, best.sub),
         trialEnd: isTrial(best.sub) && best.sub.trial_end ? best.sub.trial_end * 1000 : null,
+        payUrl: best.sub.status === "past_due" ? await openInvoiceUrl(env, best.sub) : null,
+        owed: unpaidAfterTrial(best.sub),
       }
     : null;
 
