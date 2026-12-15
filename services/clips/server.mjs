@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 
 import { handleChannel, handleChat, handleEmote, handleGif, handlePlay, handleScan, handleStream, handleVideo, handleViewers, json, Refused } from "./handler.mjs";
 import { StreamError } from "./hls.mjs";
-import { keepThrowawayDomainsFresh } from "./throwaway.mjs";
 import { watchYouTube } from "./youtube.mjs";
 
 const PORT = 8800;
@@ -74,5 +73,4 @@ const server = createServer((req, res) => {
 server.requestTimeout = 900_000;
 server.headersTimeout = 15_000;
 const HOST = clips.HOST || "127.0.0.1";
-keepThrowawayDomainsFresh();
 server.listen(PORT, HOST, () => console.log(`clips listening on ${HOST}:${PORT}`));
