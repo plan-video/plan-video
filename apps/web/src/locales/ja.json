@@ -865,6 +865,7 @@
   "This is my channel": "これは自分のチャンネルです",
   "{name}'s new streams will show up in Clip Studio": "{name} の新しい配信が Clip Studio に表示されます",
   "Why didn't these clips work for you?": "これらのクリップが合わなかった理由は？",
+  "Why didn't last time's clips work for you?": "前回のクリップが合わなかった理由は？",
   "The moments weren't good": "場面がよくなかった",
   "They start or end in the wrong place": "始まりか終わりの位置がずれている",
   "It isn't my stream": "自分の配信ではない",

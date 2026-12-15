@@ -13,6 +13,7 @@ const DashboardCalendarView = lazy(() => import("@/components/calendar/calendar-
 const DashboardConnectionsView = lazy(() => import("@/components/dashboard/connections-view").then((module) => ({ default: module.DashboardConnectionsView })));
 const DashboardAnalyticsView = lazy(() => import("@/components/dashboard/analytics-view").then((module) => ({ default: module.DashboardAnalyticsView })));
 const DashboardClipsView = lazy(() => import("@/components/clips/clips-view").then((module) => ({ default: module.DashboardClipsView })));
+const WhyNoClip = lazy(() => import("@/components/clips/why-no-clip").then((module) => ({ default: module.WhyNoClip })));
 const DashboardVaultView = lazy(() => import("@/components/dashboard/vault-view").then((module) => ({ default: module.DashboardVaultView })));
 const DashboardTemplatesView = lazy(() => import("@/components/dashboard/templates-view").then((module) => ({ default: module.DashboardTemplatesView })));
 const DashboardPlugsView = lazy(() => import("@/components/dashboard/plugs-view").then((module) => ({ default: module.DashboardPlugsView })));
@@ -999,6 +1000,9 @@ export function DashboardPage() {
                   <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips"} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
+              <Suspense>
+                <WhyNoClip />
+              </Suspense>
               <Show when={onCalendar() || view() === "queue"}>
                 <button
                   type="button"

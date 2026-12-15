@@ -865,6 +865,7 @@
   "This is my channel": "C’est ma chaîne",
   "{name}'s new streams will show up in Clip Studio": "Les nouveaux streams de {name} apparaîtront dans Clip Studio",
   "Why didn't these clips work for you?": "Pourquoi ces clips ne vous ont-ils pas convenu ?",
+  "Why didn't last time's clips work for you?": "Pourquoi les clips de la dernière fois ne vous ont-ils pas convenu ?",
   "The moments weren't good": "Les moments n’étaient pas bons",
   "They start or end in the wrong place": "Ils commencent ou finissent au mauvais endroit",
   "It isn't my stream": "Ce n’est pas mon stream",
