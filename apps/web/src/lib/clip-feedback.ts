@@ -2,9 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Tells plan.video what happens to the clips Clip Studio finds (watched, made, downloaded, scheduled, removed)
-// and whose channel they came from, so the finder can learn which ones people want. Clips found by plan.video
-// only: not added by hand, viewers' or uploads. Best effort: a failure is dropped, and the next save sends
+// Tells plan.video what happens to the clips Clip Studio finds (watched, made, downloaded, scheduled, removed),
+// whose channel they came from and, when none was taken, why, so the finder can learn which ones people want.
+// Clips found by plan.video only: not added by hand, viewers' or uploads. Best effort: a failure is dropped, and the next save sends
 // what changed again.
 
 import type { ClipEdit, ClipStream } from "@/lib/clip-studio";
@@ -33,10 +33,14 @@ export type FeedbackRow = {
   scheduled: boolean;
   removed: boolean;
   project_key: string | null;
+  why: ClipWhy | null;
 };
 
-const CHANGING = ["clip_start", "clip_end", "made", "downloaded", "scheduled", "removed", "project_key", "own", "watched"] as const;
+const CHANGING = ["clip_start", "clip_end", "made", "downloaded", "scheduled", "removed", "project_key", "own", "watched", "why"] as const;
 type Changing = Pick<FeedbackRow, (typeof CHANGING)[number]>;
+
+/** The person's answer on leaving a stream without taking a clip: the moments, the cuts, someone else's stream, or only looking. */
+export type ClipWhy = "moments" | "cut" | "not_mine" | "looking";
 
 export type ClipKind = "command" | "said" | "kills" | "viewers" | "picked";
 
@@ -57,7 +61,7 @@ const round = (value: number) => Math.round(value * 10) / 10;
 const scoreOf = (score: number | null) => (typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : null);
 
 /** What changes as the person works on a clip; `null` for one they removed, which keeps the rest as they were. */
-export function changingOf(clip: ClipEdit | null, before?: Changing, own = false): Changing | null {
+export function changingOf(clip: ClipEdit | null, before?: Changing, own = false, why: ClipWhy | null = null): Changing | null {
   if (!clip) return before ? { ...before, removed: true } : null;
   return {
     clip_start: round(clip.start),
@@ -69,6 +73,7 @@ export function changingOf(clip: ClipEdit | null, before?: Changing, own = false
     project_key: clip.project?.key ?? null,
     own,
     watched: round(clip.watched ?? 0),
+    why,
   };
 }
 
@@ -98,12 +103,18 @@ export function feedbackRows(stream: ClipStream, known: ReadonlyMap<string, Feed
         kind: clipKind(clip),
         channel,
       }),
-      ...changingOf(clip, undefined, own)!,
+      ...changingOf(clip, undefined, own, stream.why ?? null)!,
     });
   }
   const here = new Set(clips.map((clip) => clip.id));
-  for (const had of known.values()) if (!here.has(had.id) && had.video === where.video && !had.removed) rows.push({ ...had, ...changingOf(null, had)! });
+  for (const had of known.values()) if (!here.has(had.id) && had.video === where.video && !had.removed) rows.push({ ...had, ...changingOf(null, had)!, why: stream.why ?? had.why });
   return rows;
+}
+
+/** Worth asking why: the stream has found clips and the person made, downloaded and scheduled none of them. */
+export function noneTaken(stream: Pick<ClipStream, "clips">): boolean {
+  const clips = stream.clips.filter(found);
+  return clips.length > 0 && !clips.some((clip) => clip.project || clip.downloaded || clip.scheduled);
 }
 
 const same = (a: FeedbackRow, b: FeedbackRow) => CHANGING.every((key) => a[key] === b[key]);
@@ -130,13 +141,13 @@ async function knownFor(userId: string, stream: ClipStream): Promise<Map<string,
   const where = videoOf(stream.video.id)!;
   const { data, error } = await supabase!
     .from("clip_feedback")
-    .select("id, source, video, found_start, found_end, rank, score, marks, kind, channel, own, watched, clip_start, clip_end, made, downloaded, scheduled, removed, project_key")
+    .select("id, source, video, found_start, found_end, rank, score, marks, kind, channel, own, watched, clip_start, clip_end, made, downloaded, scheduled, removed, project_key, why")
     .eq("user_id", userId)
     .eq("source", where.source)
     .eq("video", where.video);
   if (error) throw error;
-  // Rows sent before `own` and `watched` were have neither.
-  const known = new Map((data as FeedbackRow[]).map((row) => [row.id, { ...row, own: row.own ?? false, watched: row.watched ?? 0 }]));
+  // Rows sent before `own`, `watched` and `why` were have none of them.
+  const known = new Map((data as FeedbackRow[]).map((row) => [row.id, { ...row, own: row.own ?? false, watched: row.watched ?? 0, why: row.why ?? null }]));
   sent.set(key, known);
   return known;
 }
@@ -167,6 +178,7 @@ export function reportClips(userId: string | undefined, stream: ClipStream): voi
   clearTimeout(waiting.get(key));
   const copy = {
     video: { ...stream.video },
+    why: stream.why,
     clips: stream.clips.filter(found).map(({ id, from, start, end, score, marks, typed, said, kills, parts, project, downloaded, scheduled, watched }) => ({ id, from, start, end, score, marks, typed, said, kills, parts, project, downloaded, scheduled, watched })),
   } as ClipStream;
   waiting.set(

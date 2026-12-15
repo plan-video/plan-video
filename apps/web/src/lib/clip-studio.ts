@@ -34,7 +34,7 @@ import type { KillfeedAnimation } from "@/engine/killfeed";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
 import type { ChannelClip, Heard, HeardWord, Listened, ScanFind, ScanRange, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
-import { reportClips } from "@/lib/clip-feedback";
+import { reportClips, type ClipWhy } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
   id: string;
@@ -295,6 +295,8 @@ export type ClipStream = {
   chatAsked?: number;
   /** Everything transcribed of the stream so far, for searching it. Streams found before it was kept have none. */
   heard?: Heard;
+  /** Asked once, on leaving a stream without taking any of its clips. */
+  why?: ClipWhy;
   clips: ClipEdit[];
   createdAt: number;
   updatedAt: number;

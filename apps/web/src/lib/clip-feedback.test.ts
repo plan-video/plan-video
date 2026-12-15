@@ -4,8 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { clipKind, feedbackRows, type FeedbackRow } from "./clip-feedback";
+import { clipKind, feedbackRows, noneTaken, type FeedbackRow } from "./clip-feedback";
 import { addedClip, clipFromMoment, type ClipStream } from "./clip-studio";
+import { channelOfStream } from "./stream-channels";
 
 import type { StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -40,6 +41,31 @@ describe("clip feedback", () => {
       { ...base, parts: { viewers: [0, 25], chat: [10, 20] } },
     ] satisfies StreamMoment[];
     expect(kinds.map((each) => clipKind(clipFromMoment(each, video)))).toEqual(["command", "said", "kills", "viewers", "picked"]);
+  });
+
+  it("asks why only when none of the found clips was taken, and sets the answer on all of them, the removed included", () => {
+    const a = clipFromMoment(moment(100, 80), video);
+    const b = clipFromMoment(moment(500, 60), video);
+    const stream: ClipStream = { video, clips: [a, b, addedClip(900, 20, video, "mine")], createdAt: 0, updatedAt: 0 };
+    expect(noneTaken(stream)).toBe(true);
+    expect(noneTaken({ clips: [a, { ...b, downloaded: true }] })).toBe(false);
+    expect(noneTaken({ clips: [a, { ...b, scheduled: true }] })).toBe(false);
+    expect(noneTaken({ clips: [{ ...a, project: { key: "p1", made: "x" } }] })).toBe(false);
+    expect(noneTaken({ clips: [addedClip(900, 20, video, "mine")] })).toBe(false);
+
+    const first = feedbackRows(stream, new Map());
+    expect(first.map((row) => row.why)).toEqual([null, null]);
+    const known = new Map<string, FeedbackRow>(first.map((row) => [row.id, row]));
+    const answered = feedbackRows({ ...stream, clips: [a], why: "cut" }, known);
+    expect(answered.map((row) => [row.id, row.why, row.removed])).toEqual([[a.id, "cut", false], [b.id, "cut", true]]);
+  });
+
+  it("names a stream's channel as Clip Studio's channels hold it, and no YouTube channel known only by id", () => {
+    expect(channelOfStream({ id: "123", login: "Tarik", channel: "tarik" })).toEqual({ source: "twitch", login: "tarik", name: "tarik", picture: null });
+    expect(channelOfStream(video)).toMatchObject({ source: "kick", login: "some_one", name: "X" });
+    expect(channelOfStream({ id: "yt:abc", login: "@SomeOne", channel: "Some One" })).toMatchObject({ source: "youtube", login: "@SomeOne" });
+    expect(channelOfStream({ id: "yt:abc", login: "UCabc", channel: "Some One" })).toBeNull();
+    expect(channelOfStream({ id: "123", login: " ", channel: "x" })).toBeNull();
   });
 
   it("sends nothing for a stream whose id it can't name", () => {

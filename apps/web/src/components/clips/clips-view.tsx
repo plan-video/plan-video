@@ -23,6 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
+import { noneTaken, type ClipWhy } from "@/lib/clip-feedback";
 import { addedClip, clipOfViewer, clock, deleteStream, duplicateClip, heardOf, isViewerClip, loadStreams, saveStream, viewerClipStream, withHeard, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
@@ -56,6 +57,7 @@ import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 import { FindClipsSheet, type FindAsk, type FindChoice, type StreamShown } from "./find-clips-sheet";
+import { WhyNoClip, markWhyAsked, whyAsked } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
 
@@ -72,6 +74,8 @@ function vodOf(link: string): string | null {
 }
 
 const SAVE_AFTER_MS = 400;
+/** Less time in a stream than this isn't a look at its clips, so leaving it isn't asked about. */
+const LOOKED_MS = 20_000;
 
 export function DashboardClipsView() {
   const auth = useAuth();
@@ -170,6 +174,34 @@ export function DashboardClipsView() {
   const chatRemove = (ids: ReadonlySet<string>) => changeChat((clips) => clips.filter((clip) => !ids.has(clip.id)), t("{count} removed", { count: ids.size }));
 
   const vod = () => (typeof params.vod === "string" ? params.vod : undefined);
+  // Leaving a stream after a look, with none of its clips taken, asks why once per person. Runs before the
+  // stream below is swapped, so `open.stream` is still the one left.
+  const [askingWhy, setAskingWhy] = createSignal<ClipStream | null>(null);
+  let openedAt = Date.now();
+  createEffect(
+    on(vod, (_id, before) => {
+      const looked = Date.now() - openedAt >= LOOKED_MS;
+      openedAt = Date.now();
+      const uid = userId();
+      if (!before || !looked || !uid || inGuestMode() || whyAsked(uid)) return;
+      const left = open.stream?.video.id === before ? unwrap(open.stream) : streams().find((stream) => stream.video.id === before);
+      if (!left || left.why || !noneTaken(left)) return;
+      markWhyAsked(uid);
+      setAskingWhy(structuredClone(left));
+      track("clips_why_shown");
+    }),
+  );
+  const answerWhy = (why: ClipWhy | null) => {
+    const left = askingWhy();
+    setAskingWhy(null);
+    if (!left) return;
+    track("clips_why_answered", { answer: why ?? "skipped" });
+    const saved = streams().find((stream) => stream.video.id === left.video.id);
+    if (!why || !saved) return;
+    const answered: ClipStream = { ...structuredClone(saved), why };
+    void saveStream(userId(), answered).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
+    setStreams((list) => list.map((stream) => (stream.video.id === answered.video.id ? answered : stream)));
+  };
   // The start page says why a scan failed under the link box; with a stream open, that isn't on screen.
   createEffect(on(scanFailure, (said) => said && vod() && toast.error(said), { defer: true }));
   createEffect(
@@ -684,6 +716,7 @@ export function DashboardClipsView() {
           )}
         </Show>
       </DashboardPageHeader>
+      <WhyNoClip stream={askingWhy()} onAnswer={answerWhy} />
       <FindClipsSheet
         ask={asking()}
         spent={findSpent()}

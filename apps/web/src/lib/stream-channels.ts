@@ -96,6 +96,15 @@ export function saveStreamChannel(channel: Omit<StreamChannel, "id" | "createdAt
   return next;
 }
 
+/** The channel a stream is on, as Clip Studio's channels would hold it; its picture comes when the channel's tab first loads. */
+export function channelOfStream(video: { id: string; source?: StreamSource; login: string; channel: string }): Omit<StreamChannel, "id" | "createdAt"> | null {
+  const source: StreamSource = video.source ?? (video.id.startsWith("kick:") ? "kick" : video.id.startsWith("yt:") ? "youtube" : "twitch");
+  const login = video.login.trim();
+  // A YouTube video can name its channel by id; only an @name reads back as the same channel.
+  if (!login || (source === "youtube" && !login.startsWith("@"))) return null;
+  return { source, login: source === "youtube" ? login : login.toLowerCase(), name: video.channel.trim() || login, picture: null };
+}
+
 /** Brings a saved channel's name and picture up to date; one removed meanwhile stays removed. */
 export function refreshStreamChannel(channel: Omit<StreamChannel, "id" | "createdAt">) {
   const id = streamChannelId(channel.source, channel.login);

@@ -33,7 +33,7 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### Your channels
 
-**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Recent** with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices.
+**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Recent** with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices. You can also add one as you find clips: turn on **This is my channel** before pressing **Find clips**.
 
 ### What it can read
 

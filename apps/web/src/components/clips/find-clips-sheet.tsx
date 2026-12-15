@@ -8,6 +8,7 @@ import { TrialChoice, type TrialPick } from "@/components/trial-choice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
+import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { useAuth } from "@/context/auth";
 import { track } from "@/lib/analytics";
 import { startCheckout } from "@/lib/billing";
@@ -16,7 +17,8 @@ import { cx } from "@/lib/cva";
 import { holdScan } from "@/lib/held-scan";
 import { msg, t } from "@/lib/i18n";
 import { PLANS, formatPrice } from "@/lib/plans";
-import { findsHighlights, lookUpStream, type ScanFind, type ScanRange } from "@/lib/stream-clips";
+import { MOST_CHANNELS, channelOfStream, saveStreamChannel, streamChannelId, streamChannels } from "@/lib/stream-channels";
+import { findsHighlights, lookUpStream, type ScanFind, type ScanRange, type StreamVideo } from "@/lib/stream-clips";
 
 /** What's known of a stream before finding clips in it: a channel's listing has it all, a pasted link nothing. */
 export type StreamShown = { title: string; seconds: number; game: string; poster?: string | null; channel?: string };
@@ -65,6 +67,15 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
   const [find, setFind] = createSignal<ScanFind>("both");
   const [range, setRange] = createSignal<number[] | null>(null);
   const span = () => range() ?? [0, seconds()];
+  // A channel's listing shows the stream without its channel's login; that channel is in their tabs already.
+  const channel = () => {
+    const shown = video.error ? undefined : video();
+    if (!shown || !("login" in shown) || props.spent) return null;
+    const found = channelOfStream(shown as StreamVideo);
+    if (!found || streamChannels().length >= MOST_CHANNELS) return null;
+    return streamChannels().some((saved) => saved.id === streamChannelId(found.source, found.login)) ? null : found;
+  };
+  const [mine, setMine] = createSignal(false);
 
   // The last step can fall short of the stream's end.
   const shownEnd = () => (span()[1] >= seconds() - STEP ? seconds() : span()[1]);
@@ -75,7 +86,12 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
     const whole = !range() || (from <= 0 && end >= seconds());
     return { find: highlights() ? find() : "both", ...(whole ? {} : { range: { from, to: end } }) };
   };
+  const keepChannel = () => {
+    const own = mine() && channel();
+    if (own && saveStreamChannel(own)) track("clips_channel_added", { from: "find" });
+  };
   const start = () => {
+    keepChannel();
     const shown = video.error ? undefined : video();
     props.onFind({ ...choice(), ...(shown ? { shown } : {}) });
   };
@@ -147,6 +163,21 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
         </section>
       </Show>
 
+      <Show when={channel()}>
+        {(own) => (
+          <Toggle class="flex items-center gap-4 rounded-lg border px-3.5 py-3" checked={mine()} onChange={setMine}>
+            <SwitchInput />
+            <SwitchLabel class="min-w-0 flex-1 cursor-pointer">
+              <span class="block text-[13px] leading-5 font-medium">{t("This is my channel")}</span>
+              <span class="block text-xs leading-[18px] text-muted-foreground">{t("{name}'s new streams will show up in Clip Studio", { name: own().name })}</span>
+            </SwitchLabel>
+            <SwitchControl variant="compact" class="shrink-0 cursor-pointer">
+              <SwitchThumb variant="compact" />
+            </SwitchControl>
+          </Toggle>
+        )}
+      </Show>
+
       <Show when={props.spent}>
         {(spent) => <SpentOffer trialDays={spent().trialDays} link={props.ask.link} again={!!props.ask.again || !!props.ask.found} choice={choice} found={props.ask.found} onOpen={props.onOpen} />}
       </Show>
@@ -162,7 +193,7 @@ function Choices(props: { ask: FindAsk; spent?: FindSpent; onFind(choice: FindCh
       >
         {(id) => (
           <div class="grid grid-cols-2 gap-2">
-            <Button variant="secondary" class="h-9 text-[13px] font-medium" onClick={() => props.onOpen(id())}>
+            <Button variant="secondary" class="h-9 text-[13px] font-medium" onClick={() => (keepChannel(), props.onOpen(id()))}>
               {t("Open clips")}
             </Button>
             <Button class="h-9 text-[13px] font-medium" onClick={start}>
