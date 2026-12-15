@@ -182,6 +182,8 @@ export type ClipEdit = {
   project?: { key: string; made: string; fps?: number | null; sources?: string[] };
   scheduled?: boolean;
   downloaded?: boolean;
+  /** Seconds it has played in the clip editor, in all. */
+  watched?: number;
   /** Left out of the list until it's shown again; kept, so finding clips again doesn't bring the moment back. */
   hidden?: true;
   /** Made from a viewer's clip of the stream: listed with theirs, not with the found ones. */
@@ -522,7 +524,7 @@ export function viewerClipStream(clip: ChannelClip, fallbackTitle: string): Clip
 }
 
 /** A copy is the person's own, listed with the found clips. */
-export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, viewer: undefined, hidden: undefined });
+export const duplicateClip = (clip: ClipEdit): ClipEdit => ({ ...structuredClone(clip), id: newId(), project: undefined, scheduled: false, downloaded: false, watched: undefined, viewer: undefined, hidden: undefined });
 
 /** What the clip editor's undo steps back through: the trim, cuts, splits and what's placed on the lanes. */
 export type ClipTimeline = { start: number; end: number; cuts: Cut[]; splits: number[]; layouts: LayoutPart[]; chats: ClipChat[]; visuals: ClipVisualEffect[]; effects: ClipSoundEffect[]; texts: ClipText[]; hookSeconds: number };
