@@ -6,7 +6,6 @@
 // (services/agent, /api/agent/usage), and the meters, costs and warnings worked out from them.
 
 import { msg, t } from "@/lib/i18n";
-import { planOfLevel } from "@/lib/plans";
 import { PUBLISHING_PLATFORMS } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 
@@ -184,6 +183,21 @@ export function networkSummaries(report: AdminReport): NetworkSummary[] {
   });
 }
 
+export type Health = { level: "ok" | "near" | "broken" | "idle"; text: string };
+
+/** One word on how a network is doing today, worst first. A plan limit turning posts down isn't the network failing. */
+export function networkHealth(network: NetworkSummary): Health {
+  if (!network.configured) return { level: "idle", text: msg("Not set up") };
+  if (network.overdue) return { level: "broken", text: msg("Late") };
+  if (network.failedPosts && network.failedPosts >= network.sent) return { level: "broken", text: msg("Failing") };
+  if (network.failedPosts) return { level: "near", text: msg("Some failed") };
+  if (network.limited) return { level: "near", text: msg("Hitting limits") };
+  if (network.failed) return { level: "near", text: msg("Some calls failed") };
+  if (network.sent || network.waiting) return { level: "ok", text: msg("Working") };
+  if (network.refusedPosts) return { level: "idle", text: msg("Only plan limits") };
+  return { level: "idle", text: msg("Quiet today") };
+}
+
 /** Load over the last 5 minutes against the cores, memory and disk in use. */
 export function machineMeters(machine: Machine): Meter[] {
   const meters: Meter[] = [{ label: msg("Load, last 5 minutes"), used: ((machine.load[1] ?? 0) / (machine.cores || 1)) * 100, limit: 100, unit: "percent" }];
@@ -202,11 +216,6 @@ export const captionSpend = (report: Pick<AdminReport, "caption_seconds_month" |
 
 export const agentSpend = (agent: AgentUsage) => (agent.spent / 1_000_000) * agent.usdPerMillion;
 export const hooksSpend = (agent: AgentUsage) => ((agent.hooksSpent ?? 0) / 1_000_000) * agent.usdPerMillion;
-
-/** What paid plans bring in a month, as if everyone paid monthly. */
-export function monthlyRevenue(plans: Record<string, number>): number {
-  return Object.entries(plans).reduce((total, [level, people]) => total + planOfLevel(Number(level)).price.monthly * Number(people), 0);
-}
 
 const share = (meter: Pick<Meter, "used" | "limit">) => (meter.limit > 0 ? meter.used / meter.limit : 0);
 
@@ -238,49 +247,56 @@ export function gauges(report: AdminReport, networks: NetworkSummary[], agent: A
   return all.filter(({ meter }) => meter.used > 0 && meter.limit > 0).sort((a, b) => share(b.meter) - share(a.meter));
 }
 
+/** "broken": something failed or is late. "near": a limit is close to full. */
+export type Warning = { text: string; level: "broken" | "near" };
+
 /** Anything at or near a limit, failing or late, most pressing first. */
 export function attention(report: AdminReport, networks: NetworkSummary[], agent: AgentUsage | null, elevenLabs: ElevenLabsPlan | null = null): string[] {
-  const found: { weight: number; text: string }[] = [];
+  return warnings(report, networks, agent, elevenLabs).map((warning) => warning.text);
+}
+
+export function warnings(report: AdminReport, networks: NetworkSummary[], agent: AgentUsage | null, elevenLabs: ElevenLabsPlan | null = null): Warning[] {
+  const found: { weight: number; text: string; level: Warning["level"] }[] = [];
   const name = (id: string) => NETWORK_NAMES[id] ?? id;
-  for (const problem of report.health.problems) found.push({ weight: 3, text: t("Publisher: {problem}", { problem }) });
+  for (const problem of report.health.problems) found.push({ weight: 3, level: "broken", text: t("Publisher: {problem}", { problem }) });
   const failed = report.conversion?.checkout_failures_week ?? 0;
   if (failed) {
-    found.push({ weight: 4, text: t("Checkout: {count} failed in the last 7 days. Last: {message}", { count: failed, message: report.conversion?.checkout_failure_last?.message ?? "" }) });
+    found.push({ weight: 4, level: "broken", text: t("Checkout: {count} failed in the last 7 days. Last: {message}", { count: failed, message: report.conversion?.checkout_failure_last?.message ?? "" }) });
   }
   for (const network of networks) {
-    if (network.overdue) found.push({ weight: 3, text: t("{network}: {count, plural, one {# post is} other {# posts are}} over 15 minutes late", { network: name(network.id), count: network.overdue }) });
+    if (network.overdue) found.push({ weight: 3, level: "broken", text: t("{network}: {count, plural, one {# post is} other {# posts are}} over 15 minutes late", { network: name(network.id), count: network.overdue }) });
     for (const meter of network.meters) {
-      if (share(meter) >= NEAR) found.push({ weight: 2 + share(meter), text: t("{network}: {label} at {percent}", { network: name(network.id), label: t(meter.label), percent: percent(share(meter)) }) });
+      if (share(meter) >= NEAR) found.push({ weight: 2 + share(meter), level: "near", text: t("{network}: {label} at {percent}", { network: name(network.id), label: t(meter.label), percent: percent(share(meter)) }) });
     }
-    if (network.limited) found.push({ weight: 2, text: t("{network} refused {count, plural, one {# call} other {# calls}} for a limit today", { network: name(network.id), count: network.limited }) });
+    if (network.limited) found.push({ weight: 2, level: "near", text: t("{network} refused {count, plural, one {# call} other {# calls}} for a limit today", { network: name(network.id), count: network.limited }) });
     if (network.failedPosts && network.failedPosts >= network.sent) {
-      found.push({ weight: 1, text: t("{network}: {failed} posts failed and {sent} went out in 24 hours", { network: name(network.id), failed: network.failedPosts, sent: network.sent }) });
+      found.push({ weight: 1, level: "broken", text: t("{network}: {failed} posts failed and {sent} went out in 24 hours", { network: name(network.id), failed: network.failedPosts, sent: network.sent }) });
     }
   }
   for (const owner of report.x_owners) {
     const cap = report.caps.xPostsByLevel[String(owner.level)] ?? 0;
-    if (cap && owner.posts / cap >= NEAR) found.push({ weight: 1, text: t("X: one owner has used {posts} of their {cap} posts this month", { posts: owner.posts, cap }) });
+    if (cap && owner.posts / cap >= NEAR) found.push({ weight: 1, level: "near", text: t("X: one owner has used {posts} of their {cap} posts this month", { posts: owner.posts, cap }) });
   }
   if (elevenLabs && !elevenLabs.problem && elevenLabs.used !== null && elevenLabs.limit && elevenLabs.used / elevenLabs.limit >= NEAR) {
-    found.push({ weight: 2 + elevenLabs.used / elevenLabs.limit, text: t("ElevenLabs: {percent} of this period's credits used", { percent: percent(elevenLabs.used / elevenLabs.limit) }) });
+    found.push({ weight: 2 + elevenLabs.used / elevenLabs.limit, level: "near", text: t("ElevenLabs: {percent} of this period's credits used", { percent: percent(elevenLabs.used / elevenLabs.limit) }) });
   }
   const machine = report.server?.machine;
   if (machine) {
     for (const meter of machineMeters(machine)) {
-      if (share(meter) >= NEAR) found.push({ weight: 2 + share(meter), text: t("Server: {label} at {percent}", { label: t(meter.label), percent: percent(share(meter)) }) });
+      if (share(meter) >= NEAR) found.push({ weight: 2 + share(meter), level: "near", text: t("Server: {label} at {percent}", { label: t(meter.label), percent: percent(share(meter)) }) });
     }
     for (const service of machine.services) {
       if (service.max && service.memory / service.max >= NEAR) {
-        found.push({ weight: 2, text: t("Server: {service} is using {percent} of its memory cap", { service: service.name, percent: percent(service.memory / service.max) }) });
+        found.push({ weight: 2, level: "near", text: t("Server: {service} is using {percent} of its memory cap", { service: service.name, percent: percent(service.memory / service.max) }) });
       }
     }
   }
   const hetzner = report.server?.hetzner;
   if (hetzner && !hetzner.problem && hetzner.traffic.out !== null && hetzner.traffic.included && hetzner.traffic.out / hetzner.traffic.included >= NEAR) {
-    found.push({ weight: 1, text: t("Hetzner: {percent} of this month's included traffic used", { percent: percent(hetzner.traffic.out / hetzner.traffic.included) }) });
+    found.push({ weight: 1, level: "near", text: t("Hetzner: {percent} of this month's included traffic used", { percent: percent(hetzner.traffic.out / hetzner.traffic.included) }) });
   }
-  if (agent && agent.budget && agent.spent / agent.budget >= NEAR) found.push({ weight: 2, text: t("Assistant: {percent} of today's spending cap used", { percent: percent(agent.spent / agent.budget) }) });
-  return found.sort((a, b) => b.weight - a.weight).map((item) => item.text);
+  if (agent && agent.budget && agent.spent / agent.budget >= NEAR) found.push({ weight: 2, level: "near", text: t("Assistant: {percent} of today's spending cap used", { percent: percent(agent.spent / agent.budget) }) });
+  return found.sort((a, b) => b.weight - a.weight).map(({ text, level }) => ({ text, level }));
 }
 
 export const NETWORK_NAMES: Record<string, string> = {
