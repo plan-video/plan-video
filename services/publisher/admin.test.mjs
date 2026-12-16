@@ -144,7 +144,7 @@ function setup() {
     }
     return { status, ...JSON.parse(body) };
   }
-  return { ask, usage };
+  return { ask, usage, admin };
 }
 
 test("only admins get the report, which adds the calls not yet written", async () => {
@@ -167,6 +167,11 @@ test("only admins get the report, which adds the calls not yet written", async (
     [{ platform: "x", failed_day: 2, refused_day: 1 }, { platform: "youtube", failed_day: 0, refused_day: 0 }],
     "a plan limit turning a post down isn't the network failing",
   );
+});
+
+test("the alert check counts X's plan refusal out, so only its real failure is left", async () => {
+  const { admin } = setup();
+  assert.deepEqual(await admin.problems(), [{ key: "failing:x", text: "X: 1 post failed and 1 went out in 24 hours" }]);
 });
 
 test("reads Instagram's and Threads' own publishing limits for the busiest accounts, and keeps them a few minutes", async () => {

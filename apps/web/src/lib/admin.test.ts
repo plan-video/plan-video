@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
-import { attention, gauges, monthlyRevenue, networkSummaries, xSpend, type AdminReport } from "./admin";
+import { attention, gauges, networkHealth, networkSummaries, warnings, xSpend, type AdminReport } from "./admin";
 
 function report(over: Partial<AdminReport> = {}): AdminReport {
   return {
@@ -141,7 +141,32 @@ describe("admin numbers", () => {
     expect(networks.find((network) => network.id === "threads")!.meters).toEqual([{ label: "Busiest account, 24 hours (estimate)", used: 2, limit: 250, unit: "count" }]);
   });
 
-  it("counts what paid plans bring in a month", () => {
-    expect(monthlyRevenue({ 1: 50, 2: 3, 3: 2, 4: 1 })).toBe(3 * 19 + 2 * 39 + 79);
+  it("says how each network is doing, worst first, without blaming it for plan limits", () => {
+    const day = report({
+      networks: ["x", "youtube", "tiktok", "instagram"],
+      deliveries: [
+        { platform: "x", sent_day: 0, failed_day: 3, refused_day: 3, sent_week: 0, failed_week: 3, waiting: 0, overdue: 0 },
+        { platform: "youtube", sent_day: 2, failed_day: 1, sent_week: 2, failed_week: 1, waiting: 0, overdue: 0 },
+        { platform: "tiktok", sent_day: 0, failed_day: 2, sent_week: 0, failed_week: 2, waiting: 0, overdue: 0 },
+        { platform: "instagram", sent_day: 5, failed_day: 0, sent_week: 5, failed_week: 0, waiting: 0, overdue: 1 },
+      ],
+    });
+    const health = Object.fromEntries(networkSummaries(day).map((network) => [network.id, networkHealth(network)]));
+    expect(health.x).toEqual({ level: "idle", text: "Only plan limits" });
+    expect(health.youtube).toEqual({ level: "near", text: "Some failed" });
+    expect(health.tiktok).toEqual({ level: "broken", text: "Failing" });
+    expect(health.instagram).toEqual({ level: "broken", text: "Late" });
+    expect(health.linkedin).toEqual({ level: "idle", text: "Not set up" });
+  });
+
+  it("tells what's broken apart from what's only near a limit", () => {
+    const late = report({
+      api_usage: [row("2026-11-20", "youtube", 9000)],
+      deliveries: [{ platform: "x", sent_day: 4, failed_day: 0, sent_week: 4, failed_week: 0, waiting: 2, overdue: 2 }],
+    });
+    expect(warnings(late, networkSummaries(late), null)).toEqual([
+      { text: "X: 2 posts are over 15 minutes late", level: "broken" },
+      { text: "YouTube: Quota today at 90%", level: "near" },
+    ]);
   });
 });

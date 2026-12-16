@@ -11,32 +11,35 @@ import {
   NETWORK_NAMES,
   agentSpend,
   hooksSpend,
-  attention,
   captionSpend,
   gauges,
   loadAgentUsage,
   loadElevenLabs,
   loadReport,
   machineMeters,
-  monthlyRevenue,
+  networkHealth,
   networkSummaries,
+  warnings,
   xSpend,
   type AdminReport,
   type AgentUsage,
   type Conversion,
   type ElevenLabsPlan,
   type Funnel,
+  type Health,
   type HetznerServer,
   type Machine,
   type Meter,
   type NetworkSummary,
+  type Warning,
 } from "@/lib/admin";
 import { intlLocale, msg, t } from "@/lib/i18n";
-import { formatPrice, planOfLevel } from "@/lib/plans";
+import { planOfLevel } from "@/lib/plans";
 import { formatBytes } from "@/lib/social-media";
 import type { PlatformId } from "@/lib/social";
 
-import { DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection, DashboardTitledSection } from "./shared";
+import { DashboardGroupLabel } from "./page-header";
+import { DashboardSurfaceCard, DashboardSurfaceSection, DashboardTitledSection } from "./shared";
 
 const count = (value: number) => new Intl.NumberFormat(intlLocale()).format(Math.round(value));
 const usd = (value: number) => new Intl.NumberFormat(intlLocale(), { style: "currency", currency: "USD", maximumFractionDigits: value < 10 ? 2 : 0 }).format(value);
@@ -44,11 +47,11 @@ const size = (bytes: number) =>
   bytes >= 1e12 ? new Intl.NumberFormat(intlLocale(), { style: "unit", unit: "terabyte", unitDisplay: "short", maximumFractionDigits: 1 }).format(bytes / 1e12) : formatBytes(bytes);
 const time = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-function Bar(props: { used: number; limit: number }) {
+function Bar(props: { used: number; limit: number; plain?: boolean }) {
   const ratio = () => (props.limit > 0 ? props.used / props.limit : 0);
   return (
     <div class="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <span class={ratio() >= NEAR ? "bg-destructive" : "bg-primary"} style={{ width: `${Math.min(100, ratio() * 100)}%` }} />
+      <span class={!props.plain && ratio() >= NEAR ? "bg-meter-yellow" : "bg-primary"} style={{ width: `${Math.min(100, ratio() * 100)}%` }} />
     </div>
   );
 }
@@ -89,80 +92,184 @@ function Row(props: { label: string; value: string; hint?: string }) {
   );
 }
 
-function NetworkCard(props: { network: NetworkSummary }) {
-  const network = () => props.network;
+function Panel(props: { title: string; description: string; children: JSX.Element }) {
   return (
-    <DashboardSurfaceCard class="flex flex-col gap-3">
-      <div class="flex items-center gap-2">
-        <PlatformLogo id={network().id as PlatformId} class="size-5" />
-        <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{NETWORK_NAMES[network().id] ?? network().id}</span>
-        <Show when={!network().configured}>
-          <span class="shrink-0 text-xs text-muted-foreground">{t("Not set up")}</span>
-        </Show>
-      </div>
-      <div class="flex flex-col gap-1">
-        <Row label={t("Calls today")} value={count(network().calls)} />
-        <Row label={t("Failed or no answer")} value={count(network().failed)} />
-        <Row label={t("Refused for a limit")} value={count(network().limited)} />
-        <Row label={t("Posts in 24 hours")} value={t("{sent} sent, {failed} failed", { sent: count(network().sent), failed: count(network().failedPosts) })} />
-        <Show when={network().refusedPosts}>
-          <Row label={t("Turned down by plan limits, 24 hours")} value={count(network().refusedPosts)} />
-        </Show>
-        <Row label={t("Waiting to send")} value={count(network().waiting)} />
-      </div>
-      <Show when={network().meters.length}>
-        <div class="flex flex-col gap-2.5 border-t border-border-strong pt-3">
-          <For each={network().meters}>{(meter) => <MeterRow meter={meter} />}</For>
+    <DashboardTitledSection title={props.title} description={props.description} class="h-full">
+      <DashboardSurfaceCard class="flex flex-1 flex-col gap-3">{props.children}</DashboardSurfaceCard>
+    </DashboardTitledSection>
+  );
+}
+
+const DOT: Record<Health["level"], string> = { ok: "bg-meter-green", near: "bg-meter-yellow", broken: "bg-meter-red", idle: "bg-muted-foreground/40" };
+
+function Dot(props: { level: Health["level"]; class?: string }) {
+  return <span class={`inline-block size-2 shrink-0 rounded-full ${DOT[props.level]} ${props.class ?? ""}`} />;
+}
+
+function StatusCard(props: { warnings: Warning[]; at: string; refresh: JSX.Element }) {
+  const level = (): Health["level"] => (props.warnings.some((warning) => warning.level === "broken") ? "broken" : props.warnings.length ? "near" : "ok");
+  return (
+    <DashboardSurfaceCard class="flex flex-col gap-4 sm:flex-row sm:items-start">
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        <Dot level={level()} class="mt-2 size-2.5" />
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+          <p class="text-base font-medium text-foreground">
+            {props.warnings.length ? t("{count, plural, one {# thing to look at} other {# things to look at}}", { count: props.warnings.length }) : t("Everything's working")}
+          </p>
+          <Show when={props.warnings.length} fallback={<p class="text-sm text-muted-foreground">{t("Nothing is near a limit, late or failing.")}</p>}>
+            <ul class="flex flex-col gap-1">
+              <For each={props.warnings}>
+                {(warning) => (
+                  <li class="flex items-start gap-2 text-sm text-foreground">
+                    <Show when={props.warnings.length > 1}>
+                      <Dot level={warning.level} class="mt-1.5" />
+                    </Show>
+                    <span class="min-w-0">{warning.text}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
         </div>
-      </Show>
+      </div>
+      <div class="flex shrink-0 items-center gap-3">
+        <span class="text-xs text-muted-foreground">{t("Updated {time}.", { time: time(props.at) })}</span>
+        {props.refresh}
+      </div>
     </DashboardSurfaceCard>
   );
 }
 
-function CostsSection(props: { report: AdminReport; agent: AgentUsage | null }) {
-  const x = () => xSpend(props.report);
-  const captions = () => captionSpend(props.report);
-  const fixed = () => props.report.costs.reduce((total, cost) => total + cost.usd, 0);
-  const total = () => x() + captions() + fixed();
-  const revenue = () => monthlyRevenue(props.report.plans);
+function Tile(props: { label: string; value: string; note: string }) {
   return (
-    <DashboardSurfaceSection title={t("Costs this month")} description={t("Estimated from what plan.video counted, at each provider's list price. Check the providers' own dashboards for the bill.")}>
-      <div class="flex flex-col gap-1">
-        <Row label={t("X posts")} hint={t("{posts} posts, {links} with links", { posts: count(props.report.x_posts_month), links: count(props.report.x_links_month) })} value={usd(x())} />
-        <Row label={t("Auto-captions")} hint={t("{hours} hours", { hours: (Number(props.report.caption_seconds_month) / 3600).toFixed(1) })} value={usd(captions())} />
+    <DashboardSurfaceCard class="flex min-w-0 flex-col gap-1">
+      <span class="text-xs text-muted-foreground">{props.label}</span>
+      <span class="text-3xl font-normal tracking-tight text-foreground tabular-nums">{props.value}</span>
+      <span class="text-xs text-muted-foreground">{props.note}</span>
+    </DashboardSurfaceCard>
+  );
+}
+
+function spentThisMonth(report: AdminReport) {
+  return xSpend(report) + captionSpend(report) + report.costs.reduce((total, cost) => total + cost.usd, 0);
+}
+
+function Tiles(props: { report: AdminReport; networks: NetworkSummary[] }) {
+  const sum = (pick: (network: NetworkSummary) => number) => props.networks.reduce((total, network) => total + pick(network), 0);
+  const conversion = () => props.report.conversion;
+  const refused = () => sum((network) => network.refusedPosts);
+  return (
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Tile label={t("People")} value={count(props.report.people)} note={t("{count} joined this week", { count: count(props.report.people_week) })} />
+      <Tile
+        label={t("Paying now")}
+        value={conversion() ? count(conversion()!.paying) : "–"}
+        note={conversion() ? t("{trials} on a free trial · {ending} end in 7 days", { trials: count(conversion()!.trials_running), ending: count(conversion()!.trials_ending_week) }) : ""}
+      />
+      <Tile
+        label={t("Posts sent, 24 hours")}
+        value={count(sum((network) => network.sent))}
+        note={
+          refused()
+            ? t("{failed} failed · {refused} turned down by plan limits", { failed: count(sum((network) => network.failedPosts)), refused: count(refused()) })
+            : t("{failed} failed", { failed: count(sum((network) => network.failedPosts)) })
+        }
+      />
+      <Tile
+        label={t("Spent this month")}
+        value={usd(spentThisMonth(props.report))}
+        note={props.report.costs.length ? t("X posts, captions and fixed costs") : t("X posts and captions; fixed costs not set")}
+      />
+    </div>
+  );
+}
+
+function Money(props: { report: AdminReport; agent: AgentUsage | null }) {
+  return (
+    <Panel title={t("Money this month")} description={t("Counted by plan.video at each provider's list price.")}>
+      <div class="flex flex-col gap-1.5">
+        <Row label={t("X posts")} hint={t("{posts} posts, {links} with links", { posts: count(props.report.x_posts_month), links: count(props.report.x_links_month) })} value={usd(xSpend(props.report))} />
+        <Row label={t("Auto-captions")} hint={t("{hours} hours", { hours: (Number(props.report.caption_seconds_month) / 3600).toFixed(1) })} value={usd(captionSpend(props.report))} />
         <For each={props.report.costs}>{(cost) => <Row label={cost.name} value={usd(cost.usd)} />}</For>
+        <Show when={!props.report.costs.length}>
+          <Row label={t("Servers and other fixed costs")} hint={t("set ADMIN_MONTHLY_COSTS in publisher.env")} value={t("Not set")} />
+        </Show>
       </div>
-      <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
-        <Row label={t("Total so far")} value={usd(total())} />
-        <Row label={t("Paid plans, a month")} hint={t("if everyone paid monthly")} value={formatPrice(revenue())} />
+      <div class="flex items-baseline justify-between gap-3 border-t border-border-strong pt-3 text-sm font-medium text-foreground">
+        <span>{t("Counted so far")}</span>
+        <span class="tabular-nums">{usd(spentThisMonth(props.report))}</span>
       </div>
-      <Show when={!props.report.costs.length}>
-        <p class="text-xs text-muted-foreground">{t("Add fixed costs such as the server with ADMIN_MONTHLY_COSTS in publisher.env, like Server=8,Database=25.")}</p>
-      </Show>
-      <div class="flex flex-col gap-2.5 border-t border-border-strong pt-3">
+      <div class="flex flex-col gap-1.5 border-t border-border-strong pt-3">
         <Show
           when={props.agent}
           fallback={<p class="text-xs text-muted-foreground">{t("The Assistant's spending isn't available: the Assistant service didn't answer.")}</p>}
         >
           {(agent) => (
             <>
-              <MeterRow meter={{ label: t("Assistant, share of today's spending cap"), used: agent().budget ? (agent().spent / agent().budget) * 100 : 0, limit: 100, unit: "percent" }} />
               <Row label={t("Assistant today, in dollars")} hint={t("cap {cap}", { cap: usd((agent().budget / 1_000_000) * agent().usdPerMillion) })} value={usd(agentSpend(agent()))} />
               <Show when={agent().hooksBudget}>
                 {(cap) => (
-                  <>
-                    <MeterRow meter={{ label: t("Clip hooks, share of today's spending cap"), used: ((agent().hooksSpent ?? 0) / cap()) * 100, limit: 100, unit: "percent" }} />
-                    <Row
-                      label={t("Clip hooks today, in dollars")}
-                      hint={t("Sonnet, cap {cap}; past it, clips keep their first hooks", { cap: usd((cap() / 1_000_000) * agent().usdPerMillion) })}
-                      value={usd(hooksSpend(agent()))}
-                    />
-                  </>
+                  <Row
+                    label={t("Clip hooks today, in dollars")}
+                    hint={t("Sonnet, cap {cap}; past it, clips keep their first hooks", { cap: usd((cap() / 1_000_000) * agent().usdPerMillion) })}
+                    value={usd(hooksSpend(agent()))}
+                  />
                 )}
               </Show>
             </>
           )}
         </Show>
+      </div>
+    </Panel>
+  );
+}
+
+function Posting(props: { networks: NetworkSummary[] }) {
+  const cell = (value: number) => (value ? count(value) : "–");
+  const order = ["broken", "near", "ok", "idle"];
+  const sorted = () => [...props.networks].sort((a, b) => order.indexOf(networkHealth(a).level) - order.indexOf(networkHealth(b).level) || b.sent - a.sent);
+  return (
+    <DashboardSurfaceSection title={t("Posting, last 24 hours")} description={t("A plan limit turning a post down isn't the network failing.")}>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[640px] text-sm tabular-nums">
+          <thead>
+            <tr class="text-xs text-muted-foreground">
+              <th class="py-2 pr-3 text-left font-normal">{t("Network")}</th>
+              <th class="px-3 py-2 text-right font-normal">{t("Went out")}</th>
+              <th class="px-3 py-2 text-right font-normal">{t("Failed")}</th>
+              <th class="px-3 py-2 text-right font-normal">{t("Turned down by plan limits")}</th>
+              <th class="px-3 py-2 text-right font-normal">{t("Waiting")}</th>
+              <th class="py-2 pl-3 text-right font-normal">{t("Status")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={sorted()}>
+              {(network) => {
+                const health = () => networkHealth(network);
+                return (
+                  <tr class="border-t border-border text-foreground">
+                    <td class="py-2.5 pr-3">
+                      <span class="flex items-center gap-2.5">
+                        <PlatformLogo id={network.id as PlatformId} class="size-5" />
+                        {NETWORK_NAMES[network.id] ?? network.id}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2.5 text-right">{count(network.sent)}</td>
+                    <td class="px-3 py-2.5 text-right">{cell(network.failedPosts)}</td>
+                    <td class="px-3 py-2.5 text-right">{cell(network.refusedPosts)}</td>
+                    <td class="px-3 py-2.5 text-right">{cell(network.waiting)}</td>
+                    <td class="py-2.5 pl-3 text-right">
+                      <span class="inline-flex items-center gap-2">
+                        <Dot level={health().level} />
+                        {t(health().text)}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              }}
+            </For>
+          </tbody>
+        </table>
       </div>
     </DashboardSurfaceSection>
   );
@@ -392,24 +499,25 @@ const weekOf = (day: string) => new Intl.DateTimeFormat(intlLocale(), { day: "nu
 const dateTime = (iso: string) => new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
 const FUNNEL = [
-  { key: "signed_up", label: msg("Signed up") },
-  { key: "connected", label: msg("Connected") },
-  { key: "posted", label: msg("Posted") },
-  { key: "trial", label: msg("Trial") },
-  { key: "paid", label: msg("Paid") },
+  { key: "signed_up", label: msg("Signed up"), long: msg("Signed up") },
+  { key: "connected", label: msg("Connected"), long: msg("Connected an account") },
+  { key: "posted", label: msg("Posted"), long: msg("Had a post go out") },
+  { key: "trial", label: msg("Trial"), long: msg("Started a free trial") },
+  { key: "paid", label: msg("Paid"), long: msg("Paid") },
 ] as const;
 
+const share = (value: number, of: number) => (of ? `${Math.round((value / of) * 100)}%` : "");
+
 function FunnelRow(props: { label: string; funnel: Funnel; total?: boolean }) {
-  const part = (value: number) => (props.funnel.signed_up ? `${Math.round((value / props.funnel.signed_up) * 100)}%` : "");
   return (
     <tr class={props.total ? "border-t border-border-strong text-foreground" : "border-t border-border text-foreground"}>
-      <td class="py-1.5 pr-3 text-muted-foreground">{props.label}</td>
+      <td class="py-2 pr-3 text-muted-foreground">{props.label}</td>
       <For each={FUNNEL}>
         {(step) => (
-          <td class="py-1.5 pl-3 text-right">
+          <td class="py-2 pl-3 text-right">
             {count(props.funnel[step.key])}
             <Show when={step.key !== "signed_up" && props.funnel[step.key]}>
-              <span class="ml-1 text-muted-foreground/70">{part(props.funnel[step.key])}</span>
+              <span class="ml-1 text-muted-foreground/70">{share(props.funnel[step.key], props.funnel.signed_up)}</span>
             </Show>
           </td>
         )}
@@ -420,34 +528,49 @@ function FunnelRow(props: { label: string; funnel: Funnel; total?: boolean }) {
 
 function ConversionSection(props: { conversion: Conversion | null | undefined }) {
   return (
-    <DashboardSurfaceSection
-      title={t("Conversion")}
-      description={t("People by the week they signed up, and how many have since connected an account, had a post go out, started a free trial and paid. Weeks start on Monday, UTC. Admins aren't counted.")}
+    <Show
+      when={props.conversion}
+      fallback={
+        <DashboardSurfaceCard>
+          <p class="text-xs text-muted-foreground">{t("Apply the conversion migration in Supabase to see sign-ups, trials and payments here.")}</p>
+        </DashboardSurfaceCard>
+      }
     >
-      <Show when={props.conversion} fallback={<p class="text-xs text-muted-foreground">{t("Apply the conversion migration in Supabase to see sign-ups, trials and payments here.")}</p>}>
-        {(conversion) => (
-          <>
+      {(conversion) => (
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_3fr]">
+          <Panel title={t("How people get to paying")} description={t("Everyone who signed up, all time. Admins aren't counted.")}>
+            <div class="flex flex-col gap-4">
+              <For each={FUNNEL}>
+                {(step) => (
+                  <div class="flex flex-col gap-1.5">
+                    <div class="flex items-baseline justify-between gap-3 text-sm">
+                      <span class="text-foreground">{t(step.long)}</span>
+                      <span class="tabular-nums text-foreground">
+                        {count(conversion().total[step.key])}
+                        <span class="ml-2 inline-block w-9 text-right text-xs text-muted-foreground">{share(conversion().total[step.key], conversion().total.signed_up)}</span>
+                      </span>
+                    </div>
+                    <Bar used={conversion().total[step.key]} limit={conversion().total.signed_up} plain />
+                  </div>
+                )}
+              </For>
+            </div>
+          </Panel>
+          <Panel title={t("By the week they signed up")} description={t("Weeks start on Monday, UTC.")}>
             <div class="overflow-x-auto">
-              <table class="w-full min-w-[460px] text-xs tabular-nums">
+              <table class="w-full min-w-[460px] text-sm tabular-nums">
                 <thead>
-                  <tr class="text-muted-foreground">
-                    <th class="py-1.5 pr-3 text-left font-normal">{t("Week")}</th>
-                    <For each={FUNNEL}>{(step) => <th class="py-1.5 pl-3 text-right font-normal">{t(step.label)}</th>}</For>
+                  <tr class="text-xs text-muted-foreground">
+                    <th class="py-2 pr-3 text-left font-normal">{t("Week")}</th>
+                    <For each={FUNNEL}>{(step) => <th class="py-2 pl-3 text-right font-normal">{t(step.label)}</th>}</For>
                   </tr>
                 </thead>
                 <tbody>
-                  <For each={conversion().weeks}>{(week) => <FunnelRow label={weekOf(week.week)} funnel={week} />}</For>
-                  <FunnelRow label={t("All time")} funnel={conversion().total} total />
+                  <For each={conversion().weeks.filter((week) => week.signed_up)}>{(week) => <FunnelRow label={weekOf(week.week)} funnel={week} />}</For>
                 </tbody>
               </table>
             </div>
-            <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
-              <Row label={t("Paying now")} value={count(conversion().paying)} />
-              <Row
-                label={t("Trials running")}
-                hint={t("{count, plural, one {# ends} other {# end}} in the next 7 days", { count: conversion().trials_ending_week })}
-                value={count(conversion().trials_running)}
-              />
+            <div class="flex flex-col gap-1.5 border-t border-border-strong pt-3">
               <Row label={t("Trials that ended without paying")} value={count(conversion().trials_ended_unpaid)} />
               <Row
                 label={t("Checkouts that failed, last 7 days")}
@@ -458,22 +581,20 @@ function ConversionSection(props: { conversion: Conversion | null | undefined })
                 {(last) => <Row label={t("Last failed checkout")} hint={last().message ?? undefined} value={dateTime(last().at)} />}
               </Show>
             </div>
-          </>
-        )}
-      </Show>
-    </DashboardSurfaceSection>
+          </Panel>
+        </div>
+      )}
+    </Show>
   );
 }
 
-function PeopleSection(props: { report: AdminReport }) {
+function PlansSection(props: { report: AdminReport }) {
   return (
-    <DashboardSurfaceSection title={t("People")}>
-      <div class="flex flex-col gap-1">
-        <Row label={t("Accounts")} value={count(props.report.people)} />
-        <Row label={t("New this week")} value={count(props.report.people_week)} />
+    <DashboardSurfaceSection title={t("Plans")} description={t("Accounts on each plan, free trials included.")}>
+      <div class="flex flex-col gap-1.5">
         <For each={[1, 2, 3, 4]}>{(level) => <Row label={t(planOfLevel(level).name)} value={count(props.report.plans[String(level)] ?? 0)} />}</For>
       </div>
-      <div class="flex flex-col gap-1 border-t border-border-strong pt-3">
+      <div class="flex flex-col gap-1.5 border-t border-border-strong pt-3">
         <Row label={t("Database size")} value={formatBytes(Number(props.report.database_bytes))} />
         <Row label={t("YouTube uploads today")} value={count(props.report.youtube_uploads_today)} />
       </div>
@@ -483,39 +604,34 @@ function PeopleSection(props: { report: AdminReport }) {
 
 function Report(props: { report: AdminReport; agent: AgentUsage | null; elevenLabs: ElevenLabsPlan | null; refresh: JSX.Element }) {
   const networks = () => networkSummaries(props.report);
-  const warnings = () => attention(props.report, networks(), props.agent, props.elevenLabs);
-  const closest = () => gauges(props.report, networks(), props.agent, props.elevenLabs).slice(0, 6);
+  const found = () => warnings(props.report, networks(), props.agent, props.elevenLabs);
+  const closest = () => gauges(props.report, networks(), props.agent, props.elevenLabs).slice(0, 8);
   return (
     <>
-      <DashboardTitledSection title={t("Needs attention")} description={t("Updated {time}.", { time: time(props.report.at) })} action={props.refresh}>
-        <DashboardSurfaceCard class="flex flex-col gap-2">
-          <Show when={warnings().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is near a limit, late or failing.")}</p>}>
-            <For each={warnings()}>{(warning) => <p class="text-xs text-destructive">{warning}</p>}</For>
-          </Show>
-        </DashboardSurfaceCard>
-      </DashboardTitledSection>
+      <StatusCard warnings={found()} at={props.report.at} refresh={props.refresh} />
+      <Tiles report={props.report} networks={networks()} />
       <ConversionSection conversion={props.report.conversion} />
-      <DashboardSurfaceSection title={t("Closest to a limit")} description={t("Every limit on this page that's in use, fullest first.")}>
-        <Show when={closest().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is using a limit yet.")}</p>}>
-          <div class="flex flex-col gap-2.5">
-            <For each={closest()}>{(gauge) => <MeterRow meter={gauge.meter} source={t(gauge.source)} />}</For>
-          </div>
-        </Show>
-      </DashboardSurfaceSection>
-      <DashboardTitledSection
-        title={t("Networks")}
-        description={t("Calls plan.video made to each network today, and the limits they report. YouTube's day starts at midnight Pacific time; the others' at midnight UTC.")}
-      >
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <For each={networks()}>{(network) => <NetworkCard network={network} />}</For>
+      <Posting networks={networks()} />
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Panel title={t("Limits")} description={t("Fullest first. Yellow from 80%.")}>
+          <Show when={closest().length} fallback={<p class="text-xs text-muted-foreground">{t("Nothing is using a limit yet.")}</p>}>
+            <div class="flex flex-col gap-3">
+              <For each={closest()}>{(gauge) => <MeterRow meter={gauge.meter} source={t(gauge.source)} />}</For>
+            </div>
+          </Show>
+        </Panel>
+        <Money report={props.report} agent={props.agent} />
+      </div>
+      <div class="flex flex-col gap-3 pt-4">
+        <DashboardGroupLabel class="px-1">{t("Details")}</DashboardGroupLabel>
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <ServerSection machine={props.report.server?.machine ?? null} />
+          <HetznerSection hetzner={props.report.server?.hetzner ?? null} />
+          <ElevenLabsSection report={props.report} plan={props.elevenLabs} />
+          <CapsSection report={props.report} />
+          <PlansSection report={props.report} />
         </div>
-      </DashboardTitledSection>
-      <ServerSection machine={props.report.server?.machine ?? null} />
-      <HetznerSection hetzner={props.report.server?.hetzner ?? null} />
-      <CostsSection report={props.report} agent={props.agent} />
-      <ElevenLabsSection report={props.report} plan={props.elevenLabs} />
-      <CapsSection report={props.report} />
-      <PeopleSection report={props.report} />
+      </div>
     </>
   );
 }
@@ -532,22 +648,24 @@ export function DashboardAdminView() {
   );
 
   return (
-    <DashboardScrollView>
-      <Switch>
-        <Match when={data.error}>
-          <DashboardSurfaceCard class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <p class="min-w-0 flex-1 text-xs text-muted-foreground">{data.error instanceof Error && data.error.message ? data.error.message : t("The admin page isn't available right now.")}</p>
-            {refresh}
-          </DashboardSurfaceCard>
-        </Match>
-        <Match when={data.latest}>{(current) => <Report report={current().report} agent={current().agent} elevenLabs={current().elevenLabs} refresh={refresh} />}</Match>
-        <Match when={data.loading}>
-          <div class="flex flex-col gap-3">
-            <span class="h-6 w-40 animate-pulse rounded-md bg-accent" />
-            <span class="h-40 w-full animate-pulse rounded-lg bg-accent" />
-          </div>
-        </Match>
-      </Switch>
-    </DashboardScrollView>
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12">
+      <div class="mx-auto flex w-full max-w-6xl flex-col gap-6">
+        <Switch>
+          <Match when={data.error}>
+            <DashboardSurfaceCard class="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <p class="min-w-0 flex-1 text-xs text-muted-foreground">{data.error instanceof Error && data.error.message ? data.error.message : t("The admin page isn't available right now.")}</p>
+              {refresh}
+            </DashboardSurfaceCard>
+          </Match>
+          <Match when={data.latest}>{(current) => <Report report={current().report} agent={current().agent} elevenLabs={current().elevenLabs} refresh={refresh} />}</Match>
+          <Match when={data.loading}>
+            <div class="flex flex-col gap-3">
+              <span class="h-20 w-full animate-pulse rounded-xl bg-accent" />
+              <span class="h-28 w-full animate-pulse rounded-xl bg-accent" />
+            </div>
+          </Match>
+        </Switch>
+      </div>
+    </div>
   );
 }
