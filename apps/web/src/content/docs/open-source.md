@@ -1,4 +1,4 @@
-The dashboard, the video editor, the scheduler and the services that post for you are all in [one repository on GitHub](https://github.com/plan-video/plan-video), under the AGPL-3.0 license. plan.video's own homepage and marketing pages aren't part of it.
+The dashboard, the video editor, the scheduler and the services that post for you are all in [one repository on GitHub](https://github.com/plan-video/plan-video), under the AGPL-3.0 license. plan.video's own homepage and marketing pages aren't part of it, and neither is Clip Studio's finding of clips in streams.
 
 <CardGroup cols={2}>
   <Card title="Local development" icon="code" href="/docs/local-development">
@@ -25,7 +25,7 @@ The dashboard, the video editor, the scheduler and the services that post for yo
 
 ## Hosted or self-hosted
 
-The code is the same either way. What differs is who runs it.
+The code is the same either way, apart from Clip Studio's clip finding, which only plan.video runs. What differs is who runs it.
 
 | | plan.video | Your own copy |
 | --- | --- | --- |

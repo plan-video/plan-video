@@ -26,13 +26,25 @@ fail() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
 parts() {
   case $1 in
     publisher) echo "publisher:plan-video-publisher/publisher"; for n in "${NETWORKS[@]}"; do echo "$n:plan-video-publisher/$n"; done ;;
+    # Clip Studio's moment picking runs in the agent but lives in the private services/clips.
+    agent) echo "agent:plan-video-agent"; if [ -d "$REPO/services/clips/agent" ]; then echo "clips/agent:plan-video-agent/clips"; fi ;;
     *) echo "$1:plan-video-$1" ;;
+  esac
+}
+
+# services/clips is a private repository cloned into the checkout. Without it, a deploy would delete what's installed.
+private_missing() {
+  case $1 in
+    clips) [ ! -d "$REPO/services/clips" ] ;;
+    agent) [ ! -d "$REPO/services/clips/agent" ] && { [ -d "$DEST/plan-video-agent/clips" ] || [ -f "$DEST/plan-video-agent/moments.mjs" ]; } ;;
+    *) return 1 ;;
   esac
 }
 
 put() { # $1 from, $2 to, $3 owner, then rsync's own flags
   local from=$1 to=$2 owner=$3
   shift 3
+  if [ "$from" = agent ]; then set -- --filter='P clips/' "$@"; fi
   rsync -rlpc --delete --delete-excluded --itemize-changes --chown="$owner" \
     --filter='P node_modules/' --filter='P node_modules.previous/' --filter='P *.bak*' --filter='P backup-*' --filter='P DEPLOYED' \
     --exclude='node_modules/' --exclude='*.test.mjs' --exclude='fake-db.mjs' --exclude='*.d.mts' --exclude='*.d.ts' \
@@ -109,6 +121,7 @@ restore() {
   tar -xzf "$backup" -C "$old"
   for pair in $(parts "$name"); do
     to=${pair#*:}
+    [ -d "$old/$to" ] || continue
     owner=$(stat -c '%U:%G' "$DEST/${to%%/*}")
     rsync -rlpc --delete --chown="$owner" --filter='P node_modules/' --filter='P node_modules.previous/' --filter='P *.bak*' --filter='P backup-*' --filter='P DEPLOYED' \
       "$old/$to/" "$DEST/$to/" >/dev/null
@@ -142,6 +155,10 @@ restore() {
 deploy() {
   local name=$1 dry=$2
   local changed
+  if private_missing "$name"; then
+    if [ "$name" = clips ] && [ ! -d "$DEST/plan-video-clips" ]; then say "clips: not in this checkout, skipped"; return 0; fi
+    fail "$name: services/clips is missing; clone plan.video-clips into it first, or the installed Clip Studio code would be deleted"
+  fi
   changed=$(changes "$name")
   # A publisher still to move has to restart even with its files in place.
   if [ -z "$changed" ] && { [ "$name" != publisher ] || [ "$gateway_new" != 1 ]; }; then
@@ -288,9 +305,10 @@ gateway_ready() {
 }
 
 write_deployed() {
-  local dir="$DEST/plan-video-$1"
+  local dir="$DEST/plan-video-$1" repo=$REPO
   [ -d "$dir" ] || return 0
-  printf '%s %s\n' "$(git -C "$REPO" rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/DEPLOYED"
+  [ "$1" != clips ] || repo=$REPO/services/clips
+  printf '%s %s\n' "$(git -C "$repo" rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/DEPLOYED"
 }
 
 status() {
@@ -300,6 +318,7 @@ status() {
   for name in "${ORDER[@]}"; do
     local at differs
     at=$(cut -c1-7 "$DEST/plan-video-$name/DEPLOYED" 2>/dev/null || echo "-------")
+    if private_missing "$name"; then say "$name: $at, services/clips is missing from the checkout"; continue; fi
     differs=$(changes "$name" | wc -l)
     if [ "$differs" = 0 ]; then say "$name: $at, same as the checkout"; else say "$name: $at, $differs file(s) differ"; fi
   done
@@ -313,6 +332,7 @@ dry=0
 [ $# -gt 0 ] || fail "name a service, or all"
 [ "$(id -u)" = 0 ] || [ "$dry" = 1 ] || [ -n "${DEPLOY_ROOT:-}" ] || fail "run as root"
 [ -z "$(git -C "$REPO" status --porcelain)" ] || [ "$dry" = 1 ] || fail "the checkout has changes; deploy from a clean clone"
+[ ! -d "$REPO/services/clips" ] || [ -z "$(git -C "$REPO/services/clips" status --porcelain)" ] || [ "$dry" = 1 ] || fail "services/clips has changes; deploy from a clean clone"
 
 names=()
 if [ "$1" = all ]; then names=("${ORDER[@]}"); else

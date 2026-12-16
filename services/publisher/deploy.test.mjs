@@ -109,7 +109,8 @@ function setup(t) {
   const first = deploy(health(FRESH));
   assert.equal(first.status, 0, first.stderr);
   assert.match(installed(), /first/);
-  return { root, repo, git, version, deploy, installed, unit, dropIn, calls };
+  const run = (...names) => spawnSync("bash", [join(repo, "services", "deploy.sh"), ...names], { env, encoding: "utf8" });
+  return { root, repo, git, version, deploy, run, installed, unit, dropIn, calls };
 }
 
 test("a deploy during an incident stays, as long as a pass finished since the restart", (t) => {
@@ -172,4 +173,44 @@ test("a deploy that goes well keeps its new unit files", (t) => {
   version("the new one", `${UNIT}# better\n`);
   assert.equal(deploy(health(FRESH)).status, 0);
   assert.match(unit(), /better/);
+});
+
+test("the agent gets Clip Studio's picking from the private services/clips, and a checkout without it deletes nothing installed", (t) => {
+  const { root, repo, git, run } = setup(t);
+  const clips = join(repo, "services", "clips");
+  const opt = join(root, "opt");
+  write(join(repo, ".gitignore"), "services/clips/\n");
+  write(join(repo, "services", "agent", "server.mjs"), "// agent\n");
+  write(join(clips, "server.mjs"), "// clips\n");
+  write(join(clips, "agent", "moments.mjs"), "// picking\n");
+  git("add", "-A");
+  git("commit", "-qm", "agent");
+  mkdirSync(join(opt, "plan-video-agent"), { recursive: true });
+  mkdirSync(join(opt, "plan-video-clips"), { recursive: true });
+  const both = run("agent", "clips");
+  assert.equal(both.status, 0, both.stderr);
+  const picking = join(opt, "plan-video-agent", "clips", "moments.mjs");
+  const service = join(opt, "plan-video-clips", "server.mjs");
+  assert.match(readFileSync(picking, "utf8"), /picking/);
+  assert.match(readFileSync(service, "utf8"), /clips/);
+
+  rmSync(clips, { recursive: true });
+  const before = join(root, "before");
+  write(join(before, "moments.mjs"), "// picking, where it was before services/clips\n");
+  cpSync(join(opt, "plan-video-agent"), join(before, "agent"), { recursive: true });
+  rmSync(join(opt, "plan-video-agent", "clips"), { recursive: true });
+  cpSync(join(before, "moments.mjs"), join(opt, "plan-video-agent", "moments.mjs"));
+  const first = run("agent");
+  assert.notEqual(first.status, 0, "agent deployed over the picking's old place without services/clips");
+  assert.ok(existsSync(join(opt, "plan-video-agent", "moments.mjs")));
+  rmSync(join(opt, "plan-video-agent"), { recursive: true });
+  cpSync(join(before, "agent"), join(opt, "plan-video-agent"), { recursive: true });
+
+  for (const name of ["agent", "clips"]) {
+    const refused = run(name);
+    assert.notEqual(refused.status, 0, `${name} deployed without services/clips`);
+    assert.match(refused.stderr, /services\/clips is missing/);
+  }
+  assert.match(readFileSync(picking, "utf8"), /picking/);
+  assert.match(readFileSync(service, "utf8"), /clips/);
 });

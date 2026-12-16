@@ -1,7 +1,7 @@
 You can run all of plan.video yourself: the website, the services that post for you, and the database.
 
 <Note>
-Just want to post? [plan.video](https://plan.video) runs this same code, with the networks' developer apps already registered, so there's nothing to set up.
+Just want to post? [plan.video](https://plan.video) runs this code, with the networks' developer apps already registered, so there's nothing to set up.
 </Note>
 
 ## What you need
@@ -104,7 +104,7 @@ Your site's address is a setting, with plan.video's as the default:
 
 The email templates in `supabase/templates` take their links and logo from the Site URL you set in Supabase. The networks' sign-in callbacks follow `PUBLIC_URL`: see [Network apps](/docs/network-apps#your-domain).
 
-A copy you run has no homepage of its own: `/` opens the dashboard.
+A copy you run has no homepage of its own: `/` opens the dashboard. Clip Studio works with uploaded videos there, as finding clips in streams is plan.video's own and not in the repository.
 
 ## Updating
 

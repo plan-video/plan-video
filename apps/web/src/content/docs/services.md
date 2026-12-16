@@ -15,12 +15,13 @@ Everything that needs a secret runs on your server as a small Node.js service. E
 | `mcp` | 8791 | `/mcp` | The MCP server AI agents connect to |
 | `agent` | 8796 | `/api/agent` | The dashboard's Assistant and the editor's caption tools, with Claude |
 | `transcribe` | 8792 | `/api/transcribe` | Auto-captions and voiceovers, with ElevenLabs speech-to-text and text-to-speech; Clip Studio's listening with Whisper on DeepInfra, when its key is set |
-| `clips` | 8800 | `/api/clips/` | Finds clips in Twitch, Kick and YouTube streams for Clip Studio, and reads a clip's chat for its Chat extra, passing Kick's emote pictures through since Kick's server can't be read from a browser. It also finds the GIF behind a Tenor link, as Tenor's pages can't be read from a browser, and fetches the song behind a YouTube or SoundCloud link for a clip's music. It asks `transcribe` and `agent` for each person, and needs ffmpeg, curl and yt-dlp. |
 | `twitch` | 8801 | `/api/twitch/` | Clip Studio's live chat bot: clips on Twitch when chat types a command, and replies. See [Twitch app](/docs/twitch-app). |
 | `billing` | 8799 | `/api/billing/` | Paid plans, with Stripe |
 | `monitor` | | | Checks the server every minute and reports to Healthchecks.io |
 
-You need `publisher`, `gateway`, `photos` and `storage`, plus the service of each network you connect. The rest are optional: without `mcp` agents can't connect, without `agent` there's no Assistant, without `transcribe` there are no auto-captions, without `clips` Clip Studio can't find clips in streams (uploaded videos still work), without `twitch` it doesn't clip live, and without `billing` everyone stays on the Free plan unless you [give them a plan](/docs/self-hosting#give-yourself-a-plan).
+You need `publisher`, `gateway`, `photos` and `storage`, plus the service of each network you connect. The rest are optional: without `mcp` agents can't connect, without `agent` there's no Assistant, without `transcribe` there are no auto-captions, without `twitch` it doesn't clip live, and without `billing` everyone stays on the Free plan unless you [give them a plan](/docs/self-hosting#give-yourself-a-plan).
+
+Clip Studio's reading of streams and finding of clips in them is plan.video's own and isn't part of this repository, so a copy you host offers Clip Studio for uploaded videos only.
 
 ## Settings files
 
@@ -49,13 +50,13 @@ Make each file owned by `root` and by the group of the service that reads it, wi
 
 ## Install a service
 
-The units expect each service in `/opt/plan-video-<name>`, each run by a user of its own, `planvideo-<name>`. They run `/usr/bin/node`, so install Node.js 22 there first, from your distribution or [nodejs.org](https://nodejs.org). `services/deploy.sh` also needs `git`, `rsync`, `curl`, and `node` and `npm` on your path, and runs as root. `clips` keeps each clip it cuts in `/var/tmp` for 10 minutes after its last use, so the editor can play it while the whole file downloads; leave it 2 GB of disk. It also needs `ffmpeg` (`apt install ffmpeg`) and [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) for YouTube. YouTube changes often, so update yt-dlp now and then (`yt-dlp -U`, or through the package manager you installed it with). YouTube refuses most data-centre servers with "Sign in to confirm you're not a bot". Then put a cookies file at `/var/lib/plan-video-clips/cookies.txt`, owned by `planvideo-clips` with mode `600` (yt-dlp keeps it up to date there), and add `YTDLP_COOKIES=/var/lib/plan-video-clips/cookies.txt` to `/etc/plan-video/clips.env`. Make the file from a spare Google account, never your own: sign in to YouTube in a private window, export its cookies, and close the window. If you keep browsing there, YouTube replaces the cookies.
+The units expect each service in `/opt/plan-video-<name>`, each run by a user of its own, `planvideo-<name>`. They run `/usr/bin/node`, so install Node.js 22 there first, from your distribution or [nodejs.org](https://nodejs.org). `services/deploy.sh` also needs `git`, `rsync`, `curl`, and `node` and `npm` on your path, and runs as root.
 
 <Steps>
   <Step title="Make the users">
     ```bash
     groupadd --system planvideo-r2
-    for name in agent billing clips linkedin mcp photos publisher storage tiktok transcribe twitch x youtube; do
+    for name in agent billing linkedin mcp photos publisher storage tiktok transcribe twitch x youtube; do
       useradd --system --no-create-home --shell /usr/sbin/nologin --user-group planvideo-$name
     done
     usermod -aG planvideo-r2,planvideo-tiktok,planvideo-youtube,planvideo-linkedin,planvideo-x planvideo-publisher
@@ -183,36 +184,3 @@ To set it up:
 2. Run `services/deploy.sh monitor`. It copies the script to `/opt/plan-video-monitor` and installs and starts the timer.
 
 The script checks every service in its `PORTS` list, so a service you skipped reports as a problem every minute.
-
-## Clip Studio on a server of its own
-
-Finding clips downloads and cuts video, so on a small server it competes with the publisher for the CPU. `clips` can run on a second server instead, on a private network shared with the first. Hetzner calls these Networks. The steps below assume the first server is `10.0.0.2` and the second `10.0.0.3`.
-
-1. On the second server, install what `clips` needs (see [Install a service](#install-a-service)), make the `planvideo-r2` group and the `planvideo-clips` user, and copy `r2.env` and `clips.env` across. Then run `services/deploy.sh clips` from a clone of the repository.
-2. In its `clips.env`, add `HOST=10.0.0.3`, `TRANSCRIBE_URL=http://10.0.0.2:8792/api/transcribe` and `AGENT_URL=http://10.0.0.2:8796/api/agent/moments`, and restart it.
-3. On the first server, add these to the Caddyfile. They pass on each person's own address, which `agent` uses to share out the Free plan's daily allowance. Through your public address, every request would carry the second server's address instead.
-
-   ```caddy
-   http://10.0.0.2:8792 {
-   	bind 10.0.0.2
-   	handle /api/transcribe {
-   		reverse_proxy 127.0.0.1:8792 {
-   			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
-   		}
-   	}
-   	respond 404
-   }
-   http://10.0.0.2:8796 {
-   	bind 10.0.0.2
-   	handle /api/agent/moments {
-   		reverse_proxy 127.0.0.1:8796 {
-   			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
-   		}
-   	}
-   	respond 404
-   }
-   ```
-
-   Then point `/api/clips/*` at `10.0.0.3:8800` instead of `127.0.0.1:8800`, and reload Caddy.
-4. Firewall: the second server takes port `8800` only from `10.0.0.2`, and the first takes `8792` and `8796` only from `10.0.0.3`. With ufw, for example, `ufw allow in on enp7s0 from 10.0.0.3 to 10.0.0.2 port 8792,8796 proto tcp`.
-5. On the first server, `systemctl disable --now plan-video-clips`, and add `OTHER_PORTS="clips:10.0.0.3:8800"` to `monitor.env` so the watchdog checks it there.

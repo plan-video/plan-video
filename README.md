@@ -11,7 +11,7 @@
 
 Turn your streams into viral clips, edit them in a real video editor, and schedule them to 8 networks from one calendar. Pinterest is coming soon.
 
-**[Start free at plan.video](https://plan.video)**: the hosted version runs this same code, with the networks' developer apps already registered, so there's nothing to set up.
+**[Start free at plan.video](https://plan.video)**: the hosted version runs this code, plus Clip Studio's clip finding, with the networks' developer apps already registered, so there's nothing to set up.
 
 ## Clip Studio
 
@@ -95,7 +95,7 @@ More in [The repository](apps/web/src/content/docs/repository.md) and [Architect
 
 ## Self-hosting
 
-You can run plan.video yourself: the dashboard and editor, the services that post for you and the database. (plan.video's own homepage and marketing pages aren't part of this repository; your copy opens straight into the dashboard.) You'll need a Linux server, a Supabase project, a Cloudflare R2 bucket and your own developer app on each network. See [Self-hosting](apps/web/src/content/docs/self-hosting.md).
+You can run plan.video yourself: the dashboard and editor, the services that post for you and the database. (plan.video's own homepage and marketing pages aren't part of this repository; your copy opens straight into the dashboard. Nor is Clip Studio's finding of clips in streams, so there Clip Studio works with uploaded videos.) You'll need a Linux server, a Supabase project, a Cloudflare R2 bucket and your own developer app on each network. See [Self-hosting](apps/web/src/content/docs/self-hosting.md).
 
 ## Contributing
 

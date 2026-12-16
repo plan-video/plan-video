@@ -7,7 +7,7 @@ plan.video is the all-in-one social media scheduler, with a video editor built i
 1. **Posts go out on time, once.** A missed or doubled post is the worst bug we can ship. Anything touching scheduling, the publisher or a network's API gets tests and a careful read.
 2. **Simple, for people who aren't technical.** Most users are creators, not developers. Every screen should be obvious without a manual. Don't add a setting when a good default will do.
 3. **Light and fast.** The dashboard and editor stay quick on an ordinary laptop, with or without a GPU. No animation that keeps repainting while nothing changes.
-4. **Open, and easy to host.** The hosted plan.video runs this code. A self-hosted copy has to work from the docs alone, with no step that only plan.video can do.
+4. **Open, and easy to host.** The hosted plan.video runs this code, plus two private repositories (the website and Clip Studio's clip finding). A self-hosted copy has to work from the docs alone, with no step that only plan.video can do.
 
 ## How we like to work
 
@@ -89,3 +89,4 @@ Before you push or deploy a change people would notice (a `feat`, a `perf`, or a
 - Plans, research notes, audits and scratch files. Keep working material outside the checkout.
 - Keys, tokens and passwords. Secrets live in env files that git ignores. Anything with the `VITE_` prefix ends up in the browser.
 - plan.video's own website. If `apps/web/site/` exists, it's a separate private repository: the app never imports it (it reaches it only through `apps/web/src/lib/site.ts`), and its changes are committed inside that folder.
+- Clip Studio's stream reading and clip finding. If `services/clips/` exists, it's a separate private repository (the `clips` service, and `agent/moments.mjs`, the moment picking the agent service runs). Public code reaches it only through `apps/web/clips-server.ts`, `apps/web/agent-server.ts` and `services/agent/clip-moments.mjs`, and must work without it. Commit its changes inside that folder.

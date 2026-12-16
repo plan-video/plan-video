@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
-import { handleMoments } from "./moments.mjs";
+import { loadMoments } from "./clip-moments.mjs";
 import { handleAgent, handleUsage, json, loadLimits, Refused } from "./handler.mjs";
 
 const HOST = "127.0.0.1";
@@ -59,9 +59,11 @@ loadLimits(process.env.STATE_DIRECTORY ? join(process.env.STATE_DIRECTORY.split(
 
 if (!env.anthropicKey) console.warn("agent: ANTHROPIC_API_KEY is missing from /etc/plan-video/agent.env");
 
+const handleMoments = await loadMoments(new URL("./clips/moments.mjs", import.meta.url));
+
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" ? handleMoments : path === "/api/agent/usage" ? handleUsage : null;
+  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/usage" ? handleUsage : null;
   if (!handle) {
     json(res, 404, { error: "Unknown agent route." });
     return;

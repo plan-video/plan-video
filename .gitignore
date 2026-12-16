@@ -51,3 +51,8 @@ research_notes/
 # their own, checked out here on plan.video's machines (lib/site.ts). Without
 # it the app builds and runs as is, opening straight into the dashboard.
 apps/web/site/
+
+# Clip Studio's stream reading and clip finding (the clips service, and the
+# moment picking the agent service runs): a private repository, checked out
+# here on plan.video's machines. Without it Clip Studio can't find clips.
+services/clips/

@@ -127,8 +127,6 @@ The network's service and the publisher both read these. `meta.env` has no servi
 | `AGENT_FREE_SHARE` | | The share of `AGENT_SITE_BUDGET` that Free accounts can use between them, from `0` to `1`, so they never use up what paying ones need. Default `0.5`. |
 | `AGENT_NETWORK_BUDGET` | | What Free accounts on one network (IP address, or IPv6 /64) can use between them in a day, the Assistant and caption tools together. Default `4000000`. |
 | `CAPTIONS_PERSON_BUDGET` | | Each person's daily share of the caption tools, by plan like `AGENT_PERSON_BUDGET`. Default `4000000`. |
-| `MOMENTS_PERSON_BUDGET` | | Each person's daily share of finding clips in streams, by plan like `AGENT_PERSON_BUDGET`. One stream is about `120000`. Default `15000000`. |
-| `AGENT_HOOKS_BUDGET` | | What Claude Sonnet may spend in a day rewriting the hooks on found clips, counted at 20 times the price. It counts toward nobody's budget above; once it's spent, clips keep their first hooks until the next day. Default `200000000`. |
 | `AGENT_SIGNING_SECRET` | | Signs the Assistant's replies, so a browser can't make up its turns. By default it comes from the API key, so a new key ends open chats. |
 
 ## transcribe.env
@@ -138,19 +136,6 @@ The network's service and the publisher both read these. `meta.env` has no servi
 | `ELEVENLABS_API_KEY` | Required | An [ElevenLabs](https://elevenlabs.io) key with the Speech to Text permission |
 | `ELEVENLABS_VOICE_KEY` | | A key with the Text to Speech permission, for voiceovers. Without it, voiceovers use `ELEVENLABS_API_KEY`, which then needs that permission too. |
 | `DEEPINFRA_API_KEY` | | A [DeepInfra](https://deepinfra.com) key, for Whisper. Clip Studio then listens to streams with it, and ElevenLabs only hears again the stretches its clips are cut from, for their captions. Auto-captions move to Whisper too once the month's ElevenLabs credits are nearly spent. To switch before they run out, give the ElevenLabs key User: Read (`user_read`). Without that, it switches when ElevenLabs refuses for quota. |
-| `SCAN_KEY` | | Marks Clip Studio's stream scans, which count apart from auto-captions. Run `node services/clips/scripts/scan-key.mjs`: put its `SCAN_KEY` line here and in `clips.env`, and run its SQL in Supabase's SQL editor. Without it, Clip Studio can't scan streams. |
-
-## clips.env
-
-Clip Studio needs `SCAN_KEY`; the rest is optional.
-
-| Key | | What it does |
-| --- | --- | --- |
-| `SCAN_KEY` | | The same text as `SCAN_KEY` in `transcribe.env`. |
-| `YTDLP_COOKIES` | | A cookies file in Netscape format, exported from a browser signed in to YouTube, for when YouTube asks your server to sign in. Put it at `/var/lib/plan-video-clips/cookies.txt`, the one folder the service can write to, owned by `planvideo-clips` with mode `600`. |
-| `HOST` | | The address it listens on. Default `127.0.0.1`; a private address when `clips` has [a server of its own](/docs/services#clip-studio-on-a-server-of-its-own). |
-| `TRANSCRIBE_URL` | | Where it asks `transcribe`. Default `http://127.0.0.1:8792/api/transcribe`. |
-| `AGENT_URL` | | Where it asks `agent`. Default `http://127.0.0.1:8796/api/agent/moments`. |
 
 ## twitch.env
 

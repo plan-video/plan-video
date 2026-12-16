@@ -30,4 +30,4 @@ The licenses cover the code, not plan.video's name, wordmark or squirrel logo. A
 
 ## The hosted version
 
-[plan.video](https://plan.video) runs this same code for you, with the networks' developer apps already registered, so there's nothing to set up. See [Self-hosting](/docs/self-hosting) for what running your own copy takes.
+[plan.video](https://plan.video) runs this code for you, plus Clip Studio's clip finding, with the networks' developer apps already registered, so there's nothing to set up. See [Self-hosting](/docs/self-hosting) for what running your own copy takes.

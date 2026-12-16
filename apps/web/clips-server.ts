@@ -3,22 +3,54 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { join } from "node:path";
 import type { Plugin } from "vite";
 
-import { handleChannel, handleChat, handleEmote, handleGif, handleMusic, handlePlay, handleScan, handleStream, handleVideo, handleViewers, json, Refused } from "../../services/clips/handler.mjs";
-import { StreamError } from "../../services/clips/hls.mjs";
+import { clipsDir, importPrivate } from "./private-services";
 import { serverEnv } from "./server-env";
 
+type Handle = (req: IncomingMessage, res: ServerResponse, env: Record<string, string | boolean>) => Promise<void>;
+type Failure = new (...args: never[]) => Error & { status: number; body?: unknown };
+type Clips = { [name: string]: unknown; json(res: ServerResponse, status: number, body: unknown): void; Refused: Failure; StreamError: Failure };
+
+const ROUTES: Record<string, string> = {
+  "/api/clips/scan": "handleScan",
+  "/api/clips/video": "handleVideo",
+  "/api/clips/channel": "handleChannel",
+  "/api/clips/viewers": "handleViewers",
+  "/api/clips/stream": "handleStream",
+  "/api/clips/gif": "handleGif",
+  "/api/clips/play": "handlePlay",
+  "/api/clips/chat": "handleChat",
+  "/api/clips/emote": "handleEmote",
+  "/api/clips/music": "handleMusic",
+};
+
+function answer(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(body));
+}
+
+// Clip Studio's stream reading and clip finding are plan.video's own: services/clips is a private repository.
 // Asks this dev server's own /api/transcribe and /api/agent/moments, so it needs their keys in server.env.
 export function clipsDevPlugin(envDir: string, mode: string): Plugin {
   return {
     name: "plan-clips",
-    configureServer(server) {
+    async configureServer(server) {
+      const clips = await importPrivate<Clips>(join(clipsDir(envDir), "handler.mjs"), server);
       server.middlewares.use((req, res, next) => {
-        const path = req.url?.split("?")[0];
-        const handle = path === "/api/clips/scan" ? handleScan : path === "/api/clips/video" ? handleVideo : path === "/api/clips/channel" ? handleChannel : path === "/api/clips/viewers" ? handleViewers : path === "/api/clips/stream" ? handleStream : path === "/api/clips/gif" ? handleGif : path === "/api/clips/play" ? handlePlay : path === "/api/clips/chat" ? handleChat : path === "/api/clips/emote" ? handleEmote : path === "/api/clips/music" ? handleMusic : null;
-        if (!handle) {
+        const route = ROUTES[req.url?.split("?")[0] ?? ""];
+        if (!route) {
           next();
+          return;
+        }
+        if (!clips) {
+          answer(res, 501, { error: "Finding clips in streams is part of plan.video's hosted service, not this copy." });
+          return;
+        }
+        if (clips instanceof Error) {
+          answer(res, 500, { error: `services/clips didn't load: ${clips.message}` });
           return;
         }
         const envFile = serverEnv(mode, envDir);
@@ -34,10 +66,11 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",
           ytdlpCookies: envFile.YTDLP_COOKIES?.trim() || "",
         };
-        void handle(req as IncomingMessage, res as ServerResponse, env).catch((error: unknown) => {
-          if (error instanceof Refused) json(res as ServerResponse, error.status, error.body);
-          else if (error instanceof StreamError) json(res as ServerResponse, error.status, { error: error.message });
-          else json(res as ServerResponse, 500, { error: error instanceof Error ? error.message : "Finding clips failed" });
+        const handle = clips[route] as Handle;
+        void handle(req, res, env).catch((error: unknown) => {
+          if (error instanceof clips.Refused) clips.json(res, error.status, error.body);
+          else if (error instanceof clips.StreamError) clips.json(res, error.status, { error: error.message });
+          else clips.json(res, 500, { error: error instanceof Error ? error.message : "Finding clips failed" });
         });
       });
     },
