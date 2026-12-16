@@ -6,7 +6,7 @@ Want a look first? [The demo](/try) opens the dashboard and editor with sample p
 
 <Steps>
   <Step title="Sign in">
-    Go to [plan.video](https://plan.video) and sign in with your email. A short setup guide helps you name your workspace, choose your look, connect your accounts and set your posting times. You can skip any of it, and open it again under **Settings** → **Help**.
+    Go to [plan.video](https://plan.video) and sign in with your email. A short setup guide helps you name your workspace, choose light or dark, connect your accounts and add the channel you stream on. You can skip any of it, and open it again under **Settings** → **Help**.
   </Step>
   <Step title="Connect a network">
     If you skipped this in the setup guide, open **Settings**, then **Connections**, and click **Connect** next to the network you want to post to. You'll sign in on the network's own page and come back to plan.video. See [Connect accounts](/docs/connect-accounts).

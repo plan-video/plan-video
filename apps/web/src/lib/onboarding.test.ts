@@ -63,7 +63,7 @@ describe("the step it's on", () => {
   });
 
   it("closes on finishing, and tells the account", () => {
-    setOnboardingStep(newcomer.id, "times");
+    setOnboardingStep(newcomer.id, "accounts");
     finishOnboarding(newcomer.id);
     expect(onboardingStep(newcomer.id)).toBeNull();
     expect(server.updateUser).toHaveBeenCalledWith({ data: { onboarded_at: expect.any(String) } });

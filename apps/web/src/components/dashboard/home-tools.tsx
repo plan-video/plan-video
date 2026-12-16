@@ -2,17 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, type JSX } from "solid-js";
+import { For, Show, type JSX } from "solid-js";
 
 import { msg, t } from "@/lib/i18n";
 
 import type { DashboardView } from "./types";
 
-type Tool = { title: string; line: string; hue: number; icon: () => JSX.Element; open: DashboardView | "editor"; clips?: boolean };
+import "./home-view.css";
+
+export type Tool = { title: string; line: string; hue: number; icon: () => JSX.Element; open: DashboardView | "editor"; clips?: boolean };
 
 /* Two-tone icons on a 32 grid: `.s` shapes take the pastel fill and the ink outline, `.i` strokes are ink only.
  * In dark mode a light halo copy sits behind, or the dark ink would vanish into the page. */
-const TOOLS: Tool[] = [
+export const TOOLS: Tool[] = [
   {
     title: "Clip Studio",
     line: msg("The best moments of a stream"),
@@ -132,6 +134,29 @@ const TOOLS: Tool[] = [
   },
 ];
 
+/** Without a line, the card is a centred tile: just the icon and the name. */
+export function HomeToolCard(props: { title: string; line?: string; hue: number; icon: () => JSX.Element; onClick(): void }) {
+  return (
+    <button
+      type="button"
+      class="group flex min-w-0 flex-col rounded-2xl border-[1.5px] border-(--plane-border-subtle-1) outline-none transition-colors hover:border-(--plane-border-strong) hover:bg-(--plane-layer-1) focus-ring"
+      classList={{ "px-4 pt-4 pb-[18px] text-left": !!props.line, "items-center px-3 py-[22px] text-center": !props.line }}
+      onClick={props.onClick}
+    >
+      <svg viewBox="-1 -1 34 34" aria-hidden="true" class="dash-home-icon size-11 transition-transform duration-200 ease-out group-hover:-translate-y-0.5" style={{ "--hue": String(props.hue) }}>
+        <g class="halo">{props.icon()}</g>
+        {props.icon()}
+      </svg>
+      <span class="mt-3.5 text-[14px] leading-5 font-semibold text-(--plane-text-primary)" classList={{ truncate: !!props.line, "text-balance": !props.line }}>
+        {props.title}
+      </span>
+      <Show when={props.line}>
+        <span class="mt-1 line-clamp-2 text-[13px] leading-[18px] text-(--plane-text-tertiary)">{props.line}</span>
+      </Show>
+    </button>
+  );
+}
+
 export function HomeTools(props: { clipsOpen: boolean; onOpen(view: DashboardView): void; onNewProject(): void }) {
   // Library stands in for Clip Studio when it's turned off, so the grid stays two full rows.
   const tools = () => TOOLS.filter((tool) => tool.clips === undefined || tool.clips === props.clipsOpen);
@@ -140,20 +165,13 @@ export function HomeTools(props: { clipsOpen: boolean; onOpen(view: DashboardVie
     <div class="grid grid-cols-2 gap-3 @min-[620px]:grid-cols-4 @min-[1180px]:grid-cols-8">
       <For each={tools()}>
         {(tool) => (
-          <button
-            type="button"
-            class="group flex min-w-0 flex-col rounded-2xl border-[1.5px] border-(--plane-border-subtle-1) px-4 pt-4 pb-[18px] text-left outline-none transition-colors hover:border-(--plane-border-strong) hover:bg-(--plane-layer-1) focus-ring"
+          <HomeToolCard
+            title={tool.title === "Clip Studio" ? tool.title : t(tool.title)}
+            line={t(tool.line)}
+            hue={tool.hue}
+            icon={tool.icon}
             onClick={() => (tool.open === "editor" ? props.onNewProject() : props.onOpen(tool.open))}
-          >
-            <svg viewBox="-1 -1 34 34" aria-hidden="true" class="dash-home-icon size-11 transition-transform duration-200 ease-out group-hover:-translate-y-0.5" style={{ "--hue": String(tool.hue) }}>
-              <g class="halo">{tool.icon()}</g>
-              {tool.icon()}
-            </svg>
-            <span class="mt-3.5 truncate text-[14px] leading-5 font-semibold text-(--plane-text-primary)">
-              {tool.title === "Clip Studio" ? tool.title : t(tool.title)}
-            </span>
-            <span class="mt-1 line-clamp-2 text-[13px] leading-[18px] text-(--plane-text-tertiary)">{t(tool.line)}</span>
-          </button>
+          />
         )}
       </For>
     </div>

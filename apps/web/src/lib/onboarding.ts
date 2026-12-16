@@ -6,7 +6,7 @@ import { createSignal } from "solid-js";
 
 import { supabase } from "@/lib/supabase";
 
-export const ONBOARDING_STEPS = ["workspace", "look", "rail", "accounts", "times", "done"] as const;
+export const ONBOARDING_STEPS = ["workspace", "look", "accounts", "stream", "done"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 type Person = { id: string; created_at?: string; user_metadata?: Record<string, unknown> };
