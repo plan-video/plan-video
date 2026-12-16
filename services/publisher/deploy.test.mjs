@@ -52,6 +52,7 @@ mkdir -p "$to"
 find "$to" -mindepth 1 -maxdepth 1 ! -name DEPLOYED ! -name node_modules -exec rm -rf {} +
 cp -R "$from/." "$to/"
 find "$to" \\( -name '*.service' -o -name '*.service.d' \\) -exec rm -rf {} +
+for arg in "$@"; do case $arg in --exclude=/*/) dir=\${arg#--exclude=/}; rm -rf "$to/\${dir%/}" ;; esac; done
 exit 0
 `,
 };
@@ -193,6 +194,7 @@ test("the agent gets Clip Studio's picking from the private services/clips, and 
   const service = join(opt, "plan-video-clips", "server.mjs");
   assert.match(readFileSync(picking, "utf8"), /picking/);
   assert.match(readFileSync(service, "utf8"), /clips/);
+  assert.ok(!existsSync(join(opt, "plan-video-clips", "agent")), "the agent's picking was installed in clips too");
 
   rmSync(clips, { recursive: true });
   const before = join(root, "before");

@@ -45,6 +45,7 @@ put() { # $1 from, $2 to, $3 owner, then rsync's own flags
   local from=$1 to=$2 owner=$3
   shift 3
   if [ "$from" = agent ]; then set -- --filter='P clips/' "$@"; fi
+  if [ "$from" = clips ]; then set -- --exclude='/agent/' "$@"; fi
   rsync -rlpc --delete --delete-excluded --itemize-changes --chown="$owner" \
     --filter='P node_modules/' --filter='P node_modules.previous/' --filter='P *.bak*' --filter='P backup-*' --filter='P DEPLOYED' \
     --exclude='node_modules/' --exclude='*.test.mjs' --exclude='fake-db.mjs' --exclude='*.d.mts' --exclude='*.d.ts' \
