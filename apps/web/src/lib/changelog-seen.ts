@@ -7,7 +7,7 @@
 
 import { createSignal } from "solid-js";
 
-import { site } from "./site";
+import { site, type ChangelogNote } from "./site";
 
 const KEY = "plan.video.changelog-seen";
 
@@ -51,6 +51,22 @@ export function watchChangelog() {
     setNewest(id);
   });
 }
+
+const RECENT = 12;
+const [recent, setRecent] = createSignal<ChangelogNote[]>();
+
+/** Undefined until loaded, and always without the site. */
+export const recentChangelog = recent;
+
+let loading = false;
+export function loadRecentChangelog() {
+  if (loading) return;
+  loading = true;
+  void site?.recentChangelog(RECENT).then(setRecent);
+}
+
+/** The id this browser last opened What's new at, or null on its first visit. */
+export const changelogSeenId = seen;
 
 /** `id` defaults to whatever the dashboard last learned. */
 export function markChangelogSeen(id = newest()) {

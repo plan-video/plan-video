@@ -25,6 +25,8 @@ export const CHANGELOG_URL = "/changelog";
 
 export const SUPPORT_URL = "/support";
 
+export const COMMUNITY_URL = "https://discord.gg/4C3g9FZsyr";
+
 export const REPO_URL = "https://github.com/plan-video/plan-video";
 
 /**

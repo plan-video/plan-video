@@ -17,8 +17,19 @@ export type Site = {
   SiteScrollbar: Component;
   /** Once the page the HTML drew a hero for won't show. */
   removeHeroShell: (unless?: string) => void;
-  /** For the dot on the dashboard's help menu. */
+  /** For the dot on the Assistant's corner button. */
   newestChangelog: () => Promise<string | undefined>;
+  /** Newest first, in English like the What's new page. */
+  recentChangelog: (count: number) => Promise<ChangelogNote[]>;
+};
+
+export type ChangelogNote = {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  kind: "new" | "improved" | "fixed";
+  title: string;
+  body: string[];
 };
 
 const found = import.meta.glob<Site>("../../site/src/index.tsx", { eager: true });

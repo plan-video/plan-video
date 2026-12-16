@@ -45,7 +45,6 @@ const DashboardOnboardingView = lazy(() => import("@/components/dashboard/onboar
 const DashboardCalendarSidebar = lazy(() => import("@/components/calendar/calendar-sidebar").then((module) => ({ default: module.CalendarSidebar })));
 import { createNotifications, needsAttention } from "@/components/dashboard/notifications";
 import {
-  DashboardHelpMenu,
   DashboardIconRailItem,
   DashboardSidebarItem,
   DashboardSidebarNav,
@@ -54,6 +53,7 @@ import {
   DashboardSidebarUser,
 } from "@/components/dashboard/sidebar";
 import { DashboardSidebarSearch } from "@/components/dashboard/sidebar-search";
+import { DashboardSupportButton } from "@/components/dashboard/support-form";
 import { DashboardPageHistory, type RecentProject } from "@/components/dashboard/page-history";
 import { DashboardSidebarFolders } from "@/components/dashboard/sidebar-folders";
 import { loadProjectFolders, moveProjectsToFolder, projectFolder } from "@/lib/project-folders";
@@ -620,7 +620,7 @@ export function DashboardPage() {
         </div>
         <div class="flex shrink-0 items-center justify-end gap-1 md:flex-1">
           <div class="contents max-md:hidden">
-            <DashboardHelpMenu onHelp={() => setView("help")} />
+            <DashboardSupportButton />
           </div>
           {/* A guest's way to an account is on guest mode's frame instead. */}
           <Show when={!auth.isGuest()}>
@@ -642,7 +642,7 @@ export function DashboardPage() {
                 />
               </Show>
             </DashboardIconRailItem>
-            <DashboardSidebarUser onClick={openProfile} onConnections={() => setView("connections")} onBilling={() => setView("billing")} />
+            <DashboardSidebarUser onClick={openProfile} onConnections={() => setView("connections")} onBilling={() => setView("billing")} onSupport={() => setView("help")} />
           </Show>
         </div>
       </header>

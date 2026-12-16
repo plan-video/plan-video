@@ -11,10 +11,11 @@ import { useAuth } from "@/context/auth";
 import { t } from "@/lib/i18n";
 import { smoothly } from "@/lib/motion";
 import { reopenOnboarding } from "@/lib/onboarding";
-import { CHANGELOG_URL, DOCS_URL, SUPPORT_URL } from "@/lib/site-links";
+import { CHANGELOG_URL, COMMUNITY_URL, DOCS_URL } from "@/lib/site-links";
 import { site } from "@/lib/site";
 import { activeShared } from "@/lib/workspaces";
 
+import { DashboardSupportForm, createSupportDraft } from "./support-form";
 import {
   DashboardInfoActionRow,
   DashboardLabelValue,
@@ -64,6 +65,7 @@ function DashboardHelpUserIdRow(props: DashboardHelpUserIdRowProps) {
 export function DashboardHelpView() {
   const auth = useAuth();
   const userId = () => auth.user()?.id ?? "";
+  const supportDraft = createSupportDraft();
 
   const copyUserId = async () => {
     const id = userId();
@@ -108,22 +110,15 @@ export function DashboardHelpView() {
             <DashboardHelpExternalRow label={t("Docs")} href={DOCS_URL} />
             <DashboardHelpExternalRow label={t("What's new")} href={CHANGELOG_URL} />
           </Show>
-          <DashboardHelpExternalRow
-            label={t("Discord community")}
-            href="https://discord.gg/4C3g9FZsyr"
-          />
+          <DashboardHelpExternalRow label={t("Discord community")} href={COMMUNITY_URL} />
         </DashboardDividedStack>
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title={t("Support")}>
         <DashboardDividedStack>
+          <DashboardSupportForm draft={supportDraft} />
           <Show when={userId()}>
             <DashboardHelpUserIdRow value={userId()} onCopy={copyUserId} />
-          </Show>
-          <Show when={site}>
-            <DashboardHelpExternalRow label={t("Report a bug")} href={`${SUPPORT_URL}?kind=bug`} />
-            <DashboardHelpExternalRow label={t("Request a feature")} href={`${SUPPORT_URL}?kind=feature`} />
-            <DashboardHelpExternalRow label={t("Contact support")} href={`${SUPPORT_URL}?kind=other`} />
           </Show>
         </DashboardDividedStack>
       </DashboardSurfaceSection>

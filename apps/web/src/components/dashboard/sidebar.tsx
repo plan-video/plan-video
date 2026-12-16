@@ -17,14 +17,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PlaneIcon, type PlaneIconName } from "@/components/dashboard/plane-icons";
 import { useAuth } from "@/context/auth";
-import { CHANGELOG_URL, DOCS_URL } from "@/lib/site-links";
-import { changelogUnread, markChangelogSeen, watchChangelog } from "@/lib/changelog-seen";
 import { dashboardTheme, setDashboardTheme, type DashboardTheme } from "@/lib/dashboard-theme";
 import { AvatarPhoto, useAvatar } from "@/hooks/use-avatar";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { planOfLevel } from "@/lib/plans";
-import { site } from "@/lib/site";
 
 type DashboardSidebarItemProps = {
   icon: PlaneIconName;
@@ -97,91 +94,6 @@ export function DashboardIconRailItem(props: {
       </TooltipTrigger>
       <TooltipContent>{props.label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-const COMMUNITY_URL = "https://discord.gg/4C3g9FZsyr";
-
-/** Empty without the site (lib/site.ts). */
-const SITE_PAGES: { url: string; label: string; icon: PlaneIconName }[] = site
-  ? [
-      { url: DOCS_URL, label: msg("Docs"), icon: "docs" },
-      { url: CHANGELOG_URL, label: msg("What's new"), icon: "changelog" },
-    ]
-  : [];
-
-const NEW_DOT = "size-2 rounded-full bg-(--plane-accent-primary)";
-
-function SitePageItems() {
-  return (
-    <For each={SITE_PAGES}>
-      {(page) => {
-        const changelog = page.url === CHANGELOG_URL;
-        return (
-          <DropdownMenuItem
-            tone="neutral"
-            class="gap-2"
-            onSelect={() => {
-              if (changelog) markChangelogSeen();
-              openExternal(page.url);
-            }}
-          >
-            <PlaneIcon name={page.icon} class="size-3.5" />
-            <span class="flex-1">{t(page.label)}</span>
-            <Show when={changelog && changelogUnread()}>
-              <span aria-hidden="true" class={NEW_DOT} />
-            </Show>
-            <PlaneIcon name="external" class="size-3.5 text-(--plane-text-placeholder)" />
-          </DropdownMenuItem>
-        );
-      }}
-    </For>
-  );
-}
-
-function openExternal(url: string) {
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-export function DashboardHelpMenu(props: { onHelp(): void }) {
-  watchChangelog();
-  return (
-    <DropdownMenu placement="bottom-end">
-      <Tooltip placement="bottom" openDelay={120}>
-        <TooltipTrigger<typeof DropdownMenuTrigger>
-          as={(triggerProps: object) => (
-            <DropdownMenuTrigger
-              {...triggerProps}
-              as="button"
-              type="button"
-              aria-label={t("Help and docs")}
-              class="relative flex size-8 items-center justify-center rounded-md text-(--plane-text-tertiary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring data-expanded:bg-(--plane-layer-transparent-active) data-expanded:text-(--plane-text-primary)"
-            >
-              <PlaneIcon name="help" class="size-5" />
-              <Show when={changelogUnread()}>
-                <span aria-hidden="true" class={`absolute top-1.5 right-1.5 ring-2 ring-(--plane-canvas) ${NEW_DOT}`} />
-              </Show>
-            </DropdownMenuTrigger>
-          )}
-        />
-        <TooltipContent>{t("Help and docs")}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuPortal>
-        <DropdownMenuContent class="w-56 gap-0.5">
-          <SitePageItems />
-          <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => openExternal(COMMUNITY_URL)}>
-            <PlaneIcon name="community" class="size-3.5" />
-            <span class="flex-1">{t("Discord community")}</span>
-            <PlaneIcon name="external" class="size-3.5 text-(--plane-text-placeholder)" />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => props.onHelp()}>
-            <PlaneIcon name="support" class="size-3.5" />
-            <span class="flex-1">{t("Help and support")}</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
-    </DropdownMenu>
   );
 }
 
@@ -274,6 +186,8 @@ type DashboardSidebarUserProps = {
   onClick: () => void;
   onConnections: () => void;
   onBilling: () => void;
+  /** Phones only: the top bar's Support button doesn't fit there. */
+  onSupport: () => void;
 };
 
 export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
@@ -367,6 +281,10 @@ export function DashboardSidebarUser(props: DashboardSidebarUserProps) {
             </DropdownMenuRadioGroup>
           </div>
           <DropdownMenuSeparator class="my-1" />
+          <DropdownMenuItem tone="neutral" class="gap-2 md:hidden" onSelect={props.onSupport}>
+            <PlaneIcon name="support" class="size-3.5" />
+            <span class="flex-1">{t("Support")}</span>
+          </DropdownMenuItem>
           <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => navigate("/")}>
             <PlaneIcon name="home" class="size-3.5" />
             <span class="flex-1">{t("Homepage")}</span>
