@@ -111,7 +111,7 @@ function setup(t) {
   assert.equal(first.status, 0, first.stderr);
   assert.match(installed(), /first/);
   const run = (...names) => spawnSync("bash", [join(repo, "services", "deploy.sh"), ...names], { env, encoding: "utf8" });
-  return { root, repo, git, version, deploy, run, installed, unit, dropIn, calls };
+  return { root, repo, env, git, version, deploy, run, installed, unit, dropIn, calls };
 }
 
 test("a deploy during an incident stays, as long as a pass finished since the restart", (t) => {
@@ -177,7 +177,7 @@ test("a deploy that goes well keeps its new unit files", (t) => {
 });
 
 test("the agent gets Clip Studio's picking from the private services/clips, and a checkout without it deletes nothing installed", (t) => {
-  const { root, repo, git, run } = setup(t);
+  const { root, repo, env, git, run } = setup(t);
   const clips = join(repo, "services", "clips");
   const opt = join(root, "opt");
   write(join(repo, ".gitignore"), "services/clips/\n");
@@ -186,6 +186,7 @@ test("the agent gets Clip Studio's picking from the private services/clips, and 
   write(join(clips, "agent", "moments.mjs"), "// picking\n");
   git("add", "-A");
   git("commit", "-qm", "agent");
+  for (const args of [["init", "-q"], ["add", "-A"], ["commit", "-qm", "clips"]]) assert.equal(spawnSync("git", args, { cwd: clips, env }).status, 0);
   mkdirSync(join(opt, "plan-video-agent"), { recursive: true });
   mkdirSync(join(opt, "plan-video-clips"), { recursive: true });
   const both = run("agent", "clips");
@@ -195,6 +196,7 @@ test("the agent gets Clip Studio's picking from the private services/clips, and 
   assert.match(readFileSync(picking, "utf8"), /picking/);
   assert.match(readFileSync(service, "utf8"), /clips/);
   assert.ok(!existsSync(join(opt, "plan-video-clips", "agent")), "the agent's picking was installed in clips too");
+  assert.ok(!existsSync(join(opt, "plan-video-clips", ".git")), "the private repository's .git was installed");
 
   rmSync(clips, { recursive: true });
   const before = join(root, "before");
