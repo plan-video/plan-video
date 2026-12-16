@@ -67,6 +67,11 @@ describe("admin numbers", () => {
     expect(warnings[0]).toBe("X: 2 posts are over 15 minutes late");
     expect(warnings).toContain("YouTube: Quota today at 90%");
     expect(warnings).toContain("X refused 3 calls for a limit today");
+
+    const turnedDown = report({ deliveries: [{ platform: "x", sent_day: 0, failed_day: 3, refused_day: 3, sent_week: 0, failed_week: 3, waiting: 0, overdue: 0 }] });
+    expect(attention(turnedDown, networkSummaries(turnedDown), null), "a plan limit turning posts down isn't X failing").toEqual([]);
+    const failing = report({ deliveries: [{ platform: "x", sent_day: 0, failed_day: 3, refused_day: 2, sent_week: 0, failed_week: 3, waiting: 0, overdue: 0 }] });
+    expect(attention(failing, networkSummaries(failing), null)).toEqual(["X: 1 posts failed and 0 went out in 24 hours"]);
     expect(warnings).toContain("Assistant: 90% of today's spending cap used");
     expect(warnings.some((warning) => warning.startsWith("Instagram"))).toBe(false);
 

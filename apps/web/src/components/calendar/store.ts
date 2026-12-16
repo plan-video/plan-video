@@ -24,6 +24,7 @@ import { msg, t } from "@/lib/i18n";
 import { accountGroups, groupAccounts, type AccountGroup } from "@/lib/account-groups";
 import { accountsFor, accountsForPlatforms, readChoices, socialConnections, type AccountChoices, type SocialConnection } from "@/lib/social-connections";
 import { MONTH_MS, overMonth, runTimes, sentPosts, within } from "@/lib/monthly-posts";
+import { hasLink } from "@/lib/x-links";
 import { scheduledLimit } from "@/lib/plans";
 import { convertWallClock, deviceTimeZone, momentOf, timeZone } from "@/lib/time-zone";
 import { activeScope, activeWorkspaceId, isActiveWorkspace, onWorkspaceChange, scopeOf, workspaceDatabase, workspaceDatabaseFor, workspaceOwner, type TeamScope } from "@/lib/workspaces";
@@ -835,6 +836,14 @@ function sendsOf(post: StoredEvent, after: number): number[] {
 export function monthlySends(events: readonly StoredEvent[] = storedEvents(), except?: string): number[] {
   const now = Date.now();
   return [...sentPosts().filter((at) => at > now - MONTH_MS), ...events.filter((post) => post.id !== except).flatMap((post) => sendsOf(post, now))];
+}
+
+/** When this workspace's scheduled posts with a link go to X from now on, once for each X account, as X's links are counted. */
+export function xLinkSends(except?: string, events: readonly StoredEvent[] = storedEvents()): number[] {
+  const now = Date.now();
+  return events
+    .filter((post) => post.id !== except && post.platforms.includes("x") && hasLink(post.captions?.x?.trim() ? post.captions.x : (post.description ?? "")))
+    .flatMap((post) => runTimes(post, timeZone(), now).flatMap((at) => Array<number>(accountsFor("x", post.accounts).length).fill(at)));
 }
 
 /** A post may keep the sends it had, so one already scheduled can still be changed. */

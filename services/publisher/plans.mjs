@@ -43,6 +43,9 @@ const daysUntilFree = (rows, span, at) => Math.max(1, Math.ceil((Date.parse(rows
 
 const inDays = (days) => (days === 1 ? "tomorrow" : `in ${days} days`);
 
+/** Whether a failed send's error is a plan limit above turning it down, rather than the network failing. */
+export const refusedByPlan = (error) => typeof error === "string" && (error.includes("so this one wasn't sent") || error.startsWith("Posting to X needs a paid plan"));
+
 export function createPlanLimits({ db, now = () => Date.now(), log = console, youtube = YOUTUBE_UPLOADS_BY_LEVEL, x = { posts: X_POSTS_BY_LEVEL, links: X_LINK_POSTS_BY_LEVEL } }) {
   /** Someone with no plan row is on Free. */
   async function levels(ids) {
@@ -148,7 +151,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
       return null;
     });
     if (!(Date.parse(row?.trial_until ?? "") > now())) return caps;
-    return { level, posts: Math.min(caps.posts, X_TRIAL.posts), links: Math.min(caps.links, X_TRIAL.links), trial: true };
+    return { level, posts: Math.min(caps.posts, X_TRIAL.posts), links: Math.min(caps.links, X_TRIAL.links), trial: true, until: row.trial_until };
   }
 
   /**
@@ -196,7 +199,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
 
   /** What the owner has used of their plan's posts, X and YouTube limits, counted as xAllowed and uploadWait count. `freesAt` is when the oldest counted one stops counting. */
   async function usage(userId) {
-    const { level, posts, links: mostLinks, trial } = await xCaps(userId);
+    const { level, posts, links: mostLinks, trial, until } = await xCaps(userId);
     const at = now();
     const counted = async (platform, span, most) => {
       const rows = most ? await db.uploadsSince(userId, platform, new Date(at - span).toISOString(), most) : [];
@@ -210,6 +213,7 @@ export function createPlanLimits({ db, now = () => Date.now(), log = console, yo
     return {
       level,
       trial,
+      trialUntil: until ?? null,
       posts: level > 1 ? null : { used: sent.length, most: FREE_POSTS_PER_MONTH, freesAt: sent.length ? new Date(Date.parse(sent[0]) + MONTH_MS).toISOString() : null, sent },
       x: {
         posts: plain(month),

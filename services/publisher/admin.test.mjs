@@ -117,9 +117,15 @@ test("counts the database couldn't take go with the next flush", async () => {
 function setup() {
   const db = fakeDb({ posts: [] });
   db.tables.admins = [{ user_id: ADMIN }];
+  db.tables.post_deliveries.push(
+    { platform: "x", state: "failed", error: "The free trial posts up to 5 X posts with a link, and they're used, so this one wasn't sent. Take the link out and post it again, or post it once the trial ends." },
+    { platform: "x", state: "failed", error: "X couldn't process this file." },
+    { platform: "x", state: "sent", error: null },
+  );
   const rpc = db.rpc.bind(db);
+  const deliveries = [{ platform: "x", sent_day: 1, failed_day: 2 }, { platform: "youtube", sent_day: 1, failed_day: 0 }];
   db.rpc = async (name, args) =>
-    name === "admin_usage_report" ? { people: 3, api_usage: [{ day: "2026-11-21", network: "x", kind: "post", calls: 5, failed: 0, limited: 0, units: 0 }] } : rpc(name, args);
+    name === "admin_usage_report" ? { people: 3, deliveries, api_usage: [{ day: "2026-11-21", network: "x", kind: "post", calls: 5, failed: 0, limited: 0, units: 0 }] } : rpc(name, args);
   const usage = counter();
   const admin = createAdmin({ db, usage, networks: { x: {}, youtube: {} }, health: { report: () => [] }, passes: { last: () => null }, machine: async () => Promise.reject(new Error("no /proc")), now: () => NOW });
   const api = createApi({ env: {}, vault: {}, worker: {}, kick: () => undefined, users: { from: async (req) => ({ id: req.headers.authorization.slice(7) }) }, limits: {}, db, admin });
@@ -156,6 +162,11 @@ test("only admins get the report, which adds the calls not yet written", async (
   assert.deepEqual(report.server, { machine: null, hetzner: null }, "a server that can't be read doesn't stop the report");
   assert.equal(report.conversion, null, "a database without the conversion report doesn't stop the page");
   assert.equal(report.scans, null, "nor one without the scan report");
+  assert.deepEqual(
+    report.deliveries.map(({ platform, failed_day, refused_day }) => ({ platform, failed_day, refused_day })),
+    [{ platform: "x", failed_day: 2, refused_day: 1 }, { platform: "youtube", failed_day: 0, refused_day: 0 }],
+    "a plan limit turning a post down isn't the network failing",
+  );
 });
 
 test("reads Instagram's and Threads' own publishing limits for the busiest accounts, and keeps them a few minutes", async () => {

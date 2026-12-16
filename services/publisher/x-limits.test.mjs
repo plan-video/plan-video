@@ -6,7 +6,7 @@ import { createApi } from "./api.mjs";
 import { PublishError } from "./errors.mjs";
 import { fakeDb } from "./fake-db.mjs";
 import { createX, hasLink } from "./networks/x.mjs";
-import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, byLevel, createPlanLimits } from "./plans.mjs";
+import { OVER_MONTH, X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, byLevel, createPlanLimits, refusedByPlan } from "./plans.mjs";
 import { createWorker } from "./worker.mjs";
 
 const T0 = Date.parse("2026-10-16T12:00:00Z");
@@ -96,10 +96,35 @@ test("a free trial posts to X up to 25 times, 5 with links, whatever the plan, u
   assert.equal(error.retry, false);
   assert.match(error.message, /free trial posts to X up to 25 times/);
   assert.deepEqual((await limits.usage("u1")).x.posts.most, 25);
+  assert.equal((await limits.usage("u1")).trialUntil, users[0].trial_until, "the composer needs to know when the full number starts");
 
   advance(2 * DAY + HOUR);
   await limits.xAllowed("u1", true);
   assert.deepEqual((await limits.usage("u1")).x.posts.most, 800);
+  assert.equal((await limits.usage("u1")).trialUntil, null);
+});
+
+test("every plan limit's refusal is told apart from a network failing, for the admin page", async () => {
+  const messages = [OVER_MONTH];
+  const free = setup(1);
+  messages.push((await refusal(free.limits.xAllowed("u1", false))).message);
+  const trial = setup(2);
+  trial.users[0].trial_until = new Date(T0 + DAY).toISOString();
+  trial.made(5, HOUR, true);
+  messages.push((await refusal(trial.limits.xAllowed("u1", true))).message);
+  trial.made(20, HOUR);
+  messages.push((await refusal(trial.limits.xAllowed("u1", false))).message);
+  const paid = setup(2);
+  paid.made(10, HOUR, true);
+  messages.push((await refusal(paid.limits.xAllowed("u1", true))).message);
+  paid.made(140, HOUR);
+  messages.push((await refusal(paid.limits.xAllowed("u1", false))).message);
+  assert.equal(new Set(messages).size, 6);
+  for (const message of messages) assert.ok(refusedByPlan(message), message);
+
+  for (const message of ["X couldn't process this file.", "X login expired. Connect the account again in Connections.", "The post was deleted before it went out.", null]) {
+    assert.equal(refusedByPlan(message), false, String(message));
+  }
 });
 
 test("while a trial's first charge is owed, X posts go out with the trial's 25 and 5, for 15 days at most", async () => {

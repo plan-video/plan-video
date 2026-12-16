@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, batch, type JSX, createEffect, createMemo, createRoot, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Switch, batch, type JSX, createEffect, createMemo, createResource, createRoot, createSignal, on, onCleanup, onMount } from "solid-js";
 import { createStore, produce, reconcile, unwrap, type SetStoreFunction } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -63,7 +63,7 @@ import {
   timeOf,
   timeZoneName,
 } from "@/components/publish/save";
-import { allPosts, isUploading, loadPostFiles, ownCaptions as savedCaptions, setPostThumbnail, type PostFiles } from "@/components/calendar/store";
+import { allPosts, isUploading, loadPostFiles, ownCaptions as savedCaptions, setPostThumbnail, xLinkSends, type PostFiles } from "@/components/calendar/store";
 import { shrinkToThumbnail, thumbnailFromFile } from "@/lib/post-thumbnail";
 import type { StoredEvent } from "@/components/calendar/types";
 import {
@@ -93,7 +93,10 @@ import { droppedFiles, pickFiles } from "@/engine/asset-actions";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { cx } from "@/lib/cva";
-import { localized, msg, t } from "@/lib/i18n";
+import { intlLocale, localized, msg, t } from "@/lib/i18n";
+import { publisherUsage } from "@/lib/publishing";
+import { activeScope } from "@/lib/workspaces";
+import { hasLink, xLinksUsedUntil } from "@/lib/x-links";
 import { warnBeforeLeaving } from "@/lib/leave-guard";
 import { paidToolsLocked } from "@/lib/paid-tools";
 import { awaitingApproval, canApprove, mustAskForApproval } from "@/lib/approval-state";
@@ -911,6 +914,20 @@ export function DashboardNewPostView() {
     return nextQueueTimes(1)[0] ?? null;
   });
 
+  // X's links count against the owner's plan, so only the owner's own workspaces are checked here.
+  const [xUsage] = createResource(() => (post.platforms.includes("x") && !activeScope() && auth.user()?.id) || undefined, () => publisherUsage().catch(() => null));
+  const xLinkIssues = createMemo((): PostIssue[] => {
+    const usage = xUsage.latest;
+    if (!usage || !post.platforms.includes("x") || !hasLink(finalCaption("x"))) return [];
+    minute();
+    const at = post.when === "schedule" ? scheduledAt()?.getTime() : post.when === "queue" ? queuedAt()?.getTime() : Date.now();
+    if (at === undefined) return [];
+    const until = xLinksUsedUntil(usage, at, xLinkSends(post.replaces ?? undefined));
+    if (until === null) return [];
+    const date = new Intl.DateTimeFormat(intlLocale(), { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(until);
+    return [{ platform: "x", level: "warning", message: t("Your posts to X with a link are used up until {date}, so this one won't go to X. Take the link out, or leave X off.", { date }) }];
+  });
+
   const issues = createMemo<PostIssue[]>(() => {
     const media = mediaSummary("tiktok");
     return [
@@ -923,6 +940,7 @@ export function DashboardNewPostView() {
         settings: post.settings,
       }),
       ...tiktokLimitIssues(post.kind, post.platforms, media?.kind === "video" ? media.duration : null),
+      ...xLinkIssues(),
       ...(post.kind === "story" ? [] : threadIssues(keptThread(keptReplies()), post.platforms, (index) => summarizeMedia(keptReplies()[index]?.media ?? []))),
       ...post.platforms.flatMap((id): PostIssue[] =>
         connectionsFor(id).length && readChoices(post.accounts)[id]?.length && !accountsFor(id, post.accounts).length

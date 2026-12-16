@@ -3,7 +3,7 @@
 // against. Only people in public.admins get it; anyone else is told the route doesn't exist.
 
 import { readMachine } from "./machine.mjs";
-import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, X_POSTS_PER_DAY, YOUTUBE_UPLOADS_BY_LEVEL } from "./plans.mjs";
+import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, X_POSTS_PER_DAY, YOUTUBE_UPLOADS_BY_LEVEL, refusedByPlan } from "./plans.mjs";
 
 /** What each X post costs plan.video, in US dollars (developer console pricing, pay per use). */
 export const X_POST_USD = 0.015;
@@ -40,16 +40,22 @@ export function createAdmin({ db, usage, networks, health, passes, publishing, y
 
   async function report() {
     // Meta's own count can be slow or refused, and the conversion and scan reports need their migrations; the page goes on without them.
-    const [counted, conversion, scans, live, box, cloud] = await Promise.all([
+    const since = new Date(now() - 24 * 60 * 60_000).toISOString();
+    const [counted, failures, conversion, scans, live, box, cloud] = await Promise.all([
       db.rpc("admin_usage_report"),
+      // The same rows as the report's failed_day, so plan limits turning posts down can be told apart from a network failing.
+      db.select("post_deliveries", { state: "failed" }, "platform,error", `&attempts=gt.0&updated_at=gt.${since}`).catch(() => null),
       db.rpc("admin_conversion_report").catch(() => null),
       db.rpc("admin_scan_report").catch(() => null),
       publishing ? publishing.read().catch(() => null) : null,
       machine().catch(() => null),
       hetzner ? hetzner.read() : null,
     ]);
+    const refused = new Map();
+    for (const row of failures ?? []) if (refusedByPlan(row.error)) refused.set(row.platform, (refused.get(row.platform) ?? 0) + 1);
     return {
       ...(counted ?? {}),
+      ...(counted?.deliveries && failures ? { deliveries: counted.deliveries.map((row) => ({ ...row, refused_day: refused.get(row.platform) ?? 0 })) } : {}),
       conversion,
       scans,
       publishing: live,

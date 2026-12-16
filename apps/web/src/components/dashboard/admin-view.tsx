@@ -105,6 +105,9 @@ function NetworkCard(props: { network: NetworkSummary }) {
         <Row label={t("Failed or no answer")} value={count(network().failed)} />
         <Row label={t("Refused for a limit")} value={count(network().limited)} />
         <Row label={t("Posts in 24 hours")} value={t("{sent} sent, {failed} failed", { sent: count(network().sent), failed: count(network().failedPosts) })} />
+        <Show when={network().refusedPosts}>
+          <Row label={t("Turned down by plan limits, 24 hours")} value={count(network().refusedPosts)} />
+        </Show>
         <Row label={t("Waiting to send")} value={count(network().waiting)} />
       </div>
       <Show when={network().meters.length}>

@@ -12,7 +12,8 @@ import { supabase } from "@/lib/supabase";
 
 export type UsageRow = { day: string; network: string; kind: string; calls: number; failed: number; limited: number; units: number };
 export type SeenLimit = { network: string; label: string; scope: string; used: number; limit: number; resetAt: string | null; seenAt: string };
-type Deliveries = { platform: string; sent_day: number; failed_day: number; sent_week: number; failed_week: number; waiting: number; overdue: number };
+/** refused_day: of failed_day, the ones a plan limit turned down (absent from older publishers). */
+type Deliveries = { platform: string; sent_day: number; failed_day: number; refused_day?: number; sent_week: number; failed_week: number; waiting: number; overdue: number };
 
 export type AdminReport = {
   at: string;
@@ -110,6 +111,7 @@ export type NetworkSummary = {
   limited: number;
   sent: number;
   failedPosts: number;
+  refusedPosts: number;
   waiting: number;
   overdue: number;
   meters: Meter[];
@@ -165,6 +167,7 @@ export function networkSummaries(report: AdminReport): NetworkSummary[] {
     } else if (ACCOUNT_POSTS_PER_DAY[id]) {
       meters.push({ label: msg("Busiest account, 24 hours (estimate)"), used: report.busiest.find((row) => row.platform === id)?.posts ?? 0, limit: ACCOUNT_POSTS_PER_DAY[id], unit: "count" });
     }
+    const refused = Number(delivered?.refused_day ?? 0);
     return {
       id,
       configured: report.networks.includes(id),
@@ -172,7 +175,8 @@ export function networkSummaries(report: AdminReport): NetworkSummary[] {
       failed: counted.failed,
       limited: counted.limited,
       sent: Number(delivered?.sent_day ?? 0),
-      failedPosts: Number(delivered?.failed_day ?? 0),
+      failedPosts: Math.max(0, Number(delivered?.failed_day ?? 0) - refused),
+      refusedPosts: refused,
       waiting: Number(delivered?.waiting ?? 0),
       overdue: Number(delivered?.overdue ?? 0),
       meters,
