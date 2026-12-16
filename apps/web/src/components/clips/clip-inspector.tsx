@@ -3,13 +3,13 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import AudioLines from "lucide-solid/icons/audio-lines";
+import CaseSensitive from "lucide-solid/icons/case-sensitive";
 import ClosedCaption from "lucide-solid/icons/closed-caption";
 import FishingHook from "lucide-solid/icons/fishing-hook";
 import ImageIcon from "lucide-solid/icons/image";
 import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
-import Type from "lucide-solid/icons/letter-t";
 import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
@@ -86,7 +86,7 @@ const TABS: { id: InspectorTab; label: string; icon: TabIcon }[] = [
   { id: "layout", label: msg({ message: "Layout", context: "short tab name" }), icon: StackedFrameIcon },
   { id: "captions", label: msg({ message: "Captions", context: "short tab name" }), icon: ClosedCaption },
   { id: "hook", label: msg("Hook"), icon: FishingHook },
-  { id: "text", label: msg("Text"), icon: Type },
+  { id: "text", label: msg("Text"), icon: CaseSensitive },
   { id: "media", label: msg("Media"), icon: ImageIcon },
   { id: "effects", label: msg("Effects"), icon: Sparkles },
   { id: "color", label: msg("Color"), icon: Palette },
