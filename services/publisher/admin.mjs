@@ -2,6 +2,7 @@
 // flush, the limits networks reported, the sending's health, and the caps and prices the page measures
 // against. Only people in public.admins get it; anyone else is told the route doesn't exist.
 
+import { findProblems } from "./admin-alerts.mjs";
 import { readMachine } from "./machine.mjs";
 import { X_LINK_POSTS_BY_LEVEL, X_POSTS_BY_LEVEL, X_POSTS_PER_DAY, YOUTUBE_UPLOADS_BY_LEVEL, refusedByPlan } from "./plans.mjs";
 
@@ -38,24 +39,28 @@ export function withPending(rows, pending) {
 export function createAdmin({ db, usage, networks, health, passes, publishing, youtubeDailyUnits, youtubeDailyUploads, xCaps, youtubeShares, costs = [], machine = readMachine, hetzner = null, now = () => Date.now() }) {
   const allowed = async (userId) => !!(await db.selectOne("admins", { user_id: userId }, "user_id").catch(() => null));
 
+  // The same rows as the report's failed_day, so plan limits turning posts down can be told apart from a network failing.
+  const failures = () => db.select("post_deliveries", { state: "failed" }, "platform,error", `&attempts=gt.0&updated_at=gt.${new Date(now() - 24 * 60 * 60_000).toISOString()}`);
+  const withRefused = (deliveries, failed) => {
+    const refused = new Map();
+    for (const row of failed) if (refusedByPlan(row.error)) refused.set(row.platform, (refused.get(row.platform) ?? 0) + 1);
+    return deliveries.map((row) => ({ ...row, refused_day: refused.get(row.platform) ?? 0 }));
+  };
+
   async function report() {
     // Meta's own count can be slow or refused, and the conversion and scan reports need their migrations; the page goes on without them.
-    const since = new Date(now() - 24 * 60 * 60_000).toISOString();
-    const [counted, failures, conversion, scans, live, box, cloud] = await Promise.all([
+    const [counted, failed, conversion, scans, live, box, cloud] = await Promise.all([
       db.rpc("admin_usage_report"),
-      // The same rows as the report's failed_day, so plan limits turning posts down can be told apart from a network failing.
-      db.select("post_deliveries", { state: "failed" }, "platform,error", `&attempts=gt.0&updated_at=gt.${since}`).catch(() => null),
+      failures().catch(() => null),
       db.rpc("admin_conversion_report").catch(() => null),
       db.rpc("admin_scan_report").catch(() => null),
       publishing ? publishing.read().catch(() => null) : null,
       machine().catch(() => null),
       hetzner ? hetzner.read() : null,
     ]);
-    const refused = new Map();
-    for (const row of failures ?? []) if (refusedByPlan(row.error)) refused.set(row.platform, (refused.get(row.platform) ?? 0) + 1);
     return {
       ...(counted ?? {}),
-      ...(counted?.deliveries && failures ? { deliveries: counted.deliveries.map((row) => ({ ...row, refused_day: refused.get(row.platform) ?? 0 })) } : {}),
+      ...(counted?.deliveries && failed ? { deliveries: withRefused(counted.deliveries, failed) } : {}),
       conversion,
       scans,
       publishing: live,
@@ -78,5 +83,11 @@ export function createAdmin({ db, usage, networks, health, passes, publishing, y
     };
   }
 
-  return { allowed, report };
+  /** The page's red lines for admin-alerts.mjs, without Meta's and Hetzner's calls. Unlike the page, it fails rather than guess at refusals. */
+  async function problems() {
+    const [counted, failed, conversion] = await Promise.all([db.rpc("admin_usage_report"), failures(), db.rpc("admin_conversion_report").catch(() => null)]);
+    return findProblems({ deliveries: withRefused(counted?.deliveries ?? [], failed), conversion, health: health.report() });
+  }
+
+  return { allowed, report, problems };
 }

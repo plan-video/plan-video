@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { createAccountDeletion } from "./account-deletion.mjs";
 import { createAdmin, monthlyCosts } from "./admin.mjs";
+import { createAdminAlerts } from "./admin-alerts.mjs";
 import { createPublishingLimits } from "./publishing-limits.mjs";
 import { createApi, createUsers, json, readBody, revoke } from "./api.mjs";
 import { createAccountLimits } from "./accounts.mjs";
@@ -196,6 +197,23 @@ const deletion = createAccountDeletion({
   twitchUrl: (own.TWITCH_URL || "http://127.0.0.1:8801").replace(/\/$/, ""),
 });
 
+// YOUTUBE_DAILY_UNITS and YOUTUBE_DAILY_UPLOADS: the project's quotas if Google raised them. ADMIN_MONTHLY_COSTS: fixed costs for the page.
+// HETZNER_API_TOKEN (read-only) shows the Hetzner Cloud server; HETZNER_SERVER_ID picks it when the project has several not named like this host.
+const admin = createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS), hetzner: own.HETZNER_API_TOKEN ? createHetzner({ token: own.HETZNER_API_TOKEN, serverId: own.HETZNER_SERVER_ID }) : null });
+// What the admin page shows in red is emailed to everyone in public.admins, once when it starts and once when it's gone.
+const adminAlerts = noticeMailer
+  ? createAdminAlerts({
+      problems: admin.problems,
+      recipients: async () => {
+        const people = await db.select("admins", {}, "user_id");
+        const found = await Promise.all(people.map((person) => db.rpc("publisher_recipient", { person: person.user_id }).catch(() => null)));
+        return [...new Set(found.map((person) => person?.email).filter(Boolean))];
+      },
+      mailer: noticeMailer,
+      publicUrl,
+    })
+  : null;
+
 const logins = {
   youtube: createYouTubeLogins({ key: own.TOKEN_KEY, env: networkEnv.youtube }),
   x: createXLogins({ key: own.TOKEN_KEY, env: networkEnv.x }),
@@ -214,9 +232,7 @@ const api = createApi({
   planLimits,
   db,
   ...logins,
-  // YOUTUBE_DAILY_UNITS and YOUTUBE_DAILY_UPLOADS: the project's quotas if Google raised them. ADMIN_MONTHLY_COSTS: fixed costs for the page.
-  // HETZNER_API_TOKEN (read-only) shows the Hetzner Cloud server; HETZNER_SERVER_ID picks it when the project has several not named like this host.
-  admin: createAdmin({ db, usage, networks, health, passes, publishing: createPublishingLimits({ db, vault }), youtubeShares, xCaps, youtubeDailyUnits: Number(own.YOUTUBE_DAILY_UNITS) || 0, youtubeDailyUploads: Number(own.YOUTUBE_DAILY_UPLOADS) || 0, costs: monthlyCosts(own.ADMIN_MONTHLY_COSTS), hetzner: own.HETZNER_API_TOKEN ? createHetzner({ token: own.HETZNER_API_TOKEN, serverId: own.HETZNER_SERVER_ID }) : null }),
+  admin,
   links: createConnectLinks({ db, key: own.TOKEN_KEY, vault, limits: accountLimits, env: networkEnv, bluesky: blueskyOAuth, ...logins }),
   mailer: createInviteMailer({ supabaseUrl, serviceKey, publicUrl, db }),
   users: createUsers({ supabaseUrl, anonKey: shared.SUPABASE_ANON_KEY || own.SUPABASE_ANON_KEY, requireInvite: (own.REQUIRE_INVITE || shared.REQUIRE_INVITE) !== "false" }),
@@ -346,5 +362,6 @@ server.listen(SENDER_PORT, HOST, () => {
     setInterval(watch, 12 * 60 * 60_000);
     setInterval(() => notices.prune().catch((error) => console.error("[publisher] pruning notices failed", error)), 6 * 60 * 60_000);
   }
+  if (adminAlerts) setInterval(adminAlerts.check, 5 * 60_000);
   if (clipsReady) setInterval(() => clipsReady.prune().catch((error) => console.error("[publisher] pruning finished scans failed", error)), 6 * 60 * 60_000);
 });
