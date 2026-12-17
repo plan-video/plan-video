@@ -12,9 +12,10 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb 
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
-import { type ThumbTemplate, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
+import { type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
+import { designOf, photosOf, type ThumbDesign, type ThumbInput } from "@/lib/vod-thumbnail";
 
-import { ThumbnailEditor, defaultTemplate } from "./thumbnail";
+import { ThumbnailEditor } from "./thumbnail-editor";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { FIELD_HINT, FIELD_LABEL, PILL_MUTED } from "./vod-parts";
 import { factsOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
@@ -66,25 +67,34 @@ export function VodSettingsView() {
 
   // The template changes on every drag step; it's saved once the hand rests.
   let pending: ReturnType<typeof setTimeout> | undefined;
-  const [template, setTemplate] = createSignal<ThumbTemplate | null>(null);
+  // Kept with its channel, so switching channels never shows one channel's unsaved design on another.
+  const [unsaved, setUnsaved] = createSignal<{ channel: string; design: ThumbDesign } | null>(null);
+  const template = () => {
+    const held = unsaved();
+    return held && held.channel === vods.channel()?.id ? held.design : null;
+  };
   const usesTemplate = () => !!template() || settings().thumbnail !== null;
-  const changeTemplate = (next: ThumbTemplate) => {
-    setTemplate(next);
+  const design = () => template() ?? designOf(settings().thumbnail);
+  const flush = () => {
     clearTimeout(pending);
-    pending = setTimeout(() => void save({ thumbnail: next }), 600);
+    pending = undefined;
+    const held = unsaved();
+    if (held && held.channel === vods.channel()?.id) void save({ thumbnail: held.design });
+  };
+  const changeTemplate = (next: ThumbDesign) => {
+    const channel = vods.channel()?.id;
+    if (!channel) return;
+    setUnsaved({ channel, design: next });
+    clearTimeout(pending);
+    pending = setTimeout(flush, 600);
   };
   const leaveToYouTube = () => {
     clearTimeout(pending);
     pending = undefined;
-    setTemplate(null);
+    setUnsaved(null);
     void save({ thumbnail: null });
   };
-  onCleanup(() => {
-    if (pending === undefined) return;
-    clearTimeout(pending);
-    const unsaved = template();
-    if (unsaved) void save({ thumbnail: unsaved });
-  });
+  onCleanup(() => pending !== undefined && flush());
 
   /** The latest stream stands in for {title}, {game} and the frames while the template is made. */
   const sample = () => {
@@ -93,8 +103,9 @@ export function VodSettingsView() {
       .parts()
       .filter((part) => part.channel_id === channel?.id)
       .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
-    if (latest) return { facts: factsOf(latest, channel, vods.parts()), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s) };
-    return { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0) };
+    const photos = photosOf(settings().pictures).map((one) => one.id);
+    if (latest) return { input: { facts: factsOf(latest, channel, vods.parts()), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0 } satisfies ThumbInput, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+    return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 } satisfies ThumbInput, suggest: "" };
   };
 
   const used = () => Math.min(1, vods.used() / Math.max(1, vods.allowance()));
@@ -112,7 +123,7 @@ export function VodSettingsView() {
                     {usesTemplate() ? t("Every video starts with this template. Change it for one video when you publish it.") : t("Videos use the thumbnail YouTube picks.")}
                   </p>
                 </div>
-                <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(settings().thumbnail ?? defaultTemplate()) : leaveToYouTube())} />
+                <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(designOf(settings().thumbnail)) : leaveToYouTube())} />
               </div>
               <Show
                 when={usesTemplate()}
@@ -123,9 +134,9 @@ export function VodSettingsView() {
                 }
               >
                 <ThumbnailEditor
-                  template={template() ?? settings().thumbnail ?? defaultTemplate()}
-                  facts={sample().facts}
-                  sources={sample().sources}
+                  design={design()}
+                  input={sample().input}
+                  suggest={sample().suggest}
                   pictures={settings().pictures ?? []}
                   onChange={changeTemplate}
                   onPictures={(pictures) => void save({ pictures })}

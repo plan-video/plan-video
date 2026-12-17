@@ -8,7 +8,7 @@ import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
 import { frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
-import type { ThumbSources } from "./thumbnail";
+import type { ThumbSources } from "@/lib/vod-thumbnail";
 
 export type VodTab = "publish" | "streams" | "settings";
 

@@ -54,14 +54,18 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-Each channel has a thumbnail template, made in **Settings → Thumbnail**:
+Each channel has a thumbnail every video starts with, made in **Settings → Thumbnail**:
 
-- **Frame** puts a picture from the stream behind everything. **Taken from** picks where in the part it's from.
-- **Text** writes words in your colour and outline. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description.
-- **Badge** puts words on a coloured block, such as "PART 2" or "FULL VOD".
-- **Picture** adds a picture you uploaded: a face, a logo or a background. **Upload a cut-out** removes the picture's background first.
+- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description.
+- **Colour** paints the big word. **Auto** picks a colour that stands out from the background.
+- **Your photo** puts you on the right. Add a few photos of yourself, one for each mood, and their background is removed for you. **Auto** takes them in turn, so videos next to each other look different.
+- **Left side** adds someone else, such as a guest or a teammate.
+- **Champion** puts a League of Legends champion behind you. Champions named in the title are suggested first, and **All** finds any other.
+- **Background** is a frame from the start, middle or end of the part, or a picture of your own.
 
-Drag a layer to move it, pull its corner to resize it, and use the arrows in the list to put it in front or behind. When you publish a part, **Thumbnail** under **Media** in New post uses the **Template**, sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or lets YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+Drag your photo, the left side, the champion or the words to move them, and pull a corner to resize them.
+
+To change the thumbnail for one video, press **Edit thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 
 ## How many streams
 

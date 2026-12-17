@@ -12,8 +12,10 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { momentOf, zonedFormat } from "@/lib/time-zone";
 import { clockOf, daysLeft, deletePart, dismissParts, downloadPart, frameOf, lengthOf, type VodPart } from "@/lib/vod-studio";
+import { designOf, photosOf, turnOf } from "@/lib/vod-thumbnail";
 
-import { dayOf, factsOf, publishRoute, stateOf, useVods } from "./vod-shared";
+import { ThumbnailPreview } from "./thumbnail-editor";
+import { dayOf, factsOf, publishRoute, settingsOf, sourcesOf, stateOf, useVods } from "./vod-shared";
 
 /** Clip Studio's pill buttons: the page's own (40px), and a smaller one for cards and rows. */
 export const PILL_PRIMARY = cx(SCAN_PILL, "bg-primary text-primary-foreground hover:bg-primary/90");
@@ -69,9 +71,29 @@ export function StretchFrame(props: { vod: string; start: number; end: number; f
   );
 }
 
-const PartFrame = (props: { part: VodPart }) => (
-  <StretchFrame vod={props.part.vod} start={props.part.start_s} end={props.part.end_s} fallback={props.part.stream.thumb ?? null} dim={props.part.state === "dismissed"} />
-);
+/** A part still to publish shows the thumbnail it would go out with; the rest show their stretch's frame. */
+function PartFrame(props: { part: VodPart }) {
+  const vods = useVods();
+  const settings = () => settingsOf(vods.channel());
+  const drawn = () => (props.part.state === "suggested" || props.part.state === "failed") && settings().thumbnail !== null;
+  return (
+    <>
+      <StretchFrame vod={props.part.vod} start={props.part.start_s} end={props.part.end_s} fallback={props.part.stream.thumb ?? null} dim={props.part.state === "dismissed"} />
+      <Show when={drawn()}>
+        <ThumbnailPreview
+          design={designOf(settings().thumbnail)}
+          input={{
+            facts: factsOf(props.part, vods.channel(), vods.parts()),
+            sources: sourcesOf(props.part.vod, props.part.start_s, props.part.end_s),
+            photos: photosOf(settings().pictures).map((one) => one.id),
+            turn: turnOf(props.part, vods.parts()),
+          }}
+          class="absolute inset-0 size-full rounded-none bg-transparent"
+        />
+      </Show>
+    </>
+  );
+}
 
 /** The badges over a card's picture: where in the stream, and how long. */
 export function StretchBadges(props: { start: number; end: number }) {

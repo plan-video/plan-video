@@ -10,30 +10,10 @@ import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
 import { supabase } from "@/lib/supabase";
+import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
 export type VodSplit = "whole" | "category" | "hours" | "manual";
 export type VodPrivacy = "public" | "unlisted" | "private";
-
-/** One layer of a thumbnail template, placed in 1280 × 720. */
-export type ThumbLayer = {
-  id: string;
-  kind: "frame" | "picture" | "text" | "badge";
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** A picture's id (see uploadPicture). */
-  picture?: string;
-  /** Text and badges may hold {title}, {game}, {date}, {part} and {channel}. */
-  text?: string;
-  color?: string;
-  /** A badge's fill; a text's outline. */
-  fill?: string;
-  size?: number;
-  /** For a frame: where in the part it's taken from, 0 to 1. */
-  at?: number;
-};
-export type ThumbTemplate = { layers: ThumbLayer[] };
 
 /** A channel's own choices, kept in vod_channels.settings. */
 export type VodSettings = {
@@ -44,9 +24,10 @@ export type VodSettings = {
   title?: string;
   description?: string;
   privacy?: VodPrivacy;
-  thumbnail?: ThumbTemplate | null;
-  /** Pictures uploaded for the template: faces, logos, backgrounds. */
-  pictures?: { id: string; name: string }[];
+  /** The thumbnail every video starts from (see designOf); null lets YouTube pick. */
+  thumbnail?: ThumbDesign | null;
+  /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
+  pictures?: ThumbPicture[];
   /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
   waiting?: "cut" | "keep";
 };

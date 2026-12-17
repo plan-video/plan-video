@@ -1,0 +1,382 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// VOD Studio's thumbnail: one design (a frame, the streamer's photo, someone on the left, a champion and two lines
+// of words), filled in per channel and changed per video, drawn in the browser at 1280 × 720.
+
+import { t } from "@/lib/i18n";
+import { fillTemplate, type TitleFacts, type VodPart } from "@/lib/vod-studio";
+
+export const THUMB_W = 1280;
+export const THUMB_H = 720;
+/** YouTube's own limit for a thumbnail. */
+const MOST_BYTES = 2 * 1024 ** 2;
+
+export type Box = { x: number; y: number; w: number; h: number };
+export type ThumbPiece = "champion" | "left" | "photo" | "words";
+/** Bottom to top, as they're drawn and picked on the canvas. */
+export const PIECES: readonly ThumbPiece[] = ["champion", "left", "photo", "words"];
+
+export type ThumbDesign = {
+  version: 2;
+  /** The big slanted word; may hold {title}, {game}, {date}, {part} and {channel}. */
+  big: string;
+  /** The wide line above it. */
+  line: string;
+  /** null: Auto, a colour that stands out from the background. */
+  color: string | null;
+  /** A photo's picture id, or null to take the channel's photos in turn. */
+  photo: string | null;
+  left: string | null;
+  /** A Data Dragon champion id, such as "Tristana". */
+  champion: string | null;
+  background: { at: number } | { picture: string };
+  /** Pieces moved or resized from where the design puts them. */
+  boxes: Partial<Record<ThumbPiece, Box>>;
+};
+
+/** A picture a channel keeps for its thumbnails; `role` is unset on ones from before roles. */
+export type ThumbPicture = { id: string; name: string; role?: "photo" | "left" };
+
+export type ThumbSources = {
+  /** The part's frame at `at` (0 to 1 through it), or null when there's no broadcast to take it from. */
+  frame(at: number): Promise<string | null>;
+  picture(id: string): Promise<string | null>;
+};
+
+export type ThumbInput = {
+  facts: TitleFacts;
+  sources: ThumbSources;
+  /** The channel's photos, which Auto takes in turn. */
+  photos: readonly string[];
+  /** Which turn this video is. */
+  turn: number;
+};
+
+export const SWATCHES = ["#ec4899", "#ef4444", "#f97316", "#facc15", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6"];
+/** Where the background's frame can come from: the start, middle and end of the video. */
+export const FRAMES = [0.15, 0.5, 0.85] as const;
+
+/** Where the design puts each piece until it's moved. */
+export const PLACES: Record<ThumbPiece, Box> = {
+  champion: { x: 0, y: 0, w: 400, h: 728 },
+  left: { x: 110, y: 120, w: 520, h: 600 },
+  photo: { x: 620, y: 30, w: 680, h: 690 },
+  words: { x: 64, y: 380, w: 860, h: 300 },
+};
+
+export function defaultDesign(): ThumbDesign {
+  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, champion: null, background: { at: 0.5 }, boxes: {} };
+}
+
+/** A channel's saved thumbnail as this design; anything saved before it starts again from the default. */
+export function designOf(saved: unknown): ThumbDesign {
+  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign>) : {};
+  return { ...defaultDesign(), ...found, boxes: { ...(found.boxes ?? {}) } };
+}
+
+export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
+export const leftsOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role === "left");
+
+/** Where a video stands among its channel's, so videos next to each other get different photos. */
+export function turnOf(part: Pick<VodPart, "id">, parts: readonly Pick<VodPart, "id" | "channel_id" | "stream" | "start_s" | "created_at">[]): number {
+  const channel = parts.find((one) => one.id === part.id)?.channel_id;
+  const ordered = parts
+    .filter((one) => one.channel_id === channel)
+    .sort((a, b) => (Date.parse(a.stream.createdAt ?? a.created_at) || 0) - (Date.parse(b.stream.createdAt ?? b.created_at) || 0) || a.start_s - b.start_s);
+  return Math.max(0, ordered.findIndex((one) => one.id === part.id));
+}
+
+export function photoFor(design: ThumbDesign, input: Pick<ThumbInput, "photos" | "turn">): string | null {
+  if (design.photo) return design.photo;
+  return input.photos.length ? input.photos[input.turn % input.photos.length] : null;
+}
+
+const DDRAGON = "https://ddragon.leagueoflegends.com";
+export type Champion = { id: string; name: string };
+let champions: Promise<{ version: string; list: Champion[] }> | null = null;
+
+/** Every League champion, from Riot's Data Dragon. */
+export function loadChampions(): Promise<{ version: string; list: Champion[] }> {
+  champions ??= (async () => {
+    const [version] = (await (await fetch(`${DDRAGON}/api/versions.json`)).json()) as string[];
+    const { data } = (await (await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`)).json()) as { data: Record<string, { id: string; name: string }> };
+    return { version, list: Object.values(data).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) };
+  })();
+  champions.catch(() => (champions = null));
+  return champions;
+}
+
+export const championIcon = (version: string, id: string) => `${DDRAGON}/cdn/${version}/img/champion/${id}.png`;
+const championArt = (id: string) => `${DDRAGON}/cdn/img/champion/loading/${id}_0.jpg`;
+
+/** Champions named in a stream's title or a part's label, such as "Tristana vs Jhin". */
+export function championsIn(text: string, list: readonly Champion[]): Champion[] {
+  const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `;
+  return list.filter((one) => words.includes(` ${one.name.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `));
+}
+
+const images = new Map<string, Promise<HTMLImageElement | null>>();
+function imageOf(url: string): Promise<HTMLImageElement | null> {
+  let found = images.get(url);
+  if (!found) {
+    found = new Promise((resolve) => {
+      const image = new Image();
+      if (/^https?:/.test(url)) image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = url;
+    });
+    if (images.size > 100) images.clear();
+    images.set(url, found);
+  }
+  return found;
+}
+
+const BIG = "VOD Big";
+const WIDE = "VOD Wide";
+let fonts: Promise<void> | null = null;
+function fontsReady(): Promise<void> {
+  if (typeof FontFace === "undefined") return Promise.resolve();
+  fonts ??= Promise.all([
+    new FontFace(BIG, "url(https://fonts.gstatic.com/s/anton/v27/1Ptgg87LROyAm3Kz-C8CSKlv.woff2)").load(),
+    // Archivo at 125% width and 900 weight, as one static file.
+    new FontFace(WIDE, "url(https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ9xdpBU7iVNRQ.woff2)", { weight: "900" }).load(),
+  ])
+    .then((faces) => faces.forEach((face) => document.fonts.add(face)))
+    .catch(() => {});
+  return fonts;
+}
+
+function rgbOf(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+const mix = (hex: string, toward: [number, number, number], share: number) => {
+  const [r, g, b] = rgbOf(hex);
+  return `rgb(${Math.round(r + (toward[0] - r) * share)} ${Math.round(g + (toward[1] - g) * share)} ${Math.round(b + (toward[2] - b) * share)})`;
+};
+const alpha = (hex: string, share: number) => {
+  const [r, g, b] = rgbOf(hex);
+  return `rgb(${r} ${g} ${b} / ${share})`;
+};
+
+function hueOf([r, g, b]: readonly number[]): { hue: number; saturation: number } {
+  const max = Math.max(r, g, b) / 255;
+  const min = Math.min(r, g, b) / 255;
+  const delta = max - min;
+  if (!delta) return { hue: 0, saturation: 0 };
+  const [rr, gg, bb] = [r / 255, g / 255, b / 255];
+  const hue = max === rr ? ((gg - bb) / delta) % 6 : max === gg ? (bb - rr) / delta + 2 : (rr - gg) / delta + 4;
+  return { hue: (hue * 60 + 360) % 360, saturation: delta / (1 - Math.abs(max + min - 1) || 1) };
+}
+
+/** The swatch furthest round the colour wheel from the background's own colour. */
+export function standOutColor(average: readonly number[]): string {
+  const { hue, saturation } = hueOf(average);
+  if (saturation < 0.12) return "#facc15";
+  const distance = (swatch: string) => {
+    const away = Math.abs(hueOf(rgbOf(swatch)).hue - hue) % 360;
+    return Math.min(away, 360 - away);
+  };
+  return [...SWATCHES].sort((a, b) => distance(b) - distance(a))[0];
+}
+
+function averageOf(canvas: HTMLCanvasElement): number[] {
+  const small = document.createElement("canvas");
+  small.width = 16;
+  small.height = 9;
+  const context = small.getContext("2d", { willReadFrequently: true });
+  if (!context) return [0, 0, 0];
+  context.drawImage(canvas, 0, 0, 16, 9);
+  try {
+    const { data } = context.getImageData(0, 0, 16, 9);
+    const sum = [0, 0, 0];
+    for (let index = 0; index < data.length; index += 4) for (let channel = 0; channel < 3; channel++) sum[channel] += data[index + channel];
+    return sum.map((value) => value / (data.length / 4));
+  } catch {
+    return [0, 0, 0];
+  }
+}
+
+/** An image's rectangle inside `box`: its whole self, standing on the box's bottom. */
+function standing(image: HTMLImageElement, box: Box): Box {
+  const scale = Math.min(box.w / image.width, box.h / image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+  return { x: box.x + (box.w - w) / 2, y: box.y + box.h - h, w, h };
+}
+
+function fitFont(context: CanvasRenderingContext2D, text: string, font: (size: number) => string, size: number, width: number): number {
+  let current = size;
+  context.font = font(current);
+  const measured = context.measureText(text).width;
+  if (measured > width) current = Math.max(12, Math.floor((size * width) / measured));
+  return current;
+}
+
+const SLANT = 0.18;
+
+/**
+ * Draws `design` for one video onto `canvas` at 1280 × 720 and says where each piece landed, for the editor to
+ * put its handles on.
+ */
+export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<Partial<Record<ThumbPiece, Box>>> {
+  const photo = photoFor(design, input);
+  const [background, champion, left, face] = await Promise.all([
+    ("picture" in design.background ? input.sources.picture(design.background.picture) : input.sources.frame(design.background.at)).catch(() => null).then((url) => (url ? imageOf(url) : null)),
+    design.champion ? imageOf(championArt(design.champion)) : null,
+    design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
+    photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
+    fontsReady(),
+  ]);
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const context = canvas.getContext("2d");
+  if (!context) return {};
+  const placed: Partial<Record<ThumbPiece, Box>> = {};
+  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
+
+  context.fillStyle = "#15161a";
+  context.fillRect(0, 0, THUMB_W, THUMB_H);
+  if (background) {
+    const scale = Math.max(THUMB_W / background.width, THUMB_H / background.height);
+    context.drawImage(background, (THUMB_W - background.width * scale) / 2, (THUMB_H - background.height * scale) / 2, background.width * scale, background.height * scale);
+  }
+  const color = design.color ?? standOutColor(averageOf(canvas));
+  context.fillStyle = "rgb(8 10 16 / 0.28)";
+  context.fillRect(0, 0, THUMB_W, THUMB_H);
+
+  const photoBox = face ? standing(face, boxOf("photo")) : boxOf("photo");
+  const glow = context.createRadialGradient(photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, 30, photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, photoBox.w * 0.95);
+  glow.addColorStop(0, alpha(color, 0.85));
+  glow.addColorStop(0.5, alpha(color, 0.3));
+  glow.addColorStop(1, alpha(color, 0));
+  context.fillStyle = glow;
+  context.fillRect(0, 0, THUMB_W, THUMB_H);
+
+  if (champion) {
+    const at = standing(champion, boxOf("champion"));
+    const art = document.createElement("canvas");
+    art.width = Math.max(1, Math.round(at.w));
+    art.height = Math.max(1, Math.round(at.h));
+    const paint = art.getContext("2d");
+    if (paint) {
+      paint.drawImage(champion, 0, 0, art.width, art.height);
+      paint.globalCompositeOperation = "destination-in";
+      const across = paint.createLinearGradient(0, 0, art.width, 0);
+      across.addColorStop(0, "rgb(0 0 0 / 0.35)");
+      across.addColorStop(0.18, "#000");
+      across.addColorStop(0.7, "#000");
+      across.addColorStop(1, "rgb(0 0 0 / 0)");
+      paint.fillStyle = across;
+      paint.fillRect(0, 0, art.width, art.height);
+      context.drawImage(art, at.x, at.y, at.w, at.h);
+    }
+    placed.champion = at;
+  }
+  if (left) {
+    const at = standing(left, boxOf("left"));
+    context.drawImage(left, at.x, at.y, at.w, at.h);
+    placed.left = at;
+  }
+  if (face) {
+    context.drawImage(face, photoBox.x, photoBox.y, photoBox.w, photoBox.h);
+    placed.photo = photoBox;
+  }
+
+  const shade = context.createLinearGradient(0, THUMB_H * 0.42, 0, THUMB_H);
+  shade.addColorStop(0, "rgb(0 0 0 / 0)");
+  shade.addColorStop(1, "rgb(0 0 0 / 0.78)");
+  context.fillStyle = shade;
+  context.fillRect(0, 0, THUMB_W, THUMB_H);
+
+  const line = fillTemplate(design.line, input.facts).toUpperCase();
+  const big = fillTemplate(design.big, input.facts).toUpperCase();
+  if (line || big) {
+    const box = boxOf("words");
+    const wide = (size: number) => `900 ${size}px "${WIDE}", "Inter", sans-serif`;
+    const tall = (size: number) => `400 ${size}px "${BIG}", "Inter", sans-serif`;
+    const lineSize = line ? fitFont(context, line, wide, Math.round(box.h * 0.2), box.w) : 0;
+    const bigRoom = box.h - (line ? lineSize * 1.12 : 0);
+    // Slanting pushes the top of the word right by a share of its height.
+    const bigSize = big ? fitFont(context, big, tall, Math.round(bigRoom / 0.92), box.w - bigRoom * SLANT) : 0;
+    context.textBaseline = "alphabetic";
+    context.textAlign = "left";
+    let right = box.x;
+    let bottom = box.y;
+    if (line) {
+      context.font = wide(lineSize);
+      const y = box.y + lineSize * 0.92;
+      context.lineJoin = "round";
+      context.strokeStyle = "rgb(0 0 0 / 0.55)";
+      context.lineWidth = Math.max(2, lineSize * 0.16);
+      context.strokeText(line, box.x, y);
+      context.fillStyle = "#ffffff";
+      context.fillText(line, box.x, y);
+      right = Math.max(right, box.x + context.measureText(line).width);
+      bottom = box.y + lineSize * 1.12;
+    }
+    if (big) {
+      context.save();
+      context.font = tall(bigSize);
+      const baseline = box.y + (line ? lineSize * 1.12 : 0) + bigSize * 0.92;
+      context.translate(box.x + bigSize * 0.92 * SLANT * 0.5, baseline);
+      context.transform(1, 0, -SLANT, 1, 0, 0);
+      const fill = context.createLinearGradient(0, -bigSize * 0.85, 0, 0);
+      fill.addColorStop(0, mix(color, [255, 255, 255], 0.8));
+      fill.addColorStop(0.45, color);
+      fill.addColorStop(1, mix(color, [0, 0, 0], 0.35));
+      context.shadowColor = "rgb(0 0 0 / 0.6)";
+      context.shadowBlur = bigSize * 0.08;
+      context.shadowOffsetY = bigSize * 0.025;
+      context.fillStyle = fill;
+      context.fillText(big, 0, 0);
+      context.restore();
+      context.font = tall(bigSize);
+      right = Math.max(right, box.x + context.measureText(big).width + bigSize * 0.92 * SLANT);
+      bottom = baseline + bigSize * 0.06;
+    }
+    placed.words = { x: box.x, y: box.y, w: Math.max(40, right - box.x), h: Math.max(30, bottom - box.y) };
+  }
+  return placed;
+}
+
+/** The thumbnail as a JPEG under YouTube's 2 MB. */
+export async function thumbnailJpeg(design: ThumbDesign, input: ThumbInput): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  await drawThumbnail(canvas, design, input);
+  for (const quality of [0.92, 0.85, 0.75, 0.6]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= MOST_BYTES) return blob;
+  }
+  throw new Error(t("That thumbnail came out too big for YouTube."));
+}
+
+/** A photo ready to keep: its background removed unless it's already a cut-out, and no taller than 1400 px. */
+export async function cutOutPhoto(file: File, removeBackground: (file: Blob) => Promise<Blob>): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1400 / bitmap.height, 1400 / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error(t("That picture couldn't be read."));
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  let clear = 0;
+  for (let index = 3; index < data.length; index += 4 * 16) if (data[index] < 200) clear++;
+  const cut = clear > data.length / (4 * 16) / 50;
+  const source = cut ? await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t("That picture couldn't be read.")))), "image/png")) : await removeBackground(file);
+  if (cut) return source;
+  const cutout = await createImageBitmap(source);
+  const fit = Math.min(1, 1400 / cutout.height, 1400 / cutout.width);
+  canvas.width = Math.round(cutout.width * fit);
+  canvas.height = Math.round(cutout.height * fit);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(cutout, 0, 0, canvas.width, canvas.height);
+  cutout.close();
+  return new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t("That picture couldn't be read.")))), "image/png"));
+}
