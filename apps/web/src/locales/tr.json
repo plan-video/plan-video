@@ -5041,15 +5041,16 @@
   "Bigger": "Daha büyük",
   "Champion": "Şampiyon",
   "Edit thumbnail": "Küçük resmi düzenle",
-  "Find a champion": "Şampiyon bul",
   "Getting your picture ready…": "Resmin hazırlanıyor…",
   "Left side": "Sol taraf",
   "Line above": "Üstteki satır",
-  "No champion by that name.": "Bu adda bir şampiyon yok.",
   "Smaller": "Daha küçük",
   "That picture couldn't be read.": "Bu resim okunamadı.",
   "Use for every video": "Her video için kullan",
   "Your photo": "Fotoğrafın",
   "Yours": "Seninki",
-  "{name}'s videos now start with this thumbnail.": "{name} videoları artık bu küçük resimle başlıyor."
+  "{name}'s videos now start with this thumbnail.": "{name} videoları artık bu küçük resimle başlıyor.",
+  "A Valorant character\u0004Agent": "Ajan",
+  "A Deadlock character\u0004Hero": "Kahraman",
+  "Nobody by that name.": "Bu adda kimse yok."
 }

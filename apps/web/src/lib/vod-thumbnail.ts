@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// VOD Studio's thumbnail: one design (a frame, the streamer's photo, someone on the left, a champion and two lines
-// of words), filled in per channel and changed per video, drawn in the browser at 1280 × 720.
+// VOD Studio's thumbnail: one design (a frame, the streamer's photo, someone on the left, a game's character and
+// two lines of words), filled in per channel and changed per video, drawn in the browser at 1280 × 720.
 
 import { t } from "@/lib/i18n";
 import { fillTemplate, type TitleFacts, type VodPart } from "@/lib/vod-studio";
@@ -14,9 +14,14 @@ export const THUMB_H = 720;
 const MOST_BYTES = 2 * 1024 ** 2;
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type ThumbPiece = "champion" | "left" | "photo" | "words";
+export type ThumbPiece = "character" | "left" | "photo" | "words";
 /** Bottom to top, as they're drawn and picked on the canvas. */
-export const PIECES: readonly ThumbPiece[] = ["champion", "left", "photo", "words"];
+export const PIECES: readonly ThumbPiece[] = ["character", "left", "photo", "words"];
+
+export type Game = "lol" | "valorant" | "deadlock";
+export const GAMES: readonly Game[] = ["lol", "valorant", "deadlock"];
+/** A game's character as a design keeps it: `art` is the picture drawn. */
+export type ThumbCharacter = { game: Game; id: string; art: string };
 
 export type ThumbDesign = {
   version: 2;
@@ -29,8 +34,8 @@ export type ThumbDesign = {
   /** A photo's picture id, or null to take the channel's photos in turn. */
   photo: string | null;
   left: string | null;
-  /** A Data Dragon champion id, such as "Tristana". */
-  champion: string | null;
+  /** A League champion, a Valorant agent or a Deadlock hero. */
+  character: ThumbCharacter | null;
   background: { at: number } | { picture: string };
   /** Pieces moved or resized from where the design puts them. */
   boxes: Partial<Record<ThumbPiece, Box>>;
@@ -60,7 +65,7 @@ export const FRAMES = [0.15, 0.5, 0.85] as const;
 
 /** Where the design puts each piece until it's moved. */
 export const PLACES: Record<ThumbPiece, Box> = {
-  champion: { x: 0, y: 0, w: 400, h: 728 },
+  character: { x: 0, y: 0, w: 400, h: 728 },
   left: { x: 110, y: 120, w: 520, h: 600 },
   photo: { x: 620, y: 30, w: 680, h: 690 },
   words: { x: 64, y: 380, w: 860, h: 300 },
@@ -79,13 +84,19 @@ export function keptOn(box: Box, drawn: Box): Box {
 }
 
 export function defaultDesign(): ThumbDesign {
-  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, champion: null, background: { at: 0.5 }, boxes: {} };
+  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, character: null, background: { at: 0.5 }, boxes: {} };
 }
 
 /** A channel's saved thumbnail as this design; anything saved before it starts again from the default. */
 export function designOf(saved: unknown): ThumbDesign {
-  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign>) : {};
-  return { ...defaultDesign(), ...found, boxes: { ...(found.boxes ?? {}) } };
+  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign> & { champion?: string | null; boxes?: { champion?: Box } }) : {};
+  const { champion, ...design } = found;
+  const boxes: Partial<Record<ThumbPiece | "champion", Box>> = { ...(found.boxes ?? {}) };
+  // Saved before other games: a League champion's id, and its box under "champion".
+  if (boxes.champion) boxes.character ??= boxes.champion;
+  delete boxes.champion;
+  const character = design.character ?? (champion ? { game: "lol" as const, id: champion, art: championArt(champion) } : null);
+  return { ...defaultDesign(), ...design, character, boxes };
 }
 
 export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
@@ -106,25 +117,60 @@ export function photoFor(design: ThumbDesign, input: Pick<ThumbInput, "photos" |
 }
 
 const DDRAGON = "https://ddragon.leagueoflegends.com";
-export type Champion = { id: string; name: string };
-let champions: Promise<{ version: string; list: Champion[] }> | null = null;
-
-/** Every League champion, from Riot's Data Dragon. */
-export function loadChampions(): Promise<{ version: string; list: Champion[] }> {
-  champions ??= (async () => {
-    const [version] = (await (await fetch(`${DDRAGON}/api/versions.json`)).json()) as string[];
-    const { data } = (await (await fetch(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`)).json()) as { data: Record<string, { id: string; name: string }> };
-    return { version, list: Object.values(data).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) };
-  })();
-  champions.catch(() => (champions = null));
-  return champions;
-}
-
-export const championIcon = (version: string, id: string) => `${DDRAGON}/cdn/${version}/img/champion/${id}.png`;
 const championArt = (id: string) => `${DDRAGON}/cdn/img/champion/loading/${id}_0.jpg`;
 
-/** Champions named in a stream's title or a part's label, such as "Tristana vs Jhin". */
-export function championsIn(text: string, list: readonly Champion[]): Champion[] {
+/** A character to pick: `icon` is a small square of them. */
+export type Character = ThumbCharacter & { name: string; icon: string };
+
+async function json<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${response.status}`);
+  return (await response.json()) as T;
+}
+
+// League from Riot's Data Dragon; Valorant agents from valorant-api.com and Deadlock heroes from deadlock-api.com,
+// both community mirrors of the games' own files. All three let a canvas draw their pictures.
+const LOADERS: Record<Game, () => Promise<Character[]>> = {
+  lol: async () => {
+    const [version] = await json<string[]>(`${DDRAGON}/api/versions.json`);
+    const { data } = await json<{ data: Record<string, { id: string; name: string }> }>(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`);
+    return Object.values(data).map(({ id, name }) => ({ game: "lol", id, name, icon: `${DDRAGON}/cdn/${version}/img/champion/${id}.png`, art: championArt(id) }));
+  },
+  valorant: async () => {
+    const { data } = await json<{ data: { uuid: string; displayName: string; displayIcon: string | null; fullPortrait: string | null }[] }>("https://valorant-api.com/v1/agents?isPlayableCharacter=true");
+    return data.flatMap((one) => (one.displayIcon && one.fullPortrait ? [{ game: "valorant" as const, id: one.uuid, name: one.displayName, icon: one.displayIcon, art: one.fullPortrait }] : []));
+  },
+  deadlock: async () => {
+    type Hero = { id: number; name: string; player_selectable?: boolean; disabled?: boolean; in_development?: boolean; images?: { icon_image_small?: string; icon_hero_card?: string } };
+    const heroes = await json<Hero[]>("https://api.deadlock-api.com/v1/assets/heroes?only_active=true");
+    return heroes.flatMap((one) =>
+      one.player_selectable && !one.disabled && !one.in_development && one.images?.icon_image_small && one.images.icon_hero_card
+        ? [{ game: "deadlock" as const, id: String(one.id), name: one.name, icon: one.images.icon_image_small, art: one.images.icon_hero_card }]
+        : [],
+    );
+  },
+};
+const characters = new Map<Game, Promise<Character[]>>();
+
+/** Every character of `game`, by name. */
+export function loadCharacters(game: Game): Promise<Character[]> {
+  let found = characters.get(game);
+  if (!found) {
+    found = LOADERS[game]().then((list) => [...new Map(list.map((one) => [one.name, one])).values()].sort((a, b) => a.name.localeCompare(b.name)));
+    found.catch(() => characters.delete(game));
+    characters.set(game, found);
+  }
+  return found;
+}
+
+/** The game a stream's category is, if it's one with characters to pick. */
+export function gameOf(category: string): Game | null {
+  const name = category.trim().toLowerCase();
+  return name === "league of legends" ? "lol" : name === "valorant" ? "valorant" : name === "deadlock" ? "deadlock" : null;
+}
+
+/** Characters named in a stream's title or a part's label, such as "Tristana vs Jhin". */
+export function charactersIn<T extends { name: string }>(text: string, list: readonly T[]): T[] {
   const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `;
   return list.filter((one) => words.includes(` ${one.name.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `));
 }
@@ -212,8 +258,46 @@ function averageOf(canvas: HTMLCanvasElement): number[] {
   }
 }
 
+const trims = new WeakMap<HTMLImageElement, HTMLCanvasElement | HTMLImageElement>();
+/** A cut-out without the empty space around it, so it fills its box. */
+function trimmed(image: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const known = trims.get(image);
+  if (known) return known;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  let result: HTMLCanvasElement | HTMLImageElement = image;
+  if (context && canvas.width && canvas.height) {
+    context.drawImage(image, 0, 0);
+    try {
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let [left, top, right, bottom] = [width, height, -1, -1];
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++)
+          if (data[(y * width + x) * 4 + 3] > 16) {
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            bottom = y;
+          }
+      if (right >= left) {
+        const cut = document.createElement("canvas");
+        cut.width = right - left + 1;
+        cut.height = bottom - top + 1;
+        cut.getContext("2d")?.drawImage(canvas, -left, -top);
+        result = cut;
+      }
+    } catch {
+      // A picture the canvas may not read stays as it is.
+    }
+  }
+  trims.set(image, result);
+  return result;
+}
+
 /** An image's rectangle inside `box`: its whole self, standing on the box's bottom. */
-function standing(image: HTMLImageElement, box: Box): Box {
+function standing(image: { width: number; height: number }, box: Box): Box {
   const scale = Math.min(box.w / image.width, box.h / image.height);
   const w = image.width * scale;
   const h = image.height * scale;
@@ -236,9 +320,9 @@ const SLANT = 0.18;
  */
 export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<Partial<Record<ThumbPiece, Box>>> {
   const photo = photoFor(design, input);
-  const [background, champion, left, face] = await Promise.all([
+  const [background, character, left, face] = await Promise.all([
     ("picture" in design.background ? input.sources.picture(design.background.picture) : input.sources.frame(design.background.at)).catch(() => null).then((url) => (url ? imageOf(url) : null)),
-    design.champion ? imageOf(championArt(design.champion)) : null,
+    design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
     design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     fontsReady(),
@@ -268,14 +352,19 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   context.fillStyle = glow;
   context.fillRect(0, 0, THUMB_W, THUMB_H);
 
-  if (champion) {
-    const at = standing(champion, boxOf("champion"));
+  if (character && design.character?.game !== "lol") {
+    const at = standing(character, boxOf("character"));
+    context.drawImage(character, at.x, at.y, at.w, at.h);
+    placed.character = at;
+  } else if (character) {
+    // League's loading art is a painting, not a cut-out: fade its sides into the background.
+    const at = standing(character, boxOf("character"));
     const art = document.createElement("canvas");
     art.width = Math.max(1, Math.round(at.w));
     art.height = Math.max(1, Math.round(at.h));
     const paint = art.getContext("2d");
     if (paint) {
-      paint.drawImage(champion, 0, 0, art.width, art.height);
+      paint.drawImage(character, 0, 0, art.width, art.height);
       paint.globalCompositeOperation = "destination-in";
       const across = paint.createLinearGradient(0, 0, art.width, 0);
       across.addColorStop(0, "rgb(0 0 0 / 0.35)");
@@ -286,7 +375,7 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
       paint.fillRect(0, 0, art.width, art.height);
       context.drawImage(art, at.x, at.y, at.w, at.h);
     }
-    placed.champion = at;
+    placed.character = at;
   }
   if (left) {
     const at = standing(left, boxOf("left"));

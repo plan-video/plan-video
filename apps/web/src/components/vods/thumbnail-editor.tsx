@@ -17,15 +17,18 @@ import {
   SWATCHES,
   THUMB_H,
   THUMB_W,
-  championIcon,
-  championsIn,
+  charactersIn,
   cutOutPhoto,
   drawThumbnail,
+  gameOf,
   keptOn,
   leftsOf,
-  loadChampions,
+  loadCharacters,
   photosOf,
+  GAMES,
   type Box,
+  type Character,
+  type Game,
   type ThumbDesign,
   type ThumbInput,
   type ThumbPicture,
@@ -36,7 +39,9 @@ const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
 const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
 const TILE = "relative grid aspect-square place-items-center overflow-hidden rounded-lg bg-(--plane-layer-3) text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
 const PICKED = "ring-2 ring-(--plane-accent-primary)";
-const PIECE_NAMES: Record<ThumbPiece, string> = { champion: msg("Champion"), left: msg("Left side"), photo: msg("Your photo"), words: msg("Words") };
+const CHARACTER_NAMES: Record<Game, string> = { lol: msg("Champion"), valorant: msg({ message: "Agent", context: "A Valorant character" }), deadlock: msg({ message: "Hero", context: "A Deadlock character" }) };
+const GAME_NAMES: Record<Game, string> = { lol: "League", valorant: "Valorant", deadlock: "Deadlock" };
+const PIECE_NAMES: Record<Exclude<ThumbPiece, "character">, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words") };
 const FRAME_NAMES = [msg("Start"), msg("Middle"), msg("End")];
 
 /** The design drawn for one video, redrawn when anything in it changes; `onPlaced` hears where each piece landed. */
@@ -63,14 +68,14 @@ export function ThumbnailPreview(props: { design: ThumbDesign; input: ThumbInput
 }
 
 /**
- * The thumbnail: fill it in on the side, then drag your photo, the left side, the champion or the words on the
+ * The thumbnail: fill it in on the side, then drag your photo, the left side, the character or the words on the
  * picture, and pull a corner to resize. Words can hold {title}, {game}, {date}, {part} and {channel}.
  */
 export function ThumbnailEditor(props: {
   design: ThumbDesign;
   input: ThumbInput;
   pictures: ThumbPicture[];
-  /** Text to look for champions' names in, such as the stream's title. */
+  /** Text to look for characters' names in, such as the stream's title. */
   suggest?: string;
   onChange(design: ThumbDesign): void;
   onPictures(pictures: ThumbPicture[]): void;
@@ -209,12 +214,15 @@ export function ThumbnailEditor(props: {
     if (props.design.left === id) change({ left: null });
   };
 
-  const [champions] = createResource(() => loadChampions().catch(() => null));
+  const [game, setGame] = createSignal<Game>(props.design.character?.game ?? gameOf(props.input.facts.game) ?? "lol");
+  const [characters] = createResource(game, (one) => loadCharacters(one).catch(() => null));
+  const isPicked = (one: Character) => props.design.character?.game === one.game && props.design.character.id === one.id;
+  const pick = (one: Character | null) => change({ character: one && { game: one.game, id: one.id, art: one.art } });
   const suggested = createMemo(() => {
-    const list = champions()?.list ?? [];
-    const found = championsIn(props.suggest ?? "", list);
-    const current = list.find((one) => one.id === props.design.champion);
-    return current && !found.some((one) => one.id === current.id) ? [current, ...found] : found;
+    const list = characters() ?? [];
+    const found = charactersIn(props.suggest ?? "", list).slice(0, 2);
+    const current = list.find(isPicked);
+    return current && !found.includes(current) ? [current, ...found.slice(0, 1)] : found;
   });
 
   const percent = (value: number, of: number) => `${(value / of) * 100}%`;
@@ -240,7 +248,9 @@ export function ThumbnailEditor(props: {
                     onPointerDown={(event) => drag(event, piece, null)}
                   >
                     <Show when={picked() === piece}>
-                      <span class="absolute -top-5 -left-px rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">{t(PIECE_NAMES[piece])}</span>
+                      <span class="absolute -top-5 -left-px rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">
+                        {t(piece === "character" ? CHARACTER_NAMES[props.design.character?.game ?? game()] : PIECE_NAMES[piece])}
+                      </span>
                       <For each={["nw", "ne", "sw", "se"] as const}>
                         {(corner) => (
                           <span
@@ -347,25 +357,41 @@ export function ThumbnailEditor(props: {
         </div>
 
         <div class="flex flex-col gap-2">
-          <span class={LABEL}>{t("Champion")}</span>
+          <span class="flex items-center justify-between gap-2">
+            <span class={LABEL}>{t(CHARACTER_NAMES[game()])}</span>
+            <span role="group" aria-label={t("Game")} class="flex items-center gap-0.5">
+              <For each={GAMES}>
+                {(one) => (
+                  <button
+                    type="button"
+                    aria-pressed={game() === one}
+                    class={cx("h-6 rounded-full px-2 text-[12px] outline-none focus-ring", game() === one ? "bg-(--plane-layer-transparent-active) text-foreground" : "text-muted-foreground hover:text-foreground")}
+                    onClick={() => setGame(one)}
+                  >
+                    {GAME_NAMES[one]}
+                  </button>
+                )}
+              </For>
+            </span>
+          </span>
           <div class="grid grid-cols-4 gap-1.5">
-            <button type="button" class={cx(TILE, !props.design.champion && PICKED)} aria-pressed={!props.design.champion} onClick={() => change({ champion: null })}>
+            <button type="button" class={cx(TILE, !props.design.character && PICKED)} aria-pressed={!props.design.character} onClick={() => pick(null)}>
               {t("None")}
             </button>
             <For each={suggested()}>
               {(one) => (
-                <button type="button" class={cx(TILE, props.design.champion === one.id && PICKED)} aria-pressed={props.design.champion === one.id} title={one.name} onClick={() => change({ champion: one.id })}>
-                  <img src={championIcon(champions()!.version, one.id)} alt="" class="size-full object-cover" draggable={false} />
+                <button type="button" class={cx(TILE, isPicked(one) && PICKED)} aria-pressed={isPicked(one)} title={one.name} onClick={() => pick(one)}>
+                  <img src={one.icon} alt="" class="size-full object-cover" draggable={false} />
                   <span class="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/70 to-transparent px-1 pt-3 pb-0.5 text-center text-[10px] text-white">{one.name}</span>
                 </button>
               )}
             </For>
-            <button type="button" class={cx(TILE, searching() && "text-foreground")} aria-expanded={searching()} disabled={!champions()} onClick={() => setSearching(!searching())}>
+            <button type="button" class={cx(TILE, searching() && "text-foreground")} aria-expanded={searching()} disabled={!characters()} onClick={() => setSearching(!searching())}>
               {t("All")}
             </button>
           </div>
-          <Show when={searching() && champions()}>
-            {(found) => <ChampionSearch version={found().version} list={found().list} value={props.design.champion} onPick={(id) => (change({ champion: id }), setSearching(false))} />}
+          <Show when={searching() && characters()}>
+            {(list) => <CharacterSearch list={list()} picked={isPicked} onPick={(one) => (pick(one), setSearching(false))} />}
           </Show>
         </div>
 
@@ -471,7 +497,7 @@ function UploadTile(props: { accept: string; label: string; wide?: boolean; disa
   );
 }
 
-function ChampionSearch(props: { version: string; list: { id: string; name: string }[]; value: string | null; onPick(id: string): void }): JSX.Element {
+function CharacterSearch(props: { list: Character[]; picked(one: Character): boolean; onPick(one: Character): void }): JSX.Element {
   const [query, setQuery] = createSignal("");
   const shown = () => {
     const words = query().trim().toLowerCase();
@@ -479,12 +505,12 @@ function ChampionSearch(props: { version: string; list: { id: string; name: stri
   };
   return (
     <div class="flex flex-col gap-2 rounded-lg bg-(--plane-layer-1) p-2">
-      <input class={FIELD} value={query()} placeholder={t("Find a champion")} aria-label={t("Find a champion")} autofocus onInput={(event) => setQuery(event.currentTarget.value)} />
+      <input class={FIELD} value={query()} placeholder={t("Search")} aria-label={t("Search")} autofocus onInput={(event) => setQuery(event.currentTarget.value)} />
       <div class="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto">
-        <For each={shown()} fallback={<p class="col-span-6 py-3 text-center text-[12px] text-muted-foreground">{t("No champion by that name.")}</p>}>
+        <For each={shown()} fallback={<p class="col-span-6 py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
           {(one) => (
-            <button type="button" title={one.name} aria-label={one.name} aria-pressed={props.value === one.id} class={cx("aspect-square overflow-hidden rounded-md outline-none focus-ring", props.value === one.id && PICKED)} onClick={() => props.onPick(one.id)}>
-              <img src={championIcon(props.version, one.id)} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
+            <button type="button" title={one.name} aria-label={one.name} aria-pressed={props.picked(one)} class={cx("aspect-square overflow-hidden rounded-md bg-(--plane-layer-3) outline-none focus-ring", props.picked(one) && PICKED)} onClick={() => props.onPick(one)}>
+              <img src={one.icon} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
             </button>
           )}
         </For>
@@ -492,4 +518,3 @@ function ChampionSearch(props: { version: string; list: { id: string; name: stri
     </div>
   );
 }
-

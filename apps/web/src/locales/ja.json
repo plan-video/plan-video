@@ -5041,15 +5041,16 @@
   "Bigger": "大きく",
   "Champion": "チャンピオン",
   "Edit thumbnail": "サムネイルを編集",
-  "Find a champion": "チャンピオンを探す",
   "Getting your picture ready…": "画像を準備しています…",
   "Left side": "左側",
   "Line above": "上の行",
-  "No champion by that name.": "その名前のチャンピオンはいません。",
   "Smaller": "小さく",
   "That picture couldn't be read.": "その画像を読み込めませんでした。",
   "Use for every video": "すべての動画に使う",
   "Your photo": "あなたの写真",
   "Yours": "アップロード",
-  "{name}'s videos now start with this thumbnail.": "{name} の動画はこのサムネイルから始まるようになりました。"
+  "{name}'s videos now start with this thumbnail.": "{name} の動画はこのサムネイルから始まるようになりました。",
+  "A Valorant character\u0004Agent": "エージェント",
+  "A Deadlock character\u0004Hero": "ヒーロー",
+  "Nobody by that name.": "その名前のキャラクターはいません。"
 }

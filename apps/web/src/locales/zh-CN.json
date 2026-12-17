@@ -5041,15 +5041,16 @@
   "Bigger": "放大",
   "Champion": "英雄",
   "Edit thumbnail": "编辑缩略图",
-  "Find a champion": "查找英雄",
   "Getting your picture ready…": "正在准备你的图片…",
   "Left side": "左侧",
   "Line above": "上方一行",
-  "No champion by that name.": "没有这个名字的英雄。",
   "Smaller": "缩小",
   "That picture couldn't be read.": "无法读取这张图片。",
   "Use for every video": "用于每个视频",
   "Your photo": "你的照片",
   "Yours": "你的",
-  "{name}'s videos now start with this thumbnail.": "{name} 的视频现在都以这个缩略图开始。"
+  "{name}'s videos now start with this thumbnail.": "{name} 的视频现在都以这个缩略图开始。",
+  "A Valorant character\u0004Agent": "特工",
+  "A Deadlock character\u0004Hero": "英雄",
+  "Nobody by that name.": "没有叫这个名字的角色。"
 }

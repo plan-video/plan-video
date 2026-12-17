@@ -5041,15 +5041,16 @@
   "Bigger": "Maior",
   "Champion": "Campeão",
   "Edit thumbnail": "Editar miniatura",
-  "Find a champion": "Encontrar um campeão",
   "Getting your picture ready…": "Preparando sua imagem…",
   "Left side": "Lado esquerdo",
   "Line above": "Linha de cima",
-  "No champion by that name.": "Nenhum campeão com esse nome.",
   "Smaller": "Menor",
   "That picture couldn't be read.": "Não foi possível ler essa imagem.",
   "Use for every video": "Usar em todos os vídeos",
   "Your photo": "Sua foto",
   "Yours": "Sua",
-  "{name}'s videos now start with this thumbnail.": "Os vídeos de {name} agora começam com esta miniatura."
+  "{name}'s videos now start with this thumbnail.": "Os vídeos de {name} agora começam com esta miniatura.",
+  "A Valorant character\u0004Agent": "Agente",
+  "A Deadlock character\u0004Hero": "Herói",
+  "Nobody by that name.": "Ninguém com esse nome."
 }

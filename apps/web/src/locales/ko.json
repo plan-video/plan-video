@@ -5041,15 +5041,16 @@
   "Bigger": "크게",
   "Champion": "챔피언",
   "Edit thumbnail": "썸네일 편집",
-  "Find a champion": "챔피언 찾기",
   "Getting your picture ready…": "이미지를 준비하는 중…",
   "Left side": "왼쪽",
   "Line above": "위 줄",
-  "No champion by that name.": "그 이름의 챔피언이 없어요.",
   "Smaller": "작게",
   "That picture couldn't be read.": "그 이미지를 읽을 수 없어요.",
   "Use for every video": "모든 동영상에 사용",
   "Your photo": "내 사진",
   "Yours": "업로드한 것",
-  "{name}'s videos now start with this thumbnail.": "이제 {name}의 동영상은 이 썸네일로 시작해요."
+  "{name}'s videos now start with this thumbnail.": "이제 {name}의 동영상은 이 썸네일로 시작해요.",
+  "A Valorant character\u0004Agent": "요원",
+  "A Deadlock character\u0004Hero": "영웅",
+  "Nobody by that name.": "그 이름을 가진 캐릭터가 없어요."
 }

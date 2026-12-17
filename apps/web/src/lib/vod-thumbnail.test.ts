@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { championsIn, defaultDesign, designOf, keptOn, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
+import { charactersIn, defaultDesign, designOf, gameOf, keptOn, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -14,8 +14,15 @@ describe("designOf", () => {
   });
 
   it("keeps what a saved design chose and fills in what it lacks", () => {
-    const design = designOf({ version: 2, big: "WIN", champion: "Jhin", boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
-    expect(design).toMatchObject({ big: "WIN", champion: "Jhin", line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    const design = designOf({ version: 2, big: "WIN", character: { game: "valorant", id: "a", art: "https://x/a.png" }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    expect(design).toMatchObject({ big: "WIN", character: { game: "valorant", id: "a" }, line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+  });
+
+  it("keeps a League champion saved before other games, with where it was moved", () => {
+    const design = designOf({ version: 2, champion: "Jhin", boxes: { champion: { x: 5, y: 6, w: 7, h: 8 } } });
+    expect(design.character).toMatchObject({ game: "lol", id: "Jhin", art: expect.stringContaining("/Jhin_0.jpg") });
+    expect(design.boxes).toEqual({ character: { x: 5, y: 6, w: 7, h: 8 } });
+    expect(design).not.toHaveProperty("champion");
   });
 });
 
@@ -58,7 +65,7 @@ describe("turnOf", () => {
   });
 });
 
-describe("championsIn", () => {
+describe("charactersIn", () => {
   const list = [
     { id: "Jhin", name: "Jhin" },
     { id: "Tristana", name: "Tristana" },
@@ -66,10 +73,16 @@ describe("championsIn", () => {
     { id: "Vi", name: "Vi" },
     { id: "MonkeyKing", name: "Wukong" },
   ];
-  it("finds champions named in a title, as whole words", () => {
-    expect(championsIn("TRISTANA VS JHIN – victoire 5/7/9", list).map((one) => one.id)).toEqual(["Jhin", "Tristana"]);
-    expect(championsIn("k'sante top !discord", list).map((one) => one.id)).toEqual(["KSante"]);
-    expect(championsIn("victory review video", list)).toEqual([]);
+  it("finds characters named in a title, as whole words", () => {
+    expect(charactersIn("TRISTANA VS JHIN – victoire 5/7/9", list).map((one) => one.id)).toEqual(["Jhin", "Tristana"]);
+    expect(charactersIn("k'sante top !discord", list).map((one) => one.id)).toEqual(["KSante"]);
+    expect(charactersIn("victory review video", list)).toEqual([]);
+  });
+});
+
+describe("gameOf", () => {
+  it("knows the games with characters from a stream's category, and no other", () => {
+    expect(["League of Legends", "VALORANT", "Deadlock", "Just Chatting"].map(gameOf)).toEqual(["lol", "valorant", "deadlock", null]);
   });
 });
 
