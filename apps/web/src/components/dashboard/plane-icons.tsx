@@ -23,6 +23,7 @@ import MailLucide from "lucide-solid/icons/mail";
 import MoonLucide from "lucide-solid/icons/moon";
 import PlugLucide from "lucide-solid/icons/plug";
 import ScissorsLucide from "lucide-solid/icons/scissors";
+import TvMinimalPlayLucide from "lucide-solid/icons/tv-minimal-play";
 import RocketLucide from "lucide-solid/icons/rocket";
 import SettingsLucide from "lucide-solid/icons/settings";
 import SparklesLucide from "lucide-solid/icons/sparkles";
@@ -82,6 +83,7 @@ const LUCIDE_ICONS = {
   template: LayoutTemplateLucide,
   plug: PlugLucide,
   clips: ScissorsLucide,
+  vods: TvMinimalPlayLucide,
   agent: SparklesLucide,
   "log-out": LogOutLucide,
   mail: MailLucide,

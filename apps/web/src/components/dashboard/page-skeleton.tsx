@@ -18,6 +18,7 @@ export function skeletonFor(view: DashboardView, calendarView?: string): Skeleto
   if ((view === "calendar" || view === "queue") && isPhone()) return "list";
   if (view === "calendar") return isCalendarView(calendarView) ? calendarView : defaultCalendarView();
   if (view === "clips") return "clips";
+  if (view === "vods") return "list";
   if (view === "projects" || view === "trash" || view === "media" || view === "templates" || view === "vault" || view === "plugs") return "cards";
   if (view === "queue") return calendarView === "list" ? "list" : "month";
   if (view === "notifications" || view === "posts" || view === "scheduled" || view === "posted" || view === "drafts" || view === "failed") return "list";

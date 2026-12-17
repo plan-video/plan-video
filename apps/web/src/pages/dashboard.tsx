@@ -13,6 +13,7 @@ const DashboardCalendarView = lazy(() => import("@/components/calendar/calendar-
 const DashboardConnectionsView = lazy(() => import("@/components/dashboard/connections-view").then((module) => ({ default: module.DashboardConnectionsView })));
 const DashboardAnalyticsView = lazy(() => import("@/components/dashboard/analytics-view").then((module) => ({ default: module.DashboardAnalyticsView })));
 const DashboardClipsView = lazy(() => import("@/components/clips/clips-view").then((module) => ({ default: module.DashboardClipsView })));
+const DashboardVodsView = lazy(() => import("@/components/vods/vods-view").then((module) => ({ default: module.DashboardVodsView })));
 const WhyNoClip = lazy(() => import("@/components/clips/why-no-clip").then((module) => ({ default: module.WhyNoClip })));
 const DashboardVaultView = lazy(() => import("@/components/dashboard/vault-view").then((module) => ({ default: module.DashboardVaultView })));
 const DashboardTemplatesView = lazy(() => import("@/components/dashboard/templates-view").then((module) => ({ default: module.DashboardTemplatesView })));
@@ -104,6 +105,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "home",
   "projects",
   "clips",
+  "vods",
   "twitch-bot",
   "trash",
   "templates",
@@ -192,7 +194,7 @@ function isSettingsView(view: DashboardView): boolean {
   return SETTINGS_VIEWS.includes(view);
 }
 
-type DashboardRail = "home" | "work" | "agent" | "projects" | "clips" | "library" | "analytics" | "plugs" | "settings";
+type DashboardRail = "home" | "work" | "agent" | "projects" | "clips" | "vods" | "library" | "analytics" | "plugs" | "settings";
 
 const RAIL_LABELS: Record<DashboardRail, string> = {
   home: msg("Home"),
@@ -200,6 +202,7 @@ const RAIL_LABELS: Record<DashboardRail, string> = {
   agent: msg("Assistant"),
   projects: msg("Projects"),
   clips: "Clip Studio",
+  vods: "VOD Studio",
   library: msg("Library"),
   analytics: msg("Analytics"),
   plugs: msg("Plugs"),
@@ -212,6 +215,7 @@ const RAIL_HOME: Record<DashboardRail, DashboardView> = {
   agent: "agent",
   projects: "projects",
   clips: "clips",
+  vods: "vods",
   library: "media",
   analytics: "analytics",
   plugs: "plugs",
@@ -228,6 +232,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   agent: { label: msg("Assistant"), icon: "agent" },
   projects: { label: msg("All projects"), icon: "project" },
   clips: { label: "Clip Studio", icon: "clips" },
+  vods: { label: "VOD Studio", icon: "vods" },
   trash: { label: msg("Trash"), icon: "trash" },
   media: { label: msg("Media"), icon: "video-file" },
   templates: { label: msg("Templates"), icon: "template" },
@@ -286,6 +291,7 @@ const OWN_HEADER = new Set<DashboardView>([
   "queue",
   "projects",
   "clips",
+  "vods",
   "trash",
   "media",
   "templates",
@@ -323,6 +329,7 @@ function railFor(view: DashboardView): DashboardRail {
   if (view === "agent") return "agent";
   if (view === "projects" || view === "trash") return "projects";
   if (view === "clips") return "clips";
+  if (view === "vods") return "vods";
   if (view === "media" || view === "templates" || view === "vault") return "library";
   if (analyticsSectionOf(view)) return "analytics";
   if (view === "plugs") return "plugs";
@@ -590,7 +597,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" || rail() === "home" ? "hidden" : "grid")}
+          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" || rail() === "vods" || rail() === "home" ? "hidden" : "grid")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -669,6 +676,12 @@ export function DashboardPage() {
               </Show>
             </DashboardIconRailItem>
           </Show>
+          {/* Phones open VOD Studio from search; seven tabs don't fit the bar. */}
+          <Show when={!CLOSED_VIEWS.includes("vods")}>
+            <div class="contents max-md:hidden">
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "vods"} onClick={() => openRail("vods")} icon="vods" label="VOD Studio" />
+            </div>
+          </Show>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "analytics"} onClick={() => openRail("analytics")} icon="analytics" label={t("Analytics")} />
@@ -694,7 +707,7 @@ export function DashboardPage() {
               classList={{
                 "max-md:invisible max-md:-translate-x-full": !drawerOpen(),
                 // Its page lists the channels and streams itself, so it takes the sidebar's room.
-                hidden: rail() === "clips" || rail() === "home",
+                hidden: rail() === "clips" || rail() === "vods" || rail() === "home",
               }}
             >
               <div class="flex h-11 shrink-0 items-center gap-2 px-5">
@@ -951,6 +964,9 @@ export function DashboardPage() {
                       <Match when={view() === "clips"}>
                         <DashboardClipsView />
                       </Match>
+                      <Match when={view() === "vods"}>
+                        <DashboardVodsView />
+                      </Match>
                       <Match when={view() === "billing"}>
                         <DashboardBillingView />
                       </Match>
@@ -997,7 +1013,7 @@ export function DashboardPage() {
               {/* The Assistant from any page; its own boundary, so the page never waits for it. */}
               <div class="contents max-md:hidden">
                 <Suspense>
-                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips"} onExpand={() => setView("agent")} />
+                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods"} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
               <Suspense>

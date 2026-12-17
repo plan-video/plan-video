@@ -1,0 +1,519 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { useSearchParams } from "@solidjs/router";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { toast } from "somoto";
+
+import { LogoMark } from "@/components/brand/logo";
+import { CARD_GRID, ChannelCard, tabClass } from "@/components/clips/channels";
+import { SourceGlyph } from "@/components/clips/source-mark";
+import { Icon } from "@/components/dashboard/dashboard-icon";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { PageSkeleton } from "@/components/dashboard/page-skeleton";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/context/auth";
+import { cx } from "@/lib/cva";
+import { askForAccount } from "@/lib/guest";
+import { t } from "@/lib/i18n";
+import { connectionsFor } from "@/lib/social-connections";
+import { supabase } from "@/lib/supabase";
+import {
+  MOST_CHANNELS,
+  addChannel,
+  allowanceOf,
+  daysLeft,
+  dismissParts,
+  lengthOf,
+  loadChannels,
+  loadParts,
+  saveChannel,
+  streamsUsed,
+  twitchChannelInfo,
+  type VodChannel,
+  type VodPart,
+  type VodSettings,
+} from "@/lib/vod-studio";
+import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
+
+import { VodPartRow, streamLine } from "./vod-parts";
+import { VodSettingsView } from "./vod-settings";
+import { ChannelPicture, YouTubeSelect } from "./vod-bits";
+import { DEFAULT_SETTINGS, VodCtx, dayOf, useVods, type VodContext, type VodTab } from "./vod-shared";
+import { VodStreamView } from "./vod-stream";
+
+const TABS: { id: VodTab; label: () => string }[] = [
+  { id: "publish", label: () => t("To publish") },
+  { id: "streams", label: () => t("Streams") },
+  { id: "settings", label: () => t("Settings") },
+];
+/** While a part is on its way it's looked at this often; otherwise only for new suggestions. */
+const BUSY_EVERY_MS = 5000;
+const QUIET_EVERY_MS = 60_000;
+
+/** "twitch.tv/name", a link to it, or the name alone. */
+function loginOf(text: string): string {
+  const trimmed = text.trim().replace(/^@/, "");
+  const match = /(?:^|\/\/|\.)twitch\.tv\/([A-Za-z0-9_]{2,25})/i.exec(trimmed);
+  return (match?.[1] ?? trimmed).toLowerCase();
+}
+
+export function DashboardVodsView() {
+  const auth = useAuth();
+  const [params, setParams] = useSearchParams<{ tab?: string; channel?: string; stream?: string }>();
+  const userId = () => auth.user()?.id;
+  const workspace = () => activeWorkspaceId();
+  const [channels, setChannels] = createSignal<VodChannel[]>([]);
+  const [parts, setParts] = createSignal<VodPart[]>([]);
+  const [used, setUsed] = createSignal(0);
+  const [trial, setTrial] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(false);
+  const [failure, setFailure] = createSignal<string | null>(null);
+
+  const channel = () => channels().find((one) => one.id === params.channel) ?? channels()[0] ?? null;
+  const tab = (): VodTab => (params.tab === "streams" || params.tab === "settings" ? params.tab : "publish");
+
+  const refresh = async () => {
+    const person = userId();
+    if (!person) return;
+    const [found, count] = await Promise.all([loadParts(channels().map((one) => one.id)), streamsUsed(person)]);
+    // Unchanged parts keep their object, so their rows (and any dialog open on one) stay put.
+    const before = new Map(parts().map((part) => [part.id, part]));
+    setParts(found.map((part) => {
+      const old = before.get(part.id);
+      return old && JSON.stringify(old) === JSON.stringify(part) ? old : part;
+    }));
+    setUsed(count);
+  };
+
+  createEffect(
+    on([userId, workspace], async ([person, space]) => {
+      setLoaded(false);
+      setChannels([]);
+      setParts([]);
+      if (!person || isSharedId(space)) {
+        setLoaded(true);
+        return;
+      }
+      try {
+        setChannels(await loadChannels(space));
+        await refresh();
+        const plan = await supabase?.from("user_data").select("trial_until").eq("id", person).maybeSingle();
+        setTrial(Date.parse(plan?.data?.trial_until ?? "") > Date.now());
+        setFailure(null);
+      } catch (error) {
+        setFailure(error instanceof Error ? error.message : String(error));
+      } finally {
+        setLoaded(true);
+      }
+    }),
+  );
+
+  // Parts on their way move along on the server; new broadcasts arrive for automatic channels.
+  createEffect(() => {
+    if (!loaded() || !channels().length) return;
+    const busy = parts().some((part) => part.state === "waiting" || part.state === "cutting");
+    const timer = setInterval(() => document.visibilityState === "visible" && void refresh().catch(() => {}), busy ? BUSY_EVERY_MS : QUIET_EVERY_MS);
+    onCleanup(() => clearInterval(timer));
+  });
+
+  const go: VodContext["go"] = (next) =>
+    setParams({
+      tab: next.tab === undefined ? params.tab : next.tab === "publish" ? undefined : next.tab,
+      channel: next.channel === undefined ? params.channel : (next.channel ?? undefined),
+      stream: next.stream === undefined ? (next.tab ? undefined : params.stream) : (next.stream ?? undefined),
+    });
+
+  const update = (id: string, patch: Partial<VodChannel>) => setChannels((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one)));
+
+  const context: VodContext = {
+    userId,
+    workspace,
+    channels,
+    channel,
+    parts,
+    refresh,
+    used,
+    allowance: () => allowanceOf(auth.accessLevel(), trial()),
+    go,
+    async saveSettings(patch) {
+      const current = channel();
+      if (!current) return;
+      const settings = { ...current.settings, ...patch };
+      update(current.id, { settings });
+      await saveChannel(current.id, { settings });
+    },
+    async setAutomatic(on) {
+      const current = channel();
+      if (!current) return;
+      update(current.id, { automatic: on });
+      await saveChannel(current.id, { automatic: on });
+    },
+  };
+
+  const waiting = createMemo(() => parts().filter((part) => part.channel_id === channel()?.id && part.state === "suggested").length);
+
+  const crumbs = () => {
+    const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ stream: null }) }];
+    return params.stream ? [...list, { label: t("Stream") }] : list;
+  };
+
+  return (
+    <VodCtx.Provider value={context}>
+      <div class="flex h-full min-h-0 flex-col">
+        <DashboardPageHeader
+          crumbs={crumbs()}
+          nav={
+            <Show when={channels().length && !params.stream}>
+              <div role="tablist" class="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+                <For each={TABS}>
+                  {(entry) => (
+                    <button type="button" role="tab" aria-selected={tab() === entry.id} class={cx(tabClass(tab() === entry.id), "gap-1.5 px-2")} onClick={() => go({ tab: entry.id, stream: null })}>
+                      {entry.label()}
+                      <Show when={entry.id === "publish" && waiting()}>
+                        <span class="rounded-full bg-(--plane-layer-3) px-1.5 text-[11px] text-muted-foreground tabular-nums">{waiting()}</span>
+                      </Show>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+          }
+        >
+          <Show when={channels().length}>
+            <span class="text-xs text-muted-foreground tabular-nums max-md:hidden">{t("{used} of {allowance} streams this month", { used: used(), allowance: context.allowance() })}</span>
+            <ChannelSwitch />
+          </Show>
+        </DashboardPageHeader>
+
+        <Switch>
+          <Match when={!loaded()}>
+            <PageSkeleton kind="list" />
+          </Match>
+          <Match when={failure()}>
+            <Centered>
+              <p class="text-sm text-destructive" role="alert">
+                {failure()}
+              </p>
+            </Centered>
+          </Match>
+          <Match when={isSharedId(workspace())}>
+            <Centered>
+              <p class="max-w-sm text-center text-sm text-muted-foreground">{t("VOD Studio works in your own workspaces. Switch to one of yours to send streams to YouTube.")}</p>
+            </Centered>
+          </Match>
+          <Match when={!channels().length || params.tab === "add"}>
+            <VodSetup
+              trialStreams={context.allowance()}
+              onAdded={(added) => {
+                setChannels((list) => [...list, added]);
+                go({ channel: added.id, tab: "streams", stream: null });
+              }}
+              onCancel={channels().length ? () => go({ tab: "publish" }) : undefined}
+            />
+          </Match>
+          <Match when={params.stream}>
+            {(vod) => <VodStreamView vod={vod()} />}
+          </Match>
+          <Match when={tab() === "streams"}>
+            <VodStreams />
+          </Match>
+          <Match when={tab() === "settings"}>
+            <VodSettingsView
+              onRemoved={(id) => {
+                setChannels((list) => list.filter((one) => one.id !== id));
+                go({ channel: null, tab: "publish" });
+              }}
+            />
+          </Match>
+          <Match when={true}>
+            <VodInbox />
+          </Match>
+        </Switch>
+      </div>
+    </VodCtx.Provider>
+  );
+}
+
+function Centered(props: { children: JSX.Element }) {
+  return <div class="flex min-h-0 flex-1 items-center justify-center px-6 pb-[12vh]">{props.children}</div>;
+}
+
+function ChannelSwitch() {
+  const vods = useVods();
+  const [, setParams] = useSearchParams();
+  return (
+    <div class="flex items-center gap-1">
+      <Show when={vods.channels().length}>
+        <For each={vods.channels()}>
+          {(one) => (
+            <button type="button" class={cx(tabClass(vods.channel()?.id === one.id), "gap-1.5 pr-2 pl-1")} title={one.twitch_name} onClick={() => vods.go({ channel: one.id, stream: null })}>
+              <ChannelPicture channel={one} />
+              <span class="max-w-28 truncate max-md:hidden">{one.twitch_name || one.twitch_login}</span>
+            </button>
+          )}
+        </For>
+      </Show>
+      <Show when={vods.channels().length < MOST_CHANNELS}>
+        <Button variant="ghost" size="icon-square" aria-label={t("Add a Twitch channel")} title={t("Add a Twitch channel")} onClick={() => setParams({ tab: "add", stream: undefined })}>
+          <Icon name="plus-add" class="size-4" />
+        </Button>
+      </Show>
+    </div>
+  );
+}
+
+/** The first look: which Twitch channel, sent to which YouTube channel. */
+function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): void; onCancel?: () => void }) {
+  const auth = useAuth();
+  const [, setParams] = useSearchParams();
+  const youtube = () => connectionsFor("youtube");
+  const [login, setLogin] = createSignal("");
+  const [account, setAccount] = createSignal<string | undefined>(youtube()[0]?.id);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  createEffect(() => !account() && youtube()[0] && setAccount(youtube()[0].id));
+
+  const submit = async () => {
+    const name = loginOf(login());
+    if (!name) return;
+    const person = auth.user()?.id;
+    if (!person) {
+      askForAccount({ reason: "vods" });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const settings: VodSettings = { ...DEFAULT_SETTINGS, account: account() };
+      props.onAdded(await addChannel(person, activeWorkspaceId(), name, settings));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-16 pb-[max(7rem,22vh)] max-md:px-4 max-md:pt-10">
+      <div class="my-auto flex w-full flex-col items-center">
+        <LogoMark class="size-10 text-foreground max-md:size-8" />
+        <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">{t("Send your streams to YouTube")}</h2>
+        <p class="mt-3 max-w-md text-center text-sm text-balance text-muted-foreground">
+          {t("Each stream goes up whole or in parts, with its title and thumbnail, at the times you pick.")}
+        </p>
+
+        <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
+          <form
+            class="flex h-14 items-center gap-2 rounded-2xl border border-(--plane-border-subtle-1) bg-(--plane-layer-2) px-3 transition-colors focus-within:border-(--plane-border-strong)"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <SourceGlyph id="twitch" class="ml-1 size-4 shrink-0" />
+            <input
+              type="text"
+              class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
+              value={login()}
+              onInput={(event) => setLogin(event.currentTarget.value)}
+              placeholder={t("Your Twitch channel")}
+              aria-label={t("Twitch channel")}
+              spellcheck={false}
+              autocomplete="off"
+              autofocus
+            />
+            <Button
+              type="submit"
+              class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)"
+              disabled={!loginOf(login()) || !account() || busy()}
+              aria-busy={busy()}
+              aria-label={t("Add channel")}
+              title={t("Add channel")}
+            >
+              <Icon name={busy() ? "spinner-loader" : "arrow-top"} class={busy() ? "size-4 animate-spin" : "size-4"} />
+            </Button>
+          </form>
+          <div class="mx-4 flex min-h-10 flex-wrap items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2 text-xs">
+            <Show
+              when={youtube().length}
+              fallback={
+                <>
+                  <span class="text-muted-foreground">{t("Connect the YouTube channel your streams go to.")}</span>
+                  <Button variant="secondary" class="ml-auto" onClick={() => setParams({ dashboard: "connections", tab: undefined, stream: undefined, channel: undefined })}>
+                    {t("Connect YouTube")}
+                  </Button>
+                </>
+              }
+            >
+              <span class="flex items-center gap-2 text-muted-foreground">
+                <SourceGlyph id="youtube" class="size-3.5" />
+                {t("Sent to")}
+              </span>
+              <YouTubeSelect class="w-56" accounts={youtube()} value={account()} onChange={setAccount} />
+              <span class="ml-auto text-muted-foreground">{t("{count} streams a month on your plan", { count: props.trialStreams })}</span>
+            </Show>
+          </div>
+          <Show when={error()}>
+            <p class="mt-3 text-center text-xs text-destructive" role="alert">
+              {error()}
+            </p>
+          </Show>
+          <Show when={props.onCancel}>
+            {(cancel) => (
+              <div class="mt-4 flex justify-center">
+                <Button variant="ghost" onClick={() => cancel()()}>
+                  {t("Cancel")}
+                </Button>
+              </div>
+            )}
+          </Show>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Parts waiting for the person, by stream, newest stream first. */
+function VodInbox() {
+  const vods = useVods();
+  const [showDismissed, setShowDismissed] = createSignal(false);
+  const recent = (part: VodPart) => part.state !== "done" || Date.now() - Date.parse(part.finished_at ?? "") < 7 * 86_400_000;
+  const mine = () => vods.parts().filter((part) => part.channel_id === vods.channel()?.id);
+  const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && recent(part)));
+  // Keyed by broadcast id, so a reload doesn't remount the rows (and close a dialog open on one).
+  const streams = createMemo(() => [...new Set(shown().map((part) => part.vod))].sort((a, b) => Number(BigInt(b) - BigInt(a))), undefined, { equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]) });
+  const partsOf = (vod: string) => shown().filter((part) => part.vod === vod).sort((a, b) => a.start_s - b.start_s);
+  const dismissed = () => mine().filter((part) => part.state === "dismissed").length;
+  const suggested = () => mine().filter((part) => part.state === "suggested");
+
+  const dismissAll = async () => {
+    const ids = suggested().map((part) => part.id);
+    try {
+      await dismissParts(ids, true);
+      await vods.refresh();
+      toast(t("{count, plural, one {# part dismissed} other {# parts dismissed}}", { count: ids.length }), {
+        action: { label: t("Undo"), onClick: () => void dismissParts(ids, false).then(vods.refresh) },
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  return (
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
+      <div class="mx-auto flex w-full max-w-4xl flex-col gap-6">
+        <div class="flex items-center gap-2">
+          <p class="text-sm text-muted-foreground">
+            <Show when={!showDismissed()} fallback={t("Dismissed parts. Bring one back to publish it.")}>
+              <Show when={vods.channel()?.automatic} fallback={t("Open a stream to pick its parts, or turn on automatic replays in Settings.")}>
+                {t("New streams wait here once they end.")}
+              </Show>
+            </Show>
+          </p>
+          <span class="ml-auto" />
+          <Show when={!showDismissed() && suggested().length > 1}>
+            <Button variant="ghost" onClick={() => void dismissAll()}>
+              {t("Dismiss all")}
+            </Button>
+          </Show>
+          <Show when={dismissed() || showDismissed()}>
+            <Button variant="ghost" onClick={() => setShowDismissed((on) => !on)}>
+              {showDismissed() ? t("Back to To publish") : t("Dismissed ({count})", { count: dismissed() })}
+            </Button>
+          </Show>
+        </div>
+
+        <Show
+          when={streams().length}
+          fallback={
+            <div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-(--plane-border-subtle) px-6 py-14 text-center">
+              <SourceGlyph id="twitch" class="size-6" />
+              <p class="text-sm text-foreground">{showDismissed() ? t("Nothing dismissed") : t("Nothing to publish yet")}</p>
+              <Show when={!showDismissed()}>
+                <Button variant="secondary" onClick={() => vods.go({ tab: "streams" })}>
+                  {t("Pick a stream")}
+                </Button>
+              </Show>
+            </div>
+          }
+        >
+          <For each={streams()}>
+            {(vod) => {
+              const list = () => partsOf(vod);
+              return (
+              <section class="flex flex-col gap-1.5">
+                <button type="button" class="group flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none focus-ring" onClick={() => vods.go({ stream: vod })}>
+                  <Show when={list()[0]?.stream.thumb} fallback={<span class="aspect-video w-20 shrink-0 rounded-md bg-(--plane-layer-3)" />}>
+                    {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="aspect-video w-20 shrink-0 rounded-md object-cover" />}
+                  </Show>
+                  <span class="flex min-w-0 flex-col">
+                    <span class="truncate text-sm font-medium text-foreground group-hover:underline">{list()[0]?.stream.title || t("Stream")}</span>
+                    <span class="truncate text-xs text-muted-foreground">{list()[0] ? streamLine(list()[0]) : ""}</span>
+                  </span>
+                </button>
+                <div class="flex flex-col divide-y divide-(--plane-border-subtle) overflow-hidden rounded-xl border border-(--plane-border-subtle) bg-(--plane-layer-1)">
+                  <For each={list()}>{(part) => <VodPartRow part={part} />}</For>
+                </div>
+              </section>
+              );
+            }}
+          </For>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+/** The channel's latest broadcasts on Twitch. */
+function VodStreams() {
+  const vods = useVods();
+  const [listing] = createResource(
+    () => vods.channel()?.twitch_login,
+    (login) => twitchChannelInfo(login),
+  );
+  const sentOf = (vod: string) => vods.parts().filter((part) => part.vod === vod && part.channel_id === vods.channel()?.id && (part.state === "done" || part.state === "waiting" || part.state === "cutting")).length;
+
+  return (
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
+      <Switch>
+        <Match when={listing.loading}>
+          <PageSkeleton kind="cards" />
+        </Match>
+        <Match when={listing.error}>
+          <p class="text-center text-sm text-destructive" role="alert">
+            {listing.error instanceof Error ? listing.error.message : t("Twitch didn't answer. Try again in a moment.")}
+          </p>
+        </Match>
+        <Match when={listing()}>
+          {(found) => (
+            <Show
+              when={found().streams.length}
+              fallback={<p class="mx-auto max-w-sm pt-16 text-center text-sm text-muted-foreground">{t("{name} has no past broadcasts. Twitch only keeps them when the streamer turns that on.", { name: found().channel.name })}</p>}
+            >
+              <div class={CARD_GRID}>
+                <For each={found().streams}>
+                  {(stream) => {
+                    const left = daysLeft(stream.expiresAt);
+                    const sent = sentOf(stream.id);
+                    return (
+                      <ChannelCard
+                        item={{ ...stream, source: "twitch" }}
+                        list={false}
+                        badge={stream.live ? t("Live") : sent ? t("{count, plural, one {# part sent} other {# parts sent}}", { count: sent }) : left !== null && left <= 3 ? t("{count, plural, one {# day left} other {# days left}}", { count: left }) : undefined}
+                        accent={stream.live || (!sent && left !== null && left <= 3)}
+                        detail={[dayOf(stream.createdAt), lengthOf(stream.seconds), stream.game]}
+                        onClick={() => (stream.live ? toast(t("This stream is still live. It can be sent once it ends.")) : vods.go({ stream: stream.id }))}
+                      />
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          )}
+        </Match>
+      </Switch>
+    </div>
+  );
+}

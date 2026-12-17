@@ -80,7 +80,7 @@ function combine(rows: DeliveryRow[]): Delivery {
   const failed = list.find((row) => row.state === "failed");
   if (failed) return { state: "failed", attempts, at, error: failed.error ?? msg("It didn't go out.") };
   const sent = list.find((row) => row.publish_id);
-  const note = list.find((row) => row.platform === "youtube" && row.error === "private")?.error;
+  const note = list.find((row) => row.platform === "youtube" && (row.error === "private" || row.error === "thumbnail"))?.error;
   return { state: "sent", attempts, at, ...(sent?.publish_id ? { publishId: sent.publish_id } : {}), ...(note ? { note } : {}) };
 }
 

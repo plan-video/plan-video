@@ -1,0 +1,92 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { createContext, useContext } from "solid-js";
+
+import { intlLocale, t } from "@/lib/i18n";
+import { frameOf, pictureOf, type VodChannel, type VodPart, type VodSettings, type TitleFacts } from "@/lib/vod-studio";
+
+import type { ThumbSources } from "./thumbnail";
+
+export type VodTab = "publish" | "streams" | "settings";
+
+export type VodContext = {
+  userId(): string | undefined;
+  workspace(): string;
+  channels(): VodChannel[];
+  channel(): VodChannel | null;
+  parts(): VodPart[];
+  refresh(): Promise<void>;
+  saveSettings(patch: Partial<VodSettings>): Promise<void>;
+  setAutomatic(on: boolean): Promise<void>;
+  used(): number;
+  allowance(): number;
+  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null }): void;
+};
+
+export const VodCtx = createContext<VodContext>();
+
+export function useVods(): VodContext {
+  const found = useContext(VodCtx);
+  if (!found) throw new Error("VOD Studio's pieces need its page around them.");
+  return found;
+}
+
+export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "times" | "title" | "description" | "privacy">> = {
+  split: "whole",
+  hours: 3,
+  times: ["18:00"],
+  title: "{title} | {part}",
+  description: "",
+  privacy: "public",
+};
+
+export const settingsOf = (channel: VodChannel | null) => ({ ...DEFAULT_SETTINGS, ...(channel?.settings ?? {}) });
+
+export function dayOf(iso: string | null | undefined): string {
+  const at = Date.parse(iso ?? "");
+  return Number.isFinite(at) ? new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: "numeric" }).format(at) : "";
+}
+
+/** Parts of the same broadcast that are still meant to go out, in order. */
+export const siblingsOf = (part: VodPart, parts: readonly VodPart[]) => parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);
+
+/** What {title}, {game}, {date}, {part} and {channel} become for one part. */
+export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label" | "stream" | "start_s">, channel: VodChannel | null, parts: readonly VodPart[]): TitleFacts {
+  const siblings = parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);
+  const index = siblings.findIndex((other) => other.id === part.id);
+  return {
+    title: part.stream.title?.trim() || t("Stream"),
+    game: part.label || part.stream.game || "",
+    date: dayOf(part.stream.createdAt),
+    part: siblings.length > 1 ? t("Part {n}", { n: (index < 0 ? siblings.length : index) + 1 }) : "",
+    channel: channel?.twitch_name || channel?.twitch_login || "",
+  };
+}
+
+/** Frames come from the part's own stretch of the broadcast. */
+export function sourcesOf(vod: string | null, start: number, end: number): ThumbSources {
+  return {
+    frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
+    picture: (id) => pictureOf(id),
+  };
+}
+
+/** How a part is getting on, in a few words. */
+export function stateOf(part: VodPart): string {
+  switch (part.state) {
+    case "waiting":
+      return t("Waiting to be cut");
+    case "cutting":
+      return part.progress ? t("Cutting · {share}%", { share: Math.round(part.progress * 100) }) : t("Cutting");
+    case "done":
+      return part.cleared_at ? t("Sent") : t("Scheduled");
+    case "failed":
+      return part.error || t("Couldn't be cut");
+    case "dismissed":
+      return t("Dismissed");
+    default:
+      return t("Ready to publish");
+  }
+}

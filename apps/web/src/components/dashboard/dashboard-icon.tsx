@@ -147,6 +147,7 @@ const LUCIDE: Record<string, Glyph> = {
   "rotate-right": RotateCwLucide,
   "scan-face": ScanFaceLucide,
   scissors: ScissorsLucide,
+  "tv-play": TvMinimalPlayLucide,
   signature: SignatureLucide,
   "spinner-loader": LoaderCircleLucide,
   text: TypeLucide,

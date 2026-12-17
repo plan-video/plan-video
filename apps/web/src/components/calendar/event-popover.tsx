@@ -717,6 +717,7 @@ function outcomeOf(post: StoredEvent, row: AccountRowInfo, run: DeliveryRow[]): 
   const sent = (platform: string, url: string | undefined, note: string | null | undefined): Outcome => {
     if (platform === "tiktok" && note === "inbox") return { tone: "inbox", label: t("In inbox"), detail: t("Open the notification in TikTok to finish it"), url };
     if (platform === "youtube" && note === "private") return { tone: "sent", label: t("Private on YouTube"), detail: t(YOUTUBE_PRIVATE), url };
+    if (platform === "youtube" && note === "thumbnail") return { tone: "sent", label: t("Posted"), detail: t("YouTube didn't take the thumbnail. Add it in YouTube Studio."), url };
     return { tone: "sent", label: t("Posted"), url };
   };
   const mine = run

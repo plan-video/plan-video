@@ -45,6 +45,7 @@ const PAGES: SearchPage[] = [
   { view: "agent", name: msg("Agent"), section: msg("Pages"), icon: "ask-chat" },
   { view: "projects", name: msg("Projects"), section: msg("Pages"), icon: "navigation.folder" },
   { view: "clips", name: "Clip Studio", section: msg("Pages"), icon: "scissors", also: msg("Stream clips") },
+  { view: "vods", name: "VOD Studio", section: msg("Pages"), icon: "tv-play", also: msg("VODs, full streams, VOD channel") },
   { view: "media", name: msg("Media"), section: msg("Pages"), icon: "all-media-types" },
   { view: "templates", name: msg("Templates"), section: msg("Pages"), icon: "document" },
   { view: "vault", name: msg("Vault"), section: msg("Pages"), icon: "vault" },

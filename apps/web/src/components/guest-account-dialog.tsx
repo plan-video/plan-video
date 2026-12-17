@@ -34,6 +34,8 @@ function reasonText(ask: AccountAsk) {
       return t("Create a free account to have a voice read your words aloud.");
     case "clips":
       return t("Create a free account to find clips in your Twitch streams.");
+    case "vods":
+      return t("Create a free account to send your Twitch streams to YouTube.");
     case "watermark":
       return t("Clips from the demo carry the plan.video mark. Create an account and try Creator free to export them clean.");
     case "agent":

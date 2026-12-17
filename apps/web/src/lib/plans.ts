@@ -28,6 +28,8 @@ export type Plan = {
   captionHours: number;
   /** Streams Clip Studio finds clips in: a month on paid plans, ever on Free. SCANS_BY_LEVEL in services/clips/handler.mjs must match. */
   clipScans: number;
+  /** Twitch streams VOD Studio sends to YouTube a month. private.vod_allowance in the VOD Studio migration must match. */
+  vodStreams: number;
   extraAccounts?: { included: number; price: number };
 };
 
@@ -43,6 +45,8 @@ export const TRIAL_DAYS = 7;
 export const TRIAL_CAPTION_HOURS = 1;
 /** Streams a trial finds clips in on top of Free's, whatever the plan. TRIAL_SCANS in services/clips/handler.mjs must match. */
 export const TRIAL_CLIP_SCANS = 5;
+/** Streams VOD Studio sends during the trial, whatever the plan. private.vod_allowance must match. */
+export const TRIAL_VOD_STREAMS = 5;
 /** Posts to X during a trial, whatever the plan. X_TRIAL in services/publisher/plans.mjs must match. */
 export const TRIAL_X_POSTS = { posts: 25, links: 5 };
 /** Streams a month on top of the plan's for starting it without the free trial, while it lasts. START_BONUS_SCANS in services/billing/handler.mjs must match. */
@@ -112,6 +116,7 @@ export const PLANS: Plan[] = [
     accounts: 3,
     captionHours: 0.25,
     clipScans: 1,
+    vodStreams: 2,
     features: [
       msg("Clip Studio, 1 stream to try"),
       msg("10 posts a month"),
@@ -133,6 +138,7 @@ export const PLANS: Plan[] = [
     accounts: 15,
     captionHours: 10,
     clipScans: 30,
+    vodStreams: 30,
     builds: msg("Free"),
     features: [
       msg("Clip Studio, 30 streams a month"),
@@ -158,6 +164,7 @@ export const PLANS: Plan[] = [
     accounts: 40,
     captionHours: 20,
     clipScans: 100,
+    vodStreams: 100,
     builds: msg("Creator"),
     features: [msg("Clip Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")],
   },
@@ -171,6 +178,7 @@ export const PLANS: Plan[] = [
     accounts: 100,
     captionHours: 40,
     clipScans: 200,
+    vodStreams: 200,
     builds: msg("Pro"),
     features: [msg("Clip Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
     extraAccounts: {

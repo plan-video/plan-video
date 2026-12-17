@@ -1,0 +1,58 @@
+VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut into parts, each with its title, description and thumbnail, at the times you pick. Open it from **VOD Studio** in the dashboard's left rail, under Clip Studio.
+
+## Set it up
+
+<Steps>
+  <Step title="Connect YouTube">
+    VOD Studio sends to a YouTube channel you've [connected](/docs/connect-accounts). If you haven't yet, **Connect YouTube** takes you there.
+  </Step>
+  <Step title="Add your Twitch channel">
+    Type your Twitch channel's name or paste its link, pick the YouTube channel under **Sent to**, and press the arrow. You can add up to 10 Twitch channels, each with its own settings: switch between them at the top right, and **+** adds another.
+  </Step>
+  <Step title="Pick how streams are split">
+    In **Settings**, choose how each stream is split, its title and description, its visibility, the times videos go up, and its thumbnail. Turn on **Automatic replays** to have each new stream wait in **To publish** once it ends.
+  </Step>
+</Steps>
+
+## Publish a stream
+
+**To publish** lists the parts waiting to go out, grouped by stream. Press **Publish** on a part to check its title, description, channel, visibility and thumbnail, then pick when it goes up:
+
+- **Now** sends it as soon as it's cut from the stream, usually within half an hour.
+- One of the next free times on the channel, from your publish times in **Settings**. **Coming up on** shows what's already going out there, so two videos don't land at once.
+- **Pick a time** for any other day and time.
+
+A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
+
+While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and **Download** saves the cut video until shortly after it goes out.
+
+## Cut a stream yourself
+
+**Streams** lists your channel's past broadcasts on Twitch, with how many days are left before Twitch deletes each one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
+
+- **Whole**, **By category** and **Every few hours** show how the stream would be split. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
+- Press the edit button beside a part's **Publish** to change where it starts and ends: drag the handles on the bar, type a time, or nudge it by seconds or a minute. The frames at the start and end show where the cut lands.
+- **Add a part** adds one of your own, for a moment or a stretch you want on its own.
+
+YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
+
+## Thumbnails
+
+Each channel has a thumbnail template, made in **Settings → Thumbnail**:
+
+- **Frame** puts a picture from the stream behind everything. **Taken from** picks where in the part it's from.
+- **Text** writes words in your colour and outline. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description.
+- **Badge** puts words on a coloured block, such as "PART 2" or "FULL VOD".
+- **Picture** adds a picture you uploaded: a face, a logo or a background. **Upload a cut-out** removes the picture's background first.
+
+Drag a layer to move it, pull its corner to resize it, and use the arrows in the list to put it in front or behind. When you publish, **Change for this video** changes the thumbnail for that video only, **Your own** sends a picture you made elsewhere (a JPEG or PNG up to 2 MB), and **YouTube's** lets YouTube pick. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+
+## How many streams
+
+Each plan sends a number of streams a month: Free 2, Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published. Stopping a part doesn't give the stream back. The count starts again on the 1st of each month.
+
+## What it can read
+
+- The stream has to be a past broadcast on Twitch that anyone can watch. Broadcasts for subscribers only can't be read.
+- A Twitch channel's past broadcasts are only there if the streamer keeps them on Twitch, and only until Twitch deletes them, after 7 to 60 days depending on the channel.
+- A stream that's still live can't be split until it's over.

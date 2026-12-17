@@ -23,6 +23,8 @@ export type CloudTarget =
   | { purpose: "projects"; id: string; path: string };
 
 export const isSentCopy = (cloud: CloudCopy | undefined) => !!cloud?.key.startsWith("sent/");
+/** VOD Studio's cut streams: many gigabytes, read only by the publisher, never downloaded to a browser. */
+export const isServerOnlyCopy = (cloud: CloudCopy | undefined) => !!cloud?.key.startsWith("vods/");
 
 export class CloudError extends Error {
   constructor(
