@@ -28,7 +28,7 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on
 
 ## Cut a stream yourself
 
-**Streams** lists your channel's past broadcasts on Twitch, with how many days are left before Twitch deletes each one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
+**Streams** lists your channel's past broadcasts on Twitch, and warns you when Twitch is about to delete one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
 
 - **Whole**, **By category** and **Every few hours** show how the stream would be split. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
 - Press the edit button beside a part's **Publish** to change where it starts and ends. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there.

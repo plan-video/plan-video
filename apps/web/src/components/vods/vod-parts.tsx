@@ -35,7 +35,7 @@ export function streamLine(part: Pick<VodPart, "stream">): string {
   return [
     dayOf(part.stream.createdAt),
     part.stream.seconds ? lengthOf(part.stream.seconds) : "",
-    left === null ? "" : left <= 0 ? t("Gone from Twitch") : t("{count, plural, one {Twitch deletes it tomorrow} other {Twitch deletes it in # days}}", { count: left }),
+    left !== null && left <= 0 ? t("Gone from Twitch") : "",
   ]
     .filter(Boolean)
     .join(" · ");
