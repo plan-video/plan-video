@@ -10,6 +10,7 @@ import { getTextLook } from "@plan.video/runtime";
 
 import { Field, FieldGroup, fieldControlBase } from "@/components/publish/controls";
 import { TrialChoice, type TrialPick } from "@/components/trial-choice";
+import { buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
@@ -155,12 +156,11 @@ const LABEL = "mb-1 text-[13px] font-medium text-(--plane-text-primary)";
 const LABEL_AFTER = "font-normal text-muted-foreground tabular-nums";
 const BOX = "text-[14px]";
 
-/** The scan's buttons, so the one that finds clips becomes the one that stops them in the same spot. */
-export const SCAN_PILL = "flex h-10 shrink-0 items-center rounded-full px-5 text-[15px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
-const pill = SCAN_PILL;
-const quiet = cx(pill, "px-3 text-muted-foreground hover:text-foreground");
-const muted = cx(pill, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
-const primary = cx(pill, "bg-primary text-primary-foreground hover:bg-primary/90");
+/** The scan's buttons: the dashboard's, a size up for the pane. The one that finds clips becomes the one that stops them in the same spot. */
+export const SCAN_PILL = "h-9 gap-1.5 px-3.5 text-[14px]";
+const quiet = buttonVariants({ variant: "ghost", class: SCAN_PILL });
+const muted = buttonVariants({ variant: "secondary", class: SCAN_PILL });
+const primary = buttonVariants({ class: SCAN_PILL });
 
 const inputClass = cx(fieldControlBase, "h-10 rounded-lg px-3", BOX);
 
@@ -795,7 +795,7 @@ function PlanOffer(props: { trial: boolean; pick: TrialPick; onPick(pick: TrialP
         <Show when={props.trial} fallback={<p class="text-center text-[15px] leading-6 font-medium text-foreground">{t("Find clips in {count} streams a month", { count: CREATOR.clipScans })}</p>}>
           <TrialChoice tone="panel" pick={props.pick} onPick={props.onPick} twitch={props.twitch} />
         </Show>
-        <button type="button" class={cx(primary, "h-10 w-full justify-center")} disabled={props.opening} onClick={props.onStart}>
+        <button type="button" class={cx(primary, "w-full")} disabled={props.opening} onClick={props.onStart}>
           {props.label}
         </button>
         <p class="text-center text-[13px] leading-[18px] text-pretty text-muted-foreground">{t("Cancel anytime in Billing. Your stream is scanned as soon as you’re back.")}</p>
