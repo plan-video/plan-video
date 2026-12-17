@@ -4,7 +4,7 @@
 
 // The same handlers as the MCP posting tools, so a post the agent schedules is the one the New post form would make.
 
-import { analyticsTool, DapiError, isDapiError, listMediaTool, toolByName, type ToolName } from "@plan.video/dapi";
+import { analyticsTool, DapiError, isDapiError, listMediaTool, readDocsTool, toolByName, type ToolName } from "@plan.video/dapi";
 import type { User } from "@supabase/supabase-js";
 
 import { readAnalytics } from "@/lib/agent-analytics";
@@ -30,11 +30,13 @@ const HANDLERS = {
   delete_post: deletePost,
   publish_post: publishPost,
   list_media: listMedia,
+  read_docs: async (args: { query?: string; page?: string }) => (await import("@/lib/docs-search")).readDocs(args),
 } as const;
 
-const OWN_SCHEMAS: Record<string, { input: typeof analyticsTool.input | typeof listMediaTool.input }> = {
+const OWN_SCHEMAS: Record<string, { input: typeof analyticsTool.input | typeof listMediaTool.input | typeof readDocsTool.input }> = {
   [analyticsTool.name]: analyticsTool,
   [listMediaTool.name]: listMediaTool,
+  [readDocsTool.name]: readDocsTool,
 };
 
 export type AgentToolName = keyof typeof HANDLERS;
@@ -62,6 +64,7 @@ const LABELS: Record<AgentToolName, { running: string; done: string; failed: str
   ask_for_approval: { running: msg("Asking for approval"), done: msg("Asked for approval"), failed: msg("Didn't ask for approval") },
   delete_post: { running: msg("Deleting a post"), done: msg("Deleted a post"), failed: msg("Didn't delete a post") },
   publish_post: { running: msg("Publishing a post"), done: msg("Published a post"), failed: msg("Didn't publish a post") },
+  read_docs: { running: msg("Reading the docs"), done: msg("Read the docs"), failed: msg("Couldn't read the docs") },
 };
 
 export function toolLabel(name: string, status: StepStatus): string {
