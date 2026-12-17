@@ -274,7 +274,11 @@ export function VodPublishDialog(props: { part: VodPart; onClose(): void }) {
                     ? t("Pick a time at least a few minutes away.")
                     : when().kind === "now"
                       ? t("Goes up once it's cut from the stream, usually within half an hour.")
-                      : t("Uploaded ahead as private, then YouTube makes it {privacy} at that time.", { privacy: t(PRIVACY.find((one) => one.value === privacy())!.label).toLowerCase() })}
+                      : privacy() === "public"
+                        ? t("Uploaded ahead as private, then YouTube makes it public at that time.")
+                        : privacy() === "unlisted"
+                          ? t("Uploaded ahead as private, then YouTube makes it unlisted at that time.")
+                          : t("Uploaded a few hours ahead, and stays private.")}
                 </p>
               </div>
 
