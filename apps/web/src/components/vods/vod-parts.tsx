@@ -24,6 +24,10 @@ const SMALL_PRIMARY = cx(SMALL, "bg-primary text-primary-foreground hover:bg-pri
 const SMALL_MUTED = cx(SMALL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
 const SMALL_ICON = "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50";
 
+/** As Find clips names its fields: bright names, quiet hints. */
+export const FIELD_LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
+export const FIELD_HINT = "text-[13px] text-pretty text-muted-foreground";
+
 export function streamLine(part: Pick<VodPart, "stream">): string {
   const left = daysLeft(part.stream.expiresAt);
   return [
@@ -51,17 +55,33 @@ const titleOf = (part: VodPart, facts: { part: string }) => part.post?.title || 
 const statusOf = (part: VodPart) =>
   [stateOf(part), (part.state === "waiting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : ""].filter(Boolean).join(" · ");
 
-/** A frame from the middle of the part, the stream's own picture until it comes. */
-function PartFrame(props: { part: VodPart }) {
+/** A frame from the middle of a stretch of the broadcast, the stream's own picture until it comes. */
+export function StretchFrame(props: { vod: string; start: number; end: number; fallback: string | null; dim?: boolean }) {
   const [frame] = createResource(
-    () => ({ vod: props.part.vod, at: Math.round((props.part.start_s + props.part.end_s) / 2) }),
+    () => ({ vod: props.vod, at: Math.round((props.start + props.end) / 2) }),
     ({ vod, at }) => frameOf(vod, at).catch(() => null),
   );
-  const src = () => (frame.state === "ready" ? frame() : null) ?? props.part.stream.thumb ?? null;
+  const src = () => (frame.state === "ready" ? frame() : null) ?? props.fallback;
   return (
     <Show when={src()}>
-      {(url) => <img src={url()} alt="" referrerpolicy="no-referrer" class={cx("absolute inset-0 size-full object-cover", props.part.state === "dismissed" && "opacity-50")} />}
+      {(url) => <img src={url()} alt="" referrerpolicy="no-referrer" class={cx("absolute inset-0 size-full object-cover", props.dim && "opacity-50")} />}
     </Show>
+  );
+}
+
+const PartFrame = (props: { part: VodPart }) => (
+  <StretchFrame vod={props.part.vod} start={props.part.start_s} end={props.part.end_s} fallback={props.part.stream.thumb ?? null} dim={props.part.state === "dismissed"} />
+);
+
+/** The badges over a card's picture: where in the stream, and how long. */
+export function StretchBadges(props: { start: number; end: number }) {
+  return (
+    <>
+      <span class="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+        {clockOf(props.start)} – {clockOf(props.end)}
+      </span>
+      <span class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">{lengthOf(props.end - props.start)}</span>
+    </>
   );
 }
 
@@ -149,17 +169,14 @@ function Progress(props: { part: VodPart; class?: string }) {
 }
 
 /** One video of a stream as a card: its frame, its stretch, how it's getting on, and what can be done with it. */
-export function VodPartCard(props: { part: VodPart }) {
+export function VodPartCard(props: { part: VodPart; onEdit?: () => void }) {
   const vods = useVods();
   const facts = () => factsOf(props.part, vods.channel(), vods.parts());
   return (
     <article class="flex min-w-0 flex-col gap-3">
       <div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">
         <PartFrame part={props.part} />
-        <span class="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
-          {clockOf(props.part.start_s)} – {clockOf(props.part.end_s)}
-        </span>
-        <span class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">{lengthOf(props.part.end_s - props.part.start_s)}</span>
+        <StretchBadges start={props.part.start_s} end={props.part.end_s} />
         <Show when={props.part.state === "cutting"}>
           <Progress part={props.part} class="absolute inset-x-2 bottom-2 mr-14" />
         </Show>
@@ -172,39 +189,9 @@ export function VodPartCard(props: { part: VodPart }) {
           <p class={cx("mt-0.5 truncate text-xs tabular-nums", props.part.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{statusOf(props.part)}</p>
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
-          <Actions part={props.part} />
+          <Actions part={props.part} onEdit={props.onEdit} />
         </div>
       </div>
     </article>
-  );
-}
-
-/** One video of a stream as a row, as Clip Studio lists clips. */
-export function VodPartRow(props: { part: VodPart; onEdit?: () => void }) {
-  const vods = useVods();
-  const facts = () => factsOf(props.part, vods.channel(), vods.parts());
-  return (
-    <div class="flex min-h-16 items-center gap-3 p-2 pr-3 max-sm:flex-wrap">
-      <span class="relative aspect-video w-32 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3) max-sm:w-24">
-        <PartFrame part={props.part} />
-        <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium text-white tabular-nums">{lengthOf(props.part.end_s - props.part.start_s)}</span>
-      </span>
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
-        <p class="truncate text-sm font-medium text-foreground">{titleOf(props.part, facts())}</p>
-        <p class="truncate text-xs text-muted-foreground tabular-nums">
-          {clockOf(props.part.start_s)} – {clockOf(props.part.end_s)}
-          <Show when={props.part.label && props.part.post?.title}> · {props.part.label}</Show>
-        </p>
-        <Show when={props.part.state !== "suggested"}>
-          <p class={cx("truncate text-xs", props.part.state === "failed" ? "text-destructive" : "text-foreground/80")}>{statusOf(props.part)}</p>
-        </Show>
-        <Show when={props.part.state === "cutting"}>
-          <Progress part={props.part} class="mt-0.5 w-40" />
-        </Show>
-      </div>
-      <div class="flex shrink-0 items-center gap-0.5 max-sm:ml-auto">
-        <Actions part={props.part} onEdit={props.onEdit} />
-      </div>
-    </div>
   );
 }

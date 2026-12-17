@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} z {allowance} transmisji",
   "A stream counts once, however many videos it's split into.": "Transmisja liczy się raz, bez względu na to, na ile filmów zostanie podzielona.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# część} few {# części} many {# części} other {# części}}",
-  "Cut it yourself": "Przytnij sam"
+  "Cut it yourself": "Przytnij sam",
+  "Chapters": "Rozdziały",
+  "Split this stream": "Podziel tę transmisję"
 }

@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} van {allowance} streams",
   "A stream counts once, however many videos it's split into.": "Een stream telt één keer, in hoeveel video's hij ook wordt verdeeld.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# deel} other {# delen}}",
-  "Cut it yourself": "Zelf knippen"
+  "Cut it yourself": "Zelf knippen",
+  "Chapters": "Hoofdstukken",
+  "Split this stream": "Deze stream verdelen"
 }

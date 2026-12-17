@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{allowance} 配信中 {used}",
   "A stream counts once, however many videos it's split into.": "配信は何本の動画に分けても 1 回と数えます。",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, other {# パート}}",
-  "Cut it yourself": "自分でカットする"
+  "Cut it yourself": "自分でカットする",
+  "Chapters": "チャプター",
+  "Split this stream": "この配信を分割"
 }

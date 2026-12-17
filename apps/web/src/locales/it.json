@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} di {allowance} live",
   "A stream counts once, however many videos it's split into.": "Una live conta una volta, anche se viene divisa in più video.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# parte} other {# parti}}",
-  "Cut it yourself": "Taglialo tu"
+  "Cut it yourself": "Taglialo tu",
+  "Chapters": "Capitoli",
+  "Split this stream": "Dividi questa live"
 }

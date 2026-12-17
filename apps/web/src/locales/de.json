@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} von {allowance} Streams",
   "A stream counts once, however many videos it's split into.": "Ein Stream zählt einmal, egal in wie viele Videos er geteilt wird.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# Teil} other {# Teile}}",
-  "Cut it yourself": "Selbst schneiden"
+  "Cut it yourself": "Selbst schneiden",
+  "Chapters": "Kapitel",
+  "Split this stream": "Diesen Stream teilen"
 }

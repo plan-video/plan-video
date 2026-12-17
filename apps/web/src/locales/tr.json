@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{allowance} yayından {used}",
   "A stream counts once, however many videos it's split into.": "Bir yayın, kaç videoya bölünürse bölünsün bir kez sayılır.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# bölüm} other {# bölüm}}",
-  "Cut it yourself": "Kendin kes"
+  "Cut it yourself": "Kendin kes",
+  "Chapters": "Bölümler",
+  "Split this stream": "Bu yayını böl"
 }

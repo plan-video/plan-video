@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} / {allowance} 场直播",
   "A stream counts once, however many videos it's split into.": "一场直播无论分成多少个视频，都只算一次。",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, other {# 个部分}}",
-  "Cut it yourself": "自己剪辑"
+  "Cut it yourself": "自己剪辑",
+  "Chapters": "章节",
+  "Split this stream": "拆分这场直播"
 }

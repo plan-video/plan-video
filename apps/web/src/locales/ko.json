@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{allowance}개 중 {used}개 스트림",
   "A stream counts once, however many videos it's split into.": "스트림은 몇 개의 동영상으로 나뉘든 한 번만 셉니다.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, other {#개 파트}}",
-  "Cut it yourself": "직접 자르기"
+  "Cut it yourself": "직접 자르기",
+  "Chapters": "챕터",
+  "Split this stream": "이 스트림 나누기"
 }

@@ -16,7 +16,7 @@ import { removeChannel, type ThumbTemplate, type VodPrivacy, type VodSplit } fro
 
 import { ThumbnailEditor, defaultTemplate } from "./thumbnail";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
-import { PILL_MUTED, PILL_QUIET } from "./vod-parts";
+import { FIELD_HINT, FIELD_LABEL, PILL_MUTED, PILL_QUIET } from "./vod-parts";
 import { factsOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
 
 const SPLITS = [
@@ -35,9 +35,9 @@ const THUMBNAILS = [
   { value: "youtube" as const, label: msg("YouTube's") },
 ];
 const HOURS = [1, 2, 3, 4, 6, 8, 12];
-/** As Find clips names its fields: bright names, 40px boxes, 14px words. */
-const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
-const HINT = "text-[13px] text-pretty text-muted-foreground";
+const LABEL = FIELD_LABEL;
+const HINT = FIELD_HINT;
+/** As Find clips sizes its fields: 40px boxes, 14px words. */
 const BOX = cx(fieldControlBase, "rounded-lg px-3 text-[14px]");
 
 function Field(props: { label: string; hint?: string; children: JSX.Element }) {

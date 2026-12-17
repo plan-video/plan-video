@@ -4995,5 +4995,7 @@
   "{used} of {allowance} streams": "{used} de {allowance} directos",
   "A stream counts once, however many videos it's split into.": "Un directo cuenta una vez, aunque se divida en varios vídeos.",
   "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# parte} other {# partes}}",
-  "Cut it yourself": "Córtalo tú"
+  "Cut it yourself": "Córtalo tú",
+  "Chapters": "Capítulos",
+  "Split this stream": "Dividir este directo"
 }
