@@ -16,7 +16,7 @@ import { type ThumbTemplate, type VodPrivacy, type VodSplit } from "@/lib/vod-st
 
 import { ThumbnailEditor, defaultTemplate } from "./thumbnail";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
-import { FIELD_HINT, FIELD_LABEL, PILL_MUTED, PILL_QUIET } from "./vod-parts";
+import { FIELD_HINT, FIELD_LABEL, PILL_MUTED } from "./vod-parts";
 import { factsOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
 
 const SPLITS = [
@@ -61,7 +61,6 @@ export function VodSettingsView() {
   const vods = useVods();
   const settings = () => settingsOf(vods.channel());
   const accounts = () => connectionsFor("youtube");
-  const [removing, setRemoving] = createSignal(false);
 
   const save = (patch: Parameters<typeof vods.saveSettings>[0]) => vods.saveSettings(patch).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
 
@@ -96,13 +95,6 @@ export function VodSettingsView() {
       .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
     if (latest) return { facts: factsOf(latest, channel, vods.parts()), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s) };
     return { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0) };
-  };
-
-  const remove = async () => {
-    const channel = vods.channel();
-    if (!channel) return;
-    setRemoving(true);
-    await vods.remove(channel).finally(() => setRemoving(false));
   };
 
   const used = () => Math.min(1, vods.used() / Math.max(1, vods.allowance()));
@@ -222,9 +214,6 @@ export function VodSettingsView() {
                 <span class="block h-full rounded-full bg-primary" style={{ width: `${Math.round(used() * 100)}%` }} />
               </span>
               <p class={HINT}>{t("A stream counts once, however many videos it's split into.")}</p>
-              <button type="button" class={cx(PILL_QUIET, "-ml-3 self-start text-destructive/80 hover:text-destructive")} disabled={removing()} onClick={() => void remove()}>
-                {t("Remove {name}", { name: channel().twitch_name })}
-              </button>
             </div>
           </aside>
         </div>

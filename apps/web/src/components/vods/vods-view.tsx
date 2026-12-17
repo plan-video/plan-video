@@ -11,8 +11,11 @@ import { CARD_GRID, ChannelCard, tabClass } from "@/components/clips/channels";
 import { SourceGlyph, SourceMark } from "@/components/clips/source-mark";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { PlaneButton } from "@/components/dashboard/plane-button";
+import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { askForAccount } from "@/lib/guest";
@@ -263,41 +266,45 @@ function Centered(props: { children: JSX.Element }) {
 function ChannelSwitch() {
   const vods = useVods();
   const [, setParams] = useSearchParams();
+  const nameOf = (one: VodChannel) => one.twitch_name || one.twitch_login;
   return (
-    <div class="flex items-center gap-1">
-      <Show when={vods.channels().length}>
-        <For each={vods.channels()}>
-          {(one) => {
-            const name = () => one.twitch_name || one.twitch_login;
-            const active = () => vods.channel()?.id === one.id;
-            return (
-              <span class={tabClass(active())}>
-                <button type="button" class="flex h-full items-center gap-1.5 rounded-md pr-2 pl-1 outline-none focus-ring" title={one.twitch_name} onClick={() => vods.go({ channel: one.id, stream: null })}>
-                  <ChannelPicture channel={one} />
-                  <span class="max-w-28 truncate max-md:hidden">{name()}</span>
-                </button>
-                <Show when={active()}>
-                  <button
-                    type="button"
-                    class="-ml-1 mr-0.5 grid size-5 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-ring"
-                    aria-label={t("Remove {name}", { name: name() })}
-                    title={t("Remove {name}", { name: name() })}
-                    onClick={() => void vods.remove(one)}
-                  >
-                    <Icon name="close-remove-small" class="size-3.5" />
-                  </button>
-                </Show>
-              </span>
-            );
-          }}
-        </For>
-      </Show>
-      <Show when={vods.channels().length < MOST_CHANNELS}>
-        <Button variant="ghost" size="icon-square" aria-label={t("Add a Twitch channel")} title={t("Add a Twitch channel")} onClick={() => setParams({ tab: "add", stream: undefined })}>
-          <Icon name="plus-add" class="size-4" />
-        </Button>
-      </Show>
-    </div>
+    <Show when={vods.channel()}>
+      {(current) => (
+        <DropdownMenu placement="bottom-end">
+          <DropdownMenuTrigger as={PlaneButton} variant="ghost" size="lg" class="min-w-0 gap-1.5 pr-1.5 pl-1 text-(--plane-text-primary)" title={t("Twitch channel")}>
+            <ChannelPicture channel={current()} />
+            <span class="max-w-36 truncate max-md:hidden">{nameOf(current())}</span>
+            <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
+          </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuContent class="min-w-52">
+              <For each={vods.channels()}>
+                {(one) => (
+                  <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => vods.go({ channel: one.id, stream: null })}>
+                    <ChannelPicture channel={one} />
+                    <span class="min-w-0 flex-1 truncate">{nameOf(one)}</span>
+                    <Show when={one.id === current().id}>
+                      <PlaneIcon name="check" class="size-3.5" />
+                    </Show>
+                  </DropdownMenuItem>
+                )}
+              </For>
+              <DropdownMenuSeparator />
+              <Show when={vods.channels().length < MOST_CHANNELS}>
+                <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => setParams({ tab: "add", stream: undefined })}>
+                  <span class="grid size-5 place-items-center"><PlaneIcon name="plus" class="size-4" /></span>
+                  {t("Add a Twitch channel")}
+                </DropdownMenuItem>
+              </Show>
+              <DropdownMenuItem variant="destructive" class="gap-2" onSelect={() => void vods.remove(current())}>
+                <span class="grid size-5 place-items-center"><PlaneIcon name="trash" class="size-4 text-destructive" /></span>
+                <span class="min-w-0 flex-1 truncate">{t("Remove {name}", { name: nameOf(current()) })}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenu>
+      )}
+    </Show>
   );
 }
 
