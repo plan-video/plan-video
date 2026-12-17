@@ -1902,12 +1902,15 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
             >
               {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
             </Show>
+            <p class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-[14px] bg-black/60 py-[5px] pr-2.5 pl-2 text-[13px] leading-[18px] text-white/90 max-sm:bottom-2 max-sm:left-2 max-sm:max-w-[calc(100%-1rem)]">
+              <Icon name="bell" class="-my-px size-5" />
+              {t("You can leave, we’ll let you know")}
+            </p>
           </div>
           <p role="status" class="sr-only">
             {steps()[current()]}
           </p>
           <UpNext class="-mx-3 max-sm:-mx-2" />
-          <p class="text-[14px] leading-5 text-pretty text-muted-foreground">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
         </div>
         <div class={SCAN_FOOT}>
           <div class="flex min-w-0 items-center gap-4 px-2 max-sm:flex-wrap max-sm:gap-3 max-sm:px-1">
