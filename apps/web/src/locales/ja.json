@@ -4889,7 +4889,6 @@
   "Uploaded ahead as private, then YouTube makes it unlisted at that time.": "先に非公開でアップロードされ、その時刻に YouTube が限定公開に切り替えます。",
   "Uploaded a few hours ahead, and stays private.": "数時間前にアップロードされ、非公開のままになります。",
   "Coming up on {channel}": "{channel} で公開予定",
-  "{used} of {allowance} streams this month": "今月の配信 {used}/{allowance} 本",
   "Whole": "そのまま",
   "By category": "カテゴリごと",
   "Every few hours": "数時間ごと",

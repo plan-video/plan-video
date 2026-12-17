@@ -195,7 +195,6 @@ export function DashboardVodsView() {
           }
         >
           <Show when={channels().length}>
-            <span class="text-xs text-muted-foreground tabular-nums max-md:hidden">{t("{used} of {allowance} streams this month", { used: used(), allowance: context.allowance() })}</span>
             <ChannelSwitch />
           </Show>
         </DashboardPageHeader>
