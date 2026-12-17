@@ -27,7 +27,8 @@ export type VodContext = {
   remove(channel: VodChannel): Promise<void>;
   used(): number;
   allowance(): number;
-  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null }): void;
+  /** `cut`: a part's id, or "new", open in the cutting view; it closes whenever anything else changes. */
+  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null }): void;
 };
 
 export const VodCtx = createContext<VodContext>();

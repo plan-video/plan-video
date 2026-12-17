@@ -31,8 +31,9 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on
 **Streams** lists your channel's past broadcasts on Twitch, with how many days are left before Twitch deletes each one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
 
 - **Whole**, **By category** and **Every few hours** show how the stream would be split. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
-- Press the edit button beside a part's **Publish** to change where it starts and ends: drag the handles on the bar, type a time, or nudge it by seconds or a minute. The frames at the start and end show where the cut lands.
-- **Add a part** adds one of your own, for a moment or a stretch you want on its own.
+- Press the edit button beside a part's **Publish** to change where it starts and ends. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there.
+- **Add a part** opens the same view for one of your own, for a moment or a stretch you want on its own.
+- Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by.
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
 

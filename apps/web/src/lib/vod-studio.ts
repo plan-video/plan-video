@@ -9,6 +9,7 @@
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
+import type { Storyboard } from "@/lib/stream-clips";
 import { supabase } from "@/lib/supabase";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
@@ -100,7 +101,7 @@ export type VodMoment = { id: string; stream_id: string; start_s: number; end_s:
 export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; games?: { name: string; art: string | null }[]; thumb: string | null; live: boolean };
 export type TwitchChannelInfo = { login: string; name: string; picture: string | null; partner: boolean };
 export type Chapter = { start: number; end: number; game: string; art: string | null };
-export type BroadcastDetail = { stream: TwitchBroadcast & { login?: string; channel?: string; previews: string | null }; chapters: Chapter[] };
+export type BroadcastDetail = { stream: TwitchBroadcast & { login?: string; channel?: string; previews: string | null; storyboard?: Storyboard | null }; chapters: Chapter[] };
 
 /** YouTube takes videos up to 12 hours long; services/clips/vods.mjs splits at the same. */
 export const LONGEST_PART = 12 * 3600 - 60;
@@ -151,6 +152,14 @@ export async function twitchChannelInfo(login: string): Promise<{ channel: Twitc
 
 export async function broadcastDetail(vod: string): Promise<BroadcastDetail> {
   return (await clips(`stream?${new URLSearchParams({ vod })}`)).json();
+}
+
+/** Whether this browser plays a stream's HLS playlist itself: Chrome and Safari do, Firefox doesn't. */
+export const playsStreams = () => typeof document !== "undefined" && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+
+/** The broadcast's 720p playlist on Twitch, for a <video> to play straight from there. */
+export async function playlistOf(vod: string): Promise<string> {
+  return ((await (await clips(`play?${new URLSearchParams({ vod })}`)).json()) as { url: string }).url;
 }
 
 const frames = new Map<string, Promise<string>>();
@@ -382,6 +391,17 @@ function evenly(start: number, end: number, label: string): VodRange[] {
   const count = Math.max(1, Math.ceil((end - start) / LONGEST_PART));
   const size = (end - start) / count;
   return Array.from({ length: count }, (_, index) => ({ start: Math.round(start + index * size), end: index === count - 1 ? end : Math.round(start + (index + 1) * size), label }));
+}
+
+/** Where a part added by hand starts out: from where the stream's parts so far end (or its waiting screen) to where the game changes. */
+export function nextPart(seconds: number, chapters: readonly Chapter[], partEnds: readonly number[], waitingEnds: number | null): { start: number; end: number } {
+  const length = Math.round(seconds);
+  const first = Math.min(waitingEnds ?? 0, Math.max(0, length - 60));
+  const after = Math.max(first, ...partEnds);
+  const start = after <= length - 60 ? after : first;
+  const game = chapters.find((chapter) => chapter.start <= start && start < chapter.end)?.game;
+  const change = chapters.find((chapter) => chapter.start >= start + 60 && chapter.game !== game)?.start ?? length;
+  return { start, end: Math.min(length, change, start + LONGEST_PART) };
 }
 
 /** As services/clips/vods.mjs splits a stream for automatic replays. */

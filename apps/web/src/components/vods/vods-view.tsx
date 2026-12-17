@@ -13,7 +13,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
-import { PageSkeleton } from "@/components/dashboard/page-skeleton";
+import { PageSkeleton, StreamCardsSkeleton, VODS_WAITING_KEY } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
@@ -71,7 +71,7 @@ function loginOf(text: string): string {
 
 export function DashboardVodsView() {
   const auth = useAuth();
-  const [params, setParams] = useSearchParams<{ tab?: string; channel?: string; stream?: string }>();
+  const [params, setParams] = useSearchParams<{ tab?: string; channel?: string; stream?: string; cut?: string }>();
   const userId = () => auth.user()?.id;
   const workspace = () => activeWorkspaceId();
   const [channels, setChannels] = createSignal<VodChannel[]>([]);
@@ -140,6 +140,7 @@ export function DashboardVodsView() {
       tab: next.tab === undefined ? params.tab : next.tab === "publish" ? undefined : next.tab,
       channel: next.channel === undefined ? params.channel : (next.channel ?? undefined),
       stream: next.stream === undefined ? (next.tab ? undefined : params.stream) : (next.stream ?? undefined),
+      cut: next.cut === undefined ? undefined : (next.cut ?? undefined),
     });
 
   const update = (id: string, patch: Partial<VodChannel>) => setChannels((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one)));
@@ -187,7 +188,8 @@ export function DashboardVodsView() {
 
   const crumbs = () => {
     const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ stream: null }) }];
-    return params.stream ? [...list, { label: t("Stream") }] : list;
+    if (!params.stream) return list;
+    return params.cut ? [...list, { label: t("Stream"), onClick: () => go({ cut: null }) }, { label: params.cut === "new" ? t("Add a part") : t("Change its start and end") }] : [...list, { label: t("Stream") }];
   };
 
   return (
@@ -219,7 +221,7 @@ export function DashboardVodsView() {
 
         <Switch>
           <Match when={!loaded()}>
-            <PageSkeleton kind="list" />
+            <PageSkeleton kind="vods" />
           </Match>
           <Match when={failure()}>
             <Centered>
@@ -435,6 +437,15 @@ function VodInbox() {
   const open = () => (picked() && streams().includes(picked()!) ? picked()! : streams()[0] ?? null);
   const dismissed = () => mine().filter((part) => part.state === "dismissed").length;
   const waitingIn = (vod: string) => partsOf(vod).filter((part) => part.state === "suggested" || part.state === "failed");
+  createEffect(() => {
+    if (showDismissed()) return;
+    const count = streams().length;
+    try {
+      localStorage.setItem(VODS_WAITING_KEY, String(count));
+    } catch {
+      // Only the loading skeleton reads it.
+    }
+  });
 
   const dismissAll = async (vod: string) => {
     const ids = waitingIn(vod).map((part) => part.id);
@@ -617,7 +628,7 @@ function VodStreams() {
     <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
       <Switch>
         <Match when={listing.loading}>
-          <PageSkeleton kind="cards" />
+          <StreamCardsSkeleton />
         </Match>
         <Match when={listing.error}>
           <p class="text-center text-sm text-destructive" role="alert">

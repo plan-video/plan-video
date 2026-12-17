@@ -764,6 +764,8 @@ type EdgeFieldProps = {
   edge: Edge;
   /** Broadcast seconds. */
   value: number;
+  /** Shows tenths of a second; on unless the times are whole seconds. */
+  tenths?: boolean;
   onChange(seconds: number): void;
   onPlayhead(): void;
 };
@@ -777,12 +779,13 @@ const fieldWidth = (time: string) => {
 /** A clip edge's time to read or type, with a button that moves it to the playhead. */
 export function EdgeField(props: EdgeFieldProps) {
   let input!: HTMLInputElement;
+  const shown = () => clock(props.value, props.tenths ?? true);
   const label = () => (props.edge === "start" ? t("Start") : t("End"));
   const toPlayhead = () => (props.edge === "start" ? t("Start at the playhead ([)") : t("End at the playhead (])"));
   const commit = () => {
     const seconds = readClock(input.value);
     if (seconds !== null && seconds !== props.value) props.onChange(seconds);
-    input.value = clock(props.value, true);
+    input.value = shown();
   };
 
   return (
@@ -791,18 +794,18 @@ export function EdgeField(props: EdgeFieldProps) {
       <input
         ref={input}
         aria-label={label()}
-        value={clock(props.value, true)}
+        value={shown()}
         inputmode="decimal"
         spellcheck={false}
         autocomplete="off"
         class="bg-transparent pl-1.5 tabular-nums text-foreground outline-none"
-        style={{ width: fieldWidth(clock(props.value, true)) }}
+        style={{ width: fieldWidth(shown()) }}
         onFocus={() => input.select()}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") input.blur();
           else if (event.key === "Escape") {
-            input.value = clock(props.value, true);
+            input.value = shown();
             input.blur();
           }
         }}

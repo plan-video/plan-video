@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { LONGEST_PART, fillTemplate, secondsOf, splitStream } from "./vod-studio";
+import { LONGEST_PART, fillTemplate, nextPart, secondsOf, splitStream } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -36,6 +36,29 @@ describe("splitStream", () => {
       { start: 0, end: hours(4), label: "Just Chatting" },
       { start: hours(4), end: hours(7), label: "VALORANT" },
     ]);
+  });
+});
+
+describe("nextPart", () => {
+  const chapters = [
+    { start: 0, end: hours(1), game: "Just Chatting", art: null },
+    { start: hours(1), end: hours(3), game: "Grand Theft Auto V", art: null },
+    { start: hours(3), end: hours(5), game: "Grand Theft Auto V", art: null },
+    { start: hours(5), end: hours(7), game: "Just Chatting", art: null },
+  ];
+
+  it("runs from after the waiting screen to where the category changes", () => {
+    expect(nextPart(hours(7), chapters, [], 300)).toEqual({ start: 300, end: hours(1) });
+  });
+
+  it("starts where the parts already made end, and runs through chapters of the same game", () => {
+    expect(nextPart(hours(7), chapters, [hours(1)], 300)).toEqual({ start: hours(1), end: hours(5) });
+    expect(nextPart(hours(7), chapters, [hours(5), hours(1)], 300)).toEqual({ start: hours(5), end: hours(7) });
+  });
+
+  it("stays under YouTube's 12 hours, and starts over once the whole stream is used", () => {
+    expect(nextPart(hours(30), [], [], null)).toEqual({ start: 0, end: LONGEST_PART });
+    expect(nextPart(hours(7), chapters, [hours(7)], null)).toEqual({ start: 0, end: hours(1) });
   });
 });
 
