@@ -5052,5 +5052,10 @@
   "{name}'s videos now start with this thumbnail.": "{name} の動画はこのサムネイルから始まるようになりました。",
   "A Valorant character\u0004Agent": "エージェント",
   "A Deadlock character\u0004Hero": "ヒーロー",
-  "Nobody by that name.": "その名前のキャラクターはいません。"
+  "Nobody by that name.": "その名前のキャラクターはいません。",
+  "Stream · {time}": "配信 · {time}",
+  "Your picture": "あなたの画像",
+  "Background from the stream": "配信から背景を選ぶ",
+  "A second earlier": "1秒前へ",
+  "A second later": "1秒後へ"
 }

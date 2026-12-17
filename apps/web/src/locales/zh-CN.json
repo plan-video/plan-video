@@ -5052,5 +5052,10 @@
   "{name}'s videos now start with this thumbnail.": "{name} 的视频现在都以这个缩略图开始。",
   "A Valorant character\u0004Agent": "特工",
   "A Deadlock character\u0004Hero": "英雄",
-  "Nobody by that name.": "没有叫这个名字的角色。"
+  "Nobody by that name.": "没有叫这个名字的角色。",
+  "Stream · {time}": "直播 · {time}",
+  "Your picture": "你的图片",
+  "Background from the stream": "从直播中选背景",
+  "A second earlier": "早一秒",
+  "A second later": "晚一秒"
 }

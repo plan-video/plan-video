@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { charactersIn, defaultDesign, designOf, gameOf, keptOn, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
+import { charactersIn, defaultDesign, designOf, gameOf, keptOn, peekOf, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -83,6 +83,17 @@ describe("charactersIn", () => {
 describe("gameOf", () => {
   it("knows the games with characters from a stream's category, and no other", () => {
     expect(["League of Legends", "VALORANT", "Deadlock", "Just Chatting"].map(gameOf)).toEqual(["lol", "valorant", "deadlock", null]);
+  });
+});
+
+describe("peekOf", () => {
+  const board = { images: ["s0", "s1"], width: 220, height: 124, cols: 5, rows: 4, interval: 10, count: 27 };
+  it("finds the frame nearest a moment on the storyboard's sheets, and stays inside them", () => {
+    expect(peekOf(board, 64)).toMatchObject({ sheet: "s0", col: 1, row: 1 });
+    expect(peekOf(board, 214)).toMatchObject({ sheet: "s1", col: 1, row: 0 });
+    expect(peekOf(board, 99_999)).toMatchObject({ sheet: "s1", col: 1, row: 1 });
+    expect(peekOf(board, -5)).toMatchObject({ sheet: "s0", col: 0, row: 0 });
+    expect(peekOf({ ...board, images: [] }, 30)).toBeNull();
   });
 });
 

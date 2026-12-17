@@ -5052,5 +5052,10 @@
   "{name}'s videos now start with this thumbnail.": "이제 {name}의 동영상은 이 썸네일로 시작해요.",
   "A Valorant character\u0004Agent": "요원",
   "A Deadlock character\u0004Hero": "영웅",
-  "Nobody by that name.": "그 이름을 가진 캐릭터가 없어요."
+  "Nobody by that name.": "그 이름을 가진 캐릭터가 없어요.",
+  "Stream · {time}": "방송 · {time}",
+  "Your picture": "내 이미지",
+  "Background from the stream": "방송에서 배경 고르기",
+  "A second earlier": "1초 앞으로",
+  "A second later": "1초 뒤로"
 }

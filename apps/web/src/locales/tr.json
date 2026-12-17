@@ -5052,5 +5052,10 @@
   "{name}'s videos now start with this thumbnail.": "{name} videoları artık bu küçük resimle başlıyor.",
   "A Valorant character\u0004Agent": "Ajan",
   "A Deadlock character\u0004Hero": "Kahraman",
-  "Nobody by that name.": "Bu adda kimse yok."
+  "Nobody by that name.": "Bu adda kimse yok.",
+  "Stream · {time}": "Yayın · {time}",
+  "Your picture": "Kendi görselin",
+  "Background from the stream": "Yayından arka plan",
+  "A second earlier": "Bir saniye önce",
+  "A second later": "Bir saniye sonra"
 }

@@ -55,14 +55,14 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-Each channel has a thumbnail every video starts with, made in **Settings → Thumbnail**:
+Each channel has a thumbnail every video starts with, made in **Settings → Thumbnail**. Press **Edit thumbnail** and it opens on its own page:
 
 - **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description.
 - **Colour** paints the big word. **Auto** picks a colour that stands out from the background.
 - **Your photo** puts you on the right. Add a few photos of yourself, one for each mood, and their background is removed for you. **Auto** takes them in turn, so videos next to each other look different.
 - **Left side** adds someone else, such as a guest or a teammate.
-- **Champion**, **Agent** or **Hero** puts a character from League of Legends, Valorant or Deadlock behind you. The game follows the stream's category, and you can switch it beside the heading. Characters named in the title are suggested first, and **All** finds any other.
-- **Background** is a frame from the start, middle or end of the part, or a picture of your own.
+- **Champion**, **Agent** or **Hero** puts a character from League of Legends, Valorant or Deadlock behind you. The game follows the stream's category, and you can switch it under the heading. Characters named in the title come first, and **Search** finds any other.
+- **Background** is a frame from the stream, or a picture of your own. Drag along the frames under the thumbnail to see it change as you go, and let go on the one you want. The arrows, or the arrow keys, move it a second at a time.
 
 Drag your photo, the left side, the character or the words to move them, and pull a corner to resize them.
 

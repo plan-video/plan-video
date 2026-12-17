@@ -5052,5 +5052,10 @@
   "{name}'s videos now start with this thumbnail.": "Die Videos von {name} starten jetzt mit diesem Thumbnail.",
   "A Valorant character\u0004Agent": "Agent",
   "A Deadlock character\u0004Hero": "Held",
-  "Nobody by that name.": "Niemand mit diesem Namen."
+  "Nobody by that name.": "Niemand mit diesem Namen.",
+  "Stream · {time}": "Stream · {time}",
+  "Your picture": "Dein Bild",
+  "Background from the stream": "Hintergrund aus dem Stream",
+  "A second earlier": "Eine Sekunde früher",
+  "A second later": "Eine Sekunde später"
 }

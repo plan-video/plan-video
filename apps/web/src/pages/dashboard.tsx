@@ -492,6 +492,7 @@ export function DashboardPage() {
   const workspaceSwitcher = () => <WorkspaceSwitcher onSettings={() => setView("workspace")} />;
 
   const rail = () => railFor(view());
+  const wholePage = () => rail() === "clips" || rail() === "vods" || rail() === "home" || (view() === "new-post" && params.thumbnail === "edit");
   const openRail = (next: DashboardRail) => {
     if (next === "settings" && isSettingsView(view())) return;
     setView(next === "settings" && auth.isGuest() ? "settings" : RAIL_HOME[next]);
@@ -597,7 +598,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" || rail() === "vods" || rail() === "home" ? "hidden" : "grid")}
+          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", wholePage() ? "hidden" : "grid")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -707,7 +708,7 @@ export function DashboardPage() {
               classList={{
                 "max-md:invisible max-md:-translate-x-full": !drawerOpen(),
                 // Its page lists the channels and streams itself, so it takes the sidebar's room.
-                hidden: rail() === "clips" || rail() === "vods" || rail() === "home",
+                hidden: wholePage(),
               }}
             >
               <div class="flex h-11 shrink-0 items-center gap-2 px-5">
@@ -1013,7 +1014,7 @@ export function DashboardPage() {
               {/* The Assistant from any page; its own boundary, so the page never waits for it. */}
               <div class="contents max-md:hidden">
                 <Suspense>
-                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods"} onExpand={() => setView("agent")} />
+                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods" || (view() === "new-post" && params.thumbnail === "edit")} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
               <Suspense>

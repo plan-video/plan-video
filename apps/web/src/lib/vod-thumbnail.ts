@@ -6,6 +6,7 @@
 // two lines of words), filled in per channel and changed per video, drawn in the browser at 1280 × 720.
 
 import { t } from "@/lib/i18n";
+import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart } from "@/lib/vod-studio";
 
 export const THUMB_W = 1280;
@@ -45,10 +46,17 @@ export type ThumbDesign = {
 export type ThumbPicture = { id: string; name: string; role?: "photo" | "left" };
 
 export type ThumbSources = {
+  /** Where the part starts and ends in its stream, in seconds; null when there's no stream yet. */
+  span: { start: number; end: number } | null;
   /** The part's frame at `at` (0 to 1 through it), or null when there's no broadcast to take it from. */
   frame(at: number): Promise<string | null>;
   picture(id: string): Promise<string | null>;
+  /** The stream's seek-bar frames, for picking a moment quickly. */
+  storyboard(): Promise<Storyboard | null>;
 };
+
+/** A storyboard frame drawn as the background while a moment is being picked, before the stream's own frame loads. */
+export type ThumbPeek = { sheet: string; col: number; row: number; cols: number; rows: number };
 
 export type ThumbInput = {
   facts: TitleFacts;
@@ -57,11 +65,22 @@ export type ThumbInput = {
   photos: readonly string[];
   /** Which turn this video is. */
   turn: number;
+  peek?: ThumbPeek | null;
+  /** The colour Auto picked last, kept while peeking so the words don't flicker. */
+  auto?: string | null;
 };
 
+/** The storyboard frame nearest `seconds` into the stream. */
+export function peekOf(board: Storyboard, seconds: number): ThumbPeek | null {
+  const perSheet = board.cols * board.rows;
+  const index = Math.min(board.count - 1, Math.max(0, Math.round(seconds / board.interval)));
+  const sheet = board.images[Math.floor(index / perSheet)];
+  if (!sheet) return null;
+  const within = index % perSheet;
+  return { sheet, col: within % board.cols, row: Math.floor(within / board.cols), cols: board.cols, rows: board.rows };
+}
+
 export const SWATCHES = ["#ec4899", "#ef4444", "#f97316", "#facc15", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6"];
-/** Where the background's frame can come from: the start, middle and end of the video. */
-export const FRAMES = [0.15, 0.5, 0.85] as const;
 
 /** Where the design puts each piece until it's moved. */
 export const PLACES: Record<ThumbPiece, Box> = {
@@ -176,18 +195,20 @@ export function charactersIn<T extends { name: string }>(text: string, list: rea
 }
 
 const images = new Map<string, Promise<HTMLImageElement | null>>();
-function imageOf(url: string): Promise<HTMLImageElement | null> {
-  let found = images.get(url);
+/** `loose`: without asking for CORS, for pictures only ever shown, never read back (a storyboard while peeking). */
+function imageOf(url: string, loose = false): Promise<HTMLImageElement | null> {
+  const key = loose ? `loose:${url}` : url;
+  let found = images.get(key);
   if (!found) {
     found = new Promise((resolve) => {
       const image = new Image();
-      if (/^https?:/.test(url)) image.crossOrigin = "anonymous";
+      if (!loose && /^https?:/.test(url)) image.crossOrigin = "anonymous";
       image.onload = () => resolve(image);
       image.onerror = () => resolve(null);
       image.src = url;
     });
     if (images.size > 100) images.clear();
-    images.set(url, found);
+    images.set(key, found);
   }
   return found;
 }
@@ -318,10 +339,13 @@ const SLANT = 0.18;
  * Draws `design` for one video onto `canvas` at 1280 × 720 and says where each piece landed, for the editor to
  * put its handles on.
  */
-export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<Partial<Record<ThumbPiece, Box>>> {
+export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<{ placed: Partial<Record<ThumbPiece, Box>>; color: string }> {
   const photo = photoFor(design, input);
+  const peek = input.peek ?? null;
   const [background, character, left, face] = await Promise.all([
-    ("picture" in design.background ? input.sources.picture(design.background.picture) : input.sources.frame(design.background.at)).catch(() => null).then((url) => (url ? imageOf(url) : null)),
+    peek
+      ? imageOf(peek.sheet, true)
+      : ("picture" in design.background ? input.sources.picture(design.background.picture) : input.sources.frame(design.background.at)).catch(() => null).then((url) => (url ? imageOf(url) : null)),
     design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
     design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
@@ -330,17 +354,19 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const context = canvas.getContext("2d");
-  if (!context) return {};
+  if (!context) return { placed: {}, color: design.color ?? "#facc15" };
   const placed: Partial<Record<ThumbPiece, Box>> = {};
   const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
 
   context.fillStyle = "#15161a";
   context.fillRect(0, 0, THUMB_W, THUMB_H);
   if (background) {
-    const scale = Math.max(THUMB_W / background.width, THUMB_H / background.height);
-    context.drawImage(background, (THUMB_W - background.width * scale) / 2, (THUMB_H - background.height * scale) / 2, background.width * scale, background.height * scale);
+    const crop = peek ? { x: (background.width / peek.cols) * peek.col, y: (background.height / peek.rows) * peek.row, w: background.width / peek.cols, h: background.height / peek.rows } : { x: 0, y: 0, w: background.width, h: background.height };
+    const scale = Math.max(THUMB_W / crop.w, THUMB_H / crop.h);
+    context.drawImage(background, crop.x, crop.y, crop.w, crop.h, (THUMB_W - crop.w * scale) / 2, (THUMB_H - crop.h * scale) / 2, crop.w * scale, crop.h * scale);
   }
-  const color = design.color ?? standOutColor(averageOf(canvas));
+  // A storyboard can't be read back, so while peeking Auto keeps the colour it had.
+  const color = design.color ?? (peek && input.auto ? input.auto : standOutColor(averageOf(canvas)));
   context.fillStyle = "rgb(8 10 16 / 0.28)";
   context.fillRect(0, 0, THUMB_W, THUMB_H);
 
@@ -441,7 +467,7 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
     }
     placed.words = { x: box.x, y: box.y, w: Math.max(40, right - box.x), h: Math.max(30, bottom - box.y) };
   }
-  return placed;
+  return { placed, color };
 }
 
 /** The thumbnail as a JPEG under YouTube's 2 MB. */

@@ -1865,29 +1865,29 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
 
   return (
     <main class="flex min-w-0 flex-1 flex-col">
-      <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]}>
-        <PlaneButton variant="ghost" size="lg" disabled={keeping()} onClick={() => void keepForEvery()}>
-          {t("Use for every video")}
-        </PlaneButton>
-        <Button onClick={() => props.onBack()}>{t("Done")}</Button>
-      </DashboardPageHeader>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-8 pb-16 max-md:px-4 max-md:pt-5">
-          <h2 class="text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-foreground max-lg:text-[24px]">{t("Thumbnail")}</h2>
-          <Show when={props.draft.template}>
-            {(design) => (
-              <ThumbnailEditor
-                design={design()}
-                input={input()}
-                suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
-                pictures={props.draft.channel.settings.pictures ?? []}
-                onChange={change}
-                onPictures={keepPictures}
-              />
-            )}
-          </Show>
-        </div>
-      </div>
+      <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
+      <Show when={props.draft.template}>
+        {(design) => (
+          <ThumbnailEditor
+            design={design()}
+            input={input()}
+            suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
+            pictures={props.draft.channel.settings.pictures ?? []}
+            onChange={change}
+            onPictures={keepPictures}
+            footer={
+              <>
+                <Button variant="secondary" class="h-9 px-3.5 text-[14px]" disabled={keeping()} onClick={() => void keepForEvery()}>
+                  {t("Use for every video")}
+                </Button>
+                <Button class="h-9 px-3.5 text-[14px]" onClick={() => props.onBack()}>
+                  {t("Done")}
+                </Button>
+              </>
+            }
+          />
+        )}
+      </Show>
     </main>
   );
 }

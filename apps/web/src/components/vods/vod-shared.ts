@@ -6,8 +6,9 @@ import { createContext, useContext } from "solid-js";
 
 import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
-import { frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
+import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
+import type { Storyboard } from "@/lib/stream-clips";
 import type { ThumbSources } from "@/lib/vod-thumbnail";
 
 export type VodTab = "publish" | "streams" | "settings";
@@ -74,8 +75,23 @@ export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label
 export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&vod=${encodeURIComponent(part.id)}`;
 
 /** Frames come from the part's own stretch of the broadcast. */
+const boards = new Map<string, Promise<Storyboard | null>>();
+function storyboardOf(vod: string): Promise<Storyboard | null> {
+  let found = boards.get(vod);
+  if (!found) {
+    found = broadcastDetail(vod).then(
+      (detail) => detail.stream.storyboard ?? null,
+      () => (boards.delete(vod), null),
+    );
+    boards.set(vod, found);
+  }
+  return found;
+}
+
 export function sourcesOf(vod: string | null, start: number, end: number): ThumbSources {
   return {
+    span: vod && end > start ? { start, end } : null,
+    storyboard: () => (vod ? storyboardOf(vod) : Promise.resolve(null)),
     frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
     picture: (id) => pictureOf(id),
   };
