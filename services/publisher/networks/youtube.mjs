@@ -4,7 +4,13 @@ import { PublishError } from "../errors.mjs";
 import { captionOf } from "./text.mjs";
 
 const CHUNK = 8 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+/** YouTube's own limit. Sent a piece at a time, so a whole stream's recording holds no more memory than a short. */
+const MAX_VIDEO_BYTES = 256 * 1024 ** 3;
+/** YouTube's limit for a custom thumbnail. */
+const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+/** YouTube refuses a publishAt too close to now, so a video due sooner goes up as asked. */
+const SOONEST_PUBLISH_MS = 15 * 60_000;
+const THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
 
 async function videoState(accessToken, videoId) {
   const url = new URL("https://www.googleapis.com/youtube/v3/videos");
@@ -41,14 +47,39 @@ async function uploadState(uploadUrl, size) {
 
 const privacyOf = (chosen) => (["public", "unlisted", "private"].includes(chosen.privacy) ? chosen.privacy : "public");
 
+/** For a post that uploads ahead (schedule.mjs), the moment YouTube makes it public; null to upload it as asked. */
+function publishAtOf(post, delivery, wanted) {
+  if (post.uploadAhead !== true || wanted !== "public") return null;
+  const due = Date.parse(delivery?.due_at ?? "");
+  return Number.isFinite(due) && due - Date.now() > SOONEST_PUBLISH_MS ? new Date(due).toISOString() : null;
+}
+
+/** False when it didn't take; the video is out either way, so this never fails the post. */
+async function setThumbnail({ post, delivery, media, accessToken, videoId }) {
+  const id = post.youtube?.thumbnail;
+  if (typeof id !== "string" || !id) return true;
+  try {
+    const file = await media.postFile(delivery.user_id, id);
+    if (!file || !file.type.startsWith("image/") || file.size > MAX_THUMBNAIL_BYTES) return false;
+    const bytes = await media.bytes(file.key, 0, file.size - 1);
+    const url = new URL(THUMBNAIL_URL);
+    url.searchParams.set("videoId", videoId);
+    url.searchParams.set("uploadType", "media");
+    const response = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": file.type }, body: bytes, signal: AbortSignal.timeout(60_000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * YouTube keeps a video private when the uploading app hasn't passed its review, whatever was asked, so
  * one that came back private unasked says so (note "private") rather than passing as posted.
  */
-const finished = (payload, short, wanted) => {
+const finished = (payload, short, wanted, ahead = false) => {
   const videoId = typeof payload?.id === "string" ? payload.id : "";
   if (!videoId) throw new PublishError("YouTube took the video but didn't say where it is. Check your channel before posting it again.");
-  const locked = wanted !== "private" && payload?.status?.privacyStatus === "private";
+  const locked = wanted !== "private" && !ahead && payload?.status?.privacyStatus === "private";
   return { state: "sent", publishId: videoId, url: watchUrl(videoId, short), ...(locked ? { note: "private" } : {}) };
 };
 
@@ -62,25 +93,34 @@ export const youtube = {
    * The upload's address is kept on the row as soon as YouTube gives it, so a try cut off partway carries on
    * with the same upload, and one whose last answer was lost finds the video already there, not sent twice.
    */
-  async send({ post, session, files, media, delivery, progress }) {
+  async send({ post, session, files, media, delivery, progress, fresh }) {
     const chosen = post.youtube ?? {};
     const short = chosen.short === true;
     const wanted = privacyOf(chosen);
     const known = delivery.publish_id ?? "";
+    // The video is out once YouTube has it; a thumbnail after a long upload asks for a newer sign-in.
+    const done = async (result) => {
+      if (!chosen.thumbnail) return result;
+      const accessToken = fresh ? ((await fresh().catch(() => null))?.accessToken ?? session.accessToken) : session.accessToken;
+      return (await setThumbnail({ post, delivery, media, accessToken, videoId: result.publishId })) ? result : { ...result, note: "thumbnail" };
+    };
     // An earlier try finished the upload: only check YouTube still has it.
     if (known && !known.startsWith("upload:") && (await videoState(session.accessToken, known)) === "ready") {
-      return { state: "sent", publishId: known, url: watchUrl(known, short) };
+      return done({ state: "sent", publishId: known, url: watchUrl(known, short) });
     }
     const file = files.find((item) => item.kind === "video");
     if (!file) throw new PublishError("YouTube needs a video. Attach one to the post.");
-    if (file.size > MAX_VIDEO_BYTES) throw new PublishError("That video is too large to upload from plan.video.");
+    if (file.size > MAX_VIDEO_BYTES) throw new PublishError("That video is too large for YouTube, which takes up to 256 GB.");
     const contentType = file.type.startsWith("video/") ? file.type : "video/mp4";
+    // Private until its time on purpose, so never taken for a video YouTube kept private.
+    const ahead = post.uploadAhead === true;
+    const end = (payload) => done(finished(payload, short, wanted, ahead));
 
     let uploadUrl = known.startsWith("upload:") ? known.slice("upload:".length) : "";
     let offset = 0;
     if (uploadUrl) {
       const state = await uploadState(uploadUrl, file.size);
-      if (state?.done) return finished(state.done, short, wanted);
+      if (state?.done) return end(state.done);
       if (state) offset = state.received;
       else uploadUrl = "";
     }
@@ -95,6 +135,7 @@ export const youtube = {
         description: clip(chosen.description || captionOf(post, "youtube"), 5000),
         tags,
         privacy: wanted,
+        publishAt: publishAtOf(post, delivery, wanted),
         madeForKids: chosen.madeForKids === true,
         short,
       });
@@ -105,11 +146,11 @@ export const youtube = {
     }
 
     while (offset < file.size) {
-      const end = Math.min(offset + CHUNK, file.size);
-      const bytes = await media.bytes(file.key, offset, end - 1);
+      const last = Math.min(offset + CHUNK, file.size);
+      const bytes = await media.bytes(file.key, offset, last - 1);
       const response = await fetch(uploadUrl, {
         method: "PUT",
-        headers: { "Content-Length": String(bytes.length), "Content-Range": `bytes ${offset}-${end - 1}/${file.size}`, "Content-Type": contentType },
+        headers: { "Content-Length": String(bytes.length), "Content-Range": `bytes ${offset}-${last - 1}/${file.size}`, "Content-Type": contentType },
         body: bytes,
         signal: AbortSignal.timeout(120_000),
       }).catch(() => null);
@@ -117,17 +158,17 @@ export const youtube = {
       if (!response) throw new PublishError("The upload to YouTube stopped. Carrying on soon.", { retry: true });
       if (response.status === 308) {
         const range = response.headers.get("range")?.match(/bytes=\d+-(\d+)/);
-        const received = range ? Number(range[1]) + 1 : end;
+        const received = range ? Number(range[1]) + 1 : last;
         if (received <= offset) throw new PublishError("YouTube didn't confirm the upload. Carrying on soon.", { retry: true });
         offset = received;
         continue;
       }
       const payload = await response.json().catch(() => null);
       if (response.status !== 200 && response.status !== 201) throw new PublishError(explain(payload), { retry: response.status >= 500 });
-      return finished(payload, short, wanted);
+      return end(payload);
     }
     const state = await uploadState(uploadUrl, file.size);
-    if (state?.done) return finished(state.done, short, wanted);
+    if (state?.done) return end(state.done);
     throw new PublishError("YouTube didn't finish the upload. Carrying on soon.", { retry: true });
   },
 };

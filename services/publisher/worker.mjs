@@ -9,7 +9,7 @@ import { fileIdsOf } from "./media.mjs";
 import { createMemoryGate, createPool } from "./pool.mjs";
 import { createReplies, threadOf } from "./replies.mjs";
 import { SETTLE_WAITS_MS, pause, withRetries } from "./retry.mjs";
-import { dayAt, dueAtOf, nextRunAfter, runsBetween, zoneOrUtc } from "./schedule.mjs";
+import { dayAt, dueAtOf, nextRunAfter, plannedAt, runsBetween, zoneOrUtc } from "./schedule.mjs";
 
 /** Runs that came due longer ago than this (publisher down) fail with LATE instead of sending. */
 export const GRACE_MS = 24 * 60 * 60_000;
@@ -574,8 +574,8 @@ export function createWorker({
       if (post && !row.requested) {
         // Moved later since the row was made: the row waits for the new time, without an earlier wait's reason.
         const dueAt = dueAtOf(post, zone, row.occurrence);
-        if (dueAt !== null && dueAt > now() + 60_000) {
-          await settle(claimed, { state: "queued", attempts: row.attempts, error: null, due_at: iso(dueAt), next_at: iso(dueAt) });
+        if (dueAt !== null && plannedAt(post, dueAt) > now() + 60_000) {
+          await settle(claimed, { state: "queued", attempts: row.attempts, error: null, due_at: iso(dueAt), next_at: iso(plannedAt(post, dueAt)) });
           return;
         }
       }
@@ -640,7 +640,8 @@ export function createWorker({
       }
       const release = await memory.hold(network.holds?.(files) ?? 0);
       try {
-        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed) });
+        const fresh = async () => (await vault.fresh(row.user_id, row.connection_id)).session;
+        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed), fresh });
       } finally {
         release();
       }
@@ -719,8 +720,8 @@ export function createWorker({
       if (network.publish) {
         // Moved later: it starts afresh then, like a send, since an upload may not last that long. Nothing was made yet.
         const dueAt = post && !row.requested ? dueAtOf(post, zone, row.occurrence) : null;
-        if (dueAt !== null && dueAt > now() + 60_000) {
-          await keep({ id: row.id, state: "processing" }, () => ({ state: "queued", attempts: 0, publish_id: null, error: null, due_at: iso(dueAt), next_at: iso(dueAt), updated_at: iso(now()) }));
+        if (dueAt !== null && plannedAt(post, dueAt) > now() + 60_000) {
+          await keep({ id: row.id, state: "processing" }, () => ({ state: "queued", attempts: 0, publish_id: null, error: null, due_at: iso(dueAt), next_at: iso(plannedAt(post, dueAt)), updated_at: iso(now()) }));
           return;
         }
         if (takenOff(row, post, found?.connections ?? [])) return await dropTakenOff(row, post, found?.connections ?? []);

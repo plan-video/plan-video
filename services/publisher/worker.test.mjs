@@ -1653,3 +1653,42 @@ test("stopping saves a renewed login that couldn't be saved earlier, and survive
   assert.equal(saved, 1);
   assert.equal(await stopWith({ saveRenewed: async () => { throw new Error("database down"); } }), true);
 });
+
+test("a YouTube video that uploads ahead goes out hours before its time, once, and keeps its time as when it's due", async () => {
+  // Due at 22:00; timed at 12:00, so its upload starts six hours early, at 16:00 (T0).
+  const posts = [{ ...scheduled({ platforms: ["youtube"], start: "22:00", uploadAhead: true, sendFrom: "2026-10-12T12:00:00Z" }), connections: [{ id: "yt1", platform: "youtube" }] }];
+  const { db, worker, advance, calls } = setup({ posts });
+  advance(-60_000);
+  await worker.tick();
+  assert.equal(calls.length, 0, "not before its lead");
+  advance(60_000);
+  await worker.tick();
+  advance(30_000);
+  await worker.tick();
+  assert.deepEqual(calls.map((call) => call.name), ["youtube"]);
+  const [row] = db.tables.post_deliveries;
+  assert.equal(row.state, "sent");
+  assert.equal(row.due_at, "2026-10-12T22:00:00.000Z");
+});
+
+test("a video that uploads ahead, moved later before its upload began, waits for its new lead", async () => {
+  const posts = [{ ...scheduled({ platforms: ["youtube"], start: "22:00", uploadAhead: true, sendFrom: "2026-10-12T12:00:00Z" }), connections: [{ id: "yt1", platform: "youtube" }] }];
+  let busy = true;
+  const { db, worker, advance, calls } = setup({
+    posts,
+    send: () => {
+      if (busy) throw new PublishError("Busy.", { retry: true });
+      return { state: "sent", publishId: "yt" };
+    },
+  });
+  await worker.tick();
+  assert.equal(calls.length, 1);
+  posts[0].post.day = "2026-10-13";
+  busy = false;
+  advance(5 * 60_000);
+  await worker.tick();
+  assert.equal(calls.length, 1, "held for the new lead");
+  const [held] = db.tables.post_deliveries;
+  assert.equal(held.due_at, "2026-10-13T22:00:00.000Z");
+  assert.equal(held.next_at, "2026-10-13T16:00:00.000Z");
+});

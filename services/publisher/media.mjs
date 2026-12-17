@@ -1,15 +1,17 @@
 // A waiting post's files are under posts/ and move to sent/ once it's gone out; when both are there,
 // the newer is the post's (see services/storage). File ids are `<post id>_<random>`, or the post's own id
-// for a post saved before posts could carry several.
+// for a post saved before posts could carry several. VOD Studio's recordings and thumbnails (`_vod`,
+// `_vodthumb`) stay under vods/, written and cleared by the clips service and never counted as storage.
 
 import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 
 import { PublishError } from "./errors.mjs";
 
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const VOD_FILE = /_vod(thumb)?$/;
 /** More than any network takes in one post. */
 const MAX_FILES = 35;
-const FOLDERS = ["media", "posts", "projects", "sent"];
+const FOLDERS = ["media", "posts", "projects", "sent", "vods"];
 const CONNECT_MS = 10_000;
 /** Until the store starts to answer. */
 const REQUEST_MS = 60_000;
@@ -88,7 +90,7 @@ export function createMedia(env, { idleMs = IDLE_MS, requestMs = REQUEST_MS } = 
 
   return {
     async postFile(userId, id) {
-      const [waiting, kept] = await Promise.all([head(`posts/${userId}/${id}`), head(`sent/${userId}/${id}`)]);
+      const [waiting, kept] = VOD_FILE.test(id) ? [await head(`vods/${userId}/${id}`), null] : await Promise.all([head(`posts/${userId}/${id}`), head(`sent/${userId}/${id}`)]);
       const file = waiting && (!kept || waiting.at > kept.at) ? waiting : kept;
       if (!file || file.size <= 0) return null;
       const kind = file.type.startsWith("image/") ? "image" : "video";

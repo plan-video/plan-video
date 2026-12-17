@@ -250,6 +250,7 @@ test("erasing an account's files empties its folders, page by page, and only its
       if (input.Prefix === `sent/${ME}/` && !input.ContinuationToken) return { Contents: [{ Key: `sent/${ME}/a` }], IsTruncated: true, NextContinuationToken: "next" };
       if (input.Prefix === `sent/${ME}/`) return { Contents: [{ Key: `sent/${ME}/b` }], IsTruncated: false };
       if (input.Prefix === `media/${ME}/`) return { Contents: [{ Key: `media/${ME}/m` }], IsTruncated: false };
+      if (input.Prefix === `vods/${ME}/`) return { Contents: [{ Key: `vods/${ME}/p_vod` }], IsTruncated: false };
       return { IsTruncated: false };
     }
     deleted.push(...input.Delete.Objects.map((item) => item.Key));
@@ -258,8 +259,8 @@ test("erasing an account's files empties its folders, page by page, and only its
   const media = createMedia({ R2_ACCOUNT_ID: "acct", R2_ACCESS_KEY_ID: "k", R2_SECRET_ACCESS_KEY: "s", R2_BUCKET: "b" });
 
   await media.eraseUser(ME);
-  assert.deepEqual(listed, [`media/${ME}/`, `posts/${ME}/`, `projects/${ME}/`, `sent/${ME}/`, `sent/${ME}/`]);
-  assert.deepEqual(deleted, [`media/${ME}/m`, `sent/${ME}/a`, `sent/${ME}/b`]);
+  assert.deepEqual(listed, [`media/${ME}/`, `posts/${ME}/`, `projects/${ME}/`, `sent/${ME}/`, `sent/${ME}/`, `vods/${ME}/`]);
+  assert.deepEqual(deleted, [`media/${ME}/m`, `sent/${ME}/a`, `sent/${ME}/b`, `vods/${ME}/p_vod`]);
 
   await assert.rejects(media.eraseUser("../other"));
   t.mock.method(S3Client.prototype, "send", async (command) =>

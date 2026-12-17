@@ -323,7 +323,7 @@ export async function startUpload(accessToken, meta) {
     },
     body: JSON.stringify({
       snippet,
-      status: { privacyStatus: meta.privacy, selfDeclaredMadeForKids: meta.madeForKids },
+      status: { privacyStatus: meta.publishAt ? "private" : meta.privacy, selfDeclaredMadeForKids: meta.madeForKids, ...(meta.publishAt ? { publishAt: meta.publishAt } : {}) },
     }),
   });
   if (!response.ok) return { error: explain(await response.json().catch(() => null)), busy: response.status === 429 || response.status >= 500 };

@@ -119,3 +119,20 @@ test("a download comes through whole, and only the part asked for", async (t) =>
   for await (const chunk of await media.stream("posts/u1/p1", [2, 5])) chunks.push(chunk);
   assert.equal(Buffer.concat(chunks).toString(), "3456");
 });
+
+test("a stream's recording and its thumbnail are read from VOD Studio's own folder, and no other file is", async (t) => {
+  const asked = [];
+  const media = await store(t, (req, res) => {
+    asked.push(`${req.method} ${req.url.split("?")[0]}`);
+    if (req.url.startsWith("/b/vods/")) {
+      res.writeHead(200, { "Content-Type": req.url.includes("thumb") ? "image/jpeg" : "video/mp4", "Content-Length": "7", "Last-Modified": new Date().toUTCString() });
+      return res.end();
+    }
+    res.writeHead(404).end();
+  });
+  assert.equal((await media.postFile("u1", "p1_vod")).key, "vods/u1/p1_vod");
+  assert.equal((await media.postFile("u1", "p1_vodthumb")).kind, "image");
+  assert.equal(await media.postFile("u1", "p1_abc"), null);
+  assert.equal(await media.postFile("u1", "p1_vodka"), null);
+  assert.deepEqual(asked.filter((line) => line.includes("vods/")), ["HEAD /b/vods/u1/p1_vod", "HEAD /b/vods/u1/p1_vodthumb"]);
+});
