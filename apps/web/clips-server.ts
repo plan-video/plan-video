@@ -41,7 +41,9 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
     async configureServer(server) {
       const clips = await importPrivate<Clips>(join(clipsDir(envDir), "handler.mjs"), server);
       server.middlewares.use((req, res, next) => {
-        const route = ROUTES[req.url?.split("?")[0] ?? ""];
+        const path = req.url?.split("?")[0] ?? "";
+        // VOD Studio's files go to R2, which no dev server reaches: those routes say it isn't set up here.
+        const route = ROUTES[path] ?? (path.startsWith("/api/clips/vods/") ? "handleVods" : undefined);
         if (!route) {
           next();
           return;
