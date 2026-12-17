@@ -1873,12 +1873,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
       </DashboardPageHeader>
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-8 pb-16 max-md:px-4 max-md:pt-5">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h2 class="text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-foreground max-lg:text-[24px]">{t("Thumbnail")}</h2>
-            <p class="truncate text-[13px] text-muted-foreground">
-              {t("For {title}. Changes here are for this video only.", { title: props.draft.facts.part ? `${props.draft.facts.title} · ${props.draft.facts.part}` : props.draft.facts.title })}
-            </p>
-          </div>
+          <h2 class="text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-foreground max-lg:text-[24px]">{t("Thumbnail")}</h2>
           <Show when={props.draft.template}>
             {(design) => (
               <ThumbnailEditor

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { championsIn, defaultDesign, designOf, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
+import { championsIn, defaultDesign, designOf, keptOn, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -16,6 +16,22 @@ describe("designOf", () => {
   it("keeps what a saved design chose and fills in what it lacks", () => {
     const design = designOf({ version: 2, big: "WIN", champion: "Jhin", boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
     expect(design).toMatchObject({ big: "WIN", champion: "Jhin", line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+  });
+});
+
+describe("keptOn", () => {
+  const box = { x: 0, y: 0, w: 400, h: 400 };
+  it("pulls a piece dragged off any edge back until a quarter of it shows", () => {
+    expect(keptOn({ ...box, x: 1500 }, { x: 1500, y: 100, w: 400, h: 400 })).toMatchObject({ x: 1180, y: 0 });
+    expect(keptOn({ ...box, x: -900 }, { x: -900, y: 100, w: 400, h: 400 })).toMatchObject({ x: -300 });
+    expect(keptOn({ ...box, y: 900 }, { x: 100, y: 900, w: 400, h: 400 })).toMatchObject({ y: 620 });
+    expect(keptOn({ ...box, y: -700 }, { x: 100, y: -700, w: 400, h: 400 })).toMatchObject({ y: -300 });
+  });
+
+  it("moves the box by as much as the drawn piece needs, and leaves a piece that shows alone", () => {
+    expect(keptOn({ x: 1400, y: 0, w: 600, h: 720 }, { x: 1500, y: 300, w: 200, h: 420 })).toMatchObject({ x: 1100 });
+    expect(keptOn({ x: 1000, y: 400, w: 600, h: 600 }, { x: 1000, y: 400, w: 600, h: 600 })).toEqual({ x: 1000, y: 400, w: 600, h: 600 });
+    expect(keptOn({ x: 1250, y: 0, w: 40, h: 40 }, { x: 1250, y: 0, w: 40, h: 40 })).toMatchObject({ x: 1240 });
   });
 });
 

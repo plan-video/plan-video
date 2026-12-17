@@ -66,6 +66,18 @@ export const PLACES: Record<ThumbPiece, Box> = {
   words: { x: 64, y: 380, w: 860, h: 300 },
 };
 
+/**
+ * `box` moved so that `drawn`, the piece as drawn from it, keeps a quarter of itself (at least 80 pixels) on the
+ * thumbnail, so it can always be grabbed again.
+ */
+export function keptOn(box: Box, drawn: Box): Box {
+  const shift = (start: number, size: number, room: number) => {
+    const keep = Math.min(size, Math.max(80, size / 4));
+    return Math.max(keep - size - start, Math.min(room - keep - start, 0));
+  };
+  return { ...box, x: box.x + shift(drawn.x, drawn.w, THUMB_W), y: box.y + shift(drawn.y, drawn.h, THUMB_H) };
+}
+
 export function defaultDesign(): ThumbDesign {
   return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, champion: null, background: { at: 0.5 }, boxes: {} };
 }

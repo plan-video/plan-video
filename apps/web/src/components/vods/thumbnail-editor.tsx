@@ -21,6 +21,7 @@ import {
   championsIn,
   cutOutPhoto,
   drawThumbnail,
+  keptOn,
   leftsOf,
   loadChampions,
   photosOf,
@@ -32,7 +33,6 @@ import {
 } from "@/lib/vod-thumbnail";
 
 const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
-const HINT = "text-[12px] leading-4 text-muted-foreground";
 const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
 const TILE = "relative grid aspect-square place-items-center overflow-hidden rounded-lg bg-(--plane-layer-3) text-[12px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
 const PICKED = "ring-2 ring-(--plane-accent-primary)";
@@ -40,21 +40,21 @@ const PIECE_NAMES: Record<ThumbPiece, string> = { champion: msg("Champion"), lef
 const FRAME_NAMES = [msg("Start"), msg("Middle"), msg("End")];
 
 /** The design drawn for one video, redrawn when anything in it changes; `onPlaced` hears where each piece landed. */
-export function ThumbnailPreview(props: { design: ThumbDesign; input: ThumbInput; class?: string; onPlaced?(placed: Partial<Record<ThumbPiece, Box>>): void }) {
+export function ThumbnailPreview(props: { design: ThumbDesign; input: ThumbInput; class?: string; onPlaced?(placed: Partial<Record<ThumbPiece, Box>>, drew: string): void }) {
   let canvas!: HTMLCanvasElement;
   let drawn = 0;
   createEffect(
     on(
       () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources] as const,
-      () => {
+      ([drew]) => {
         const turn = ++drawn;
         const scratch = document.createElement("canvas");
-        void drawThumbnail(scratch, props.design, props.input).then((placed) => {
+        void drawThumbnail(scratch, JSON.parse(drew) as ThumbDesign, props.input).then((placed) => {
           if (turn !== drawn) return;
           canvas.width = THUMB_W;
           canvas.height = THUMB_H;
           canvas.getContext("2d")?.drawImage(scratch, 0, 0);
-          props.onPlaced?.(placed);
+          props.onPlaced?.(placed, drew);
         });
       },
     ),
@@ -89,7 +89,8 @@ export function ThumbnailEditor(props: {
     change({ boxes });
   };
 
-  const boxOf = (piece: ThumbPiece) => props.design.boxes[piece] ?? PLACES[piece];
+  // A copy: in New post the design is a store, whose boxes change under a drag that started from them.
+  const boxOf = (piece: ThumbPiece): Box => ({ ...(props.design.boxes[piece] ?? PLACES[piece]) });
   /**
    * The design's box for `piece` scaled by `by` so that what's drawn grows from `anchor` (a point of the drawn
    * rectangle, 0 to 1 across and down). Pieces are drawn inside their box, so the box scales with them.
@@ -98,6 +99,29 @@ export function ThumbnailEditor(props: {
     const x = drawn.x + drawn.w * anchor[0] * (1 - by);
     const y = drawn.y + drawn.h * anchor[1] * (1 - by);
     return { x: x - (drawn.x - box.x) * by, y: y - (drawn.y - box.y) * by, w: box.w * by, h: box.h * by };
+  };
+
+  /** `drawn` grown by `by` from `anchor`, as `scaled` grows it. */
+  const grown = (drawn: Box, by: number, anchor: [number, number]): Box => ({ x: drawn.x + drawn.w * anchor[0] * (1 - by), y: drawn.y + drawn.h * anchor[1] * (1 - by), w: drawn.w * by, h: drawn.h * by });
+  const resize = (piece: ThumbPiece, drawn: Box, box: Box, by: number, anchor: [number, number]) => {
+    const fits = Math.min(Math.max(by, 60 / drawn.w), (THUMB_W * 2) / drawn.w);
+    place(piece, keptOn(scaled(drawn, box, fits, anchor), grown(drawn, fits, anchor)));
+  };
+  const move = (piece: ThumbPiece, drawn: Box, box: Box, dx: number, dy: number) =>
+    place(piece, keptOn({ ...box, x: box.x + dx, y: box.y + dy }, { ...drawn, x: drawn.x + dx, y: drawn.y + dy }));
+
+  const [dragging, setDragging] = createSignal(false);
+  // A piece left off the thumbnail by an older version is brought back, so it can be grabbed.
+  const onPlaced = (next: Partial<Record<ThumbPiece, Box>>, drew: string) => {
+    setPlaced(next);
+    if (dragging() || drew !== JSON.stringify(props.design)) return;
+    for (const piece of PIECES) {
+      const drawn = next[piece];
+      if (!drawn) continue;
+      const box = boxOf(piece);
+      const kept = keptOn(box, drawn);
+      if (Math.abs(kept.x - box.x) > 1 || Math.abs(kept.y - box.y) > 1) return place(piece, kept);
+    }
   };
 
   /** Pointer moves on the stage, in template pixels; corners resize from the opposite one, keeping the shape. */
@@ -113,16 +137,17 @@ export function ThumbnailEditor(props: {
     const from = { x: event.clientX, y: event.clientY };
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
+    setDragging(true);
     const onMove = (next: PointerEvent) => {
       const dx = (next.clientX - from.x) * scale;
       const dy = (next.clientY - from.y) * scale;
-      if (!corner) return place(piece, { ...box, x: box.x + dx, y: box.y + dy });
+      if (!corner) return move(piece, drawn, box, dx, dy);
       const right = corner.endsWith("e");
       const bottom = corner.startsWith("s");
-      const by = Math.max(60, drawn.w + (right ? dx : -dx)) / drawn.w;
-      place(piece, scaled(drawn, box, by, [right ? 0 : 1, bottom ? 0 : 1]));
+      resize(piece, drawn, box, (drawn.w + (right ? dx : -dx)) / drawn.w, [right ? 0 : 1, bottom ? 0 : 1]);
     };
     const onUp = () => {
+      setDragging(false);
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
       target.removeEventListener("pointercancel", onUp);
@@ -134,19 +159,19 @@ export function ThumbnailEditor(props: {
 
   const zoom = (piece: ThumbPiece, by: number) => {
     const drawn = placed()[piece];
-    if (drawn) place(piece, scaled(drawn, boxOf(piece), by, [0.5, 0.5]));
+    if (drawn) resize(piece, drawn, boxOf(piece), by, [0.5, 0.5]);
   };
 
   const onKey = (event: KeyboardEvent) => {
     const piece = picked();
-    if (!piece || !placed()[piece]) return;
-    const box = boxOf(piece);
+    const drawn = piece && placed()[piece];
+    if (!piece || !drawn) return;
     const step = event.shiftKey ? 20 : 2;
     const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-    const move = moves[event.key];
-    if (move) {
+    const by = moves[event.key];
+    if (by) {
       event.preventDefault();
-      place(piece, { ...box, x: box.x + move[0], y: box.y + move[1] });
+      move(piece, drawn, boxOf(piece), by[0], by[1]);
     } else if (event.key === "Escape") setPicked(null);
   };
 
@@ -204,7 +229,7 @@ export function ThumbnailEditor(props: {
     <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div class="flex min-w-0 flex-col gap-3">
         <div ref={stage} tabindex="0" class="relative w-full touch-none select-none overflow-hidden rounded-xl outline-none focus-ring" onPointerDown={() => setPicked(null)} onKeyDown={onKey}>
-          <ThumbnailPreview design={props.design} input={props.input} onPlaced={setPlaced} class="block rounded-none" />
+          <ThumbnailPreview design={props.design} input={props.input} onPlaced={onPlaced} class="block rounded-none" />
           <For each={PIECES}>
             {(piece) => (
               <Show when={placed()[piece]}>
@@ -252,7 +277,6 @@ export function ThumbnailEditor(props: {
             )}
           </Show>
         </div>
-        <p class="text-[13px] text-muted-foreground">{t("Drag your photo, the left side, the champion or the words to move them. Pull a corner to resize.")}</p>
       </div>
 
       <div class="flex min-w-0 flex-col gap-5 rounded-xl bg-(--plane-surface-1) p-4 inset-ring inset-ring-(--plane-border-subtle)">
@@ -260,7 +284,6 @@ export function ThumbnailEditor(props: {
           <span class={LABEL}>{t("Words")}</span>
           <WordsField label={t("Big word")} value={props.design.big} most={60} onInput={(big) => change({ big })} />
           <WordsField label={t("Line above")} value={props.design.line} most={80} onInput={(line) => change({ line })} />
-          <span class={HINT}>{t("{title}, {game}, {date}, {part} and {channel} are filled in for each video.")}</span>
         </div>
 
         <div class="flex flex-col gap-2">
@@ -298,22 +321,16 @@ export function ThumbnailEditor(props: {
         </div>
 
         <div class="flex flex-col gap-2">
-          <span class="flex items-baseline justify-between gap-2">
-            <span class={LABEL}>{t("Your photo")}</span>
-            <span class={HINT}>{t("Auto takes them in turn")}</span>
-          </span>
+          <span class={LABEL}>{t("Your photo")}</span>
           <div class="grid grid-cols-4 gap-1.5">
-            <button type="button" class={cx(TILE, !props.design.photo && PICKED)} aria-pressed={!props.design.photo} onClick={() => change({ photo: null })}>
+            <button type="button" class={cx(TILE, !props.design.photo && PICKED)} aria-pressed={!props.design.photo} title={t("Auto takes them in turn")} onClick={() => change({ photo: null })}>
               {t("Auto")}
             </button>
             <For each={photosOf(props.pictures)}>
               {(one) => <PictureTile picture={one} input={props.input} active={props.design.photo === one.id} onClick={() => change({ photo: one.id })} onForget={() => forget(one.id)} />}
             </For>
-            <UploadTile accept={CUTOUT_ACCEPT} label={t("Add a photo")} disabled={!!busy()} onFile={(file) => void keep(file, "photo")} />
+            <UploadTile accept={CUTOUT_ACCEPT} label={t("Add a few photos of yourself, one for each mood. Their background is removed for you.")} disabled={!!busy()} onFile={(file) => void keep(file, "photo")} />
           </div>
-          <Show when={!photosOf(props.pictures).length}>
-            <span class={HINT}>{t("Add a few photos of yourself, one for each mood. Their background is removed for you.")}</span>
-          </Show>
         </div>
 
         <div class="flex flex-col gap-2">
