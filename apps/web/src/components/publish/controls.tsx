@@ -593,10 +593,11 @@ export function SwitchRow(props: { label: string; description?: string; checked:
   );
 }
 
-export function Field(props: { label: string; trailing?: JSX.Element; children: JSX.Element; class?: string }) {
+/** `labelClass` sizes the name above the control, for a form set larger than the dashboard's. */
+export function Field(props: { label: string; trailing?: JSX.Element; children: JSX.Element; class?: string; labelClass?: string }) {
   return (
     <label class={cx("flex min-w-0 flex-col gap-1", props.class)}>
-      <span class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span class={cx("flex items-center justify-between gap-2 text-xs text-muted-foreground", props.labelClass)}>
         {props.label}
         {props.trailing}
       </span>
@@ -606,10 +607,10 @@ export function Field(props: { label: string; trailing?: JSX.Element; children: 
 }
 
 /** Unlike `Field`, a click on the name presses none of the controls. */
-export function FieldGroup(props: { label: string; trailing?: JSX.Element; hint?: string; children: JSX.Element; class?: string }) {
+export function FieldGroup(props: { label: string; trailing?: JSX.Element; hint?: string; children: JSX.Element; class?: string; labelClass?: string }) {
   return (
     <div class={cx("flex min-w-0 flex-col gap-1", props.class)}>
-      <span class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span class={cx("flex items-center justify-between gap-2 text-xs text-muted-foreground", props.labelClass)}>
         {props.label}
         {props.trailing}
       </span>

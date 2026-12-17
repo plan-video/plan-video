@@ -11,11 +11,12 @@ import { For, Show, children, createEffect, createMemo, createSignal, on, onClea
 
 import { WebFonts } from "@plan.video/runtime";
 
-import { FieldGroup, Segmented } from "@/components/publish/controls";
+import { FieldGroup, Segmented, fieldControlBase } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SliderRow } from "@/components/ui/slider-row";
+import { MOST_TEMPLATE_LETTERS } from "@/lib/clip-templates";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { NEW_OWN_STYLE, OWN_STYLE_LIMITS, nearestWeight, ownLook, type OwnStyle, type TextFont } from "@/lib/text-styles";
@@ -41,16 +42,24 @@ export function TextStyleEditor(props: {
   open: boolean;
   for: StyleFor;
   style?: OwnStyle;
+  /** `unnamed` is what a style without a name is called, shown until one is typed. */
+  name: string;
+  unnamed: string;
   picture?: string | null;
-  onSave(style: OwnStyle): void;
+  onSave(style: OwnStyle, name: string): void;
   onDelete?(): void;
   onClose(): void;
 }) {
   const [style, setStyle] = createSignal<OwnStyle>(NEW_OWN_STYLE);
+  const [name, setName] = createSignal("");
   createEffect(
     on(
       () => props.open,
-      (open) => open && setStyle(structuredClone(props.style ?? NEW_OWN_STYLE)),
+      (open) => {
+        if (!open) return;
+        setStyle(structuredClone(props.style ?? NEW_OWN_STYLE));
+        setName(props.name);
+      },
     ),
   );
   const set = (change: Partial<OwnStyle>) => setStyle((now) => ({ ...now, ...change }));
@@ -64,6 +73,9 @@ export function TextStyleEditor(props: {
           </div>
           <div class="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(0,360px)_minmax(0,1fr)] md:grid-rows-1">
             <div class="order-2 flex min-h-0 flex-col gap-5 overflow-y-auto p-5 md:order-1 md:border-r md:border-(--plane-border-subtle)">
+              <FieldGroup label={t("Name")}>
+                <input class={cx(fieldControlBase, "h-9 text-[13px]")} maxLength={MOST_TEMPLATE_LETTERS} placeholder={props.unnamed} value={name()} onInput={(event) => setName(event.currentTarget.value)} />
+              </FieldGroup>
               <Controls style={style()} for={props.for} set={set} />
             </div>
             <div class="order-1 md:order-2">
@@ -76,7 +88,7 @@ export function TextStyleEditor(props: {
                 {t("Delete style")}
               </Button>
             </Show>
-            <Button class="h-8 px-4 text-[13px] font-medium" onClick={() => props.onSave(style())}>
+            <Button class="h-8 px-4 text-[13px] font-medium" onClick={() => props.onSave(style(), name())}>
               {t("Save style")}
             </Button>
           </div>

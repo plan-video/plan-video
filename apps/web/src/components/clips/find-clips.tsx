@@ -30,7 +30,7 @@ import { templateForNewClips } from "./clip-templates";
 import { NO_STYLE, StyleGrid } from "./style-grid";
 
 /** What's known of a stream before finding clips in it: a channel's listing has it all, a pasted link nothing. */
-export type StreamShown = { title: string; seconds: number; game: string; poster?: string | null; channel?: string };
+export type StreamShown = { title: string; seconds: number; game: string; poster?: string | null; channel: string };
 export type FindAsk = { link: string; again?: boolean; video?: StreamShown; found?: string };
 /** `shown` is the stream as the page showed it, for the scan to show until the server names it. */
 export type FindChoice = { find: ScanFind; range?: ScanRange; shown?: StreamShown };
@@ -83,20 +83,29 @@ function startingPicks(): Pick<ScanSettings, "captions" | "title"> {
  * The look this page shares with the scan it turns into, so the card stays where it is as one becomes the other.
  * The card is as wide as lets its 16:9 middle, the title over it and the line under it fit the page at once.
  */
-export const SCAN_TITLE = "text-[length:clamp(2.25rem,min(1rem+3cqw,0.5rem+6.4cqh),4.25rem)] leading-[1.04] font-[500] tracking-[-0.03em] text-balance text-foreground";
-export const SCAN_SAYS = "mt-3 min-h-[1.5em] text-[length:clamp(1rem,0.7rem+0.5cqw,1.25rem)] text-pretty text-muted-foreground";
+// The same heading as Clip Studio's start page.
+export const SCAN_TITLE = "text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:text-[28px]";
+export const SCAN_SAYS = "mt-2 min-h-[1.5em] text-[15px] text-pretty text-muted-foreground";
 export const SCAN_CARD = "rounded-3xl bg-(--plane-surface-2) p-3 text-left inset-ring inset-ring-(--plane-border-subtle) max-sm:rounded-2xl max-sm:p-2";
 /** `--below` is the height of what the scan has under its card, which the card then leaves room for. */
 export const SCAN_CARD_WIDTH = "w-[min(100%,87.5rem,max(18rem,calc((100cqh-23rem-var(--below,0rem))*1.6)))]";
-export const SCAN_NOTE = "min-h-5 text-[13px] leading-5 text-pretty text-muted-foreground";
+export const SCAN_NOTE = "min-h-5 text-[14px] leading-5 text-pretty text-muted-foreground";
+/** The stream under the card's picture, its facts, and the steps' names: the same on Find clips and the scan. */
+export const SCAN_STREAM = "truncate text-[18px] leading-6 font-medium text-foreground";
+export const SCAN_FACTS = "mt-0.5 truncate text-[14px] text-muted-foreground tabular-nums";
+export const SCAN_STEP = "text-[14px] font-medium";
+/** Field names, and the words in boxes and switches, a step above the dashboard's: the card is the page. */
+const LABEL = "text-[14px]";
+const BOX = "text-[15px]";
 
 /** The scanning card's buttons, so the one that finds clips becomes the one that stops them in the same spot. */
-const pill = "flex h-9 shrink-0 items-center rounded-full px-4 text-[14px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
+export const SCAN_PILL = "flex h-10 shrink-0 items-center rounded-full px-5 text-[15px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
+const pill = SCAN_PILL;
 const quiet = cx(pill, "px-3 text-muted-foreground hover:text-foreground");
 const muted = cx(pill, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
 const primary = cx(pill, "bg-primary text-primary-foreground hover:bg-primary/90");
 
-const inputClass = cx(fieldControlBase, "h-9 text-[13px]");
+const inputClass = cx(fieldControlBase, "h-10 rounded-lg px-3", BOX);
 
 /**
  * Asks what to find in a stream, where, and how its clips look and read, in the scanning screen's own card,
@@ -297,10 +306,10 @@ export function FindClips(props: { ask: FindAsk; spent?: FindSpent; queueing?: b
                     </>
                   }
                 >
-                  <p class="truncate text-[16px] font-medium text-foreground">{known() ? known()!.title : props.ask.link}</p>
+                  <p class={SCAN_STREAM}>{known() ? known()!.title : props.ask.link}</p>
                 </Show>
                 <Show when={video.error ? (video.error instanceof Error ? video.error.message : t("Couldn't reach plan.video. Try again in a moment.")) : facts()}>
-                  {(line) => <p class="mt-0.5 truncate text-[14px] text-muted-foreground tabular-nums">{line()}</p>}
+                  {(line) => <p class={SCAN_FACTS}>{line()}</p>}
                 </Show>
               </div>
               <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
@@ -322,9 +331,9 @@ export function FindClips(props: { ask: FindAsk; spent?: FindSpent; queueing?: b
                     </button>
                   )}
                 </Show>
-                {/* Finding straight away is offered beside the styles only on the first step: after it, each step has one way on. */}
+                {/* One way on per step, so the scan only starts from the last one. */}
                 <Show when={step() === 0}>
-                  <button type="button" class={muted} disabled={blocked()} onClick={() => go(1)}>
+                  <button type="button" class={offering() ? muted : primary} disabled={blocked()} onClick={() => go(1)}>
                     {t("Pick styles")}
                   </button>
                 </Show>
@@ -333,7 +342,7 @@ export function FindClips(props: { ask: FindAsk; spent?: FindSpent; queueing?: b
                     {t("Next")}
                   </button>
                 </Show>
-                <Show when={step() === LAST || (step() === 0 && !props.spent)}>
+                <Show when={step() === LAST}>
                   <Show
                     when={props.spent}
                     fallback={
@@ -360,7 +369,7 @@ export function FindClips(props: { ask: FindAsk; spent?: FindSpent; queueing?: b
                       disabled={index === step() || (index > 0 && blocked())}
                       onClick={() => go(index)}
                       class={cx(
-                        "block w-full rounded-sm text-left text-[13px] font-medium outline-none transition-colors focus-ring",
+                        "block w-full rounded-sm text-left outline-none transition-colors focus-ring", SCAN_STEP,
                         index === step() ? "text-foreground" : index < step() ? "text-foreground/75 hover:text-foreground" : "text-muted-foreground/70 hover:text-muted-foreground",
                       )}
                     >
@@ -373,7 +382,7 @@ export function FindClips(props: { ask: FindAsk; spent?: FindSpent; queueing?: b
                 )}
               </Index>
             </ol>
-            <p class="px-1 pb-1 text-[13px] font-medium text-foreground sm:hidden">{t(STEPS[step()]!.bar)}</p>
+            <p class={cx("px-1 pb-1 text-foreground sm:hidden", SCAN_STEP)}>{t(STEPS[step()]!.bar)}</p>
           </div>
 
           <p class={SCAN_NOTE} />
@@ -405,8 +414,8 @@ function StreamStep(props: {
   return (
     <div class="flex flex-1 flex-col gap-5">
       <Show when={props.highlights}>
-        <FieldGroup label={t("What to find")}>
-          <div role="group" aria-label={t("What to find")} class="grid h-9 grid-cols-3 gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
+        <FieldGroup labelClass={LABEL} label={t("What to find")}>
+          <div role="group" aria-label={t("What to find")} class="grid h-10 grid-cols-3 gap-0.5 rounded-lg bg-(--plane-layer-3) p-[3px]">
             <For each={FINDS}>
               {(option) => (
                 <button
@@ -414,7 +423,7 @@ function StreamStep(props: {
                   aria-pressed={props.find === option.value}
                   onClick={() => props.onFind(option.value)}
                   class={cx(
-                    "cap-trim h-full truncate rounded-sm px-2 text-[13px] font-medium outline-none focus-ring",
+                    "cap-trim h-full truncate rounded-md px-2 font-medium outline-none focus-ring", BOX,
                     props.find === option.value
                       ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
                       : "text-(--plane-text-secondary) hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary)",
@@ -429,14 +438,14 @@ function StreamStep(props: {
       </Show>
 
       <Show when={props.loading}>
-        <FieldGroup label={t("Where to look")}>
+        <FieldGroup labelClass={LABEL} label={t("Where to look")}>
           <div class="flex h-5 items-end px-1.5 pb-1">
             <div class="h-1 w-full rounded-full bg-foreground/10" />
           </div>
         </FieldGroup>
       </Show>
       <Show when={props.seconds >= 2 * STEP}>
-        <FieldGroup
+        <FieldGroup labelClass={LABEL}
           label={t("Where to look")}
           trailing={
             <span class="tabular-nums">
@@ -455,7 +464,7 @@ function StreamStep(props: {
       </Show>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label={t("Streamer name")}>
+        <Field labelClass={LABEL} label={t("Streamer name")}>
           <input
             class={inputClass}
             maxLength={SCAN_LETTERS.streamer}
@@ -466,17 +475,17 @@ function StreamStep(props: {
             }}
           />
         </Field>
-        <FieldGroup label={t("Language")}>
+        <FieldGroup labelClass={LABEL} label={t("Language")}>
           <LanguageSelect value={props.settings.language} onChange={(language) => props.update({ language })} />
         </FieldGroup>
       </div>
       <Show when={props.channel}>
         {(name) => (
-          <Toggle class="flex items-center gap-4 rounded-lg border px-3.5 py-3" checked={props.mine} onChange={props.onMine}>
+          <Toggle class="flex items-center gap-4 rounded-lg border px-3 py-3" checked={props.mine} onChange={props.onMine}>
             <SwitchInput />
             <SwitchLabel class="min-w-0 flex-1 cursor-pointer">
-              <span class="block text-[13px] leading-5 font-medium">{t("This is my channel")}</span>
-              <span class="block text-xs leading-[18px] text-muted-foreground">{t("{name}'s new streams will show up in Clip Studio", { name: name() })}</span>
+              <span class="block text-[15px] leading-5 font-medium">{t("This is my channel")}</span>
+              <span class="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">{t("{name}'s new streams will show up in Clip Studio", { name: name() })}</span>
             </SwitchLabel>
             <SwitchControl variant="compact" class="shrink-0 cursor-pointer">
               <SwitchThumb variant="compact" />
@@ -484,34 +493,34 @@ function StreamStep(props: {
           </Toggle>
         )}
       </Show>
-      <Field class="flex-1" label={t("About the streamer")} trailing={<span class="tabular-nums">{props.settings.about.length}/{SCAN_LETTERS.about}</span>}>
+      <Field labelClass={LABEL} class="flex-1" label={t("About the streamer")} trailing={<span class="tabular-nums">{props.settings.about.length}/{SCAN_LETTERS.about}</span>}>
         <textarea
           maxLength={SCAN_LETTERS.about}
-          class={cx(fieldControlBase, "min-h-[4.5rem] flex-1 resize-none py-2 text-[13px] leading-relaxed")}
+          class={cx(fieldControlBase, "min-h-[4.5rem] flex-1 resize-none rounded-lg px-3 py-2.5 leading-relaxed", BOX)}
           placeholder={t("Optional. Who they are and what they play, such as “she/her, Valorant main, plays with her duo every night”.")}
           value={props.settings.about}
           onInput={(event) => props.update({ about: event.currentTarget.value })}
         />
       </Field>
-      <FieldGroup class="flex-[2]" label={t("How titles and captions are written")} trailing={<span class="tabular-nums">{props.settings.writing.length}/{SCAN_LETTERS.writing}</span>}>
-        <div class={cx(fieldControlBase, "flex flex-1 flex-col p-0 has-[textarea:focus]:border-primary")}>
+      <FieldGroup labelClass={LABEL} class="flex-[2]" label={t("How titles and captions are written")} trailing={<span class="tabular-nums">{props.settings.writing.length}/{SCAN_LETTERS.writing}</span>}>
+        <div class={cx(fieldControlBase, "flex flex-1 flex-col rounded-lg p-0 has-[textarea:focus]:border-primary")}>
           <textarea
             aria-label={t("How titles and captions are written")}
             maxLength={SCAN_LETTERS.writing}
-            class="min-h-24 w-full flex-1 resize-none bg-transparent p-2 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+            class={cx("min-h-24 w-full flex-1 resize-none bg-transparent px-3 py-2.5 leading-relaxed text-foreground outline-none placeholder:text-muted-foreground", BOX)}
             placeholder={t("Optional. The voice you want, in your own words, or start from one below.")}
             value={props.settings.writing}
             onInput={(event) => props.update({ writing: event.currentTarget.value })}
           />
-          <div class="flex flex-wrap items-center gap-1.5 p-2">
-            <span class="mr-0.5 text-[12px] text-muted-foreground">{t("Start from")}</span>
+          <div class="flex flex-wrap items-center gap-1.5 px-3 pb-3">
+            <span class="mr-0.5 text-[13px] text-muted-foreground">{t("Start from")}</span>
             <For each={WRITING_STARTS}>
               {(entry) => (
                 <button
                   type="button"
                   aria-pressed={props.settings.writing === t(entry.text)}
                   class={cx(
-                    "h-6 rounded-full px-2.5 text-[12px] outline-none transition-colors focus-ring",
+                    "h-7 rounded-full px-3 text-[13px] outline-none transition-colors focus-ring",
                     props.settings.writing === t(entry.text) ? "bg-primary text-primary-foreground" : "bg-(--plane-layer-2) text-muted-foreground hover:text-foreground",
                   )}
                   onClick={() => props.update({ writing: t(entry.text) })}
@@ -546,7 +555,7 @@ function LanguageSelect(props: { value: string; onChange(value: string): void })
       gutter={4}
       itemComponent={(item) => <SelectItem item={item.item}>{item.item.rawValue.name}</SelectItem>}
     >
-      <SelectTrigger aria-label={t("Language")} class="h-9 border border-(--border-input) text-[13px] focus-ring">
+      <SelectTrigger aria-label={t("Language")} class={cx("rounded-lg border border-(--border-input) pl-3 focus-ring data-[size=default]:h-10", BOX)}>
         <SelectValue<LanguageChoice>>{(state) => state.selectedOption()?.name}</SelectValue>
       </SelectTrigger>
       <SelectPortal>
@@ -643,7 +652,7 @@ function PlanOffer(props: { trial: boolean; pick: TrialPick; onPick(pick: TrialP
         <button type="button" class={cx(primary, "h-10 w-full justify-center")} disabled={props.opening} onClick={props.onStart}>
           {props.label}
         </button>
-        <p class="text-center text-xs leading-[18px] text-pretty text-muted-foreground">{t("Cancel anytime in Billing. Your stream is scanned as soon as you’re back.")}</p>
+        <p class="text-center text-[13px] leading-[18px] text-pretty text-muted-foreground">{t("Cancel anytime in Billing. Your stream is scanned as soon as you’re back.")}</p>
       </div>
     </div>
   );

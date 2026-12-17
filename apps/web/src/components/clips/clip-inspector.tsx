@@ -569,14 +569,14 @@ export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProp
 const TILE_SIZE = 12.5;
 
 /** `class` sizes the tile and `size` its words; `backdrop` is a picture to show them over. */
-export type TileLook = { class?: string; size?: number; backdrop?: string | null };
+export type TileLook = { class?: string; label?: string; size?: number; backdrop?: string | null };
 
 export function StyleTile(props: { style: ClipCaptionStyle; active: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
   const look = () => lookOf(props.style);
   const accent = () => props.style.colors?.[0] ?? "#FFE14D";
   const words = () => [t("Best"), t("clip")];
   return (
-    <Tile label={t(props.style.label)} active={props.active} class={props.tile?.class} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
+    <Tile label={t(props.style.label)} active={props.active} class={props.tile?.class} labelClass={props.tile?.label} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
       <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), props.tile?.size ?? TILE_SIZE)}>
         <span>{words()[0]}</span>
         <span
@@ -1355,7 +1355,7 @@ function LineRow(props: {
 
 export function HookTile(props: { look: TextLook; label: string; active?: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
   return (
-    <Tile label={t(props.label)} active={props.active} class={props.tile?.class ?? "h-14"} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
+    <Tile label={t(props.label)} active={props.active} class={props.tile?.class ?? "h-14"} labelClass={props.tile?.label} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
       <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, props.tile?.size ?? 15)}>
         {t("Wait for it")}
       </span>

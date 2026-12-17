@@ -37,7 +37,7 @@ import { takeHandedUploads } from "@/lib/handed-uploads";
 import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
 import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/lib/clip-templates";
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
-import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-channels";
+import { MOST_CHANNELS, loadStreamChannels, streamChannels, type StreamChannel } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
@@ -56,7 +56,7 @@ import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
-import { FindClips, SCAN_CARD, SCAN_CARD_WIDTH, SCAN_NOTE, SCAN_SAYS, SCAN_TITLE, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
+import { FindClips, SCAN_CARD, SCAN_CARD_WIDTH, SCAN_FACTS, SCAN_NOTE, SCAN_PILL, SCAN_SAYS, SCAN_STEP, SCAN_STREAM, SCAN_TITLE, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
@@ -404,10 +404,10 @@ export function DashboardClipsView() {
 
   const stop = () => stopScan();
 
-  const findStream = (stream: ChannelStream) =>
+  const findStream = (stream: ChannelStream, channel: StreamChannel) =>
     streams().some((entry) => entry.video.id === stream.id)
       ? openStream(stream.id)
-      : void find(sourceUrl(stream.id, stream.source), false, { title: stream.title, seconds: stream.seconds, game: stream.game, poster: stream.thumb });
+      : void find(sourceUrl(stream.id, stream.source), false, { title: stream.title, seconds: stream.seconds, game: stream.game, poster: stream.thumb, channel: channel.name });
 
   const openClip = (clip: ChannelClip) => {
     if (streams().some((stream) => stream.video.id === clip.id)) {
@@ -1181,7 +1181,7 @@ function Start(props: {
   onFind(): void;
   onOpen(id: string): void;
   onRemove(streams: ClipStream[]): void;
-  onFindStream(stream: ChannelStream): void;
+  onFindStream(stream: ChannelStream, channel: StreamChannel): void;
   onOpenClip(clip: ChannelClip): void;
   onOpenChat(clipId: string): void;
   clipping: Clipping[];
@@ -1851,7 +1851,7 @@ function ClippingCard(props: { now: Clipping; list: boolean }) {
   );
 }
 
-const SCAN_BUTTON = "flex h-9 shrink-0 items-center rounded-full bg-muted px-4 text-[14px] font-medium text-foreground outline-none inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-border-subtle) focus-ring";
+const SCAN_BUTTON = cx(SCAN_PILL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
 
 function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
   const { steps, current, detail, leftText, fill } = scanProgress(() => props.scan);
@@ -1894,14 +1894,14 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
               </div>
               <div class="flex min-w-0 items-center gap-4 px-2 pt-4 text-left max-sm:flex-wrap max-sm:gap-3 max-sm:px-1 max-sm:pt-3">
                 <div class="min-w-0 flex-1 max-sm:basis-full">
-                  <p class="truncate text-[16px] font-medium text-foreground">{title()}</p>
+                  <p class={SCAN_STREAM}>{title()}</p>
                   <Show when={facts()}>
-                    <p class="mt-0.5 truncate text-[14px] text-muted-foreground tabular-nums">{facts()}</p>
+                    <p class={SCAN_FACTS}>{facts()}</p>
                   </Show>
                 </div>
                 {/* Where Find clips has its two buttons, so the card's foot doesn't move as one becomes the other. */}
                 <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
-                  <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-3")}>
+                  <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-4")}>
                     <Icon name="plus-add" class="size-4" />
                     {t("Add another stream")}
                   </button>
@@ -1915,7 +1915,7 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
                   {(label, index) => (
                     <li
                       aria-current={index === current() ? "step" : undefined}
-                      class={cx("min-w-0 text-left text-[13px] font-medium transition-colors duration-500", index === current() ? "text-foreground" : index < current() ? "text-foreground/75" : "text-muted-foreground/70")}
+                      class={cx("min-w-0 text-left transition-colors duration-500", SCAN_STEP, index === current() ? "text-foreground" : index < current() ? "text-foreground/75" : "text-muted-foreground/70")}
                     >
                       <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
                         <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${fill(index) * 100}%` }} />
@@ -1925,7 +1925,7 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
                   )}
                 </Index>
               </ol>
-              <p class="px-1 pb-1 text-left text-[13px] font-medium text-foreground sm:hidden">{steps()[current()]}</p>
+              <p class={cx("px-1 pb-1 text-left text-foreground sm:hidden", SCAN_STEP)}>{steps()[current()]}</p>
             </div>
 
             <p role="status" class="sr-only">

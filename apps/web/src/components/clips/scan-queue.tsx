@@ -89,7 +89,7 @@ export function UpNext(props: { class: string }) {
   return (
     <Show when={queuedScans().length}>
       <div class={cx(props.class, "text-left")}>
-        <p class="px-3 pb-1 text-[13px] font-medium text-muted-foreground max-sm:px-2">
+        <p class="px-3 pb-1 text-[14px] font-medium text-muted-foreground max-sm:px-2">
           {t("Up next")} <span class="ml-1 text-muted-foreground/70 tabular-nums">{queuedScans().length}</span>
         </p>
         <ol class="flex flex-col px-3 max-sm:px-2">
@@ -98,7 +98,7 @@ export function UpNext(props: { class: string }) {
               <li class="group flex min-w-0 items-center gap-3 py-2.5">
                 <Thumb src={entry.shown?.poster} />
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-[14px] font-medium text-foreground">{entry.shown?.title ?? entry.link.replace(/^https?:\/\/(www\.)?/, "")}</p>
+                  <p class="truncate text-[15px] font-medium text-foreground">{entry.shown?.title ?? entry.link.replace(/^https?:\/\/(www\.)?/, "")}</p>
                   <Show when={factsOf(entry)}>
                     <p class="mt-0.5 truncate text-[13px] text-muted-foreground tabular-nums">{factsOf(entry)}</p>
                   </Show>

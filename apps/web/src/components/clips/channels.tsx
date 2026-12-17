@@ -22,7 +22,7 @@ import { clock, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { MOST_CHANNELS, refreshStreamChannel, removeStreamChannel, restoreStreamChannel, saveStreamChannel, streamChannelId, type StreamChannel } from "@/lib/stream-channels";
-import { ClipsRefused, fetchChannel, type ChannelClip, type ChannelListing, type ChannelStream, type StreamSource } from "@/lib/stream-clips";
+import { ClipsRefused, fetchChannel, sharpPicture, youtubeStandIn, type ChannelClip, type ChannelListing, type ChannelStream, type StreamSource } from "@/lib/stream-clips";
 
 import { PLATFORMS, SourceGlyph, SourceMark } from "./source-mark";
 import { SOURCE_NAMES } from "./sources";
@@ -177,7 +177,7 @@ export function ChannelGrid(props: {
   order: ChannelOrder;
   view: "grid" | "list";
   streams: ClipStream[];
-  onFindStream(stream: ChannelStream): void;
+  onFindStream(stream: ChannelStream, channel: StreamChannel): void;
   onOpenClip(clip: ChannelClip): void;
 }) {
   // Keyed by id: a fresh name or picture is the same channel, not a new listing.
@@ -279,7 +279,7 @@ export function ChannelGrid(props: {
                   list={props.view === "list"}
                   detail={[dated(stream.createdAt), clock(stream.seconds)]}
                   badge={[stream.live ? t("Live") : "", clips() !== undefined ? t("{count, plural, one {# clip} other {# clips}}", { count: clips()! }) : ""].filter(Boolean).join(" · ") || undefined}
-                  onClick={() => props.onFindStream(stream)}
+                  onClick={() => props.onFindStream(stream, props.channel)}
                 />
               );
             }}
@@ -309,9 +309,19 @@ function ChannelPicture(props: { channel: StreamChannel }) {
 /** `accent`: the badge is news (a clip not opened yet), in the brand colour. */
 export function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: string; accent?: boolean; list: boolean; active?: boolean; marqueeIndex?: number; onClick(event?: MouseEvent): void }) {
   const [broken, setBroken] = createSignal(false);
+  const [standIn, setStandIn] = createSignal<string | null>(null);
+  const src = () => standIn() ?? sharpPicture(props.item.thumb!, props.list ? 640 : 1920);
   const thumb = () => (
     <Show when={props.item.thumb && !broken()} fallback={<SourceMark id={props.item.source} class={cx("absolute top-1/2 left-1/2 -translate-1/2 rounded-lg", props.list ? "size-6" : "size-9")} />}>
-      <img src={props.item.thumb!} alt="" loading="lazy" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" onError={() => setBroken(true)} />
+      <img
+        src={src()}
+        alt=""
+        loading="lazy"
+        referrerpolicy="no-referrer"
+        class="absolute inset-0 size-full object-cover"
+        onLoad={(event) => event.currentTarget.naturalWidth <= 120 && setStandIn(youtubeStandIn(src()))}
+        onError={() => (youtubeStandIn(src()) ? setStandIn(youtubeStandIn(src())) : setBroken(true))}
+      />
     </Show>
   );
   return (

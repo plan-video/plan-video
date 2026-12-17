@@ -46,7 +46,7 @@ export const tileBackdrop = (still: string | null | undefined): JSX.CSSPropertie
   still ? { "background-image": `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url(${still})`, "background-size": "cover", "background-position": "center" } : {};
 
 /** A look on a plain backdrop, its name under it: one choice among several, or with no `active` a button that adds it. */
-export function Tile(props: { label: string; active?: boolean; class?: string; backdrop?: string | null; onHover?(on: boolean): void; onPick(): void; children: JSX.Element }) {
+export function Tile(props: { label: string; active?: boolean; class?: string; labelClass?: string; backdrop?: string | null; onHover?(on: boolean): void; onPick(): void; children: JSX.Element }) {
   return (
     <button
       type="button"
@@ -64,7 +64,7 @@ export function Tile(props: { label: string; active?: boolean; class?: string; b
         <Show when={props.backdrop}>{(src) => <img src={src()} alt="" class="absolute inset-0 -z-10 size-full scale-110 object-cover blur-[3px] brightness-[0.6]" />}</Show>
         {props.children}
       </span>
-      <span class={cx("w-full truncate text-center", props.active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{props.label}</span>
+      <span class={cx("w-full truncate text-center", props.labelClass, props.active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{props.label}</span>
     </button>
   );
 }

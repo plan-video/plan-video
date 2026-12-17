@@ -244,6 +244,15 @@ describe("clip templates", () => {
     templates.reloadClipTemplates("u6");
     expect(myTextStyles().map((entry) => entry.id)).toEqual([row.id]);
     expect(myClipTemplates()).toEqual([]);
+
+    // A name is kept with the style, survives a reload, and can be cleared; one too long from storage is refused.
+    saveTextStyle(mine, row.id, "  Neon pop  ");
+    templates.reloadClipTemplates("u6");
+    expect(myTextStyles()[0]).toMatchObject({ id: row.id, name: "Neon pop", style: mine });
+    saveTextStyle(mine, row.id, " ");
+    expect(myTextStyles()[0]).not.toHaveProperty("name");
+    expect(isClipTemplateRow({ ...row, name: "x".repeat(41) })).toBe(false);
+    expect(isClipTemplateRow({ ...row, name: 7 })).toBe(false);
     expect(scanSettings()).toMatchObject({ streamer: "wahibah", language: "de" });
 
     const clip = applyStylePicks(clipFromMoment(moment, video), scanSettings());

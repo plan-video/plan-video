@@ -78,6 +78,11 @@ export function streamPicture(url: string | null | undefined, width: number): st
   return url.replace(/-\d+x\d+\.jpg$/, `-${width}x${Math.round((width * 9) / 16)}.jpg`);
 }
 
+/** YouTube's 1280-wide picture, which older videos lack: YouTube then sends a 120-wide grey one in its place. */
+const YOUTUBE_PICTURE = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]+\/)mqdefault\.jpg$/;
+export const sharpPicture = (url: string, width: number): string => streamPicture(url, width)!.replace(YOUTUBE_PICTURE, "$1maxresdefault.jpg");
+export const youtubeStandIn = (url: string): string | null => (/^https:\/\/i\.ytimg\.com\/vi\/[\w-]+\/maxresdefault\.jpg$/.test(url) ? url.replace("maxresdefault", "hqdefault") : null);
+
 export type ScanStep =
   | { step: "waiting"; ahead: number }
   | { step: "listening"; part?: "sound" | "chat" | "loudness"; share?: number }

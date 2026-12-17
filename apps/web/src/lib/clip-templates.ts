@@ -48,8 +48,8 @@ export type ClipTemplate = ClipLook & { id: string; name: string; createdAt: str
 /** Which template new clips start with: one of the person's, or one of plan.video's. */
 type NewClipsRow = { id: typeof NEW_CLIPS; template: string; updatedAt: string };
 
-/** A text style the person made, for captions and titles. */
-export type TextStyleRow = { id: string; kind: "text-style"; style: OwnStyle; createdAt: string; updatedAt: string };
+/** A text style the person made, for captions and titles. Without a `name`, it's shown by its place in the list. */
+export type TextStyleRow = { id: string; kind: "text-style"; name?: string; style: OwnStyle; createdAt: string; updatedAt: string };
 
 /**
  * What the person last chose in Find clips, for the next scan. `streamer` is the name they gave the channel
@@ -301,7 +301,7 @@ export function isClipTemplateRow(value: unknown): value is ClipTemplateRow {
   if (typeof row.id !== "string" || !row.id || typeof row.updatedAt !== "string") return false;
   if (row.id === NEW_CLIPS) return isText((row as NewClipsRow).template, 80);
   if (row.id === SCAN_SETTINGS) return isScanSettings(row);
-  if ("kind" in row) return row.kind === "text-style" && typeof row.createdAt === "string" && isOwnStyle(row.style);
+  if ("kind" in row) return row.kind === "text-style" && typeof row.createdAt === "string" && (row.name === undefined || isText(row.name, MOST_TEMPLATE_LETTERS)) && isOwnStyle(row.style);
   const template = row as ClipTemplate;
   return isText(template.name, MOST_TEMPLATE_LETTERS) && !!template.name.trim() && typeof template.createdAt === "string" && isClipLook(template);
 }
@@ -427,12 +427,14 @@ export const myTextStyles = (): TextStyleRow[] =>
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
 /** Saves a new style, or over the one with `id`. Undefined when there are too many or nothing is loaded to save to. */
-export function saveTextStyle(style: OwnStyle, id?: string): TextStyleRow | undefined {
+export function saveTextStyle(style: OwnStyle, id?: string, name = ""): TextStyleRow | undefined {
   if (!loadedKey) return;
   const now = new Date().toISOString();
   const before = id ? myTextStyles().find((row) => row.id === id) : undefined;
   if (!before && myTextStyles().length >= MOST_TEXT_STYLES) return;
-  const row: TextStyleRow = before ? { ...before, style: structuredClone(style), updatedAt: now } : { id: crypto.randomUUID(), kind: "text-style", style: structuredClone(style), createdAt: now, updatedAt: now };
+  const named = name.trim().slice(0, MOST_TEMPLATE_LETTERS);
+  const { name: _old, ...kept } = before ?? { id: crypto.randomUUID(), kind: "text-style" as const, createdAt: now };
+  const row: TextStyleRow = { ...kept, ...(named ? { name: named } : {}), style: structuredClone(style), updatedAt: now };
   write((current) => (before ? current.map((entry) => (entry.id === row.id ? row : entry)) : [...current, row]));
   return row;
 }

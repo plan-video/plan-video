@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// The caption or title styles to pick from, the person's own first, with the way to make, change and delete theirs.
+// The caption or title styles to pick from, the person's own before plan.video's, with the way to make, change and delete theirs.
 
 import Pencil from "lucide-solid/icons/pencil";
 import Plus from "lucide-solid/icons/plus";
@@ -47,11 +47,11 @@ export function StyleGrid(props: { for: StyleFor; picked: string; none?: boolean
   });
   const tileHeight = () => (props.large ? "min-h-0 flex-1 ring-offset-(--plane-surface-2)" : props.for === "captions" ? "h-12" : "h-14");
   const hover = (pick: string) => (props.onTry ? (on: boolean) => props.onTry!(on ? pick : null) : undefined);
-  const tile = () => (props.large ? { class: tileHeight(), size: Math.min(26, Math.max(13, tileWidth() * (props.for === "captions" ? 0.115 : 0.12))), backdrop: props.picture } : undefined);
+  const tile = () => (props.large ? { class: tileHeight(), size: Math.min(26, Math.max(13, tileWidth() * (props.for === "captions" ? 0.115 : 0.12))), backdrop: props.picture, label: "text-[13px]" } : undefined);
 
-  const save = (style: OwnStyle) => {
+  const save = (style: OwnStyle, name: string) => {
     const id = editing()?.row?.id;
-    const row = saveTextStyle(style, id);
+    const row = saveTextStyle(style, id, name);
     if (!row) {
       toast.error(t("You can keep up to {count} styles. Delete one to make another.", { count: MOST_TEXT_STYLES }));
       return;
@@ -68,17 +68,20 @@ export function StyleGrid(props: { for: StyleFor; picked: string; none?: boolean
     toast(t("Style deleted"), { action: { label: t("Undo"), onClick: () => restoreClipTemplateRows(gone) } });
   };
 
+  const numbered = (index: number) => t("Style {number}", { number: index + 1 });
+  const create = (
+    <Tile label={t("Create a style")} class={tileHeight()} labelClass={tile()?.label} onPick={() => setEditing({})}>
+      <span class="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
+        <Plus class="size-4" />
+      </span>
+    </Tile>
+  );
   const yours = (
     <>
-      <Tile label={t("Create a style")} class={tileHeight()} onPick={() => setEditing({})}>
-        <span class="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground">
-          <Plus class="size-4" />
-        </span>
-      </Tile>
       <For each={myTextStyles()}>
         {(row, index) => (
           <div class="group/own relative grid min-w-0">
-            <Tile label={t("Style {number}", { number: index() + 1 })} active={props.picked === OWN_PICK + row.id} class={tileHeight()} backdrop={tile()?.backdrop} onHover={hover(OWN_PICK + row.id)} onPick={() => props.onPick(OWN_PICK + row.id, row.style)}>
+            <Tile label={row.name || numbered(index())} active={props.picked === OWN_PICK + row.id} class={tileHeight()} labelClass={tile()?.label} backdrop={tile()?.backdrop} onHover={hover(OWN_PICK + row.id)} onPick={() => props.onPick(OWN_PICK + row.id, row.style)}>
               <OwnSample style={row.style} for={props.for} size={tile()?.size} />
             </Tile>
             <button
@@ -97,7 +100,7 @@ export function StyleGrid(props: { for: StyleFor; picked: string; none?: boolean
   );
   const none = (
     <Show when={props.none}>
-      <Tile label={t("None")} active={props.picked === NO_STYLE} class={tileHeight()} onHover={hover(NO_STYLE)} onPick={() => props.onPick(NO_STYLE)}>
+      <Tile label={t("None")} active={props.picked === NO_STYLE} class={tileHeight()} labelClass={tile()?.label} onHover={hover(NO_STYLE)} onPick={() => props.onPick(NO_STYLE)}>
         <X class="size-5 text-white/70" />
       </Tile>
     </Show>
@@ -116,15 +119,18 @@ export function StyleGrid(props: { for: StyleFor; picked: string; none?: boolean
   );
   return (
     <>
-      <div ref={grid} role="radiogroup" aria-label={t("Style")} class={cx("grid gap-x-2 gap-y-3", props.large && "flex-1 auto-rows-[minmax(6.5rem,1fr)] [&_button]:text-xs", props.class ?? "grid-cols-3")}>
-        {yours}
+      <div ref={grid} role="radiogroup" aria-label={t("Style")} class={cx("grid gap-x-2 gap-y-3", props.large && "flex-1 auto-rows-[minmax(6.5rem,1fr)]", props.class ?? "grid-cols-3")}>
+        {create}
         {none}
+        {yours}
         {builtIn}
       </div>
       <TextStyleEditor
         open={!!editing()}
         for={props.for}
         style={editing()?.row?.style}
+        name={editing()?.row?.name ?? ""}
+        unnamed={numbered(editing()?.row ? myTextStyles().indexOf(editing()!.row!) : myTextStyles().length)}
         picture={props.picture}
         onSave={save}
         onDelete={editing()?.row ? remove : undefined}

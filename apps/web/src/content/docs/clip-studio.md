@@ -13,7 +13,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     Give the **Streamer name** and a few words **About the streamer**, such as "she/her, Valorant main", so titles get them right. Write **How titles and captions are written** in your own words, or start from **Hype**, **Chill**, **Funny** or **Professional**. **Language** writes them in another language than the stream's. All of it is optional, and kept for next time.
   </Step>
   <Step title="Pick the styles">
-    Press **Find clips** to start with the styles you used last time, or **Pick styles** first: pick a caption style, press **Next**, pick a title style, then press **Find clips**. **None** leaves the captions or the title off. Point at a style to see it on the clip on the left, and use the step names at the bottom to go back.
+    Press **Pick styles**, pick a caption style, press **Next**, pick a title style, then press **Find clips**. The styles you used last time are already picked. **None** leaves the captions or the title off. Point at a style to see it on the clip on the left, and use the step names at the bottom to go back.
   </Step>
   <Step title="Let it look">
     plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail. You also get an email with a link straight to the clips, so you can close plan.video and come back later. To get it only when plan.video is closed, or never, change **Clips ready** in **Settings → Emails**.
@@ -89,7 +89,7 @@ On a caption line or in **Media**, your own files can be GIFs and videos too. Or
 
 ### Your own caption and title styles
 
-Next to the styles in **Captions** and **Hook**, and when you find clips, **Create a style** makes one of your own. Pick a font, its weight, italic, capitals and letter spacing, then add what you want under **Colors and effects**: the fill, an outline and a second one around it, a shadow, a glow, a background behind each line and, for captions, a colour for the word being said. The preview shows it over your stream, or on dark, grey or light. **Save style** puts it first among the styles, kept with your account for every clip. Point at one and press the pencil to change or delete it: clips that already use it keep their look.
+Next to the styles in **Captions** and **Hook**, and when you find clips, **Create a style** makes one of your own. Give it a name if you like, pick a font, its weight, italic, capitals and letter spacing, then add what you want under **Colors and effects**: the fill, an outline and a second one around it, a shadow, a glow, a background behind each line and, for captions, a colour for the word being said. The preview shows it over your stream, or on dark, grey or light. **Save style** puts it right after **None**, ahead of plan.video's styles, kept with your account for every clip. Point at one and press the pencil to change or delete it: clips that already use it keep their look.
 
 ### The timeline
 
