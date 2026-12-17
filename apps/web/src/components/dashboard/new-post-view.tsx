@@ -648,6 +648,41 @@ const SENDABLE_PARTS: readonly VodPart["state"][] = ["suggested", "dismissed", "
 /** What the part's thumbnail looks like: the template drawn, the picked picture, or Twitch's still while those load. */
 const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.url : draft.thumb === "template" ? draft.drawn : null) ?? draft.part.stream.thumb ?? undefined;
 
+/** A part's edits, kept for the tab so a reload opens it as it was. A picture of your own can't be kept, so it falls back to the template. */
+type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
+  youtube: Composer["settings"]["youtube"];
+  account: string | null;
+  template: ThumbDesign | null;
+  thumb: VodDraft["thumb"];
+};
+const keptKey = (part: string) => `plan.vod-draft.${part}`;
+
+function keptVod(part: string): KeptVod | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
+  } catch {
+    return null;
+  }
+}
+
+function keepVod(draft: VodDraft) {
+  const kept: KeptVod = {
+    caption: post.caption,
+    when: post.when,
+    day: post.day,
+    time: post.time,
+    youtube: post.settings.youtube,
+    account: post.accounts.youtube?.[0] ?? null,
+    template: draft.template,
+    thumb: draft.thumb === "upload" ? (draft.template ? "template" : "none") : draft.thumb,
+  };
+  try {
+    sessionStorage.setItem(keptKey(draft.part.id), JSON.stringify(kept));
+  } catch {
+    // Storage can be full or blocked; the part still opens fresh.
+  }
+}
+
 function dropVodPictures() {
   if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
   if (post.vod?.upload) URL.revokeObjectURL(post.vod.upload.url);
@@ -668,7 +703,8 @@ async function openVodPart(id: string) {
     return moment ? [`${dayKeyAt(moment)} ${clockAt(moment)}`] : [];
   });
   const earlier = part.post;
-  const account = earlier?.account ?? settings.account;
+  const kept = keptVod(part.id);
+  const account = kept?.account ?? earlier?.account ?? settings.account;
   const fresh = freshComposer(["youtube"], "video");
   for (const item of [...allMedia(), ...threadMedia()]) releaseMedia(item);
   dropVodPictures();
@@ -676,19 +712,29 @@ async function openVodPart(id: string) {
     reconcile({
       ...fresh,
       accounts: account ? { youtube: [account] } : accountsForPlatforms(["youtube"]),
-      caption: earlier?.description ?? fillTemplate(settings.description, facts),
+      caption: kept?.caption ?? earlier?.description ?? fillTemplate(settings.description, facts),
       signature: false,
       settings: {
         ...fresh.settings,
-        youtube: {
+        youtube: kept?.youtube ?? {
           title: youtubeTitle(earlier?.title ?? fillTemplate(settings.title, facts)),
           privacy: earlier?.privacy ?? settings.privacy,
           madeForKids: earlier?.madeForKids ?? false,
           tags: [...(earlier?.tags ?? [])],
         },
       },
-      when: nextQueueTimes(1, { alsoHeld: held })[0] ? "queue" : fresh.when,
-      vod: { part, channel, facts, template, turn: turnOf(part, parts), thumb: template ? "template" : "none", drawn: null, upload: null, held },
+      ...(kept ? { when: kept.when, day: kept.day, time: kept.time } : { when: nextQueueTimes(1, { alsoHeld: held })[0] ? "queue" : fresh.when }),
+      vod: {
+        part,
+        channel,
+        facts,
+        template: kept && template ? kept.template : template,
+        turn: turnOf(part, parts),
+        thumb: kept && template ? kept.thumb : template ? "template" : "none",
+        drawn: null,
+        upload: null,
+        held,
+      },
     }),
   );
   setEditing("all");
@@ -1028,12 +1074,23 @@ export function DashboardNewPostView() {
     on(
       () => params.vod,
       (id) => {
-        if (typeof id !== "string" || !id) return;
-        setParams({ vod: undefined }, { replace: true });
-        void openVodPart(id).catch((error) => toast.error(t("That part couldn't be opened"), { description: error instanceof Error ? error.message : String(error) }));
+        if (typeof id !== "string" || !id || id === post.vod?.part.id) return;
+        void openVodPart(id)
+          .catch((error) => toast.error(t("That part couldn't be opened"), { description: error instanceof Error ? error.message : String(error) }))
+          .finally(() => {
+            if (post.vod?.part.id !== id) setParams({ vod: post.vod?.part.id }, { replace: true });
+          });
       },
     ),
   );
+  // The part stays in the address while it's open, so a reload opens it again.
+  createEffect(on(() => post.vod?.part.id, (id) => setParams({ vod: id, ...(id ? {} : { thumbnail: undefined }) }, { replace: true }), { defer: true }));
+  onMount(() => {
+    if (post.vod && !params.vod) setParams({ vod: post.vod.part.id }, { replace: true });
+  });
+  createEffect(() => {
+    if (post.vod) keepVod(post.vod);
+  });
   onMount(() => {
     const made = projectVideo;
     if (!made) return;
@@ -1384,6 +1441,7 @@ export function DashboardNewPostView() {
       const channel = await sendVodPart(draft, at);
       track(at ? "vod_part_scheduled" : "vod_part_sent", { queued: post.when === "queue" });
       toast.success(at ? t("{title} goes up on {channel} at {time}", { title, channel, time: formatWhen(at) }) : t("{title} goes up on {channel} once it's cut", { title, channel }));
+      sessionStorage.removeItem(keptKey(draft.part.id));
       savedMark = contentMark();
       reset();
       setParams({ dashboard: "vods" });
