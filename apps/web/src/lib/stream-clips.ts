@@ -71,6 +71,13 @@ export type StreamMoment = {
  * Listening's `part` and the `share` of it done; hearing a whole stream counts the seconds `heard` `of` all there are.
  * `kills`: Valorant's killfeed still being read for multi-kills once everything else is heard.
  */
+/** A stream's picture `width` wide: Twitch's are made at any size, named like `thumb0-1280x720.jpg`, and others come in one. */
+export function streamPicture(url: string | null | undefined, width: number): string | null {
+  if (!url) return null;
+  if (!/^https:\/\/static-cdn\.jtvnw\.net\//.test(url)) return url;
+  return url.replace(/-\d+x\d+\.jpg$/, `-${width}x${Math.round((width * 9) / 16)}.jpg`);
+}
+
 export type ScanStep =
   | { step: "waiting"; ahead: number }
   | { step: "listening"; part?: "sound" | "chat" | "loudness"; share?: number }
@@ -88,13 +95,15 @@ export type HeardWord = [text: string, start: number, end: number, speaker?: str
 export type Heard = { words: HeardWord[]; spans: [number, number][]; quiet?: string[] };
 
 /** `chatAsked`: how many moments chat asked for with a chat command. */
-export type ScanResult = { video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; note?: string };
+/** `id` is the scan's place in the person's queue, cleared once its clips are saved. */
+export type ScanResult = { id?: string; video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; note?: string };
 
 type Line =
+  | { type: "scan"; id: string }
   | { type: "video"; video: StreamVideo }
   | ({ type: "step" } & ScanStep)
   | ({ type: "done" } & ScanResult)
-  | { type: "error"; status: number; error: string };
+  | { type: "error"; id?: string; status: number; error: string };
 
 export class ClipsRefused extends Error {
   constructor(
@@ -102,6 +111,8 @@ export class ClipsRefused extends Error {
     readonly out: ClipsOut | null = null,
     /** The server's answer, when it gave one. */
     readonly status?: number,
+    /** The failed scan's place in the person's queue. */
+    readonly id?: string,
   ) {
     super(message);
   }
@@ -123,15 +134,44 @@ export async function refusal(response: Response): Promise<ClipsRefused> {
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }), null, response.status);
 }
 
-/** Stops the person's scan on the server; leaving the page doesn't. */
-export async function stopScanning(): Promise<void> {
-  await fetch("/api/clips/scan", { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
+/** Stops the person's running scan on the server, which moves on to the next in their queue; leaving the page doesn't. With `id`, only while that scan is still the one running. */
+export async function stopScanning(id?: string): Promise<void> {
+  const which = id ? `?${new URLSearchParams({ id, stop: "1" })}` : "";
+  await fetch(`/api/clips/scan${which}`, { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
+}
+
+/** What the person picked, as Find clips showed it, for a queued scan to show until it names the stream. */
+export type ScanShown = { title: string; poster?: string | null; channel?: string; game?: string; seconds?: number };
+/** The caption and title styles picked for a scan's clips, as scan settings name them; the page puts them on the clips it saves. */
+export type ScanStyles = { captions: string; title: string };
+/** A scan in the person's queue on the server. */
+export type QueuedScan = { id: string; link: string; find: ScanFind; range?: ScanRange; styles?: ScanStyles; shown?: ScanShown };
+/** A scan that finished while no page followed it: what it found, or why it failed, until a page saves it. */
+export type FinishedScan = QueuedScan & { clipWords: string[]; chatCommands: string[]; again?: boolean; result?: ScanResult; error?: { status: number; error: string; code?: string } };
+/** The person's scans: the one running, those waiting their turn, and those finished but not yet saved. */
+export type ScanQueue = { scan: (QueuedScan & { clipWords: string[]; chatCommands: string[]; video?: StreamVideo }) | null; queue: QueuedScan[]; found: FinishedScan[] };
+
+/** The person's scans on the server, or null when they can't be read. */
+export async function readScans(): Promise<ScanQueue | null> {
+  const response = await fetch("/api/clips/scan", { headers: { Authorization: `Bearer ${await token()}` } }).catch(() => null);
+  if (!response?.ok) return null;
+  const body = (await response.json().catch(() => null)) as Partial<ScanQueue> | null;
+  return body ? { scan: body.scan ?? null, queue: body.queue ?? [], found: body.found ?? [] } : null;
+}
+
+/** Takes a waiting scan out of the queue, or clears a finished one once its clips are saved. */
+export async function removeScan(id: string): Promise<void> {
+  const response = await fetch(`/api/clips/scan?${new URLSearchParams({ id })}`, { method: "DELETE", headers: { Authorization: `Bearer ${await token()}` } });
+  if (!response.ok) throw await refusal(response);
 }
 
 /** What a scan finds: viral moments, the streamer's multi-kills (highlights), or both. */
 export type ScanFind = "both" | "viral" | "highlights";
 /** The part of a broadcast a scan looks in, in seconds. */
 export type ScanRange = { from: number; to: number };
+
+/** How the person wants the titles and captions written, in their words; `language` is a language's code, left out for the stream's own. */
+export type ScanWriting = { streamer?: string; about?: string; style?: string; language?: string };
 
 /** Whether multi-kills can be found in a broadcast: Valorant, by its category, or its title where there's none. */
 export const findsHighlights = (video: { game?: string; title?: string }) => /valorant/i.test(video.game || "") || (!video.game && /valorant/i.test(video.title || ""));
@@ -154,6 +194,7 @@ export async function scanStream(
   link: string,
   {
     onAccepted,
+    onScan,
     onVideo,
     onStep,
     signal,
@@ -162,8 +203,14 @@ export async function scanStream(
     chatCommands = [],
     find = "both",
     range,
+    shown,
+    onQueued,
+    writing,
+    styles,
   }: {
     onAccepted?: () => void;
+    /** The running scan's id, for stopping that one and no other. */
+    onScan?: (id: string) => void;
     onVideo?: (video: StreamVideo) => void;
     onStep?: (step: ScanStep) => void;
     signal?: AbortSignal;
@@ -172,14 +219,31 @@ export async function scanStream(
     chatCommands?: string[];
     find?: ScanFind;
     range?: ScanRange;
+    shown?: ScanShown;
+    writing?: ScanWriting;
+    styles?: ScanStyles;
+    /** The scan waits behind the person's others; scanStream then resolves to null. */
+    onQueued?: (queued: { id: string; ahead: number }) => void;
   } = {},
-): Promise<ScanResult> {
+): Promise<ScanResult | null> {
   let response: Response;
   try {
     response = await fetch("/api/clips/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ link, language: language(), ...captionWords(), ...(again ? { again: true } : {}), ...(clipWords.length ? { clipWords } : {}), ...(chatCommands.length ? { chatCommands } : {}), ...(find !== "both" ? { find } : {}), ...(range ? { range } : {}) }),
+      body: JSON.stringify({
+        link,
+        language: language(),
+        ...captionWords(),
+        ...(again ? { again: true } : {}),
+        ...(clipWords.length ? { clipWords } : {}),
+        ...(chatCommands.length ? { chatCommands } : {}),
+        ...(find !== "both" ? { find } : {}),
+        ...(range ? { range } : {}),
+        ...(shown ? { shown } : {}),
+        ...(writing && Object.values(writing).some(Boolean) ? { writing } : {}),
+        ...(styles && (styles.captions || styles.title) ? { styles } : {}),
+      }),
       signal,
     });
   } catch (error) {
@@ -187,6 +251,12 @@ export async function scanStream(
     throw new ClipsRefused(t("Couldn't reach plan.video. Try again in a moment."));
   }
   if (!response.ok || !response.body) throw await refusal(response);
+  if (response.status === 202) {
+    const queued = (await response.json().catch(() => null)) as { id?: string; ahead?: number } | null;
+    if (!queued?.id) throw new ClipsRefused(t("Finding clips failed. Try again."));
+    onQueued?.({ id: queued.id, ahead: queued.ahead ?? 0 });
+    return null;
+  }
   onAccepted?.();
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -201,10 +271,11 @@ export async function scanStream(
       buffered = buffered.slice(newline + 1);
       if (!text.trim()) continue;
       const line = JSON.parse(text) as Line;
-      if (line.type === "video") onVideo?.(line.video);
+      if (line.type === "scan") onScan?.(line.id);
+      else if (line.type === "video") onVideo?.(line.video);
       else if (line.type === "step") onStep?.(line);
-      else if (line.type === "error") throw new ClipsRefused(line.error);
-      else if (line.type === "done") return { video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, note: line.note };
+      else if (line.type === "error") throw new ClipsRefused(line.error, null, line.status, line.id);
+      else if (line.type === "done") return { id: line.id, video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, note: line.note };
     }
   }
   throw new ClipsRefused(t("The connection closed before the clips were found. Try again."));

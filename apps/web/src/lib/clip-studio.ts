@@ -29,7 +29,8 @@ import { voiceoverWords, type CaptionVoice, type ClipSoundEffect, type HookVoice
 
 import { NEUTRAL_GRADE, gradePrimitives, type GradeValues } from "@plan.video/runtime";
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
-import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
+import type { CaptionPreset, TextLookName, WrittenLook } from "@plan.video/jsx";
+import { writtenLook, type OwnStyle } from "@/lib/text-styles";
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
@@ -40,7 +41,7 @@ export type ClipCaptionStyle = {
   id: string;
   label: string;
   preset: CaptionPreset;
-  look?: TextLookName;
+  look?: TextLookName | WrittenLook;
   colors?: string[];
   /** Px on the 1080-wide frame. */
   size: number;
@@ -69,6 +70,24 @@ export const CLIP_CAPTION_STYLES: ClipCaptionStyle[] = [
 export const CAPTION_COLORS = ["#FFFFFF", "#FFE14D", "#4ADE80", "#38BDF8", "#F472B6", "#FB923C"];
 
 export const captionStyle = (id: string): ClipCaptionStyle => CLIP_CAPTION_STYLES.find((style) => style.id === id) ?? CLIP_CAPTION_STYLES[0]!;
+
+/** The caption style id for one the person made, which the captions then carry in `own`. */
+export const OWN_CAPTIONS = "own";
+
+/** A style someone made: the word being said lights up when it has a colour for it. */
+export const ownCaptionStyle = (own: OwnStyle): ClipCaptionStyle => ({
+  id: OWN_CAPTIONS,
+  label: msg("Your style"),
+  preset: own.lit ? "spotlight" : "classic",
+  look: writtenLook(own),
+  ...(own.lit ? { colors: [own.lit] } : {}),
+  size: 72,
+  words: 3,
+});
+
+/** The captions' style, theirs included. */
+export const captionStyleOf = (captions: Pick<ClipEdit["captions"], "style" | "own">): ClipCaptionStyle =>
+  captions.style === OWN_CAPTIONS && captions.own ? ownCaptionStyle(captions.own) : captionStyle(captions.style);
 
 /** Two to a row in the Hook tab; looks without a gradient, so the preview draws them as the video does. */
 export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
@@ -105,6 +124,8 @@ type ClipHook = ClipEdit["hook"];
 
 /** Hooks saved before these settings have none of them. */
 export const hookLookOf = (hook: ClipHook): TextLookName => HOOK_LOOKS.find((entry) => entry.look === hook.look)?.look ?? "hook";
+/** The hook's look as the project takes it: a style the person made, written out, or a look's name. */
+export const hookLookKey = (hook: ClipHook): TextLookName | WrittenLook => (hook.own ? writtenLook(hook.own) : hookLookOf(hook));
 /** Null when the hook places itself. Clips and templates saved before it could still hold the old fixed spot. */
 export const hookYOf = (hook: ClipHook): number | null => (hook.y === null || hook.y === HOOK_Y ? null : hook.y);
 export const hookMotionOf = (hook: ClipHook): HookMotion => HOOK_MOTIONS.find((entry) => entry.id === hook.motion)?.id ?? "pop";
@@ -146,7 +167,7 @@ export type ClipEdit = {
    * `tracks`: the upload's audio tracks the words are heard on, from 1, the first heard first; unset, its main one.
    * `track`: the one track saved before several could be picked.
    */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number };
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number; own?: OwnStyle };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
@@ -154,7 +175,8 @@ export type ClipEdit = {
   /** What was heard on the upload's audio tracks that are off, by track number, so turning one back on costs nothing. */
   heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
+  /** `own`: a style the person made, in place of `look`. */
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
   caption: string;
   score: number | null;
@@ -651,7 +673,7 @@ export const clipTranscript = (clip: ClipEdit): Transcript => segmentWords(capti
 
 export function postCaptions(clip: ClipEdit): PostCaptions | null {
   if (!clip.captions.on) return null;
-  const style = captionStyle(clip.captions.style);
+  const style = captionStyleOf(clip.captions);
   return {
     preset: style.preset,
     ...(style.look ? { look: style.look } : {}),
@@ -671,7 +693,7 @@ export function postHook(clip: ClipEdit): PostHook | null {
     seconds: hook.seconds,
     size: hook.size,
     ...(hookYOf(hook) !== null ? { y: hookYOf(hook)! } : {}),
-    look: hookLookOf(hook),
+    look: hookLookKey(hook),
     ...(hook.color ? { fill: hook.color } : {}),
     motion: hookMotionOf(hook),
     ...(hook.sounds ? { sounds: true, ...(hook.volume !== undefined ? { volume: hook.volume } : {}) } : {}),

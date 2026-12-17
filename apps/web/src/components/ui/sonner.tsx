@@ -38,6 +38,8 @@ export const Toaster = (props: Parameters<typeof Sonner>[0]) => {
         },
       }}
       containerAriaLabel={t("Notifications")}
+      // A modal dialog turns pointer events off on the body; a toast's Undo has to stay clickable over one.
+      style={{ "pointer-events": "auto" }}
       {...props}
     />
   )

@@ -191,6 +191,36 @@ export async function userFor(req, env) {
   return known;
 }
 
+const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The person a stream scan from services/clips is for. A queued scan runs after their sign-in has run out, so
+ * clips names them with SCAN_KEY instead; such a request can only listen for a scan, never make captions.
+ */
+async function scanPersonFor(req, env) {
+  const person = String(req.headers["x-scan-person"] ?? "");
+  const use = req.headers["x-caption-use"];
+  if (!fromClips(req, env) || !PERSON.test(person) || (use !== "scan" && use !== "scan-words")) throw new Refused(401, "Sign in to generate captions.");
+  const cached = sessions.get(`scan:${person}`);
+  if (cached && cached.until > Date.now()) return cached.user;
+  const res = await supabaseCall(env, "/rest/v1/rpc/scan_person", env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person }) }).catch(() => null);
+  if (!res?.ok) throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
+  const row = await res.json().catch(() => null);
+  if (!row) throw new Refused(401, "Sign in to generate captions.");
+  if (env.requireInvite && row.has_access !== true) throw new Refused(403, "This account hasn't been let in yet.");
+  const known = {
+    id: person,
+    token: null,
+    vouched: true,
+    level: Number(row.access_level) || 1,
+    trial: Date.parse(row.trial_until ?? "") > Date.now(),
+    bonus: Math.max(0, Math.trunc(Number(row.bonus_scans) || 0)),
+  };
+  if (sessions.size > 5000) sessions.clear();
+  sessions.set(`scan:${person}`, { user: known, until: Date.now() + 60_000 });
+  return known;
+}
+
 /** For the admin page: the ElevenLabs plan behind Auto-captions. Anyone not in public.admins is told the route doesn't exist. */
 export async function handleUsage(req, res, env) {
   if (req.method !== "GET") throw new Refused(405, "Use GET.");
@@ -265,6 +295,12 @@ const unheardKey = (user, meter) => `${user.id}:${meter.monthly ? thisMonth() : 
 
 /** Refuses when the count can't be read, since every caption costs. */
 async function usedSeconds(env, user, meter) {
+  if (user.vouched) {
+    const res = await supabaseCall(env, "/rest/v1/rpc/scan_seconds_used", env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person: user.id, unpaid: meter === UNPAID_SCANS }) }).catch(() => null);
+    const used = res?.ok ? Number(await res.json().catch(() => NaN)) : NaN;
+    if (!Number.isFinite(used)) throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
+    return used - (unheard.get(unheardKey(user, meter)) ?? 0);
+  }
   const month = meter.monthly ? `&month=eq.${thisMonth()}` : "";
   const res = await supabaseCall(env, `/rest/v1/${meter.table}?select=seconds&user_id=eq.${user.id}${month}`, user.token).catch(() => null);
   if (!res?.ok) throw new Refused(503, "Captions aren't available right now. Try again in a moment.");
@@ -290,10 +326,9 @@ export async function oneAtATime(userId, work) {
 }
 
 async function countSeconds(env, user, amount, meter) {
-  const res = await supabaseCall(env, `/rest/v1/rpc/${meter.add}`, user.token, {
-    method: "POST",
-    body: JSON.stringify({ amount }),
-  }).catch(() => null);
+  const res = user.vouched
+    ? await supabaseCall(env, "/rest/v1/rpc/add_scan_seconds_for", env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person: user.id, amount, unpaid: meter === UNPAID_SCANS }) }).catch(() => null)
+    : await supabaseCall(env, `/rest/v1/rpc/${meter.add}`, user.token, { method: "POST", body: JSON.stringify({ amount }) }).catch(() => null);
   const total = res?.ok ? Number(await res.json().catch(() => NaN)) : NaN;
   if (!Number.isFinite(total)) {
     console.error(`transcribe: couldn't count ${amount}s of captions for ${user.id} (${res?.status ?? "no answer"})`);
@@ -368,7 +403,7 @@ export async function handleTranscribe(req, res, env) {
     return;
   }
 
-  const user = await userFor(req, env);
+  const user = req.headers["x-scan-person"] ? await scanPersonFor(req, env) : await userFor(req, env);
   // A scene is sent once per audible clip, and once more as a mix if a clip can't be read. A stream scan
   // sends up to 36 stretches, or a long stream in 10-minute pieces when it listens for clip words.
   limit(`transcribe:${user.id}`, 240, 600);

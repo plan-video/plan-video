@@ -205,13 +205,14 @@ export function budgetsFor(tool, user, req, env) {
       message: team ? tool.messages.team : tool.messages.person,
     },
   ];
+  // A vouched scan comes from clips' own address, so it isn't held to one network's share.
+  if (level === 1 && !user.vouched) {
+    const network = createHmac("sha256", signingKey(env)).update(`network\n${clientIp(req)}`).digest("base64url").slice(0, 22);
+    budgets.push({ name: `agent-spend-network:${network}`, max: Number(env.networkBudget) || DEFAULT_NETWORK_BUDGET, message: tool.messages.network });
+  }
   if (level === 1) {
     const share = typeof env.freeShare === "number" && env.freeShare >= 0 && env.freeShare <= 1 ? env.freeShare : DEFAULT_FREE_SHARE;
-    const network = createHmac("sha256", signingKey(env)).update(`network\n${clientIp(req)}`).digest("base64url").slice(0, 22);
-    budgets.push(
-      { name: `agent-spend-network:${network}`, max: Number(env.networkBudget) || DEFAULT_NETWORK_BUDGET, message: tool.messages.network },
-      { name: "agent-spend-free", max: Math.floor(site * share), message: tool.messages.free },
-    );
+    budgets.push({ name: "agent-spend-free", max: Math.floor(site * share), message: tool.messages.free });
   }
   budgets.push({ name: "agent-spend", max: site, message: tool.messages.site });
   return budgets;
@@ -312,6 +313,30 @@ export async function userFor(req, env) {
   const known = { id: user.id, level, team: level > 1 ? null : await teamOwnerOf(env, user.id, token) };
   if (sessions.size > 5000) sessions.clear();
   sessions.set(token, { user: known, until: Date.now() + 60_000 });
+  return known;
+}
+
+const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The person a stream scan from services/clips is for. A queued scan runs after their sign-in has run out,
+ * so clips names them with SCAN_KEY; only finding clips takes its word. Its budgets go by the person alone.
+ */
+export async function scanPersonFor(req, env) {
+  const person = String(req.headers["x-scan-person"] ?? "");
+  const sent = Buffer.from(String(req.headers["x-scan-key"] ?? ""));
+  const key = Buffer.from(env.scanKey ?? "");
+  if (!key.length || sent.length !== key.length || !timingSafeEqual(sent, key) || !PERSON.test(person)) throw new Refused(401, "Sign in to use the Assistant.");
+  const cached = sessions.get(`scan:${person}`);
+  if (cached && cached.until > Date.now()) return cached.user;
+  const res = await supabaseCall(env, "/rest/v1/rpc/scan_person", env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person }) }).catch(() => null);
+  if (!res?.ok) throw new Refused(503, "The Assistant isn't available right now. Try again in a moment.");
+  const row = await res.json().catch(() => null);
+  if (!row) throw new Refused(401, "Sign in to use the Assistant.");
+  if (env.requireInvite && row.has_access !== true) throw new Refused(403, "This account hasn't been let in yet.");
+  const known = { id: person, level: Math.min(4, Math.max(1, Math.trunc(Number(row.access_level)) || 1)), team: null, vouched: true };
+  if (sessions.size > 5000) sessions.clear();
+  sessions.set(`scan:${person}`, { user: known, until: Date.now() + 60_000 });
   return known;
 }
 

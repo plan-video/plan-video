@@ -75,6 +75,16 @@ function fakes({ level = 1, trialUntil = null, bonus = 0, status = () => 200, ad
       monthScans.set(idOf(token), total);
       return Response.json(total);
     }
+    // What clips asks with SCAN_KEY for a person whose sign-in has run out.
+    if (url.startsWith(`${SUPABASE}/rest/v1/rpc/`) && ["scan_person", "scan_seconds_used", "add_scan_seconds_for"].includes(url.split("/").at(-1))) {
+      const { key, person, unpaid, amount } = JSON.parse(init.body);
+      if (key !== SCAN_KEY) return Response.json({ message: "Wrong scan key." }, { status: 403 });
+      const meter = unpaid ? scans : monthScans;
+      if (url.endsWith("/scan_person")) return Response.json({ access_level: level, trial_until: trialUntil, bonus_scans: bonus, has_access: true });
+      if (url.endsWith("/scan_seconds_used")) return Response.json(meter.get(person) ?? 0);
+      meter.set(person, (meter.get(person) ?? 0) + amount);
+      return Response.json(meter.get(person));
+    }
     if (url.startsWith(`${SUPABASE}/rest/v1/caption_usage`)) {
       const seconds = usage.get(idOf(token));
       return Response.json(seconds === undefined ? [] : [{ seconds }]);
@@ -420,6 +430,36 @@ test("only services/clips can spend Clip Studio's listening: a browser's scan he
     assert.equal((await send(run.url, tokenFor("browser"), 60)).status, 200, "plain captions still work");
   } finally {
     await run.close();
+  }
+});
+
+test("a queued scan from clips is heard for the person it names, with no sign-in; never without the key, and never for captions", async () => {
+  const person = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
+  const vouched = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Person": person };
+  const creator = await setup({ level: 2 });
+  try {
+    assert.equal((await send(creator.url, "expired", 60, vouched)).status, 200);
+    assert.equal(creator.fake.monthScans.get(person), 60, "counted on the person's monthly scan meter");
+    for (const headers of [{ ...vouched, "X-Scan-Key": "guess" }, { "X-Scan-Key": SCAN_KEY, "X-Scan-Person": person }, { ...vouched, "X-Scan-Person": "not-a-person" }]) {
+      assert.equal((await send(creator.url, "expired", 60, headers)).status, 401, JSON.stringify(headers));
+    }
+    assert.equal(creator.fake.monthScans.get(person), 60);
+    assert.equal(creator.fake.usage.size, 0, "no captions were made");
+    creator.fake.monthScans.set(person, 30 * 36 * 60);
+    const spent = await send(creator.url, "expired", 60, vouched);
+    assert.equal(spent.status, 402);
+    assert.equal(spent.body.code, "scans_spent");
+  } finally {
+    await creator.close();
+  }
+  const trial = await setup({ level: 2, trialUntil: new Date(Date.now() + 86_400_000).toISOString() });
+  const trying = "7a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d";
+  try {
+    assert.equal((await send(trial.url, "expired", 60, { ...vouched, "X-Scan-Person": trying })).status, 200);
+    assert.equal(trial.fake.scans.get(trying), 60, "a trial's scan counts on the unpaid meter");
+    assert.equal(trial.fake.monthScans.size, 0);
+  } finally {
+    await trial.close();
   }
 });
 

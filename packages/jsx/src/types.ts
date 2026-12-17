@@ -186,6 +186,9 @@ export type TextLookName =
   | "comic" | "cute" | "plain" | "soft" | "handwritten" | "ink"
   | "heavy" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box";
 
+/** A look written out in full as JSON (the runtime's `TextLook`), for one someone made rather than a named one. */
+export type WrittenLook = `{${string}`;
+
 export type CaptionPreset =
   | "classic"
   | "cascade"
@@ -760,7 +763,7 @@ export type CaptionsProps = IdentityProps & TimingProps & OffsetProps & Partial<
   /** Fills the caption preset's color slots in order; any CSS color, alpha is ignored. */
   colors?: string[];
   /** Replaces the preset's face, colour, outlines and shadows; the preset keeps its grouping, placement and word motion. */
-  look?: TextLookName;
+  look?: TextLookName | WrittenLook;
   /** Anchored to the top or bottom safe margin, or centred; the preset keeps the horizontal placement. Defaults to the preset's. */
   verticalAlign?: "top" | "center" | "bottom";
   /** Most words on screen at once (1 = one word at a time); a new line still starts at every sentence mark and pause. */

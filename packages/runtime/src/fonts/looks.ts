@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import type { WebFonts } from './fixtures';
+import { WebFonts } from './fixtures';
 
 /** Lengths are in ems of the font size, so a look is the same at any size. A `<captions look>` keeps its preset's grouping and motion but gives up its face, colour, outline and shadow. */
 export type TextLook = {
@@ -173,6 +173,18 @@ export const TEXT_LOOKS = {
 		strokes: [{ color: '#000000', width: 0.16 }],
 		shadows: [{ color: '#000000', blur: 0.2, y: 0.05, opacity: 0.6 }],
 	},
+	outline: {
+		font: 'Inter', weight: 800, size: 0.95,
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.16 }],
+		shadows: [{ color: '#000000', blur: 0.12, y: 0.05, opacity: 0.7 }],
+	},
+	loud: {
+		font: 'Inter', weight: 800, size: 0.95, textCase: 'upper', letterSpacing: -0.02,
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.14 }],
+		shadows: [{ color: '#000000', blur: 0, x: 0.05, y: 0.05 }],
+	},
 	italic: {
 		font: 'Rubik', weight: 700, size: 0.85, italic: true, leading: 0.78,
 		fill: WHITE,
@@ -202,6 +214,57 @@ export const TEXT_LOOKS = {
 
 export type TextLookId = keyof typeof TEXT_LOOKS;
 
+/** A look by name, or one written out in full as JSON, such as a style someone made. */
 export function getTextLook(id: string | undefined): TextLook | null {
-	return id !== undefined && Object.hasOwn(TEXT_LOOKS, id) ? TEXT_LOOKS[id as TextLookId] : null;
+	if (id === undefined) return null;
+	if (Object.hasOwn(TEXT_LOOKS, id)) return TEXT_LOOKS[id as TextLookId];
+	if (!id.startsWith('{')) return null;
+	let look = written.get(id);
+	if (look === undefined) {
+		look = readLook(id);
+		if (written.size >= MOST_WRITTEN) written.clear();
+		written.set(id, look);
+	}
+	return look;
+}
+
+const written = new Map<string, TextLook | null>();
+const MOST_WRITTEN = 200;
+
+const isNumber = (value: unknown, least: number, most: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= least && value <= most;
+const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(value);
+
+/** Null unless every part is one a look can have, so a file can't hand the renderer anything else. */
+function readLook(json: string): TextLook | null {
+	let value: Partial<Record<keyof TextLook, unknown>>;
+	try {
+		value = JSON.parse(json);
+	} catch {
+		return null;
+	}
+	if (!value || typeof value !== 'object') return null;
+	const { font, weight, italic, size, textCase, letterSpacing, fill, strokes, shadows, box, leading } = value;
+	const fillOk = isColor(fill) || (!!fill && typeof fill === 'object' && isColor((fill as { from: unknown }).from) && isColor((fill as { to: unknown }).to));
+	const strokesOk = strokes === undefined || (Array.isArray(strokes) && strokes.length <= 4 && strokes.every((stroke) => isColor(stroke?.color) && isNumber(stroke?.width, 0, 1)));
+	const shadowsOk =
+		shadows === undefined ||
+		(Array.isArray(shadows) &&
+			shadows.length <= 4 &&
+			shadows.every((shadow) => isColor(shadow?.color) && isNumber(shadow?.blur, 0, 3) && [shadow.x, shadow.y].every((at) => at === undefined || isNumber(at, -1, 1)) && (shadow.opacity === undefined || isNumber(shadow.opacity, 0, 1))));
+	if (
+		typeof font !== 'string' ||
+		!Object.hasOwn(WebFonts, font) ||
+		!isNumber(weight, 100, 900) ||
+		(italic !== undefined && typeof italic !== 'boolean') ||
+		!isNumber(size, 0.2, 3) ||
+		(textCase !== undefined && textCase !== 'upper' && textCase !== 'lower') ||
+		(letterSpacing !== undefined && !isNumber(letterSpacing, -0.2, 1)) ||
+		!fillOk ||
+		!strokesOk ||
+		!shadowsOk ||
+		(box !== undefined && !isColor(box)) ||
+		(leading !== undefined && !isNumber(leading, 0.5, 3))
+	)
+		return null;
+	return value as TextLook;
 }

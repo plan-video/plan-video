@@ -16,7 +16,8 @@ import { TAG_ANIMATIONS, TAG_LOGOS, TAG_LOOKS, type ClipTag } from "@/lib/clip-t
 
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import type { ChatIn, ClipChatLook } from "@/lib/clip-chat-messages";
-import { KILL_SIZE, killPlace, placedKills, type ClipEdit, type ClipLines, type KillNames } from "@/lib/clip-studio";
+import { CLIP_CAPTION_STYLES, HOOK_LOOKS, KILL_SIZE, OWN_CAPTIONS, killPlace, ownCaptionStyle, placedKills, type ClipEdit, type ClipLines, type KillNames } from "@/lib/clip-studio";
+import { isOwnStyle, type OwnStyle } from "@/lib/text-styles";
 import type { ChatPlatform } from "@/lib/live-chat";
 import type { HookMotion, PictureLoop } from "@/lib/post-builder";
 import type { SoundFxId } from "@/lib/sound-fx";
@@ -47,10 +48,24 @@ export type ClipTemplate = ClipLook & { id: string; name: string; createdAt: str
 /** Which template new clips start with: one of the person's, or one of plan.video's. */
 type NewClipsRow = { id: typeof NEW_CLIPS; template: string; updatedAt: string };
 
+/** A text style the person made, for captions and titles. */
+export type TextStyleRow = { id: string; kind: "text-style"; style: OwnStyle; createdAt: string; updatedAt: string };
+
+/**
+ * What the person last chose in Find clips, for the next scan. `streamer` is the name they gave the channel
+ * `channel`. `language` is a language's code, empty for the stream's own. `captions` and `title` are a style's
+ * id, `none`, or `own:` and a text style's id; empty leaves new clips as they'd start.
+ */
+export type ScanSettings = { streamer: string; channel: string; about: string; writing: string; language: string; captions: string; title: string };
+type ScanSettingsRow = ScanSettings & { id: typeof SCAN_SETTINGS; updatedAt: string };
+
 /** Kept as rows so the account merges them like the rest. */
-export type ClipTemplateRow = ClipTemplate | NewClipsRow;
+export type ClipTemplateRow = ClipTemplate | NewClipsRow | TextStyleRow | ScanSettingsRow;
 
 const NEW_CLIPS = "new-clips";
+const SCAN_SETTINGS = "scan-settings";
+export const MOST_TEXT_STYLES = 24;
+export const SCAN_LETTERS = { streamer: 60, about: 500, writing: 2000 };
 export const MOST_CLIP_TEMPLATES = 24;
 export const MOST_TEMPLATE_LETTERS = 40;
 
@@ -128,7 +143,7 @@ export function applyLook(clip: ClipEdit, look: ClipLook, anyLayout = false): Cl
 export function hasLook(clip: ClipEdit, look: ClipLook): boolean {
   const mine = lookOf(clip);
   const same = (a: ClipLook) =>
-    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds]);
+    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds, a.captions.own ?? null, a.hook.own ?? null]);
   const lines = (a: ClipLook) => JSON.stringify(a.lines && (a.lines.on ?? true) && a.lines.width > 0 ? [a.lines.width, a.lines.color, a.lines.opacity ?? 1, a.lines.places ?? "both"] : null);
   const tag = (a: ClipLook) => JSON.stringify(a.tag?.on ? a.tag : null);
   const json = (value: unknown) => JSON.stringify(value ?? null);
@@ -248,6 +263,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     !!captions &&
     typeof captions.on === "boolean" &&
     isText(captions.style) &&
+    (captions.own === undefined || isOwnStyle(captions.own)) &&
     isShare(captions.size) &&
     isColor(captions.color) &&
     isShare(captions.words) &&
@@ -258,6 +274,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     isShare(hook.size) &&
     (hook.y === null || isShare(hook.y)) &&
     (hook.look === undefined || isText(hook.look)) &&
+    (hook.own === undefined || isOwnStyle(hook.own)) &&
     isColor(hook.color) &&
     (hook.motion === undefined || (["drop", "pop", "slide", "words", "fade"] satisfies HookMotion[]).includes(hook.motion)) &&
     (hook.sounds === undefined || typeof hook.sounds === "boolean") &&
@@ -283,6 +300,8 @@ export function isClipTemplateRow(value: unknown): value is ClipTemplateRow {
   const row = value as ClipTemplateRow;
   if (typeof row.id !== "string" || !row.id || typeof row.updatedAt !== "string") return false;
   if (row.id === NEW_CLIPS) return isText((row as NewClipsRow).template, 80);
+  if (row.id === SCAN_SETTINGS) return isScanSettings(row);
+  if ("kind" in row) return row.kind === "text-style" && typeof row.createdAt === "string" && isOwnStyle(row.style);
   const template = row as ClipTemplate;
   return isText(template.name, MOST_TEMPLATE_LETTERS) && !!template.name.trim() && typeof template.createdAt === "string" && isClipLook(template);
 }
@@ -290,7 +309,22 @@ export function isClipTemplateRow(value: unknown): value is ClipTemplateRow {
 const [rows, setRows] = createSignal<ClipTemplateRow[]>([]);
 let loadedKey: string | undefined;
 
-const isTemplate = (row: ClipTemplateRow): row is ClipTemplate => row.id !== NEW_CLIPS;
+const isTemplate = (row: ClipTemplateRow): row is ClipTemplate => row.id !== NEW_CLIPS && row.id !== SCAN_SETTINGS && !("kind" in row);
+const isTextStyle = (row: ClipTemplateRow): row is TextStyleRow => "kind" in row && row.kind === "text-style";
+
+function isScanSettings(value: unknown): value is ScanSettings {
+  const row = value as ScanSettings;
+  return (
+    !!row &&
+    isText(row.streamer, SCAN_LETTERS.streamer) &&
+    isText(row.channel, 80) &&
+    isText(row.about, SCAN_LETTERS.about) &&
+    isText(row.writing, SCAN_LETTERS.writing) &&
+    isText(row.language, 8) &&
+    isText(row.captions, 80) &&
+    isText(row.title, 80)
+  );
+}
 
 /** Oldest first, so a new one lands at the end. */
 export const myClipTemplates = (): ClipTemplate[] =>
@@ -385,3 +419,89 @@ export function startNewClipsWith(template: string | undefined) {
     ...(template ? [{ id: NEW_CLIPS, template, updatedAt: new Date().toISOString() } satisfies NewClipsRow] : []),
   ]);
 }
+
+/** Oldest first, so a new one lands at the end. */
+export const myTextStyles = (): TextStyleRow[] =>
+  rows()
+    .filter(isTextStyle)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+/** Saves a new style, or over the one with `id`. Undefined when there are too many or nothing is loaded to save to. */
+export function saveTextStyle(style: OwnStyle, id?: string): TextStyleRow | undefined {
+  if (!loadedKey) return;
+  const now = new Date().toISOString();
+  const before = id ? myTextStyles().find((row) => row.id === id) : undefined;
+  if (!before && myTextStyles().length >= MOST_TEXT_STYLES) return;
+  const row: TextStyleRow = before ? { ...before, style: structuredClone(style), updatedAt: now } : { id: crypto.randomUUID(), kind: "text-style", style: structuredClone(style), createdAt: now, updatedAt: now };
+  write((current) => (before ? current.map((entry) => (entry.id === row.id ? row : entry)) : [...current, row]));
+  return row;
+}
+
+/** Returns what it took away, for undo; clips keep their copy of the style. */
+export function deleteTextStyle(id: string): ClipTemplateRow[] {
+  const gone = rows().filter((row) => row.id === id);
+  write((current) => current.filter((row) => row.id !== id));
+  return gone;
+}
+
+export const NO_SCAN_SETTINGS: ScanSettings = { streamer: "", channel: "", about: "", writing: "", language: "", captions: "", title: "" };
+
+export const scanSettings = (): ScanSettings => {
+  const row = rows().find((entry): entry is ScanSettingsRow => entry.id === SCAN_SETTINGS);
+  if (!row) return NO_SCAN_SETTINGS;
+  const { id: _id, updatedAt: _updatedAt, ...settings } = row;
+  return settings;
+};
+
+export function saveScanSettings(settings: ScanSettings) {
+  const clean: ScanSettings = {
+    streamer: settings.streamer.trim().slice(0, SCAN_LETTERS.streamer),
+    channel: settings.channel.slice(0, 80),
+    about: settings.about.trim().slice(0, SCAN_LETTERS.about),
+    writing: settings.writing.trim().slice(0, SCAN_LETTERS.writing),
+    language: settings.language,
+    captions: settings.captions,
+    title: settings.title,
+  };
+  if (JSON.stringify(clean) === JSON.stringify(scanSettings())) return;
+  write((current) => [...current.filter((row) => row.id !== SCAN_SETTINGS), { ...clean, id: SCAN_SETTINGS, updatedAt: new Date().toISOString() }]);
+}
+
+/** `own:` and a text style's id, as scan settings keep one. */
+export const OWN_PICK = "own:";
+
+/** The text style a scan setting points at, if it's one of the person's and still there. */
+export const pickedTextStyle = (pick: string): TextStyleRow | undefined => (pick.startsWith(OWN_PICK) ? myTextStyles().find((row) => row.id === pick.slice(OWN_PICK.length)) : undefined);
+
+/**
+ * Gives a clip the caption and title styles picked, as scan settings keep them, in place. Left out or empty,
+ * or a style since deleted, leaves the clip's own.
+ */
+export function applyStylePicks(clip: ClipEdit, picks: { captions?: string; title?: string }): ClipEdit {
+  const captions = picks.captions ?? "";
+  const ownCaptions = pickedTextStyle(captions)?.style;
+  const builtIn = CLIP_CAPTION_STYLES.find((style) => style.id === captions);
+  if (captions === "none") clip.captions.on = false;
+  else if (ownCaptions || builtIn) {
+    const style = ownCaptions ? ownCaptionStyle(ownCaptions) : builtIn!;
+    const { own: _own, ...rest } = clip.captions;
+    clip.captions = { ...rest, on: true, style: style.id, size: style.size, words: style.words, ...(ownCaptions ? { own: structuredClone(ownCaptions) } : {}) };
+    if (ownCaptions) clip.captions.style = OWN_CAPTIONS;
+  }
+  const title = picks.title ?? "";
+  const ownTitle = pickedTextStyle(title)?.style;
+  const look = HOOK_LOOKS.find((entry) => entry.look === title)?.look;
+  if (title === "none") clip.hook.on = false;
+  else if (ownTitle || look) {
+    const { own: _own, ...rest } = clip.hook;
+    clip.hook = { ...rest, on: true, ...(ownTitle ? { own: structuredClone(ownTitle) } : { look }) };
+  }
+  return clip;
+}
+
+/** The person's style a clip's copy matches, as a pick; a copy of one since changed or deleted matches none. */
+export const ownPickOf = (own: OwnStyle): string => {
+  const json = JSON.stringify(own);
+  const row = myTextStyles().find((entry) => JSON.stringify(entry.style) === json);
+  return row ? OWN_PICK + row.id : OWN_PICK;
+};

@@ -7,11 +7,12 @@ import { join } from "node:path";
 import type { Plugin } from "vite";
 
 import { clipsDir, importPrivate } from "./private-services";
+import { devQueue, scanSetup } from "./scan-dev";
 import { serverEnv } from "./server-env";
 
-type Handle = (req: IncomingMessage, res: ServerResponse, env: Record<string, string | boolean>) => Promise<void>;
+type Handle = (req: IncomingMessage, res: ServerResponse, env: Record<string, unknown>) => Promise<void>;
 type Failure = new (...args: never[]) => Error & { status: number; body?: unknown };
-type Clips = { [name: string]: unknown; json(res: ServerResponse, status: number, body: unknown): void; Refused: Failure; StreamError: Failure };
+type Clips = { [name: string]: unknown; json(res: ServerResponse, status: number, body: unknown): void; memoryQueue(): unknown; Refused: Failure; StreamError: Failure };
 
 const ROUTES: Record<string, string> = {
   "/api/clips/scan": "handleScan",
@@ -56,9 +57,10 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
         const envFile = serverEnv(mode, envDir);
         const self = `http://${req.headers.host ?? "localhost:5173"}`;
         const env = {
-          supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
           supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
+          ...scanSetup(envFile, req.headers.host),
+          queue: devQueue(envFile, clips.memoryQueue),
           transcribeUrl: `${self}/api/transcribe`,
           agentUrl: `${self}/api/agent/moments`,
           ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",

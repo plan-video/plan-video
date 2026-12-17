@@ -7,6 +7,7 @@ import type { Plugin } from "vite";
 
 import { handleTranscribe, json, Refused } from "../../services/transcribe/handler.mjs";
 import { handleVoice, handleVoiceSample } from "../../services/transcribe/voice.mjs";
+import { scanSetup } from "./scan-dev";
 import { serverEnv } from "./server-env";
 
 // ELEVENLABS_API_KEY stays in apps/web/server.env, out of the browser bundle.
@@ -26,9 +27,9 @@ export function transcribeDevPlugin(envDir: string, mode: string): Plugin {
           elevenLabsKey: envFile.ELEVENLABS_API_KEY?.trim() ?? "",
           voiceKey: envFile.ELEVENLABS_VOICE_KEY?.trim() || envFile.ELEVENLABS_API_KEY?.trim() || "",
           whisperKey: envFile.DEEPINFRA_API_KEY?.trim() ?? "",
-          supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
           supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
+          ...scanSetup(envFile, req.headers.host),
         };
         if (voice) {
           void voice(req as IncomingMessage, res as ServerResponse, env).catch((error: unknown) => {

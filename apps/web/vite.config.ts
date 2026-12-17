@@ -12,6 +12,7 @@ import { tiktokDevPlugin } from './tiktok-server'
 import { youtubeDevPlugin } from './youtube-server'
 import { transcribeDevPlugin } from './transcribe-server'
 import { clipsDevPlugin } from './clips-server'
+import { scanDatabaseDevPlugin } from './scan-dev'
 import { twitchDevPlugin } from './twitch-server'
 import { contentSecurityPolicyPlugin } from './content-security-policy'
 import { ocrModelPlugin } from './ocr-model'
@@ -181,6 +182,7 @@ export default defineConfig(async ({ mode, command }): Promise<UserConfig> => {
       workspaceRestartPlugin(),
       googleDrivePagePlugin(),
       transcribeDevPlugin(__dirname, mode),
+      scanDatabaseDevPlugin(__dirname, mode),
       clipsDevPlugin(__dirname, mode),
       twitchDevPlugin(__dirname, mode),
       agentDevPlugin(__dirname, mode),

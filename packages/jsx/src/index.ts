@@ -59,6 +59,7 @@ export type {
   CameraMatrix,
   CaptionPreset,
   TextLookName,
+  WrittenLook,
   CaptionsProps,
   ColorStopProps,
   Easing,

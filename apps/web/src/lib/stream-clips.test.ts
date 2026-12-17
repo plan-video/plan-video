@@ -8,7 +8,7 @@ vi.mock("@/lib/guest", () => ({ askForAccount: () => {}, inGuestMode: () => fals
 vi.mock("@/lib/clips-allowance", () => ({ clipsOutTitle: () => "", showClipsOut: () => null }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) } } }));
 
-const { ClipsRefused, fetchStretch, readyStretch } = await import("./stream-clips");
+const { ClipsRefused, fetchStretch, readyStretch, scanStream, stopScanning, streamPicture } = await import("./stream-clips");
 
 const video = { id: "123", login: "someone" } as Parameters<typeof fetchStretch>[0];
 
@@ -159,5 +159,39 @@ describe("fetchStretch", () => {
       await fetchStretch(at("r4"), 10, 40);
       expect(asked).toEqual(["ready", "ready", "play"]);
     });
+  });
+});
+
+describe("scanStream", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the scan it follows, so Stop ends that one and not the next in the queue", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        asked.push(`${init.method} ${url}`);
+        const lines = [{ type: "scan", id: "s1" }, { type: "done", id: "s1", video: { id: "9" }, moments: [] }];
+        return new Response(init.method === "POST" ? lines.map((line) => `${JSON.stringify(line)}\n`).join("") : "{}");
+      }),
+    );
+    let following = "";
+    await scanStream("https://www.twitch.tv/videos/9", { onScan: (id) => (following = id) });
+    expect(following).toBe("s1");
+    await stopScanning(following);
+    expect(asked).toEqual(["POST /api/clips/scan", "DELETE /api/clips/scan?id=s1&stop=1"]);
+  });
+});
+
+describe("streamPicture", () => {
+  it("asks Twitch for its picture at the size it is shown", () => {
+    const vod = "https://static-cdn.jtvnw.net/cf_vods/d3fi1amfgojobc/abc_hiroaims_1_2//thumb/thumb0-1280x720.jpg";
+    expect(streamPicture(vod, 1920)).toBe("https://static-cdn.jtvnw.net/cf_vods/d3fi1amfgojobc/abc_hiroaims_1_2//thumb/thumb0-1920x1080.jpg");
+    expect(streamPicture("https://static-cdn.jtvnw.net/previews-ttv/live_user_someone-320x180.jpg", 1920)).toBe("https://static-cdn.jtvnw.net/previews-ttv/live_user_someone-1920x1080.jpg");
+  });
+
+  it("leaves pictures that come in one size alone", () => {
+    for (const fixed of ["https://i.ytimg.com/vi/abc/maxresdefault.jpg", "https://stream.kick.com/x/media/thumbnails/thumb1.jpg", "https://example.com/a-1280x720.jpg"]) expect(streamPicture(fixed, 1920)).toBe(fixed);
+    expect(streamPicture(null, 1920)).toBeNull();
   });
 });

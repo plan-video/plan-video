@@ -230,4 +230,42 @@ describe("clip templates", () => {
     expect(isClipTemplateRow({ ...template, captions: { ...template.captions, color: "red; background: url(x)" } })).toBe(false);
     expect(isClipTemplateRow({ ...template, killfeed: { ...template.killfeed, animation: "spin" } })).toBe(false);
   });
+
+  it("keep the person's own text styles and scan choices apart from templates, and put a picked style on a clip as its own copy", async () => {
+    const { getTextLook } = await import("@plan.video/runtime");
+    const { postCaptions, postHook } = await import("./clip-studio");
+    const { NEW_OWN_STYLE, ownLook } = await import("./text-styles");
+    const { applyStylePicks, deleteTextStyle, myTextStyles, saveScanSettings, saveTextStyle, scanSettings } = templates;
+    loadClipTemplates("u6");
+    const mine = { ...NEW_OWN_STYLE, font: "Anton" as const, weight: 400, lit: "#00FF88", glow: { color: "#FF00AA", size: 60 } };
+    const row = saveTextStyle(mine)!;
+    saveScanSettings({ streamer: " wahibah ", channel: "wahibah", about: "", writing: "Hype", language: "de", captions: `own:${row.id}`, title: `own:${row.id}` });
+    stored.set(clipTemplatesKey("u6"), JSON.stringify([...JSON.parse(stored.get(clipTemplatesKey("u6"))!), { ...row, id: "bad", style: { ...mine, fill: "red" } }]));
+    templates.reloadClipTemplates("u6");
+    expect(myTextStyles().map((entry) => entry.id)).toEqual([row.id]);
+    expect(myClipTemplates()).toEqual([]);
+    expect(scanSettings()).toMatchObject({ streamer: "wahibah", language: "de" });
+
+    const clip = applyStylePicks(clipFromMoment(moment, video), scanSettings());
+    expect(clip.captions).toMatchObject({ on: true, style: "own", own: mine });
+    expect(clip.hook.own).toEqual(mine);
+    const captions = postCaptions(clip)!;
+    expect(captions).toMatchObject({ preset: "spotlight", colors: ["#00FF88"] });
+    expect(getTextLook(captions.look)).toEqual(ownLook(mine));
+    expect(getTextLook(postHook(clip)!.look)).toEqual(ownLook(mine));
+
+    // Deleting the style leaves clips their copy; a pick of plan.video's own takes the copy away.
+    deleteTextStyle(row.id);
+    expect(applyStylePicks(clip, scanSettings()).captions.own).toEqual(mine);
+    applyStylePicks(clip, { captions: "yellow", title: "comic" });
+    expect(clip.captions).not.toHaveProperty("own");
+    expect(clip.captions.style).toBe("yellow");
+    expect(clip.hook).not.toHaveProperty("own");
+    expect(clip.hook.look).toBe("comic");
+    applyStylePicks(clip, { captions: "none", title: "none" });
+    expect([clip.captions.on, clip.hook.on]).toEqual([false, false]);
+    // A style picked for a clip whose captions and title are off, as a template can leave them, turns them on.
+    applyStylePicks(clip, { captions: "yellow", title: "comic" });
+    expect([clip.captions.on, clip.hook.on]).toEqual([true, true]);
+  });
 });

@@ -41,8 +41,7 @@ import { MOST_CHANNELS, loadStreamChannels, streamChannels } from "@/lib/stream-
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
-import { loadPace, secondsLeft, stepShare } from "@/lib/scan-pace";
-import { fetchViewerClips, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
+import { fetchViewerClips, streamPicture, type ChannelClip, type ChannelStream, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
 import { isInputTarget } from "@/utils";
 
@@ -55,12 +54,13 @@ import { ClipList, LIST_TOOL, StoryboardThumb, type ViewerClips } from "./clip-l
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
-import { runningScan, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
+import { runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
-import { FindClipsSheet, type FindAsk, type FindChoice, type StreamShown } from "./find-clips-sheet";
+import { FindClips, SCAN_CARD, SCAN_CARD_WIDTH, SCAN_NOTE, SCAN_SAYS, SCAN_TITLE, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
+import { ScanStrip, UpNext, scanProgress, upNextHeight } from "./scan-queue";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -86,6 +86,8 @@ export function DashboardClipsView() {
   const [loaded, setLoaded] = createSignal(false);
   const [open, setOpen] = createStore<{ stream: ClipStream | null }>({ stream: null });
   const scan = runningScan;
+  // Off the scan screen while a scan runs, to queue another stream or open one found before.
+  const [browsing, setBrowsing] = createSignal(false);
   const [error, setError] = createSignal("");
   const [link, setLink] = createSignal("");
 
@@ -320,12 +322,13 @@ export function DashboardClipsView() {
   onMount(() => {
     seenReadyStream();
     onCleanup(
-      takeFoundStreams((stream) => {
+      takeFoundStreams((stream, show, found) => {
         seenReadyStream();
         setStreams((list) => [stream, ...list.filter((entry) => entry.video.id !== stream.video.id)]);
         if (open.stream?.video.id === stream.video.id) setOpen("stream", structuredClone(stream));
         setLink("");
-        openStream(stream.video.id);
+        if (show && !browsing()) openStream(stream.video.id);
+        else if (found) toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openStream(stream.video.id) } });
       }),
     );
   });
@@ -333,12 +336,14 @@ export function DashboardClipsView() {
   const [asking, setAsking] = createSignal<FindAsk | null>(null);
   const startFinding = (ask: FindAsk, choice: FindChoice = { find: "both" }) => {
     setAsking(null);
-    void startScan(userId(), { link: ask.link, again: ask.again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text), ...choice });
+    if (scan()) setLink("");
+    else setBrowsing(false);
+    void startScan(userId(), { link: ask.link, again: ask.again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text), ...scanChoices(userId()), ...choice });
   };
 
   function find(text: string, again = false, video?: StreamShown) {
     const pasted = text.trim();
-    if (!pasted || scan() || scanStarting()) return;
+    if (!pasted || scanStarting()) return;
     const known = vodOf(pasted);
     const saved = known ? streams().find((stream) => stream.video.id === known) : undefined;
     if (saved && inGuestMode()) {
@@ -599,7 +604,7 @@ export function DashboardClipsView() {
     () => (!inGuestMode() && auth.user() && !auth.isPro() ? auth.user()!.id : undefined),
     () => billingAccount().catch(() => null),
   );
-  /** Read as the Find sheet opens, so Free's used scan is offered there instead of refused after. */
+  /** Read as Find clips opens, so Free's used scan is offered there instead of refused after. */
   const [askScans] = createResource(
     () => {
       const id = userId();
@@ -608,7 +613,7 @@ export function DashboardClipsView() {
     ({ id, level }) => clipScans(id, level).catch(() => null),
   );
   const findSpent = () => {
-    // Read only once it's in: reading it while it loads suspends the page, and Clip Studio's grids reload behind the sheet.
+    // Read only once it's in: reading it while it loads suspends the page.
     const now = askScans.state === "ready" ? askScans() : undefined;
     return now && !billing.loading && now.left <= 0 && !now.monthly && !now.trial ? { trialDays: trialDays() } : undefined;
   };
@@ -643,6 +648,7 @@ export function DashboardClipsView() {
   };
 
   const crumbs = () => {
+    if (asking()) return [{ label: "Clip Studio", icon: "clips" as const, onClick: () => setAsking(null) }, { label: t("Find clips") }];
     const stream = open.stream;
     if (!stream) return undefined;
     const clip = offered() ? undefined : selected();
@@ -672,9 +678,9 @@ export function DashboardClipsView() {
       </Show>
       <DashboardPageHeader
         crumbs={crumbs()}
-        noPhoneCrumbs={!!selected()}
+        noPhoneCrumbs={!asking() && !!selected()}
         nav={
-          <Show when={!offered() && selected()}>
+          <Show when={!offered() && !asking() && selected()}>
             {(clip) => (
               <div class="flex min-w-0 flex-1 items-center gap-1 md:hidden">
                 <button
@@ -728,23 +734,27 @@ export function DashboardClipsView() {
           )}
         </Show>
       </DashboardPageHeader>
-      <FindClipsSheet
-        ask={asking()}
-        spent={findSpent()}
-        onClose={() => setAsking(null)}
-        onFind={startFinding}
-        onOpen={(id) => {
-          setAsking(null);
-          setLink("");
-          openStream(id);
-        }}
-      />
-
       <Switch>
         <Match when={!loaded()}>
           <PageSkeleton kind="clips" />
         </Match>
-        <Match when={scan()}>{(now) => <Scanning scan={now()} onStop={stop} />}</Match>
+        <Match when={asking()} keyed>
+          {(ask) => (
+            <FindClips
+              ask={ask}
+              spent={findSpent()}
+              queueing={!!scan()}
+              onCancel={() => setAsking(null)}
+              onFind={(choice) => startFinding(ask, choice)}
+              onOpen={(id) => {
+                setAsking(null);
+                setLink("");
+                openStream(id);
+              }}
+            />
+          )}
+        </Match>
+        <Match when={!browsing() && scan()}>{(now) => <Scanning scan={now()} onStop={stop} onAdd={() => (setLink(""), setBrowsing(true))} />}</Match>
         <Match when={offered()}>{(stream) => <ScanOffer stream={stream()} trialDays={trialDays() || TRIAL_DAYS} preview={previewing()} onFree={() => (setOffering(null), setPreviewing(false))} />}</Match>
         <Match when={open.stream}>
           {(_) => {
@@ -932,6 +942,7 @@ export function DashboardClipsView() {
             dropping={drop.over()}
             onUpload={addUploads}
             trial={billing.loading ? undefined : trialDays() > 0}
+            top={<Show when={scan()}>{(now) => <ScanStrip scan={now()} onOpen={() => setBrowsing(false)} />}</Show>}
           />
         </Match>
       </Switch>
@@ -1181,6 +1192,8 @@ function Start(props: {
   onUpload(files: File[]): void;
   /** Whether a trial can still be taken; undefined until billing answers. */
   trial: boolean | undefined;
+  /** Over the start, such as the scan under way. */
+  top?: JSX.Element;
 }) {
   const auth = useAuth();
   createEffect(() => loadStreamChannels(auth.user()?.id));
@@ -1378,6 +1391,7 @@ function Start(props: {
         unpick();
       }}
     >
+      {props.top}
       <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone() && "my-auto pb-[max(7rem,22vh)]")}>
         <LogoMark class="size-10 text-foreground max-md:size-8" />
         <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
@@ -1451,11 +1465,11 @@ function Start(props: {
         <Show when={recent().length || streamChannels().length || chatOffered()}>
           <section data-slot="clip-streams" class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
-              <Show when={streamChannels().length || chatOffered()} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Recent")}</h3>}>
+              <Show when={streamChannels().length || chatOffered()} fallback={<h3 class="text-base font-medium text-foreground max-sm:w-full">{t("Scanned")}</h3>}>
                 <div role="tablist" aria-label={t("Streams")} class="flex min-w-0 flex-wrap items-center gap-0.5 max-md:-mx-4 max-md:w-[calc(100%+2rem)] max-md:flex-nowrap max-md:overflow-x-auto max-md:px-4 max-md:py-0.5 max-md:[scrollbar-width:none] max-md:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)] max-md:*:shrink-0">
                   <Show when={recent().length}>
                     <button type="button" role="tab" aria-selected={current() === RECENT} class={cx(tabClass(current() === RECENT), "px-2")} onClick={() => choose(RECENT)}>
-                      {t("Recent")}
+                      {t("Scanned")}
                     </button>
                   </Show>
                   <Show when={chatOffered()}>
@@ -1837,65 +1851,13 @@ function ClippingCard(props: { now: Clipping; list: boolean }) {
   );
 }
 
-const STEPS = [
-  { id: "open", label: msg("Opening the stream"), waiting: msg("Waiting for a free spot") },
-  { id: "listening", label: msg("Listening and reading chat"), sound: msg("Downloading the stream’s sound"), loudness: msg("Chat was quiet, so listening to the whole stream") },
-  { id: "transcribing", label: msg("Writing down the best parts"), whole: msg("Writing down everything said"), kills: msg("Finding your highlights in the killfeed") },
-  { id: "picking", label: msg("Picking the best moments") },
-] as const;
+const SCAN_BUTTON = "flex h-9 shrink-0 items-center rounded-full bg-muted px-4 text-[14px] font-medium text-foreground outline-none inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-border-subtle) focus-ring";
 
-function Scanning(props: { scan: Scan; onStop(): void }) {
-  // Highlights alone are read off the killfeed: nothing is listened to, written down or picked.
-  const highlights = () => props.scan.find === "highlights";
-  const steps = () =>
-    highlights()
-      ? [t(STEPS[0].label), t(STEPS[2].kills)]
-      : [t(STEPS[0].label), t(STEPS[1].label), t(props.scan.whole ? STEPS[2].whole : STEPS[2].label), t(STEPS[3].label)];
-  const current = () => {
-    const step = props.scan.step?.step;
-    if (highlights()) return step === "kills" ? 1 : 0;
-    return step === "listening" ? 1 : step === "transcribing" || step === "kills" ? 2 : step === "picking" ? 3 : 0;
-  };
-  /** What the step under way is busy with, where its name doesn't say. */
-  const detail = () => {
-    const now = props.scan.step;
-    if (now?.step === "waiting") return [t(STEPS[0].waiting), now.ahead ? t("{count} ahead", { count: now.ahead }) : ""].filter(Boolean).join(" · ");
-    if (now?.step === "listening" && (now.part === "sound" || now.part === "loudness")) return t(STEPS[1][now.part]);
-    if (now?.step === "kills" && !highlights()) return t(STEPS[2].kills);
-    return "";
-  };
-
-  const pace = loadPace();
-  const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), 1000);
-  onCleanup(() => clearInterval(timer));
-  // Rounded, and not ticking back up by a few seconds while the guess settles.
-  const left = createMemo<number | null>((shown) => {
-    const guess = secondsLeft(pace, { step: props.scan.step, ranFor: (now() - props.scan.since) / 1000, whole: props.scan.whole, seconds: props.scan.video?.seconds ?? 0 });
-    if (guess === null) return null;
-    const rounded = guess < 60 ? Math.ceil(guess / 5) * 5 : Math.round(guess / 60) * 60;
-    return shown == null || rounded < shown || rounded > shown + 10 ? rounded : shown;
-  }, null);
-  const leftText = () => {
-    const seconds = left();
-    if (props.scan.step?.step === "waiting" || seconds === null) return "";
-    if (seconds <= 5) return t("Almost done");
-    if (seconds < 60) return t("About {count, plural, one {# second} other {# seconds}} left", { count: seconds });
-    return t("About {count, plural, one {# minute} other {# minutes}} left", { count: Math.round(seconds / 60) });
-  };
-
-  // Listening's parts each report from zero, so the bar keeps what it has shown until the step changes.
-  const share = createMemo<{ step: number; share: number }>(
-    (shown) => {
-      const next = stepShare(pace, { step: props.scan.step, ranFor: (now() - props.scan.since) / 1000 });
-      return { step: current(), share: shown.step === current() ? Math.max(shown.share, next) : next };
-    },
-    { step: -1, share: 0 },
-  );
-  const fill = (index: number) => (index < current() ? 1 : index > current() ? 0 : share().share);
+function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
+  const { steps, current, detail, leftText, fill } = scanProgress(() => props.scan);
 
   // What the person picked stands in until the server names the stream.
-  const poster = () => (props.scan.video ?? props.scan.shown)?.poster;
+  const poster = () => streamPicture((props.scan.video ?? props.scan.shown)?.poster, 1920);
   const [drawn, setDrawn] = createSignal(false);
   const link = () => {
     const video = props.scan.video;
@@ -1908,18 +1870,16 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col p-4 max-sm:p-2">
+    <div class="flex min-h-0 flex-1 flex-col p-4 max-sm:p-2" style={{ "--below": upNextHeight() }}>
       <div class="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
         <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size]">
-          <div class="flex min-h-full flex-col items-center justify-center gap-[clamp(1.25rem,3.6cqh,2.25rem)] px-6 py-[clamp(1.5rem,5cqh,3.5rem)] text-center max-sm:px-4">
+          <div class="flex min-h-full shrink-0 flex-col items-center justify-center gap-[clamp(1.25rem,3.6cqh,2.25rem)] px-6 py-[clamp(1.5rem,5cqh,3.5rem)] text-center max-sm:px-4">
             <div>
-              <h2 class="text-[length:clamp(2.25rem,min(1rem+3cqw,0.5rem+6.4cqh),4.25rem)] leading-[1.04] font-[500] tracking-[-0.03em] text-balance text-foreground">{t("Finding your clips")}</h2>
-              <p class="mt-3 min-h-[1.5em] text-[length:clamp(1rem,0.7rem+0.5cqw,1.25rem)] text-pretty text-muted-foreground tabular-nums">{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
+              <h2 class={SCAN_TITLE}>{t("Finding your clips")}</h2>
+              <p class={cx(SCAN_SAYS, "tabular-nums")}>{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
             </div>
 
-            <div
-              class="w-[min(100%,60rem,max(18rem,calc((100cqh-23rem)*1.6)))] rounded-3xl bg-(--plane-surface-2) p-3 inset-ring inset-ring-(--plane-border-subtle) max-sm:rounded-2xl max-sm:p-2"
-            >
+            <div class={cx(SCAN_CARD, SCAN_CARD_WIDTH)}>
               <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
                 <Show
                   when={poster()}
@@ -1932,20 +1892,23 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
                   {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
                 </Show>
               </div>
-              <div class="flex min-w-0 items-center gap-4 px-2 pt-4 text-left max-sm:px-1 max-sm:pt-3">
-                <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 items-center gap-4 px-2 pt-4 text-left max-sm:flex-wrap max-sm:gap-3 max-sm:px-1 max-sm:pt-3">
+                <div class="min-w-0 flex-1 max-sm:basis-full">
                   <p class="truncate text-[16px] font-medium text-foreground">{title()}</p>
                   <Show when={facts()}>
                     <p class="mt-0.5 truncate text-[14px] text-muted-foreground tabular-nums">{facts()}</p>
                   </Show>
                 </div>
-                <button
-                  type="button"
-                  onClick={props.onStop}
-                  class="flex h-9 shrink-0 items-center rounded-full bg-muted px-4 text-[14px] font-medium text-foreground inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-border-subtle)"
-                >
-                  {t("Stop")}
-                </button>
+                {/* Where Find clips has its two buttons, so the card's foot doesn't move as one becomes the other. */}
+                <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
+                  <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-3")}>
+                    <Icon name="plus-add" class="size-4" />
+                    {t("Add another stream")}
+                  </button>
+                  <button type="button" onClick={props.onStop} class={SCAN_BUTTON}>
+                    {t("Stop")}
+                  </button>
+                </div>
               </div>
               <ol class="grid gap-1.5 px-2 pt-4 pb-2 max-sm:px-1 max-sm:pb-1" style={{ "grid-template-columns": `repeat(${steps().length}, minmax(0, 1fr))` }}>
                 <Index each={steps()}>
@@ -1969,9 +1932,8 @@ function Scanning(props: { scan: Scan; onStop(): void }) {
               {steps()[current()]}
             </p>
 
-            <p class="text-[13px] leading-5 text-pretty text-muted-foreground">
-              {t("You can leave this page: your clips will be here when they’re ready.")}
-            </p>
+            <UpNext class={SCAN_CARD_WIDTH} />
+            <p class={SCAN_NOTE}>{t("You can leave this page: your clips will be here when they’re ready.")}</p>
           </div>
         </div>
       </div>

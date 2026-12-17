@@ -10,7 +10,7 @@ import ImageIcon from "lucide-solid/icons/image";
 import Palette from "lucide-solid/icons/palette";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Sticker from "lucide-solid/icons/sticker";
-import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { unwrap } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -23,15 +23,14 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   CAPTION_COLORS,
-  CLIP_CAPTION_STYLES,
   GAME_LINES,
   LINE_PLACES,
   LINE_WIDTH,
   linesOn,
-  HOOK_LOOKS,
   HOOK_MOTIONS,
+  OWN_CAPTIONS,
   captionLines,
-  captionStyle,
+  captionStyleOf,
   captioned,
   clipVoices,
   clock,
@@ -51,7 +50,7 @@ import {
   type ClipLines,
 } from "@/lib/clip-studio";
 import { learnCaptionWord } from "@/lib/caption-words";
-import type { ClipLook } from "@/lib/clip-templates";
+import { applyStylePicks, ownPickOf, type ClipLook } from "@/lib/clip-templates";
 import { toClipTime, withCuts, wordsCut } from "@/lib/clip-cuts";
 import { cx } from "@/lib/cva";
 import { voiceTrack } from "@/lib/track-words";
@@ -60,7 +59,7 @@ import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
 import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, feedArea, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
 
-import { drawLines, useFont } from "./clip-canvas";
+import { drawLines } from "./clip-canvas";
 import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images";
 import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
@@ -74,6 +73,7 @@ import { TextEditor, TextsSection, editingText, setEditingText } from "./clip-te
 import { findClipKills, killsProgress } from "./clip-killfeed-tab";
 import { templateForNewClips } from "./clip-templates";
 import { CropEditor } from "./crop-editor";
+import { StyleGrid } from "./style-grid";
 
 import type { TranscriptWord } from "@plan.video/assets";
 import type { StreamVideo } from "@/lib/stream-clips";
@@ -568,13 +568,16 @@ export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProp
 
 const TILE_SIZE = 12.5;
 
-function StyleTile(props: { style: ClipCaptionStyle; active: boolean; onPick(): void }) {
+/** `class` sizes the tile and `size` its words; `backdrop` is a picture to show them over. */
+export type TileLook = { class?: string; size?: number; backdrop?: string | null };
+
+export function StyleTile(props: { style: ClipCaptionStyle; active: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
   const look = () => lookOf(props.style);
   const accent = () => props.style.colors?.[0] ?? "#FFE14D";
   const words = () => [t("Best"), t("clip")];
   return (
-    <Tile label={t(props.style.label)} active={props.active} onPick={props.onPick}>
-      <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), TILE_SIZE)}>
+    <Tile label={t(props.style.label)} active={props.active} class={props.tile?.class} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
+      <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), props.tile?.size ?? TILE_SIZE)}>
         <span>{words()[0]}</span>
         <span
           class="rounded-[3px] px-[0.12em]"
@@ -706,13 +709,8 @@ export function ColorField(props: { value: string | null; onChange(color: string
 /** A slider's value, with a way back to the style's own once it's been moved. */
 
 function CaptionsTab(props: InspectorProps) {
-  onMount(() => {
-    for (const style of CLIP_CAPTION_STYLES) {
-      const look = lookOf(style);
-      if (look) useFont(look, () => {});
-    }
-  });
-  const style = () => captionStyle(props.clip.captions.style);
+  const style = () => captionStyleOf(props.clip.captions);
+  const still = useStill(() => props.source);
   const lines = createMemo(() => captionLines(props.clip));
   const unsure = createMemo(() => lines().flatMap((line, index) => (line.unsure.length ? [index] : [])));
   const inputs: HTMLTextAreaElement[] = [];
@@ -931,23 +929,12 @@ function CaptionsTab(props: InspectorProps) {
           </Button>
         </Show>
         <Section title={t("Style")}>
-          <div role="radiogroup" aria-label={t("Style")} class="grid grid-cols-3 gap-x-2 gap-y-3">
-            <For each={CLIP_CAPTION_STYLES}>
-              {(entry) => (
-                <StyleTile
-                  style={entry}
-                  active={style().id === entry.id}
-                  onPick={() =>
-                    props.update((clip) => {
-                      clip.captions.style = entry.id;
-                      clip.captions.size = entry.size;
-                      clip.captions.words = entry.words;
-                    })
-                  }
-                />
-              )}
-            </For>
-          </div>
+          <StyleGrid
+            for="captions"
+            picked={props.clip.captions.own && style().id === OWN_CAPTIONS ? ownPickOf(props.clip.captions.own) : style().id}
+            picture={still()}
+            onPick={(captions) => props.update((clip) => void applyStylePicks(clip, { captions }))}
+          />
         </Section>
         <Section>
           <div class="grid grid-cols-2 gap-x-6">
@@ -962,7 +949,7 @@ function CaptionsTab(props: InspectorProps) {
                   value={String(props.clip.captions.size)}
                   onReset={() =>
                     props.update((clip) => {
-                      clip.captions.size = captionStyle(clip.captions.style).size;
+                      clip.captions.size = captionStyleOf(clip.captions).size;
                     })
                   }
                 />
@@ -1366,10 +1353,10 @@ function LineRow(props: {
   );
 }
 
-export function HookTile(props: { look: TextLook; label: string; active?: boolean; onPick(): void }) {
+export function HookTile(props: { look: TextLook; label: string; active?: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
   return (
-    <Tile label={t(props.label)} active={props.active} class="h-14" onPick={props.onPick}>
-      <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>
+    <Tile label={t(props.label)} active={props.active} class={props.tile?.class ?? "h-14"} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
+      <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, props.tile?.size ?? 15)}>
         {t("Wait for it")}
       </span>
     </Tile>
@@ -1383,12 +1370,7 @@ function HookTab(props: InspectorProps) {
     const { slots } = postLayout(props.clip.layout, { width: props.source?.videoWidth || 1920, height: props.source?.videoHeight || 1080 }, props.clip.crops, props.clip.picture, props.clip.camSpots);
     return hookPlace(slots, hook);
   };
-  onMount(() => {
-    for (const entry of HOOK_LOOKS) {
-      const look = getTextLook(entry.look);
-      if (look) useFont(look, () => {});
-    }
-  });
+  const still = useStill(() => props.source);
   return (
     <>
       <SwitchRow
@@ -1419,22 +1401,13 @@ function HookTab(props: InspectorProps) {
         <HookVoiceField clip={props.clip} update={props.update} at={props.at} onSeek={props.onSeek} />
         <HookImageField clip={props.clip} update={props.update} game={props.video.game} />
         <FieldGroup label={t("Style")}>
-          <div role="radiogroup" aria-label={t("Style")} class="grid grid-cols-2 gap-x-2 gap-y-3 pt-1">
-            <For each={HOOK_LOOKS}>
-              {(entry) => (
-                <HookTile
-                  look={getTextLook(entry.look)!}
-                  label={entry.label}
-                  active={hookLookOf(props.clip.hook) === entry.look}
-                  onPick={() =>
-                    props.update((clip) => {
-                      clip.hook.look = entry.look;
-                    })
-                  }
-                />
-              )}
-            </For>
-          </div>
+          <StyleGrid
+            for="title"
+            class="grid-cols-2 pt-1"
+            picked={props.clip.hook.own ? ownPickOf(props.clip.hook.own) : hookLookOf(props.clip.hook)}
+            picture={still()}
+            onPick={(title) => props.update((clip) => void applyStylePicks(clip, { title }))}
+          />
         </FieldGroup>
         <ColorField
           value={props.clip.hook.color ?? null}

@@ -10,6 +10,7 @@ import { handleCaptions } from "../../services/agent/captions.mjs";
 import { kit, type HandleMoments } from "../../services/agent/clip-moments.mjs";
 import { handleAgent, json, Refused } from "../../services/agent/handler.mjs";
 import { clipsDir, importPrivate } from "./private-services";
+import { scanSetup } from "./scan-dev";
 import { serverEnv } from "./server-env";
 
 type Moments = { handleMoments: HandleMoments; useAgent(agent: typeof kit): void };
@@ -33,9 +34,9 @@ export function agentDevPlugin(envDir: string, mode: string): Plugin {
         const envFile = serverEnv(mode, envDir);
         const env = {
           anthropicKey: envFile.ANTHROPIC_API_KEY?.trim() ?? "",
-          supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
           supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
+          ...scanSetup(envFile, req.headers.host),
         };
         if (!env.anthropicKey) {
           json(res as ServerResponse, 503, { error: "Add ANTHROPIC_API_KEY to apps/web/server.env, then try the agent again." });

@@ -28,7 +28,7 @@ import { EDITOR_EFFECT_NAMES, visualTracks, type EffectKey, type PostVisual } fr
 import { t } from "./i18n";
 import { KILL_SHINE_WGSL, VIBRATE_SECONDS } from "./killfeed-feed";
 
-import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
+import type { CaptionPreset, TextLookName, WrittenLook } from "@plan.video/jsx";
 
 export const HOOK_SECONDS = 3.2;
 export const HOOK_SIZE = 88;
@@ -102,7 +102,7 @@ export type PostClip = {
 export type PostCaptions = {
   preset: CaptionPreset;
   /** The face, colour and outlines, over the preset's motion. */
-  look?: TextLookName;
+  look?: TextLookName | WrittenLook;
   /** The preset's colour slots, such as a highlight. */
   colors?: string[];
   /** Px on the 1080-wide frame, in place of the preset's own. */
@@ -123,7 +123,7 @@ export type PostHook = {
   /** The hook's middle as a share of the frame's height. */
   y?: number;
   /** The face, colour and outlines; the gaming look when left out. */
-  look?: TextLookName;
+  look?: TextLookName | WrittenLook;
   /** The words' colour in place of the look's; on a boxed look, the box's. */
   fill?: string;
   motion?: HookMotion;

@@ -7,7 +7,13 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     Paste the link to a past stream on Twitch, Kick or YouTube into **Paste a stream link or add a video**, and press **Find clips**. A channel's link works too, and takes its latest past stream.
   </Step>
   <Step title="Choose where to look">
-    Drag **Where to look** to find clips in part of the stream only, such as the hour you played, and press **Find clips**. It still counts as one stream.
+    Clip Studio asks a few things first, all optional. Drag **Where to look** to find clips in part of the stream only, such as the hour you played. It still counts as one stream.
+  </Step>
+  <Step title="Say how titles and captions are written">
+    Give the **Streamer name** and a few words **About the streamer**, such as "she/her, Valorant main", so titles get them right. Write **How titles and captions are written** in your own words, or start from **Hype**, **Chill**, **Funny** or **Professional**. **Language** writes them in another language than the stream's. All of it is optional, and kept for next time.
+  </Step>
+  <Step title="Pick the styles">
+    Press **Find clips** to start with the styles you used last time, or **Pick styles** first: pick a caption style, press **Next**, pick a title style, then press **Find clips**. **None** leaves the captions or the title off. Point at a style to see it on the clip on the left, and use the step names at the bottom to go back.
   </Step>
   <Step title="Let it look">
     plan.video reads the stream's chat, how loud it gets and what viewers clipped, writes down what was said in the parts that stand out, and picks up to 10 moments that work on their own, plus every multi-kill in a Valorant stream. You can leave the page: the scan keeps going, and **Your clips are ready** pops up when it's done, with a dot on **Clip Studio** in the rail. You also get an email with a link straight to the clips, so you can close plan.video and come back later. To get it only when plan.video is closed, or never, change **Clips ready** in **Settings → Emails**.
@@ -33,7 +39,7 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### Your channels
 
-**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Recent** with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices. You can also add one as you find clips: turn on **This is my channel** before pressing **Find clips**.
+**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Scanned**, the streams you've already found clips in, with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices. You can also add one as you find clips: turn on **This is my channel** before pressing **Find clips**.
 
 ### What it can read
 
@@ -45,11 +51,11 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### How much you can clip
 
-Each plan finds clips in a number of streams: Free in 1, Creator in 30 a month, Pro in 100 and Agency in 200. The count starts again on the 1st of each month, and a stream you already scanned that month doesn't count again. Free's scan needs an address at a big email provider (Gmail, Outlook, iCloud, Yahoo, Proton and the like) or a Google Workspace sign-in, and goes to one account per inbox and per internet connection a week: any other account, or one more account on an inbox or connection whose free scan was used, finds clips only on a trial or a paid plan. A [free trial](/docs/plans-and-billing) finds clips in 5 streams on top of Free's one. Starting Creator straight away instead, by picking **Start now** over **7 days free**, adds [10 streams every month](/docs/plans-and-billing#free-trial) for as long as the plan lasts. The line under the link box says how many you have left. Once Free's scan is used, the **Find clips** box offers the trial in place of its button, and starting the trial brings you back to Clip Studio with that stream already being scanned. When your free scan finishes, Clip Studio asks once whether to carry on with Free or start the trial; **Continue with Free** opens your clips, and **See all plans** shows every plan.
+Each plan finds clips in a number of streams: Free in 1, Creator in 30 a month, Pro in 100 and Agency in 200. The count starts again on the 1st of each month, and a stream you already scanned that month doesn't count again. Free's scan needs an address at a big email provider (Gmail, Outlook, iCloud, Yahoo, Proton and the like) or a Google Workspace sign-in, and goes to one account per inbox and per internet connection a week: any other account, or one more account on an inbox or connection whose free scan was used, finds clips only on a trial or a paid plan. A [free trial](/docs/plans-and-billing) finds clips in 5 streams on top of Free's one. Starting Creator straight away instead, by picking **Start now** over **7 days free**, adds [10 streams every month](/docs/plans-and-billing#free-trial) for as long as the plan lasts. The line under the link box says how many you have left. Once Free's scan is used, the **Find clips** page offers Creator in place of the stream's choices: pick **Try free for 7 days** or **Start now**, then press the button under them. Starting brings you back to Clip Studio with that stream already being scanned, whole and with the styles you used last. **Not now** takes you back. When your free scan finishes, Clip Studio asks once whether to carry on with Free or start the trial; **Continue with Free** opens your clips, and **See all plans** shows every plan.
 
 Finding clips doesn't use your [auto-captions](/docs/captions). It listens to about 35 minutes of each stream, however long it is. With clip words on, it listens to the whole stream, so long streams use up more of the month's listening: 36 minutes for each stream your plan includes. **Generate captions** on a clip uses your auto-captions, and nothing for parts already written down.
 
-You can find clips in one stream at a time. When lots of people are clipping, yours waits in line and shows how many are ahead.
+While a stream is being scanned, you can queue up to 9 more: press **Add another stream** next to **Stop**, or paste a link in Clip Studio, where **Find clips** then reads **Add to queue**. Your streams are scanned one at a time, in order, each with the notes and styles you picked for it, and the queue carries on when you close plan.video. Each needs one of your plan's streams left when you add it. **Up next** under the scan lists the streams waiting, and **×** takes one out. While you look around Clip Studio, the scan shows at the top with how long it has left; **Open** goes back to it. When lots of people are clipping, your next scan waits in line and shows how many are ahead.
 
 ## Upload your own videos
 
@@ -80,6 +86,10 @@ The tabs:
 Pictures you add to the hook, a caption line or **Media** come from **Reactions** and game shelves, a search, or your own files (**From your computer**, or **Upload** in **Media**). Click one on the preview to change its look, size and animation.
 
 On a caption line or in **Media**, your own files can be GIFs and videos too. Or paste a link to one in the search box: a GIF's page on Giphy or Tenor, or the GIF or video itself. Tenor's page links work once you're signed in. A GIF plays over and over for as long as it's up and keeps its see-through parts. A video plays once from its start with its sound (switch off **Sound** to leave that out), and its block on the timeline can't run longer than the video. GIFs and videos show as they are, without a look. The hook's pictures stay still.
+
+### Your own caption and title styles
+
+Next to the styles in **Captions** and **Hook**, and when you find clips, **Create a style** makes one of your own. Pick a font, its weight, italic, capitals and letter spacing, then add what you want under **Colors and effects**: the fill, an outline and a second one around it, a shadow, a glow, a background behind each line and, for captions, a colour for the word being said. The preview shows it over your stream, or on dark, grey or light. **Save style** puts it first among the styles, kept with your account for every clip. Point at one and press the pencil to change or delete it: clips that already use it keep their look.
 
 ### The timeline
 

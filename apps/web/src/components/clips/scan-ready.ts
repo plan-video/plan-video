@@ -49,15 +49,15 @@ export const openReadyStream = (id: string) => opener?.(id);
 
 let resumed: string | undefined;
 
-/** Joins a scan the person started before this page opened, or collects what it found. Once per person. */
+/** Joins the scan running for the person since before this page opened, shows their queue and collects what finished. Once per person. */
 export async function resumeScan(userId: string | undefined) {
   if (!userId || resumed === userId || !supabase) return;
   resumed = userId;
   const session = (await supabase.auth.getSession()).data.session;
   if (!session) return;
   const response = await fetch("/api/clips/scan", { headers: { Authorization: `Bearer ${session.access_token}` } }).catch(() => null);
-  const found = response?.ok ? ((await response.json().catch(() => null)) as { scan?: { link: string; clipWords: string[]; chatCommands: string[] } | null } | null)?.scan : null;
-  if (!found) return;
-  const { runningScan, startScan } = await import("./background-scan");
-  if (!runningScan()) void startScan(userId, { link: found.link, clipWords: found.clipWords, chatCommands: found.chatCommands });
+  const scans = response?.ok ? ((await response.json().catch(() => null)) as import("@/lib/stream-clips").ScanQueue | null) : null;
+  if (!scans || (!scans.scan && !scans.queue?.length && !scans.found?.length)) return;
+  const { followQueue } = await import("./background-scan");
+  await followQueue(userId, { scan: scans.scan ?? null, queue: scans.queue ?? [], found: scans.found ?? [] });
 }

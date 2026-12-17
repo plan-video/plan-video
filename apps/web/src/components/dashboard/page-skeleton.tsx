@@ -305,7 +305,7 @@ function ClipsSkeleton() {
                 </div>
               ) : (
                 <p class="text-base font-medium max-sm:w-full">
-                  <Words>{t("Recent")}</Words>
+                  <Words>{t("Scanned")}</Words>
                 </p>
               )}
               <span class="ml-auto flex gap-2">

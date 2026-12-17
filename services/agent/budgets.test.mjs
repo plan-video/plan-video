@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
-import { budgetsByLevel, clientIp, handleAgent, handleUsage, json, Refused } from "./handler.mjs";
+import { budgetsByLevel, budgetsFor, clientIp, handleAgent, handleUsage, json, Refused, scanPersonFor } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
 const DAY = 86_400_000;
@@ -313,4 +313,28 @@ test("admins see the site's spend for today; to anyone else the route doesn't ex
   // 30 in 10 minutes for each person, counted before the admin check.
   for (let done = 0; done < 29; done++) assert.equal((await usage("someone")).status, 404);
   assert.equal((await usage("someone")).status, 429);
+});
+
+test("a stream scan clips vouches for is the person it names, only with the right key, and isn't held to clips' own network", async (t) => {
+  const person = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    assert.equal(String(url), `${SUPABASE}/rest/v1/rpc/scan_person`);
+    asked.push(JSON.parse(init.body));
+    return Response.json({ access_level: 1, trial_until: null, bonus_scans: 0, has_access: true });
+  });
+  const env = { supabaseUrl: SUPABASE, supabaseAnonKey: "a", requireInvite: false, scanKey: "scan-key" };
+  const req = (headers) => ({ headers: { "x-forwarded-for": "10.0.0.3", ...headers } });
+  for (const headers of [{ "x-scan-key": "guess", "x-scan-person": person }, { "x-scan-key": "scan-key", "x-scan-person": "someone" }, { "x-scan-person": person }]) {
+    await assert.rejects(scanPersonFor(req(headers), env), (error) => error.status === 401, JSON.stringify(headers));
+  }
+  await assert.rejects(scanPersonFor(req({ "x-scan-key": "", "x-scan-person": person }), { ...env, scanKey: "" }), (error) => error.status === 401, "no key set up vouches for nobody");
+  assert.equal(asked.length, 0);
+  const user = await scanPersonFor(req({ "x-scan-key": "scan-key", "x-scan-person": person }), env);
+  assert.deepEqual(asked, [{ key: "scan-key", person }]);
+  assert.equal(user.id, person);
+  const tool = { name: "moments", personBudget: "", messages: { person: "", team: "", network: "", free: "", site: "" } };
+  const names = budgetsFor(tool, user, req({}), env).map((budget) => budget.name);
+  assert.ok(!names.some((name) => name.startsWith("agent-spend-network:")), names.join());
+  assert.ok(names.includes("agent-spend-free"), "still within Free's share of the site's day");
 });

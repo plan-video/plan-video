@@ -50,6 +50,9 @@ const env = {
   captionsBudget: agent.CAPTIONS_PERSON_BUDGET || "",
   // Finding clips in a Twitch stream: its daily cap per person, by plan like AGENT_PERSON_BUDGET.
   momentsBudget: agent.MOMENTS_PERSON_BUDGET || "",
+  // The same SCAN_KEY as clips.env: with it, clips names the person a queued stream scan is for, once their
+  // sign-in has run out. Without it, finding clips needs the person's own sign-in.
+  scanKey: agent.SCAN_KEY || "",
   // Signs the model's steps. Derived from the Anthropic key when unset, so a new key ends old chats.
   signingSecret: agent.AGENT_SIGNING_SECRET || "",
 };

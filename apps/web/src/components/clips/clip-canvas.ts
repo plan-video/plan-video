@@ -9,7 +9,7 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat, paintChatBox } from "@/lib/clip-chat-messages";
-import { clipPictures, captionStyle, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookOf, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipEdit } from "@/lib/clip-studio";
+import { clipPictures, captionStyleOf, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookKey, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipCaptionStyle, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, layoutLines, slotView, type Box, type Slot } from "@/lib/stream-layouts";
@@ -56,12 +56,12 @@ export function fontReady(look: Pick<TextLook, "font" | "weight" | "italic">): P
   return pending;
 }
 
-export const captionLook = (clip: ClipEdit): TextLook => {
-  const style = captionStyle(clip.captions.style);
-  return (style.look && getTextLook(style.look)) || PLAIN;
-};
+/** How a caption style's words look; one without a look of its own is plain white. */
+export const styleLook = (style: ClipCaptionStyle): TextLook => (style.look && getTextLook(style.look)) || PLAIN;
 
-export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookOf(clip.hook)) ?? getTextLook("hook")!;
+export const captionLook = (clip: ClipEdit): TextLook => styleLook(captionStyleOf(clip.captions));
+
+export const hookLook = (clip: ClipEdit): TextLook => getTextLook(hookLookKey(clip.hook)) ?? getTextLook("hook")!;
 
 export const textLook = (text: ClipText): TextLook => restyledLook(getTextLook(text.look) ?? getTextLook("hook")!, text);
 
@@ -208,7 +208,7 @@ export function captionsDrawn(ctx: CanvasRenderingContext2D): { caption: DrawnCa
 const ownPlace = (words: ClipWord[]) => words.find((word) => word.y !== undefined)?.y;
 
 function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: number, scale: number, shared: number): DrawnCaption | null {
-  const style = captionStyle(clip.captions.style);
+  const style = captionStyleOf(clip.captions);
   const look = captionLook(clip);
   let groups = grouped.get(clip);
   if (!groups) grouped.set(clip, (groups = captionGroups(clipWords(clip), Math.max(1, clip.captions.words))));
@@ -270,6 +270,45 @@ function drawCaptions(ctx: CanvasRenderingContext2D, clip: ClipEdit, time: numbe
   });
   ctx.restore();
   return caption;
+}
+
+/**
+ * Words in a look at rest, centred on (x, y) and wrapped at `width`, as the clip draws them: for showing a
+ * style off the clip. `lit` colours one word, or with `box` the box behind it, as captions light the word being said.
+ */
+export function drawTextSample(ctx: CanvasRenderingContext2D, text: string, look: TextLook, size: number, x: number, y: number, width: number, lit?: { word: number; color: string; box?: boolean }) {
+  ctx.save();
+  setFont(ctx, look, size);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const lines = wrap(ctx, cased(text, look).split(/\s+/).filter(Boolean), width);
+  const leading = size * 1.15;
+  const ys = lines.map((_, row) => y + (row - (lines.length - 1) / 2) * leading);
+  if (look.box) {
+    ctx.save();
+    ctx.translate(x, 0);
+    ctx.textAlign = "center";
+    paintBoxes(ctx, lines.map((line) => line.join(" ")), ys, size, look.box, look.shadows);
+    ctx.restore();
+  }
+  let index = 0;
+  lines.forEach((line, row) => {
+    let at = x - ctx.measureText(line.join(" ")).width / 2;
+    for (const word of line) {
+      const shown = lit?.word === index;
+      if (shown && lit.box) {
+        const pad = size * 0.12;
+        ctx.fillStyle = lit.color;
+        ctx.beginPath();
+        ctx.roundRect(at - pad, ys[row]! - size * 0.62, ctx.measureText(word).width + pad * 2, size * 1.2, size * 0.16);
+        ctx.fill();
+      }
+      paintText(ctx, word, at, ys[row]!, look, size, shown && !lit.box ? lit.color : null);
+      at += ctx.measureText(`${word} `).width;
+      index += 1;
+    }
+  });
+  ctx.restore();
 }
 
 /** The runtime's ease for fades and slides. */
