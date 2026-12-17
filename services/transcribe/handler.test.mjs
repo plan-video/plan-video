@@ -463,6 +463,33 @@ test("a queued scan from clips is heard for the person it names, with no sign-in
   }
 });
 
+test("VOD Studio's whole streams are heard by Whisper for the person clips names, on no meter; never without the key", async () => {
+  const person = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
+  const vod = { "X-Caption-Use": "vod", "X-Scan-Key": SCAN_KEY, "X-Scan-Person": person };
+  const run = await setup({ level: 2, whisperKey: "whisper-key" });
+  try {
+    run.fake.monthScans.set(person, 30 * 36 * 60);
+    assert.equal((await send(run.url, "expired", 600, vod)).status, 200, "a spent scan allowance doesn't stop it: the stream was counted once in vod_usage");
+    assert.equal(run.fake.whisperForms.length, 1, "Whisper heard it");
+    assert.equal(run.fake.forms.length, 0, "ElevenLabs didn't");
+    assert.equal(run.fake.monthScans.get(person), 30 * 36 * 60);
+    assert.equal(run.fake.usage.size, 0);
+    for (const headers of [{ ...vod, "X-Scan-Key": "guess" }, { "X-Caption-Use": "vod", "X-Scan-Person": person }]) {
+      assert.equal((await send(run.url, "expired", 60, headers)).status, 401, JSON.stringify(headers));
+    }
+    assert.equal((await send(run.url, tokenFor("browser"), 60, { "X-Caption-Use": "vod" })).status, 403, "a signed-in page can't listen this way");
+  } finally {
+    await run.close();
+  }
+  const bare = await setup({ level: 2 });
+  try {
+    assert.equal((await send(bare.url, "expired", 60, vod)).status, 503, "without Whisper there's nothing cheap to hear a whole stream with");
+    assert.equal(bare.fake.forms.length, 0);
+  } finally {
+    await bare.close();
+  }
+});
+
 test("a paid plan's scans hear 36 minutes a stream each month, apart from its captions", async () => {
   const scan = { "X-Caption-Use": "scan", "X-Scan-Key": SCAN_KEY, "X-Scan-Key": SCAN_KEY };
   const creator = await setup({ level: 2 });

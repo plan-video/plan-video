@@ -27,13 +27,17 @@ import {
   dismissParts,
   lengthOf,
   loadChannels,
+  loadMoments,
   loadParts,
+  loadStreams,
   saveChannel,
   streamsUsed,
   twitchChannelInfo,
   type VodChannel,
+  type VodMoment,
   type VodPart,
   type VodSettings,
+  type VodStream,
 } from "@/lib/vod-studio";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
@@ -66,6 +70,8 @@ export function DashboardVodsView() {
   const workspace = () => activeWorkspaceId();
   const [channels, setChannels] = createSignal<VodChannel[]>([]);
   const [parts, setParts] = createSignal<VodPart[]>([]);
+  const [streams, setStreams] = createSignal<VodStream[]>([]);
+  const [moments, setMoments] = createSignal<VodMoment[]>([]);
   const [used, setUsed] = createSignal(0);
   const [trial, setTrial] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
@@ -77,7 +83,8 @@ export function DashboardVodsView() {
   const refresh = async () => {
     const person = userId();
     if (!person) return;
-    const [found, count] = await Promise.all([loadParts(channels().map((one) => one.id)), streamsUsed(person)]);
+    const ids = channels().map((one) => one.id);
+    const [found, count, heard] = await Promise.all([loadParts(ids), streamsUsed(person), loadStreams(ids)]);
     // Unchanged parts keep their object, so their rows (and any dialog open on one) stay put.
     const before = new Map(parts().map((part) => [part.id, part]));
     setParts(found.map((part) => {
@@ -85,6 +92,8 @@ export function DashboardVodsView() {
       return old && JSON.stringify(old) === JSON.stringify(part) ? old : part;
     }));
     setUsed(count);
+    setStreams(heard);
+    setMoments(await loadMoments(heard.filter((one) => one.state === "ready" || one.state === "finding").map((one) => one.id)));
   };
 
   createEffect(
@@ -92,6 +101,8 @@ export function DashboardVodsView() {
       setLoaded(false);
       setChannels([]);
       setParts([]);
+      setStreams([]);
+      setMoments([]);
       if (!person || isSharedId(space)) {
         setLoaded(true);
         return;
@@ -113,7 +124,7 @@ export function DashboardVodsView() {
   // Parts on their way move along on the server; new broadcasts arrive for automatic channels.
   createEffect(() => {
     if (!loaded() || !channels().length) return;
-    const busy = parts().some((part) => part.state === "waiting" || part.state === "cutting");
+    const busy = parts().some((part) => part.state === "waiting" || part.state === "cutting") || streams().some((one) => one.state !== "ready" && one.state !== "failed");
     const timer = setInterval(() => document.visibilityState === "visible" && void refresh().catch(() => {}), busy ? BUSY_EVERY_MS : QUIET_EVERY_MS);
     onCleanup(() => clearInterval(timer));
   });
@@ -133,6 +144,8 @@ export function DashboardVodsView() {
     channels,
     channel,
     parts,
+    streams,
+    moments,
     refresh,
     used,
     allowance: () => allowanceOf(auth.accessLevel(), trial()),

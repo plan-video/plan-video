@@ -34,6 +34,10 @@ const THUMBNAILS = [
   { value: "template" as const, label: msg("Template") },
   { value: "youtube" as const, label: msg("YouTube's") },
 ];
+const WAITING = [
+  { value: "cut" as const, label: msg("Cut it") },
+  { value: "keep" as const, label: msg("Keep it") },
+];
 const HOURS = [1, 2, 3, 4, 6, 8, 12];
 const LABEL = FIELD_LABEL;
 const HINT = FIELD_HINT;
@@ -192,6 +196,12 @@ export function VodSettingsView(props: { onRemoved(id: string): void }) {
                       <For each={HOURS}>{(count) => <option value={count}>{t("{count, plural, one {Every hour} other {Every # hours}}", { count })}</option>}</For>
                     </select>
                   </Show>
+                </div>
+              </Field>
+
+              <Field label={t("Waiting screen")} hint={settings().waiting === "keep" ? t("Videos start at 0:00, with the waiting screen.") : t("Once Claude has heard a stream, its first video starts when you start talking.")}>
+                <div class="flex">
+                  <PageToggle label={t("Waiting screen")} options={WAITING} value={settings().waiting ?? "cut"} onChange={(waiting) => void save({ waiting })} />
                 </div>
               </Field>
 

@@ -65,6 +65,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           queue: devQueue(envFile, clips.memoryQueue),
           transcribeUrl: `${self}/api/transcribe`,
           agentUrl: `${self}/api/agent/moments`,
+          sectionsUrl: `${self}/api/agent/vod-moments`,
           ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",
           ffprobe: envFile.FFPROBE?.trim() || "ffprobe",
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",

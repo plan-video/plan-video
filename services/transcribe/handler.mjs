@@ -191,6 +191,9 @@ export async function userFor(req, env) {
   return known;
 }
 
+/** What services/clips listens for: Clip Studio's scans and the stretches it hears again, and VOD Studio's whole streams. */
+const CLIPS_USES = new Set(["scan", "scan-words", "vod"]);
+
 const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -200,7 +203,7 @@ const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 async function scanPersonFor(req, env) {
   const person = String(req.headers["x-scan-person"] ?? "");
   const use = req.headers["x-caption-use"];
-  if (!fromClips(req, env) || !PERSON.test(person) || (use !== "scan" && use !== "scan-words")) throw new Refused(401, "Sign in to generate captions.");
+  if (!fromClips(req, env) || !PERSON.test(person) || !CLIPS_USES.has(use)) throw new Refused(401, "Sign in to generate captions.");
   const cached = sessions.get(`scan:${person}`);
   if (cached && cached.until > Date.now()) return cached.user;
   const res = await supabaseCall(env, "/rest/v1/rpc/scan_person", env.supabaseAnonKey, { method: "POST", body: JSON.stringify({ key: env.scanKey, person }) }).catch(() => null);
@@ -425,8 +428,9 @@ function fromClips(req, env) {
 
 async function transcribe(req, res, env, user) {
   const use = req.headers["x-caption-use"];
-  if ((use === "scan" || use === "scan-words") && !fromClips(req, env)) throw new Refused(403, "Only Clip Studio's stream scans listen this way.");
+  if (CLIPS_USES.has(use) && !fromClips(req, env)) throw new Refused(403, "Only Clip Studio's stream scans listen this way.");
   if (use === "scan-words") return hearAgain(req, res, env, user);
+  if (use === "vod") return hearStream(req, res, env);
   const unpaid = user.trial || !(user.level >= 2);
   const scanning = use === "scan";
   const meter = !scanning ? CAPTIONS : unpaid ? UNPAID_SCANS : MONTHLY_SCANS;
@@ -545,6 +549,31 @@ async function askWhisper(env, audio, { keyterms = [], language = null } = {}) {
 }
 
 /** ElevenLabs on a stretch a scan heard with Whisper: uncounted, since the scan counted it. 409 when the month's credits are spent. */
+/**
+ * A piece of a whole stream VOD Studio listens to, by Whisper only. It's on no meter here: services/clips only
+ * listens to a stream once it's counted against the month's VOD allowance (vod_usage).
+ */
+async function hearStream(req, res, env) {
+  if (!env.whisperKey) {
+    json(res, 503, { error: "VOD Studio's listening isn't set up on the server yet." });
+    return;
+  }
+  const dir = await mkdtemp(join(env.tmpDir || tmpdir(), "transcribe-"));
+  try {
+    const file = join(dir, "audio.wav");
+    const size = await saveBody(req, file, MAX_AUDIO_BYTES);
+    if (wavSeconds(await readHead(file, HEADER_BYTES), size) === null) {
+      json(res, 415, { error: "Captions need the scene's audio as 16-bit mono WAV." });
+      return;
+    }
+    const heard = await askWhisper(env, await openAsBlob(file, { type: "audio/wav" }), hintsOf(req));
+    if (heard.segments) json(res, 200, heard.segments);
+    else json(res, heard.status, { error: heard.error });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function hearAgain(req, res, env, user) {
   const dir = await mkdtemp(join(env.tmpDir || tmpdir(), "transcribe-"));
   try {

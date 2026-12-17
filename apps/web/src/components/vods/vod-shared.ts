@@ -6,7 +6,7 @@ import { createContext, useContext } from "solid-js";
 
 import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
-import { frameOf, pictureOf, type VodChannel, type VodPart, type VodSettings, type TitleFacts } from "@/lib/vod-studio";
+import { frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
 import type { ThumbSources } from "./thumbnail";
 
@@ -18,6 +18,9 @@ export type VodContext = {
   channels(): VodChannel[];
   channel(): VodChannel | null;
   parts(): VodPart[];
+  /** Streams heard, or being heard, for their moments. */
+  streams(): VodStream[];
+  moments(): VodMoment[];
   refresh(): Promise<void>;
   saveSettings(patch: Partial<VodSettings>): Promise<void>;
   setAutomatic(on: boolean): Promise<void>;

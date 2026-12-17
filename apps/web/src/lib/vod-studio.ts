@@ -47,6 +47,8 @@ export type VodSettings = {
   thumbnail?: ThumbTemplate | null;
   /** Pictures uploaded for the template: faces, logos, backgrounds. */
   pictures?: { id: string; name: string }[];
+  /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
+  waiting?: "cut" | "keep";
 };
 
 export type VodChannel = {
@@ -94,6 +96,24 @@ export type VodPart = {
   finished_at: string | null;
   cleared_at: string | null;
 };
+
+export type HearingState = "waiting" | "hearing" | "finding" | "ready" | "failed";
+/** A whole stream heard for its moments (vod_streams). */
+export type VodStream = {
+  id: string;
+  channel_id: string;
+  vod: string;
+  stream: StreamFacts;
+  seconds: number;
+  state: HearingState;
+  heard_s: number;
+  /** Where talking starts, past the waiting screen. */
+  starts_s: number | null;
+  error: string | null;
+  created_at: string;
+};
+/** A stretch of a stream worth a video: found by Claude, or asked for (`asked`). */
+export type VodMoment = { id: string; stream_id: string; start_s: number; end_s: number; title: string; reason: string; asked: string | null; dismissed: boolean; created_at: string };
 
 export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; thumb: string | null; live: boolean };
 export type TwitchChannelInfo = { login: string; name: string; picture: string | null; partner: boolean };
@@ -226,6 +246,38 @@ export async function loadParts(channels: readonly string[]): Promise<VodPart[]>
   const { data, error } = await db().from("vod_parts").select("*").in("channel_id", channels).order("created_at", { ascending: false }).limit(500);
   if (error) failed(error);
   return (data ?? []) as VodPart[];
+}
+
+export async function loadStreams(channels: readonly string[]): Promise<VodStream[]> {
+  if (!channels.length) return [];
+  const { data, error } = await db().from("vod_streams").select("id,channel_id,vod,stream,seconds,state,heard_s,starts_s,error,created_at").in("channel_id", channels).order("created_at", { ascending: false }).limit(200);
+  if (error) failed(error);
+  return (data ?? []) as VodStream[];
+}
+
+export async function loadMoments(streams: readonly string[]): Promise<VodMoment[]> {
+  if (!streams.length) return [];
+  const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
+  if (error) failed(error);
+  return (data ?? []) as VodMoment[];
+}
+
+/** Queues a whole stream to be heard for its moments: counted against the month's streams, like publishing. */
+export async function hearStream(channel: string, vod: string, stream: StreamFacts, seconds: number): Promise<void> {
+  const { error } = await db().rpc("hear_vod_stream", { channel, vod, stream, seconds: Math.round(seconds) });
+  if (error) failed(error);
+  void clips("kick", { method: "POST" }).catch(() => {});
+}
+
+/** Up to three stretches of a heard stream about `question`, kept as its moments. */
+export async function askMoment(stream: string, question: string): Promise<VodMoment[]> {
+  const response = await clips("ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream, question }) });
+  return ((await response.json()) as { moments: VodMoment[] }).moments;
+}
+
+export async function dismissMoment(id: string, dismissed = true): Promise<void> {
+  const { error } = await db().from("vod_moments").update({ dismissed }).eq("id", id);
+  if (error) failed(error);
 }
 
 /** A part to publish from New post, with its channel, the rest of its stream, and the parts already on their way. */

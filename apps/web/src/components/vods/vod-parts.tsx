@@ -19,10 +19,10 @@ import { dayOf, factsOf, publishRoute, stateOf, useVods } from "./vod-shared";
 export const PILL_PRIMARY = cx(SCAN_PILL, "bg-primary text-primary-foreground hover:bg-primary/90");
 export const PILL_MUTED = cx(SCAN_PILL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
 export const PILL_QUIET = cx(SCAN_PILL, "px-3 text-muted-foreground hover:text-foreground");
-const SMALL = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
-const SMALL_PRIMARY = cx(SMALL, "bg-primary text-primary-foreground hover:bg-primary/90");
-const SMALL_MUTED = cx(SMALL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
-const SMALL_ICON = "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50";
+export const SMALL = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
+export const SMALL_PRIMARY = cx(SMALL, "bg-primary text-primary-foreground hover:bg-primary/90");
+export const SMALL_MUTED = cx(SMALL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
+export const SMALL_ICON = "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50";
 
 /** As Find clips names its fields: bright names, quiet hints. */
 export const FIELD_LABEL = "text-[13px] font-medium text-(--plane-text-primary)";

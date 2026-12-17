@@ -97,7 +97,7 @@ import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
 import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
-import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeTitle, type ThumbTemplate, type TitleFacts, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { clockOf, fillTemplate, hearStream, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeTitle, type ThumbTemplate, type TitleFacts, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
 import { PageToggle } from "@/components/dashboard/page-toggle";
@@ -723,6 +723,8 @@ async function sendVodPart(draft: VodDraft, at: Date | null): Promise<string> {
     thumbnail,
     at: at ? { day: dayKeyAt(at), start: clockAt(at), timeZone: timeZone() } : null,
   });
+  // Publishing counted the stream already, so hearing it for its moments costs nothing more.
+  if (draft.part.stream.seconds) void hearStream(draft.channel.id, draft.part.vod, draft.part.stream, draft.part.stream.seconds).catch(() => {});
   if (account.id !== draft.channel.settings.account) void saveChannel(draft.channel.id, { settings: { ...unwrap(draft.channel.settings), account: account.id } }).catch(() => {});
   return accountLabel(account);
 }

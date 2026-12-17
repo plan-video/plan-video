@@ -20,6 +20,7 @@ import {
   lengthOf,
   savePart,
   secondsOf,
+  type VodMoment,
   type BroadcastDetail,
   type Chapter,
   type StreamFacts,
@@ -28,6 +29,7 @@ import {
   splitStream,
 } from "@/lib/vod-studio";
 
+import { MomentMark, StreamMoments } from "./vod-moments";
 import { FIELD_HINT, FIELD_LABEL, PILL_MUTED, PILL_PRIMARY, PILL_QUIET, StretchBadges, StretchFrame, VodPartCard, streamLine } from "./vod-parts";
 import { settingsOf, useVods } from "./vod-shared";
 
@@ -37,6 +39,16 @@ const SPLITS = [
   { value: "hours" as const, label: msg("Every few hours") },
 ];
 const HOURS = [1, 2, 3, 4, 6, 8, 12];
+const VIEWS = [
+  { value: "videos" as const, label: msg("Videos") },
+  { value: "moments" as const, label: msg("Moments") },
+];
+const WAITING = [
+  { value: "cut" as const, label: msg("Cut it") },
+  { value: "keep" as const, label: msg("Keep it") },
+];
+/** Shorter than this, a waiting screen isn't worth cutting. */
+const LEAST_WAITING = 60;
 /** Categories take these in turn on the timeline. */
 const SHADES = ["bg-sky-500/35", "bg-violet-500/35", "bg-emerald-500/35", "bg-amber-500/35", "bg-rose-500/35", "bg-teal-500/35"];
 
@@ -85,6 +97,16 @@ function StreamPage(props: { detail: BroadcastDetail }) {
   const [hours, setHours] = createSignal(settings().hours);
   const [editing, setEditing] = createSignal<{ id: string | null; start: number; end: number; label: string } | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [view, setView] = createSignal<"videos" | "moments">("videos");
+
+  const heard = () => vods.streams().find((one) => one.vod === stream().id && one.channel_id === vods.channel()?.id);
+  const moments = createMemo(() => vods.moments().filter((moment) => moment.stream_id === heard()?.id).sort((a, b) => a.start_s - b.start_s));
+  /** Where talking starts, once the stream is heard and has a waiting screen worth cutting. */
+  const waitingEnds = () => {
+    const at = heard()?.starts_s ?? 0;
+    return at >= LEAST_WAITING ? at : null;
+  };
+  const cutsWaiting = () => settings().waiting !== "keep";
 
   const saved = createMemo(() =>
     vods
@@ -92,7 +114,24 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       .filter((part) => part.vod === stream().id && part.channel_id === vods.channel()?.id && part.state !== "dismissed")
       .sort((a, b) => a.start_s - b.start_s),
   );
-  const drafts = createMemo(() => splitStream(seconds(), props.detail.chapters, split(), hours()));
+  const drafts = createMemo(() => {
+    const ranges = splitStream(seconds(), props.detail.chapters, split(), hours());
+    const from = cutsWaiting() ? waitingEnds() : null;
+    return from === null ? ranges : ranges.map((range) => (range.start === 0 && range.end - from >= 60 ? { ...range, start: from } : range));
+  });
+
+  /** The channel's choice, and this stream's first video moved to match if it isn't on its way yet. */
+  const setWaiting = (waiting: "cut" | "keep") =>
+    act(async () => {
+      await vods.saveSettings({ waiting });
+      const channel = vods.channel();
+      const from = waitingEnds();
+      if (!channel || from === null) return;
+      const [was, now] = waiting === "cut" ? [0, from] : [from, 0];
+      for (const part of saved()) {
+        if (part.state === "suggested" && part.start_s === was && part.end_s - now >= 60) await savePart(channel.id, stream().id, factsOfStream(props.detail), { id: part.id, start: now, end: part.end_s, label: part.label });
+      }
+    });
   /** Saved parts once there are any; until then, the split being looked at. */
   const ranges = (): VodRange[] => (saved().length ? saved().map((part) => ({ start: part.start_s, end: part.end_s, label: part.label })) : drafts());
 
@@ -162,12 +201,21 @@ function StreamPage(props: { detail: BroadcastDetail }) {
               seconds={seconds()}
               chapters={props.detail.chapters}
               ranges={ranges()}
+              moments={moments()}
+              waitingEnds={cutsWaiting() ? waitingEnds() : null}
               editing={editing()}
               onEdit={(start, end) => setEditing((current) => (current ? { ...current, start, end } : current))}
             />
 
-            <div class="flex flex-col gap-4">
-              <span class={FIELD_LABEL}>{t("Videos")}</span>
+            <div class="flex">
+              <PageToggle label={t("Show")} options={VIEWS} value={view()} onChange={setView} />
+            </div>
+
+            <Show when={view() === "moments"}>
+              <StreamMoments vod={stream().id} seconds={seconds()} facts={factsOfStream(props.detail)} heard={heard()} moments={moments()} saved={saved()} />
+            </Show>
+
+            <div class="flex flex-col gap-4" hidden={view() !== "videos"}>
               <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-4 gap-y-6">
                 <Show
                   when={saved().length}
@@ -224,6 +272,22 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                   </Show>
                 </div>
 
+                <Show when={waitingEnds()}>
+                  {(from) => (
+                    <div class="flex flex-col gap-3">
+                      <span class={FIELD_LABEL}>{t("Waiting screen")}</span>
+                      <div class="flex">
+                        <PageToggle label={t("Waiting screen")} options={WAITING} value={cutsWaiting() ? "cut" : "keep"} onChange={(waiting) => void setWaiting(waiting)} />
+                      </div>
+                      <p class={FIELD_HINT}>
+                        {cutsWaiting()
+                          ? t("You start talking at {at}, so the first video starts there.", { at: clockOf(from()) })
+                          : t("The first video starts at 0:00, with the waiting screen.")}
+                      </p>
+                    </div>
+                  )}
+                </Show>
+
                 <Show when={props.detail.chapters.length}>
                   <div class="flex flex-col gap-2">
                     <span class={FIELD_LABEL}>{t("Chapters")}</span>
@@ -266,7 +330,15 @@ function StreamPage(props: { detail: BroadcastDetail }) {
 }
 
 /** The broadcast end to end: its categories below, its videos above, the one being changed with handles. */
-function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges: VodRange[]; editing: { start: number; end: number } | null; onEdit(start: number, end: number): void }) {
+function Timeline(props: {
+  seconds: number;
+  chapters: readonly Chapter[];
+  ranges: VodRange[];
+  moments: VodMoment[];
+  waitingEnds: number | null;
+  editing: { start: number; end: number } | null;
+  onEdit(start: number, end: number): void;
+}) {
   let bar!: HTMLDivElement;
   const at = (seconds: number) => `${(Math.max(0, Math.min(props.seconds, seconds)) / Math.max(1, props.seconds)) * 100}%`;
   const games = createMemo(() => [...new Set(props.chapters.map((chapter) => chapter.game))]);
@@ -293,6 +365,17 @@ function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges
 
   return (
     <div class="flex flex-col gap-2 select-none">
+      <Show when={props.moments.length}>
+        <div class="relative h-3 text-foreground">
+          <For each={props.moments}>
+            {(moment) => (
+              <span class="absolute top-0.5 -translate-x-1/2" style={{ left: at(moment.start_s) }} title={`${moment.title} · ${clockOf(moment.start_s)} – ${clockOf(moment.end_s)}`}>
+                <MomentMark asked={!!moment.asked} />
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
       <div class="relative h-6">
         <For each={props.ranges}>
           {(range, index) => (
@@ -314,6 +397,15 @@ function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges
             </div>
           )}
         </For>
+        <Show when={props.waitingEnds}>
+          {(until) => (
+            <div
+              class="pointer-events-none absolute inset-y-0 left-0 bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_oklab,var(--foreground)_18%,transparent)_4px_6px)]"
+              style={{ width: at(until()) }}
+              title={t("Waiting screen, cut")}
+            />
+          )}
+        </Show>
         <Show when={props.editing}>
           {(range) => (
             <>
@@ -325,7 +417,7 @@ function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges
         </Show>
       </div>
       <div class="flex justify-between text-[12px] text-muted-foreground tabular-nums">
-        <span>0:00</span>
+        <span>{props.waitingEnds === null ? "0:00" : t("0:00 · waiting screen until {at}, cut", { at: clockOf(props.waitingEnds) })}</span>
         <span>{clockOf(props.seconds)}</span>
       </div>
     </div>

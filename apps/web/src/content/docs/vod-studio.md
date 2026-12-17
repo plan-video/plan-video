@@ -36,6 +36,22 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
 
+## Moments
+
+Claude can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. Open a stream and switch to **Moments**. Streams with **Automatic replays** are heard as soon as they end, and so is a stream once you publish one of its parts. For any other stream, press **Find moments**.
+
+Hearing a long stream takes a while: the page shows how much has been heard. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream:
+
+- **Publish** opens it in New post, like any part.
+- **Add to videos** keeps it with the stream's other parts, to publish later.
+- **×** dismisses it.
+
+Type in **Ask Claude for a moment** to find something in particular, such as "when I talk about the referees". Claude gives up to three stretches about it, marked **You asked**, or says it didn't find it. You can ask about a stream 20 times a day.
+
+### Waiting screen
+
+Once a stream is heard, VOD Studio knows when you start talking. With **Waiting screen** set to **Cut it**, the stream's first video starts there instead of at 0:00, and the bar shows the waiting screen hatched. **Keep it** starts at 0:00. Set it for each stream on its page, or for every new stream in **Settings**.
+
 ## Thumbnails
 
 Each channel has a thumbnail template, made in **Settings → Thumbnail**:
@@ -49,7 +65,7 @@ Drag a layer to move it, pull its corner to resize it, and use the arrows in the
 
 ## How many streams
 
-Each plan sends a number of streams a month: Free 2, Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published. Stopping a part doesn't give the stream back. The count starts again on the 1st of each month.
+Each plan sends a number of streams a month: Free 2, Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. The count starts again on the 1st of each month.
 
 ## What it can read
 

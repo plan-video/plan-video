@@ -14,6 +14,7 @@ import { scanSetup } from "./scan-dev";
 import { serverEnv } from "./server-env";
 
 type Moments = { handleMoments: HandleMoments; useAgent(agent: typeof kit): void };
+type Sections = { handleSections: HandleMoments; useAgent(agent: typeof kit): void };
 
 // ANTHROPIC_API_KEY stays in apps/web/server.env, out of the browser bundle.
 export function agentDevPlugin(envDir: string, mode: string): Plugin {
@@ -24,9 +25,13 @@ export function agentDevPlugin(envDir: string, mode: string): Plugin {
       const picking = moments instanceof Error ? null : moments;
       picking?.useAgent(kit);
       const handleMoments = picking?.handleMoments ?? null;
+      const sections = await importPrivate<Sections>(join(clipsDir(envDir), "agent/sections.mjs"), server);
+      const finding = sections instanceof Error ? null : sections;
+      finding?.useAgent(kit);
+      const handleSections = finding?.handleSections ?? null;
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0];
-        const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : null;
+        const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/vod-moments" && handleSections ? handleSections : null;
         if (!handle) {
           next();
           return;
