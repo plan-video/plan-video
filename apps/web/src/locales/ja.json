@@ -5024,5 +5024,6 @@
   "You start talking at {at}, so the first video starts there.": "{at}に話し始めるので、最初の動画はそこから始まります。",
   "The first video starts at 0:00, with the waiting screen.": "最初の動画は待機画面を含めて0:00から始まります。",
   "Waiting screen, cut": "待機画面（カット済み）",
-  "0:00 · waiting screen until {at}, cut": "0:00 · {at}まで待機画面（カット済み）"
+  "0:00 · waiting screen until {at}, cut": "0:00 · {at}まで待機画面（カット済み）",
+  "{name} is sending a part to YouTube. Try again once it's done.": "{name} は YouTube にパートを送信中です。終わってからもう一度お試しください。"
 }

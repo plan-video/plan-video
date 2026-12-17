@@ -5024,5 +5024,6 @@
   "You start talking at {at}, so the first video starts there.": "Inizi a parlare a {at}, quindi il primo video inizia lì.",
   "The first video starts at 0:00, with the waiting screen.": "Il primo video inizia da 0:00, con la schermata d’attesa.",
   "Waiting screen, cut": "Schermata d’attesa, tagliata",
-  "0:00 · waiting screen until {at}, cut": "0:00 · schermata d’attesa fino a {at}, tagliata"
+  "0:00 · waiting screen until {at}, cut": "0:00 · schermata d’attesa fino a {at}, tagliata",
+  "{name} is sending a part to YouTube. Try again once it's done.": "{name} sta inviando una parte a YouTube. Riprova quando ha finito."
 }

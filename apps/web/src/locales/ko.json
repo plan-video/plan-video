@@ -5024,5 +5024,6 @@
   "You start talking at {at}, so the first video starts there.": "{at}에 말하기 시작하니 첫 영상은 거기서 시작해요.",
   "The first video starts at 0:00, with the waiting screen.": "첫 영상은 대기 화면을 포함해 0:00부터 시작해요.",
   "Waiting screen, cut": "대기 화면, 잘라냄",
-  "0:00 · waiting screen until {at}, cut": "0:00 · {at}까지 대기 화면, 잘라냄"
+  "0:00 · waiting screen until {at}, cut": "0:00 · {at}까지 대기 화면, 잘라냄",
+  "{name} is sending a part to YouTube. Try again once it's done.": "{name}이(가) YouTube로 파트를 보내는 중이에요. 끝나면 다시 시도해 주세요."
 }

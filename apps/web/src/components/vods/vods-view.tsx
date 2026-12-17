@@ -30,6 +30,7 @@ import {
   loadMoments,
   loadParts,
   loadStreams,
+  removeChannel,
   saveChannel,
   streamsUsed,
   twitchChannelInfo,
@@ -163,6 +164,18 @@ export function DashboardVodsView() {
       update(current.id, { automatic: on });
       await saveChannel(current.id, { automatic: on });
     },
+    async remove(one) {
+      if (!confirm(t("Remove {name} from VOD Studio? Videos already scheduled still go out.", { name: one.twitch_name || one.twitch_login }))) return;
+      try {
+        await removeChannel(one);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      setChannels((list) => list.filter((other) => other.id !== one.id));
+      go({ channel: null, stream: null });
+      await refresh().catch(() => {});
+    },
   };
 
   const waiting = createMemo(() => parts().filter((part) => part.channel_id === channel()?.id && part.state === "suggested").length);
@@ -232,12 +245,7 @@ export function DashboardVodsView() {
             <VodStreams />
           </Match>
           <Match when={tab() === "settings"}>
-            <VodSettingsView
-              onRemoved={(id) => {
-                setChannels((list) => list.filter((one) => one.id !== id));
-                go({ channel: null, tab: "publish" });
-              }}
-            />
+            <VodSettingsView />
           </Match>
           <Match when={true}>
             <VodInbox />
@@ -259,12 +267,29 @@ function ChannelSwitch() {
     <div class="flex items-center gap-1">
       <Show when={vods.channels().length}>
         <For each={vods.channels()}>
-          {(one) => (
-            <button type="button" class={cx(tabClass(vods.channel()?.id === one.id), "gap-1.5 pr-2 pl-1")} title={one.twitch_name} onClick={() => vods.go({ channel: one.id, stream: null })}>
-              <ChannelPicture channel={one} />
-              <span class="max-w-28 truncate max-md:hidden">{one.twitch_name || one.twitch_login}</span>
-            </button>
-          )}
+          {(one) => {
+            const name = () => one.twitch_name || one.twitch_login;
+            const active = () => vods.channel()?.id === one.id;
+            return (
+              <span class={tabClass(active())}>
+                <button type="button" class="flex h-full items-center gap-1.5 rounded-md pr-2 pl-1 outline-none focus-ring" title={one.twitch_name} onClick={() => vods.go({ channel: one.id, stream: null })}>
+                  <ChannelPicture channel={one} />
+                  <span class="max-w-28 truncate max-md:hidden">{name()}</span>
+                </button>
+                <Show when={active()}>
+                  <button
+                    type="button"
+                    class="-ml-1 mr-0.5 grid size-5 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-ring"
+                    aria-label={t("Remove {name}", { name: name() })}
+                    title={t("Remove {name}", { name: name() })}
+                    onClick={() => void vods.remove(one)}
+                  >
+                    <Icon name="close-remove-small" class="size-3.5" />
+                  </button>
+                </Show>
+              </span>
+            );
+          }}
         </For>
       </Show>
       <Show when={vods.channels().length < MOST_CHANNELS}>

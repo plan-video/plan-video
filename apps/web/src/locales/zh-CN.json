@@ -5024,5 +5024,6 @@
   "You start talking at {at}, so the first video starts there.": "你在 {at} 开始说话，所以第一个视频从那里开始。",
   "The first video starts at 0:00, with the waiting screen.": "第一个视频从 0:00 开始，包含等待画面。",
   "Waiting screen, cut": "等待画面（已剪掉）",
-  "0:00 · waiting screen until {at}, cut": "0:00 · 等待画面到 {at}（已剪掉）"
+  "0:00 · waiting screen until {at}, cut": "0:00 · 等待画面到 {at}（已剪掉）",
+  "{name} is sending a part to YouTube. Try again once it's done.": "{name} 正在向 YouTube 发送一个片段。完成后再试一次。"
 }

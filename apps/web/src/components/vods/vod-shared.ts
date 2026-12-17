@@ -24,6 +24,7 @@ export type VodContext = {
   refresh(): Promise<void>;
   saveSettings(patch: Partial<VodSettings>): Promise<void>;
   setAutomatic(on: boolean): Promise<void>;
+  remove(channel: VodChannel): Promise<void>;
   used(): number;
   allowance(): number;
   go(params: { tab?: VodTab; stream?: string | null; channel?: string | null }): void;

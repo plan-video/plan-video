@@ -5024,5 +5024,6 @@
   "You start talking at {at}, so the first video starts there.": "Je begint te praten op {at}, dus daar begint de eerste video.",
   "The first video starts at 0:00, with the waiting screen.": "De eerste video begint op 0:00, met het wachtscherm.",
   "Waiting screen, cut": "Wachtscherm, weggeknipt",
-  "0:00 · waiting screen until {at}, cut": "0:00 · wachtscherm tot {at}, weggeknipt"
+  "0:00 · waiting screen until {at}, cut": "0:00 · wachtscherm tot {at}, weggeknipt",
+  "{name} is sending a part to YouTube. Try again once it's done.": "{name} stuurt een deel naar YouTube. Probeer het opnieuw als dat klaar is."
 }

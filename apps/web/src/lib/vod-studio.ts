@@ -236,9 +236,11 @@ export async function saveChannel(id: string, patch: { automatic?: boolean; sett
   if (error) failed(error);
 }
 
-export async function removeChannel(id: string): Promise<void> {
-  const { error } = await db().from("vod_channels").delete().eq("id", id);
+export async function removeChannel(channel: VodChannel): Promise<void> {
+  const { data, error } = await db().from("vod_channels").delete().eq("id", channel.id).select("id");
   if (error) failed(error);
+  // Row security keeps a channel while one of its parts is being cut.
+  if (!data?.length) throw new VodError(t("{name} is sending a part to YouTube. Try again once it's done.", { name: channel.twitch_name || channel.twitch_login }));
 }
 
 export async function loadParts(channels: readonly string[]): Promise<VodPart[]> {

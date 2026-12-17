@@ -12,7 +12,7 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb 
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
-import { removeChannel, type ThumbTemplate, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
+import { type ThumbTemplate, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
 
 import { ThumbnailEditor, defaultTemplate } from "./thumbnail";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
@@ -57,7 +57,7 @@ function Field(props: { label: string; hint?: string; children: JSX.Element }) {
 }
 
 /** A channel's settings as Clip Studio's editor lays out a clip: the thumbnail in the middle, the rest in the pane beside it. */
-export function VodSettingsView(props: { onRemoved(id: string): void }) {
+export function VodSettingsView() {
   const vods = useVods();
   const settings = () => settingsOf(vods.channel());
   const accounts = () => connectionsFor("youtube");
@@ -100,16 +100,9 @@ export function VodSettingsView(props: { onRemoved(id: string): void }) {
 
   const remove = async () => {
     const channel = vods.channel();
-    if (!channel || !confirm(t("Remove {name} from VOD Studio? Videos already scheduled still go out.", { name: channel.twitch_name }))) return;
+    if (!channel) return;
     setRemoving(true);
-    try {
-      await removeChannel(channel.id);
-      props.onRemoved(channel.id);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setRemoving(false);
-    }
+    await vods.remove(channel).finally(() => setRemoving(false));
   };
 
   const used = () => Math.min(1, vods.used() / Math.max(1, vods.allowance()));
