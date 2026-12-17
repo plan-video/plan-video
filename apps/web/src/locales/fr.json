@@ -4980,5 +4980,20 @@
   "{h}h": "{h} h",
   "{m}m": "{m} min",
   "Home": "Accueil",
-  "That video is too large for YouTube, which takes up to 256 GB.": "Cette vidéo est trop lourde pour YouTube, qui accepte jusqu’à 256 Go."
+  "That video is too large for YouTube, which takes up to 256 GB.": "Cette vidéo est trop lourde pour YouTube, qui accepte jusqu’à 256 Go.",
+  "That part is already on its way.": "Cette partie est déjà en route.",
+  "That part is in another workspace. Switch to it to publish the part.": "Cette partie est dans un autre espace de travail. Passez-y pour la publier.",
+  "Put this part in place of the post you're writing?": "Remplacer la publication en cours par cette partie ?",
+  "That part couldn't be opened": "Impossible d’ouvrir cette partie",
+  "A stream goes to one YouTube channel. Pick one.": "Un stream part vers une seule chaîne YouTube. Choisissez-en une.",
+  "Pick a picture for the thumbnail, or use the template.": "Choisissez une image pour la miniature, ou utilisez le modèle.",
+  "Cut from the stream once you send it, usually within half an hour.": "Découpé dans le stream une fois envoyé, en général en moins d’une demi-heure.",
+  "Change picture": "Changer l’image",
+  "Choose a picture": "Choisir une image",
+  "That part is no longer in VOD Studio.": "Cette partie n’est plus dans VOD Studio.",
+  "YouTube picks a frame from each video.": "YouTube choisit une image de chaque vidéo.",
+  "{used} of {allowance} streams": "{used} sur {allowance} streams",
+  "A stream counts once, however many videos it's split into.": "Un stream compte une fois, quel que soit le nombre de vidéos qu'il donne.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# partie} other {# parties}}",
+  "Cut it yourself": "Le découper vous-même"
 }

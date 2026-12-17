@@ -4980,5 +4980,20 @@
   "{h}h": "{h}시간",
   "{m}m": "{m}분",
   "Home": "홈",
-  "That video is too large for YouTube, which takes up to 256 GB.": "동영상이 YouTube에 올리기에는 너무 커요. YouTube는 최대 256GB까지 받아요."
+  "That video is too large for YouTube, which takes up to 256 GB.": "동영상이 YouTube에 올리기에는 너무 커요. YouTube는 최대 256GB까지 받아요.",
+  "That part is already on its way.": "이 파트는 이미 보내는 중이에요.",
+  "That part is in another workspace. Switch to it to publish the part.": "이 파트는 다른 워크스페이스에 있어요. 게시하려면 그 워크스페이스로 전환하세요.",
+  "Put this part in place of the post you're writing?": "작성 중인 게시물을 이 파트로 바꿀까요?",
+  "That part couldn't be opened": "이 파트를 열 수 없어요",
+  "A stream goes to one YouTube channel. Pick one.": "스트림은 YouTube 채널 하나로만 가요. 하나를 고르세요.",
+  "Pick a picture for the thumbnail, or use the template.": "썸네일 사진을 고르거나 템플릿을 쓰세요.",
+  "Cut from the stream once you send it, usually within half an hour.": "보내면 스트림에서 잘라내요. 보통 30분 안에 끝나요.",
+  "Change picture": "사진 바꾸기",
+  "Choose a picture": "사진 고르기",
+  "That part is no longer in VOD Studio.": "이 파트는 더 이상 VOD Studio에 없어요.",
+  "YouTube picks a frame from each video.": "YouTube가 각 동영상에서 프레임을 고릅니다.",
+  "{used} of {allowance} streams": "{allowance}개 중 {used}개 스트림",
+  "A stream counts once, however many videos it's split into.": "스트림은 몇 개의 동영상으로 나뉘든 한 번만 셉니다.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, other {#개 파트}}",
+  "Cut it yourself": "직접 자르기"
 }

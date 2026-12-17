@@ -4980,5 +4980,20 @@
   "{h}h": "{h} sa",
   "{m}m": "{m} dk",
   "Home": "Ana sayfa",
-  "That video is too large for YouTube, which takes up to 256 GB.": "Bu video YouTube için fazla büyük; YouTube en fazla 256 GB kabul ediyor."
+  "That video is too large for YouTube, which takes up to 256 GB.": "Bu video YouTube için fazla büyük; YouTube en fazla 256 GB kabul ediyor.",
+  "That part is already on its way.": "Bu bölüm zaten yolda.",
+  "That part is in another workspace. Switch to it to publish the part.": "Bu bölüm başka bir çalışma alanında. Yayınlamak için o alana geç.",
+  "Put this part in place of the post you're writing?": "Yazdığın gönderinin yerine bu bölüm konulsun mu?",
+  "That part couldn't be opened": "Bu bölüm açılamadı",
+  "A stream goes to one YouTube channel. Pick one.": "Bir yayın tek bir YouTube kanalına gider. Birini seç.",
+  "Pick a picture for the thumbnail, or use the template.": "Küçük resim için bir görsel seç ya da şablonu kullan.",
+  "Cut from the stream once you send it, usually within half an hour.": "Gönderdikten sonra yayından kesilir, genelde yarım saat içinde.",
+  "Change picture": "Görseli değiştir",
+  "Choose a picture": "Bir görsel seç",
+  "That part is no longer in VOD Studio.": "Bu bölüm artık VOD Studio’da değil.",
+  "YouTube picks a frame from each video.": "YouTube her videodan bir kare seçer.",
+  "{used} of {allowance} streams": "{allowance} yayından {used}",
+  "A stream counts once, however many videos it's split into.": "Bir yayın, kaç videoya bölünürse bölünsün bir kez sayılır.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# bölüm} other {# bölüm}}",
+  "Cut it yourself": "Kendin kes"
 }

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { LONGEST_PART, fillTemplate, freeSlots, secondsOf, splitStream } from "./vod-studio";
+import { LONGEST_PART, fillTemplate, secondsOf, splitStream } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -54,20 +54,5 @@ describe("secondsOf", () => {
     expect(secondsOf("1:2:3:4")).toBeNull();
     expect(secondsOf("ten")).toBeNull();
     expect(secondsOf("")).toBeNull();
-  });
-});
-
-describe("freeSlots", () => {
-  it("skips taken and too-soon times, in the person's zone", () => {
-    const now = Date.parse("2026-12-17T17:50:00Z");
-    const taken = [Date.parse("2026-12-18T18:00:00Z")];
-    const slots = freeSlots(["18:00"], taken, "UTC", now);
-    expect(slots.map((slot) => slot.day)).toEqual(["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"]);
-  });
-
-  it("gives each date once across the night clocks go back", () => {
-    const now = Date.parse("2026-10-24T22:30:00Z"); // 00:30 in Berlin, the day before summer time ends
-    const days = freeSlots(["23:30"], [], "Europe/Berlin", now).map((slot) => slot.day);
-    expect(days).toEqual(["2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31"]);
   });
 });

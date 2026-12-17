@@ -4980,5 +4980,20 @@
   "{h}h": "{h}時間",
   "{m}m": "{m}分",
   "Home": "ホーム",
-  "That video is too large for YouTube, which takes up to 256 GB.": "この動画は YouTube には大きすぎます。YouTube は 256 GB までの動画を受け付けます。"
+  "That video is too large for YouTube, which takes up to 256 GB.": "この動画は YouTube には大きすぎます。YouTube は 256 GB までの動画を受け付けます。",
+  "That part is already on its way.": "このパートはすでに送信中です。",
+  "That part is in another workspace. Switch to it to publish the part.": "このパートは別のワークスペースにあります。公開するにはそちらに切り替えてください。",
+  "Put this part in place of the post you're writing?": "作成中の投稿をこのパートに置き換えますか？",
+  "That part couldn't be opened": "このパートを開けませんでした",
+  "A stream goes to one YouTube channel. Pick one.": "配信は1つのYouTubeチャンネルにだけ送られます。1つ選んでください。",
+  "Pick a picture for the thumbnail, or use the template.": "サムネイルの画像を選ぶか、テンプレートを使ってください。",
+  "Cut from the stream once you send it, usually within half an hour.": "送信後に配信から切り出されます。通常30分以内です。",
+  "Change picture": "画像を変更",
+  "Choose a picture": "画像を選ぶ",
+  "That part is no longer in VOD Studio.": "このパートはもうVOD Studioにありません。",
+  "YouTube picks a frame from each video.": "YouTube が各動画からフレームを選びます。",
+  "{used} of {allowance} streams": "{allowance} 配信中 {used}",
+  "A stream counts once, however many videos it's split into.": "配信は何本の動画に分けても 1 回と数えます。",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, other {# パート}}",
+  "Cut it yourself": "自分でカットする"
 }

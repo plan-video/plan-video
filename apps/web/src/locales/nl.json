@@ -4980,5 +4980,20 @@
   "{h}h": "{h} u",
   "{m}m": "{m} min",
   "Home": "Home",
-  "That video is too large for YouTube, which takes up to 256 GB.": "Die video is te groot voor YouTube, dat tot 256 GB accepteert."
+  "That video is too large for YouTube, which takes up to 256 GB.": "Die video is te groot voor YouTube, dat tot 256 GB accepteert.",
+  "That part is already on its way.": "Dat deel is al onderweg.",
+  "That part is in another workspace. Switch to it to publish the part.": "Dat deel staat in een andere werkruimte. Ga daarheen om het te publiceren.",
+  "Put this part in place of the post you're writing?": "Dit deel in plaats van het bericht dat je nu schrijft?",
+  "That part couldn't be opened": "Dat deel kon niet worden geopend",
+  "A stream goes to one YouTube channel. Pick one.": "Een stream gaat naar één YouTube-kanaal. Kies er één.",
+  "Pick a picture for the thumbnail, or use the template.": "Kies een afbeelding voor de thumbnail, of gebruik de sjabloon.",
+  "Cut from the stream once you send it, usually within half an hour.": "Wordt uit de stream geknipt zodra je het verstuurt, meestal binnen een halfuur.",
+  "Change picture": "Afbeelding wijzigen",
+  "Choose a picture": "Kies een afbeelding",
+  "That part is no longer in VOD Studio.": "Dat deel staat niet meer in VOD Studio.",
+  "YouTube picks a frame from each video.": "YouTube kiest een beeld uit elke video.",
+  "{used} of {allowance} streams": "{used} van {allowance} streams",
+  "A stream counts once, however many videos it's split into.": "Een stream telt één keer, in hoeveel video's hij ook wordt verdeeld.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# deel} other {# delen}}",
+  "Cut it yourself": "Zelf knippen"
 }

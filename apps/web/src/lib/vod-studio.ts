@@ -9,7 +9,6 @@
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
-import { dayKeyAt, momentOf } from "@/lib/time-zone";
 import { supabase } from "@/lib/supabase";
 
 export type VodSplit = "whole" | "category" | "hours" | "manual";
@@ -42,8 +41,6 @@ export type VodSettings = {
   account?: string;
   split?: VodSplit;
   hours?: number;
-  /** Publish times, "HH:MM", in the person's time zone. */
-  times?: string[];
   title?: string;
   description?: string;
   privacy?: VodPrivacy;
@@ -67,7 +64,16 @@ export type VodChannel = {
 
 export type StreamFacts = { title?: string; createdAt?: string | null; expiresAt?: string | null; seconds?: number; game?: string; thumb?: string | null };
 export type PartState = "suggested" | "dismissed" | "waiting" | "cutting" | "done" | "failed";
-export type QueuedPost = { title: string; description: string; privacy: VodPrivacy; account: string; thumbnail?: boolean; at?: { day: string; start: string; timeZone: string } | null };
+export type QueuedPost = {
+  title: string;
+  description: string;
+  privacy: VodPrivacy;
+  madeForKids?: boolean;
+  tags?: string[];
+  account: string;
+  thumbnail?: boolean;
+  at?: { day: string; start: string; timeZone: string } | null;
+};
 
 export type VodPart = {
   id: string;
@@ -222,6 +228,21 @@ export async function loadParts(channels: readonly string[]): Promise<VodPart[]>
   return (data ?? []) as VodPart[];
 }
 
+/** A part to publish from New post, with its channel, the rest of its stream, and the parts already on their way. */
+export async function loadPartToPublish(id: string): Promise<{ part: VodPart; channel: VodChannel; parts: VodPart[] }> {
+  const { data: part, error } = await db().from("vod_parts").select("*").eq("id", id).maybeSingle();
+  if (error) failed(error);
+  if (!part) throw new VodError(t("That part is no longer in VOD Studio."), 404);
+  const found = part as VodPart;
+  const [channel, parts] = await Promise.all([
+    db().from("vod_channels").select("*").eq("id", found.channel_id).single(),
+    db().from("vod_parts").select("*").or(`vod.eq.${found.vod},state.in.(waiting,cutting)`).limit(500),
+  ]);
+  if (channel.error) failed(channel.error);
+  if (parts.error) failed(parts.error);
+  return { part: found, channel: channel.data as VodChannel, parts: (parts.data ?? []) as VodPart[] };
+}
+
 /** A new part (no `id`), or a part not yet sent moved. Returns its id. */
 export async function savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string> {
   const { data, error } = await db().rpc("save_vod_part", {
@@ -356,25 +377,4 @@ export function splitStream(seconds: number, chapters: readonly Chapter[], split
     return kept.flatMap((chapter) => evenly(chapter.start, chapter.end, chapter.game));
   }
   return evenly(0, length, "");
-}
-
-const SLOT_DAYS = 7;
-const SHOWN_SLOTS = 8;
-
-/** The next free publish times on a channel over the coming week, in `zone`. */
-export function freeSlots(times: readonly string[], taken: readonly number[], zone: string, now = Date.now()): { day: string; start: string; at: number }[] {
-  const slots: { day: string; start: string; at: number }[] = [];
-  // Stepping a day from noon keeps to one date each, even across a 23- or 25-hour day.
-  const noon = momentOf(dayKeyAt(now, zone), "12:00", zone)?.getTime() ?? now;
-  for (let step = 0; step < SLOT_DAYS; step++) {
-    const day = dayKeyAt(noon + step * 86_400_000, zone);
-    for (const start of [...new Set(times)].sort()) {
-      const at = momentOf(day, start, zone)?.getTime();
-      if (at === undefined || at <= now + 15 * 60_000) continue;
-      if (taken.some((other) => Math.abs(other - at) < 60_000)) continue;
-      slots.push({ day, start, at });
-      if (slots.length === SHOWN_SLOTS) return slots;
-    }
-  }
-  return slots;
 }

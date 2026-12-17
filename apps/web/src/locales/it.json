@@ -4980,5 +4980,20 @@
   "{h}h": "{h} h",
   "{m}m": "{m} min",
   "Home": "Home",
-  "That video is too large for YouTube, which takes up to 256 GB.": "Il video è troppo grande per YouTube, che accetta fino a 256 GB."
+  "That video is too large for YouTube, which takes up to 256 GB.": "Il video è troppo grande per YouTube, che accetta fino a 256 GB.",
+  "That part is already on its way.": "Questa parte è già in arrivo.",
+  "That part is in another workspace. Switch to it to publish the part.": "Questa parte è in un altro spazio di lavoro. Passa a quello per pubblicarla.",
+  "Put this part in place of the post you're writing?": "Mettere questa parte al posto del post che stai scrivendo?",
+  "That part couldn't be opened": "Impossibile aprire questa parte",
+  "A stream goes to one YouTube channel. Pick one.": "Una live va su un solo canale YouTube. Scegline uno.",
+  "Pick a picture for the thumbnail, or use the template.": "Scegli un’immagine per la miniatura, oppure usa il modello.",
+  "Cut from the stream once you send it, usually within half an hour.": "Viene tagliato dalla live dopo l’invio, di solito entro mezz’ora.",
+  "Change picture": "Cambia immagine",
+  "Choose a picture": "Scegli un’immagine",
+  "That part is no longer in VOD Studio.": "Questa parte non è più in VOD Studio.",
+  "YouTube picks a frame from each video.": "YouTube sceglie un fotogramma da ogni video.",
+  "{used} of {allowance} streams": "{used} di {allowance} live",
+  "A stream counts once, however many videos it's split into.": "Una live conta una volta, anche se viene divisa in più video.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# parte} other {# parti}}",
+  "Cut it yourself": "Taglialo tu"
 }

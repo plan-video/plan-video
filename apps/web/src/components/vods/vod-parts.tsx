@@ -2,19 +2,27 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { useSearchParams } from "@solidjs/router";
-import { Match, Show, Switch, createSignal } from "solid-js";
+import { useNavigate, useSearchParams } from "@solidjs/router";
+import { Match, Show, Switch, createResource, createSignal } from "solid-js";
 import { toast } from "somoto";
 
+import { SCAN_PILL } from "@/components/clips/find-clips";
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { momentOf, zonedFormat } from "@/lib/time-zone";
-import { clockOf, daysLeft, deletePart, dismissParts, downloadPart, lengthOf, type VodPart } from "@/lib/vod-studio";
+import { clockOf, daysLeft, deletePart, dismissParts, downloadPart, frameOf, lengthOf, type VodPart } from "@/lib/vod-studio";
 
-import { VodPublishDialog } from "./vod-publish";
-import { dayOf, factsOf, stateOf, useVods } from "./vod-shared";
+import { dayOf, factsOf, publishRoute, stateOf, useVods } from "./vod-shared";
+
+/** Clip Studio's pill buttons: the page's own (40px), and a smaller one for cards and rows. */
+export const PILL_PRIMARY = cx(SCAN_PILL, "bg-primary text-primary-foreground hover:bg-primary/90");
+export const PILL_MUTED = cx(SCAN_PILL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
+export const PILL_QUIET = cx(SCAN_PILL, "px-3 text-muted-foreground hover:text-foreground");
+const SMALL = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium outline-none transition-colors focus-ring disabled:pointer-events-none disabled:opacity-50";
+const SMALL_PRIMARY = cx(SMALL, "bg-primary text-primary-foreground hover:bg-primary/90");
+const SMALL_MUTED = cx(SMALL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
+const SMALL_ICON = "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50";
 
 export function streamLine(part: Pick<VodPart, "stream">): string {
   const left = daysLeft(part.stream.expiresAt);
@@ -37,16 +45,32 @@ function whenOf(part: VodPart): string {
   return moment ? WHEN.format(moment) : `${at.day} ${at.start}`;
 }
 
-/** One video of a stream: its stretch, how it's getting on, and what can be done with it. */
-export function VodPartRow(props: { part: VodPart; onEdit?: () => void }) {
-  const vods = useVods();
-  const [, setParams] = useSearchParams();
-  const [publishing, setPublishing] = createSignal(false);
-  const [busy, setBusy] = createSignal(false);
-  const facts = () => factsOf(props.part, vods.channel(), vods.parts());
-  const title = () => props.part.post?.title || [facts().part, props.part.label].filter(Boolean).join(" · ") || t("Whole stream");
-  const sendable = () => props.part.state === "suggested" || props.part.state === "failed";
+const titleOf = (part: VodPart, facts: { part: string }) => part.post?.title || [facts.part, part.label].filter(Boolean).join(" · ") || t("Whole stream");
 
+/** How it's getting on, with when it goes out once that's set. */
+const statusOf = (part: VodPart) =>
+  [stateOf(part), (part.state === "waiting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : ""].filter(Boolean).join(" · ");
+
+/** A frame from the middle of the part, the stream's own picture until it comes. */
+function PartFrame(props: { part: VodPart }) {
+  const [frame] = createResource(
+    () => ({ vod: props.part.vod, at: Math.round((props.part.start_s + props.part.end_s) / 2) }),
+    ({ vod, at }) => frameOf(vod, at).catch(() => null),
+  );
+  const src = () => (frame.state === "ready" ? frame() : null) ?? props.part.stream.thumb ?? null;
+  return (
+    <Show when={src()}>
+      {(url) => <img src={url()} alt="" referrerpolicy="no-referrer" class={cx("absolute inset-0 size-full object-cover", props.part.state === "dismissed" && "opacity-50")} />}
+    </Show>
+  );
+}
+
+/** What can be done with a part, as it stands. */
+function useActions(part: () => VodPart) {
+  const vods = useVods();
+  const navigate = useNavigate();
+  const [, setParams] = useSearchParams();
+  const [busy, setBusy] = createSignal(false);
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -58,82 +82,129 @@ export function VodPartRow(props: { part: VodPart; onEdit?: () => void }) {
       setBusy(false);
     }
   };
+  return {
+    busy,
+    sendable: () => part().state === "suggested" || part().state === "failed",
+    publish: () => navigate(publishRoute(part())),
+    dismiss: (dismissed: boolean) => void act(() => dismissParts([part().id], dismissed)),
+    stop: () =>
+      void act(async () => {
+        await deletePart(part().id);
+        toast(t("Stopped. The stream still counts this month."));
+      }),
+    calendar: () => setParams({ dashboard: "calendar", tab: undefined, stream: undefined, channel: undefined }),
+    download: () => void downloadPart(part().id).catch((error) => toast.error(error instanceof Error ? error.message : String(error))),
+  };
+}
 
+function Actions(props: { part: VodPart; onEdit?: () => void }) {
+  const actions = useActions(() => props.part);
   return (
-    <div class="flex min-h-14 items-center gap-3 px-3 py-2 max-sm:flex-wrap">
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <p class="truncate text-sm text-foreground">{title()}</p>
-        <p class="truncate text-xs text-muted-foreground tabular-nums">
-          {clockOf(props.part.start_s)} – {clockOf(props.part.end_s)} · {lengthOf(props.part.end_s - props.part.start_s)}
-          <Show when={props.part.label && props.part.post?.title}> · {props.part.label}</Show>
-        </p>
-      </div>
+    <Switch>
+      <Match when={props.part.state === "dismissed"}>
+        <button type="button" class={SMALL_MUTED} disabled={actions.busy()} onClick={() => actions.dismiss(false)}>
+          {t("Bring back")}
+        </button>
+      </Match>
+      <Match when={actions.sendable()}>
+        <button type="button" class={SMALL_PRIMARY} disabled={actions.busy()} onClick={actions.publish}>
+          {props.part.state === "failed" ? t("Try again") : t("Publish")}
+        </button>
+        <Show when={props.onEdit}>
+          {(edit) => (
+            <button type="button" class={SMALL_ICON} aria-label={t("Change its start and end")} title={t("Change its start and end")} onClick={() => edit()()}>
+              <Icon name="edit-video" class="size-4" />
+            </button>
+          )}
+        </Show>
+        <button type="button" class={SMALL_ICON} disabled={actions.busy()} aria-label={t("Dismiss")} title={t("Dismiss")} onClick={() => actions.dismiss(true)}>
+          <Icon name="close-remove-small" class="size-4" />
+        </button>
+      </Match>
+      <Match when={props.part.state === "waiting"}>
+        <button type="button" class={SMALL_MUTED} disabled={actions.busy()} onClick={actions.stop}>
+          {t("Stop")}
+        </button>
+      </Match>
+      <Match when={props.part.state === "done"}>
+        <button type="button" class={SMALL_MUTED} onClick={actions.calendar}>
+          {t("Calendar")}
+        </button>
+        <Show when={!props.part.cleared_at}>
+          <button type="button" class={SMALL_ICON} aria-label={t("Download")} title={t("Download")} onClick={actions.download}>
+            <Icon name="download" class="size-4" />
+          </button>
+        </Show>
+      </Match>
+    </Switch>
+  );
+}
 
-      <div class="flex min-w-0 shrink-0 flex-col items-end gap-1 text-xs max-sm:order-last max-sm:w-full max-sm:items-start">
-        <span class={cx("truncate", props.part.state === "failed" ? "text-destructive" : props.part.state === "suggested" ? "text-muted-foreground" : "text-foreground")}>
-          {stateOf(props.part)}
-          <Show when={props.part.state === "done" && !props.part.cleared_at}> · {whenOf(props.part)}</Show>
-          <Show when={props.part.state === "waiting"}> · {whenOf(props.part)}</Show>
+function Progress(props: { part: VodPart; class?: string }) {
+  return (
+    <span class={cx("block h-1 overflow-hidden rounded-full bg-foreground/10", props.class)}>
+      <span class="block h-full rounded-full bg-primary transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${Math.max(2, Math.round((props.part.progress ?? 0) * 100))}%` }} />
+    </span>
+  );
+}
+
+/** One video of a stream as a card: its frame, its stretch, how it's getting on, and what can be done with it. */
+export function VodPartCard(props: { part: VodPart }) {
+  const vods = useVods();
+  const facts = () => factsOf(props.part, vods.channel(), vods.parts());
+  return (
+    <article class="flex min-w-0 flex-col gap-3">
+      <div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">
+        <PartFrame part={props.part} />
+        <span class="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+          {clockOf(props.part.start_s)} – {clockOf(props.part.end_s)}
         </span>
+        <span class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">{lengthOf(props.part.end_s - props.part.start_s)}</span>
         <Show when={props.part.state === "cutting"}>
-          <span class="h-1 w-32 overflow-hidden rounded-full bg-(--plane-layer-3)">
-            <span class="block h-full rounded-full bg-(--plane-accent-primary) transition-[width]" style={{ width: `${Math.round((props.part.progress ?? 0.02) * 100)}%` }} />
-          </span>
+          <Progress part={props.part} class="absolute inset-x-2 bottom-2 mr-14" />
         </Show>
       </div>
-
-      <div class="flex shrink-0 items-center gap-1">
-        <Switch>
-          <Match when={props.part.state === "dismissed"}>
-            <Button variant="secondary" disabled={busy()} onClick={() => void act(() => dismissParts([props.part.id], false))}>
-              {t("Bring back")}
-            </Button>
-          </Match>
-          <Match when={sendable()}>
-            <Show when={props.onEdit}>
-              {(edit) => (
-                <Button variant="ghost" size="icon-square" aria-label={t("Change its start and end")} title={t("Change its start and end")} onClick={() => edit()()}>
-                  <Icon name="edit-video" class="size-4" />
-                </Button>
-              )}
-            </Show>
-            <Button class="px-3" disabled={busy()} onClick={() => setPublishing(true)}>
-              {props.part.state === "failed" ? t("Try again") : t("Publish")}
-            </Button>
-            <Button variant="ghost" size="icon-square" disabled={busy()} aria-label={t("Dismiss")} title={t("Dismiss")} onClick={() => void act(() => dismissParts([props.part.id], true))}>
-              <Icon name="close-remove-small" class="size-4" />
-            </Button>
-          </Match>
-          <Match when={props.part.state === "waiting"}>
-            <Button
-              variant="ghost"
-              disabled={busy()}
-              onClick={() =>
-                void act(async () => {
-                  await deletePart(props.part.id);
-                  toast(t("Stopped. The stream still counts this month."));
-                })
-              }
-            >
-              {t("Stop")}
-            </Button>
-          </Match>
-          <Match when={props.part.state === "done"}>
-            <Button variant="ghost" onClick={() => setParams({ dashboard: "calendar", tab: undefined, stream: undefined, channel: undefined })}>
-              {t("Calendar")}
-            </Button>
-            <Show when={!props.part.cleared_at}>
-              <Button variant="ghost" size="icon-square" aria-label={t("Download")} title={t("Download")} onClick={() => void downloadPart(props.part.id).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))}>
-                <Icon name="download" class="size-4" />
-              </Button>
-            </Show>
-          </Match>
-        </Switch>
+      <div class="flex min-w-0 items-start gap-3 px-0.5">
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium text-foreground" title={titleOf(props.part, facts())}>
+            {titleOf(props.part, facts())}
+          </p>
+          <p class={cx("mt-0.5 truncate text-xs tabular-nums", props.part.state === "failed" ? "text-destructive" : "text-muted-foreground")}>{statusOf(props.part)}</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-0.5">
+          <Actions part={props.part} />
+        </div>
       </div>
+    </article>
+  );
+}
 
-      <Show when={publishing()}>
-        <VodPublishDialog part={props.part} onClose={() => setPublishing(false)} />
-      </Show>
+/** One video of a stream as a row, as Clip Studio lists clips. */
+export function VodPartRow(props: { part: VodPart; onEdit?: () => void }) {
+  const vods = useVods();
+  const facts = () => factsOf(props.part, vods.channel(), vods.parts());
+  return (
+    <div class="flex min-h-16 items-center gap-3 p-2 pr-3 max-sm:flex-wrap">
+      <span class="relative aspect-video w-32 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3) max-sm:w-24">
+        <PartFrame part={props.part} />
+        <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium text-white tabular-nums">{lengthOf(props.part.end_s - props.part.start_s)}</span>
+      </span>
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <p class="truncate text-sm font-medium text-foreground">{titleOf(props.part, facts())}</p>
+        <p class="truncate text-xs text-muted-foreground tabular-nums">
+          {clockOf(props.part.start_s)} – {clockOf(props.part.end_s)}
+          <Show when={props.part.label && props.part.post?.title}> · {props.part.label}</Show>
+        </p>
+        <Show when={props.part.state !== "suggested"}>
+          <p class={cx("truncate text-xs", props.part.state === "failed" ? "text-destructive" : "text-foreground/80")}>{statusOf(props.part)}</p>
+        </Show>
+        <Show when={props.part.state === "cutting"}>
+          <Progress part={props.part} class="mt-0.5 w-40" />
+        </Show>
+      </div>
+      <div class="flex shrink-0 items-center gap-0.5 max-sm:ml-auto">
+        <Actions part={props.part} onEdit={props.onEdit} />
+      </div>
     </div>
   );
 }

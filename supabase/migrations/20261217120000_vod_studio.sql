@@ -188,8 +188,8 @@ begin
 end $$;
 
 -- Sends a part: counts its stream against the month's allowance, then waits for services/clips to cut it.
--- `post`: title, description, privacy, account (the YouTube account's id), thumbnail (true once one is
--- uploaded) and `at` ({ day, start, timeZone }, or absent for as soon as it's cut).
+-- `post`, from New post: title, description, privacy, madeForKids, tags, account (the YouTube account's id),
+-- thumbnail (true once one is uploaded) and `at` ({ day, start, timeZone }, or absent for as soon as it's cut).
 create function public.queue_vod_part(part uuid, post jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -219,7 +219,10 @@ begin
     or char_length(coalesce(post ->> 'description', '')) > 5000
     or coalesce(post ->> 'privacy', '') not in ('public', 'unlisted', 'private')
     or coalesce(post ->> 'account', '') !~ '^[A-Za-z0-9_:.@-]{1,200}$'
-    or (post ? 'thumbnail' and jsonb_typeof(post -> 'thumbnail') <> 'boolean') then
+    or (post ? 'thumbnail' and jsonb_typeof(post -> 'thumbnail') <> 'boolean')
+    or (post ? 'madeForKids' and jsonb_typeof(post -> 'madeForKids') <> 'boolean')
+    or (post ? 'tags' and (jsonb_typeof(post -> 'tags') <> 'array' or jsonb_array_length(post -> 'tags') > 100
+      or exists (select 1 from jsonb_array_elements(post -> 'tags') as tag (value) where jsonb_typeof(tag.value) <> 'string' or char_length(tag.value #>> '{}') > 100))) then
     raise exception 'That isn''t a video to publish.' using errcode = '22023';
   end if;
   if asked_at is not null and jsonb_typeof(asked_at) <> 'null' then
@@ -355,8 +358,8 @@ begin
       'title', picked_part.post ->> 'title',
       'description', coalesce(picked_part.post ->> 'description', ''),
       'privacy', picked_part.post ->> 'privacy',
-      'madeForKids', false,
-      'tags', '[]'::jsonb,
+      'madeForKids', coalesce((picked_part.post ->> 'madeForKids')::boolean, false),
+      'tags', coalesce(picked_part.post -> 'tags', '[]'::jsonb),
       'short', false,
       'thumbnail', thumbnail
     )),

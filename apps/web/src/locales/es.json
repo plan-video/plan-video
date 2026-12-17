@@ -4980,5 +4980,20 @@
   "{h}h": "{h} h",
   "{m}m": "{m} min",
   "Home": "Inicio",
-  "That video is too large for YouTube, which takes up to 256 GB.": "Ese video es demasiado grande para YouTube, que acepta hasta 256 GB."
+  "That video is too large for YouTube, which takes up to 256 GB.": "Ese video es demasiado grande para YouTube, que acepta hasta 256 GB.",
+  "That part is already on its way.": "Esa parte ya está en camino.",
+  "That part is in another workspace. Switch to it to publish the part.": "Esa parte está en otro espacio de trabajo. Cambia a ese espacio para publicarla.",
+  "Put this part in place of the post you're writing?": "¿Poner esta parte en lugar de la publicación que estás escribiendo?",
+  "That part couldn't be opened": "No se pudo abrir esa parte",
+  "A stream goes to one YouTube channel. Pick one.": "Un directo va a un solo canal de YouTube. Elige uno.",
+  "Pick a picture for the thumbnail, or use the template.": "Elige una imagen para la miniatura o usa la plantilla.",
+  "Cut from the stream once you send it, usually within half an hour.": "Se corta del directo cuando lo envías, normalmente en menos de media hora.",
+  "Change picture": "Cambiar imagen",
+  "Choose a picture": "Elegir una imagen",
+  "That part is no longer in VOD Studio.": "Esa parte ya no está en VOD Studio.",
+  "YouTube picks a frame from each video.": "YouTube elige un fotograma de cada vídeo.",
+  "{used} of {allowance} streams": "{used} de {allowance} directos",
+  "A stream counts once, however many videos it's split into.": "Un directo cuenta una vez, aunque se divida en varios vídeos.",
+  "{count, plural, one {# part} other {# parts}}": "{count, plural, one {# parte} other {# partes}}",
+  "Cut it yourself": "Córtalo tú"
 }

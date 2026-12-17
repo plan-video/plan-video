@@ -143,7 +143,21 @@ function StreamPage(props: { detail: BroadcastDetail }) {
         <div class="flex min-w-0 flex-col gap-1.5">
           <h1 class="text-lg leading-snug font-medium text-balance text-foreground">{stream().title || t("Stream")}</h1>
           <p class="text-xs text-muted-foreground">{streamLine({ stream: factsOfStream(props.detail) })}</p>
-          <p class="text-xs text-muted-foreground">{[...new Set(props.detail.chapters.map((chapter) => chapter.game).filter(Boolean))].join(" · ")}</p>
+          <Show when={props.detail.chapters.length}>
+            <ul class="mt-2 flex max-h-80 w-full max-w-xs flex-col gap-0.5 overflow-y-auto rounded-xl bg-(--plane-layer-1) p-1.5">
+              <For each={props.detail.chapters}>
+                {(chapter) => (
+                  <li class="flex min-w-0 items-center gap-3 rounded-lg p-1.5" title={`${chapter.game} · ${clockOf(chapter.start)} – ${clockOf(chapter.end)}`}>
+                    <BoxArt src={chapter.art} class="h-14" />
+                    <span class="flex min-w-0 flex-col gap-0.5">
+                      <span class="truncate text-sm text-foreground">{chapter.game || t("Stream")}</span>
+                      <span class="truncate text-sm text-muted-foreground">{spokenLength(chapter.end - chapter.start)}</span>
+                    </span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
         </div>
       </div>
 
@@ -266,8 +280,12 @@ function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges
       <div ref={bar} class="relative h-10 overflow-hidden rounded-lg bg-(--plane-layer-3)">
         <For each={props.chapters}>
           {(chapter) => (
-            <div class={cx("absolute inset-y-0 flex items-center overflow-hidden border-r border-black/20 px-2", SHADES[games().indexOf(chapter.game) % SHADES.length])} style={{ left: at(chapter.start), width: at(chapter.end - chapter.start) }} title={`${chapter.game} · ${clockOf(chapter.start)} – ${clockOf(chapter.end)}`}>
-              <span class="truncate text-[11px] text-foreground">{chapter.game}</span>
+            <div
+              class={cx("@container absolute inset-y-0 flex items-center overflow-hidden px-2.5", SHADES[games().indexOf(chapter.game) % SHADES.length])}
+              style={{ left: at(chapter.start), width: chapter.end < props.seconds ? `calc(${at(chapter.end - chapter.start)} - 2px)` : at(chapter.end - chapter.start) }}
+              title={`${chapter.game} · ${clockOf(chapter.start)} – ${clockOf(chapter.end)}`}
+            >
+              <span class="hidden truncate text-xs text-foreground @min-[5rem]:block">{chapter.game}</span>
             </div>
           )}
         </For>
@@ -286,6 +304,23 @@ function Timeline(props: { seconds: number; chapters: readonly Chapter[]; ranges
         <span>{clockOf(props.seconds)}</span>
       </div>
     </div>
+  );
+}
+
+/** "7 hours 30 minutes", as Twitch writes a chapter's length. */
+function spokenLength(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? t("{count, plural, one {# hour} other {# hours}}", { count: h }) : "", m ? t("{count, plural, one {# minute} other {# minutes}}", { count: m }) : ""].filter(Boolean).join(" ");
+}
+
+/** A category's cover, upright like Twitch's. */
+function BoxArt(props: { src: string | null; class: string }) {
+  return (
+    <Show when={props.src} fallback={<span class={cx("aspect-[3/4] shrink-0 rounded-md bg-(--plane-layer-3)", props.class)} />}>
+      {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class={cx("aspect-[3/4] shrink-0 rounded-md object-cover", props.class)} />}
+    </Show>
   );
 }
 

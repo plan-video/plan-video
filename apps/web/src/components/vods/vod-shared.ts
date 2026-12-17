@@ -4,6 +4,7 @@
 
 import { createContext, useContext } from "solid-js";
 
+import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
 import { frameOf, pictureOf, type VodChannel, type VodPart, type VodSettings, type TitleFacts } from "@/lib/vod-studio";
 
@@ -33,10 +34,9 @@ export function useVods(): VodContext {
   return found;
 }
 
-export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "times" | "title" | "description" | "privacy">> = {
+export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "title" | "description" | "privacy">> = {
   split: "whole",
   hours: 3,
-  times: ["18:00"],
   title: "{title} | {part}",
   description: "",
   privacy: "public",
@@ -64,6 +64,9 @@ export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label
     channel: channel?.twitch_name || channel?.twitch_login || "",
   };
 }
+
+/** New post, set to send this part to YouTube. */
+export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&vod=${encodeURIComponent(part.id)}`;
 
 /** Frames come from the part's own stretch of the broadcast. */
 export function sourcesOf(vod: string | null, start: number, end: number): ThumbSources {

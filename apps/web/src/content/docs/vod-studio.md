@@ -10,17 +10,17 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
     Type your Twitch channel's name or paste its link, pick the YouTube channel under **Sent to**, and press the arrow. You can add up to 10 Twitch channels, each with its own settings: switch between them at the top right, and **+** adds another.
   </Step>
   <Step title="Pick how streams are split">
-    In **Settings**, choose how each stream is split, its title and description, its visibility, the times videos go up, and its thumbnail. Turn on **Automatic replays** to have each new stream wait in **To publish** once it ends.
+    In **Settings**, choose how each stream is split, and the title, description, visibility and thumbnail each video starts with. Turn on **Automatic replays** to have each new stream wait in **To publish** once it ends.
   </Step>
 </Steps>
 
 ## Publish a stream
 
-**To publish** lists the parts waiting to go out, grouped by stream. Press **Publish** on a part to check its title, description, channel, visibility and thumbnail, then pick when it goes up:
+**To publish** lists the parts waiting to go out, grouped by stream. Press **Publish** on a part and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
-- **Now** sends it as soon as it's cut from the stream, usually within half an hour.
-- One of the next free times on the channel, from your publish times in **Settings**. **Coming up on** shows what's already going out there, so two videos don't land at once.
-- **Pick a time** for any other day and time.
+- **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
+- **Schedule** puts it up at a day and time you pick.
+- **Post now** sends it as soon as it's cut from the stream, usually within half an hour.
 
 A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
 
@@ -45,7 +45,7 @@ Each channel has a thumbnail template, made in **Settings → Thumbnail**:
 - **Badge** puts words on a coloured block, such as "PART 2" or "FULL VOD".
 - **Picture** adds a picture you uploaded: a face, a logo or a background. **Upload a cut-out** removes the picture's background first.
 
-Drag a layer to move it, pull its corner to resize it, and use the arrows in the list to put it in front or behind. When you publish, **Change for this video** changes the thumbnail for that video only, **Your own** sends a picture you made elsewhere (a JPEG or PNG up to 2 MB), and **YouTube's** lets YouTube pick. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+Drag a layer to move it, pull its corner to resize it, and use the arrows in the list to put it in front or behind. When you publish a part, **Thumbnail** under **Media** in New post uses the **Template**, sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or lets YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 
 ## How many streams
 

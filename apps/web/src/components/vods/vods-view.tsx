@@ -8,7 +8,7 @@ import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
 import { CARD_GRID, ChannelCard, tabClass } from "@/components/clips/channels";
-import { SourceGlyph } from "@/components/clips/source-mark";
+import { SourceGlyph, SourceMark } from "@/components/clips/source-mark";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PageSkeleton } from "@/components/dashboard/page-skeleton";
@@ -37,7 +37,7 @@ import {
 } from "@/lib/vod-studio";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
-import { VodPartRow, streamLine } from "./vod-parts";
+import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { VodSettingsView } from "./vod-settings";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, dayOf, useVods, type VodContext, type VodTab } from "./vod-shared";
@@ -341,9 +341,9 @@ function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): v
               fallback={
                 <>
                   <span class="text-muted-foreground">{t("Connect the YouTube channel your streams go to.")}</span>
-                  <Button variant="secondary" class="ml-auto" onClick={() => setParams({ dashboard: "connections", tab: undefined, stream: undefined, channel: undefined })}>
+                  <button type="button" class={cx(PILL_MUTED, "ml-auto h-8 px-3.5 text-[13px]")} onClick={() => setParams({ dashboard: "connections", tab: undefined, stream: undefined, channel: undefined })}>
                     {t("Connect YouTube")}
-                  </Button>
+                  </button>
                 </>
               }
             >
@@ -363,9 +363,9 @@ function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): v
           <Show when={props.onCancel}>
             {(cancel) => (
               <div class="mt-4 flex justify-center">
-                <Button variant="ghost" onClick={() => cancel()()}>
+                <button type="button" class={PILL_QUIET} onClick={() => cancel()()}>
                   {t("Cancel")}
-                </Button>
+                </button>
               </div>
             )}
           </Show>
@@ -375,21 +375,23 @@ function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): v
   );
 }
 
-/** Parts waiting for the person, by stream, newest stream first. */
+/** Parts waiting for the person: the streams down the side as Clip Studio lists clips, the open one's parts beside them. */
 function VodInbox() {
   const vods = useVods();
   const [showDismissed, setShowDismissed] = createSignal(false);
+  const [picked, setPicked] = createSignal<string | null>(null);
   const recent = (part: VodPart) => part.state !== "done" || Date.now() - Date.parse(part.finished_at ?? "") < 7 * 86_400_000;
   const mine = () => vods.parts().filter((part) => part.channel_id === vods.channel()?.id);
   const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && recent(part)));
-  // Keyed by broadcast id, so a reload doesn't remount the rows (and close a dialog open on one).
+  // Keyed by broadcast id, so a reload doesn't remount the cards (and close a dialog open on one).
   const streams = createMemo(() => [...new Set(shown().map((part) => part.vod))].sort((a, b) => Number(BigInt(b) - BigInt(a))), undefined, { equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]) });
   const partsOf = (vod: string) => shown().filter((part) => part.vod === vod).sort((a, b) => a.start_s - b.start_s);
+  const open = () => (picked() && streams().includes(picked()!) ? picked()! : streams()[0] ?? null);
   const dismissed = () => mine().filter((part) => part.state === "dismissed").length;
-  const suggested = () => mine().filter((part) => part.state === "suggested");
+  const waitingIn = (vod: string) => partsOf(vod).filter((part) => part.state === "suggested" || part.state === "failed");
 
-  const dismissAll = async () => {
-    const ids = suggested().map((part) => part.id);
+  const dismissAll = async (vod: string) => {
+    const ids = waitingIn(vod).map((part) => part.id);
     try {
       await dismissParts(ids, true);
       await vods.refresh();
@@ -402,67 +404,127 @@ function VodInbox() {
   };
 
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
-      <div class="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        <div class="flex items-center gap-2">
-          <p class="text-sm text-muted-foreground">
-            <Show when={!showDismissed()} fallback={t("Dismissed parts. Bring one back to publish it.")}>
-              <Show when={vods.channel()?.automatic} fallback={t("Open a stream to pick its parts, or turn on automatic replays in Settings.")}>
-                {t("New streams wait here once they end.")}
+    <Show
+      when={streams().length}
+      fallback={
+        <Centered>
+          <div class="flex max-w-sm flex-col items-center text-center">
+            <SourceMark id="twitch" class="size-10 rounded-xl" />
+            <h2 class="mt-5 text-[24px] leading-tight font-normal tracking-[-0.02em] text-foreground">{showDismissed() ? t("Nothing dismissed") : t("Nothing to publish yet")}</h2>
+            <p class="mt-2 text-sm text-balance text-muted-foreground">
+              <Show when={!showDismissed()} fallback={t("Dismissed parts. Bring one back to publish it.")}>
+                <Show when={vods.channel()?.automatic} fallback={t("Open a stream to pick its parts, or turn on automatic replays in Settings.")}>
+                  {t("New streams wait here once they end.")}
+                </Show>
               </Show>
-            </Show>
-          </p>
-          <span class="ml-auto" />
-          <Show when={!showDismissed() && suggested().length > 1}>
-            <Button variant="ghost" onClick={() => void dismissAll()}>
-              {t("Dismiss all")}
-            </Button>
-          </Show>
-          <Show when={dismissed() || showDismissed()}>
-            <Button variant="ghost" onClick={() => setShowDismissed((on) => !on)}>
-              {showDismissed() ? t("Back to To publish") : t("Dismissed ({count})", { count: dismissed() })}
-            </Button>
-          </Show>
-        </div>
-
-        <Show
-          when={streams().length}
-          fallback={
-            <div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-(--plane-border-subtle) px-6 py-14 text-center">
-              <SourceGlyph id="twitch" class="size-6" />
-              <p class="text-sm text-foreground">{showDismissed() ? t("Nothing dismissed") : t("Nothing to publish yet")}</p>
-              <Show when={!showDismissed()}>
-                <Button variant="secondary" onClick={() => vods.go({ tab: "streams" })}>
-                  {t("Pick a stream")}
-                </Button>
-              </Show>
-            </div>
-          }
-        >
-          <For each={streams()}>
-            {(vod) => {
-              const list = () => partsOf(vod);
-              return (
-              <section class="flex flex-col gap-1.5">
-                <button type="button" class="group flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 text-left outline-none focus-ring" onClick={() => vods.go({ stream: vod })}>
-                  <Show when={list()[0]?.stream.thumb} fallback={<span class="aspect-video w-20 shrink-0 rounded-md bg-(--plane-layer-3)" />}>
-                    {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="aspect-video w-20 shrink-0 rounded-md object-cover" />}
-                  </Show>
-                  <span class="flex min-w-0 flex-col">
-                    <span class="truncate text-sm font-medium text-foreground group-hover:underline">{list()[0]?.stream.title || t("Stream")}</span>
-                    <span class="truncate text-xs text-muted-foreground">{list()[0] ? streamLine(list()[0]) : ""}</span>
-                  </span>
+            </p>
+            <div class="mt-6 flex gap-2">
+              <Show when={showDismissed()}>
+                <button type="button" class={PILL_QUIET} onClick={() => setShowDismissed(false)}>
+                  {t("Back to To publish")}
                 </button>
-                <div class="flex flex-col divide-y divide-(--plane-border-subtle) overflow-hidden rounded-xl border border-(--plane-border-subtle) bg-(--plane-layer-1)">
-                  <For each={list()}>{(part) => <VodPartRow part={part} />}</For>
+              </Show>
+              <button type="button" class={PILL_PRIMARY} onClick={() => vods.go({ tab: "streams" })}>
+                {t("Pick a stream")}
+              </button>
+            </div>
+          </div>
+        </Centered>
+      }
+    >
+      <div class="flex min-h-0 flex-1 overflow-hidden">
+        <aside class={cx("flex w-[clamp(264px,16vw,340px)] shrink-0 flex-col border-r border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-r-0", picked() && "max-lg:hidden")}>
+          <div class="flex h-11 shrink-0 items-center gap-2 border-b border-(--plane-border-subtle) pr-2 pl-4">
+            <p class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{showDismissed() ? t("Dismissed") : t("Streams")}</p>
+            <Show when={dismissed() || showDismissed()}>
+              <button
+                type="button"
+                aria-pressed={showDismissed()}
+                title={showDismissed() ? t("Back to To publish") : t("Dismissed ({count})", { count: dismissed() })}
+                aria-label={showDismissed() ? t("Back to To publish") : t("Dismissed ({count})", { count: dismissed() })}
+                class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xxs text-muted-foreground tabular-nums outline-none hover:bg-accent hover:text-foreground focus-ring aria-pressed:bg-accent aria-pressed:text-foreground"
+                onClick={() => {
+                  setShowDismissed((on) => !on);
+                  setPicked(null);
+                }}
+              >
+                <Icon name={showDismissed() ? "eye-on" : "eye-off"} class="size-3.5" />
+                <Show when={!showDismissed()}>{dismissed()}</Show>
+              </button>
+            </Show>
+          </div>
+          <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+            <For each={streams()}>
+              {(vod) => {
+                const first = () => partsOf(vod)[0];
+                const left = () => daysLeft(first()?.stream.expiresAt);
+                return (
+                  <li>
+                    <button
+                      type="button"
+                      aria-current={open() === vod ? "true" : undefined}
+                      class="flex w-full items-stretch gap-2.5 rounded-lg p-1.5 text-left outline-none press focus-ring"
+                      classList={{ "bg-(--plane-layer-2)": open() === vod, "hover:bg-(--plane-layer-1)": open() !== vod }}
+                      onClick={() => setPicked(vod)}
+                    >
+                      <span class="relative aspect-video w-[clamp(96px,38%,144px)] shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)">
+                        <Show when={first()?.stream.thumb}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
+                        <Show when={first()?.stream.seconds}>
+                          {(seconds) => <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium text-white tabular-nums">{lengthOf(seconds())}</span>}
+                        </Show>
+                      </span>
+                      <span class="flex min-w-0 flex-1 flex-col justify-between gap-0.5 pb-1">
+                        <span class="line-clamp-2 text-xs font-medium text-foreground">{first()?.stream.title || t("Stream")}</span>
+                        <span class="flex items-center gap-1.5 text-xxs text-muted-foreground tabular-nums">
+                          <span>{t("{count, plural, one {# part} other {# parts}}", { count: partsOf(vod).length })}</span>
+                          <Show when={left() !== null && left()! <= 7}>
+                            <span class={left()! <= 3 ? "font-medium text-primary" : undefined}>· {t("{count, plural, one {# day left} other {# days left}}", { count: left()! })}</span>
+                          </Show>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </aside>
+
+        <Show when={open()}>
+          {(vod) => {
+            const list = () => partsOf(vod());
+            const first = () => list()[0];
+            return (
+              <section class={cx("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto", !picked() && "max-lg:hidden")}>
+                <div class="flex items-start gap-4 px-8 pt-8 max-lg:px-4 max-lg:pt-5">
+                  <div class="min-w-0 flex-1">
+                    <button type="button" class="mb-3 flex items-center gap-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-ring lg:hidden" onClick={() => setPicked(null)}>
+                      <Icon name="chevron-left" class="size-4" />
+                      {t("Streams")}
+                    </button>
+                    <h2 class="line-clamp-2 text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-balance text-foreground max-lg:text-[22px]">{first()?.stream.title || t("Stream")}</h2>
+                    <p class="mt-1.5 text-[15px] text-muted-foreground tabular-nums">{first() ? streamLine(first()!) : ""}</p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2 pt-1 max-sm:hidden">
+                    <Show when={!showDismissed() && waitingIn(vod()).length > 1}>
+                      <button type="button" class={PILL_QUIET} onClick={() => void dismissAll(vod())}>
+                        {t("Dismiss all")}
+                      </button>
+                    </Show>
+                    <button type="button" class={PILL_MUTED} onClick={() => vods.go({ stream: vod() })}>
+                      {t("Cut it yourself")}
+                    </button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6 px-8 pt-6 pb-12 max-lg:px-4">
+                  <For each={list()}>{(part) => <VodPartCard part={part} />}</For>
                 </div>
               </section>
-              );
-            }}
-          </For>
+            );
+          }}
         </Show>
       </div>
-    </div>
+    </Show>
   );
 }
 

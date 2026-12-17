@@ -992,6 +992,7 @@ var PLANS = [
     accounts: 3,
     captionHours: 0.25,
     clipScans: 1,
+    vodStreams: 2,
     features: [
       msg("Clip Studio, 1 stream to try"),
       msg("10 posts a month"),
@@ -1013,6 +1014,7 @@ var PLANS = [
     accounts: 15,
     captionHours: 10,
     clipScans: 30,
+    vodStreams: 30,
     builds: msg("Free"),
     features: [
       msg("Clip Studio, 30 streams a month"),
@@ -1038,6 +1040,7 @@ var PLANS = [
     accounts: 40,
     captionHours: 20,
     clipScans: 100,
+    vodStreams: 100,
     builds: msg("Creator"),
     features: [msg("Clip Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")]
   },
@@ -1051,6 +1054,7 @@ var PLANS = [
     accounts: 100,
     captionHours: 40,
     clipScans: 200,
+    vodStreams: 200,
     builds: msg("Pro"),
     features: [msg("Clip Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
     extraAccounts: {

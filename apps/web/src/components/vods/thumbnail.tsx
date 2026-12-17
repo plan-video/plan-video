@@ -6,7 +6,6 @@ import { For, Show, createEffect, createSignal, on, onCleanup, type JSX } from "
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { Button } from "@/components/ui/button";
 import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "@/lib/background-removal";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
@@ -187,8 +186,8 @@ const SWATCHES = ["#ffffff", "#000000", "#facc15", "#ef4444", "#3b82f6", "#22c55
 
 function ColorRow(props: { label: string; value?: string; none?: boolean; onChange(value: string | undefined): void }) {
   return (
-    <div class="flex flex-col gap-1.5">
-      <span class="text-xs text-muted-foreground">{props.label}</span>
+    <div class="flex flex-col gap-2">
+      <span class={LABEL}>{props.label}</span>
       <div class="flex flex-wrap items-center gap-1.5">
         <Show when={props.none}>
           <button
@@ -196,7 +195,7 @@ function ColorRow(props: { label: string; value?: string; none?: boolean; onChan
             title={t("None")}
             aria-label={t("None")}
             aria-pressed={!props.value}
-            class={cx("grid size-6 place-items-center rounded-md border border-(--plane-border-subtle) text-muted-foreground outline-none focus-ring", !props.value && "ring-2 ring-(--plane-accent-primary)")}
+            class={cx("grid size-7 place-items-center rounded-full border border-(--plane-border-subtle) text-muted-foreground outline-none focus-ring", !props.value && "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)")}
             onClick={() => props.onChange(undefined)}
           >
             <Icon name="close-remove-small" class="size-3.5" />
@@ -209,13 +208,13 @@ function ColorRow(props: { label: string; value?: string; none?: boolean; onChan
               title={swatch}
               aria-label={swatch}
               aria-pressed={props.value === swatch}
-              class={cx("size-6 rounded-md border border-(--plane-border-subtle) outline-none focus-ring", props.value === swatch && "ring-2 ring-(--plane-accent-primary)")}
+              class={cx("size-7 rounded-full border border-(--plane-border-subtle) outline-none focus-ring", props.value === swatch && "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)")}
               style={{ background: swatch }}
               onClick={() => props.onChange(swatch)}
             />
           )}
         </For>
-        <label class="relative size-6 cursor-pointer overflow-hidden rounded-md border border-(--plane-border-subtle)" title={t("Pick a colour")} style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
+        <label class="relative size-7 cursor-pointer overflow-hidden rounded-full border border-(--plane-border-subtle)" title={t("Pick a colour")} style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
           <input type="color" class="absolute inset-0 cursor-pointer opacity-0" value={props.value ?? "#ffffff"} aria-label={t("Pick a colour")} onInput={(event) => props.onChange(event.currentTarget.value)} />
         </label>
       </div>
@@ -223,7 +222,10 @@ function ColorRow(props: { label: string; value?: string; none?: boolean; onChan
   );
 }
 
-const field = "h-7 w-full rounded-md border border-(--border-input) bg-transparent px-2 text-xs text-foreground outline-none focus-ring";
+const field = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none focus-ring";
+const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
+const PILL = "flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[13px] font-medium text-foreground inset-ring inset-ring-(--plane-border-subtle) outline-none transition-colors hover:bg-(--plane-border-subtle) focus-ring";
+const ADD = "flex h-16 flex-col items-center justify-center gap-1.5 rounded-lg bg-muted text-[12px] font-medium text-foreground inset-ring inset-ring-(--plane-border-subtle) outline-none transition-colors hover:bg-(--plane-border-subtle) focus-ring";
 
 /**
  * Places a template's layers: drag to move, the corner to resize. Text and badges can hold {title}, {game},
@@ -325,9 +327,9 @@ export function ThumbnailEditor(props: {
   const kindLabel = (layer: ThumbLayer) => (layer.kind === "text" || layer.kind === "badge" ? layer.text || t(LAYER_NAMES[layer.kind]) : layer.kind === "picture" ? (props.pictures.find((one) => one.id === layer.picture)?.name ?? t("Picture")) : t("Frame"));
 
   return (
-    <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px]" onKeyDown={onKey}>
-      <div class="flex min-w-0 flex-col gap-2">
-        <div ref={stage} tabindex="0" class="relative w-full touch-none select-none overflow-hidden rounded-lg outline-none focus-ring" onPointerDown={() => setPicked(null)}>
+    <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_288px]" onKeyDown={onKey}>
+      <div class="flex min-w-0 flex-col gap-3">
+        <div ref={stage} tabindex="0" class="relative w-full touch-none select-none overflow-hidden rounded-xl outline-none focus-ring" onPointerDown={() => setPicked(null)}>
           <ThumbnailPreview template={props.template} facts={props.facts} sources={props.sources} class="block rounded-none" />
           <For each={props.template.layers}>
             {(layer) => (
@@ -343,29 +345,37 @@ export function ThumbnailEditor(props: {
             )}
           </For>
         </div>
-        <p class="text-xs text-muted-foreground">{t("Drag to move, pull the corner to resize. Text can hold {title}, {game}, {date}, {part} and {channel}.")}</p>
+        <p class="text-[13px] text-muted-foreground">{t("Drag to move, pull the corner to resize. Text can hold {title}, {game}, {date}, {part} and {channel}.")}</p>
       </div>
 
-      <div class="flex min-w-0 flex-col gap-3">
-        <div class="flex flex-wrap gap-1.5">
-          <Button variant="secondary" onClick={() => add({ kind: "text", text: "{title}", x: 56, y: 470, w: 900, h: 200, color: "#ffffff", fill: "#000000", size: 96 })}>
-            {t("Text")}
-          </Button>
-          <Button variant="secondary" onClick={() => add({ kind: "badge", text: "LIVE", x: 56, y: 48, w: 260, h: 84, color: "#ffffff", fill: "#e11d48" })}>
-            {t("Badge")}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              cutOut = false;
-              fileInput.click();
-            }}
-          >
-            {t("Picture")}
-          </Button>
-          <Button variant="secondary" onClick={() => add({ kind: "frame", x: 0, y: 0, w: THUMB_W, h: THUMB_H, at: 0.5 })}>
-            {t("Frame")}
-          </Button>
+      <div class="flex min-w-0 flex-col gap-5 rounded-xl bg-(--plane-surface-1) p-4 inset-ring inset-ring-(--plane-border-subtle)">
+        <div class="flex flex-col gap-2">
+          <span class={LABEL}>{t("Add")}</span>
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" class={ADD} onClick={() => add({ kind: "text", text: "{title}", x: 56, y: 470, w: 900, h: 200, color: "#ffffff", fill: "#000000", size: 96 })}>
+              <Icon name={LAYER_ICONS.text} class="size-4" />
+              {t("Text")}
+            </button>
+            <button type="button" class={ADD} onClick={() => add({ kind: "badge", text: "LIVE", x: 56, y: 48, w: 260, h: 84, color: "#ffffff", fill: "#e11d48" })}>
+              <Icon name={LAYER_ICONS.badge} class="size-4" />
+              {t("Badge")}
+            </button>
+            <button
+              type="button"
+              class={ADD}
+              onClick={() => {
+                cutOut = false;
+                fileInput.click();
+              }}
+            >
+              <Icon name={LAYER_ICONS.picture} class="size-4" />
+              {t("Picture")}
+            </button>
+            <button type="button" class={ADD} onClick={() => add({ kind: "frame", x: 0, y: 0, w: THUMB_W, h: THUMB_H, at: 0.5 })}>
+              <Icon name={LAYER_ICONS.frame} class="size-4" />
+              {t("Frame")}
+            </button>
+          </div>
         </div>
         <input
           ref={fileInput}
@@ -379,80 +389,85 @@ export function ThumbnailEditor(props: {
           }}
         />
         <Show when={busy()}>
-          <p class="text-xs text-muted-foreground">{busy()}</p>
+          <p class="text-[13px] text-muted-foreground">{busy()}</p>
         </Show>
 
-        <div class="flex flex-col overflow-hidden rounded-lg border border-(--plane-border-subtle)">
-          <For each={[...props.template.layers].reverse()}>
-            {(layer) => (
-              <div class={cx("flex h-8 items-center gap-2 px-2 text-xs", picked() === layer.id ? "bg-(--plane-layer-transparent-active) text-foreground" : "text-muted-foreground hover:bg-(--plane-layer-transparent-hover)")}>
-                <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-ring" onClick={() => setPicked(layer.id)}>
-                  <Icon name={LAYER_ICONS[layer.kind]} class="size-3.5 shrink-0" />
-                  <span class="truncate">{kindLabel(layer)}</span>
-                </button>
-                <button type="button" class="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground" aria-label={t("Bring forward")} title={t("Bring forward")} onClick={() => move(layer.id, 1)}>
-                  <Icon name="chevron-down" class="size-3.5 rotate-180" />
-                </button>
-                <button type="button" class="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground" aria-label={t("Send backward")} title={t("Send backward")} onClick={() => move(layer.id, -1)}>
-                  <Icon name="chevron-down" class="size-3.5" />
-                </button>
-                <button type="button" class="grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground" aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(layer.id)}>
-                  <Icon name="close-remove-small" class="size-3.5" />
-                </button>
-              </div>
-            )}
-          </For>
+        <div class="flex flex-col gap-2">
+          <span class={LABEL}>{t("Layers")}</span>
+          <div class="-mx-1.5 flex flex-col gap-0.5">
+            <For each={[...props.template.layers].reverse()}>
+              {(layer) => (
+                <div class={cx("flex h-9 items-center gap-1 rounded-lg pr-1 pl-2.5 text-[13px]", picked() === layer.id ? "bg-(--plane-layer-2) text-foreground" : "text-muted-foreground hover:bg-(--plane-layer-1) hover:text-foreground")}>
+                  <button type="button" class="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-ring" onClick={() => setPicked(layer.id)}>
+                    <Icon name={LAYER_ICONS[layer.kind]} class="size-4 shrink-0" />
+                    <span class="truncate">{kindLabel(layer)}</span>
+                  </button>
+                  <button type="button" class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring" aria-label={t("Bring forward")} title={t("Bring forward")} onClick={() => move(layer.id, 1)}>
+                    <Icon name="chevron-down" class="size-3.5 rotate-180" />
+                  </button>
+                  <button type="button" class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring" aria-label={t("Send backward")} title={t("Send backward")} onClick={() => move(layer.id, -1)}>
+                    <Icon name="chevron-down" class="size-3.5" />
+                  </button>
+                  <button type="button" class="grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring" aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(layer.id)}>
+                    <Icon name="close-remove-small" class="size-3.5" />
+                  </button>
+                </div>
+              )}
+            </For>
+          </div>
         </div>
 
         <Show when={selected()} keyed>
           {(layer) => (
-            <div class="flex flex-col gap-3">
+            <div class="flex flex-col gap-4 border-t border-(--plane-border-subtle) pt-4">
               <Show when={layer.kind === "text" || layer.kind === "badge"}>
-                <label class="flex flex-col gap-1.5">
-                  <span class="text-xs text-muted-foreground">{t("Words")}</span>
-                  <textarea class={cx(field, "h-16 resize-none py-1.5")} value={layer.text ?? ""} onInput={(event) => change(layer.id, { text: event.currentTarget.value })} />
+                <label class="flex flex-col gap-2">
+                  <span class={LABEL}>{t("Words")}</span>
+                  <textarea class={cx(field, "h-20 resize-none py-2")} value={layer.text ?? ""} onInput={(event) => change(layer.id, { text: event.currentTarget.value })} />
                 </label>
-                <label class="flex flex-col gap-1.5">
-                  <span class="text-xs text-muted-foreground">{t("Size")}</span>
-                  <input type="range" min="24" max="220" value={layer.size ?? 96} onInput={(event) => change(layer.id, { size: Number(event.currentTarget.value) })} />
+                <label class="flex flex-col gap-2">
+                  <span class={LABEL}>{t("Size")}</span>
+                  <input type="range" class="accent-(--plane-accent-primary)" min="24" max="220" value={layer.size ?? 96} onInput={(event) => change(layer.id, { size: Number(event.currentTarget.value) })} />
                 </label>
                 <ColorRow label={t("Colour")} value={layer.color} onChange={(color) => change(layer.id, { color: color ?? "#ffffff" })} />
                 <ColorRow label={layer.kind === "badge" ? t("Fill") : t("Outline")} value={layer.fill} none={layer.kind === "text"} onChange={(fill) => change(layer.id, { fill })} />
               </Show>
               <Show when={layer.kind === "frame"}>
-                <label class="flex flex-col gap-1.5">
-                  <span class="text-xs text-muted-foreground">{t("Taken from")}</span>
-                  <input type="range" min="0" max="100" value={Math.round((layer.at ?? 0.5) * 100)} onChange={(event) => change(layer.id, { at: Number(event.currentTarget.value) / 100 })} />
-                  <span class="text-xs text-muted-foreground">{t("{share}% through the video", { share: Math.round((layer.at ?? 0.5) * 100) })}</span>
+                <label class="flex flex-col gap-2">
+                  <span class={LABEL}>{t("Taken from")}</span>
+                  <input type="range" class="accent-(--plane-accent-primary)" min="0" max="100" value={Math.round((layer.at ?? 0.5) * 100)} onChange={(event) => change(layer.id, { at: Number(event.currentTarget.value) / 100 })} />
+                  <span class="text-[13px] text-muted-foreground">{t("{share}% through the video", { share: Math.round((layer.at ?? 0.5) * 100) })}</span>
                 </label>
               </Show>
               <Show when={layer.kind === "picture"}>
-                <div class="flex flex-col gap-1.5">
-                  <span class="text-xs text-muted-foreground">{t("Picture")}</span>
+                <div class="flex flex-col gap-2">
+                  <span class={LABEL}>{t("Picture")}</span>
                   <div class="grid grid-cols-4 gap-1.5">
                     <For each={props.pictures}>
                       {(picture) => <PictureTile id={picture.id} name={picture.name} sources={props.sources} active={layer.picture === picture.id} onClick={() => change(layer.id, { picture: picture.id })} />}
                     </For>
                   </div>
                   <div class="flex gap-1.5">
-                    <Button
-                      variant="secondary"
+                    <button
+                      type="button"
+                      class={PILL}
                       onClick={() => {
                         cutOut = false;
                         fileInput.click();
                       }}
                     >
                       {t("Upload")}
-                    </Button>
-                    <Button
-                      variant="secondary"
+                    </button>
+                    <button
+                      type="button"
+                      class={PILL}
                       onClick={() => {
                         cutOut = true;
                         fileInput.click();
                       }}
                     >
                       {t("Upload a cut-out")}
-                    </Button>
+                    </button>
                   </div>
                 </div>
               </Show>

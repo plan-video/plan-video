@@ -25,6 +25,8 @@ export type PreviewProps = {
   title: string;
   cover?: string;
   story?: boolean;
+  /** YouTube's shape when there's no file to tell it by, as for a stream not cut yet. */
+  format?: "short" | "video";
   thread?: readonly { text: string; media?: readonly PostMedia[] }[];
   sample?: { name: string; handle: string; avatar?: string | null };
 };
@@ -602,7 +604,7 @@ export function PostPreview(props: PreviewProps) {
       return props.media[0]?.kind === "image" ? props.media.slice(0, picturesOut(props.platform)) : props.media;
     },
   });
-  const shortForm = () => youtubeFormat(summarizeMedia(props.media)) === "short";
+  const shortForm = () => (props.format ?? (props.media.length ? youtubeFormat(summarizeMedia(props.media)) : "short")) === "short";
   return (
     <AccountContext.Provider value={createAccount(() => props.platform, () => props.account, () => props.sample)}>
       <Switch fallback={<FeedPreview {...shown} />}>
@@ -612,7 +614,7 @@ export function PostPreview(props: PreviewProps) {
         <Match when={props.platform === "tiktok" || props.platform === "instagram"}>
           <VerticalPreview {...shown} />
         </Match>
-        <Match when={props.platform === "youtube" && (shortForm() || !props.media.length)}>
+        <Match when={props.platform === "youtube" && shortForm()}>
           <VerticalPreview {...shown} />
         </Match>
         <Match when={props.platform === "youtube"}>

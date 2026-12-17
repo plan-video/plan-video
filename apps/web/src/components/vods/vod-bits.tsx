@@ -4,22 +4,22 @@
 
 import { Show } from "solid-js";
 
-import { SourceGlyph } from "@/components/clips/source-mark";
+import { SourceGlyph, SourceMark } from "@/components/clips/source-mark";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { accountLabel, type SocialConnection } from "@/lib/social-connections";
 import type { VodChannel } from "@/lib/vod-studio";
 
-export function ChannelPicture(props: { channel: Pick<VodChannel, "twitch_picture" | "twitch_name"> }) {
+export function ChannelPicture(props: { channel: Pick<VodChannel, "twitch_picture" | "twitch_name">; class?: string }) {
   return (
-    <Show when={props.channel.twitch_picture} fallback={<SourceGlyph id="twitch" class="size-4" />}>
-      {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-5 rounded-full object-cover" />}
+    <Show when={props.channel.twitch_picture} fallback={props.class ? <SourceMark id="twitch" class={cx(props.class, "rounded-full")} /> : <SourceGlyph id="twitch" class="size-4" />}>
+      {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class={cx("rounded-full object-cover", props.class ?? "size-5")} />}
     </Show>
   );
 }
 
-export function YouTubeSelect(props: { accounts: SocialConnection[]; value: string | undefined; onChange(id: string): void; class?: string }) {
+export function YouTubeSelect(props: { accounts: SocialConnection[]; value: string | undefined; onChange(id: string): void; class?: string; triggerClass?: string }) {
   return (
     <Select<SocialConnection>
       class={cx("min-w-0 shrink-0", props.class)}
@@ -31,7 +31,7 @@ export function YouTubeSelect(props: { accounts: SocialConnection[]; value: stri
       gutter={4}
       itemComponent={(item) => <SelectItem item={item.item}>{accountLabel(item.item.rawValue)}</SelectItem>}
     >
-      <SelectTrigger aria-label={t("YouTube channel")} class="border border-(--border-input) focus-ring">
+      <SelectTrigger aria-label={t("YouTube channel")} class={cx("border border-(--border-input) focus-ring", props.triggerClass)}>
         <SelectValue<SocialConnection>>{(state) => accountLabel(state.selectedOption())}</SelectValue>
       </SelectTrigger>
       <SelectPortal>
