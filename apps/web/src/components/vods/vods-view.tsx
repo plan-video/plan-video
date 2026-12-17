@@ -16,6 +16,7 @@ import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { askForAccount } from "@/lib/guest";
@@ -37,6 +38,7 @@ import {
   saveChannel,
   streamsUsed,
   twitchChannelInfo,
+  type TwitchBroadcast,
   type VodChannel,
   type VodMoment,
   type VodPart,
@@ -572,6 +574,36 @@ function VodInbox() {
   );
 }
 
+/** "Just Chatting +2" when the broadcast went through more categories than the one Twitch names; hovering lists them all. */
+function Categories(props: { stream: TwitchBroadcast }) {
+  const main = () => props.stream.game || props.stream.games?.[0]?.name || "";
+  const games = () => props.stream.games ?? [];
+  const more = () => games().filter((game) => game.name !== main()).length;
+  return (
+    <Show when={more()} fallback={main()}>
+      <Tooltip placement="bottom">
+        <TooltipTrigger as="span" class="cursor-default">
+          {main()} +{more()}
+        </TooltipTrigger>
+        <TooltipPortal>
+          <TooltipContent class="flex-col items-stretch gap-1 p-1.5">
+            <For each={games()}>
+              {(game) => (
+                <span class="flex items-center gap-2.5 pr-2">
+                  <Show when={game.art} fallback={<span class="aspect-[3/4] h-10 shrink-0 rounded bg-(--plane-layer-3)" />}>
+                    {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="aspect-[3/4] h-10 shrink-0 rounded object-cover" />}
+                  </Show>
+                  <span class="text-sm">{game.name}</span>
+                </span>
+              )}
+            </For>
+          </TooltipContent>
+        </TooltipPortal>
+      </Tooltip>
+    </Show>
+  );
+}
+
 /** The channel's latest broadcasts on Twitch. */
 function VodStreams() {
   const vods = useVods();
@@ -609,7 +641,7 @@ function VodStreams() {
                         list={false}
                         badge={stream.live ? t("Live") : sent ? t("{count, plural, one {# part sent} other {# parts sent}}", { count: sent }) : left !== null && left <= 3 ? t("{count, plural, one {# day left} other {# days left}}", { count: left }) : undefined}
                         accent={stream.live || (!sent && left !== null && left <= 3)}
-                        detail={[dayOf(stream.createdAt), lengthOf(stream.seconds), stream.game]}
+                        detail={[dayOf(stream.createdAt), lengthOf(stream.seconds), (stream.game || stream.games?.length) && <Categories stream={stream} />]}
                         onClick={() => (stream.live ? toast(t("This stream is still live. It can be sent once it ends.")) : vods.go({ stream: stream.id }))}
                       />
                     );

@@ -115,7 +115,8 @@ export type VodStream = {
 /** A stretch of a stream worth a video: found by Claude, or asked for (`asked`). */
 export type VodMoment = { id: string; stream_id: string; start_s: number; end_s: number; title: string; reason: string; asked: string | null; dismissed: boolean; created_at: string };
 
-export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; thumb: string | null; live: boolean };
+/** `games`: every category the broadcast went through, in order, each once. */
+export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; games?: { name: string; art: string | null }[]; thumb: string | null; live: boolean };
 export type TwitchChannelInfo = { login: string; name: string; picture: string | null; partner: boolean };
 export type Chapter = { start: number; end: number; game: string; art: string | null };
 export type BroadcastDetail = { stream: TwitchBroadcast & { login?: string; channel?: string; previews: string | null }; chapters: Chapter[] };

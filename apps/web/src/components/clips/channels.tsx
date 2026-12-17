@@ -5,7 +5,7 @@
 // The person's own channels, as tabs beside Recent: each one's latest past streams, to find clips
 // in with one click, and what viewers clipped this month, to turn vertical in the clip editor.
 
-import { For, Match, Show, Switch, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -307,7 +307,7 @@ function ChannelPicture(props: { channel: StreamChannel }) {
 }
 
 /** `accent`: the badge is news (a clip not opened yet), in the brand colour. */
-export function ChannelCard(props: { item: ChannelStream; detail: string[]; badge?: string; accent?: boolean; list: boolean; active?: boolean; marqueeIndex?: number; onClick(event?: MouseEvent): void }) {
+export function ChannelCard(props: { item: ChannelStream; detail: JSX.Element[]; badge?: string; accent?: boolean; list: boolean; active?: boolean; marqueeIndex?: number; onClick(event?: MouseEvent): void }) {
   const [broken, setBroken] = createSignal(false);
   const [standIn, setStandIn] = createSignal<string | null>(null);
   const src = () => standIn() ?? sharpPicture(props.item.thumb!, props.list ? 640 : 1920);
@@ -337,7 +337,16 @@ export function ChannelCard(props: { item: ChannelStream; detail: string[]; badg
           </DashboardCardPreview>
           <div class="flex min-w-0 flex-col gap-0.5 px-2">
             <p class="truncate text-sm font-medium text-foreground">{props.item.title || t("Untitled")}</p>
-            <p class="truncate text-xs text-muted-foreground">{props.detail.filter(Boolean).join(" · ")}</p>
+            <p class="truncate text-xs text-muted-foreground">
+              <For each={props.detail.filter(Boolean)}>
+                {(value, index) => (
+                  <>
+                    {index() ? " · " : ""}
+                    {value}
+                  </>
+                )}
+              </For>
+            </p>
           </div>
         </DashboardCardButton>
       }
