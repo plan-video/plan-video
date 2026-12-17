@@ -231,7 +231,7 @@ export function DashboardOnboardingView(props: { onDone(view?: DashboardView): v
     setChannelError("");
     try {
       const listing = await fetchChannel(streamSource(), typed);
-      if (!saveStreamChannel(listing.channel)) {
+      if (!saveStreamChannel({ ...listing.channel, own: true })) {
         setChannelError(t("You can add up to {count} channels.", { count: MOST_CHANNELS }));
         return;
       }

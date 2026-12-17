@@ -133,12 +133,12 @@ describe("startScan", () => {
 });
 
 describe("followQueue", () => {
-  it("saves the clips of scans that finished with no page open, each in the styles it was queued with, clears each, and joins the one running", async () => {
+  it("saves the clips of scans that finished with no page open, each in the styles it was queued with, clears each, and joins the one running as it was asked", async () => {
     asked.length = 0;
     saved.length = 0;
     server.removed = [];
     server.scans = {
-      scan: { id: "r", link: "https://www.twitch.tv/videos/9", clipWords: [], chatCommands: [], find: "both" },
+      scan: { id: "r", link: "https://www.twitch.tv/videos/9", clipWords: [], chatCommands: [], find: "both", writing: { streamer: "Tarik", own: false } },
       queue: [{ id: "w", link: "https://www.twitch.tv/videos/10", find: "both" }],
       found: [
         { id: "f1", link: "https://www.twitch.tv/videos/7", find: "both", clipWords: [], chatCommands: [], styles: { captions: "own:1", title: "none" }, result: { video: { id: "7", title: "Seven" }, moments: [{ title: "A" }] } },
@@ -156,6 +156,8 @@ describe("followQueue", () => {
     expect(server.removed).toEqual(["f1", "f2", "f3"]);
     expect(queuedScans().map((entry) => entry.id)).toEqual(["w"]);
     expect(asked.map((call) => call.link)).toEqual(["https://www.twitch.tv/videos/9"]);
+    asked[0].accept();
+    expect(runningScan()?.writing).toEqual({ streamer: "Tarik", own: false });
     asked[0].refuse(new DOMException("aborted", "AbortError"));
     stopScan();
   });

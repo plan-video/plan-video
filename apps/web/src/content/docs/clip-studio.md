@@ -10,7 +10,7 @@ Clip Studio turns a long stream, or a video of your own, into short vertical cli
     Clip Studio asks a few things first, all optional. Drag **Where to look** to find clips in part of the stream only, such as the hour you played. It still counts as one stream.
   </Step>
   <Step title="Say how titles and captions are written">
-    Give the **Streamer name** and a few words **About the streamer**, such as "she/her, Valorant main", so titles get them right. Write **How titles and captions are written** in your own words, or start from **Hype**, **Chill**, **Funny** or **Professional**. **Language** writes them in another language than the stream's. All of it is optional, and kept for next time.
+    Give the **Streamer name** and a few words **About the streamer**, such as "she/her, Valorant main", so titles get them right. Turn on **This is my channel** when the stream is yours: titles and captions are then written as you ("no way I just did that"), and otherwise about the streamer by name. Under **How titles and captions are written**, pick **Natural**, **Hype**, **Chill**, **Funny** or **Professional**: each shows an example title over your stream, and pointing at one puts it on the clip on the left. **Your own** lets you describe the voice in your own words, starting from the one you had picked. **Language** writes them in another language than the stream's. All of it is optional, and kept for next time.
   </Step>
   <Step title="Pick the styles">
     Press **Pick styles**, pick a caption style, press **Next**, pick a title style, then press **Find clips**. The styles you used last time are already picked. **None** leaves the captions or the title off. Point at a style to see it on the clip on the left, and use the step names at the bottom to go back.
@@ -39,7 +39,7 @@ Press **+** (Add a clip) above the stream's list of clips, watch the stream, dra
 
 ### Your channels
 
-**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Scanned**, the streams you've already found clips in, with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices. You can also add one as you find clips: turn on **This is my channel** before pressing **Find clips**.
+**Add your channel** takes a Twitch, Kick or YouTube channel by name or link, and gives it a tab beside **Scanned**, the streams you've already found clips in, with its past streams: click one to find clips in it. On Twitch and Kick, **Show** → **Clips** lists what viewers clipped most in the last month. Click one to make it vertical straight away, with nothing to find first. You can add up to 10 channels, and they follow your account to your other devices. You can also add one as you find clips: turning on **This is my channel** adds it as yours.
 
 ### What it can read
 

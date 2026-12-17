@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { clipKind, feedbackRows, noneTaken, type FeedbackRow } from "./clip-feedback";
 import { addedClip, clipFromMoment, type ClipStream } from "./clip-studio";
-import { channelOfStream } from "./stream-channels";
+import { MOST_CHANNELS, channelOfStream, isStreamChannel, loadStreamChannels, saveStreamChannel, setOwnStreamChannel, streamChannels } from "./stream-channels";
 
 import type { StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -66,6 +66,22 @@ describe("clip feedback", () => {
     expect(channelOfStream({ id: "yt:abc", login: "@SomeOne", channel: "Some One" })).toMatchObject({ source: "youtube", login: "@SomeOne" });
     expect(channelOfStream({ id: "yt:abc", login: "UCabc", channel: "Some One" })).toBeNull();
     expect(channelOfStream({ id: "123", login: " ", channel: "x" })).toBeNull();
+  });
+
+  it("keeps a channel the person said is theirs marked when it's saved again, lets it in past the limit, and can unmark it", () => {
+    loadStreamChannels("own-channel");
+    for (let n = 0; n < MOST_CHANNELS; n++) saveStreamChannel({ source: "twitch", login: `c${n}`, name: `c${n}`, picture: null });
+    const channel = channelOfStream(video)!;
+    expect(saveStreamChannel(channel)).toBeUndefined();
+    expect(saveStreamChannel({ ...channel, own: true })).toMatchObject({ id: "kick:some_one", own: true });
+    // Found again in a search, with its picture now: still theirs.
+    saveStreamChannel({ ...channel, picture: "https://pictures.test/x.jpg" });
+    const kept = () => streamChannels().find((entry) => entry.id === "kick:some_one");
+    expect(kept()).toMatchObject({ own: true, picture: "https://pictures.test/x.jpg" });
+    setOwnStreamChannel("kick:some_one", false);
+    expect(kept()).toMatchObject({ own: false });
+    expect(streamChannels()).toHaveLength(MOST_CHANNELS + 1);
+    expect(isStreamChannel({ ...kept(), own: "yes" })).toBe(false);
   });
 
   it("sends nothing for a stream whose id it can't name", () => {

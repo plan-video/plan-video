@@ -18,8 +18,11 @@ import { templateForNewClips } from "./clip-templates";
 import { openReadyStream, setJustFoundStream, setReadyStream } from "./scan-ready";
 
 export type { QueuedScan, ScanShown };
-/** `since` is when the current step began; `shown` is what the person picked, until the server names the stream. */
-export type Scan = { id?: string; link: string; video: StreamVideo | null; shown: ScanShown | null; step: ScanStep | null; whole: boolean; find: ScanFind; since: number };
+/**
+ * `since` is when the current step began; `shown` is what the person picked, until the server names the stream.
+ * `styles` and `writing` are what it was asked with.
+ */
+export type Scan = { id?: string; link: string; video: StreamVideo | null; shown: ScanShown | null; step: ScanStep | null; whole: boolean; find: ScanFind; since: number; styles?: ScanStyles; writing?: ScanWriting };
 /** `writing` and `styles` are how this stream's clips are written and styled: they go with the scan, so a later choice never reaches a stream already queued. */
 export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[]; find?: ScanFind; range?: ScanRange; shown?: ScanShown; writing?: ScanWriting; styles?: ScanStyles };
 
@@ -56,8 +59,8 @@ export function takeFoundStreams(take: (stream: ClipStream, open: boolean, found
 /** A step, and listening's part: how long the scan has been at it is timed from when this changes. */
 const stage = (step: ScanStep | null) => (step?.step === "listening" ? `listening:${step.part ?? ""}` : (step?.step ?? ""));
 
-/** What the person last chose in Find clips, for a scan asked for now. */
-export function scanChoices(userId: string | undefined): Pick<ScanRequest, "writing" | "styles"> {
+/** What the person last chose in Find clips, for a scan asked for now; `own` when they said whether it's their channel. */
+export function scanChoices(userId: string | undefined, own?: boolean): Pick<ScanRequest, "writing" | "styles"> {
   loadClipTemplates(userId);
   const settings = scanSettings();
   return {
@@ -66,6 +69,7 @@ export function scanChoices(userId: string | undefined): Pick<ScanRequest, "writ
       ...(settings.about ? { about: settings.about } : {}),
       ...(settings.writing ? { style: settings.writing } : {}),
       ...(settings.language ? { language: settings.language } : {}),
+      ...(own === undefined ? {} : { own }),
     },
     styles: { captions: settings.captions, title: settings.title },
   };
@@ -101,7 +105,7 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       onQueued: () => toast(t("Added to your queue"), { description: request.shown?.title }),
       onAccepted: () => {
         setStarting(false);
-        setScan({ link: request.link, video: null, shown: request.shown ?? null, step: null, whole: request.clipWords.length > 0, find: request.find ?? "both", since: Date.now() });
+        setScan({ link: request.link, video: null, shown: request.shown ?? null, step: null, whole: request.clipWords.length > 0, find: request.find ?? "both", since: Date.now(), styles: request.styles, writing: request.writing });
       },
       onScan: (id) => setScan((now) => now && { ...now, id }),
       onVideo: (video) => setScan((now) => now && { ...now, video }),
@@ -225,7 +229,7 @@ export function followQueue(userId: string | undefined, known?: ScanQueue | null
     }
     if (now.scan && !scan() && !starting()) {
       const running = now.scan;
-      void startScan(person, { link: running.link, clipWords: running.clipWords, chatCommands: running.chatCommands, find: running.find, ...(running.range ? { range: running.range } : {}), ...(running.styles ? { styles: running.styles } : {}), ...(running.shown ? { shown: running.shown } : {}) });
+      void startScan(person, { link: running.link, clipWords: running.clipWords, chatCommands: running.chatCommands, find: running.find, ...(running.range ? { range: running.range } : {}), ...(running.styles ? { styles: running.styles } : {}), ...(running.writing ? { writing: running.writing } : {}), ...(running.shown ? { shown: running.shown } : {}) });
     } else if (now.queue.length && !now.scan) poll = setTimeout(() => void followQueue(person), QUEUE_POLL_MS);
   })().finally(() => (following = null));
   return following;

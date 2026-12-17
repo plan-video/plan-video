@@ -119,12 +119,12 @@ export function noneTaken(stream: Pick<ClipStream, "clips">): boolean {
 
 const same = (a: FeedbackRow, b: FeedbackRow) => CHANGING.every((key) => a[key] === b[key]);
 
-/** A channel the person added to Clip Studio's channels, or connected for the Twitch chat bot. */
+/** A channel the person said is theirs, or connected for the Twitch chat bot. */
 async function ownChannel(stream: ClipStream): Promise<boolean> {
   const where = videoOf(stream.video.id);
   const login = stream.video.login?.trim().toLowerCase();
   if (!where || !login) return false;
-  if (streamChannels().some((channel) => channel.id === streamChannelId(where.source, login))) return true;
+  if (streamChannels().some((channel) => channel.own && channel.id === streamChannelId(where.source, login))) return true;
   if (where.source !== "twitch") return false;
   // Loaded here, not at the top: it reads the browser as it loads, and this module is tested in Node.
   const { twitchChannel } = await import("@/lib/twitch-live");

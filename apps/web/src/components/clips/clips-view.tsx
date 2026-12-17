@@ -35,9 +35,9 @@ import { forgetUnusedMedia } from "@/lib/clip-media-store";
 import { UPLOADS_ID, forgetUnusedFiles, isUploads, uploadsStream } from "@/lib/clip-uploads";
 import { takeHandedUploads } from "@/lib/handed-uploads";
 import { BETWEEN_STREAMS_MS, CHAT_ID, chatRuns, chatStream, clipOfChat, foldChatStreams, isChat, listedClipIds, videoOf, withChatClips } from "@/lib/clip-chat";
-import { applyLook, loadClipTemplates, myClipTemplates, type ClipLook } from "@/lib/clip-templates";
+import { applyLook, loadClipTemplates, myClipTemplates, scanSettings, type ClipLook } from "@/lib/clip-templates";
 import { chatCommands, listenedFor, listeningForClipWords } from "@/lib/clip-words";
-import { MOST_CHANNELS, loadStreamChannels, streamChannels, type StreamChannel } from "@/lib/stream-channels";
+import { MOST_CHANNELS, isOwnStream, loadStreamChannels, streamChannels, type StreamChannel } from "@/lib/stream-channels";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
@@ -56,11 +56,11 @@ import { SOURCE_NAMES, linkSource, sourceUrl } from "./sources";
 import { LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
-import { FindClips, SCAN_CARD, SCAN_CARD_WIDTH, SCAN_FACTS, SCAN_NOTE, SCAN_PILL, SCAN_SAYS, SCAN_STEP, SCAN_STREAM, SCAN_TITLE, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
+import { ClipPreview, FindClips, PREVIEW_FIT, PreviewPane, SCAN_BODY, SCAN_FACTS, SCAN_FOOT, SCAN_HEAD, SCAN_PAGE, SCAN_PANE, SCAN_PILL, SCAN_SAYS, SCAN_STEP, SCAN_STREAM, SCAN_TITLE, exampleTitleFor, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
-import { ScanStrip, UpNext, scanProgress, upNextHeight } from "./scan-queue";
+import { ScanStrip, UpNext, scanProgress } from "./scan-queue";
 
 /** The broadcast a link names, as its id here, so a stream already found opens without finding it again. */
 function vodOf(link: string): string | null {
@@ -334,11 +334,11 @@ export function DashboardClipsView() {
   });
 
   const [asking, setAsking] = createSignal<FindAsk | null>(null);
-  const startFinding = (ask: FindAsk, choice: FindChoice = { find: "both" }) => {
+  const startFinding = (ask: FindAsk, { own, ...choice }: FindChoice = { find: "both" }) => {
     setAsking(null);
     if (scan()) setLink("");
     else setBrowsing(false);
-    void startScan(userId(), { link: ask.link, again: ask.again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text), ...scanChoices(userId()), ...choice });
+    void startScan(userId(), { link: ask.link, again: ask.again, clipWords: listenedFor(), chatCommands: chatCommands().map((command) => command.text), ...scanChoices(userId(), own), ...choice });
   };
 
   function find(text: string, again = false, video?: StreamShown) {
@@ -407,7 +407,7 @@ export function DashboardClipsView() {
   const findStream = (stream: ChannelStream, channel: StreamChannel) =>
     streams().some((entry) => entry.video.id === stream.id)
       ? openStream(stream.id)
-      : void find(sourceUrl(stream.id, stream.source), false, { title: stream.title, seconds: stream.seconds, game: stream.game, poster: stream.thumb, channel: channel.name });
+      : void find(sourceUrl(stream.id, stream.source), false, { title: stream.title, seconds: stream.seconds, game: stream.game, poster: stream.thumb, channel: channel.name, source: channel.source, login: channel.login });
 
   const openClip = (clip: ChannelClip) => {
     if (streams().some((stream) => stream.video.id === clip.id)) {
@@ -1869,74 +1869,83 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
     return [video?.channel || props.scan.shown?.channel, video?.game, video?.seconds ? clock(video.seconds) : ""].filter(Boolean).join(" · ");
   };
 
+  // The clip as Find clips showed it, with the styles and voice this scan was asked for.
+  const styles = () => props.scan.styles ?? scanSettings();
+  const sample = () => {
+    const asked = props.scan.writing;
+    const saved = scanSettings();
+    const video = props.scan.video;
+    const own = asked ? asked.own : video ? isOwnStream(video) : undefined;
+    const name = (asked ? asked.streamer : saved.streamer) || video?.channel || props.scan.shown?.channel || t("the streamer");
+    return exampleTitleFor(asked ? (asked.style ?? "") : saved.writing, own === false ? name : null);
+  };
+
   return (
-    <div class="flex min-h-0 flex-1 flex-col p-4 max-sm:p-2" style={{ "--below": upNextHeight() }}>
-      <div class="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div class="relative flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size]">
-          <div class="flex min-h-full shrink-0 flex-col items-center justify-center gap-[clamp(1.25rem,3.6cqh,2.25rem)] px-6 py-[clamp(1.5rem,5cqh,3.5rem)] text-center max-sm:px-4">
-            <div>
-              <h2 class={SCAN_TITLE}>{t("Finding your clips")}</h2>
-              <p class={cx(SCAN_SAYS, "tabular-nums")}>{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
-            </div>
-
-            <div class={cx(SCAN_CARD, SCAN_CARD_WIDTH)}>
-              <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
-                <Show
-                  when={poster()}
-                  fallback={
-                    <Show when={props.scan.video?.storyboard}>
-                      {(board) => <StoryboardThumb board={board()} seconds={(props.scan.video?.seconds ?? 0) * 0.1} class="absolute inset-0 size-full rounded-none" />}
-                    </Show>
-                  }
-                >
-                  {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
-                </Show>
-              </div>
-              <div class="flex min-w-0 items-center gap-4 px-2 pt-4 text-left max-sm:flex-wrap max-sm:gap-3 max-sm:px-1 max-sm:pt-3">
-                <div class="min-w-0 flex-1 max-sm:basis-full">
-                  <p class={SCAN_STREAM}>{title()}</p>
-                  <Show when={facts()}>
-                    <p class={SCAN_FACTS}>{facts()}</p>
-                  </Show>
-                </div>
-                {/* Where Find clips has its two buttons, so the card's foot doesn't move as one becomes the other. */}
-                <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
-                  <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-4")}>
-                    <Icon name="plus-add" class="size-4" />
-                    {t("Add another stream")}
-                  </button>
-                  <button type="button" onClick={props.onStop} class={SCAN_BUTTON}>
-                    {t("Stop")}
-                  </button>
-                </div>
-              </div>
-              <ol class="grid gap-1.5 px-2 pt-4 pb-2 max-sm:px-1 max-sm:pb-1" style={{ "grid-template-columns": `repeat(${steps().length}, minmax(0, 1fr))` }}>
-                <Index each={steps()}>
-                  {(label, index) => (
-                    <li
-                      aria-current={index === current() ? "step" : undefined}
-                      class={cx("min-w-0 text-left transition-colors duration-500", SCAN_STEP, index === current() ? "text-foreground" : index < current() ? "text-foreground/75" : "text-muted-foreground/70")}
-                    >
-                      <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
-                        <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${fill(index) * 100}%` }} />
-                      </span>
-                      <span class="mt-2.5 block truncate max-sm:hidden">{label()}</span>
-                    </li>
-                  )}
-                </Index>
-              </ol>
-              <p class={cx("px-1 pb-1 text-left text-foreground sm:hidden", SCAN_STEP)}>{steps()[current()]}</p>
-            </div>
-
-            <p role="status" class="sr-only">
-              {steps()[current()]}
-            </p>
-
-            <UpNext class={SCAN_CARD_WIDTH} />
-            <p class={SCAN_NOTE}>{t("You can leave this page: your clips will be here when they’re ready.")}</p>
-          </div>
+    <div class={SCAN_PAGE}>
+      <PreviewPane>
+        <ClipPreview class={PREVIEW_FIT} poster={poster()} captions={styles().captions} title={styles().title} text={sample()} />
+      </PreviewPane>
+      <section class={SCAN_PANE}>
+        <div class={SCAN_HEAD}>
+          <h2 class={SCAN_TITLE}>{t("Finding your clips")}</h2>
+          <p class={cx(SCAN_SAYS, "tabular-nums")}>{[detail(), leftText()].filter(Boolean).join(" · ")}</p>
         </div>
-      </div>
+        <div class={cx(SCAN_BODY, "gap-6")}>
+          <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-muted">
+            <Show
+              when={poster()}
+              fallback={
+                <Show when={props.scan.video?.storyboard}>
+                  {(board) => <StoryboardThumb board={board()} seconds={(props.scan.video?.seconds ?? 0) * 0.1} class="absolute inset-0 size-full rounded-none" />}
+                </Show>
+              }
+            >
+              {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
+            </Show>
+          </div>
+          <p role="status" class="sr-only">
+            {steps()[current()]}
+          </p>
+          <UpNext class="-mx-3 max-sm:-mx-2" />
+          <p class="text-[14px] leading-5 text-pretty text-muted-foreground">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
+        </div>
+        <div class={SCAN_FOOT}>
+          <div class="flex min-w-0 items-center gap-4 px-2 max-sm:flex-wrap max-sm:gap-3 max-sm:px-1">
+            <div class="min-w-0 flex-1 max-sm:basis-full">
+              <p class={SCAN_STREAM}>{title()}</p>
+              <Show when={facts()}>
+                <p class={SCAN_FACTS}>{facts()}</p>
+              </Show>
+            </div>
+            {/* Where Find clips has its buttons, so the pane's foot doesn't move as one becomes the other. */}
+            <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
+              <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-4")}>
+                <Icon name="plus-add" class="size-4" />
+                {t("Add another stream")}
+              </button>
+              <button type="button" onClick={props.onStop} class={SCAN_BUTTON}>
+                {t("Stop")}
+              </button>
+            </div>
+          </div>
+          <ol class="grid gap-1.5 px-2 pt-4 pb-2 max-sm:px-1 max-sm:pb-1" style={{ "grid-template-columns": `repeat(${steps().length}, minmax(0, 1fr))` }}>
+            <Index each={steps()}>
+              {(label, index) => (
+                <li
+                  aria-current={index === current() ? "step" : undefined}
+                  class={cx("min-w-0 text-left transition-colors duration-500", SCAN_STEP, index === current() ? "text-foreground" : index < current() ? "text-foreground/75" : "text-muted-foreground/70")}
+                >
+                  <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
+                    <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${fill(index) * 100}%` }} />
+                  </span>
+                  <span class="mt-2.5 block truncate max-sm:hidden">{label()}</span>
+                </li>
+              )}
+            </Index>
+          </ol>
+          <p class={cx("px-1 pb-1 text-left text-foreground sm:hidden", SCAN_STEP)}>{steps()[current()]}</p>
+        </div>
+      </section>
     </div>
   );
 }

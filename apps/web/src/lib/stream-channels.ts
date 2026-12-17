@@ -19,6 +19,8 @@ export type StreamChannel = {
   name: string;
   picture: string | null;
   createdAt: string;
+  /** The person said it's theirs: titles and captions from its streams are written as them. */
+  own?: boolean;
 };
 
 export const MOST_CHANNELS = 10;
@@ -43,7 +45,8 @@ export function isStreamChannel(value: unknown): value is StreamChannel {
     row.id === streamChannelId(row.source, row.login) &&
     typeof row.name === "string" &&
     (row.picture === null || (typeof row.picture === "string" && row.picture.startsWith("https://"))) &&
-    typeof row.createdAt === "string"
+    typeof row.createdAt === "string" &&
+    (row.own === undefined || typeof row.own === "boolean")
   );
 }
 
@@ -84,21 +87,22 @@ function write(update: (current: StreamChannel[]) => StreamChannel[]) {
   queueAccountSync();
 }
 
-/** Adds it, or brings a known one's name and picture up to date. */
+/** Adds it, or brings a known one's name and picture up to date. A person's own channel is let in past the limit. */
 export function saveStreamChannel(channel: Omit<StreamChannel, "id" | "createdAt">): StreamChannel | undefined {
   if (!loadedKey) return;
   const id = streamChannelId(channel.source, channel.login);
   const known = channels().find((entry) => entry.id === id);
-  if (!known && channels().length >= MOST_CHANNELS) return;
-  const next: StreamChannel = { ...channel, id, createdAt: known?.createdAt ?? new Date().toISOString() };
-  if (known && known.name === next.name && known.picture === next.picture) return known;
+  if (!known && !channel.own && channels().length >= MOST_CHANNELS) return;
+  const own = channel.own ?? known?.own;
+  const next: StreamChannel = { ...channel, id, createdAt: known?.createdAt ?? new Date().toISOString(), ...(own === undefined ? {} : { own }) };
+  if (known && known.name === next.name && known.picture === next.picture && !!known.own === !!next.own) return known;
   write((current) => [...current.filter((entry) => entry.id !== id), next]);
   return next;
 }
 
 /** The channel a stream is on, as Clip Studio's channels would hold it; its picture comes when the channel's tab first loads. */
-export function channelOfStream(video: { id: string; source?: StreamSource; login: string; channel: string }): Omit<StreamChannel, "id" | "createdAt"> | null {
-  const source: StreamSource = video.source ?? (video.id.startsWith("kick:") ? "kick" : video.id.startsWith("yt:") ? "youtube" : "twitch");
+export function channelOfStream(video: { id?: string; source?: StreamSource; login: string; channel: string }): Omit<StreamChannel, "id" | "createdAt"> | null {
+  const source: StreamSource = video.source ?? (video.id?.startsWith("kick:") ? "kick" : video.id?.startsWith("yt:") ? "youtube" : "twitch");
   const login = video.login.trim();
   // A YouTube video can name its channel by id; only an @name reads back as the same channel.
   if (!login || (source === "youtube" && !login.startsWith("@"))) return null;
@@ -111,6 +115,19 @@ export function refreshStreamChannel(channel: Omit<StreamChannel, "id" | "create
   const known = channels().find((entry) => entry.id === id);
   if (!known || (known.name === channel.name && known.picture === channel.picture)) return;
   write((current) => current.map((entry) => (entry.id === id ? { ...entry, name: channel.name, picture: channel.picture } : entry)));
+}
+
+/** Whether the stream is on a channel the person said is theirs; undefined when its channel can't be told. */
+export function isOwnStream(video: Parameters<typeof channelOfStream>[0]): boolean | undefined {
+  const found = channelOfStream(video);
+  return found ? channels().some((entry) => entry.own && entry.id === streamChannelId(found.source, found.login)) : undefined;
+}
+
+/** Says a saved channel is the person's, or no longer is; it stays among their channels either way. */
+export function setOwnStreamChannel(id: string, own: boolean) {
+  const known = channels().find((entry) => entry.id === id);
+  if (!known || !!known.own === own) return;
+  write((current) => current.map((entry) => (entry.id === id ? { ...entry, own } : entry)));
 }
 
 export function removeStreamChannel(id: string) {

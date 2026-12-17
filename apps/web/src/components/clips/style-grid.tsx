@@ -45,7 +45,7 @@ export function StyleGrid(props: { for: StyleFor; picked: string; none?: boolean
     observer.observe(grid);
     onCleanup(() => observer.disconnect());
   });
-  const tileHeight = () => (props.large ? "min-h-0 flex-1 ring-offset-(--plane-surface-2)" : props.for === "captions" ? "h-12" : "h-14");
+  const tileHeight = () => (props.large ? "min-h-0 flex-1 ring-offset-(--plane-surface-1)" : props.for === "captions" ? "h-12" : "h-14");
   const hover = (pick: string) => (props.onTry ? (on: boolean) => props.onTry!(on ? pick : null) : undefined);
   const tile = () => (props.large ? { class: tileHeight(), size: Math.min(26, Math.max(13, tileWidth() * (props.for === "captions" ? 0.115 : 0.12))), backdrop: props.picture, label: "text-[13px]" } : undefined);
 

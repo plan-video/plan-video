@@ -154,7 +154,7 @@ export type QueuedScan = { id: string; link: string; find: ScanFind; range?: Sca
 /** A scan that finished while no page followed it: what it found, or why it failed, until a page saves it. */
 export type FinishedScan = QueuedScan & { clipWords: string[]; chatCommands: string[]; again?: boolean; result?: ScanResult; error?: { status: number; error: string; code?: string } };
 /** The person's scans: the one running, those waiting their turn, and those finished but not yet saved. */
-export type ScanQueue = { scan: (QueuedScan & { clipWords: string[]; chatCommands: string[]; video?: StreamVideo }) | null; queue: QueuedScan[]; found: FinishedScan[] };
+export type ScanQueue = { scan: (QueuedScan & { clipWords: string[]; chatCommands: string[]; writing?: ScanWriting; video?: StreamVideo }) | null; queue: QueuedScan[]; found: FinishedScan[] };
 
 /** The person's scans on the server, or null when they can't be read. */
 export async function readScans(): Promise<ScanQueue | null> {
@@ -175,8 +175,11 @@ export type ScanFind = "both" | "viral" | "highlights";
 /** The part of a broadcast a scan looks in, in seconds. */
 export type ScanRange = { from: number; to: number };
 
-/** How the person wants the titles and captions written, in their words; `language` is a language's code, left out for the stream's own. */
-export type ScanWriting = { streamer?: string; about?: string; style?: string; language?: string };
+/**
+ * How the person wants the titles and captions written, in their words; `language` is a language's code, left out for the stream's own.
+ * `own`: the stream is on the person's own channel, so titles are written as them rather than about them.
+ */
+export type ScanWriting = { streamer?: string; about?: string; style?: string; language?: string; own?: boolean };
 
 /** Whether multi-kills can be found in a broadcast: Valorant, by its category, or its title where there's none. */
 export const findsHighlights = (video: { game?: string; title?: string }) => /valorant/i.test(video.game || "") || (!video.game && /valorant/i.test(video.title || ""));

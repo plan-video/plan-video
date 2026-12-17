@@ -74,9 +74,6 @@ export function scanProgress(scan: () => Scan) {
   return { steps, current, detail, leftText, fill, whole };
 }
 
-/** How much taller the scan screen is with the queue under it, so its picture shrinks to fit: three streams show without scrolling. */
-export const upNextHeight = () => `${queuedScans().length ? 4 + Math.min(queuedScans().length, 3) * 4.1 : 0}rem`;
-
 const Thumb = (props: { src?: string | null }) => (
   <span class="block aspect-video w-20 shrink-0 overflow-hidden rounded-lg bg-(--plane-layer-2) bg-cover bg-center" style={props.src ? { "background-image": `url("${props.src}")` } : undefined} aria-hidden="true" />
 );
