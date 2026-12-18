@@ -297,6 +297,8 @@ export function viewCount(count: number) {
   return t("{count, plural, one {{views} view} other {{views} views}}", { count, views: short });
 }
 
+const CORNER = "absolute rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white";
+
 function ChannelPicture(props: { channel: StreamChannel }) {
   const [broken, setBroken] = createSignal(false);
   return (
@@ -306,8 +308,18 @@ function ChannelPicture(props: { channel: StreamChannel }) {
   );
 }
 
-/** `accent`: the badge is news (a clip not opened yet), in the brand colour. */
-export function ChannelCard(props: { item: ChannelStream; detail: JSX.Element[]; badge?: string; accent?: boolean; list: boolean; active?: boolean; marqueeIndex?: number; onClick(event?: MouseEvent): void }) {
+/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
+export function ChannelCard(props: {
+  item: ChannelStream;
+  detail: JSX.Element[];
+  badge?: string;
+  accent?: boolean;
+  corners?: { topLeft?: string; bottomRight?: string };
+  list: boolean;
+  active?: boolean;
+  marqueeIndex?: number;
+  onClick(event?: MouseEvent): void;
+}) {
   const [broken, setBroken] = createSignal(false);
   const [standIn, setStandIn] = createSignal<string | null>(null);
   const src = () => standIn() ?? sharpPicture(props.item.thumb!, props.list ? 640 : 1920);
@@ -331,8 +343,22 @@ export function ChannelCard(props: { item: ChannelStream; detail: JSX.Element[];
         <DashboardCardButton active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
           <DashboardCardPreview>
             {thumb()}
+            <Show when={props.corners?.topLeft}>
+              <span class={cx(CORNER, "top-2 left-2 tabular-nums")}>{props.corners!.topLeft}</span>
+            </Show>
+            <Show when={props.corners?.bottomRight}>
+              <span class={cx(CORNER, "right-2 bottom-2")}>{props.corners!.bottomRight}</span>
+            </Show>
             <Show when={props.badge}>
-              <span class={cx("absolute top-2 left-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium", props.accent ? "bg-primary text-primary-foreground" : "bg-black/70 text-white")}>{props.badge}</span>
+              <span
+                class={cx(
+                  "absolute top-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                  props.corners?.topLeft ? "right-2" : "left-2",
+                  props.accent ? "bg-primary text-primary-foreground" : "bg-black/70 text-white",
+                )}
+              >
+                {props.badge}
+              </span>
             </Show>
           </DashboardCardPreview>
           <div class="flex min-w-0 flex-col gap-0.5 px-2">

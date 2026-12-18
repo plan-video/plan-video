@@ -27,6 +27,7 @@ import {
   MOST_CHANNELS,
   addChannel,
   allowanceOf,
+  clockOf,
   daysLeft,
   dismissParts,
   lengthOf,
@@ -50,7 +51,7 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { VodSettingsView } from "./vod-settings";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
-import { DEFAULT_SETTINGS, VodCtx, dayOf, useVods, type VodContext, type VodTab } from "./vod-shared";
+import { DEFAULT_SETTINGS, VodCtx, agoOf, useVods, type VodContext, type VodTab } from "./vod-shared";
 import { VodStreamView } from "./vod-stream";
 
 const TABS: { id: VodTab; label: () => string }[] = [
@@ -652,7 +653,8 @@ function VodStreams() {
                         list={false}
                         badge={stream.live ? t("Live") : sent ? t("{count, plural, one {# part sent} other {# parts sent}}", { count: sent }) : left !== null && left <= 3 ? t("{count, plural, one {# day left} other {# days left}}", { count: left }) : undefined}
                         accent={stream.live || (!sent && left !== null && left <= 3)}
-                        detail={[dayOf(stream.createdAt), lengthOf(stream.seconds), (stream.game || stream.games?.length) && <Categories stream={stream} />]}
+                        corners={{ topLeft: clockOf(stream.seconds), bottomRight: agoOf(stream.createdAt) }}
+                        detail={[(stream.game || stream.games?.length) && <Categories stream={stream} />]}
                         onClick={() => (stream.live ? toast(t("This stream is still live. It can be sent once it ends.")) : vods.go({ stream: stream.id }))}
                       />
                     );

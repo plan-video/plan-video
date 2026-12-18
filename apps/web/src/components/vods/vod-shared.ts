@@ -50,6 +50,21 @@ export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "t
 
 export const settingsOf = (channel: VodChannel | null) => ({ ...DEFAULT_SETTINGS, ...(channel?.settings ?? {}) });
 
+/** "8 days ago", as Twitch says it under a past broadcast. */
+export function agoOf(iso: string | null | undefined, now = Date.now()): string {
+  const at = Date.parse(iso ?? "");
+  if (!Number.isFinite(at)) return "";
+  const format = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
+  const minutes = Math.round((at - now) / 60_000);
+  if (minutes > -60) return format.format(Math.min(-1, minutes), "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours > -24) return format.format(hours, "hour");
+  const days = Math.round(hours / 24);
+  if (days > -30) return format.format(days, "day");
+  const months = Math.round(days / 30.44);
+  return months > -12 ? format.format(months, "month") : format.format(Math.round(days / 365.25), "year");
+}
+
 export function dayOf(iso: string | null | undefined): string {
   const at = Date.parse(iso ?? "");
   return Number.isFinite(at) ? new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: "numeric" }).format(at) : "";
