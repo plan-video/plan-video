@@ -314,7 +314,7 @@ export function ChannelCard(props: {
   detail: JSX.Element[];
   badge?: string;
   accent?: boolean;
-  corners?: { topLeft?: string; bottomRight?: string };
+  corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
   list: boolean;
   active?: boolean;
   marqueeIndex?: number;
@@ -345,6 +345,9 @@ export function ChannelCard(props: {
             {thumb()}
             <Show when={props.corners?.topLeft}>
               <span class={cx(CORNER, "top-2 left-2 tabular-nums")}>{props.corners!.topLeft}</span>
+            </Show>
+            <Show when={props.corners?.bottomLeft}>
+              <span class={cx(CORNER, "bottom-2 left-2")}>{props.corners!.bottomLeft}</span>
             </Show>
             <Show when={props.corners?.bottomRight}>
               <span class={cx(CORNER, "right-2 bottom-2")}>{props.corners!.bottomRight}</span>

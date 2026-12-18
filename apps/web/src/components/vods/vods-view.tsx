@@ -7,7 +7,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createResource, cre
 import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
-import { CARD_GRID, ChannelCard, tabClass } from "@/components/clips/channels";
+import { CARD_GRID, ChannelCard, tabClass, viewCount } from "@/components/clips/channels";
 import { SourceGlyph, SourceMark } from "@/components/clips/source-mark";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
@@ -653,7 +653,7 @@ function VodStreams() {
                         list={false}
                         badge={stream.live ? t("Live") : sent ? t("{count, plural, one {# part sent} other {# parts sent}}", { count: sent }) : left !== null && left <= 3 ? t("{count, plural, one {# day left} other {# days left}}", { count: left }) : undefined}
                         accent={stream.live || (!sent && left !== null && left <= 3)}
-                        corners={{ topLeft: clockOf(stream.seconds), bottomRight: agoOf(stream.createdAt) }}
+                        corners={{ topLeft: clockOf(stream.seconds), bottomLeft: typeof stream.views === "number" ? viewCount(stream.views) : undefined, bottomRight: agoOf(stream.createdAt) }}
                         detail={[(stream.game || stream.games?.length) && <Categories stream={stream} />]}
                         onClick={() => (stream.live ? toast(t("This stream is still live. It can be sent once it ends.")) : vods.go({ stream: stream.id }))}
                       />
