@@ -61,6 +61,7 @@ import { clockAt, dayKeyAt, momentOf } from "@/lib/time-zone";
 import type { AnalyticsArgs } from "@/lib/analytics-answer";
 
 import { readAnalytics, type NetworkReads } from "./analytics";
+import { vodToolsFor, type VodStore } from "./vods";
 
 import type { Delivery, StoredEvent } from "@/components/calendar/types";
 import type { AccountChoices } from "@/lib/social-connections";
@@ -111,7 +112,7 @@ export type PostFilter = { id?: string; status?: string; from?: string; to?: str
 /** A file copied onto a post, from the library (`media/<id>`) or another post (`posts/<id>`). */
 export type FileCopy = { from: string; to: string };
 
-export interface PostingStore extends NetworkReads {
+export interface PostingStore extends NetworkReads, VodStore {
   context(): Promise<AgentContext>;
   posts(scope: AgentContext, filter: PostFilter): Promise<PostRow[]>;
   save(scope: AgentContext, post: PostData, base: number | null): Promise<{ version: number } | { conflict: true }>;
@@ -192,6 +193,10 @@ const HANDLERS = {
   ask_for_approval: askForApproval,
   tiktok_creator: tiktokCreator,
   analytics: (session: Session, args: AnalyticsArgs) => readAnalytics(session.store, session.scope, args, session.now),
+  vod_streams: (session: Session, args: ToolArgs<"vod_streams">) => vodToolsFor(session.store, session.scope, session.now).streams(args),
+  vod_moments: (session: Session, args: ToolArgs<"vod_moments">) => vodToolsFor(session.store, session.scope, session.now).moments(args),
+  save_vod_part: (session: Session, args: ToolArgs<"save_vod_part">) => vodToolsFor(session.store, session.scope, session.now).savePart(args),
+  publish_vod_part: (session: Session, args: ToolArgs<"publish_vod_part">) => vodToolsFor(session.store, session.scope, session.now).publishPart(args),
 };
 
 // ---------------------------------------------------------------------------

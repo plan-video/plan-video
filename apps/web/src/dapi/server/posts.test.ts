@@ -7,6 +7,7 @@ import { describe, expect, test } from "vitest";
 import { nextRunAfter } from "../../../../../services/publisher/schedule.mjs";
 
 import { createPostingTools, type AgentContext, type DeliveryRow, type FileCopy, type PostData, type PostFilter, type PostingStore, type PostRow } from "./posts";
+import type { VodStore } from "./vods";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 const DAY = 24 * 60 * 60_000;
@@ -34,6 +35,11 @@ function context(overrides: Partial<AgentContext> = {}): AgentContext {
   };
 }
 
+/** The VOD Studio tools have their own tests (../vods.test.ts). */
+const NO_VODS = Object.fromEntries(
+  ["vodStudio", "vodBroadcasts", "hearVod", "askVod", "saveVodPart", "queueVodPart", "vodThumbnail"].map((name) => [name, () => Promise.reject(new Error(`${name} isn't in this test`))]),
+) as unknown as VodStore;
+
 const CREATOR = { creator_nickname: "Me", creator_username: "me", privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 };
 
 /**
@@ -51,6 +57,7 @@ function memoryStore(
   const asked: { route: string; body: object }[] = [];
   const approvals: { id: string; base: number; snapshot: Record<string, unknown> }[] = [];
   const store: PostingStore = {
+    ...NO_VODS,
     context: async () => scope,
     async posts(_scope, filter: PostFilter) {
       return [...rows.values()].filter(

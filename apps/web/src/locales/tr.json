@@ -5007,5 +5007,20 @@
   "Large": "Büyük",
   "See-through": "Saydam",
   "Badge colour": "Etiket rengi",
-  "Drag it on the video": "Videoda sürükleyin"
+  "Drag it on the video": "Videoda sürükleyin",
+  "Send this part to YouTube?": "Bu bölüm YouTube'a gönderilsin mi?",
+  "It goes out as soon as it's cut from the stream.": "Yayından kesilir kesilmez yayınlanır.",
+  "Don't send": "Gönderme",
+  "Reading VOD Studio": "VOD Studio okunuyor",
+  "Read VOD Studio": "VOD Studio okundu",
+  "Couldn't read VOD Studio": "VOD Studio okunamadı",
+  "Looking for moments": "Anlar aranıyor",
+  "Looked for moments": "Anlar arandı",
+  "Couldn't look for moments": "Anlar aranamadı",
+  "Making a part": "Bölüm oluşturuluyor",
+  "Made a part": "Bölüm oluşturuldu",
+  "Didn't make a part": "Bölüm oluşturulmadı",
+  "Sending a part to YouTube": "Bölüm YouTube'a gönderiliyor",
+  "Sent a part to YouTube": "Bölüm YouTube'a gönderildi",
+  "Didn't send a part to YouTube": "Bölüm YouTube'a gönderilmedi"
 }

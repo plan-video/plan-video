@@ -5007,5 +5007,20 @@
   "Large": "Groot",
   "See-through": "Doorzichtig",
   "Badge colour": "Kleur van het label",
-  "Drag it on the video": "Sleep hem in de video"
+  "Drag it on the video": "Sleep hem in de video",
+  "Send this part to YouTube?": "Dit deel naar YouTube sturen?",
+  "It goes out as soon as it's cut from the stream.": "Het gaat uit zodra het uit de stream is geknipt.",
+  "Don't send": "Niet sturen",
+  "Reading VOD Studio": "VOD Studio lezen",
+  "Read VOD Studio": "VOD Studio gelezen",
+  "Couldn't read VOD Studio": "VOD Studio lezen mislukt",
+  "Looking for moments": "Momenten zoeken",
+  "Looked for moments": "Momenten gezocht",
+  "Couldn't look for moments": "Momenten zoeken mislukt",
+  "Making a part": "Een deel maken",
+  "Made a part": "Een deel gemaakt",
+  "Didn't make a part": "Geen deel gemaakt",
+  "Sending a part to YouTube": "Een deel naar YouTube sturen",
+  "Sent a part to YouTube": "Een deel naar YouTube gestuurd",
+  "Didn't send a part to YouTube": "Geen deel naar YouTube gestuurd"
 }

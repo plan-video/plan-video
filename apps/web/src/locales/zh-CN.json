@@ -5007,5 +5007,20 @@
   "Large": "大",
   "See-through": "半透明",
   "Badge colour": "标签颜色",
-  "Drag it on the video": "在视频上拖动"
+  "Drag it on the video": "在视频上拖动",
+  "Send this part to YouTube?": "把这一段发送到 YouTube？",
+  "It goes out as soon as it's cut from the stream.": "从直播中剪出来后就会发出。",
+  "Don't send": "不发送",
+  "Reading VOD Studio": "正在读取 VOD Studio",
+  "Read VOD Studio": "已读取 VOD Studio",
+  "Couldn't read VOD Studio": "无法读取 VOD Studio",
+  "Looking for moments": "正在寻找瞬间",
+  "Looked for moments": "已寻找瞬间",
+  "Couldn't look for moments": "无法寻找瞬间",
+  "Making a part": "正在创建一段",
+  "Made a part": "已创建一段",
+  "Didn't make a part": "未能创建这一段",
+  "Sending a part to YouTube": "正在把一段发送到 YouTube",
+  "Sent a part to YouTube": "已把一段发送到 YouTube",
+  "Didn't send a part to YouTube": "未能把这一段发送到 YouTube"
 }

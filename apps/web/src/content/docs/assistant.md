@@ -17,6 +17,7 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 - Write posts, and save them as drafts or schedule them
 - Copy, change and delete posts
 - Publish a post when you ask
+- Find moments in your Twitch streams, and send them to YouTube with [VOD Studio](/docs/vod-studio)
 
 ## What it can't do
 
@@ -26,7 +27,7 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 
 ## When it asks first
 
-It always asks in the chat before it publishes, deletes, or saves a post that will go out on its own, however far ahead. Drafts are saved without asking, and you'll see them on your calendar.
+It always asks in the chat before it publishes, deletes, sends a VOD Studio part to YouTube, or saves a post that will go out on its own, however far ahead. Drafts are saved without asking, and you'll see them on your calendar.
 
 ## Limits
 

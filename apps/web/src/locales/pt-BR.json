@@ -5009,5 +5009,20 @@
   "Large": "Grande",
   "See-through": "Transparente",
   "Badge colour": "Cor do selo",
-  "Drag it on the video": "Arraste no vídeo"
+  "Drag it on the video": "Arraste no vídeo",
+  "Send this part to YouTube?": "Enviar esta parte para o YouTube?",
+  "It goes out as soon as it's cut from the stream.": "Ela sai assim que for cortada da live.",
+  "Don't send": "Não enviar",
+  "Reading VOD Studio": "Lendo o VOD Studio",
+  "Read VOD Studio": "Leu o VOD Studio",
+  "Couldn't read VOD Studio": "Não foi possível ler o VOD Studio",
+  "Looking for moments": "Procurando momentos",
+  "Looked for moments": "Procurou momentos",
+  "Couldn't look for moments": "Não foi possível procurar momentos",
+  "Making a part": "Criando uma parte",
+  "Made a part": "Criou uma parte",
+  "Didn't make a part": "Não criou a parte",
+  "Sending a part to YouTube": "Enviando uma parte para o YouTube",
+  "Sent a part to YouTube": "Enviou uma parte para o YouTube",
+  "Didn't send a part to YouTube": "Não enviou a parte para o YouTube"
 }

@@ -5007,5 +5007,20 @@
   "Large": "大",
   "See-through": "半透明",
   "Badge colour": "ラベルの色",
-  "Drag it on the video": "動画上でドラッグ"
+  "Drag it on the video": "動画上でドラッグ",
+  "Send this part to YouTube?": "このパートを YouTube に送りますか？",
+  "It goes out as soon as it's cut from the stream.": "配信からカットされ次第、投稿されます。",
+  "Don't send": "送らない",
+  "Reading VOD Studio": "VOD Studio を読み込み中",
+  "Read VOD Studio": "VOD Studio を読み込みました",
+  "Couldn't read VOD Studio": "VOD Studio を読み込めませんでした",
+  "Looking for moments": "瞬間を探しています",
+  "Looked for moments": "瞬間を探しました",
+  "Couldn't look for moments": "瞬間を探せませんでした",
+  "Making a part": "パートを作成中",
+  "Made a part": "パートを作成しました",
+  "Didn't make a part": "パートを作成できませんでした",
+  "Sending a part to YouTube": "パートを YouTube に送信中",
+  "Sent a part to YouTube": "パートを YouTube に送りました",
+  "Didn't send a part to YouTube": "パートを YouTube に送れませんでした"
 }

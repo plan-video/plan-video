@@ -84,6 +84,16 @@ Drag your photo, the left side, the character, the words or the badge to move th
 
 To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 
+## With an agent
+
+Ask the [Assistant](/docs/assistant), or an [agent you've connected](/docs/agents) such as Claude, to work in VOD Studio for you: "Find where I talk about the referees in yesterday's stream and put it on YouTube, unlisted, tomorrow at 6pm."
+
+It lists your channels' latest streams, finds their moments or something you ask for, makes parts, and sends them to YouTube now or at a time you pick. Each video takes its title, description and visibility from **Settings** unless you ask for others. Hearing a stream for its moments counts it against the month's streams, so it tells you that first.
+
+- The Assistant draws the channel's thumbnail template, as **Publish** does, and asks in the chat before it sends a part.
+- An agent connected from outside plan.video can't draw the template: it uses a picture from your [media library](/docs/media-library) (a JPEG or PNG up to 2 MB), or lets YouTube pick.
+- Like VOD Studio itself, it works in your own workspaces only.
+
 ## How many streams
 
 Each plan sends a number of streams a month: Free 2, Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. The count starts again on the 1st of each month.

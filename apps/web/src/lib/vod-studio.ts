@@ -14,6 +14,10 @@ import { supabase } from "@/lib/supabase";
 import type { ChatLook } from "@/lib/vod-chat-draw";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
+import { LONGEST_PART } from "@/lib/vod-rules";
+
+export { clockOf, fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type TitleFacts } from "@/lib/vod-rules";
+
 export type VodSplit = "whole" | "category" | "hours" | "manual";
 export type VodPrivacy = "public" | "unlisted" | "private";
 
@@ -125,8 +129,6 @@ export type TwitchChannelInfo = { login: string; name: string; picture: string |
 export type Chapter = { start: number; end: number; game: string; art: string | null };
 export type BroadcastDetail = { stream: TwitchBroadcast & { login?: string; channel?: string; previews: string | null; storyboard?: Storyboard | null }; chapters: Chapter[] };
 
-/** YouTube takes videos up to 12 hours long; services/clips/vods.mjs splits at the same. */
-export const LONGEST_PART = 12 * 3600 - 60;
 export const MOST_CHANNELS = 10;
 
 export class VodError extends Error {
@@ -475,26 +477,21 @@ export async function streamsUsed(userId: string): Promise<number> {
   return count ?? 0;
 }
 
+/** The streams counted this month and how many the plan sends, as queue_vod_part counts them. */
+export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[] }> {
+  const [usage, plan] = await Promise.all([
+    db().from("vod_usage").select("vod").eq("user_id", userId).eq("month", thisMonth()),
+    db().from("user_data").select("access_level,trial_until").eq("id", userId).maybeSingle(),
+  ]);
+  if (usage.error) failed(usage.error);
+  const trial = Date.parse(plan.data?.trial_until ?? "") > Date.now();
+  return { allowance: allowanceOf(plan.data?.access_level ?? 1, trial), counted: (usage.data ?? []).map((row) => row.vod) };
+}
+
 /** Streams a calendar month (UTC) on this plan. */
 export function allowanceOf(level: number, trial: boolean): number {
   const streams = planOfLevel(level).vodStreams;
   return trial ? Math.min(streams, TRIAL_VOD_STREAMS) : streams;
-}
-
-/** "1:02:03" or "12:03". */
-export function clockOf(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = whole % 60;
-  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
-}
-
-/** "1:02:03", "62:03" or "3723" as seconds; null when it isn't a time. */
-export function secondsOf(text: string): number | null {
-  const parts = text.trim().split(":");
-  if (!parts.length || parts.length > 3 || parts.some((part) => !/^\d{1,4}$/.test(part))) return null;
-  return parts.reduce((total, part) => total * 60 + Number(part), 0);
 }
 
 /** "3h 12m" or "45m". */
@@ -508,23 +505,6 @@ export function lengthOf(seconds: number): string {
 export function daysLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
   const at = Date.parse(expiresAt ?? "");
   return Number.isFinite(at) ? Math.max(0, Math.ceil((at - now) / 86_400_000)) : null;
-}
-
-export type TitleFacts = { title: string; game: string; date: string; part: string; channel: string };
-
-/** The channel's title or description with {title}, {game}, {date}, {part} and {channel} filled in. */
-export function fillTemplate(template: string, facts: TitleFacts): string {
-  return template
-    .replace(/\{(title|game|date|part|channel)\}/g, (_whole, name: keyof TitleFacts) => facts[name] ?? "")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\s*[-–—|·]\s*$/u, "")
-    .replace(/^\s*[-–—|·]\s*/u, "")
-    .trim();
-}
-
-/** YouTube refuses titles over 100 characters and with < or >. */
-export function youtubeTitle(text: string): string {
-  return text.replace(/[<>]/g, "").trim().slice(0, 100);
 }
 
 const SHORTEST_CATEGORY = 5 * 60;

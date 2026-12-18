@@ -5007,5 +5007,20 @@
   "Large": "크게",
   "See-through": "반투명",
   "Badge colour": "라벨 색",
-  "Drag it on the video": "동영상에서 끌어서 옮기세요"
+  "Drag it on the video": "동영상에서 끌어서 옮기세요",
+  "Send this part to YouTube?": "이 파트를 YouTube로 보낼까요?",
+  "It goes out as soon as it's cut from the stream.": "방송에서 잘라내는 대로 게시돼요.",
+  "Don't send": "보내지 않음",
+  "Reading VOD Studio": "VOD Studio를 읽는 중",
+  "Read VOD Studio": "VOD Studio를 읽었어요",
+  "Couldn't read VOD Studio": "VOD Studio를 읽지 못했어요",
+  "Looking for moments": "순간을 찾는 중",
+  "Looked for moments": "순간을 찾았어요",
+  "Couldn't look for moments": "순간을 찾지 못했어요",
+  "Making a part": "파트를 만드는 중",
+  "Made a part": "파트를 만들었어요",
+  "Didn't make a part": "파트를 만들지 않았어요",
+  "Sending a part to YouTube": "파트를 YouTube로 보내는 중",
+  "Sent a part to YouTube": "파트를 YouTube로 보냈어요",
+  "Didn't send a part to YouTube": "파트를 YouTube로 보내지 않았어요"
 }

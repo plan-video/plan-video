@@ -5009,5 +5009,20 @@
   "Large": "Grand",
   "See-through": "Transparent",
   "Badge colour": "Couleur de l'encart",
-  "Drag it on the video": "Faites-le glisser sur la vidéo"
+  "Drag it on the video": "Faites-le glisser sur la vidéo",
+  "Send this part to YouTube?": "Envoyer cette partie sur YouTube ?",
+  "It goes out as soon as it's cut from the stream.": "Elle sera publiée dès qu’elle sera découpée du stream.",
+  "Don't send": "Ne pas envoyer",
+  "Reading VOD Studio": "Consultation de VOD Studio",
+  "Read VOD Studio": "VOD Studio consulté",
+  "Couldn't read VOD Studio": "Impossible de consulter VOD Studio",
+  "Looking for moments": "Recherche de moments",
+  "Looked for moments": "Moments recherchés",
+  "Couldn't look for moments": "Impossible de chercher des moments",
+  "Making a part": "Création d’une partie",
+  "Made a part": "Partie créée",
+  "Didn't make a part": "Partie non créée",
+  "Sending a part to YouTube": "Envoi d’une partie sur YouTube",
+  "Sent a part to YouTube": "Partie envoyée sur YouTube",
+  "Didn't send a part to YouTube": "Partie non envoyée sur YouTube"
 }

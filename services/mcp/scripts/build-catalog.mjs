@@ -33,14 +33,15 @@ const READ_ONLY = new Set([
   "analytics",
   "list_media",
   "list_posts",
+  "vod_streams",
 ]);
 /** Tools that change or take away what's there, sends that can't be taken back among them. */
 const DESTRUCTIVE = new Set(["delete_elements", "update_post", "ask_for_approval", "delete_post", "publish_post"]);
 /** Tools whose posts reach past plan.video: onto the networks, now or at their time, or to anyone with a link. */
-const OPEN_WORLD = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "publish_post"]);
+const OPEN_WORLD = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "publish_post", "publish_vod_part"]);
 
 /** In the order an agent meets them. */
-const POSTING = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "list_media", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post"];
+const POSTING = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "list_media", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post", "vod_streams", "vod_moments", "save_vod_part", "publish_vod_part"];
 
 /** On the website, media comes from the person's library, not a path on their machine. */
 const MEDIA =
@@ -58,7 +59,8 @@ How to work:
 - When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.
 - When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.
 - When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.
-- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.`;
+- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.
+- VOD Studio sends the user's past Twitch streams to YouTube, whole or in parts. Start with vod_streams. vod_moments finds the parts worth a video of their own, or something they ask for, once a stream is heard; hearing one uses one of the month's streams, so say so and listen only when they want its moments. Make a part with save_vod_part, from a moment or a start and end, then send it with publish_vod_part, at a day and time or as soon as it's cut. Its title, description and visibility start from the channel's settings. For a thumbnail, pass a picture from their media library or let YouTube pick: the channel's thumbnail template is drawn in plan.video's own page.`;
 
 /** esbuild, so TypeScript and `?raw` imports work under plain Node. */
 async function load(contents, resolveDir) {
@@ -85,13 +87,13 @@ const annotate = (name, title) => ({ ...(title ? { title } : {}), readOnlyHint: 
 
 async function postingTools() {
   const { z, ...exported } = await load(
-    `export * from "./tools/posts"; export * from "./tools/analytics"; export * from "./tools/library"; export { z } from "zod";`,
+    `export * from "./tools/posts"; export * from "./tools/analytics"; export * from "./tools/library"; export * from "./tools/vods"; export { z } from "zod";`,
     dapi,
   );
   const byName = new Map(Object.values(exported).filter((tool) => tool?.name && tool.input).map((tool) => [tool.name, tool]));
   return POSTING.map((name) => {
     const tool = byName.get(name);
-    if (!tool) throw new Error(`No tool named ${name} in posts.ts, analytics.ts or library.ts`);
+    if (!tool) throw new Error(`No tool named ${name} in posts.ts, analytics.ts, library.ts or vods.ts`);
     const { $schema: _, ...inputSchema } = z.toJSONSchema(tool.input, { target: "draft-2020-12", io: "input" });
     if (inputSchema.properties?.media) inputSchema.properties.media = { ...inputSchema.properties.media, description: MEDIA };
     return {
