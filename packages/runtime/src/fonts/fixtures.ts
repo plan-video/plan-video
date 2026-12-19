@@ -2,6 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+/**
+ * A family name that reads the same quoted or not, in CSS and in a canvas's `font`: words of letters, digits and
+ * hyphens, each starting with a letter. Every WebFonts name is one.
+ */
+export const isFamilyName = (name: string): boolean => name.length <= 64 && /^[A-Za-z][A-Za-z0-9-]*( [A-Za-z][A-Za-z0-9-]*)*$/.test(name);
+
 export const WebFonts = {
 	Inter: {
 		weights: ['100', '200', '300', '400', '500', '600', '700', '800', '900'],

@@ -61,14 +61,20 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 Each channel has a thumbnail every video starts with, made in **Settings → VOD Studio**, under **Thumbnail**. Press **Edit thumbnail** and it opens on its own page:
 
-- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description.
+- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
+- **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
+- **Font** sets each line in one of the thumbnail fonts or one of your own: **Add a font…** adds one from a .ttf, .otf, .woff or .woff2 file, saved to your account. **Capitals**, **Slanted** and **Gradient** turn capital letters, the big word's lean and its fade to a lighter colour on or off.
 - **Colour** paints the big word. **Auto** picks a colour that stands out from the background.
-- **Your photo** puts you on the right. Add a few photos of yourself, one for each mood, and their background is removed for you. **Auto** takes them in turn, so videos next to each other look different.
+- **Outline** draws a white line, or one in the big word's colour, around your photo, the left side and the character, so they stand out from a busy background.
+- **Border** draws a line around the whole thumbnail, with corners as round as YouTube's, so it stands out among other videos. Pick its colour, then set its **Thickness** and how much it **Glow**s. **None** takes it off.
+- **Your photo** puts you on the right. Add a few photos of yourself, one for each mood, and their background is removed for you. **Auto** takes them in turn, so videos next to each other look different. **None** leaves it off, for when you're already in the background.
 - **Left side** adds someone else, such as a guest or a teammate.
 - **Champion**, **Agent** or **Hero** puts a character from League of Legends, Valorant or Deadlock behind you. The game follows the stream's category, and you can switch it under the heading. Characters named in the title come first, and **Search** finds any other.
-- **Background** is a frame from the stream, or a picture of your own. Drag along the frames under the thumbnail to see it change as you go, and let go on the one you want. The arrows, or the arrow keys, move it a second at a time.
+- **Background** is a frame from the stream, or a picture of your own. **Split** puts two side by side, such as what was on screen on the **Left** and you on the **Right**: press a side's frame to pick its moment on the frames under the thumbnail. Drag along the frames under the thumbnail to see it change as you go, and let go on the one you want. The arrows, or the arrow keys, move it a second at a time. **Bright**, **Dim** and **Dark** set how much it's darkened under the words, **Blur** softens it, and **Zoom** moves in closer: drag the frame on its picture, or the background on the thumbnail, to choose what shows. Each side of a split is aimed the same way.
 
-Drag your photo, the left side, the character or the words to move them, and pull a corner to resize them.
+Drag your photo, the left side, the character, the words or the badge to move them, and pull a corner to resize them. They line up with the middle and the edges as you drag; hold **Alt** (**Option** on a Mac) to place them freely. Press one to get **−** and **+** to resize it, **Flip** to mirror it, so you look into the thumbnail, and **Reset** to put it back.
+
+**On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
 
 To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 

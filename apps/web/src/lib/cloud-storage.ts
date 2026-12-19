@@ -19,7 +19,7 @@ export const cloudEnabled = import.meta.env.PROD && supabase !== null;
 export type CloudCopy = { key: string; at: string };
 
 export type CloudTarget =
-  | { purpose: "media" | "posts"; id: string }
+  | { purpose: "media" | "posts" | "fonts"; id: string }
   | { purpose: "projects"; id: string; path: string };
 
 export const isSentCopy = (cloud: CloudCopy | undefined) => !!cloud?.key.startsWith("sent/");
@@ -72,6 +72,7 @@ const TYPES: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime"
 /** Some systems hand over a video with no type at all. */
 function typeOf(target: CloudTarget, blob: Blob) {
   if (target.purpose === "projects") return "application/octet-stream";
+  if (target.purpose === "fonts") return blob.type;
   if (blob.type === "image/jpg") return "image/jpeg";
   if (blob.type) return blob.type;
   const extension = blob instanceof File ? blob.name.split(".").pop()?.toLowerCase() : undefined;
@@ -96,7 +97,7 @@ export async function uploadToCloud(target: CloudTarget, blob: Blob, options?: {
   return { key: signed.key, at: new Date().toISOString() };
 }
 
-export async function deleteFromCloud(purpose: "media" | "posts", ids: readonly string[], team?: TeamScope | null) {
+export async function deleteFromCloud(purpose: "media" | "posts" | "fonts", ids: readonly string[], team?: TeamScope | null) {
   for (let start = 0; start < ids.length; start += DELETE_BATCH) {
     await call("POST", "delete", { purpose, ids: ids.slice(start, start + DELETE_BATCH) }, team);
   }
@@ -157,6 +158,10 @@ export type CloudProjectFile = { id: string; path: string; size: number; at: num
 
 export async function listCloudProjects(): Promise<CloudProjectFile[]> {
   return (await call<{ files: CloudProjectFile[] }>("POST", "list", { purpose: "projects" })).files;
+}
+
+export async function listCloudFonts(): Promise<string[]> {
+  return (await call<{ files: { id: string }[] }>("POST", "list", { purpose: "fonts" })).files.map((file) => file.id);
 }
 
 let warned = false;

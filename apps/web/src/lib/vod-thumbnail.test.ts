@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
+vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {} }));
 
-import { charactersIn, defaultDesign, designOf, gameOf, keptOn, peekOf, photoFor, standOutColor, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, charactersIn, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -23,6 +24,98 @@ describe("designOf", () => {
     expect(design.character).toMatchObject({ game: "lol", id: "Jhin", art: expect.stringContaining("/Jhin_0.jpg") });
     expect(design.boxes).toEqual({ character: { x: 5, y: 6, w: 7, h: 8 } });
     expect(design).not.toHaveProperty("champion");
+  });
+
+  it("sets the words of a design saved before fonts could be picked in the default ones, and keeps a picked font", () => {
+    expect(designOf({ version: 2, big: "WIN" }).text).toEqual(DEFAULT_TEXT);
+    expect(designOf({ version: 2, text: { bigFont: "Gilroy Bold", capitals: false } }).text).toEqual({ ...DEFAULT_TEXT, bigFont: "Gilroy Bold", capitals: false });
+  });
+
+  it("never lets a saved font name reach a canvas's font as anything but a name", () => {
+    const text = designOf({ version: 2, text: { bigFont: '"; 900 40px serif', lineFont: 12, slant: "no" } }).text;
+    expect(text).toEqual(DEFAULT_TEXT);
+  });
+});
+
+describe("designOf, the background and cut-outs", () => {
+  it("gives a design saved before them a plain background, no outline and nothing flipped", () => {
+    expect(designOf({ version: 2, big: "WIN" })).toMatchObject({ backdrop: DEFAULT_BACKDROP, outline: "none", flipped: [] });
+  });
+
+  it("keeps a saved zoom inside what can be drawn and drops what it doesn't know", () => {
+    const design = designOf({ version: 2, backdrop: { zoom: 40, x: -2, y: "top", shade: "night", blur: "yes" }, outline: "rainbow", flipped: ["photo", "words", "photo", "sky"] });
+    expect(design.backdrop).toEqual({ zoom: 3, x: 0, y: 0.5, shade: "dim", blur: false });
+    expect(design.outline).toBe("none");
+    expect(design.flipped).toEqual(["photo"]);
+  });
+
+  it("keeps a split background's left side and a badge, and drops a split with nothing to show", () => {
+    const design = designOf({ version: 2, split: { source: { at: 1.4 }, x: 0.2 }, badge: "REACT" });
+    expect(design.split).toEqual({ source: { at: 1 }, x: 0.2, y: 0.5 });
+    expect(design.badge).toBe("REACT");
+    expect(designOf({ version: 2, split: { source: { picture: "" } } }).split).toBeNull();
+    expect(designOf({ version: 2, split: { source: { picture: "p1" }, x: 0.4, y: 0.6 } }).split).toEqual({ source: { picture: "p1" }, x: 0.4, y: 0.6 });
+    expect(designOf({ version: 2, badge: 42, background: { at: "soon" } })).toMatchObject({ badge: "", background: { at: 0.5 } });
+  });
+
+  it("gives a badge and a border it doesn't know the plain ones, and keeps a border's colour, thickness and glow within reach", () => {
+    expect(designOf({ version: 2, badgeColor: "gold", border: "neon" })).toMatchObject({ badgeColor: "red", border: null });
+    expect(designOf({ version: 2, badgeColor: "black" }).badgeColor).toBe("black");
+    expect(designOf({ version: 2, border: { color: "#06B6D4", width: 14, glow: 0 } }).border).toEqual({ color: "#06B6D4", width: 14, glow: 0 });
+    expect(designOf({ version: 2, border: { color: "red; font: x", width: 400, glow: -1 } }).border).toEqual({ color: "#ffffff", width: 30, glow: 0 });
+  });
+});
+
+describe("isLight", () => {
+  it("puts dark words on the light swatches and white ones on the rest", () => {
+    expect(["#facc15", "#22c55e", "#06b6d4", "#ffffff"].map(isLight)).toEqual([true, true, true, true]);
+    expect(["#e11d2a", "#ec4899", "#3b82f6", "#8b5cf6", "#111214"].map(isLight)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("framed", () => {
+  const frame = { x: 0, y: 0, w: 1920, h: 1080 };
+
+  it("shows the whole frame at zoom 1, wherever it was aimed", () => {
+    expect(framed(frame, { zoom: 1, x: 0.9, y: 0.1 })).toEqual(frame);
+  });
+
+  it("shows a share of the frame around its aim at a zoom, and never runs past its edges", () => {
+    expect(framed(frame, { zoom: 2, x: 0.5, y: 0.5 })).toEqual({ x: 480, y: 270, w: 960, h: 540 });
+    expect(framed(frame, { zoom: 2, x: 1, y: 0 })).toEqual({ x: 960, y: 0, w: 960, h: 540 });
+  });
+
+  it("fills one side of a split with a narrower share of the frame", () => {
+    const side = framed(frame, { zoom: 1, x: 0, y: 0.5 }, 1280 * SPLIT_SHARE, 720);
+    expect(side).toMatchObject({ x: 0, y: 0, h: 1080 });
+    expect(side.w).toBeCloseTo(1920 * SPLIT_SHARE);
+  });
+
+  it("covers the thumbnail from a picture of another shape, inside a storyboard's tile", () => {
+    const tall = framed({ x: 100, y: 200, w: 1000, h: 2000 }, { zoom: 1, x: 0.5, y: 0.5 });
+    expect(tall.w).toBe(1000);
+    expect(tall.h).toBeCloseTo(562.5);
+    expect(tall.y).toBeCloseTo(200 + (2000 - 562.5) / 2);
+  });
+});
+
+describe("setBig", () => {
+  // Every letter 0.5 of the size wide, capitals 0.7 of it tall, no slant.
+  const measure = (text: string, size: number) => text.length * size * 0.5;
+  const set = (text: string) => setBig(text, measure, 280, 900, 0.7, 0);
+
+  it("keeps a short word on one line as tall as the room allows", () => {
+    expect(set("WIN")).toEqual({ lines: ["WIN"], size: 400 });
+  });
+
+  it("breaks a long one at the space that makes it biggest, when two lines are clearly bigger", () => {
+    const long = set("UNBELIEVABLE COMEBACK IN OVERTIME");
+    expect(long.lines).toEqual(["UNBELIEVABLE", "COMEBACK IN OVERTIME"]);
+    expect(long.size).toBeGreaterThan(set("UNBELIEVABLECOMEBACKINOVERTIME").size * 1.15);
+  });
+
+  it("stays on one line when two would be hardly bigger", () => {
+    expect(set("GG WP").lines).toEqual(["GG WP"]);
   });
 });
 
@@ -49,6 +142,10 @@ describe("photoFor", () => {
     expect([0, 1, 2, 3, 4].map((turn) => photoFor(design, { photos, turn }))).toEqual(["a", "b", "c", "a", "b"]);
     expect(photoFor({ ...design, photo: "c" }, { photos, turn: 0 })).toBe("c");
     expect(photoFor(design, { photos: [], turn: 3 })).toBeNull();
+  });
+
+  it("puts no photo on a design that says none, even with photos to take in turn", () => {
+    expect(photoFor({ ...defaultDesign(), photo: NO_PHOTO }, { photos: ["a", "b"], turn: 1 })).toBeNull();
   });
 });
 

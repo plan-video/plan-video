@@ -5,7 +5,10 @@
 // VOD Studio's thumbnail: one design (a frame, the streamer's photo, someone on the left, a game's character and
 // two lines of words), filled in per channel and changed per video, drawn in the browser at 1280 × 720.
 
+import { isFamilyName } from "@plan.video/runtime";
+
 import { t } from "@/lib/i18n";
+import { loadOwnFonts } from "@/lib/own-fonts";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart } from "@/lib/vod-studio";
 
@@ -15,9 +18,11 @@ export const THUMB_H = 720;
 const MOST_BYTES = 2 * 1024 ** 2;
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type ThumbPiece = "character" | "left" | "photo" | "words";
+export type ThumbPiece = "character" | "left" | "photo" | "words" | "badge";
 /** Bottom to top, as they're drawn and picked on the canvas. */
-export const PIECES: readonly ThumbPiece[] = ["character", "left", "photo", "words"];
+export const PIECES: readonly ThumbPiece[] = ["character", "left", "photo", "words", "badge"];
+/** Pieces that are pictures, which can be flipped and outlined. */
+const PICTURES: readonly ThumbPiece[] = ["character", "left", "photo"];
 
 export type Game = "lol" | "valorant" | "deadlock";
 export const GAMES: readonly Game[] = ["lol", "valorant", "deadlock"];
@@ -32,15 +37,77 @@ export type ThumbDesign = {
   line: string;
   /** null: Auto, a colour that stands out from the background. */
   color: string | null;
-  /** A photo's picture id, or null to take the channel's photos in turn. */
+  /** A photo's picture id, NO_PHOTO for none, or null to take the channel's photos in turn. */
   photo: string | null;
   left: string | null;
   /** A League champion, a Valorant agent or a Deadlock hero. */
   character: ThumbCharacter | null;
-  background: { at: number } | { picture: string };
+  background: ThumbSource;
+  /** A second picture on the left, the background then only filling the right; null for one picture across. */
+  split: ThumbSplit | null;
+  /** Words on a label, such as REACT; empty for none. */
+  badge: string;
+  badgeColor: ThumbBadgeColor;
+  /** A line around the whole thumbnail, following the corners YouTube rounds; null for none. */
+  border: ThumbBorder | null;
   /** Pieces moved or resized from where the design puts them. */
   boxes: Partial<Record<ThumbPiece, Box>>;
+  text: ThumbText;
+  /** The line drawn around the cut-outs: your photo, the left side and a cut-out character. */
+  outline: ThumbOutline;
+  /** Pictures drawn mirrored, so a face can look into the thumbnail. */
+  flipped: ThumbPiece[];
+  backdrop: ThumbBackdrop;
 };
+
+export type ThumbOutline = "none" | "white" | "color";
+/** `color` is a hex colour; `width` is in pixels of the 1280-wide thumbnail; `glow` 0 to 1. */
+export type ThumbBorder = { color: string; width: number; glow: number };
+export const DEFAULT_BORDER: ThumbBorder = { color: "#ffffff", width: 5, glow: 0.6 };
+export const BORDER_WIDTHS = { least: 3, most: 30 };
+/** The badge's tag: red, the big word's colour, or black. */
+export type ThumbBadgeColor = "red" | "color" | "black";
+/** A moment of the stream, 0 to 1 through the part, or a picture of the person's own. */
+export type ThumbSource = { at: number } | { picture: string };
+/** The left of a split background, aimed by `x` and `y` like the background, at the background's zoom. */
+export type ThumbSplit = { source: ThumbSource; x: number; y: number };
+export const NO_PHOTO = "none";
+/** How far the seam of a split background leans: it meets the top this much right of the middle, the bottom as much left. */
+export const SPLIT_LEAN = 36;
+/** The share of the thumbnail's width each side of a split background spans at its widest. */
+export const SPLIT_SHARE = (THUMB_W / 2 + SPLIT_LEAN) / THUMB_W;
+const BADGE_FONT = "Montserrat";
+const BADGE_RED = "#e11d2a";
+/** How the background is framed: `zoom` from 1 to 3 around `x` and `y`, 0 to 1 across the picture. */
+export type ThumbBackdrop = { zoom: number; x: number; y: number; shade: "bright" | "dim" | "dark"; blur: boolean };
+export const DEFAULT_BACKDROP: ThumbBackdrop = { zoom: 1, x: 0.5, y: 0.5, shade: "dim", blur: false };
+export const MOST_ZOOM = 3;
+const SHADES: Record<ThumbBackdrop["shade"], number> = { bright: 0.06, dim: 0.28, dark: 0.5 };
+
+/** How the words are set. A font is one of THUMB_FONTS or the family of one of the person's own fonts. */
+export type ThumbText = { bigFont: string; lineFont: string; capitals: boolean; slant: boolean; gradient: boolean };
+
+const LATIN = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
+const LATIN_EXT = "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF";
+const GSTATIC = "https://fonts.gstatic.com/s/";
+
+/** Fonts made for thumbnails, tall ones for the big word first; files are Google Fonts' latin and latin-ext ones. */
+export const THUMB_FONTS: Record<string, { weight: number; latin: string; ext: string }> = {
+  "Saira Extra Condensed": { weight: 900, latin: "sairaextracondensed/v15/-nFvOHYr-vcC7h8MklGBkrvmUG9rbpkisrTra2_h2wphmGy-oA.woff2", ext: "sairaextracondensed/v15/-nFvOHYr-vcC7h8MklGBkrvmUG9rbpkisrTra2_h1QphmGy-oO3K.woff2" },
+  Anton: { weight: 400, latin: "anton/v27/1Ptgg87LROyAm3Kz-C8CSKlv.woff2", ext: "anton/v27/1Ptgg87LROyAm3K9-C8CSKlvPfE.woff2" },
+  "Big Shoulders Display": { weight: 900, latin: "bigshouldersdisplay/v24/fC1MPZJEZG-e9gHhdI4-NBbfd2ys3SjJCx12wPgf9g-_3F0YdSY8FFkwSDH92ZWI0g.woff2", ext: "bigshouldersdisplay/v24/fC1MPZJEZG-e9gHhdI4-NBbfd2ys3SjJCx12wPgf9g-_3F0YdSY8FFcwSDH92ZWI0g5D.woff2" },
+  "Bebas Neue": { weight: 400, latin: "bebasneue/v16/JTUSjIg69CK48gW7PXoo9WlhyyTh89Y.woff2", ext: "bebasneue/v16/JTUSjIg69CK48gW7PXoo9WdhyyTh89ZNpQ.woff2" },
+  Teko: { weight: 700, latin: "teko/v23/LYjYdG7kmE0gV69VVPPdFl06VN_wHIS11zOmu1CET6g.woff2", ext: "teko/v23/LYjYdG7kmE0gV69VVPPdFl06VN_wHIS71zOmu1CET6g9Bw.woff2" },
+  Oswald: { weight: 700, latin: "oswald/v57/TK3_WkUHHAIjg75cFRf3bXL8LICs1xZosUZiZSSUhiCXAA.woff2", ext: "oswald/v57/TK3_WkUHHAIjg75cFRf3bXL8LICs1xZosUhiZSSUhiCXABTV.woff2" },
+  Bangers: { weight: 400, latin: "bangers/v25/FeVQS0BTqb0h60ACH55Q2J5hm24.woff2", ext: "bangers/v25/FeVQS0BTqb0h60ACH5BQ2J5hm25mww.woff2" },
+  Syncopate: { weight: 700, latin: "syncopate/v24/pe0pMIuPIYBCpEV5eFdKvtKqBP5vWVYgVw.woff2", ext: "syncopate/v24/pe0pMIuPIYBCpEV5eFdKvtKqCv5vWVYgV6l-.woff2" },
+  // Archivo at 125% width and 900 weight, as one static file.
+  "Archivo Expanded": { weight: 900, latin: "archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ9xdpBU7iVNRQ.woff2", ext: "archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ-RdpBU7iVNRQGG4.woff2" },
+  Unbounded: { weight: 800, latin: "unbounded/v12/Yq6F-LOTXCb04q32xlpat-6uR42XTqtG65j244rNgdyOV0c1bQ.woff2", ext: "unbounded/v12/Yq6F-LOTXCb04q32xlpat-6uR42XTqtG65j244TNgdyOV0c1bY8p.woff2" },
+  Montserrat: { weight: 900, latin: "montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCvC73w5aXp-p7K4KLg.woff2", ext: "montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCvC73w3aXp-p7K4KLjztg.woff2" },
+};
+
+export const DEFAULT_TEXT: ThumbText = { bigFont: "Saira Extra Condensed", lineFont: "Syncopate", capitals: true, slant: true, gradient: true };
 
 /** A picture a channel keeps for its thumbnails; `role` is unset on ones from before roles. */
 export type ThumbPicture = { id: string; name: string; role?: "photo" | "left" };
@@ -66,6 +133,8 @@ export type ThumbInput = {
   /** Which turn this video is. */
   turn: number;
   peek?: ThumbPeek | null;
+  /** The same for the left of a split background. */
+  peekSplit?: ThumbPeek | null;
   /** The colour Auto picked last, kept while peeking so the words don't flicker. */
   auto?: string | null;
 };
@@ -88,6 +157,8 @@ export const PLACES: Record<ThumbPiece, Box> = {
   left: { x: 110, y: 120, w: 520, h: 600 },
   photo: { x: 620, y: 30, w: 680, h: 690 },
   words: { x: 64, y: 380, w: 860, h: 300 },
+  // Clear of the words, a face, and the corner where YouTube shows the video's length.
+  badge: { x: 48, y: 48, w: 300, h: 100 },
 };
 
 /**
@@ -103,7 +174,57 @@ export function keptOn(box: Box, drawn: Box): Box {
 }
 
 export function defaultDesign(): ThumbDesign {
-  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, character: null, background: { at: 0.5 }, boxes: {} };
+  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, character: null, background: { at: 0.5 }, boxes: {}, text: { ...DEFAULT_TEXT }, outline: "none", flipped: [], backdrop: { ...DEFAULT_BACKDROP }, split: null, badge: "", badgeColor: "red", border: null };
+}
+
+const share = (value: unknown, least: number, most: number, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, value)) : fallback);
+
+function borderOf(saved: unknown): ThumbBorder | null {
+  if (!saved || typeof saved !== "object") return null;
+  const found = saved as Partial<Record<keyof ThumbBorder, unknown>>;
+  return {
+    color: typeof found.color === "string" && /^#[0-9a-f]{6}$/i.test(found.color) ? found.color : DEFAULT_BORDER.color,
+    width: share(found.width, BORDER_WIDTHS.least, BORDER_WIDTHS.most, DEFAULT_BORDER.width),
+    glow: share(found.glow, 0, 1, DEFAULT_BORDER.glow),
+  };
+}
+
+function sourceOf(saved: unknown): ThumbSource | null {
+  if (!saved || typeof saved !== "object") return null;
+  const found = saved as { at?: unknown; picture?: unknown };
+  if (typeof found.picture === "string" && found.picture) return { picture: found.picture };
+  return typeof found.at === "number" ? { at: share(found.at, 0, 1, 0.5) } : null;
+}
+
+function splitOf(saved: unknown): ThumbSplit | null {
+  const source = saved && typeof saved === "object" ? sourceOf((saved as { source?: unknown }).source) : null;
+  if (!source) return null;
+  const found = saved as { x?: unknown; y?: unknown };
+  return { source, x: share(found.x, 0, 1, 0.5), y: share(found.y, 0, 1, 0.5) };
+}
+
+function backdropOf(saved: unknown): ThumbBackdrop {
+  const found = saved && typeof saved === "object" ? (saved as Partial<Record<keyof ThumbBackdrop, unknown>>) : {};
+  return {
+    zoom: share(found.zoom, 1, MOST_ZOOM, 1),
+    x: share(found.x, 0, 1, 0.5),
+    y: share(found.y, 0, 1, 0.5),
+    shade: typeof found.shade === "string" && found.shade in SHADES ? (found.shade as ThumbBackdrop["shade"]) : DEFAULT_BACKDROP.shade,
+    blur: found.blur === true,
+  };
+}
+
+function textOf(saved: unknown): ThumbText {
+  const found = saved && typeof saved === "object" ? (saved as Partial<Record<keyof ThumbText, unknown>>) : {};
+  const font = (value: unknown, fallback: string) => (typeof value === "string" && isFamilyName(value) ? value : fallback);
+  const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
+  return {
+    bigFont: font(found.bigFont, DEFAULT_TEXT.bigFont),
+    lineFont: font(found.lineFont, DEFAULT_TEXT.lineFont),
+    capitals: flag(found.capitals, DEFAULT_TEXT.capitals),
+    slant: flag(found.slant, DEFAULT_TEXT.slant),
+    gradient: flag(found.gradient, DEFAULT_TEXT.gradient),
+  };
 }
 
 /** A channel's saved thumbnail as this design; anything saved before it starts again from the default. */
@@ -115,7 +236,21 @@ export function designOf(saved: unknown): ThumbDesign {
   if (boxes.champion) boxes.character ??= boxes.champion;
   delete boxes.champion;
   const character = design.character ?? (champion ? { game: "lol" as const, id: champion, art: championArt(champion) } : null);
-  return { ...defaultDesign(), ...design, character, boxes };
+  return {
+    ...defaultDesign(),
+    ...design,
+    character,
+    boxes,
+    text: textOf(design.text),
+    outline: design.outline === "white" || design.outline === "color" ? design.outline : "none",
+    flipped: Array.isArray(design.flipped) ? PICTURES.filter((piece) => design.flipped?.includes(piece)) : [],
+    backdrop: backdropOf(design.backdrop),
+    background: sourceOf(design.background) ?? { at: 0.5 },
+    split: splitOf(design.split),
+    badge: typeof design.badge === "string" ? design.badge.slice(0, 24) : "",
+    badgeColor: design.badgeColor === "color" || design.badgeColor === "black" ? design.badgeColor : "red",
+    border: borderOf(design.border),
+  };
 }
 
 export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
@@ -131,6 +266,7 @@ export function turnOf(part: Pick<VodPart, "id">, parts: readonly Pick<VodPart, 
 }
 
 export function photoFor(design: ThumbDesign, input: Pick<ThumbInput, "photos" | "turn">): string | null {
+  if (design.photo === NO_PHOTO) return null;
   if (design.photo) return design.photo;
   return input.photos.length ? input.photos[input.turn % input.photos.length] : null;
 }
@@ -213,20 +349,43 @@ function imageOf(url: string, loose = false): Promise<HTMLImageElement | null> {
   return found;
 }
 
-const BIG = "VOD Big";
-const WIDE = "VOD Wide";
-let fonts: Promise<void> | null = null;
-function fontsReady(): Promise<void> {
-  if (typeof FontFace === "undefined") return Promise.resolve();
-  fonts ??= Promise.all([
-    new FontFace(BIG, "url(https://fonts.gstatic.com/s/anton/v27/1Ptgg87LROyAm3Kz-C8CSKlv.woff2)").load(),
-    // Archivo at 125% width and 900 weight, as one static file.
-    new FontFace(WIDE, "url(https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q8EsJaRE-NWIDdgffTTnTRZ9xdpBU7iVNRQ.woff2)", { weight: "900" }).load(),
-  ])
-    .then((faces) => faces.forEach((face) => document.fonts.add(face)))
-    .catch(() => {});
-  return fonts;
+const faceName = (font: string) => (font in THUMB_FONTS ? `VOD ${font}` : font);
+const facesOfFont = new Map<string, FontFace[]>();
+/** A thumbnail font's faces, added to the page once; the browser fetches a file only when text needs it. */
+function facesOf(font: string, known: (typeof THUMB_FONTS)[string]): FontFace[] {
+  let faces = facesOfFont.get(font);
+  if (!faces) {
+    faces = [
+      new FontFace(faceName(font), `url(${GSTATIC}${known.latin})`, { weight: String(known.weight), unicodeRange: LATIN }),
+      new FontFace(faceName(font), `url(${GSTATIC}${known.ext})`, { weight: String(known.weight), unicodeRange: LATIN_EXT }),
+    ];
+    faces.forEach((face) => document.fonts.add(face));
+    facesOfFont.set(font, faces);
+  }
+  return faces;
 }
+
+/** Lets the page show every thumbnail font in itself, as a list of them does. */
+export function showThumbFonts(): void {
+  if (typeof FontFace === "undefined") return;
+  for (const [font, known] of Object.entries(THUMB_FONTS)) facesOf(font, known);
+}
+
+/** Puts `fonts` on the page, ready to draw: thumbnail fonts by their files, the person's own with the rest of theirs. */
+export function thumbFontsReady(fonts: readonly string[]): Promise<void> {
+  if (typeof FontFace === "undefined") return Promise.resolve();
+  return Promise.all(
+    fonts.map((font) => {
+      const known = THUMB_FONTS[font];
+      if (!known) return loadOwnFonts().catch(() => {});
+      // A canvas doesn't fetch a font on its own: it draws whatever is ready.
+      return Promise.all(facesOf(font, known).map((face) => face.load())).catch(() => {});
+    }),
+  ).then(() => {});
+}
+
+/** The canvas `font` for `font` at `size` pixels; a font not on the page falls back to Inter. */
+export const fontAt = (font: string, size: number) => `${THUMB_FONTS[font]?.weight ?? 400} ${size}px "${faceName(font)}", "Inter", sans-serif`;
 
 function rgbOf(hex: string): [number, number, number] {
   const value = Number.parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
@@ -335,52 +494,188 @@ function fitFont(context: CanvasRenderingContext2D, text: string, font: (size: n
 
 const SLANT = 0.18;
 
+/** From one line of the big word's capitals to the next, in capital heights. */
+const BIG_LEADING = 1.2;
+
+/**
+ * The big word set as large as `room` (a height) and `width` allow: on one line, or broken at a space onto two
+ * when that makes it clearly bigger. `measure` gives a text's width at a size; `cap` is capital height per size.
+ */
+export function setBig(text: string, measure: (text: string, size: number) => number, room: number, width: number, cap: number, slant: number): { lines: string[]; size: number } {
+  const fit = (lines: string[], most: number) => Math.max(12, Math.min(most, ...lines.map((line) => Math.floor((most * (width - most * cap * slant)) / Math.max(1, measure(line, most))))));
+  const most = Math.round(room / cap);
+  const one = { lines: [text], size: fit([text], most) };
+  const words = text.split(" ");
+  if (words.length < 2) return one;
+  const mostOfTwo = Math.round(room / (cap * (1 + BIG_LEADING)));
+  let two = { lines: [] as string[], size: 0 };
+  for (let at = 1; at < words.length; at++) {
+    const lines = [words.slice(0, at).join(" "), words.slice(at).join(" ")];
+    const size = fit(lines, mostOfTwo);
+    if (size > two.size) two = { lines, size };
+  }
+  return two.size > one.size * 1.15 ? two : one;
+}
+
+/** Where each piece landed, the colour the words got, and how tall the big word's capitals stand. */
+export type Drawn = { placed: Partial<Record<ThumbPiece, Box>>; color: string; bigCap: number };
+
+/** The part of `crop` the background shows: all of it covering the thumbnail at zoom 1, closer around its x and y beyond. */
+export function framed(crop: Box, backdrop: Pick<ThumbBackdrop, "zoom" | "x" | "y">, width = THUMB_W, height = THUMB_H): Box {
+  const scale = Math.max(width / crop.w, height / crop.h) * Math.min(MOST_ZOOM, Math.max(1, backdrop.zoom));
+  const w = width / scale;
+  const h = height / scale;
+  return { x: crop.x + Math.min(crop.w - w, Math.max(0, backdrop.x * crop.w - w / 2)), y: crop.y + Math.min(crop.h - h, Math.max(0, backdrop.y * crop.h - h / 2)), w, h };
+}
+
+/** A soft blur that draws the same in every browser: Safari's canvas has no `filter`. */
+function blur(canvas: HTMLCanvasElement): void {
+  let from: HTMLCanvasElement = canvas;
+  const steps: HTMLCanvasElement[] = [];
+  for (const by of [4, 16, 40]) {
+    const step = document.createElement("canvas");
+    step.width = Math.round(THUMB_W / by);
+    step.height = Math.round(THUMB_H / by);
+    const paint = step.getContext("2d");
+    if (!paint) return;
+    paint.imageSmoothingQuality = "high";
+    paint.drawImage(from, 0, 0, step.width, step.height);
+    steps.push(step);
+    from = step;
+  }
+  for (const step of [...steps.slice(0, -1)].reverse()) {
+    const paint = step.getContext("2d");
+    paint?.drawImage(from, 0, 0, step.width, step.height);
+    from = step;
+  }
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(from, 0, 0, THUMB_W, THUMB_H);
+}
+
+const outlines = new WeakMap<CanvasImageSource, { key: string; canvas: HTMLCanvasElement }>();
+/** `image` with a line of `color` around its shape, drawn at `at`'s size: a sticker's edge. */
+function outlined(image: CanvasImageSource, at: Box, color: string): { canvas: HTMLCanvasElement; pad: number } {
+  const pad = Math.max(3, Math.round(at.h * 0.011));
+  const w = Math.max(1, Math.round(at.w));
+  const h = Math.max(1, Math.round(at.h));
+  const key = `${w}x${h}:${color}`;
+  const known = outlines.get(image);
+  if (known?.key === key) return { canvas: known.canvas, pad };
+  const canvas = document.createElement("canvas");
+  canvas.width = w + pad * 2;
+  canvas.height = h + pad * 2;
+  const paint = canvas.getContext("2d");
+  if (paint) {
+    // Two rings of copies, so thin bits like hair get a closed edge too.
+    for (const [count, reach] of [[24, pad], [12, pad / 2]]) {
+      for (let step = 0; step < count; step++) {
+        const angle = (step / count) * Math.PI * 2;
+        paint.drawImage(image, pad + Math.cos(angle) * reach, pad + Math.sin(angle) * reach, w, h);
+      }
+    }
+    paint.globalCompositeOperation = "source-in";
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    paint.globalCompositeOperation = "source-over";
+    paint.drawImage(image, pad, pad, w, h);
+  }
+  outlines.set(image, { key, canvas });
+  return { canvas, pad };
+}
+
+function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource, at: Box, flip: boolean, edge: string | null): void {
+  context.save();
+  if (flip) {
+    context.translate(at.x * 2 + at.w, 0);
+    context.scale(-1, 1);
+  }
+  if (edge) {
+    const { canvas, pad } = outlined(image, at, edge);
+    context.drawImage(canvas, at.x - pad, at.y - pad, at.w + pad * 2, at.h + pad * 2);
+  } else context.drawImage(image, at.x, at.y, at.w, at.h);
+  context.restore();
+}
+
 /**
  * Draws `design` for one video onto `canvas` at 1280 × 720 and says where each piece landed, for the editor to
  * put its handles on.
  */
-export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<{ placed: Partial<Record<ThumbPiece, Box>>; color: string }> {
+export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<Drawn> {
   const photo = photoFor(design, input);
   const peek = input.peek ?? null;
-  const [background, character, left, face] = await Promise.all([
-    peek
-      ? imageOf(peek.sheet, true)
-      : ("picture" in design.background ? input.sources.picture(design.background.picture) : input.sources.frame(design.background.at)).catch(() => null).then((url) => (url ? imageOf(url) : null)),
+  const peekSplit = input.peekSplit ?? null;
+  const pictureOf = (source: ThumbSource, peeked: ThumbPeek | null) =>
+    peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? input.sources.picture(source.picture) : input.sources.frame(source.at)).catch(() => null).then((url) => (url ? imageOf(url) : null));
+  const [background, beside, character, left, face] = await Promise.all([
+    pictureOf(design.background, peek),
+    design.split ? pictureOf(design.split.source, peekSplit) : null,
     design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
     design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
-    fontsReady(),
+    thumbFontsReady(design.badge.trim() ? [design.text.bigFont, design.text.lineFont, BADGE_FONT] : [design.text.bigFont, design.text.lineFont]),
   ]);
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const context = canvas.getContext("2d");
-  if (!context) return { placed: {}, color: design.color ?? "#facc15" };
+  if (!context) return { placed: {}, color: design.color ?? "#facc15", bigCap: 0 };
   const placed: Partial<Record<ThumbPiece, Box>> = {};
   const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
 
   context.fillStyle = "#15161a";
   context.fillRect(0, 0, THUMB_W, THUMB_H);
-  if (background) {
-    const crop = peek ? { x: (background.width / peek.cols) * peek.col, y: (background.height / peek.rows) * peek.row, w: background.width / peek.cols, h: background.height / peek.rows } : { x: 0, y: 0, w: background.width, h: background.height };
-    const scale = Math.max(THUMB_W / crop.w, THUMB_H / crop.h);
-    context.drawImage(background, crop.x, crop.y, crop.w, crop.h, (THUMB_W - crop.w * scale) / 2, (THUMB_H - crop.h * scale) / 2, crop.w * scale, crop.h * scale);
+  const cropOf = (image: HTMLImageElement, peeked: ThumbPeek | null): Box =>
+    peeked ? { x: (image.width / peeked.cols) * peeked.col, y: (image.height / peeked.rows) * peeked.row, w: image.width / peeked.cols, h: image.height / peeked.rows } : { x: 0, y: 0, w: image.width, h: image.height };
+  /** `image` framed into `region`, inside the shape `corners` draws. */
+  const fill = (image: HTMLImageElement, peeked: ThumbPeek | null, aim: Pick<ThumbBackdrop, "x" | "y">, region: Box, corners: [number, number][]) => {
+    context.save();
+    context.beginPath();
+    corners.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+    context.closePath();
+    context.clip();
+    const shown = framed(cropOf(image, peeked), { zoom: design.backdrop.zoom, x: aim.x, y: aim.y }, region.w, region.h);
+    context.drawImage(image, shown.x, shown.y, shown.w, shown.h, region.x, region.y, region.w, region.h);
+    context.restore();
+  };
+  const top = THUMB_W / 2 + SPLIT_LEAN;
+  const foot = THUMB_W / 2 - SPLIT_LEAN;
+  if (!design.split) {
+    if (background) fill(background, peek, design.backdrop, { x: 0, y: 0, w: THUMB_W, h: THUMB_H }, [[0, 0], [THUMB_W, 0], [THUMB_W, THUMB_H], [0, THUMB_H]]);
+  } else {
+    if (background) fill(background, peek, design.backdrop, { x: foot, y: 0, w: THUMB_W - foot, h: THUMB_H }, [[top, 0], [THUMB_W, 0], [THUMB_W, THUMB_H], [foot, THUMB_H]]);
+    if (beside) fill(beside, peekSplit, design.split, { x: 0, y: 0, w: top, h: THUMB_H }, [[0, 0], [top, 0], [foot, THUMB_H], [0, THUMB_H]]);
+  }
+  if (design.backdrop.blur && (background || beside)) blur(canvas);
+  if (design.split) {
+    context.strokeStyle = "#0b0c0f";
+    context.lineWidth = 6;
+    context.beginPath();
+    context.moveTo(top, -4);
+    context.lineTo(foot, THUMB_H + 4);
+    context.stroke();
   }
   // A storyboard can't be read back, so while peeking Auto keeps the colour it had.
   const color = design.color ?? (peek && input.auto ? input.auto : standOutColor(averageOf(canvas)));
-  context.fillStyle = "rgb(8 10 16 / 0.28)";
+  context.fillStyle = `rgb(8 10 16 / ${SHADES[design.backdrop.shade]})`;
   context.fillRect(0, 0, THUMB_W, THUMB_H);
+  const edge = design.outline === "none" ? null : design.outline === "white" ? "#ffffff" : color;
+  const flipped = (piece: ThumbPiece) => design.flipped.includes(piece);
 
   const photoBox = face ? standing(face, boxOf("photo")) : boxOf("photo");
-  const glow = context.createRadialGradient(photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, 30, photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, photoBox.w * 0.95);
-  glow.addColorStop(0, alpha(color, 0.85));
-  glow.addColorStop(0.5, alpha(color, 0.3));
-  glow.addColorStop(1, alpha(color, 0));
-  context.fillStyle = glow;
-  context.fillRect(0, 0, THUMB_W, THUMB_H);
+  // A split background already has the person on it, so only a photo gets a glow there.
+  if (face || !design.split) {
+    const glow = context.createRadialGradient(photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, 30, photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, photoBox.w * 0.95);
+    glow.addColorStop(0, alpha(color, 0.85));
+    glow.addColorStop(0.5, alpha(color, 0.3));
+    glow.addColorStop(1, alpha(color, 0));
+    context.fillStyle = glow;
+    context.fillRect(0, 0, THUMB_W, THUMB_H);
+  }
 
   if (character && design.character?.game !== "lol") {
     const at = standing(character, boxOf("character"));
-    context.drawImage(character, at.x, at.y, at.w, at.h);
+    drawCutout(context, character, at, flipped("character"), edge);
     placed.character = at;
   } else if (character) {
     // League's loading art is a painting, not a cut-out: fade its sides into the background.
@@ -399,17 +694,17 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
       across.addColorStop(1, "rgb(0 0 0 / 0)");
       paint.fillStyle = across;
       paint.fillRect(0, 0, art.width, art.height);
-      context.drawImage(art, at.x, at.y, at.w, at.h);
+      drawCutout(context, art, at, flipped("character"), null);
     }
     placed.character = at;
   }
   if (left) {
     const at = standing(left, boxOf("left"));
-    context.drawImage(left, at.x, at.y, at.w, at.h);
+    drawCutout(context, left, at, flipped("left"), edge);
     placed.left = at;
   }
   if (face) {
-    context.drawImage(face, photoBox.x, photoBox.y, photoBox.w, photoBox.h);
+    drawCutout(context, face, photoBox, flipped("photo"), edge);
     placed.photo = photoBox;
   }
 
@@ -419,55 +714,159 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   context.fillStyle = shade;
   context.fillRect(0, 0, THUMB_W, THUMB_H);
 
-  const line = fillTemplate(design.line, input.facts).toUpperCase();
-  const big = fillTemplate(design.big, input.facts).toUpperCase();
+  const look = design.text;
+  const cased = (text: string) => (look.capitals ? text.toUpperCase() : text);
+  let bigCap = 0;
+  const line = cased(fillTemplate(design.line, input.facts));
+  const big = cased(fillTemplate(design.big, input.facts));
   if (line || big) {
     const box = boxOf("words");
-    const wide = (size: number) => `900 ${size}px "${WIDE}", "Inter", sans-serif`;
-    const tall = (size: number) => `400 ${size}px "${BIG}", "Inter", sans-serif`;
+    const slant = look.slant ? SLANT : 0;
+    const wide = (size: number) => fontAt(look.lineFont, size);
+    const tall = (size: number) => fontAt(look.bigFont, size);
     const lineSize = line ? fitFont(context, line, wide, Math.round(box.h * 0.2), box.w) : 0;
-    const bigRoom = box.h - (line ? lineSize * 1.12 : 0);
-    // Slanting pushes the top of the word right by a share of its height.
-    const bigSize = big ? fitFont(context, big, tall, Math.round(bigRoom / 0.92), box.w - bigRoom * SLANT) : 0;
+    // Placed by the letters drawn, so lowercase rising above the capitals or hanging below the line never touches.
+    context.font = wide(lineSize);
+    const lineInk = line ? context.measureText(line) : null;
+    const lineBase = box.y + (lineInk ? Math.max(lineInk.actualBoundingBoxAscent, lineSize * 0.7) : 0);
+    const lineBlock = lineInk ? lineBase - box.y + Math.max(0, lineInk.actualBoundingBoxDescent) + lineSize * 0.2 : 0;
+    const bigRoom = box.h - lineBlock;
+    // Sized by its capitals, so a narrow font stands as tall as a wide one.
+    context.font = tall(100);
+    const cap = Math.max(0.4, (context.measureText("H").actualBoundingBoxAscent || 72) / 100);
+    const { lines: bigLines, size: bigSize } = big ? setBig(big, (text, size) => ((context.font = tall(size)), context.measureText(text).width), bigRoom * 0.8, box.w, cap, slant) : { lines: [], size: 0 };
     context.textBaseline = "alphabetic";
     context.textAlign = "left";
     let right = box.x;
     let bottom = box.y;
     if (line) {
+      context.save();
       context.font = wide(lineSize);
-      const y = box.y + lineSize * 0.92;
-      context.lineJoin = "round";
-      context.strokeStyle = "rgb(0 0 0 / 0.55)";
-      context.lineWidth = Math.max(2, lineSize * 0.16);
-      context.strokeText(line, box.x, y);
+      const y = lineBase;
+      context.shadowColor = "rgb(0 0 0 / 0.55)";
+      context.shadowBlur = lineSize * 0.3;
+      context.shadowOffsetY = lineSize * 0.06;
       context.fillStyle = "#ffffff";
       context.fillText(line, box.x, y);
-      right = Math.max(right, box.x + context.measureText(line).width);
-      bottom = box.y + lineSize * 1.12;
-    }
-    if (big) {
-      context.save();
-      context.font = tall(bigSize);
-      const baseline = box.y + (line ? lineSize * 1.12 : 0) + bigSize * 0.92;
-      context.translate(box.x + bigSize * 0.92 * SLANT * 0.5, baseline);
-      context.transform(1, 0, -SLANT, 1, 0, 0);
-      const fill = context.createLinearGradient(0, -bigSize * 0.85, 0, 0);
-      fill.addColorStop(0, mix(color, [255, 255, 255], 0.8));
-      fill.addColorStop(0.45, color);
-      fill.addColorStop(1, mix(color, [0, 0, 0], 0.35));
-      context.shadowColor = "rgb(0 0 0 / 0.6)";
-      context.shadowBlur = bigSize * 0.08;
-      context.shadowOffsetY = bigSize * 0.025;
-      context.fillStyle = fill;
-      context.fillText(big, 0, 0);
       context.restore();
+      context.font = wide(lineSize);
+      right = Math.max(right, box.x + context.measureText(line).width);
+      bottom = box.y + lineBlock;
+    }
+    if (bigLines.length) {
+      const capHeight = bigSize * cap;
+      bigCap = capHeight;
       context.font = tall(bigSize);
-      right = Math.max(right, box.x + context.measureText(big).width + bigSize * 0.92 * SLANT);
+      let baseline = box.y + lineBlock + Math.max(capHeight, context.measureText(bigLines[0]).actualBoundingBoxAscent);
+      for (const [index, text] of bigLines.entries()) {
+        if (index) baseline += capHeight * BIG_LEADING;
+        context.save();
+        context.font = tall(bigSize);
+        context.translate(box.x + capHeight * slant * 0.5, baseline);
+        context.transform(1, 0, -slant, 1, 0, 0);
+        if (look.gradient) {
+          const fill = context.createLinearGradient(0, -capHeight, 0, 0);
+          fill.addColorStop(0, color);
+          fill.addColorStop(0.35, color);
+          fill.addColorStop(1, mix(color, [255, 255, 255], 0.72));
+          context.fillStyle = fill;
+        } else context.fillStyle = color;
+        context.shadowColor = "rgb(0 0 0 / 0.6)";
+        context.shadowBlur = bigSize * 0.08;
+        context.shadowOffsetY = bigSize * 0.025;
+        context.fillText(text, 0, 0);
+        context.restore();
+        context.font = tall(bigSize);
+        right = Math.max(right, box.x + context.measureText(text).width + capHeight * slant);
+      }
       bottom = baseline + bigSize * 0.06;
     }
     placed.words = { x: box.x, y: box.y, w: Math.max(40, right - box.x), h: Math.max(30, bottom - box.y) };
   }
-  return { placed, color };
+  const label = design.badge.trim().toUpperCase();
+  if (label) placed.badge = drawBadge(context, label, boxOf("badge"), design.badgeColor === "red" ? BADGE_RED : design.badgeColor === "black" ? "#111214" : color);
+  if (design.border) drawBorder(context, design.border);
+  return { placed, color, bigCap };
+}
+
+const BADGE_SKEW = 0.2;
+
+/** Whether dark words read better than white ones on `hex`. */
+export function isLight(hex: string): boolean {
+  const [r, g, b] = rgbOf(hex).map((value) => {
+    const share = value / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3;
+}
+
+/**
+ * A label such as REACT: a tag of `fill` leaning forward, with a white rim, a light sheen and a shadow, its
+ * capitals leaning with it. As tall as `box`, from its left edge, as wide as its words.
+ */
+function drawBadge(context: CanvasRenderingContext2D, label: string, box: Box, fill: string): Box {
+  const font = (size: number) => fontAt(BADGE_FONT, size);
+  context.font = font(100);
+  const cap = Math.max(0.4, (context.measureText("H").actualBoundingBoxAscent || 72) / 100);
+  const lean = box.h * BADGE_SKEW;
+  const pad = box.h * 0.34;
+  const size = fitFont(context, label, font, Math.round((box.h * 0.52) / cap), THUMB_W - 96 - pad * 2 - lean);
+  context.font = font(size);
+  const w = context.measureText(label).width + pad * 2;
+  const rim = Math.max(3, box.h * 0.055);
+  context.save();
+  // Leaning from the bottom-left corner, so the tag starts at the box's left edge.
+  context.translate(box.x + lean, box.y);
+  context.transform(1, 0, -BADGE_SKEW, 1, 0, 0);
+  const shape = () => {
+    context.beginPath();
+    context.roundRect(0, 0, w, box.h, box.h * 0.14);
+  };
+  context.save();
+  context.shadowColor = "rgb(0 0 0 / 0.55)";
+  context.shadowBlur = box.h * 0.3;
+  context.shadowOffsetY = box.h * 0.08;
+  shape();
+  context.fillStyle = "#ffffff";
+  context.fill();
+  context.restore();
+  const sheen = context.createLinearGradient(0, 0, 0, box.h);
+  sheen.addColorStop(0, mix(fill, [255, 255, 255], 0.16));
+  sheen.addColorStop(0.55, fill);
+  sheen.addColorStop(1, mix(fill, [0, 0, 0], 0.22));
+  context.beginPath();
+  context.roundRect(rim, rim, w - rim * 2, box.h - rim * 2, Math.max(1, box.h * 0.14 - rim));
+  context.fillStyle = sheen;
+  context.fill();
+  const light = isLight(fill);
+  context.shadowColor = light ? "rgb(255 255 255 / 0.25)" : "rgb(0 0 0 / 0.35)";
+  context.shadowOffsetY = box.h * 0.03;
+  context.shadowBlur = box.h * 0.04;
+  context.fillStyle = light ? "#111214" : "#ffffff";
+  context.textAlign = "center";
+  context.textBaseline = "alphabetic";
+  context.font = font(size);
+  context.fillText(label, w / 2, (box.h + size * cap) / 2);
+  context.restore();
+  return { x: box.x, y: box.y, w: w + lean, h: box.h };
+}
+
+/** A line around the thumbnail, its outer edge a few pixels in and its corners as round as YouTube's. */
+function drawBorder(context: CanvasRenderingContext2D, border: ThumbBorder): void {
+  const inset = 5 + border.width / 2;
+  context.save();
+  context.strokeStyle = border.color;
+  context.lineWidth = border.width;
+  context.beginPath();
+  context.roundRect(inset, inset, THUMB_W - inset * 2, THUMB_H - inset * 2, Math.max(4, 38 - inset));
+  if (border.glow > 0) {
+    context.shadowColor = alpha(border.color, 0.9);
+    context.shadowBlur = 44 * border.glow;
+    context.stroke();
+    context.shadowBlur = 0;
+  }
+  context.stroke();
+  context.restore();
 }
 
 /** The thumbnail as a JPEG under YouTube's 2 MB. */
