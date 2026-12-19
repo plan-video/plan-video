@@ -3,15 +3,20 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { For, Index, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import MaximizeIcon from "lucide-solid/icons/maximize";
+import MinimizeIcon from "lucide-solid/icons/minimize";
+import RotateCcwIcon from "lucide-solid/icons/rotate-ccw";
+import RotateCwIcon from "lucide-solid/icons/rotate-cw";
 
 import { StoryboardThumb } from "@/components/clips/clip-list";
 import { Said } from "@/components/clips/stream-chat-picker";
 import { EdgeField } from "@/components/clips/trim-bar";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fieldControlBase } from "@/components/publish/controls";
 import { cx } from "@/lib/cva";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { CHAT_DELAY, chatTimes, nameColor } from "@/lib/stream-chat";
 import type { Storyboard } from "@/lib/stream-clips";
 import { chatPageAt, nextChatAt, type ReplayMessage } from "@/lib/vod-chat";
@@ -19,6 +24,10 @@ import { LONGEST_PART, clockOf, lengthOf, playlistOf, playsStreams } from "@/lib
 
 
 export type CutRange = { id: string | null; start: number; end: number; label: string };
+
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** Seconds the skip buttons, and J and L, jump. */
+const SKIP = 10;
 
 /** The newest messages the chat pane shows. */
 const CHAT_SHOWN = 200;
@@ -42,10 +51,14 @@ export function VodCut(props: {
   onChange(next: Partial<CutRange>): void;
   onCancel(): void;
   onSave(): void;
+  /** Saves it as a part and opens it in New post; given for a moment. */
+  onPublish?(): void;
 }) {
   let video: HTMLVideoElement | undefined;
   const plays = playsStreams();
   const [playlist] = createResource(() => (plays ? props.vod : null), playlistOf);
+  // Reading a failed resource throws, which would take the whole page down instead of showing why.
+  const url = () => (playlist.error ? undefined : playlist());
   const [now, setNow] = createSignal(props.range.start);
   const [playing, setPlaying] = createSignal(false);
 
@@ -78,6 +91,16 @@ export function VodCut(props: {
   const [peek, setPeek] = createSignal<number | null>(null);
   const [muted, setMuted] = createSignal(false);
   const [hover, setHover] = createSignal<number | null>(null);
+  const [speed, setSpeed] = createSignal(1);
+  const [speedMenu, setSpeedMenu] = createSignal(false);
+  createEffect(() => video && (video.playbackRate = speed()));
+  const nudgeSpeed = (step: number) => setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed()) + step))]!);
+  const speedText = (rate: number) => `${rate.toLocaleString(intlLocale())}×`;
+
+  let player: HTMLDivElement | undefined;
+  const canFill = typeof document !== "undefined" && document.fullscreenEnabled;
+  const [filling, setFilling] = createSignal(false);
+  const fill = () => (document.fullscreenElement ? void document.exitFullscreen() : void player?.requestFullscreen().catch(() => {}));
 
   onMount(() => {
     const keys = (event: KeyboardEvent) => {
@@ -89,13 +112,25 @@ export function VodCut(props: {
         toggle();
       } else if (event.key === "ArrowLeft") seek(now() - (event.shiftKey ? 5 : 1));
       else if (event.key === "ArrowRight") seek(now() + (event.shiftKey ? 5 : 1));
+      else if (event.key === "j" || event.key === "J") seek(now() - SKIP);
+      else if (event.key === "l" || event.key === "L") seek(now() + SKIP);
+      else if (event.key === "k" || event.key === "K") toggle();
+      else if (event.key === "m" || event.key === "M") setMuted(!muted());
+      else if ((event.key === "f" || event.key === "F") && canFill) fill();
+      else if (event.key === "<") nudgeSpeed(-1);
+      else if (event.key === ">") nudgeSpeed(1);
       else if (event.key === "[") startHere();
       else if (event.key === "]") endHere();
       else return;
       event.preventDefault();
     };
+    const filled = () => setFilling(!!player && document.fullscreenElement === player);
     window.addEventListener("keydown", keys);
-    onCleanup(() => window.removeEventListener("keydown", keys));
+    document.addEventListener("fullscreenchange", filled);
+    onCleanup(() => {
+      window.removeEventListener("keydown", keys);
+      document.removeEventListener("fullscreenchange", filled);
+    });
   });
 
   const share = (seconds: number, from: number, size: number) => `${((seconds - from) / Math.max(1, size)) * 100}%`;
@@ -109,128 +144,151 @@ export function VodCut(props: {
     if (event.button !== 0) return;
     const bar = event.currentTarget as HTMLElement;
     event.preventDefault();
-    bar.setPointerCapture(event.pointerId);
     const move = (next: PointerEvent) => setPeek(pointerShare(next, bar) * props.seconds);
-    const up = () => {
+    follow(event, move, () => {
       const to = peek();
       setPeek(null);
       if (to !== null) seek(to);
-      bar.removeEventListener("pointermove", move);
-      bar.removeEventListener("pointerup", up);
-      bar.removeEventListener("pointercancel", up);
-    };
-    bar.addEventListener("pointermove", move);
-    bar.addEventListener("pointerup", up);
-    bar.addEventListener("pointercancel", up);
+    });
     move(event);
   };
 
   return (
     <div class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
       <section class="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
-        <div class="mx-auto flex w-full max-w-[1180px] flex-col gap-4 px-8 pt-6 pb-10 max-lg:px-4 max-lg:pt-4">
-          <div class="group/player relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-            <Show
-              when={plays}
-              fallback={
-                <>
-                  <StoryboardThumb board={props.storyboard} seconds={peek() ?? now()} still={props.thumb ?? undefined} class="absolute inset-0 size-full rounded-none" />
-                  <p class="absolute inset-x-0 top-0 bg-black/60 px-4 py-2.5 text-center text-[13px] text-white">{t("Playing a stream here needs Chrome or Safari.")}</p>
-                </>
-              }
-            >
-              <Show when={playlist()}>
-                {(src) => (
-                  <video
-                    ref={video}
-                    src={src()}
-                    playsinline
-                    preload="metadata"
-                    muted={muted()}
-                    class="absolute inset-0 size-full"
-                    onLoadedMetadata={() => video && (video.currentTime = now())}
-                    onSeeked={() => video && setNow(video.currentTime)}
-                    onPlay={() => setPlaying(true)}
-                    onPause={() => setPlaying(false)}
-                    onTimeUpdate={() => {
-                      if (!video || video.seeking) return;
-                      const was = now();
-                      setNow(video.currentTime);
-                      // Playing the part stops at its end; playing past it from outside, to look around, doesn't.
-                      if (!video.paused && was < props.range.end && video.currentTime >= props.range.end && was >= props.range.start) {
-                        video.pause();
-                        video.currentTime = props.range.end;
-                      }
-                    }}
-                    onClick={toggle}
-                  />
-                )}
-              </Show>
-              <Show when={peek() !== null && props.storyboard}>
-                <StoryboardThumb board={props.storyboard} seconds={peek()!} class="pointer-events-none absolute inset-0 size-full rounded-none" />
-              </Show>
-              <Show when={playlist.error}>
-                <p class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80">{playlist.error instanceof Error ? playlist.error.message : t("Twitch didn't answer. Try again in a moment.")}</p>
-              </Show>
-              <Show when={playlist() && !playing() && peek() === null}>
-                <span class="pointer-events-none absolute inset-0 grid place-items-center">
-                  <span class="grid size-14 place-items-center rounded-full bg-black/40 text-white ring-1 ring-white/20 backdrop-blur-md">
-                    <svg viewBox="0 0 24 24" class="size-6 translate-x-px" fill="currentColor" aria-hidden="true">
-                      <path d="M7.9 5.6v12.8a1.1 1.1 0 0 0 1.66.95l10.3-6.4a1.1 1.1 0 0 0 0-1.9l-10.3-6.4A1.1 1.1 0 0 0 7.9 5.6Z" />
-                    </svg>
-                  </span>
-                </span>
-              </Show>
-            </Show>
-
-            <div
-              class={cx(
-                "pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/80 via-black/40 to-transparent px-2.5 pt-12 pb-2 text-white transition-opacity duration-200",
-                playing() ? "opacity-0 group-hover/player:opacity-100 focus-within:opacity-100" : "opacity-100",
-              )}
-            >
-              <button type="button" class={overlayButton} aria-label={playing() ? t("Pause") : t("Play")} disabled={!playlist()} onClick={toggle}>
-                <Icon name={playing() ? "pause" : "play"} class={cx("size-4", !playing() && "translate-x-px")} />
-              </button>
-              <span class="shrink-0 px-1 text-xs font-medium tabular-nums text-white/60">
-                <span class="text-white">{clockOf(peek() ?? now())}</span> / {clockOf(props.seconds)}
-              </span>
-              <div
-                role="slider"
-                tabIndex={0}
-                aria-label={t("The whole stream")}
-                aria-valuemin={0}
-                aria-valuemax={Math.round(props.seconds)}
-                aria-valuenow={Math.round(now())}
-                aria-valuetext={clockOf(now())}
-                class="group/seek pointer-events-auto relative mx-2 h-8 min-w-0 flex-1 cursor-pointer touch-none outline-none select-none focus-ring"
-                onPointerDown={onSeekBar}
-                onPointerMove={(event) => setHover(pointerShare(event, event.currentTarget) * props.seconds)}
-                onPointerLeave={() => setHover(null)}
+        <div class="flex w-full flex-col gap-4 px-8 pt-6 pb-10 max-lg:px-4 max-lg:pt-4 lg:min-h-0 lg:flex-1">
+          {/* 16:9 across the page, shrinking to fit the window's height so the timeline under it stays in view. */}
+          <div class="flex justify-center lg:aspect-video lg:min-h-64 lg:[container-type:size]">
+            <div ref={player} class="group/player relative aspect-video w-full overflow-hidden rounded-xl bg-black lg:w-[min(100cqw,calc(100cqh*16/9))] [&:fullscreen]:rounded-none">
+              <Show
+                when={plays}
+                fallback={
+                  <>
+                    <StoryboardThumb board={props.storyboard} seconds={peek() ?? now()} still={props.thumb ?? undefined} class="absolute inset-0 size-full rounded-none" />
+                    <p class="absolute inset-x-0 top-0 bg-black/60 px-4 py-2.5 text-center text-[13px] text-white">{t("Playing a stream here needs Chrome or Safari.")}</p>
+                  </>
+                }
               >
-                <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/seek:h-1.5">
-                  <span class="absolute inset-y-0 left-0 bg-white/45" style={{ width: share(peek() ?? now(), 0, props.seconds) }} />
-                  <span class="absolute inset-y-0 min-w-1 bg-primary" style={{ left: share(props.range.start, 0, props.seconds), width: share(length(), 0, props.seconds) }} />
-                </span>
-                <span
-                  class="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full bg-white shadow-md transition-transform group-hover/seek:scale-100"
-                  style={{ left: share(peek() ?? now(), 0, props.seconds) }}
-                />
-                <Show when={hover() !== null && peek() === null}>
-                  <span
-                    class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-lg bg-black/85 p-1 shadow-lg ring-1 ring-white/10"
-                    style={{ left: `clamp(5.5rem, ${share(hover()!, 0, props.seconds)}, calc(100% - 5.5rem))` }}
-                  >
-                    <Show when={props.storyboard}>
-                      <StoryboardThumb board={props.storyboard} seconds={hover()!} class="w-40 rounded-md" />
-                    </Show>
-                    <span class="px-1 pb-0.5 text-xs font-medium tabular-nums text-white">{clockOf(hover()!)}</span>
+                <Show when={url()}>
+                  {(src) => (
+                    <video
+                      ref={video}
+                      src={src()}
+                      playsinline
+                      preload="metadata"
+                      muted={muted()}
+                      class="absolute inset-0 size-full"
+                      onLoadedMetadata={() => {
+                        if (!video) return;
+                        video.currentTime = now();
+                        video.playbackRate = speed();
+                      }}
+                      onSeeked={() => video && setNow(video.currentTime)}
+                      onPlay={() => setPlaying(true)}
+                      onPause={() => setPlaying(false)}
+                      onTimeUpdate={() => {
+                        if (!video || video.seeking) return;
+                        const was = now();
+                        setNow(video.currentTime);
+                        // Playing the part stops at its end; playing past it from outside, to look around, doesn't.
+                        if (!video.paused && was < props.range.end && video.currentTime >= props.range.end && was >= props.range.start) {
+                          video.pause();
+                          video.currentTime = props.range.end;
+                        }
+                      }}
+                      onClick={toggle}
+                    />
+                  )}
+                </Show>
+                <Show when={peek() !== null && props.storyboard}>
+                  <StoryboardThumb board={props.storyboard} seconds={peek()!} class="pointer-events-none absolute inset-0 size-full rounded-none" />
+                </Show>
+                <Show when={playlist.error}>
+                  <p class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80">{playlist.error instanceof Error ? playlist.error.message : t("Twitch didn't answer. Try again in a moment.")}</p>
+                </Show>
+                <Show when={url() && !playing() && peek() === null}>
+                  <span class="pointer-events-none absolute inset-0 grid place-items-center">
+                    <span class="grid size-14 place-items-center rounded-full bg-black/40 text-white ring-1 ring-white/20 backdrop-blur-md">
+                      <svg viewBox="0 0 24 24" class="size-6 translate-x-px" fill="currentColor" aria-hidden="true">
+                        <path d="M7.9 5.6v12.8a1.1 1.1 0 0 0 1.66.95l10.3-6.4a1.1 1.1 0 0 0 0-1.9l-10.3-6.4A1.1 1.1 0 0 0 7.9 5.6Z" />
+                      </svg>
+                    </span>
                   </span>
                 </Show>
+              </Show>
+
+              <div
+                class={cx(
+                  "pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/80 via-black/40 to-transparent px-2.5 pt-12 pb-2 text-white transition-opacity duration-200",
+                  playing() && !speedMenu() ? "opacity-0 group-hover/player:opacity-100 focus-within:opacity-100" : "opacity-100",
+                )}
+              >
+                <button type="button" class={overlayButton} aria-label={playing() ? t("Pause") : t("Play")} disabled={!url()} onClick={toggle}>
+                  <Icon name={playing() ? "pause" : "play"} class={cx("size-4", !playing() && "translate-x-px")} />
+                </button>
+                <button type="button" class={overlayButton} aria-label={t("Back {n} seconds", { n: SKIP })} title={t("Back {n} seconds", { n: SKIP }) + " (J)"} disabled={!url()} onClick={() => seek(now() - SKIP)}>
+                  <RotateCcwIcon class="size-4" stroke-width={2.25} />
+                </button>
+                <button type="button" class={overlayButton} aria-label={t("Forward {n} seconds", { n: SKIP })} title={t("Forward {n} seconds", { n: SKIP }) + " (L)"} disabled={!url()} onClick={() => seek(now() + SKIP)}>
+                  <RotateCwIcon class="size-4" stroke-width={2.25} />
+                </button>
+                <span class="shrink-0 px-1 text-xs font-medium tabular-nums text-white/60">
+                  <span class="text-white">{clockOf(peek() ?? now())}</span> / {clockOf(props.seconds)}
+                </span>
+                <div
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={t("The whole stream")}
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(props.seconds)}
+                  aria-valuenow={Math.round(now())}
+                  aria-valuetext={clockOf(now())}
+                  class="group/seek pointer-events-auto relative mx-2 h-8 min-w-0 flex-1 cursor-pointer touch-none outline-none select-none focus-ring"
+                  onPointerDown={onSeekBar}
+                  onPointerMove={(event) => setHover(pointerShare(event, event.currentTarget) * props.seconds)}
+                  onPointerLeave={() => setHover(null)}
+                >
+                  <span class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover/seek:h-1.5">
+                    <span class="absolute inset-y-0 left-0 bg-white/45" style={{ width: share(peek() ?? now(), 0, props.seconds) }} />
+                    <span class="absolute inset-y-0 min-w-1 bg-primary" style={{ left: share(props.range.start, 0, props.seconds), width: share(length(), 0, props.seconds) }} />
+                  </span>
+                  <span
+                    class="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-75 rounded-full bg-white shadow-md transition-transform group-hover/seek:scale-100"
+                    style={{ left: share(peek() ?? now(), 0, props.seconds) }}
+                  />
+                  <Show when={hover() !== null && peek() === null}>
+                    <span
+                      class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-lg bg-black/85 p-1 shadow-lg ring-1 ring-white/10"
+                      style={{ left: `clamp(5.5rem, ${share(hover()!, 0, props.seconds)}, calc(100% - 5.5rem))` }}
+                    >
+                      <Show when={props.storyboard}>
+                        <StoryboardThumb board={props.storyboard} seconds={hover()!} class="w-40 rounded-md" />
+                      </Show>
+                      <span class="px-1 pb-0.5 text-xs font-medium tabular-nums text-white">{clockOf(hover()!)}</span>
+                    </span>
+                  </Show>
+                </div>
+                <DropdownMenu open={speedMenu()} onOpenChange={setSpeedMenu} placement="top-end" gutter={8}>
+                  <DropdownMenuTrigger class={cx(overlayButton, "w-auto min-w-8 px-1.5 text-[13px] font-medium tabular-nums")} aria-label={t("Speed")} title={t("Speed")}>
+                    {speedText(speed())}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal mount={filling() ? player : undefined}>
+                    <DropdownMenuContent class="min-w-28">
+                      <DropdownMenuRadioGroup value={String(speed())} onChange={(rate) => setSpeed(Number(rate))}>
+                        <For each={SPEEDS}>{(rate) => <DropdownMenuRadioItem value={String(rate)} class="tabular-nums">{rate === 1 ? t("Normal") : speedText(rate)}</DropdownMenuRadioItem>}</For>
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenu>
+                <button type="button" class={overlayButton} aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} title={(muted() ? t("Turn sound on") : t("Turn sound off")) + " (M)"} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
+                  <Icon name={muted() ? "volume-off" : "volume"} class="size-5" />
+                </button>
+                <Show when={canFill}>
+                  <button type="button" class={overlayButton} aria-label={filling() ? t("Leave full screen") : t("Full screen")} title={(filling() ? t("Leave full screen") : t("Full screen")) + " (F)"} onClick={fill}>
+                    {filling() ? <MinimizeIcon class="size-4" stroke-width={2.25} /> : <MaximizeIcon class="size-4" stroke-width={2.25} />}
+                  </button>
+                </Show>
               </div>
-              <button type="button" class={overlayButton} aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
-                <Icon name={muted() ? "volume-off" : "volume"} class="size-5" />
-              </button>
             </div>
           </div>
 
@@ -263,9 +321,16 @@ export function VodCut(props: {
               <Button variant="secondary" onClick={() => props.onCancel()}>
                 {t("Cancel")}
               </Button>
-              <Button disabled={!valid() || props.busy} onClick={() => props.onSave()}>
-                {props.range.id ? t("Save") : t("Add part")}
+              <Button variant={props.onPublish ? "secondary" : undefined} disabled={!valid() || props.busy} onClick={() => props.onSave()}>
+                {props.range.id ? t("Save") : props.onPublish ? t("Add to videos") : t("Add part")}
               </Button>
+              <Show when={props.onPublish}>
+                {(publish) => (
+                  <Button disabled={!valid() || props.busy} onClick={() => publish()()}>
+                    {t("Publish")}
+                  </Button>
+                )}
+              </Show>
             </div>
           </div>
         </div>
@@ -297,6 +362,37 @@ const RULER_STEPS: [number, number][] = [
 const LABEL_GAP = 76;
 /** Pixels a press on the part moves before it drags the part instead of looking there. */
 const PICK_MOVE = 4;
+/** Pixels from the part's start or end within which the dragged playhead sits on it. */
+const SNAP = 8;
+
+/**
+ * Follows a press until its button is let go, however that's heard: a pointerup that never reaches the element
+ * (capture dropped, released over another window, focus lost) would otherwise leave the drag on the cursor.
+ */
+function follow(event: PointerEvent, move: (next: PointerEvent) => void, end: () => void) {
+  const target = event.currentTarget as HTMLElement;
+  try {
+    target.setPointerCapture(event.pointerId);
+  } catch {
+    // Already let go: the first move without the button ends it.
+  }
+  let done = false;
+  const onMove = (next: PointerEvent) => (next.buttons & 1 ? move(next) : finish());
+  const finish = () => {
+    if (done) return;
+    done = true;
+    target.removeEventListener("pointermove", onMove);
+    for (const type of ENDS) target.removeEventListener(type, finish);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("blur", finish);
+    end();
+  };
+  target.addEventListener("pointermove", onMove);
+  for (const type of ENDS) target.addEventListener(type, finish);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("blur", finish);
+}
+const ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 
 /**
  * The part close up, as Clip Studio's Pick a time draws a clip: a ruler, the stream's frames around the part,
@@ -314,7 +410,8 @@ function CloseUp(props: {
 }) {
   let strip!: HTMLDivElement;
   const [width, setWidth] = createSignal(0);
-  const [dragging, setDragging] = createSignal<"start" | "end" | "part" | null>(null);
+  const [dragging, setDragging] = createSignal<"start" | "end" | "part" | "playhead" | null>(null);
+  const [scrubbed, setScrubbed] = createSignal<number | null>(null);
   const length = () => props.end - props.start;
   /** The part with a quarter of its length either side, or two minutes at least; held still while dragging, or the scale would slide under the pointer. */
   const [held, setHeld] = createSignal<number | null>(null);
@@ -362,8 +459,6 @@ function CloseUp(props: {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    const target = event.currentTarget as HTMLElement;
-    target.setPointerCapture(event.pointerId);
     setHeld(span());
     setDragging(what);
     let shown = what === "end" ? props.end : props.start;
@@ -374,18 +469,12 @@ function CloseUp(props: {
       shown = move(secondsAt(next));
       props.onPeek(shown);
     };
-    const onUp = () => {
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
+    follow(event, onMove, () => {
       setDragging(null);
       setHeld(null);
       props.onPeek(null);
       props.onSeek(moved ? shown : tap!);
-    };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
+    });
   };
 
   const onEdge = (edge: "start" | "end") => (event: PointerEvent) =>
@@ -401,12 +490,35 @@ function CloseUp(props: {
       return end;
     });
 
+  /** Drags the playhead; like the ends, the video only jumps once it's let go. */
+  const scrub = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setHeld(span());
+    setDragging("playhead");
+    const look = (next: PointerEvent) => {
+      const free = Math.max(0, Math.min(props.seconds, secondsAt(next)));
+      const reach = (SNAP / Math.max(1, width())) * span();
+      const at = [props.start, props.end].find((edge) => Math.abs(free - edge) <= reach) ?? free;
+      setScrubbed(at);
+      props.onPeek(at);
+      return at;
+    };
+    let at = look(event);
+    follow(event, (next) => void (at = look(next)), () => {
+      setDragging(null);
+      setHeld(null);
+      setScrubbed(null);
+      props.onPeek(null);
+      props.onSeek(at);
+    });
+  };
+  const playhead = () => scrubbed() ?? props.now;
+
   const onStrip = (event: PointerEvent) => {
     const grabbed = secondsAt(event);
-    if (grabbed < props.start || grabbed > props.end) {
-      props.onSeek(grabbed);
-      return;
-    }
+    if (grabbed < props.start || grabbed > props.end) return scrub(event);
     const offset = grabbed - props.start;
     const size = length();
     hold(event, "part", (at) => {
@@ -418,7 +530,7 @@ function CloseUp(props: {
 
   return (
     <div class="relative flex flex-col gap-1 select-none">
-      <div class="relative h-5 cursor-pointer text-[11px] tabular-nums text-muted-foreground" aria-hidden="true" onPointerDown={(event) => event.button === 0 && props.onSeek(secondsAt(event))}>
+      <div class="relative h-5 cursor-ew-resize touch-none text-[11px] tabular-nums text-muted-foreground" aria-hidden="true" onPointerDown={scrub}>
         <For each={ruler()}>
           {(tick) => (
             <>
@@ -473,9 +585,11 @@ function CloseUp(props: {
           </For>
         </div>
       </div>
-      <Show when={inView(props.now)}>
-        <div class="pointer-events-none absolute top-0 bottom-0 z-10 flex -translate-x-1/2 flex-col items-center" style={{ left: share(props.now, from(), span()) }}>
-          <span class="h-3 w-2.5 shrink-0 rounded-t-[2px] bg-foreground [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
+      <Show when={inView(playhead())}>
+        <div class="pointer-events-none absolute top-0 bottom-0 z-10 flex -translate-x-1/2 flex-col items-center" style={{ left: share(playhead(), from(), span()) }}>
+          <span class="pointer-events-auto -m-1.5 flex shrink-0 cursor-ew-resize touch-none p-1.5" aria-hidden="true" onPointerDown={scrub}>
+            <span class="h-3 w-2.5 rounded-t-[2px] bg-foreground [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" />
+          </span>
           <span class="-mt-0.5 w-0.5 flex-1 bg-foreground" />
         </div>
       </Show>
@@ -561,17 +675,33 @@ function ChatReplay(props: { vod: string; seconds: number; start: number; end: n
   /** Still reading up to where the video is. */
   const behind = () => reading() && to < props.now + CHAT_DELAY;
 
-  createEffect(on(shown, () => stuck() && queueMicrotask(() => list && (list.scrollTop = list.scrollHeight))));
+  /** How far the chat has filled the pane's lower half, 0 to 1: the fade at the top grows with it. */
+  const [full, setFull] = createSignal(0);
+  const measure = () => list && setFull(Math.min(1, Math.max(0, (list.scrollHeight / Math.max(1, list.clientHeight) - 0.5) * 2)));
+  createEffect(
+    on(shown, () =>
+      queueMicrotask(() => {
+        if (!list) return;
+        if (stuck()) list.scrollTop = list.scrollHeight;
+        measure();
+      }),
+    ),
+  );
+  onMount(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    onCleanup(() => observer.disconnect());
+  });
 
   return (
     <>
       <div class="border-b border-(--plane-border-subtle) px-6 py-5 max-lg:px-4">
         <p class="text-[18px] leading-6 font-medium text-foreground">{t("Chat")}</p>
-        <p class="mt-0.5 text-[13px] text-muted-foreground">{t("As it went, up to where the video is.")}</p>
       </div>
       <div
         ref={list}
-        class={cx("min-h-0 flex-1 overflow-y-auto px-4 py-3", stuck() && "[mask-image:linear-gradient(to_bottom,rgb(0_0_0/0.35),#000_50%)]")}
+        class="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+        style={stuck() && full() > 0 ? { "mask-image": `linear-gradient(to bottom, rgb(0 0 0 / ${1 - 0.4 * full()}), #000 50%)` } : undefined}
         onScroll={() => setStuck(list.scrollHeight - list.scrollTop - list.clientHeight < 24)}
       >
         <Show
@@ -591,7 +721,7 @@ function ChatReplay(props: { vod: string; seconds: number; start: number; end: n
                   </button>
                   <span class="min-w-0 flex-1 break-words text-foreground">
                     <Show when={message.name}>
-                      <span class="font-semibold" style={{ color: nameColor(message.color) }}>
+                      <span class="font-semibold" style={{ color: nameColor(message.color, 85) }}>
                         {message.name}
                       </span>
                       <span class="text-muted-foreground">: </span>

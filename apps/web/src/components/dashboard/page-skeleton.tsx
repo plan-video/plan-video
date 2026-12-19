@@ -262,17 +262,15 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
 /** How many streams VOD Studio's To publish listed last time, so its skeleton knows whether it was empty. */
 export const VODS_WAITING_KEY = "plan.vods-waiting";
 
-type VodPage = "publish" | "streams" | "settings" | "stream" | "cut";
+type VodPage = "publish" | "streams" | "stream" | "cut";
 
 function vodPageOf(search: string): VodPage {
   const params = new URLSearchParams(search);
   if (params.get("stream")) return params.get("cut") ? "cut" : "stream";
-  const tab = params.get("tab");
-  return tab === "streams" || tab === "settings" ? tab : "publish";
+  return params.get("tab") === "streams" ? "streams" : "publish";
 }
 
 const VOD_PANE = "flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:hidden";
-const VOD_COLUMN = "mx-auto flex w-full max-w-[1180px] flex-col px-8 max-lg:px-4";
 const CHAT_WIDTHS = [62, 38, 80, 45, 70, 28, 55, 90, 40, 66, 34, 75, 50, 85, 30, 60, 44, 72, 36, 58, 82, 48, 26, 68];
 
 /** A VOD Studio page's title and the line under it. */
@@ -354,7 +352,7 @@ function VodsSkeleton() {
       <Switch>
         <Match when={page === "stream"}>
           <section class="flex min-w-0 flex-1 flex-col">
-            <div class={cx(VOD_COLUMN, "gap-8 pt-8 max-lg:pt-5")}>
+            <div class="flex w-full flex-col gap-8 px-8 pt-8 max-lg:px-4 max-lg:pt-5">
               <VodTitle button="w-28" />
               <div class="flex flex-col gap-2">
                 <Bar class="h-16 rounded-lg" />
@@ -387,8 +385,10 @@ function VodsSkeleton() {
         </Match>
         <Match when={page === "cut"}>
           <section class="flex min-w-0 flex-1 flex-col">
-            <div class={cx(VOD_COLUMN, "gap-4 pt-6 max-lg:pt-4")}>
-              <Bar class="aspect-video w-full rounded-xl" />
+            <div class="flex w-full flex-col gap-4 px-8 pt-6 pb-10 max-lg:px-4 max-lg:pt-4 lg:min-h-0 lg:flex-1">
+              <div class="flex justify-center lg:aspect-video lg:min-h-64 lg:[container-type:size]">
+                <Bar class="aspect-video w-full rounded-xl lg:w-[min(100cqw,calc(100cqh*16/9))]" />
+              </div>
               <div class="flex flex-col gap-1">
                 <div class="flex h-5 justify-between">
                   <For each={times(7)}>{() => <Bar class="h-2.5 w-8" />}</For>
@@ -410,9 +410,6 @@ function VodsSkeleton() {
               <p class="text-[18px] leading-6 font-medium">
                 <Words>{t("Chat")}</Words>
               </p>
-              <p class="mt-0.5 text-[13px]">
-                <Words>{t("As it went, up to where the video is.")}</Words>
-              </p>
             </div>
             <div class="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-3">
               <For each={CHAT_WIDTHS}>
@@ -423,63 +420,6 @@ function VodsSkeleton() {
                       {"\u200b"}
                       <Bar class="h-2.5" style={{ width: `${width}%` }} />
                     </span>
-                  </div>
-                )}
-              </For>
-            </div>
-          </aside>
-        </Match>
-        <Match when={page === "settings"}>
-          <section class="flex min-w-0 flex-1 flex-col overflow-y-hidden [scrollbar-gutter:stable]">
-            <div class={cx(VOD_COLUMN, "gap-6 pt-8 max-lg:pt-5")}>
-              <VodTitle button="h-7 w-36 rounded-lg" />
-              <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-                <div class="flex min-w-0 flex-col gap-3">
-                  <Bar class="aspect-video w-full rounded-xl" />
-                  <Line text="text-xs" bar="h-2.5 w-3/5" />
-                </div>
-                <div class="flex flex-col gap-5 max-xl:hidden">
-                  <div class="flex flex-col gap-2">
-                    <Line text="text-[13px]" bar="h-2.5 w-12" />
-                    <Bar class="h-8 w-full rounded-lg" />
-                    <Bar class="h-8 w-full rounded-lg" />
-                  </div>
-                  <div class="flex flex-col gap-2">
-                    <Line text="text-[13px]" bar="h-2.5 w-14" />
-                    <div class="flex gap-2">
-                      <For each={times(8)}>{() => <Bar class="size-5 rounded-full" />}</For>
-                    </div>
-                  </div>
-                  <For each={times(2)}>
-                    {() => (
-                      <div class="flex flex-col gap-2">
-                        <Line text="text-[13px]" bar="h-2.5 w-20" />
-                        <div class="grid grid-cols-4 gap-1.5">
-                          <Bar class="aspect-square rounded-lg" />
-                          <Bar class="aspect-square rounded-lg" />
-                        </div>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </div>
-            </div>
-          </section>
-          <aside class={VOD_PANE}>
-            <div class="flex items-center gap-3 border-b border-(--plane-border-subtle) px-6 py-5">
-              <Bar class="size-10 shrink-0 rounded-full" />
-              <div class="min-w-0 flex-1">
-                <Line text="text-[18px] leading-6" bar="h-3.5 w-32" />
-                <Line text="text-[13px]" bar="h-2.5 w-20" />
-              </div>
-            </div>
-            <div class="flex flex-col gap-6 px-6 py-6">
-              <For each={times(4)}>
-                {() => (
-                  <div class="flex flex-col gap-3 border-t border-(--plane-border-subtle) pt-6 first:border-t-0 first:pt-0">
-                    <Line text="text-[13px]" bar="h-2.5 w-28" />
-                    <Bar class="h-10 w-full rounded-lg" />
-                    <Line text="text-[13px]" bar="h-2.5 w-4/5" />
                   </div>
                 )}
               </For>

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { LONGEST_PART, fillTemplate, nextPart, secondsOf, splitStream } from "./vod-studio";
+import { FINDING_SECONDS, LONGEST_PART, fillTemplate, hearingLeft, momentsLeft, nextPart, partOfMoment, secondsOf, splitByLengths, splitStream, watchHearing } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -36,6 +36,39 @@ describe("splitStream", () => {
       { start: 0, end: hours(4), label: "Just Chatting" },
       { start: hours(4), end: hours(7), label: "VALORANT" },
     ]);
+  });
+});
+
+describe("splitByLengths", () => {
+  it("cuts the lengths asked for in order, and the rest of the stream is the last video", () => {
+    expect(splitByLengths(hours(5), 0, [hours(1), 1800, hours(2)])).toEqual([
+      { start: 0, end: hours(1), label: "" },
+      { start: hours(1), end: hours(1) + 1800, label: "" },
+      { start: hours(1) + 1800, end: hours(3) + 1800, label: "" },
+      { start: hours(3) + 1800, end: hours(5), label: "" },
+    ]);
+  });
+
+  it("counts from where the waiting screen ends", () => {
+    expect(splitByLengths(hours(3), 300, [hours(1)])).toEqual([
+      { start: 300, end: hours(1) + 300, label: "" },
+      { start: hours(1) + 300, end: hours(3), label: "" },
+    ]);
+  });
+
+  it("stops at the stream's end, and folds a short last stretch into the video before it", () => {
+    expect(splitByLengths(hours(2), 0, [hours(1), hours(3), hours(1)])).toEqual([
+      { start: 0, end: hours(1), label: "" },
+      { start: hours(1), end: hours(2), label: "" },
+    ]);
+    expect(splitByLengths(hours(2) + 300, 0, [hours(2)])).toEqual([{ start: 0, end: hours(2) + 300, label: "" }]);
+  });
+
+  it("keeps every video under YouTube's 12 hours", () => {
+    const parts = splitByLengths(hours(30), 0, [hours(13)]);
+    expect(parts.every((part) => part.end - part.start <= LONGEST_PART)).toBe(true);
+    expect(parts.at(-1)!.end).toBe(hours(30));
+    parts.slice(1).forEach((part, index) => expect(part.start).toBe(parts[index].end));
   });
 });
 
@@ -77,5 +110,55 @@ describe("secondsOf", () => {
     expect(secondsOf("1:2:3:4")).toBeNull();
     expect(secondsOf("ten")).toBeNull();
     expect(secondsOf("")).toBeNull();
+  });
+});
+
+describe("hearingLeft", () => {
+  const stream = (id: string, state: "waiting" | "hearing" | "finding" | "ready", seconds: number, heard_s: number, created_at: string) => ({ id, state, seconds, heard_s, created_at });
+
+  it("counts the streams heard before a waiting one, since one stream is heard at a time", () => {
+    const mine = stream("c", "waiting", 600, 0, "2026-12-18T12:00:00Z");
+    const others = [mine, stream("a", "hearing", 1200, 600, "2026-12-17T22:00:00Z"), stream("b", "waiting", 600, 0, "2026-12-17T23:00:00Z"), stream("d", "waiting", 6000, 0, "2026-12-18T13:00:00Z"), stream("e", "ready", 6000, 6000, "2026-12-17T21:00:00Z")];
+    expect(hearingLeft(mine, 1, others)).toBe(600 + FINDING_SECONDS + (600 + FINDING_SECONDS) + (600 + FINDING_SECONDS));
+    expect(hearingLeft(others[1], 1, others)).toBe(600 + FINDING_SECONDS);
+  });
+});
+
+describe("momentsLeft", () => {
+  it("leaves out moments already made into a video of the same stream, and other streams' moments", () => {
+    const stream = { id: "s1", channel_id: "c1", vod: "42" };
+    const moment = (id: string, stream_id: string, start_s: number, end_s: number) => ({ id, stream_id, start_s, end_s, title: id });
+    const moments = [moment("a", "s1", 100, 700), moment("b", "s1", 900, 1500), moment("c", "s2", 100, 700), moment("d", "s1", 50, 60)];
+    const parts = [
+      { channel_id: "c1", vod: "42", start_s: 100, end_s: 700, label: "" },
+      { channel_id: "c1", vod: "43", start_s: 900, end_s: 1500, label: "b" },
+      { channel_id: "c2", vod: "42", start_s: 50, end_s: 60, label: "d" },
+    ];
+    expect(momentsLeft(stream, moments, parts).map((one) => one.id)).toEqual(["d", "b"]);
+  });
+
+  it("counts a moment cut longer or shorter under its name as made, but not a part that only overlaps it", () => {
+    const stream = { id: "s1", channel_id: "c1", vod: "42" };
+    const moments = [
+      { id: "a", stream_id: "s1", start_s: 1000, end_s: 1600, title: "The 1v5" },
+      { id: "b", stream_id: "s1", start_s: 5000, end_s: 5600, title: "The coaching" },
+    ];
+    const whole = { channel_id: "c1", vod: "42", start_s: 0, end_s: 36000, label: "" };
+    const longer = { channel_id: "c1", vod: "42", start_s: 900, end_s: 2400, label: "The 1v5" };
+    expect(momentsLeft(stream, moments, [whole]).map((one) => one.id)).toEqual(["a", "b"]);
+    expect(momentsLeft(stream, moments, [whole, longer]).map((one) => one.id)).toEqual(["b"]);
+    expect(partOfMoment(moments[0], [whole, longer])).toBe(longer);
+    expect(partOfMoment(moments[1], [whole, longer])).toBeUndefined();
+  });
+});
+
+describe("watchHearing", () => {
+  it("times the pace from the first step it sees, not from when the page opened", () => {
+    const watch = watchHearing();
+    expect(watch(600, 0)).toBeNull();
+    expect(watch(600, 5_000)).toBeNull();
+    expect(watch(1200, 20_000)).toBeNull();
+    expect(watch(1200, 30_000)).toBeNull();
+    expect(watch(2400, 70_000)).toBeCloseTo(50 / 1200);
   });
 });

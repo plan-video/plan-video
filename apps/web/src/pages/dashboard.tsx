@@ -37,6 +37,7 @@ const DashboardTrashView = lazy(() => import("@/components/dashboard/trash-view"
 const DashboardSettingsView = lazy(() => import("@/components/dashboard/settings-view").then((module) => ({ default: module.DashboardSettingsView })));
 const DashboardAdminView = lazy(() => import("@/components/dashboard/admin-view").then((module) => ({ default: module.DashboardAdminView })));
 const DashboardUsageView = lazy(() => import("@/components/dashboard/usage-view").then((module) => ({ default: module.DashboardUsageView })));
+const VodSettingsView = lazy(() => import("@/components/vods/vod-settings").then((module) => ({ default: module.VodSettingsView })));
 const TwitchBotSettingsView = lazy(() => import("@/components/clips/twitch-bot").then((module) => ({ default: module.TwitchBotSettingsView })));
 const DashboardStorageView = lazy(() => import("@/components/dashboard/storage-view").then((module) => ({ default: module.DashboardStorageView })));
 const DashboardWorkspaceView = lazy(() => import("@/components/dashboard/workspace-view").then((module) => ({ default: module.DashboardWorkspaceView })));
@@ -106,6 +107,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
   "clips",
   "vods",
+  "vod-settings",
   "twitch-bot",
   "trash",
   "templates",
@@ -173,6 +175,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "workspace",
   "connections",
   "twitch-bot",
+  "vod-settings",
   "settings",
   "storage",
   "usage",
@@ -183,7 +186,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
 ];
 
 /** Pages that need an account; guest mode sends them to Preferences. */
-const GUEST_HIDDEN: readonly DashboardView[] = ["account", "emails", "billing", "usage", "admin", "twitch-bot"];
+const GUEST_HIDDEN: readonly DashboardView[] = ["account", "emails", "billing", "usage", "admin", "twitch-bot", "vod-settings"];
 
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -247,6 +250,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   settings: { label: msg("Preferences"), icon: "preferences" },
   connections: { label: msg("Connections"), icon: "link" },
   "twitch-bot": { label: msg("Twitch bot"), icon: "clips" },
+  "vod-settings": { label: "VOD Studio", icon: "vods" },
   workspace: { label: msg("General"), icon: "workspace" },
   storage: { label: msg("Storage"), icon: "archive" },
   usage: { label: msg("Usage"), icon: "gauge" },
@@ -292,6 +296,7 @@ const OWN_HEADER = new Set<DashboardView>([
   "projects",
   "clips",
   "vods",
+  "vod-settings",
   "trash",
   "media",
   "templates",
@@ -492,7 +497,7 @@ export function DashboardPage() {
   const workspaceSwitcher = () => <WorkspaceSwitcher onSettings={() => setView("workspace")} />;
 
   const rail = () => railFor(view());
-  const wholePage = () => rail() === "clips" || rail() === "vods" || rail() === "home" || (view() === "new-post" && params.thumbnail === "edit");
+  const wholePage = () => rail() === "clips" || rail() === "vods" || rail() === "home" || ((view() === "new-post" || view() === "vod-settings") && params.thumbnail === "edit");
   const openRail = (next: DashboardRail) => {
     if (next === "settings" && isSettingsView(view())) return;
     setView(next === "settings" && auth.isGuest() ? "settings" : RAIL_HOME[next]);
@@ -860,6 +865,9 @@ export function DashboardPage() {
                     <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("twitch-bot")}>
                       <PageLink view="twitch-bot" />
                     </Show>
+                    <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("vods")}>
+                      <PageLink view="vod-settings" />
+                    </Show>
                   </DashboardSidebarSection>
                   <DashboardSidebarSection title={t("Workspace")}>
                     <PageLink view="workspace" />
@@ -989,6 +997,9 @@ export function DashboardPage() {
                       <Match when={view() === "usage"}>
                         <DashboardUsageView />
                       </Match>
+                      <Match when={view() === "vod-settings"}>
+                        <VodSettingsView />
+                      </Match>
                       <Match when={view() === "twitch-bot"}>
                         <TwitchBotSettingsView />
                       </Match>
@@ -1014,7 +1025,7 @@ export function DashboardPage() {
               {/* The Assistant from any page; its own boundary, so the page never waits for it. */}
               <div class="contents max-md:hidden">
                 <Suspense>
-                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods" || (view() === "new-post" && params.thumbnail === "edit")} onExpand={() => setView("agent")} />
+                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods" || ((view() === "new-post" || view() === "vod-settings") && params.thumbnail === "edit")} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
               <Suspense>

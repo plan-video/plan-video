@@ -62,7 +62,8 @@ export async function fetchStreamChat(vod: string, from: number, to: number, { s
 }
 
 /** A chatter's name colour as text on the page: pulled toward the theme's text colour, so white or navy names still read. */
-export const nameColor = (color: string | undefined) => (color ? `color-mix(in oklab, ${color} 65%, var(--color-foreground))` : undefined);
+export const nameColor = (color: string | undefined, dark = 65) =>
+  color ? `light-dark(color-mix(in oklab, ${color} 65%, var(--color-foreground)), color-mix(in oklab, ${color} ${dark}%, var(--color-foreground)))` : undefined;
 
 /** Bots streamers commonly run, by name; anything else named "…bot" counts too. */
 const BOTS = new Set(["nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "botrix", "botrixoficial", "sery_bot", "kofistreambot", "soundalerts", "pokemoncommunitygame", "kickbot", "blerp", "own3d"]);

@@ -157,24 +157,38 @@ export async function broadcastDetail(vod: string): Promise<BroadcastDetail> {
 /** Whether this browser plays a stream's HLS playlist itself: Chrome and Safari do, Firefox doesn't. */
 export const playsStreams = () => typeof document !== "undefined" && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
 
-/** The broadcast's 720p playlist on Twitch, for a <video> to play straight from there. */
+/** The broadcast's 1080p playlist on Twitch (or the nearest below), for a <video> to play straight from there. */
 export async function playlistOf(vod: string): Promise<string> {
   return ((await (await clips(`play?${new URLSearchParams({ vod })}`)).json()) as { url: string }).url;
 }
 
 const frames = new Map<string, Promise<string>>();
+const fetched = new Map<string, string | null>();
 /** A frame of the broadcast at `at` seconds, as an object URL for a canvas. */
 export function frameOf(vod: string, at: number): Promise<string> {
   const key = `${vod}:${Math.round(at)}`;
   let found = frames.get(key);
   if (!found) {
-    found = clips(`frame?${new URLSearchParams({ vod, at: String(Math.round(at)) })}`).then(async (response) => URL.createObjectURL(await response.blob()));
-    found.catch(() => frames.delete(key));
-    if (frames.size > 200) frames.clear();
+    found = clips(`frame?${new URLSearchParams({ vod, at: String(Math.round(at)) })}`).then(async (response) => {
+      const url = URL.createObjectURL(await response.blob());
+      fetched.set(key, url);
+      return url;
+    });
+    found.catch(() => {
+      frames.delete(key);
+      fetched.set(key, null);
+    });
+    if (frames.size > 200) {
+      frames.clear();
+      fetched.clear();
+    }
     frames.set(key, found);
   }
   return found;
 }
+
+/** A frame `frameOf` already fetched (null if it failed), so a card built again shows it at once instead of loading it. */
+export const frameIfFetched = (vod: string, at: number): string | null | undefined => fetched.get(`${vod}:${Math.round(at)}`);
 
 const pictures = new Map<string, Promise<string>>();
 /** A template picture as an object URL. */
@@ -248,6 +262,26 @@ export async function loadStreams(channels: readonly string[]): Promise<VodStrea
   return (data ?? []) as VodStream[];
 }
 
+/** The video made from a moment: one with its stretch, or one cut longer or shorter under its name. */
+export function partOfMoment<P extends Pick<VodPart, "start_s" | "end_s" | "label">>(moment: Pick<VodMoment, "start_s" | "end_s" | "title">, parts: readonly P[]): P | undefined {
+  return (
+    parts.find((part) => part.start_s === moment.start_s && part.end_s === moment.end_s) ??
+    parts.find((part) => part.label === moment.title && part.start_s < moment.end_s && part.end_s > moment.start_s)
+  );
+}
+
+/** A heard stream's moments not yet made into one of its videos, in stream order. */
+export function momentsLeft<M extends Pick<VodMoment, "stream_id" | "start_s" | "end_s" | "title">>(
+  stream: Pick<VodStream, "id" | "channel_id" | "vod">,
+  moments: readonly M[],
+  parts: readonly Pick<VodPart, "channel_id" | "vod" | "start_s" | "end_s" | "label">[],
+): M[] {
+  const made = parts.filter((part) => part.vod === stream.vod && part.channel_id === stream.channel_id);
+  return moments
+    .filter((moment) => moment.stream_id === stream.id && !partOfMoment(moment, made))
+    .sort((a, b) => a.start_s - b.start_s);
+}
+
 export async function loadMoments(streams: readonly string[]): Promise<VodMoment[]> {
   if (!streams.length) return [];
   const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
@@ -260,6 +294,70 @@ export async function hearStream(channel: string, vod: string, stream: StreamFac
   const { error } = await db().rpc("hear_vod_stream", { channel, vod, stream, seconds: Math.round(seconds) });
   if (error) failed(error);
   void clips("kick", { method: "POST" }).catch(() => {});
+}
+
+/** Stops a stream being heard. One that hadn't started gives its stream back to the month's allowance. */
+export async function stopHearing(stream: string): Promise<void> {
+  const { error } = await db().rpc("stop_vod_stream", { stream });
+  if (error) failed(error);
+}
+
+/** Seconds the clips server takes to hear a second of stream, and to pick the moments once it's all heard. */
+export const HEARING_PACE = 15 / 600;
+export const FINDING_SECONDS = 180;
+const PACE_KEY = "plan.vod-studio.pace";
+
+/** The pace streams were last heard at on this device, or the usual one. */
+export function loadHearingPace(): number {
+  try {
+    const saved = Number(localStorage.getItem(PACE_KEY));
+    return saved > 0.001 && saved < 1 ? saved : HEARING_PACE;
+  } catch {
+    return HEARING_PACE;
+  }
+}
+
+/** Halfway from the pace expected to the one seen, so one slow stream doesn't throw the next guess. */
+export function learnHearingPace(seen: number) {
+  if (!(seen > 0.001 && seen < 1)) return;
+  try {
+    localStorage.setItem(PACE_KEY, String((loadHearingPace() + seen) / 2));
+  } catch {
+    // Without storage every stream is guessed from the usual pace.
+  }
+}
+
+type Heard = Pick<VodStream, "id" | "state" | "seconds" | "heard_s" | "created_at">;
+
+/**
+ * About how many seconds until a stream's moments show, at `pace` seconds per second of stream; null once it's
+ * done. A person's streams are heard one at a time, so a waiting one also waits for the `others` queued before it.
+ */
+export function hearingLeft(stream: Heard, pace: number, others: readonly Heard[] = []): number | null {
+  if (stream.state === "finding") return FINDING_SECONDS;
+  if (stream.state !== "waiting" && stream.state !== "hearing") return null;
+  const own = Math.max(0, stream.seconds - stream.heard_s) * pace + FINDING_SECONDS;
+  if (stream.state !== "waiting") return own;
+  const ahead = others.filter((other) => other.id !== stream.id && (other.state === "hearing" || other.state === "finding" || (other.state === "waiting" && other.created_at < stream.created_at)));
+  return ahead.reduce((sum, other) => sum + (hearingLeft(other, pace) ?? 0), own);
+}
+
+/**
+ * The pace a stream is being heard at, from the steps in `heard_s` as they're seen: null until two are. The
+ * first count seen may be minutes old, so timing starts at the first step.
+ */
+export function watchHearing() {
+  let seen: number | null = null;
+  let first: { at: number; heard: number } | null = null;
+  let pace: number | null = null;
+  return (heard: number, at = Date.now()): number | null => {
+    if (seen !== null && heard > seen) {
+      if (!first) first = { at, heard };
+      else pace = (at - first.at) / 1000 / (heard - first.heard);
+    }
+    seen = heard;
+    return pace;
+  };
 }
 
 /** Up to three stretches of a heard stream about `question`, kept as its moments. */
@@ -402,6 +500,25 @@ export function nextPart(seconds: number, chapters: readonly Chapter[], partEnds
   const game = chapters.find((chapter) => chapter.start <= start && start < chapter.end)?.game;
   const change = chapters.find((chapter) => chapter.start >= start + 60 && chapter.game !== game)?.start ?? length;
   return { start, end: Math.min(length, change, start + LONGEST_PART) };
+}
+
+/** Videos of the lengths asked for, one after another from `from`; whatever is left of the stream is the last. */
+export function splitByLengths(seconds: number, from: number, lengths: readonly number[]): VodRange[] {
+  const length = Math.round(seconds);
+  if (length < 1) return [];
+  let start = Math.max(0, Math.min(Math.round(from), length - 60));
+  const parts: VodRange[] = [];
+  for (const each of lengths) {
+    if (length - start < 60) break;
+    const end = Math.min(length, start + Math.min(LONGEST_PART, Math.max(60, Math.round(each))));
+    parts.push({ start, end, label: "" });
+    start = end;
+  }
+  const last = parts.at(-1);
+  if (start >= length) return parts;
+  if (last && length - start < SHORTEST_TAIL && length - last.start <= LONGEST_PART) last.end = length;
+  else parts.push(...evenly(start, length, ""));
+  return parts;
 }
 
 /** As services/clips/vods.mjs splits a stream for automatic replays. */

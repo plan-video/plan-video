@@ -8,7 +8,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import Shuffle from "lucide-solid/icons/shuffle";
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -234,7 +234,7 @@ export function ThumbnailEditor(props: {
   };
 
   const [game, setGame] = createSignal<Game>(props.design.character?.game ?? gameOf(props.input.facts.game) ?? "lol");
-  const [characters] = createResource(game, (one) => loadCharacters(one).catch(() => null));
+  const characters = settled(game, (one) => loadCharacters(one).catch(() => null), true);
   const [query, setQuery] = createSignal("");
   const isPicked = (one: Character) => props.design.character?.game === one.game && props.design.character.id === one.id;
   const pick = (one: Character | null) => change({ character: one && { game: one.game, id: one.id, art: one.art } });
@@ -248,7 +248,7 @@ export function ThumbnailEditor(props: {
   });
 
   // The background: a moment of the stream, peeked at from its storyboard while the strip is dragged.
-  const [board] = createResource(
+  const board = settled(
     () => props.input.sources,
     (sources) => sources.storyboard().catch(() => null),
   );
@@ -443,21 +443,23 @@ export function ThumbnailEditor(props: {
               <Search class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <input class={cx(FIELD, "pl-8")} value={query()} placeholder={t("Search")} aria-label={t("Search")} onInput={(event) => setQuery(event.currentTarget.value)} />
             </label>
-            <div class="-m-1 grid max-h-[14.5rem] grid-cols-6 gap-1.5 overflow-y-auto p-1">
-              <Show when={!query()}>
-                <button type="button" class={cx(CELL, "aspect-square", !props.design.character && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.character} title={t("None")} aria-label={t("None")} onClick={() => pick(null)}>
-                  <Ban class="size-4" />
-                </button>
-              </Show>
-              <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 17 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
-                <For each={listed()} fallback={<p class="col-span-6 py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
-                  {(one) => (
-                    <button type="button" title={one.name} aria-label={one.name} aria-pressed={isPicked(one)} class={cx(CELL, "aspect-square", isPicked(one) && PICKED)} onClick={() => pick(one)}>
-                      <img src={one.icon} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
-                    </button>
-                  )}
-                </For>
-              </Show>
+            <div class="-m-1 max-h-[14.5rem] overflow-y-auto p-1">
+              <div class="grid grid-cols-6 gap-1.5">
+                <Show when={!query()}>
+                  <button type="button" class={cx(CELL, "aspect-square", !props.design.character && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.character} title={t("None")} aria-label={t("None")} onClick={() => pick(null)}>
+                    <Ban class="size-4" />
+                  </button>
+                </Show>
+                <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 17 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
+                  <For each={listed()} fallback={<p class="col-span-6 py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
+                    {(one) => (
+                      <button type="button" title={one.name} aria-label={one.name} aria-pressed={isPicked(one)} class={cx(CELL, "aspect-square", isPicked(one) && PICKED)} onClick={() => pick(one)}>
+                        <img src={one.icon} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
+                      </button>
+                    )}
+                  </For>
+                </Show>
+              </div>
             </div>
           </div>
 
@@ -502,10 +504,27 @@ function WordsField(props: { label: string; value: string; most: number; onInput
   );
 }
 
+/**
+ * What `fetch` gives for `source`, fetched again when it changes. A resource would suspend the page around the
+ * editor on every fetch, blanking it. Until the first answer, and with `clear` while a new one loads, it's undefined.
+ */
+function settled<S, T>(source: () => S, fetch: (source: S) => Promise<T>, clear = false) {
+  const [value, setValue] = createSignal<T>();
+  let turn = 0;
+  createEffect(
+    on(source, (one) => {
+      const mine = ++turn;
+      if (clear) setValue(undefined);
+      void fetch(one).then((next) => mine === turn && setValue(() => next));
+    }),
+  );
+  return value;
+}
+
 /** A picture's address, loaded again whenever `load` asks for a different one. */
 function useUrl(load: () => Promise<string | null>) {
-  const [url] = createResource(load, (loading) => loading.catch(() => null));
-  return () => url.latest ?? null;
+  const url = settled(load, (loading) => loading.catch(() => null));
+  return () => url() ?? null;
 }
 
 function PictureTile(props: { picture: ThumbPicture; input: ThumbInput; active: boolean; onClick(): void; onForget(): void }): JSX.Element {

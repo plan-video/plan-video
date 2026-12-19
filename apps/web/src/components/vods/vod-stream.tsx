@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
+import { useNavigate, useSearchParams } from "@solidjs/router";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
 import { toast } from "somoto";
 
 import { SCAN_SAYS, SCAN_TITLE } from "@/components/clips/find-clips";
+import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { PageToggle } from "@/components/dashboard/page-toggle";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,21 +26,36 @@ import {
   type StreamFacts,
   type VodRange,
   type VodSplit,
+  splitByLengths,
   splitStream,
 } from "@/lib/vod-studio";
 
 import { VodCut, type CutRange } from "./vod-cut";
 import { MomentMark, StreamMoments } from "./vod-moments";
-import { FIELD_HINT, FIELD_LABEL, PILL_MUTED, PILL_PRIMARY, StretchBadges, StretchFrame, VodPartCard, streamLine } from "./vod-parts";
-import { settingsOf, useVods } from "./vod-shared";
+import { FIELD_HINT, FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, StretchFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
+import { momentOfCut, publishRoute, settingsOf, useVods } from "./vod-shared";
 
 const SPLITS = [
   { value: "whole" as const, label: msg("Whole") },
   { value: "category" as const, label: msg("By category") },
   { value: "hours" as const, label: msg("Every few hours") },
 ];
-const HOURS = [1, 2, 3, 4, 6, 8, 12];
-const everyHours = (count: number | undefined) => (count ? t("{count, plural, one {Every hour} other {Every # hours}}", { count }) : "");
+/** 0 is Custom: a length for each video. */
+const HOURS = [1, 2, 3, 4, 6, 8, 12, 0];
+const everyHours = (count: number | undefined) => (count === 0 ? t("Custom") : count ? t("{count, plural, one {Every hour} other {Every # hours}}", { count }) : "");
+const LENGTHS = [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480, 600, 720].map((minutes) => minutes * 60);
+const MOST_LENGTHS = 20;
+const SPLIT_CARD = "flex min-w-0 items-center gap-2 rounded-lg border p-1.5";
+const STEP = "grid h-full w-6 place-items-center text-[15px] text-(--plane-text-secondary) outline-none hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
+
+/** A frame from the middle of a part, small, as the split's cards show it. */
+function SplitFrame(props: { vod: string; range: VodRange | undefined; fallback: string | null; dim?: boolean }) {
+  return (
+    <span class="relative aspect-video w-16 shrink-0 overflow-hidden rounded-[4px] bg-(--plane-layer-3)">
+      <Show when={props.range}>{(range) => <StretchFrame vod={props.vod} start={range().start} end={range().end} fallback={props.fallback} dim={props.dim} />}</Show>
+    </span>
+  );
+}
 const PANE_SECTION = "flex flex-col gap-3 border-t border-(--plane-border-subtle) pt-6 first:border-t-0 first:pt-0";
 const VIEWS = [
   { value: "videos" as const, label: msg("Videos") },
@@ -93,10 +109,13 @@ function StreamPage(props: { detail: BroadcastDetail }) {
   const settings = () => settingsOf(vods.channel());
   const [split, setSplit] = createSignal<VodSplit>(settings().split === "manual" ? "whole" : settings().split);
   const [hours, setHours] = createSignal(settings().hours);
+  const [custom, setCustom] = createSignal(false);
+  const [lengths, setLengths] = createSignal([3600]);
   const [params] = useSearchParams<{ cut?: string }>();
   const [editing, setEditing] = createSignal<CutRange | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [view, setView] = createSignal<"videos" | "moments">("videos");
+  const [hoveredChapter, setHoveredChapter] = createSignal<number | null>(null);
 
   const heard = () => vods.streams().find((one) => one.vod === stream().id && one.channel_id === vods.channel()?.id);
   const moments = createMemo(() => vods.moments().filter((moment) => moment.stream_id === heard()?.id).sort((a, b) => a.start_s - b.start_s));
@@ -114,8 +133,9 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       .sort((a, b) => a.start_s - b.start_s),
   );
   const drafts = createMemo(() => {
-    const ranges = splitStream(seconds(), props.detail.chapters, split(), hours());
     const from = cutsWaiting() ? waitingEnds() : null;
+    if (split() === "hours" && custom()) return splitByLengths(seconds(), from ?? 0, lengths());
+    const ranges = splitStream(seconds(), props.detail.chapters, split(), hours());
     return from === null ? ranges : ranges.map((range) => (range.start === 0 && range.end - from >= 60 ? { ...range, start: from } : range));
   });
 
@@ -159,12 +179,14 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       }
     });
 
-  const saveRange = (range: CutRange) =>
+  const navigate = useNavigate();
+  const saveRange = (range: CutRange, publish = false) =>
     act(async () => {
       const channel = vods.channel();
       if (!channel) return;
-      await savePart(channel.id, stream().id, factsOfStream(props.detail), { id: range.id ?? undefined, start: range.start, end: range.end, label: range.label });
-      vods.go({ cut: null });
+      const id = await savePart(channel.id, stream().id, factsOfStream(props.detail), { id: range.id ?? undefined, start: range.start, end: range.end, label: range.label });
+      if (publish) navigate(publishRoute({ id }));
+      else vods.go({ cut: null });
     });
 
   const keepDrafts = () =>
@@ -177,13 +199,16 @@ function StreamPage(props: { detail: BroadcastDetail }) {
   // The part being cut is in the address, so Back closes it; a new one starts as the stream's first ten minutes.
   createEffect(
     on(
-      () => params.cut,
-      (cut) => {
+      // A moment opened from a link may arrive after the page does.
+      [() => params.cut, () => moments().some((one) => one.id === momentOfCut(params.cut))] as const,
+      ([cut]) => {
         if (!cut || stream().live) return setEditing(null);
         if (cut === "new") {
           const { start, end } = nextPart(seconds(), props.detail.chapters, saved().map((part) => part.end_s), cutsWaiting() ? waitingEnds() : null);
           return setEditing({ id: null, start, end, label: "" });
         }
+        const moment = moments().find((one) => one.id === momentOfCut(cut));
+        if (moment) return setEditing({ id: null, start: moment.start_s, end: moment.end_s, label: moment.title });
         const part = saved().find((one) => one.id === cut);
         setEditing(part ? { id: part.id, start: part.start_s, end: part.end_s, label: part.label } : null);
       },
@@ -196,7 +221,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       fallback={
         <div class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
           <section class="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
-            <div class="mx-auto flex w-full max-w-[1180px] flex-col gap-8 px-8 pt-8 pb-12 max-lg:px-4 max-lg:pt-5">
+            <div class="flex w-full flex-col gap-8 px-8 pt-8 pb-12 max-lg:px-4 max-lg:pt-5">
               <div class="flex items-start gap-4 max-sm:flex-col">
                 <div class="min-w-0 flex-1">
                   <h2 class={cx(SCAN_TITLE, "line-clamp-2 break-words")} title={stream().title}>
@@ -221,6 +246,8 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                   ranges={ranges()}
                   moments={moments()}
                   waitingEnds={cutsWaiting() ? waitingEnds() : null}
+                  hovered={hoveredChapter()}
+                  onHover={setHoveredChapter}
                 />
 
                 <div class="flex">
@@ -241,9 +268,12 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                             <article class="flex min-w-0 flex-col gap-3">
                               <div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">
                                 <StretchFrame vod={stream().id} start={range.start} end={range.end} fallback={stream().thumb ?? null} />
-                                <StretchBadges start={range.start} end={range.end} />
+                                <LengthBadge start={range.start} end={range.end} />
                               </div>
-                              <p class="truncate px-0.5 text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
+                              <div class="min-w-0 px-0.5">
+                                <p class="truncate text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
+                                <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{stretchOf(range.start, range.end)}</p>
+                              </div>
                             </article>
                           )}
                         </For>
@@ -269,8 +299,12 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                         <Show when={split() === "hours"}>
                           <Select<number>
                             options={HOURS}
-                            value={hours()}
-                            onChange={(count) => count && setHours(count)}
+                            value={custom() ? 0 : hours()}
+                            onChange={(count) => {
+                              if (count === null || count === undefined) return;
+                              setCustom(count === 0);
+                              if (count) setHours(count);
+                            }}
                             gutter={4}
                             itemComponent={(item) => <SelectItem item={item.item}>{everyHours(item.item.rawValue)}</SelectItem>}
                           >
@@ -281,9 +315,68 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                               <SelectContent />
                             </SelectPortal>
                           </Select>
-                        </Show>
-                        <Show when={split() === "category"}>
-                          <p class={FIELD_HINT}>{t("One video for each game or category, from Twitch's chapters.")}</p>
+                          <Show when={custom()}>
+                            <ol class="flex flex-col gap-2">
+                              <Index each={lengths()}>
+                                {(each, index) => {
+                                  const range = () => drafts()[index];
+                                  const step = (by: number) => {
+                                    const at = LENGTHS.findIndex((one) => one >= each());
+                                    const next = LENGTHS[Math.max(0, Math.min(LENGTHS.length - 1, (at < 0 ? LENGTHS.length - 1 : at) + by))]!;
+                                    setLengths(lengths().map((one, place) => (place === index ? next : one)));
+                                  };
+                                  return (
+                                    <li class={cx(SPLIT_CARD, "border-transparent bg-(--plane-layer-1)", !range() && "opacity-50")}>
+                                      <SplitFrame vod={stream().id} range={range()} fallback={stream().thumb ?? null} />
+                                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span class="truncate text-[13px] font-medium text-foreground">{t("Part {n}", { n: index + 1 })}</span>
+                                        <span class="truncate text-xs text-muted-foreground tabular-nums">{range() ? stretchOf(range()!.start, range()!.end) : "–"}</span>
+                                      </span>
+                                      <span role="group" aria-label={t("Part {n}", { n: index + 1 })} class="flex h-8 shrink-0 items-center rounded-lg border border-(--border-input)">
+                                        <button type="button" class={STEP} aria-label={t("Shorter")} disabled={each() <= LENGTHS[0]!} onClick={() => step(-1)}>
+                                          −
+                                        </button>
+                                        <span class="min-w-10 text-center text-[13px] font-medium text-foreground tabular-nums">{lengthOf(each())}</span>
+                                        <button type="button" class={STEP} aria-label={t("Longer")} disabled={each() >= LENGTHS.at(-1)!} onClick={() => step(1)}>
+                                          +
+                                        </button>
+                                      </span>
+                                      <button
+                                        type="button"
+                                        class="grid h-7 w-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:invisible"
+                                        aria-label={t("Remove {name}", { name: t("Part {n}", { n: index + 1 }) })}
+                                        disabled={lengths().length === 1}
+                                        onClick={() => setLengths(lengths().filter((_, place) => place !== index))}
+                                      >
+                                        <Icon name="close-remove-small" class="size-4" />
+                                      </button>
+                                    </li>
+                                  );
+                                }}
+                              </Index>
+                              <For each={drafts().slice(lengths().length)}>
+                                {(rest) => (
+                                  <li class={cx(SPLIT_CARD, "border-dashed border-(--plane-border-strong)")}>
+                                    <SplitFrame vod={stream().id} range={rest} fallback={stream().thumb ?? null} dim />
+                                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                      <span class="truncate text-[13px] font-medium text-(--plane-text-secondary)">{t("The rest of the stream")}</span>
+                                      <span class="truncate text-xs text-muted-foreground tabular-nums">{stretchOf(rest.start, rest.end)}</span>
+                                    </span>
+                                    <span class="shrink-0 pr-2 text-[13px] text-muted-foreground tabular-nums">{lengthOf(rest.end - rest.start)}</span>
+                                  </li>
+                                )}
+                              </For>
+                            </ol>
+                            <button
+                              type="button"
+                              class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-(--plane-border-strong) text-[13px] font-medium text-(--plane-text-secondary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50"
+                              disabled={drafts().length <= lengths().length || lengths().length >= MOST_LENGTHS}
+                              onClick={() => setLengths([...lengths(), 3600])}
+                            >
+                              <Icon name="plus-add-small" class="size-4" />
+                              {t("Add a part")}
+                            </button>
+                          </Show>
                         </Show>
                       </section>
 
@@ -306,8 +399,12 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                           <span class={FIELD_LABEL}>{t("Chapters")}</span>
                           <ul class="-mx-1.5 -mt-1 flex flex-col gap-0.5">
                             <For each={props.detail.chapters}>
-                              {(chapter) => (
-                                <li class="flex min-w-0 items-center gap-3 rounded-lg p-1.5" title={`${chapter.game} · ${clockOf(chapter.start)} – ${clockOf(chapter.end)}`}>
+                              {(chapter, index) => (
+                                <li
+                                  class={cx("flex min-w-0 items-center gap-3 rounded-lg p-1.5 transition-colors", hoveredChapter() === index() && "bg-(--plane-layer-2)")}
+                                  onPointerEnter={() => setHoveredChapter(index())}
+                                  onPointerLeave={() => setHoveredChapter(null)}
+                                >
                                   <BoxArt src={chapter.art} class="h-14" />
                                   <span class="flex min-w-0 flex-col gap-0.5">
                                     <span class="truncate text-sm text-foreground">{chapter.game || t("Stream")}</span>
@@ -352,6 +449,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
           onChange={(next) => setEditing({ ...range(), ...next })}
           onCancel={() => vods.go({ cut: null })}
           onSave={() => void saveRange(range())}
+          onPublish={momentOfCut(params.cut) ? () => void saveRange(range(), true) : undefined}
         />
       )}
     </Show>
@@ -365,11 +463,15 @@ function Timeline(props: {
   ranges: VodRange[];
   moments: VodMoment[];
   waitingEnds: number | null;
+  hovered: number | null;
+  onHover: (index: number | null) => void;
 }) {
   const at = (seconds: number) => `${(Math.max(0, Math.min(props.seconds, seconds)) / Math.max(1, props.seconds)) * 100}%`;
   /** One video from where the stream starts to its end needs no row of its own. */
   const wholeStream = () => props.ranges.length === 1 && props.ranges[0].start <= (props.waitingEnds ?? 0) && props.ranges[0].end >= props.seconds;
   const width = (start: number, end: number) => (end < props.seconds ? `calc(${at(end - start)} - 4px)` : at(end - start));
+  /** Twitch's seek bar: chapters split by a hairline gap, and never thinner than a sliver. */
+  const chapterWidth = (start: number, end: number) => `max(3px, ${end < props.seconds ? `calc(${at(end - start)} - 3px)` : at(end - start)})`;
 
   return (
     <div class="flex flex-col gap-2 select-none">
@@ -388,37 +490,63 @@ function Timeline(props: {
         <div class="relative h-6">
           <For each={props.ranges}>
             {(range, index) => (
-              <div class="@container absolute inset-y-0 flex items-center justify-center rounded-md bg-(--plane-layer-2) text-[12px] font-medium text-muted-foreground tabular-nums" style={{ left: at(range.start), width: width(range.start, range.end) }}>
-                <span class="hidden truncate px-2 @min-[4.5rem]:block">{t("Part {n}", { n: index() + 1 })}</span>
-                <span class="@min-[4.5rem]:hidden">{index() + 1}</span>
+              <div
+                class="absolute inset-y-0 flex items-center justify-center rounded-md bg-(--plane-layer-2) text-[12px] font-medium text-muted-foreground tabular-nums"
+                style={{ left: at(range.start), width: width(range.start, range.end) }}
+                title={t("Part {n}", { n: index() + 1 })}
+              >
+                {index() + 1}
               </div>
             )}
           </For>
         </div>
       </Show>
-      <div class="relative h-16">
+      <div class="relative h-[3.75rem]" onPointerLeave={() => props.onHover(null)}>
         <For each={props.chapters}>
-          {(chapter) => (
-            <div
-              class="@container absolute inset-y-0 flex items-center gap-3 overflow-hidden rounded-lg bg-(--plane-layer-2) px-1.5 inset-ring inset-ring-(--plane-border-subtle)"
-              style={{ left: at(chapter.start), width: width(chapter.start, chapter.end) }}
-              title={`${chapter.game} · ${clockOf(chapter.start)} – ${clockOf(chapter.end)}`}
-            >
-              <BoxArt src={chapter.art} class="hidden h-12 max-w-full @min-[1.5rem]:block" />
-              <span class="hidden min-w-0 flex-col gap-0.5 @min-[8rem]:flex">
-                <span class="truncate text-[13px] font-medium text-foreground">{chapter.game || t("Stream")}</span>
-                <span class="truncate text-[12px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
-              </span>
-            </div>
-          )}
+          {(chapter, index) => {
+            const lit = () => props.hovered === index();
+            return (
+              <div
+                class="@container absolute inset-y-0 flex flex-col gap-2"
+                style={{ left: at(chapter.start), width: chapterWidth(chapter.start, chapter.end) }}
+                onPointerEnter={() => props.onHover(index())}
+              >
+                <span class={cx("mt-1 h-1.5 shrink-0 rounded-full transition-colors", lit() ? "bg-foreground" : "bg-muted-foreground/40")} />
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <BoxArt src={chapter.art} class="hidden h-10 @min-[2rem]:block" />
+                  <span class="hidden min-w-0 flex-col @min-[8rem]:flex">
+                    <span class={cx("truncate text-[13px] font-medium transition-colors", lit() ? "text-foreground" : "text-foreground/80")}>{chapter.game || t("Stream")}</span>
+                    <span class="truncate text-[12px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
+                  </span>
+                </span>
+              </div>
+            );
+          }}
         </For>
         <Show when={props.waitingEnds}>
           {(until) => (
             <div
-              class="pointer-events-none absolute inset-y-0 left-0 rounded-l-lg bg-[repeating-linear-gradient(135deg,transparent_0_4px,color-mix(in_oklab,var(--foreground)_18%,transparent)_4px_6px)]"
+              class="pointer-events-none absolute top-1 left-0 h-1.5 rounded-l-full bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--plane-layer-1)_3px_5px)]"
               style={{ width: at(until()) }}
               title={t("Waiting screen, cut")}
             />
+          )}
+        </Show>
+        <Show when={props.hovered !== null && props.chapters[props.hovered!]}>
+          {(chapter) => (
+            <div
+              class="pointer-events-none absolute bottom-full z-10 mb-1 flex w-64 items-center gap-3 rounded-xl bg-(--plane-layer-1) p-2 shadow-lg inset-ring inset-ring-(--plane-border-subtle)"
+              style={{ left: `clamp(0px, calc(${at((chapter().start + chapter().end) / 2)} - 8rem), calc(100% - 16rem))` }}
+            >
+              <BoxArt src={chapter().art} class="h-14" />
+              <span class="flex min-w-0 flex-col gap-0.5">
+                <span class="truncate text-sm font-medium text-foreground">{chapter().game || t("Stream")}</span>
+                <span class="truncate text-[13px] text-muted-foreground tabular-nums">
+                  {clockOf(chapter().start)} – {clockOf(chapter().end)}
+                </span>
+                <span class="truncate text-[13px] text-muted-foreground">{spokenLength(chapter().end - chapter().start)}</span>
+              </span>
+            </div>
           )}
         </Show>
       </div>

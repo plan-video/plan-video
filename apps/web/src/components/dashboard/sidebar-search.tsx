@@ -59,6 +59,7 @@ const PAGES: SearchPage[] = [
   { view: "emails", name: msg("Emails"), section: msg("Settings"), icon: "email", also: msg("Notifications") },
   { view: "workspace", name: msg("Workspace"), section: msg("Settings"), icon: "home" },
   { view: "connections", name: msg("Connections"), section: msg("Settings"), icon: "link" },
+  { view: "vod-settings", name: "VOD Studio", section: msg("Settings"), icon: "tv-play" },
   { view: "twitch-bot", name: msg("Twitch bot"), section: msg("Settings"), icon: "scissors", also: msg("Chat commands") },
   { view: "settings", name: msg("General"), section: msg("Settings"), icon: "settings" },
   { view: "storage", name: msg("Storage"), section: msg("Settings"), icon: "cloud" },

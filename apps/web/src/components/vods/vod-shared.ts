@@ -11,7 +11,7 @@ import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, t
 import type { Storyboard } from "@/lib/stream-clips";
 import type { ThumbSources } from "@/lib/vod-thumbnail";
 
-export type VodTab = "publish" | "streams" | "settings";
+export type VodTab = "publish" | "streams";
 
 export type VodContext = {
   userId(): string | undefined;
@@ -85,6 +85,10 @@ export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label
     channel: channel?.twitch_name || channel?.twitch_login || "",
   };
 }
+
+/** A moment opens in the cutting view under this `cut`, until it's saved as a part. */
+export const momentCut = (moment: Pick<VodMoment, "id">) => `moment-${moment.id}`;
+export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment-") ? cut.slice("moment-".length) : null);
 
 /** New post, set to send this part to YouTube. */
 export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&vod=${encodeURIComponent(part.id)}`;
