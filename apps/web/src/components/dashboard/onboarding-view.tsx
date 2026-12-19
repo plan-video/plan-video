@@ -388,7 +388,12 @@ export function DashboardOnboardingView(props: { onDone(view?: DashboardView): v
                     next();
                   }}
                 >
-                  <div role="radiogroup" aria-label={t("Platform")} class="grid h-11 grid-cols-3 gap-0.5 rounded-[8px] bg-(--plane-layer-3) p-1">
+                  <div role="radiogroup" aria-label={t("Platform")} class="relative grid h-11 grid-cols-3 gap-0.5 rounded-[8px] bg-(--plane-layer-3) p-1">
+                    <span
+                      aria-hidden="true"
+                      class="absolute inset-y-1 left-1 w-[calc((100%-12px)/3)] rounded-[6px] bg-(--plane-layer-transparent-active) transition-transform duration-200 ease-out motion-reduce:transition-none"
+                      style={{ transform: `translateX(calc(${STREAM_SOURCES.indexOf(streamSource())} * (100% + 2px)))` }}
+                    />
                     <For each={STREAM_SOURCES}>
                       {(source) => (
                         <button
@@ -397,8 +402,9 @@ export function DashboardOnboardingView(props: { onDone(view?: DashboardView): v
                           aria-checked={streamSource() === source}
                           class={cx(
                             SEGMENT,
+                            "relative",
                             streamSource() === source
-                              ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
+                              ? "text-(--plane-text-primary)"
                               : "text-(--plane-text-secondary) hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary)",
                           )}
                           onClick={() => setStreamSource(source)}
