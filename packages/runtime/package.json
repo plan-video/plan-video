@@ -26,7 +26,7 @@
     "animejs": "^4.4.1",
     "colord": "^2.14.1",
     "koota": "^0.6.6",
-    "mediabunny": "^1.66.5"
+    "mediabunny": "^1.66.7"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",
