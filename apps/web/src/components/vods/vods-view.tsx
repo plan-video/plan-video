@@ -72,6 +72,24 @@ function loginOf(text: string): string {
   return (match?.[1] ?? trimmed).toLowerCase();
 }
 
+const channelKey = (space: string) => `plan.vods-channel.${space}`;
+
+function storedChannel(space: string): string | null {
+  try {
+    return localStorage.getItem(channelKey(space));
+  } catch {
+    return null;
+  }
+}
+
+function rememberChannel(space: string, id: string) {
+  try {
+    localStorage.setItem(channelKey(space), id);
+  } catch {
+    // Private windows can refuse storage; the page then opens on the first channel.
+  }
+}
+
 /** VOD Studio's channels, parts and allowance, for its own page and for its page in Settings. */
 export function createVods() {
   const auth = useAuth();
@@ -87,7 +105,12 @@ export function createVods() {
   const [loaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
 
-  const channel = () => channels().find((one) => one.id === params.channel) ?? channels()[0] ?? null;
+  const [lastChannel, setLastChannel] = createSignal<string | null>(null);
+
+  const channel = () => {
+    const list = channels();
+    return list.find((one) => one.id === params.channel) ?? list.find((one) => one.id === lastChannel()) ?? list[0] ?? null;
+  };
   const refresh = async () => {
     const person = userId();
     if (!person) return;
@@ -116,6 +139,7 @@ export function createVods() {
         return;
       }
       try {
+        setLastChannel(storedChannel(space));
         setChannels(await loadChannels(space));
         await refresh();
         const plan = await supabase?.from("user_data").select("trial_until").eq("id", person).maybeSingle();
@@ -126,6 +150,12 @@ export function createVods() {
       } finally {
         setLoaded(true);
       }
+    }),
+  );
+
+  createEffect(
+    on(channel, (one) => {
+      if (one) rememberChannel(workspace(), one.id);
     }),
   );
 
