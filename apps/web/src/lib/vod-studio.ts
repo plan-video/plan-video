@@ -150,8 +150,16 @@ export async function twitchChannelInfo(login: string): Promise<{ channel: Twitc
   return (await clips(`channel?${new URLSearchParams({ login })}`)).json();
 }
 
-export async function broadcastDetail(vod: string): Promise<BroadcastDetail> {
-  return (await clips(`stream?${new URLSearchParams({ vod })}`)).json();
+const details = new Map<string, Promise<BroadcastDetail>>();
+/** Kept for the session: the breadcrumb, the stream page and its thumbnails all read it. */
+export function broadcastDetail(vod: string): Promise<BroadcastDetail> {
+  let found = details.get(vod);
+  if (!found) {
+    found = clips(`stream?${new URLSearchParams({ vod })}`).then((response) => response.json() as Promise<BroadcastDetail>);
+    found.catch(() => details.delete(vod));
+    details.set(vod, found);
+  }
+  return found;
 }
 
 /** Whether this browser plays a stream's HLS playlist itself: Chrome and Safari do, Firefox doesn't. */

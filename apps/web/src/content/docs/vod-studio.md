@@ -44,9 +44,10 @@ VOD Studio can listen to a whole stream and pick the parts worth a video of thei
 Hearing a long stream takes a while: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream:
 
 - Press its picture or title to watch it, with the stream's chat beside it. Drag its ends, or type a start and end, to cut it shorter or make it longer, then press **Add to videos** or **Publish**.
-- **Publish** opens it in New post, like any part.
-- **Add to videos** keeps it with the stream's other parts, to publish later. It moves up to the stream's videos in **To publish**.
-- **Dismiss**, under **⋯**, hides it.
+- Or press **⋯** beside its title, for the same without watching:
+  - **Publish** opens it in New post, like any part.
+  - **Add to videos** keeps it with the stream's other parts, to publish later. It moves up to the stream's videos in **To publish**.
+  - **Dismiss** hides it.
 
 While it listens, VOD Studio also watches the stream for the matches you play, such as each League of Legends game or Valorant match. Every match becomes a moment of its own, from its loading screen to its victory or defeat, so you can publish one video per match. It goes by what's on screen, so a match is cut a few seconds early rather than late. Games without separate matches, and quick ones like online chess, get none.
 

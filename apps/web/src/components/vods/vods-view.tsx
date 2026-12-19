@@ -24,6 +24,7 @@ import { t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
 import { supabase } from "@/lib/supabase";
 import {
+  broadcastDetail,
   MOST_CHANNELS,
   addChannel,
   allowanceOf,
@@ -209,10 +210,12 @@ export function DashboardVodsView() {
     return here.filter((part) => part.state === "suggested").length + heard.reduce((sum, one) => sum + momentsLeft(one, context.moments(), here).length, 0);
   });
 
+  const [streamDetail] = createResource(() => params.stream, (vod) => broadcastDetail(vod).catch(() => null));
+  const streamName = () => (streamDetail.state === "ready" && streamDetail()?.stream.title) || t("Stream");
   const crumbs = () => {
     const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ stream: null }) }];
     if (!params.stream) return list;
-    return params.cut ? [...list, { label: t("Stream"), onClick: () => go({ cut: null }) }, { label: params.cut === "new" ? t("Add a part") : momentOfCut(params.cut) ? t("Moment") : t("Change its start and end") }] : [...list, { label: t("Stream") }];
+    return params.cut ? [...list, { label: streamName(), onClick: () => go({ cut: null }) }, { label: params.cut === "new" ? t("Add a part") : momentOfCut(params.cut) ? t("Moment") : t("Change its start and end") }] : [...list, { label: streamName() }];
   };
 
   return (

@@ -12,7 +12,7 @@ import { toast } from "somoto";
 import { PageToggle } from "@/components/dashboard/page-toggle";
 import { planeButton } from "@/components/dashboard/plane-button";
 import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import {
@@ -33,7 +33,7 @@ import {
   type VodStream,
 } from "@/lib/vod-studio";
 
-import { FIELD_HINT, FIELD_LABEL, LengthBadge, MoreMenu, PILL_PRIMARY, SMALL_MUTED, SMALL_PRIMARY, StretchFrame, stretchOf } from "./vod-parts";
+import { FIELD_HINT, FIELD_LABEL, LengthBadge, MoreMenu, PILL_PRIMARY, SMALL_MUTED, StretchFrame, stretchOf } from "./vod-parts";
 import { momentCut, publishRoute, stateOf, useVods } from "./vod-shared";
 
 type Kind = "all" | "found" | "asked";
@@ -310,7 +310,7 @@ export function StreamMoments(props: { vod: string; seconds: number; facts: Stre
       </Match>
       <Match when={props.heard}>
         <div class="flex flex-col gap-5">
-          <AskBar value={question()} busy={asking()} onInput={setQuestion} onSubmit={submit} />
+          <AskBar class="w-full max-w-[640px]" value={question()} busy={asking()} onInput={setQuestion} onSubmit={submit} />
 
           <Show when={props.moments.some((moment) => moment.asked)}>
             <div class="flex">
@@ -382,43 +382,46 @@ function MomentCard(props: { moment: VodMoment; vod: string; facts: StreamFacts;
         </span>
         <LengthBadge start={props.moment.start_s} end={props.moment.end_s} />
       </button>
-      <div class="flex min-w-0 flex-col gap-1 px-0.5">
-        <span class={cx("flex min-w-0 items-center gap-1.5 text-xs", props.moment.asked ? "text-primary" : "text-muted-foreground")}>
-          <MomentMark asked={!!props.moment.asked} class="size-1.5" />
-          <span class="truncate">{props.moment.asked ? t("You asked: {question}", { question: props.moment.asked }) : t("Found for you")}</span>
-          <span class="shrink-0 text-muted-foreground tabular-nums">· {stretchOf(props.moment.start_s, props.moment.end_s)}</span>
-        </span>
-        <button type="button" class="line-clamp-2 rounded-sm text-left text-sm font-medium text-foreground outline-none hover:underline focus-ring" title={props.moment.reason || undefined} onClick={open}>
-          {props.moment.title}
-        </button>
-      </div>
-      <div class="flex items-center gap-1.5 px-0.5">
-        <Show
-          when={part()}
-          fallback={
-            <>
-              <button type="button" class={SMALL_PRIMARY} disabled={busy()} onClick={() => void publish()}>
+      <div class="flex min-w-0 items-start gap-2 px-0.5">
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <button type="button" class="line-clamp-2 rounded-sm text-left text-sm font-medium text-foreground outline-none hover:underline focus-ring" title={props.moment.reason || undefined} onClick={open}>
+            {props.moment.title}
+          </button>
+          <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <Show when={props.moment.asked}>
+              {(asked) => (
+                <>
+                  <MomentMark asked class="size-1.5" />
+                  <span class="truncate text-primary">{t("You asked: {question}", { question: asked() })}</span>
+                  <span class="shrink-0">·</span>
+                </>
+              )}
+            </Show>
+            <span class="shrink-0">{stretchOf(props.moment.start_s, props.moment.end_s)}</span>
+            <Show when={part()}>
+              {(found) => (
+                <span class={cx("truncate", found().state === "failed" && "text-destructive")}>· {found().state === "suggested" ? t("In Videos") : stateOf(found())}</span>
+              )}
+            </Show>
+          </span>
+        </div>
+        <Show when={!part() || part()!.state === "suggested"}>
+          <div class="-mt-1 -mr-1.5 shrink-0">
+            <MoreMenu>
+              <DropdownMenuItem tone="neutral" disabled={busy()} onSelect={() => void publish()}>
                 {t("Publish")}
-              </button>
-              <button type="button" class={SMALL_MUTED} disabled={busy()} onClick={() => void add()}>
-                {t("Add to videos")}
-              </button>
-              <MoreMenu>
+              </DropdownMenuItem>
+              <Show when={!part()}>
+                <DropdownMenuItem tone="neutral" disabled={busy()} onSelect={() => void add()}>
+                  {t("Add to videos")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem tone="neutral" disabled={busy()} onSelect={() => void dismiss()}>
                   {t("Dismiss")}
                 </DropdownMenuItem>
-              </MoreMenu>
-            </>
-          }
-        >
-          {(found) => (
-            <Show when={found().state === "suggested"} fallback={<span class={cx("text-xs", found().state === "failed" ? "text-destructive" : "text-muted-foreground")}>{stateOf(found())}</span>}>
-              <button type="button" class={SMALL_PRIMARY} disabled={busy()} onClick={() => void publish()}>
-                {t("Publish")}
-              </button>
-              <span class="text-xs text-muted-foreground">{t("In Videos")}</span>
-            </Show>
-          )}
+              </Show>
+            </MoreMenu>
+          </div>
         </Show>
       </div>
     </article>
