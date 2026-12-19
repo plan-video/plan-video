@@ -11,6 +11,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { PageToggle } from "@/components/dashboard/page-toggle";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import {
@@ -31,8 +32,8 @@ import {
 } from "@/lib/vod-studio";
 
 import { VodCut, type CutRange } from "./vod-cut";
-import { MomentMark, StreamMoments } from "./vod-moments";
-import { FIELD_HINT, FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, StretchFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
+import { StreamMoments } from "./vod-moments";
+import { FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, StretchFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
 import { momentOfCut, publishRoute, settingsOf, useVods } from "./vod-shared";
 
 const SPLITS = [
@@ -243,6 +244,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                 <Timeline
                   seconds={seconds()}
                   chapters={props.detail.chapters}
+                  view={view()}
                   ranges={ranges()}
                   moments={moments()}
                   waitingEnds={cutsWaiting() ? waitingEnds() : null}
@@ -383,13 +385,23 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                       <Show when={waitingEnds()}>
                         {(from) => (
                           <section class={PANE_SECTION}>
-                            <span class={FIELD_LABEL}>{t("Waiting screen")}</span>
+                            <Tooltip placement="top-start">
+                              <TooltipTrigger
+                                as="span"
+                                tabIndex={0}
+                                class={cx(FIELD_LABEL, "self-start cursor-help border-b border-dotted border-(--plane-text-placeholder) pb-px outline-none focus-ring")}
+                              >
+                                {t("Waiting screen")}
+                              </TooltipTrigger>
+                              <TooltipPortal>
+                                <TooltipContent class="block max-w-64 py-1.5 text-wrap">
+                                  {cutsWaiting()
+                                    ? t("You start talking at {at}, so the first video starts there.", { at: clockOf(from()) })
+                                    : t("The first video starts at 0:00, with the waiting screen.")}
+                                </TooltipContent>
+                              </TooltipPortal>
+                            </Tooltip>
                             <PageToggle label={t("Waiting screen")} options={WAITING} value={cutsWaiting() ? "cut" : "keep"} onChange={(waiting) => void setWaiting(waiting)} even />
-                            <p class={FIELD_HINT}>
-                              {cutsWaiting()
-                                ? t("You start talking at {at}, so the first video starts there.", { at: clockOf(from()) })
-                                : t("The first video starts at 0:00, with the waiting screen.")}
-                            </p>
                           </section>
                         )}
                       </Show>
@@ -456,86 +468,70 @@ function StreamPage(props: { detail: BroadcastDetail }) {
   );
 }
 
-/** The broadcast end to end: its categories below, its videos above. */
+/** The broadcast end to end on one plain track, its categories as segments, showing only what the tab below is about. */
 function Timeline(props: {
   seconds: number;
   chapters: readonly Chapter[];
+  view: "videos" | "moments";
   ranges: VodRange[];
   moments: VodMoment[];
   waitingEnds: number | null;
   hovered: number | null;
   onHover: (index: number | null) => void;
 }) {
+  let track!: HTMLDivElement;
   const at = (seconds: number) => `${(Math.max(0, Math.min(props.seconds, seconds)) / Math.max(1, props.seconds)) * 100}%`;
-  /** One video from where the stream starts to its end needs no row of its own. */
+  /** One video from where the stream starts to its end needs no frame of its own. */
   const wholeStream = () => props.ranges.length === 1 && props.ranges[0].start <= (props.waitingEnds ?? 0) && props.ranges[0].end >= props.seconds;
-  const width = (start: number, end: number) => (end < props.seconds ? `calc(${at(end - start)} - 4px)` : at(end - start));
-  /** Twitch's seek bar: chapters split by a hairline gap, and never thinner than a sliver. */
-  const chapterWidth = (start: number, end: number) => `max(3px, ${end < props.seconds ? `calc(${at(end - start)} - 3px)` : at(end - start)})`;
+  /** Segments split by a hairline gap, as on Twitch's seek bar, and never thinner than a sliver. */
+  const span = (start: number, end: number, gap: number) => `max(3px, ${end < props.seconds ? `calc(${at(end - start)} - ${gap}px)` : at(end - start)})`;
+  const chapterAt = (event: PointerEvent) => {
+    const box = track.getBoundingClientRect();
+    const seconds = ((event.clientX - box.left) / Math.max(1, box.width)) * props.seconds;
+    const index = props.chapters.findIndex((chapter) => seconds >= chapter.start && seconds < chapter.end);
+    props.onHover(index < 0 ? null : index);
+  };
 
   return (
-    <div class="flex flex-col gap-2 select-none">
-      <Show when={props.moments.length}>
-        <div class="relative h-3 text-foreground">
-          <For each={props.moments}>
-            {(moment) => (
-              <span class="absolute top-0.5 -translate-x-1/2" style={{ left: at(moment.start_s) }} title={`${moment.title} · ${clockOf(moment.start_s)} – ${clockOf(moment.end_s)}`}>
-                <MomentMark asked={!!moment.asked} />
-              </span>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={!wholeStream()}>
-        <div class="relative h-6">
-          <For each={props.ranges}>
-            {(range, index) => (
-              <div
-                class="absolute inset-y-0 flex items-center justify-center rounded-md bg-(--plane-layer-2) text-[12px] font-medium text-muted-foreground tabular-nums"
-                style={{ left: at(range.start), width: width(range.start, range.end) }}
-                title={t("Part {n}", { n: index() + 1 })}
-              >
-                {index() + 1}
-              </div>
-            )}
-          </For>
-        </div>
-      </Show>
-      <div class="relative h-[3.75rem]" onPointerLeave={() => props.onHover(null)}>
+    <div class="flex flex-col select-none" onPointerLeave={() => props.onHover(null)}>
+      <div ref={track} class="relative h-9" onPointerMove={chapterAt}>
         <For each={props.chapters}>
-          {(chapter, index) => {
-            const lit = () => props.hovered === index();
-            return (
-              <div
-                class="@container absolute inset-y-0 flex flex-col gap-2"
-                style={{ left: at(chapter.start), width: chapterWidth(chapter.start, chapter.end) }}
-                onPointerEnter={() => props.onHover(index())}
-              >
-                <span class={cx("mt-1 h-1.5 shrink-0 rounded-full transition-colors", lit() ? "bg-foreground" : "bg-muted-foreground/40")} />
-                <span class="flex min-w-0 items-center gap-2.5">
-                  <BoxArt src={chapter.art} class="hidden h-10 @min-[2rem]:block" />
-                  <span class="hidden min-w-0 flex-col @min-[8rem]:flex">
-                    <span class={cx("truncate text-[13px] font-medium transition-colors", lit() ? "text-foreground" : "text-foreground/80")}>{chapter.game || t("Stream")}</span>
-                    <span class="truncate text-[12px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
-                  </span>
-                </span>
-              </div>
-            );
-          }}
+          {(chapter, index) => (
+            <div
+              class={cx("absolute inset-y-0 rounded-lg transition-colors", props.hovered === index() ? "bg-foreground/13" : "bg-foreground/8")}
+              style={{ left: at(chapter.start), width: span(chapter.start, chapter.end, 2) }}
+            />
+          )}
         </For>
         <Show when={props.waitingEnds}>
           {(until) => (
             <div
-              class="pointer-events-none absolute top-1 left-0 h-1.5 rounded-l-full bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--plane-layer-1)_3px_5px)]"
+              class="pointer-events-none absolute inset-y-0 left-0 min-w-1.5 rounded-l-lg bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--foreground)_18%,transparent)_0_3px,transparent_3px_6px)]"
               style={{ width: at(until()) }}
               title={t("Waiting screen, cut")}
             />
           )}
         </Show>
+        <Show when={props.view === "videos" && !wholeStream()}>
+          <For each={props.ranges}>
+            {(range) => <div class="pointer-events-none absolute inset-y-0 rounded-lg inset-ring-2 inset-ring-primary" style={{ left: at(range.start), width: span(range.start, range.end, 2) }} />}
+          </For>
+        </Show>
+        <Show when={props.view === "moments"}>
+          <For each={props.moments}>
+            {(moment) => (
+              <span
+                class={cx("absolute top-1/2 size-[7px] -translate-1/2 rounded-full ring-2 ring-(--plane-surface-1)/90", moment.asked ? "bg-primary" : "bg-foreground")}
+                style={{ left: at(moment.start_s) }}
+                title={`${moment.title} · ${clockOf(moment.start_s)} – ${clockOf(moment.end_s)}`}
+              />
+            )}
+          </For>
+        </Show>
         <Show when={props.hovered !== null && props.chapters[props.hovered!]}>
           {(chapter) => (
             <div
-              class="pointer-events-none absolute bottom-full z-10 mb-1 flex w-64 items-center gap-3 rounded-xl bg-(--plane-layer-1) p-2 shadow-lg inset-ring inset-ring-(--plane-border-subtle)"
+              class="pointer-events-none absolute bottom-full z-20 mb-2 flex w-64 items-center gap-3 rounded-xl bg-(--plane-layer-1) p-2 shadow-lg inset-ring inset-ring-(--plane-border-subtle)"
               style={{ left: `clamp(0px, calc(${at((chapter().start + chapter().end) / 2)} - 8rem), calc(100% - 16rem))` }}
             >
               <BoxArt src={chapter().art} class="h-14" />
@@ -550,9 +546,22 @@ function Timeline(props: {
           )}
         </Show>
       </div>
-      <div class="flex justify-between text-[12px] text-muted-foreground tabular-nums">
-        <span>{props.waitingEnds === null ? "0:00" : t("0:00 · waiting screen until {at}, cut", { at: clockOf(props.waitingEnds) })}</span>
-        <span>{clockOf(props.seconds)}</span>
+      <div class="relative mt-2.5 h-10">
+        <For each={props.chapters}>
+          {(chapter, index) => (
+            <div
+              class="@container absolute inset-y-0 flex min-w-0 items-center gap-2.5"
+              style={{ left: at(chapter.start), width: span(chapter.start, chapter.end, 2) }}
+              onPointerEnter={() => props.onHover(index())}
+            >
+              <BoxArt src={chapter.art} class="hidden h-10 @min-[2rem]:block" />
+              <span class="hidden min-w-0 flex-col @min-[8rem]:flex">
+                <span class={cx("truncate text-[13px] font-medium transition-colors", props.hovered === index() ? "text-foreground" : "text-foreground/80")}>{chapter.game || t("Stream")}</span>
+                <span class="truncate text-[12px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
+              </span>
+            </div>
+          )}
+        </For>
       </div>
     </div>
   );
