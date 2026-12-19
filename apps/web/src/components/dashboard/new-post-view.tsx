@@ -659,7 +659,9 @@ const keptKey = (part: string) => `plan.vod-draft.${part}`;
 
 function keptVod(part: string): KeptVod | null {
   try {
-    return JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
+    const kept = JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
+    // Kept before the design gained a part, it's brought up to date as a saved one is.
+    return kept && { ...kept, template: kept.template && designOf(kept.template) };
   } catch {
     return null;
   }
@@ -1868,9 +1870,11 @@ function VodPartCard(props: { draft: VodDraft }) {
       </div>
       <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
         <span class="text-xs text-foreground">{t("Thumbnail")}</span>
+        <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />
+        <span class="flex-1" />
         <Show when={props.draft.thumb === "template" && props.draft.template}>
-          <Button variant="secondary" class="button-type" onClick={() => setParams({ thumbnail: "edit" })}>
-            {t("Edit thumbnail")}
+          <Button variant="secondary" class="button-type" aria-label={t("Edit thumbnail")} onClick={() => setParams({ thumbnail: "edit" })}>
+            {t("Edit")}
           </Button>
         </Show>
         <Show when={props.draft.thumb === "upload"}>
@@ -1879,8 +1883,6 @@ function VodPartCard(props: { draft: VodDraft }) {
             <input type="file" accept="image/jpeg,image/png" class="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => pick(event.currentTarget.files?.[0])} />
           </label>
         </Show>
-        <span class="flex-1" />
-        <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />
       </div>
     </div>
   );
