@@ -17,7 +17,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { createProjectMarquee } from "@/components/dashboard/project-marquee";
 import { CLIPS_CHANNELS_KEY, CLIPS_SHOWN_KEY, CLIPS_TAB_KEY, PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuPortal, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -1851,7 +1851,7 @@ function ClippingCard(props: { now: Clipping; list: boolean }) {
   );
 }
 
-const SCAN_BUTTON = cx(SCAN_PILL, "bg-muted text-foreground inset-ring inset-ring-(--plane-border-subtle) hover:bg-(--plane-border-subtle)");
+const SCAN_BUTTON = buttonVariants({ variant: "secondary", class: SCAN_PILL });
 
 function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
   const { steps, current, detail, leftText, fill } = scanProgress(() => props.scan);
@@ -1902,12 +1902,15 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
             >
               {(src) => <img src={src()} alt="" class={cx("absolute inset-0 size-full object-cover transition-opacity duration-500", !drawn() && "opacity-0")} onLoad={() => setDrawn(true)} />}
             </Show>
+            <p class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-[14px] bg-black/60 py-[5px] pr-2.5 pl-2 text-[13px] leading-[18px] text-white/90 max-sm:bottom-2 max-sm:left-2 max-sm:max-w-[calc(100%-1rem)]">
+              <Icon name="bell" class="-my-px size-5" />
+              {t("You can leave, we’ll let you know")}
+            </p>
           </div>
           <p role="status" class="sr-only">
             {steps()[current()]}
           </p>
           <UpNext class="-mx-3 max-sm:-mx-2" />
-          <p class="text-[14px] leading-5 text-pretty text-muted-foreground">{t("You can leave this page: your clips will be here when they’re ready.")}</p>
         </div>
         <div class={SCAN_FOOT}>
           <div class="flex min-w-0 items-center gap-4 px-2 max-sm:flex-wrap max-sm:gap-3 max-sm:px-1">
@@ -1918,8 +1921,8 @@ function Scanning(props: { scan: Scan; onStop(): void; onAdd(): void }) {
               </Show>
             </div>
             {/* Where Find clips has its buttons, so the pane's foot doesn't move as one becomes the other. */}
-            <div class="flex shrink-0 items-center gap-2 max-sm:ml-auto">
-              <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "gap-1.5 pl-4")}>
+            <div class="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:*:justify-center max-sm:*:first:flex-1">
+              <button type="button" onClick={props.onAdd} class={cx(SCAN_BUTTON, "pl-3")}>
                 <Icon name="plus-add" class="size-4" />
                 {t("Add another stream")}
               </button>

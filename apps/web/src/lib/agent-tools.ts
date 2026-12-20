@@ -4,7 +4,7 @@
 
 // The same handlers as the MCP posting tools, so a post the agent schedules is the one the New post form would make.
 
-import { analyticsTool, DapiError, isDapiError, listMediaTool, toolByName, type ToolName } from "@plan.video/dapi";
+import { analyticsTool, DapiError, isDapiError, listMediaTool, readDocsTool, toolByName, type ToolName } from "@plan.video/dapi";
 import type { User } from "@supabase/supabase-js";
 
 import { readAnalytics } from "@/lib/agent-analytics";
@@ -35,11 +35,13 @@ const HANDLERS = {
   vod_moments: vodMoments,
   save_vod_part: saveVodPart,
   publish_vod_part: publishVodPart,
+  read_docs: async (args: { query?: string; page?: string }) => (await import("@/lib/docs-search")).readDocs(args),
 } as const;
 
-const OWN_SCHEMAS: Record<string, { input: typeof analyticsTool.input | typeof listMediaTool.input }> = {
+const OWN_SCHEMAS: Record<string, { input: typeof analyticsTool.input | typeof listMediaTool.input | typeof readDocsTool.input }> = {
   [analyticsTool.name]: analyticsTool,
   [listMediaTool.name]: listMediaTool,
+  [readDocsTool.name]: readDocsTool,
 };
 
 export type AgentToolName = keyof typeof HANDLERS;
@@ -71,6 +73,7 @@ const LABELS: Record<AgentToolName, { running: string; done: string; failed: str
   vod_moments: { running: msg("Looking for moments"), done: msg("Looked for moments"), failed: msg("Couldn't look for moments") },
   save_vod_part: { running: msg("Making a part"), done: msg("Made a part"), failed: msg("Didn't make a part") },
   publish_vod_part: { running: msg("Sending a part to YouTube"), done: msg("Sent a part to YouTube"), failed: msg("Didn't send a part to YouTube") },
+  read_docs: { running: msg("Reading the docs"), done: msg("Read the docs"), failed: msg("Couldn't read the docs") },
 };
 
 export function toolLabel(name: string, status: StepStatus): string {

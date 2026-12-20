@@ -17,3 +17,4 @@ export { checkTikTokCreator, promotionFlags, tiktokConsent, PROMOTION_QUESTION, 
 export type { TikTokCreatorRules, TikTokPromotion } from "./tiktok";
 export { analytics as analyticsTool } from "./tools/analytics";
 export { listMedia as listMediaTool } from "./tools/library";
+export { readDocs as readDocsTool } from "./tools/docs";

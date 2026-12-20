@@ -133,7 +133,7 @@ export function ScanStrip(props: { scan: Scan; onOpen(): void }) {
           </p>
           <p class="min-h-[1.25em] truncate text-[13px] text-muted-foreground tabular-nums">{line()}</p>
         </div>
-        <Button variant="secondary" class="h-8 rounded-full px-3.5 text-[13px]" onClick={props.onOpen}>
+        <Button variant="secondary" class="h-8 px-3 text-[13px]" onClick={props.onOpen}>
           {t("Open")}
         </Button>
         <span class="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/5">

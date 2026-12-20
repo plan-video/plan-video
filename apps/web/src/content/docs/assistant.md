@@ -1,4 +1,4 @@
-The **Assistant** is the chat built into the dashboard. Tell it what you want to post, and it writes, plans and schedules it for you.
+The **Assistant** is the chat built into the dashboard. Tell it what you want to post, and it writes, plans and schedules it for you. Ask it how anything in plan.video works, and it answers from these docs.
 
 ## Open it
 
@@ -17,6 +17,7 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 - Write posts, and save them as drafts or schedule them
 - Copy, change and delete posts
 - Publish a post when you ask
+- Answer questions about plan.video from these docs, with a link to the page
 - Find moments in your Twitch streams, and send them to YouTube with [VOD Studio](/docs/vod-studio)
 
 ## What it can't do

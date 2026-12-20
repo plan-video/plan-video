@@ -77,6 +77,25 @@
     }
   },
   {
+    "name": "read_docs",
+    "description": "Search plan.video's help docs, or read one of their pages. Call this before answering how plan.video works or how to do something in it: features, plans and limits, connecting accounts, each network's rules, failed posts, the editor, Clip Studio, agents. Answer from what it returns, and link the page it came from by its url. With query, returns the sections that match best; with page, the whole page.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "description": "What to look for, in English words the docs would use, such as \"repeat a post\" or \"TikTok photo posts\".",
+          "type": "string",
+          "maxLength": 200
+        },
+        "page": {
+          "description": "A page from an earlier result, such as create-a-post, to read all of it.",
+          "type": "string",
+          "maxLength": 60
+        }
+      }
+    }
+  },
+  {
     "name": "schedule_post",
     "description": "Save a post on the plan.video calendar. A scheduled post goes out on its own at its day and time, from plan.video's servers, even with the app closed, once it has synced to the account, so the app has to stay open until then. A draft stays until the user schedules it. Pass platforms and a caption, then either a future day and time or draft true. Call social_accounts first, and pass account ids when a platform has more than one account. Attach a video, or pictures for a carousel, from the library with media. A platform whose publishes is false in social_schema is only kept on the calendar.",
     "input_schema": {
