@@ -5170,5 +5170,10 @@
   "Nobody talks here.": "ここでは誰も話していません。",
   "Looking for words": "言葉を探しています",
   "Looked for words": "言葉を探しました",
-  "Couldn't look for words": "言葉を探せませんでした"
+  "Couldn't look for words": "言葉を探せませんでした",
+  "Stream title": "配信タイトル",
+  "Part": "パート",
+  "Every video": "すべての動画",
+  "Every stream": "すべての配信",
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "配信が終わるたびに、その動画は公開待ちに入ります。公開するまで何も投稿されません。"
 }

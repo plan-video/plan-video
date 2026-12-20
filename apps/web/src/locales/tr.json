@@ -5170,5 +5170,10 @@
   "Nobody talks here.": "Burada kimse konuşmuyor.",
   "Looking for words": "Kelimeler aranıyor",
   "Looked for words": "Kelimeler arandı",
-  "Couldn't look for words": "Kelimeler aranamadı"
+  "Couldn't look for words": "Kelimeler aranamadı",
+  "Stream title": "Yayın başlığı",
+  "Part": "Bölüm",
+  "Every video": "Her video",
+  "Every stream": "Her yayın",
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Her yayından sonra videoları Yayınlanacaklar'da bekler. Sen yayınlayana kadar hiçbir şey gitmez."
 }

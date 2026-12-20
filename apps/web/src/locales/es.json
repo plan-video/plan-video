@@ -5172,5 +5172,10 @@
   "Nobody talks here.": "Aquí no habla nadie.",
   "Looking for words": "Buscando palabras",
   "Looked for words": "Buscó palabras",
-  "Couldn't look for words": "No pudo buscar palabras"
+  "Couldn't look for words": "No pudo buscar palabras",
+  "Stream title": "Título del directo",
+  "Part": "Parte",
+  "Every video": "Cada vídeo",
+  "Every stream": "Cada directo",
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Después de cada directo, sus vídeos esperan en Por publicar. No sale nada hasta que lo publiques."
 }

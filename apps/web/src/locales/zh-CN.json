@@ -5170,5 +5170,10 @@
   "Nobody talks here.": "这里没人说话。",
   "Looking for words": "正在查找话语",
   "Looked for words": "已查找话语",
-  "Couldn't look for words": "无法查找话语"
+  "Couldn't look for words": "无法查找话语",
+  "Stream title": "直播标题",
+  "Part": "段",
+  "Every video": "每个视频",
+  "Every stream": "每场直播",
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "每场直播结束后，它的视频会在待发布中等待。在你发布之前，不会发出任何内容。"
 }

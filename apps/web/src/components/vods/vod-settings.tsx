@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
@@ -12,14 +12,15 @@ import { PageToggle } from "@/components/dashboard/page-toggle";
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection, DashboardTitledSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
 import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
-import { TextField, TextFieldInput, TextFieldLabel, TextFieldTextArea } from "@/components/ui/text-field";
+import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
-import { type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
+import { clockOf, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
 import { designOf, photosOf, type ThumbDesign, type ThumbInput } from "@/lib/vod-thumbnail";
 import { isSharedId } from "@/lib/workspaces";
 
 import { ThumbnailEditor, ThumbnailPreview } from "./thumbnail-editor";
+import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
 import { PILL_PRIMARY } from "./vod-parts";
 import { VodCtx, factsOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
@@ -139,14 +140,17 @@ function ChannelSettings() {
   createEffect(on(() => vods.channel()?.id, () => edit(false), { defer: true }));
 
   /** The latest stream stands in for {title}, {game} and the frames while the template is made. */
+  const latest = createMemo(() =>
+    vods
+      .parts()
+      .filter((part) => part.channel_id === vods.channel()?.id)
+      .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0],
+  );
   const sample = () => {
     const channel = vods.channel();
-    const latest = vods
-      .parts()
-      .filter((part) => part.channel_id === channel?.id)
-      .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
+    const part = latest();
     const photos = photosOf(settings().pictures).map((one) => one.id);
-    if (latest) return { input: { facts: factsOf(latest, channel, vods.parts()), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0 } satisfies ThumbInput, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+    if (part) return { input: { facts: factsOf(part, channel, vods.parts()), sources: sourcesOf(part.vod, part.start_s, part.end_s), photos, turn: 0 } satisfies ThumbInput, suggest: `${part.stream.title ?? ""} ${part.label}` };
     return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 } satisfies ThumbInput, suggest: "" };
   };
 
@@ -175,103 +179,142 @@ function ChannelSettings() {
       <DashboardPageHeader>
         <ChannelSwitch />
       </DashboardPageHeader>
-      <DashboardScrollView>
-        <DashboardSurfaceSection title="YouTube">
-          <DashboardInfoActionRow
-            title={t("YouTube channel")}
-            description={t("Where its videos go. You can pick another for one video when you publish it.")}
-            action={
-              <Show
-                when={accounts().length}
-                fallback={
-                  <Button variant="secondary" class="shrink-0" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
-                    {t("Connect YouTube")}
-                  </Button>
-                }
-              >
-                <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-56 max-sm:w-full" />
-              </Show>
-            }
-          />
-        </DashboardSurfaceSection>
-
-        <DashboardSurfaceSection title={t("Streams")}>
-          <DashboardDividedStack>
-            <Toggle checked={vods.channel()!.automatic} onChange={(on) => void vods.setAutomatic(on).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))} class="flex items-center gap-4">
-              <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-                <span class="block text-foreground">{t("Automatic replays")}</span>
-                <span class="mt-1 block text-muted-foreground">{t("After each stream, its videos wait in To publish, split the way you pick below. Nothing goes out until you publish it.")}</span>
-              </SwitchLabel>
-              <SwitchInput aria-label={t("Automatic replays")} />
-              <SwitchControl variant="compact">
-                <SwitchThumb variant="compact" />
-              </SwitchControl>
-            </Toggle>
-            <DashboardInfoActionRow
-              layout="responsive-md"
-              title={t("Split each stream")}
-              description={settings().split === "manual" ? t("Each stream waits as one part for you to cut.") : settings().split === "category" ? t("One video for each game or category, from Twitch's chapters.") : t("Streams over 12 hours go up in parts, as YouTube asks.")}
-              action={
-                <div class="flex max-w-full min-w-0 flex-wrap items-center gap-2 overflow-x-auto">
-                  <Show when={settings().split === "hours"}>
-                    <select
-                      class="h-7 rounded-md border border-(--border-input) bg-transparent px-2 text-xs text-foreground outline-none focus-ring"
-                      value={settings().hours}
-                      onChange={(event) => void save({ hours: Number(event.currentTarget.value) })}
-                      aria-label={t("Hours a video")}
-                    >
-                      <For each={HOURS}>{(count) => <option value={count}>{t("{count, plural, one {Every hour} other {Every # hours}}", { count })}</option>}</For>
-                    </select>
-                  </Show>
-                  <PageToggle label={t("Split each stream")} options={SPLITS} value={settings().split} onChange={(split: VodSplit) => void save({ split })} />
+      <div class="@container min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 @4xl:max-w-5xl">
+          <DashboardTitledSection title={t("Every video")}>
+            <DashboardSurfaceCard class="grid gap-6 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+              <div class="flex flex-col gap-3">
+                <Show
+                  when={usesTemplate()}
+                  fallback={<div class="grid aspect-video w-full place-items-center rounded-lg bg-(--plane-layer-2) px-6 text-center text-xs text-muted-foreground">{t("Videos use the thumbnail YouTube picks.")}</div>}
+                >
+                  <div class="relative">
+                    <button type="button" class="block w-full overflow-hidden rounded-lg outline-none focus-ring" aria-label={t("Edit thumbnail")} onClick={() => edit(true)}>
+                      <ThumbnailPreview design={design()} input={sample().input} class="block rounded-none" />
+                    </button>
+                    <Button variant="secondary" class="absolute bottom-2 left-2" onClick={() => edit(true)}>
+                      {t("Edit thumbnail")}
+                    </Button>
+                  </div>
+                </Show>
+                <div class="flex items-center gap-3">
+                  <span class="min-w-0 flex-1 truncate text-xs font-medium text-(--plane-text-secondary)">{t("Thumbnail")}</span>
+                  <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(designOf(settings().thumbnail)) : leaveToYouTube())} />
                 </div>
-              }
-            />
-            <DashboardInfoActionRow
-              title={t("Waiting screen")}
-              description={settings().waiting === "keep" ? t("Videos start at 0:00, with the waiting screen.") : t("Once a stream is heard, its first video starts when you start talking.")}
-              action={<div class="flex"><PageToggle label={t("Waiting screen")} options={WAITING} value={settings().waiting ?? "cut"} onChange={(waiting) => void save({ waiting })} /></div>}
-            />
-          </DashboardDividedStack>
-        </DashboardSurfaceSection>
-
-        <DashboardTitledSection
-          title={t("Thumbnail")}
-          description={usesTemplate() ? t("Every video starts with this template. Change it for one video when you publish it.") : t("Videos use the thumbnail YouTube picks.")}
-          action={<PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(designOf(settings().thumbnail)) : leaveToYouTube())} />}
-        >
-          <Show when={usesTemplate()}>
-            <DashboardSurfaceCard class="flex flex-col items-start gap-4">
-              <button type="button" class="w-full max-w-md overflow-hidden rounded-lg outline-none focus-ring" aria-label={t("Edit thumbnail")} onClick={() => edit(true)}>
-                <ThumbnailPreview design={design()} input={sample().input} class="block rounded-none" />
-              </button>
-              <Button variant="secondary" onClick={() => edit(true)}>
-                {t("Edit thumbnail")}
-              </Button>
+              </div>
+              <div class="flex min-w-0 flex-col gap-4">
+                <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
+                <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
+                <div class="grid gap-4 @lg:grid-cols-2">
+                  <div class="flex min-w-0 flex-col gap-1.5">
+                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
+                    <Show
+                      when={accounts().length}
+                      fallback={
+                        <Button variant="secondary" class="self-start" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
+                          {t("Connect YouTube")}
+                        </Button>
+                      }
+                    >
+                      <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-full" />
+                    </Show>
+                  </div>
+                  <div class="flex min-w-0 flex-col gap-1.5">
+                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
+                    <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
+                  </div>
+                </div>
+              </div>
             </DashboardSurfaceCard>
-          </Show>
-        </DashboardTitledSection>
+          </DashboardTitledSection>
 
-        <DashboardSurfaceSection title={t("Details")}>
-          <TextField class="flex flex-col gap-1.5">
-            <TextFieldLabel uiSize="compact" class="text-xs font-medium text-(--plane-text-secondary)">
-              {t("Title")}
-            </TextFieldLabel>
-            <TextFieldInput uiSize="compact" value={settings().title} maxlength={200} onChange={(event) => void save({ title: event.currentTarget.value })} onKeyDown={(event) => event.stopPropagation()} />
-            <p class="text-xs text-muted-foreground">{t("{title}, {game}, {date}, {part} and {channel} are filled in for each video.")}</p>
-          </TextField>
-          <TextField class="flex flex-col gap-1.5">
-            <TextFieldLabel uiSize="compact" class="text-xs font-medium text-(--plane-text-secondary)">
-              {t("Description")}
-            </TextFieldLabel>
-            <TextFieldTextArea class="min-h-28 resize-y" value={settings().description} maxlength={5000} onChange={(event) => void save({ description: event.currentTarget.value })} onKeyDown={(event) => event.stopPropagation()} />
-          </TextField>
-          <DashboardInfoActionRow
-            title={t("Visibility")}
-            action={<div class="flex"><PageToggle label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} /></div>}
-          />
-        </DashboardSurfaceSection>
-      </DashboardScrollView>
+          <DashboardSurfaceSection title={t("Every stream")}>
+            <DashboardDividedStack>
+              <Toggle checked={vods.channel()!.automatic} onChange={(on) => void vods.setAutomatic(on).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))} class="flex items-center gap-4">
+                <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
+                  <span class="block text-foreground">{t("Automatic replays")}</span>
+                  <span class="mt-1 block text-muted-foreground">{t("After each stream, its videos wait in To publish. Nothing goes out until you publish it.")}</span>
+                </SwitchLabel>
+                <SwitchInput aria-label={t("Automatic replays")} />
+                <SwitchControl variant="compact">
+                  <SwitchThumb variant="compact" />
+                </SwitchControl>
+              </Toggle>
+              <div class="flex flex-col gap-3">
+                <DashboardInfoActionRow
+                  layout="responsive-md"
+                  title={t("Split each stream")}
+                  description={settings().split === "manual" ? t("Each stream waits as one part for you to cut.") : settings().split === "category" ? t("One video for each game or category, from Twitch's chapters.") : t("Streams over 12 hours go up in parts, as YouTube asks.")}
+                  action={
+                    <div class="flex max-w-full min-w-0 flex-wrap items-center gap-2 overflow-x-auto">
+                      <Show when={settings().split === "hours"}>
+                        <select
+                          class="h-7 rounded-md border border-(--border-input) bg-transparent px-2 text-xs text-foreground outline-none focus-ring"
+                          value={settings().hours}
+                          onChange={(event) => void save({ hours: Number(event.currentTarget.value) })}
+                          aria-label={t("Hours a video")}
+                        >
+                          <For each={HOURS}>{(count) => <option value={count}>{t("{count, plural, one {Every hour} other {Every # hours}}", { count })}</option>}</For>
+                        </select>
+                      </Show>
+                      <PageToggle label={t("Split each stream")} options={SPLITS} value={settings().split} onChange={(split: VodSplit) => void save({ split })} />
+                    </div>
+                  }
+                />
+                <StreamBar split={settings().split} hours={settings().hours} waiting={settings().waiting !== "keep"} seconds={latest()?.stream.seconds} />
+              </div>
+              <DashboardInfoActionRow
+                title={t("Waiting screen")}
+                description={settings().waiting === "keep" ? t("Videos start at 0:00, with the waiting screen.") : t("Once a stream is heard, its first video starts when you start talking.")}
+                action={<div class="flex"><PageToggle label={t("Waiting screen")} options={WAITING} value={settings().waiting ?? "cut"} onChange={(waiting) => void save({ waiting })} /></div>}
+              />
+            </DashboardDividedStack>
+          </DashboardSurfaceSection>
+        </div>
+      </div>
     </Show>
+  );
+}
+
+/** The parts a stream becomes with these settings: the latest stream's own length, or a 10-hour one. */
+function partsOf(split: VodSplit, hours: number, seconds: number): number[] {
+  if (split === "manual") return [seconds];
+  // Twitch's chapters are only known once a stream is cut, so games are shown as a likely three.
+  if (split === "category") return [0.32, 0.47, 0.21].map((share) => share * seconds);
+  const each = split === "hours" ? Math.min(hours * 3600, LONGEST_PART) : LONGEST_PART;
+  const parts: number[] = [];
+  for (let left = seconds; left > 0; left -= each) parts.push(Math.min(each, left));
+  return parts;
+}
+
+const HATCH = "repeating-linear-gradient(135deg, var(--plane-layer-3) 0 4px, transparent 4px 8px)";
+
+function StreamBar(props: { split: VodSplit; hours: number; waiting: boolean; seconds?: number }) {
+  const length = () => (props.seconds && props.seconds > 0 ? props.seconds : 10 * 3600);
+  const parts = () => partsOf(props.split, props.hours, length());
+  // Long enough to read; the real waiting screen is found once a stream is heard.
+  const waiting = () => (props.waiting && props.split !== "manual" ? length() * 0.04 : 0);
+  return (
+    <div aria-hidden="true">
+      <div class="flex h-7 gap-0.5 text-xs font-medium">
+        <Show when={waiting()}>
+          <span class="rounded-md" style={{ flex: waiting(), background: HATCH }} />
+        </Show>
+        <For each={parts()}>
+          {(seconds, index) => (
+            <span
+              class={cx("flex min-w-0 items-center truncate rounded-md px-2", props.split === "manual" ? "text-muted-foreground" : index() % 2 ? "bg-(--plane-accent-primary)/70 text-white" : "bg-(--plane-accent-primary) text-white")}
+              style={{ flex: index() === 0 ? Math.max(0, seconds - waiting()) : seconds, background: props.split === "manual" ? HATCH : undefined }}
+            >
+              <span class="truncate">{props.split === "manual" ? t("Each stream waits as one part for you to cut.") : t("Part {n}", { n: index() + 1 })}</span>
+            </span>
+          )}
+        </For>
+      </div>
+      <div class="mt-1.5 flex justify-between text-xs text-(--plane-text-placeholder) tabular-nums">
+        <span>0:00</span>
+        <span>{clockOf(length())}</span>
+      </div>
+    </div>
   );
 }

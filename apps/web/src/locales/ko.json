@@ -5170,5 +5170,10 @@
   "Nobody talks here.": "여기서는 아무도 말하지 않아요.",
   "Looking for words": "말을 찾는 중",
   "Looked for words": "말을 찾았어요",
-  "Couldn't look for words": "말을 찾지 못했어요"
+  "Couldn't look for words": "말을 찾지 못했어요",
+  "Stream title": "방송 제목",
+  "Part": "파트",
+  "Every video": "모든 영상",
+  "Every stream": "모든 방송",
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "방송이 끝날 때마다 영상이 게시 대기에서 기다립니다. 게시하기 전에는 아무것도 올라가지 않습니다."
 }
