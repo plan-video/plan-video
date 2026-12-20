@@ -13,10 +13,8 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { momentOf, zonedFormat } from "@/lib/time-zone";
 import { clockOf, daysLeft, deletePart, dismissParts, downloadPart, frameIfFetched, frameOf, lengthOf, type VodPart } from "@/lib/vod-studio";
-import { designOf, photosOf, turnOf } from "@/lib/vod-thumbnail";
 
-import { ThumbnailPreview } from "./thumbnail-editor";
-import { dayOf, factsOf, publishRoute, settingsOf, sourcesOf, stateOf, useVods } from "./vod-shared";
+import { dayOf, factsOf, publishRoute, stateOf, useVods } from "./vod-shared";
 
 /** The dashboard's buttons, as Clip Studio sizes them: the page's own (36px), and a smaller one for cards and rows. */
 const PAGE = "h-9 gap-1.5 px-3.5 text-[14px]";
@@ -89,28 +87,8 @@ export function StretchFrame(props: { vod: string; start: number; end: number; f
   );
 }
 
-/** A part still to publish shows the thumbnail it would go out with; the rest show their stretch's frame. */
 function PartFrame(props: { part: VodPart }) {
-  const vods = useVods();
-  const settings = () => settingsOf(vods.channel());
-  const drawn = () => (props.part.state === "suggested" || props.part.state === "failed") && settings().thumbnail !== null;
-  return (
-    <>
-      <StretchFrame vod={props.part.vod} start={props.part.start_s} end={props.part.end_s} fallback={props.part.stream.thumb ?? null} dim={props.part.state === "dismissed"} />
-      <Show when={drawn()}>
-        <ThumbnailPreview
-          design={designOf(settings().thumbnail)}
-          input={{
-            facts: factsOf(props.part, vods.channel(), vods.parts()),
-            sources: sourcesOf(props.part.vod, props.part.start_s, props.part.end_s),
-            photos: photosOf(settings().pictures).map((one) => one.id),
-            turn: turnOf(props.part, vods.parts()),
-          }}
-          class="absolute inset-0 size-full rounded-none bg-transparent"
-        />
-      </Show>
-    </>
-  );
+  return <StretchFrame vod={props.part.vod} start={props.part.start_s} end={props.part.end_s} fallback={props.part.stream.thumb ?? null} dim={props.part.state === "dismissed"} />;
 }
 
 /** The badges over a card's picture: where in the stream, and how long. */
