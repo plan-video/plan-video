@@ -80,12 +80,14 @@ test("an earlier try's finished upload YouTube since turned down fails instead o
   assert.deepEqual(asked, ["GET"]);
 });
 
-test("a video still processing after 90 minutes is taken as posted, and one YouTube has no record of then fails", async (t) => {
+test("a video still processing after 90 minutes is taken as posted, and one YouTube has no record of fails after 10, as when it was deleted there", async (t) => {
   assert.equal((await looked(t, { uploadStatus: "uploaded", privacyStatus: "public" }, { minutes: 91 })).result.state, "sent");
+  t.mock.restoreAll();
+  assert.equal((await looked(t, { uploadStatus: "uploaded", privacyStatus: "public" }, { minutes: 11 })).result.state, "processing");
   t.mock.restoreAll();
   assert.equal((await looked(t, null, { minutes: 1 })).result.state, "processing");
   t.mock.restoreAll();
-  await assert.rejects(looked(t, null, { minutes: 91 }), (error) => error instanceof PublishError && error.retry === false);
+  await assert.rejects(looked(t, null, { minutes: 11 }), (error) => error instanceof PublishError && error.retry === false);
 });
 
 test("a video YouTube kept private, though it was meant to be public, says so; one that went out as asked has no note", async (t) => {

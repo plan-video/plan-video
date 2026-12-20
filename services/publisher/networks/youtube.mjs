@@ -9,6 +9,8 @@ const HOLDS = 16 * 1024 * 1024;
 const IDLE_MS = 2 * 60_000;
 /** Most uploads are processed within minutes; one still going after this is taken as posted, since YouTube hasn't turned it down. */
 const PROCESSING_MS = 90 * 60_000;
+/** YouTube can take a moment to list a video it just took; one still missing after this was deleted there. */
+const MISSING_MS = 10 * 60_000;
 /** How often a long upload says how far it's got, for the dashboard: one small write each time. */
 const REPORT_BYTES = 256 * 1024 * 1024;
 /** YouTube's own limit. */
@@ -222,7 +224,8 @@ export const youtube = {
     const videoId = delivery.publish_id;
     const status = await videoStatus(session.accessToken, videoId);
     const waited = Date.now() - Date.parse(delivery.updated_at);
-    if (status?.uploadStatus !== "processed" && waited < PROCESSING_MS) return { state: "processing", publishId: videoId };
+    if (!status && waited < MISSING_MS) return { state: "processing", publishId: videoId };
+    if (status && status.uploadStatus !== "processed" && waited < PROCESSING_MS) return { state: "processing", publishId: videoId };
     if (!status) throw new PublishError("YouTube doesn't have the video. Check your channel before posting it again.");
     const chosen = post?.youtube ?? {};
     const wanted = privacyOf(chosen);
