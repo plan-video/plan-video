@@ -72,7 +72,7 @@ describe("a channel's designs", () => {
   });
 
   it("starts videos with the built-in design once the template they started with is removed", () => {
-    const lflSaved = { version: "psd", template: "lfl", shown: {}, pictures: {}, words: {} } as const;
+    const lflSaved = { version: "psd" as const, template: "lfl", shown: {}, pictures: {}, words: {}, moves: {} };
     const settings = { templates: [lfl, scrim], builtin, thumbnail: lflSaved, designs: { lfl: lflSaved } };
     const dropped = apply(settings, dropTemplate(settings, "lfl"));
     expect(inUseOf(dropped)).toBe(BUILTIN);

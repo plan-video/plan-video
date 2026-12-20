@@ -5216,5 +5216,9 @@
   "Made here": "Feito aqui",
   "From Photoshop": "Do Photoshop",
   "Waiting to publish": "Aguardando publicação",
-  "Thumbnails": "Thumbnails"
+  "Thumbnails": "Thumbnails",
+  "Drag anything to move it. Drop a picture on one to replace it.": "Arraste qualquer coisa para mover. Solte uma imagem sobre algo para trocar.",
+  "Drag anything to move it.": "Arraste qualquer coisa para mover.",
+  "Hide {name}": "Ocultar {name}",
+  "Show {name}": "Mostrar {name}"
 }

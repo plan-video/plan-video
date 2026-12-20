@@ -5216,5 +5216,9 @@
   "Made here": "Creato qui",
   "From Photoshop": "Da Photoshop",
   "Waiting to publish": "In attesa di pubblicazione",
-  "Thumbnails": "Miniature"
+  "Thumbnails": "Miniature",
+  "Drag anything to move it. Drop a picture on one to replace it.": "Trascina qualsiasi elemento per spostarlo. Trascina un'immagine su uno per sostituirlo.",
+  "Drag anything to move it.": "Trascina qualsiasi elemento per spostarlo.",
+  "Hide {name}": "Nascondi {name}",
+  "Show {name}": "Mostra {name}"
 }

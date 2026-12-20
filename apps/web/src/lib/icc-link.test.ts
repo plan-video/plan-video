@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { deviceLink, lookUp } from "./icc-link";
+import { deviceLink, lookUp, lookupTable } from "./icc-link";
 
 /** A device link whose grid turns every colour into its opposite, after `aCurve` (a "para" gamma) when given. */
 function invertingLink(gamma?: number): Uint8Array {
@@ -40,7 +40,7 @@ describe("deviceLink", () => {
 describe("lookUp", () => {
   it("mixes the looked-up colour in by the layer's opacity and leaves alpha alone", () => {
     const pixels = Uint8ClampedArray.from([0, 255, 102, 200]);
-    lookUp(pixels, deviceLink(invertingLink())!, 0.75);
+    lookUp(pixels, lookupTable(deviceLink(invertingLink())!), 0.75);
     expect([...pixels]).toEqual([191, 64, 140, 200]);
   });
 });

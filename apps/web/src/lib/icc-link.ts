@@ -110,27 +110,37 @@ function trilinear(size: readonly number[], values: Float32Array, rgb: readonly 
 
 const SIDE = 33;
 
-/** Turns RGBA pixels through `link` in place, mixed in by `opacity`, by way of a 33-point table. */
-export function lookUp(pixels: Uint8ClampedArray, link: (rgb: readonly number[]) => number[], opacity: number): void {
+/** `link` sampled on a 33-point grid, for lookUp. */
+export function lookupTable(link: (rgb: readonly number[]) => number[]): Float32Array {
   const table = new Float32Array(SIDE * SIDE * SIDE * 3);
   for (let r = 0; r < SIDE; r++)
     for (let g = 0; g < SIDE; g++)
       for (let b = 0; b < SIDE; b++) table.set(link([r / (SIDE - 1), g / (SIDE - 1), b / (SIDE - 1)]), ((r * SIDE + g) * SIDE + b) * 3);
-  const step = (SIDE - 1) / 255;
+  return table;
+}
+
+// Each 0–255 value's grid cell and how far into it it falls, the same on every channel.
+const CELL = new Int32Array(256);
+const SHARE = new Float32Array(256);
+for (let value = 0; value < 256; value++) {
+  const spot = (value * (SIDE - 1)) / 255;
+  CELL[value] = Math.min(SIDE - 2, spot | 0);
+  SHARE[value] = spot - CELL[value];
+}
+
+/** Turns RGBA pixels through a lookupTable in place, mixed in by `opacity`. */
+export function lookUp(pixels: Uint8ClampedArray, table: Float32Array, opacity: number): void {
   const dr = SIDE * SIDE * 3;
   const dg = SIDE * 3;
   const db = 3;
   for (let at = 0; at < pixels.length; at += 4) {
-    const fr = pixels[at] * step;
-    const fg = pixels[at + 1] * step;
-    const fb = pixels[at + 2] * step;
-    const r0 = Math.min(SIDE - 2, fr | 0);
-    const g0 = Math.min(SIDE - 2, fg | 0);
-    const b0 = Math.min(SIDE - 2, fb | 0);
-    const tr = fr - r0;
-    const tg = fg - g0;
-    const tb = fb - b0;
-    const corner = ((r0 * SIDE + g0) * SIDE + b0) * 3;
+    const r = pixels[at];
+    const g = pixels[at + 1];
+    const b = pixels[at + 2];
+    const tr = SHARE[r];
+    const tg = SHARE[g];
+    const tb = SHARE[b];
+    const corner = ((CELL[r] * SIDE + CELL[g]) * SIDE + CELL[b]) * 3;
     for (let channel = 0; channel < 3; channel++) {
       const c = corner + channel;
       const near = (table[c] * (1 - tb) + table[c + db] * tb) * (1 - tg) + (table[c + dg] * (1 - tb) + table[c + dg + db] * tb) * tg;

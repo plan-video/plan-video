@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fontsWanted, freshPsd, ownFontFor, psdDesignOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
+import { extentOf, fontsWanted, freshPsd, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
 
 const layer = (path: string, kind: PsdLayer["kind"], more: Partial<PsdLayer> = {}): PsdLayer => ({ path, name: path.split(" / ").at(-1)!, kind, hidden: false, opacity: 1, blend: "source-over", clip: false, ...more });
 const text = (path: string, value: string, more: Partial<PsdLayer> = {}) =>
@@ -33,8 +33,16 @@ describe("psdDesignOf", () => {
   });
 
   it("keeps only changes of the right shape", () => {
-    const design = psdDesignOf({ version: "psd", template, shown: { "EQUIPE / Riip": true, "EQUIPE / Hiro": "yes" }, pictures: { "Logo Adversaire / Calque 7": "p1", x: 3 }, words: { "Fond / VS": "VS" } });
-    expect(design).toMatchObject({ shown: { "EQUIPE / Riip": true }, pictures: { "Logo Adversaire / Calque 7": "p1" }, words: { "Fond / VS": "VS" } });
+    const design = psdDesignOf({
+      version: "psd",
+      template,
+      shown: { "EQUIPE / Riip": true, "EQUIPE / Hiro": "yes" },
+      pictures: { "Logo Adversaire / Calque 7": "p1", x: 3 },
+      words: { "Fond / VS": "VS" },
+      moves: { "EQUIPE / Hiro": [10, -4, 1.5], "EQUIPE / Jezu": [1, 2, 0], Nisqy: [1, 2], "Fond / VS": ["1", 2, 1] },
+    });
+    expect(design).toMatchObject({ shown: { "EQUIPE / Riip": true }, pictures: { "Logo Adversaire / Calque 7": "p1" }, words: { "Fond / VS": "VS" }, moves: { "EQUIPE / Hiro": [10, -4, 1.5] } });
+    expect(Object.keys(design!.moves)).toEqual(["EQUIPE / Hiro"]);
   });
 });
 
@@ -43,6 +51,37 @@ describe("freshPsd", () => {
     const from = { ...freshPsd(template), shown: { "EQUIPE / Riip": true, "Gone / X": false }, pictures: { "Logo Adversaire / Calque 7": "opponent", "EQUIPE / Hiro": "new-hiro" }, words: { "LFL WINTER - MATCH 2": "MATCH 3" } };
     const other: PsdTemplate = { ...template, id: "u", layers: template.layers.filter((one) => one.path !== "LFL WINTER - MATCH 2").concat(layer("LFL WINTER - MATCH 2", "pixels")) };
     expect(freshPsd(other, from)).toMatchObject({ template: other, shown: { "EQUIPE / Riip": true }, pictures: { "Logo Adversaire / Calque 7": "opponent", "EQUIPE / Hiro": "new-hiro" }, words: {} });
+  });
+});
+
+describe("moving layers", () => {
+  const piece = (x: number, y: number, w: number, h: number) => ({ sheet: 0, sx: 0, sy: 0, x, y, w, h });
+  const logo: PsdTemplate = {
+    ...template,
+    layers: [
+      layer("Logo", "group", {
+        children: [layer("Logo / Tile", "pixels", { piece: piece(100, 100, 200, 200) }), layer("Logo / Shade", "pixels", { clip: true, piece: piece(100, 100, 200, 200) }), layer("Logo / Mark", "picture", { piece: piece(150, 150, 100, 100) })],
+      }),
+    ],
+  };
+  const at = (moves: Record<string, [number, number, number]>, path: string) => {
+    const design = { ...freshPsd(logo), moves };
+    let found: PsdLayer | null = null;
+    const visit = (layers: readonly PsdLayer[]) => layers.forEach((one) => (one.path === path ? (found = one) : one.children && visit(one.children)));
+    visit(logo.layers);
+    return shifted(shiftsOf(design).get(path)!, extentOf({ ...design, moves: {} }, found!)!);
+  };
+
+  it("takes a group's layers along, and a clipped layer along with the one it's clipped to", () => {
+    expect(at({ Logo: [20, 30, 1] }, "Logo / Mark")).toEqual({ x: 170, y: 180, w: 100, h: 100 });
+    expect(at({ "Logo / Tile": [-50, 0, 1] }, "Logo / Shade")).toEqual({ x: 50, y: 100, w: 200, h: 200 });
+    expect(at({ "Logo / Tile": [-50, 0, 1] }, "Logo / Mark")).toEqual({ x: 150, y: 150, w: 100, h: 100 });
+  });
+
+  it("makes a layer bigger about its middle, and a group about the middle of what's in it", () => {
+    expect(at({ "Logo / Mark": [0, 0, 2] }, "Logo / Mark")).toEqual({ x: 100, y: 100, w: 200, h: 200 });
+    expect(at({ Logo: [0, 0, 0.5] }, "Logo / Tile")).toEqual({ x: 150, y: 150, w: 100, h: 100 });
+    expect(at({ Logo: [0, 0, 0.5], "Logo / Mark": [100, 0, 1] }, "Logo / Mark")).toEqual({ x: 237.5, y: 175, w: 50, h: 50 });
   });
 });
 

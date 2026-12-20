@@ -5214,5 +5214,9 @@
   "Made here": "Hier gemaakt",
   "From Photoshop": "Uit Photoshop",
   "Waiting to publish": "Wacht op publicatie",
-  "Thumbnails": "Thumbnails"
+  "Thumbnails": "Thumbnails",
+  "Drag anything to move it. Drop a picture on one to replace it.": "Sleep iets om het te verplaatsen. Sleep een afbeelding erop om het te vervangen.",
+  "Drag anything to move it.": "Sleep iets om het te verplaatsen.",
+  "Hide {name}": "{name} verbergen",
+  "Show {name}": "{name} tonen"
 }

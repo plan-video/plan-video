@@ -6,7 +6,7 @@
 // ("sheets"), redrawn the way Photoshop composites them. Per video, words change, placed pictures are replaced, and
 // layers are shown or hidden; everything else stays as the designer made it.
 
-import { deviceLink, lookUp } from "@/lib/icc-link";
+import { deviceLink, lookUp, lookupTable } from "@/lib/icc-link";
 
 export type Box = { x: number; y: number; w: number; h: number };
 /** Part of a sheet (`sx`, `sy`) and where it lands on the thumbnail (`x`, `y`), `w` × `h` in both. */
@@ -61,6 +61,8 @@ export type PsdTemplate = {
   /** What the file has that isn't drawn: an effect's English name, a blend mode or an adjustment, and its layer. */
   missing: { what: string; layer: string }[];
 };
+/** How far a layer was moved, in thumbnail pixels, and how many times bigger it was made, about its middle. */
+export type PsdMove = [dx: number, dy: number, scale: number];
 /** A video's thumbnail from a template: the changes it makes, by layer path. */
 export type PsdDesign = {
   version: "psd";
@@ -69,6 +71,7 @@ export type PsdDesign = {
   /** Picture ids standing in for placed pictures. */
   pictures: Record<string, string>;
   words: Record<string, string>;
+  moves: Record<string, PsdMove>;
 };
 /** A design as a channel keeps it: its template by id, since the channel keeps its templates once. */
 export type PsdSaved = Omit<PsdDesign, "template"> & { template: string };
@@ -101,6 +104,7 @@ export function psdDesignOf(saved: unknown, templates: readonly PsdTemplate[] = 
     shown: record(saved.shown, (one): one is boolean => typeof one === "boolean"),
     pictures: record(saved.pictures, (one): one is string => typeof one === "string" && !!one),
     words: record(saved.words, (one): one is string => typeof one === "string"),
+    moves: record(saved.moves, (one): one is PsdMove => Array.isArray(one) && one.length === 3 && one.every(Number.isFinite) && one[2] > 0),
   };
 }
 
@@ -120,10 +124,59 @@ export function freshPsd(template: PsdTemplate, from?: PsdDesign | null): PsdDes
   eachLayer(template.layers, (layer) => kinds.set(layer.path, layer.kind));
   const keep = <T>(changes: Record<string, T> | undefined, kind?: PsdKind) =>
     Object.fromEntries(Object.entries(changes ?? {}).filter(([path]) => kinds.has(path) && (!kind || kinds.get(path) === kind)));
-  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, "picture"), words: keep(from?.words, "text") };
+  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, "picture"), words: keep(from?.words, "text"), moves: {} };
 }
 
 export const isShown = (design: PsdDesign, layer: PsdLayer) => design.shown[layer.path] ?? !layer.hidden;
+
+/** Where a layer is drawn from where the file has it: `s` times bigger, then moved by `x`, `y`. Layers never turn. */
+export type Shift = { s: number; x: number; y: number };
+const STILL: Shift = { s: 1, x: 0, y: 0 };
+const within = (outer: Shift, inner: Shift): Shift => ({ s: outer.s * inner.s, x: outer.s * inner.x + outer.x, y: outer.s * inner.y + outer.y });
+export const shifted = (shift: Shift, box: Box): Box => ({ x: box.x * shift.s + shift.x, y: box.y * shift.s + shift.y, w: box.w * shift.s, h: box.h * shift.s });
+export const unshifted = (shift: Shift, x: number, y: number) => ({ x: (x - shift.x) / shift.s, y: (y - shift.y) / shift.s });
+
+/** What a layer covers as the file has it, its children's own moves included; null when it draws nothing of its own. */
+export function extentOf(design: PsdDesign, layer: PsdLayer): Box | null {
+  if (layer.children) {
+    const boxes = layer.children.flatMap((child) => {
+      const box = child.clip ? null : extentOf(design, child);
+      return box ? [shifted(ownShift(design, child), box)] : [];
+    });
+    if (!boxes.length) return null;
+    const x = Math.min(...boxes.map((box) => box.x));
+    const y = Math.min(...boxes.map((box) => box.y));
+    return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+  }
+  if (layer.kind === "picture" && design.pictures[layer.path] && layer.place) return layer.place;
+  return layer.piece ? { x: layer.piece.x, y: layer.piece.y, w: layer.piece.w, h: layer.piece.h } : null;
+}
+
+function ownShift(design: PsdDesign, layer: PsdLayer): Shift {
+  const move = design.moves[layer.path];
+  if (!move) return STILL;
+  const [dx, dy, s] = move;
+  const box = extentOf(design, layer);
+  const cx = box ? box.x + box.w / 2 : 0;
+  const cy = box ? box.y + box.h / 2 : 0;
+  return { s, x: cx - s * cx + dx, y: cy - s * cy + dy };
+}
+
+/** Where every layer is drawn: its groups' moves and its own. A clipped layer goes where the layer it's clipped to goes. */
+export function shiftsOf(design: PsdDesign): Map<string, Shift> {
+  const shifts = new Map<string, Shift>();
+  const visit = (layers: readonly PsdLayer[], outer: Shift) => {
+    let base = outer;
+    for (const layer of layers) {
+      const shift = within(layer.clip ? base : outer, ownShift(design, layer));
+      if (!layer.clip) base = shift;
+      shifts.set(layer.path, shift);
+      if (layer.children) visit(layer.children, shift);
+    }
+  };
+  visit(design.template.layers, STILL);
+  return shifts;
+}
 
 /** Placed pictures side by side in one group, which a video shows some of; `one` when the file shows just one. */
 export type PsdSet = { name: string; items: PsdLayer[]; one: boolean };
@@ -206,6 +259,12 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return;
+  const shifts = shiftsOf(design);
+  const shiftOf = (layer: PsdLayer) => shifts.get(layer.path) ?? STILL;
+  const moveTo = (target: CanvasRenderingContext2D, layer: PsdLayer) => {
+    const { s, x, y } = shiftOf(layer);
+    if (s !== 1 || x || y) target.transform(s, 0, 0, s, x, y);
+  };
 
   const surface = (): Surface => {
     const canvas = document.createElement("canvas");
@@ -245,14 +304,15 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
 
   const content = (layer: PsdLayer, target: CanvasRenderingContext2D) => {
     if (layer.children) return stack(target, layer.children);
+    target.save();
+    moveTo(target, layer);
     const picture = replaced(layer);
     if (picture && layer.place) {
       const box = fitted(layer.place, picture.naturalWidth, picture.naturalHeight);
       target.drawImage(picture, box.x, box.y, box.w, box.h);
-      return;
-    }
-    if (layer.text && changedText(layer)) return words(target, layer.text, design.words[layer.path]);
-    if (layer.piece) put(target, layer.piece);
+    } else if (layer.text && changedText(layer)) words(target, layer.text, design.words[layer.path]);
+    else if (layer.piece) put(target, layer.piece);
+    target.restore();
   };
 
   /** The layer alone, with its overlay and mask, on a surface of its own. */
@@ -268,7 +328,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       own.context.restore();
     }
     if (layer.mask) {
-      const mask = maskOf(layer.mask);
+      const mask = maskOf(layer.mask, shiftOf(layer));
       own.context.save();
       own.context.setTransform(1, 0, 0, 1, 0, 0);
       own.context.globalCompositeOperation = "destination-in";
@@ -277,37 +337,35 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     }
     return own;
   };
-  const masks = new Map<PsdPiece, HTMLCanvasElement>();
-  const maskOf = (mask: PsdPiece & { outside: number }) => {
-    let found = masks.get(mask);
+  // A layer's mask moves with it, as Photoshop links them.
+  const masks = new Map<string, HTMLCanvasElement>();
+  const maskOf = (mask: PsdPiece & { outside: number }, shift: Shift) => {
+    const key = JSON.stringify([mask, shift]);
+    let found = masks.get(key);
     if (!found) {
       const { canvas, context } = surface();
       context.fillStyle = `rgb(${mask.outside} ${mask.outside} ${mask.outside})`;
       context.fillRect(0, 0, template.width, template.height);
+      context.transform(shift.s, 0, 0, shift.s, shift.x, shift.y);
       context.clearRect(mask.x, mask.y, mask.w, mask.h);
       put(context, mask);
+      context.setTransform(1, 0, 0, 1, 0, 0);
       const pixels = context.getImageData(0, 0, width, height);
       for (let at = 0; at < pixels.data.length; at += 4) pixels.data[at + 3] = pixels.data[at];
       context.putImageData(pixels, 0, 0);
-      masks.set(mask, (found = canvas));
+      masks.set(key, (found = canvas));
     }
     return found;
-  };
-
-  const lookupOf = (layer: PsdLayer) => {
-    if (!layer.lookup) return null;
-    const bytes = Uint8Array.from(atob(layer.lookup), (one) => one.charCodeAt(0));
-    return deviceLink(bytes);
   };
 
   function stack(target: CanvasRenderingContext2D, layers: readonly PsdLayer[]) {
     layers.forEach((layer, index) => {
       if (layer.clip || !isShown(design, layer)) return;
       if (layer.kind === "lookup") {
-        const link = lookupOf(layer);
-        if (!link) return;
+        const table = lookupOf(layer);
+        if (!table) return;
         const pixels = target.getImageData(0, 0, width, height);
-        lookUp(pixels.data, link, layer.opacity);
+        lookUp(pixels.data, table, layer.opacity);
         target.putImageData(pixels, 0, 0);
         return;
       }
@@ -317,6 +375,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       target.globalAlpha = layer.opacity;
       target.globalCompositeOperation = layer.blend;
       if (!layer.children && !layer.fill && !layer.mask && !clipped.length && !replaced(layer) && !changedText(layer)) {
+        moveTo(target, layer);
         if (layer.piece) put(target, layer.piece);
         target.restore();
         return;
@@ -350,6 +409,18 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
   context.scale(scale, scale);
   stack(context, template.layers);
   context.restore();
+}
+
+// Sampling a look takes longer than using it, and a drag redraws the same template many times over.
+const tables = new Map<string, Float32Array | null>();
+function lookupOf(layer: PsdLayer): Float32Array | null {
+  if (!layer.lookup) return null;
+  let table = tables.get(layer.lookup);
+  if (table === undefined) {
+    const link = deviceLink(Uint8Array.from(atob(layer.lookup), (one) => one.charCodeAt(0)));
+    tables.set(layer.lookup, (table = link && lookupTable(link)));
+  }
+  return table;
 }
 
 const linesOf = (value: string) => value.split(/\r\n|\r|\n/);

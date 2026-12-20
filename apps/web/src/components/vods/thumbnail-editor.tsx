@@ -117,8 +117,25 @@ const LENGTH_BADGE: Box = { x: 1050, y: 620, w: 230, h: 100 };
 /** Below this the big word's capitals turn into a smudge at YouTube's smaller sizes. */
 const SMALL_CAPITALS = 64;
 /** Lines a dragged piece snaps to, in thumbnail pixels: the edges, a margin inside them and the middle. */
-const SNAP_X = [0, 48, THUMB_W / 2, THUMB_W - 48, THUMB_W];
-const SNAP_Y = [0, 48, THUMB_H / 2, THUMB_H - 48, THUMB_H];
+export const SNAP_X = [0, 48, THUMB_W / 2, THUMB_W - 48, THUMB_W];
+export const SNAP_Y = [0, 48, THUMB_H / 2, THUMB_H - 48, THUMB_H];
+
+/** How far to shift a piece at `start`, `size` long, so its nearest edge or middle lands on a line within `reach`. */
+export function snapOf(start: number, size: number, lines: number[], reach: number) {
+  let best: { by: number; at: number } | null = null;
+  for (const at of lines)
+    for (const edge of [start, start + size / 2, start + size]) if (Math.abs(at - edge) <= reach && (!best || Math.abs(at - edge) < Math.abs(best.by))) best = { by: at - edge, at };
+  return best;
+}
+
+export const percent = (value: number, of: number) => `${(value / of) * 100}%`;
+
+/** Where a selected piece's buttons sit: above it, or under it when it's at the top. */
+export const barOf = (box: Box) => ({
+  left: percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
+  top: box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
+  transform: "translateX(-100%)",
+});
 /** How many of the stream's frames the background strip shows; fewer when each has to be fetched. */
 const STRIP_FRAMES = 14;
 const FETCHED_FRAMES = 6;
@@ -128,23 +145,36 @@ export function ThumbnailPreview(props: {
   design: VodThumb;
   input: ThumbInput;
   class?: string;
+  /** Drawn at half size, for keeping up with a drag. */
+  rough?: boolean;
   onPlaced?(drawn: Drawn, drew: string): void;
 }) {
   let canvas!: HTMLCanvasElement;
-  let drawn = 0;
+  // While one drawing is under way, only the latest change waits for it, so a drag never queues up drawings.
+  let drawing = false;
+  let next: { drew: string; input: ThumbInput; scale: number } | null = null;
+  const pump = async () => {
+    drawing = true;
+    while (next) {
+      const { drew, input, scale } = next;
+      next = null;
+      const scratch = document.createElement("canvas");
+      let failed = false;
+      const result = await drawVodThumb(scratch, JSON.parse(drew) as VodThumb, input, scale).catch(() => ((failed = true), null));
+      if (next || failed) continue;
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      canvas.getContext("2d")?.drawImage(scratch, 0, 0, THUMB_W, THUMB_H);
+      if (result) props.onPlaced?.(result, drew);
+    }
+    drawing = false;
+  };
   createEffect(
     on(
-      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join()] as const,
+      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join(), !!props.rough] as const,
       ([drew]) => {
-        const turn = ++drawn;
-        const scratch = document.createElement("canvas");
-        void drawVodThumb(scratch, JSON.parse(drew) as VodThumb, props.input).then((result) => {
-          if (turn !== drawn) return;
-          canvas.width = THUMB_W;
-          canvas.height = THUMB_H;
-          canvas.getContext("2d")?.drawImage(scratch, 0, 0);
-          if (result) props.onPlaced?.(result, drew);
-        });
+        next = { drew, input: props.input, scale: props.rough ? 0.5 : 1 };
+        if (!drawing) void pump();
       },
     ),
   );
@@ -250,13 +280,6 @@ export function ThumbnailEditor(props: {
 
   /** Guides shown while a piece sits on a line it snapped to. */
   const [guides, setGuides] = createSignal<{ x: number | null; y: number | null }>({ x: null, y: null });
-  /** How far to shift a piece at `start`, `size` long, so its nearest edge or middle lands on a line within `reach`. */
-  const snapOf = (start: number, size: number, lines: number[], reach: number) => {
-    let best: { by: number; at: number } | null = null;
-    for (const at of lines)
-      for (const edge of [start, start + size / 2, start + size]) if (Math.abs(at - edge) <= reach && (!best || Math.abs(at - edge) < Math.abs(best.by))) best = { by: at - edge, at };
-    return best;
-  };
 
   const [dragging, setDragging] = createSignal(false);
   // A piece left off the thumbnail by an older version is brought back, so it can be grabbed.
@@ -527,13 +550,7 @@ export function ThumbnailEditor(props: {
     );
   };
 
-  const percent = (value: number, of: number) => `${(value / of) * 100}%`;
   // The bar sits over the piece's right end, clear of its name tag, or under it near the top.
-  const bar = (box: Box) => ({
-    left: percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
-    top: box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
-    transform: "translateX(-100%)",
-  });
 
 
   return (
@@ -603,7 +620,7 @@ export function ThumbnailEditor(props: {
           </For>
           <Show when={picked() && placed()[picked()!] ? { piece: picked()!, box: placed()[picked()!]! } : null}>
             {(selected) => (
-              <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={bar(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
+              <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={barOf(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
                 <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Smaller")} title={t("Smaller")} onClick={() => zoom(selected().piece, 1 / 1.1)}>
                   −
                 </button>
