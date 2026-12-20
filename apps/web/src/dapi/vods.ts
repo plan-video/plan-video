@@ -12,7 +12,7 @@ import { isDateKey } from "@/components/calendar/utils";
 import { inEnglish } from "@/lib/i18n";
 import { clock, scheduleProblem } from "@/lib/post-rules";
 import { momentOf } from "@/lib/time-zone";
-import { fillTemplate, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
+import { fillTemplate, FIND_GAMES, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
 
 import type { QueuedPost, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
 
@@ -257,7 +257,7 @@ export function createVodTools(backend: VodBackend) {
       }
 
       const asked = question ? await backend.ask(row.id, question) : [];
-      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed).map((moment) => [moment.id, moment]));
+      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed && (FIND_GAMES || moment.kind !== "game")).map((moment) => [moment.id, moment]));
       for (const moment of asked) kept.set(moment.id, moment);
       return {
         stream,

@@ -4,6 +4,9 @@
 
 // VOD Studio's rules with nothing of the browser's in them, so services/mcp's bundle can use them too.
 
+/** Games found in the picture are neither looked for nor shown until finding them is reliable; services/clips/vod-hear.mjs has the same. */
+export const FIND_GAMES = false;
+
 /** YouTube takes videos up to 12 hours long; services/clips/vods.mjs splits at the same. */
 export const LONGEST_PART = 12 * 3600 - 60;
 

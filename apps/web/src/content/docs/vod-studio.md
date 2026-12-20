@@ -53,9 +53,9 @@ A stream can send up to 24 hours of video in all, enough for the whole stream an
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments and [games](#games) in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find moments and games** at the top (or **Find every moment** when no game was played).
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
 
-Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Games**, **Moments** and **You asked** pick which show:
+Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Moments** and **You asked** pick which show:
 
 - Press its picture or title to watch it, with the stream's chat beside it. Drag its ends, or type a start and end, to cut it shorter or make it longer, then press **Add to videos** or **Publish**.
 - Or, without watching:
@@ -69,12 +69,6 @@ Type in **Ask for a moment** to find something in particular, such as "when I ta
 ### Waiting screen
 
 Once a stream is heard, VOD Studio knows when you start talking. With **Waiting screen** set to **Cut it**, the stream's first video starts there instead of at 0:00, and the bar shows the waiting screen hatched. **Keep it** starts at 0:00. Set it for each stream on its page, or for every new stream in **Settings → VOD Studio**.
-
-## Games
-
-While it listens, VOD Studio also watches the stream for the matches you play, such as each League of Legends game or Valorant match. Under **Found in this stream**, each match shows as **Game 1**, **Game 2** and on, from its loading screen to its victory or defeat, with **Win** or **Loss** when it was seen, and the bar above the stream shows each as a block. Each has the same **Publish**, **Add to videos** and **Dismiss** as a moment, so you can publish one video per match.
-
-For a stream heard before games were looked for, press **Look for games** under the list: it takes about a minute and doesn't count as another stream. **Look again**, under **Games**, looks once more. It goes by what's on screen, so a match is cut a few seconds early rather than late. Games without separate matches, and quick ones like online chess, have none.
 
 ## Thumbnails
 

@@ -16,7 +16,7 @@ import { supabase } from "@/lib/supabase";
 import type { ChatLook } from "@/lib/vod-chat-draw";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
-import { LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
+import { FIND_GAMES, LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
 
 export { clockOf, fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type TitleFacts } from "@/lib/vod-rules";
 
@@ -343,7 +343,8 @@ export function momentsLeft<M extends Pick<VodMoment, "stream_id" | "start_s" | 
 
 export async function loadMoments(streams: readonly string[]): Promise<VodMoment[]> {
   if (!streams.length) return [];
-  const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,kind,result,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
+  const query = db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,kind,result,dismissed,created_at").in("stream_id", streams).eq("dismissed", false);
+  const { data, error } = await (FIND_GAMES ? query : query.neq("kind", "game")).order("created_at").limit(1000);
   if (error) failed(error);
   return (data ?? []) as VodMoment[];
 }
@@ -436,7 +437,7 @@ export async function findGames(stream: string): Promise<VodMoment[]> {
 const NOT_GAMES = new Set(["", "Just Chatting", "IRL", "Music", "Art", "ASMR", "Talk Shows & Podcasts", "Special Events", "Sports", "Travel & Outdoors", "Food & Drink", "Science & Technology", "Software and Game Development", "Makers & Crafting", "Beauty & Body Art", "Fitness & Health", "Pools, Hot Tubs, and Beaches", "Politics", "DJs", "Animals, Aquariums, and Zoos", "Watch Party", "Chess"]);
 
 /** Whether a stream went through a category with matches to find, from its chapters. */
-export const playsGames = (chapters: readonly Pick<Chapter, "game">[]) => chapters.some((chapter) => !NOT_GAMES.has(chapter.game.trim()));
+export const playsGames = (chapters: readonly Pick<Chapter, "game">[]) => FIND_GAMES && chapters.some((chapter) => !NOT_GAMES.has(chapter.game.trim()));
 
 export async function dismissMoment(id: string, dismissed = true): Promise<void> {
   const { error } = await db().from("vod_moments").update({ dismissed }).eq("id", id);
