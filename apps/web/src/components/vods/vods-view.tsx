@@ -417,7 +417,7 @@ function VodSetup(props: { streams: number; ever: boolean; onAdded(channel: VodC
     setBusy(true);
     setError(null);
     try {
-      const settings: VodSettings = { ...DEFAULT_SETTINGS, account: account() };
+      const settings: VodSettings = { ...DEFAULT_SETTINGS, account: account(), thumbnail: null };
       props.onAdded(await addChannel(person, activeWorkspaceId(), name, settings));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));

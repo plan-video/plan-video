@@ -73,7 +73,7 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-Each channel has a thumbnail every video starts with, made in **Settings → VOD Studio**, under **Thumbnail**. Press **Edit thumbnail** and it opens on its own page:
+A new channel lets YouTube pick each video's thumbnail. To give every video a thumbnail of your own instead, pick **Template** beside **Thumbnail** in **Settings → VOD Studio**, then press **Edit thumbnail** and it opens on its own page:
 
 - **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
 - **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
