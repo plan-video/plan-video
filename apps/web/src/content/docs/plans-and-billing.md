@@ -57,7 +57,7 @@ The trial is for people who haven't had a paid plan before, and each card, Link 
 
 ## More than 100 social accounts
 
-Agency includes 100 social accounts, and each one more is $1 a month (€1 in Europe, ₹99 in India). Set how many you need with **Social accounts** on the Agency card, in **Settings** → **Billing** or on the pricing page, before you upgrade. Already on Agency? Change the number there and click **Update social accounts**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
+Agency includes 100 social accounts, and each one more is $1 a month (€1 in Europe, ₹99 in India). Once you're on Agency, go to **Settings** → **Billing**, click **Change** next to **Social accounts**, set how many you need and click **Save**. Accounts you add are charged straight away for the rest of the month, and accounts you take off are credited on your next bill.
 
 ## Change or cancel
 

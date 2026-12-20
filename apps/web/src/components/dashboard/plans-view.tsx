@@ -11,13 +11,11 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { Button } from "@/components/ui/button";
 import { showPurchaseSuccess } from "@/components/purchase-success";
 import { useAuth } from "@/context/auth";
-import { billingAccount, keepPlan, openBillingPortal, setAccounts, startCheckout, type PaidPlan } from "@/lib/billing";
+import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
 import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialFits, trialCharge, trialLimits, type Billing, type Plan } from "@/lib/plans";
 import { StartChoiceDialog } from "@/components/start-choice-dialog";
-import { connectedAccountCount } from "@/lib/social-connections";
-import { Icon } from "@/components/ui/icon";
 import { zonedFormat } from "@/lib/time-zone";
 
 const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[] = [
@@ -32,8 +30,6 @@ const LIST_ROWS = Math.max(...PLANS.map((plan) => plan.features.length));
 
 const AGENCY = PLANS.find((plan) => plan.extraAccounts)!;
 const INCLUDED = AGENCY.extraAccounts!.included;
-/** Must match the pricing page's stepper and the billing service. */
-const MOST_ACCOUNTS = 1000;
 
 const FULL_DATE = zonedFormat({ month: "long", day: "numeric", year: "numeric" });
 const DAY = zonedFormat({ month: "long", day: "numeric" });
@@ -75,15 +71,8 @@ export function DashboardPlansView() {
 
   const onAgency = () => auth.accessLevel() >= 4;
   const ownAccounts = () => INCLUDED + (summary()?.extraAccounts ?? auth.extraAccounts());
-  const usedAccounts = () => {
-    const id = auth.user()?.id;
-    return id ? connectedAccountCount(id) : 0;
-  };
-  // Not below what's connected, so no account stops posting.
-  const fewestAccounts = () => (onAgency() ? Math.max(INCLUDED, usedAccounts()) : INCLUDED);
-  const [pickedAccounts, setPickedAccounts] = createSignal<number>();
-  const accounts = () => Math.max(fewestAccounts(), pickedAccounts() ?? (onAgency() ? ownAccounts() : INCLUDED));
-  const pickAccounts = (value: number) => setPickedAccounts(Math.min(MOST_ACCOUNTS, Math.max(fewestAccounts(), Math.round(value) || fewestAccounts())));
+  // Agency's extra accounts are changed in Settings → Billing, and kept when its billing changes here.
+  const accounts = () => (onAgency() ? ownAccounts() : INCLUDED);
   const accountsFor = (plan: Plan) => (plan.extraAccounts ? accounts() : undefined);
 
   const go = async (id: string, run: () => Promise<unknown>) => {
@@ -99,21 +88,8 @@ export function DashboardPlansView() {
   /** Stripe's confirm page moves one line only, so Agency with extra accounts is charged and confirmed here. */
   const chargedHere = (choice: Choice) => !!summary() && !!choice.plan.extraAccounts && (accounts() > INCLUDED || (summary()?.extraAccounts ?? 0) > 0);
 
-  const updateAccounts = () =>
-    void go(AGENCY.id, async () => {
-      try {
-        if (!(await setAccounts(accounts()))) return;
-        toast.success(t("Social accounts updated"));
-        setPickedAccounts(undefined);
-        await refetch();
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : t("Couldn't change your social accounts. Try again in a moment."));
-      }
-    });
-
-  const choose = (choice: Choice, downgrade: boolean, current: boolean) => {
+  const choose = (choice: Choice, downgrade: boolean) => {
     if (choice.plan.id === "free") return void go("free", () => openBillingPortal("cancel"));
-    if (current) return updateAccounts();
     if (trialEnd() || downgrade || chargedHere(choice)) {
       setConfirming(choice);
       setTrialSwitch(!!trialEnd());
@@ -136,7 +112,6 @@ export function DashboardPlansView() {
       if (done.updated && !upgraded) {
         toast.success(sameBilling ? (choice.billing === "yearly" ? t("Switched to yearly billing") : t("Switched to monthly billing")) : t("Switched to {plan}", { plan: t(choice.plan.name) }));
       }
-      setPickedAccounts(undefined);
       await refetch();
       setConfirmOpen(false);
       if (upgraded) showPurchaseSuccess();
@@ -204,9 +179,7 @@ export function DashboardPlansView() {
             const color = PLAN_COLORS[index()]!;
             const current = () => auth.accessLevel();
             const samePlan = () => level === current() && (level === 1 || !currentBilling() || billing() === currentBilling());
-            // On Agency, a different number of accounts is a change to make, not the current plan.
-            const accountsChanged = () => !!plan.extraAccounts && samePlan() && !!summary() && accounts() !== ownAccounts();
-            const isCurrent = () => samePlan() && !accountsChanged();
+            const isCurrent = samePlan;
             const downgrade = () => level < current() || (level === current() && level > 1 && billing() === "monthly" && currentBilling() === "yearly");
             const starts = () => {
               const now = summary();
@@ -215,7 +188,6 @@ export function DashboardPlansView() {
               return now.scheduled && now.scheduled.plan === plan.id && now.scheduled.billing === billing() ? now.scheduled.at : undefined;
             };
             const label = () => {
-              if (accountsChanged()) return t("Update social accounts");
               if (isCurrent()) return t("Current plan");
               const at = starts();
               if (at !== undefined) return t("Starts {date}", { date: DAY.format(at) });
@@ -234,18 +206,13 @@ export function DashboardPlansView() {
                 color={color}
                 billing={billing()}
                 label={label()}
-                filled={level > current() || accountsChanged()}
+                filled={level > current()}
                 disabled={disabled()}
                 loading={waiting() && (level <= current() || current() === 1)}
                 trialDays={level > 1 ? trialDays() : 0}
-                inTrial={!!trialEnd()}
                 pending={leaving() === plan.id || (level === 1 && leaving() === "free")}
-                onChoose={() => choose({ plan, billing: billing() }, downgrade(), accountsChanged())}
-                accounts={
-                  plan.extraAccounts
-                    ? { value: accounts(), fewest: fewestAccounts(), own: samePlan() && summary() ? ownAccounts() : undefined, used: usedAccounts(), onChange: pickAccounts }
-                    : undefined
-                }
+                onChoose={() => choose({ plan, billing: billing() }, downgrade())}
+                accounts={accountsFor(plan)}
               />
             );
           }}
@@ -353,8 +320,7 @@ function PlanCard(props: {
   onChoose: () => void;
   /** Days free before the first charge, for someone who can still start a trial. */
   trialDays: number;
-  inTrial: boolean;
-  accounts?: { value: number; fewest: number; own?: number; used: number; onChange: (value: number) => void };
+  accounts?: number;
 }) {
   const ink = (): JSX.CSSProperties => ({ "--plan-ink": dashboardTheme() === "light" ? CARD_DEEP[props.color] : CARD_COLORS[props.color] });
 
@@ -374,13 +340,13 @@ function PlanCard(props: {
         <p class="mt-0.5 min-h-10 text-[13px] leading-5 text-[#000]/65">{t(props.plan.text)}</p>
 
         <p class="mt-5 flex items-baseline gap-1">
-          <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts?.value))}</span>
+          <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts))}</span>
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
         <p class="mt-2 text-xs leading-4 text-[#000]/55">
-          {props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts?.value)
-            ? trialCharge(props.plan, props.billing, props.accounts?.value)
-            : priceNote(props.plan, props.billing, props.accounts?.value)}
+          {props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts)
+            ? trialCharge(props.plan, props.billing, props.accounts)
+            : priceNote(props.plan, props.billing, props.accounts)}
         </p>
 
         <div class="mt-auto pt-5">
@@ -417,64 +383,7 @@ function PlanCard(props: {
         </For>
       </ul>
 
-      <div class="flex flex-col justify-end pb-3" style={{ "grid-row": `${props.plan.features.length + 3} / -1` }}>
-        <Show when={props.accounts}>{(accounts) => <AccountsStepper plan={props.plan} billing={props.billing} inTrial={props.inTrial} {...accounts()} />}</Show>
-      </div>
+      <div class="pb-3" style={{ "grid-row": `${props.plan.features.length + 3} / -1` }} />
     </article>
-  );
-}
-
-function AccountsStepper(props: { plan: Plan; billing: Billing; inTrial: boolean; value: number; fewest: number; own?: number; used: number; onChange: (value: number) => void }) {
-  const button =
-    "grid size-7 place-items-center rounded-md text-(--plane-text-secondary) press hover:text-(--plane-text-primary) disabled:pointer-events-none disabled:opacity-40 focus-ring";
-  const id = `plan-accounts-${props.plan.id}`;
-
-  return (
-    <div class={`${LIST_LINE} mt-3 flex flex-col gap-2 border-t border-(--plane-border-subtle-1) pt-3`}>
-      <div class="flex items-center justify-between gap-3">
-        <label for={id} class="text-[13px] leading-5 text-(--plane-text-primary)">
-          {t("Social accounts")}
-        </label>
-        <div class="flex items-center rounded-md bg-(--plane-layer-transparent-hover)">
-          <button type="button" aria-label={t("Fewer accounts")} class={button} disabled={props.value <= props.fewest} onClick={() => props.onChange(props.value - 1)}>
-            <Icon name="minus" />
-          </button>
-          <input
-            id={id}
-            type="number"
-            inputmode="numeric"
-            min={props.fewest}
-            max={MOST_ACCOUNTS}
-            value={props.value}
-            onChange={(event) => {
-              props.onChange(event.currentTarget.valueAsNumber);
-              event.currentTarget.value = String(props.value);
-            }}
-            class="w-12 appearance-none bg-transparent text-center text-[13px] text-(--plane-text-primary) tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield]"
-          />
-          <button type="button" aria-label={t("More accounts")} class={button} disabled={props.value >= MOST_ACCOUNTS} onClick={() => props.onChange(props.value + 1)}>
-            <Icon name="plus-add" />
-          </button>
-        </div>
-      </div>
-      <p class="text-xs leading-4 text-(--plane-text-tertiary)">
-        <Show
-          when={props.own !== undefined && props.value !== props.own}
-          fallback={t("{count} included, then {price} a month each", { count: props.plan.extraAccounts!.included, price: formatPrice(props.plan.extraAccounts!.price) })}
-        >
-          {props.inTrial
-            ? t("Nothing is charged until your free trial ends.")
-            : props.value > props.own!
-            ? props.billing === "yearly"
-              ? t("The {count} added are charged today for what's left of this year.", { count: props.value - props.own! })
-              : t("The {count} added are charged today for what's left of this month.", { count: props.value - props.own! })
-            : t("The {count} taken off are credited on your next bill.", { count: props.own! - props.value })}
-        </Show>
-        <Show when={props.fewest > props.plan.extraAccounts!.included && props.value === props.fewest}>
-          {" "}
-          {t("You have {count} accounts connected. Disconnect some to go lower.", { count: props.used })}
-        </Show>
-      </p>
-    </div>
   );
 }

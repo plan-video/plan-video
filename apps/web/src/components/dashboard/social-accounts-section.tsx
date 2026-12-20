@@ -18,7 +18,7 @@ import { DashboardInfoActionRow, DashboardSurfaceSection } from "./shared";
 
 const AGENCY = PLANS.find((plan) => plan.extraAccounts)!;
 const INCLUDED = AGENCY.extraAccounts!.included;
-/** Must match the pricing page's stepper and the billing service. */
+/** Must match the billing service. */
 const MOST = 1000;
 
 export function DashboardSocialAccounts(props: {
