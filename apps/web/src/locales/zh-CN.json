@@ -5187,7 +5187,6 @@
   "{shown} of {count} shown": "已显示 {shown}/{count}",
   "Replace picture": "替换图片",
   "Put back": "还原",
-  "or drop it on the thumbnail": "或拖到缩略图上",
   "All layers": "所有图层",
   "That isn't a Photoshop file": "这不是 Photoshop 文件",
   "Pick a .psd file.": "请选择 .psd 文件。",
@@ -5215,8 +5214,6 @@
   "From Photoshop": "来自 Photoshop",
   "Waiting to publish": "等待发布",
   "Thumbnails": "缩略图",
-  "Drag anything to move it. Drop a picture on one to replace it.": "拖动任意元素即可移动。把图片拖到某个元素上即可替换它。",
-  "Drag anything to move it.": "拖动任意元素即可移动。",
   "Hide {name}": "隐藏 {name}",
   "Show {name}": "显示 {name}"
 }

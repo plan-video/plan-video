@@ -5187,7 +5187,6 @@
   "{shown} of {count} shown": "{count} içinden {shown} görünüyor",
   "Replace picture": "Resmi değiştir",
   "Put back": "Geri al",
-  "or drop it on the thumbnail": "ya da küçük resmin üzerine bırak",
   "All layers": "Tüm katmanlar",
   "That isn't a Photoshop file": "Bu bir Photoshop dosyası değil",
   "Pick a .psd file.": "Bir .psd dosyası seç.",
@@ -5215,8 +5214,6 @@
   "From Photoshop": "Photoshop'tan",
   "Waiting to publish": "Yayınlanmayı bekliyor",
   "Thumbnails": "Küçük resimler",
-  "Drag anything to move it. Drop a picture on one to replace it.": "Taşımak için herhangi bir şeyi sürükle. Değiştirmek için üzerine bir resim bırak.",
-  "Drag anything to move it.": "Taşımak için herhangi bir şeyi sürükle.",
   "Hide {name}": "{name} gizle",
   "Show {name}": "{name} göster"
 }

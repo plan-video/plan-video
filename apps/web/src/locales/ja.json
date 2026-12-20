@@ -5187,7 +5187,6 @@
   "{shown} of {count} shown": "{count}件中{shown}件を表示",
   "Replace picture": "画像を置き換え",
   "Put back": "元に戻す",
-  "or drop it on the thumbnail": "またはサムネイルにドロップ",
   "All layers": "すべてのレイヤー",
   "That isn't a Photoshop file": "Photoshopファイルではありません",
   "Pick a .psd file.": ".psdファイルを選んでください。",
@@ -5215,8 +5214,6 @@
   "From Photoshop": "Photoshopから",
   "Waiting to publish": "公開待ち",
   "Thumbnails": "サムネイル",
-  "Drag anything to move it. Drop a picture on one to replace it.": "ドラッグして自由に移動できます。画像をドロップすると、その画像と入れ替わります。",
-  "Drag anything to move it.": "ドラッグして自由に移動できます。",
   "Hide {name}": "{name}を非表示",
   "Show {name}": "{name}を表示"
 }

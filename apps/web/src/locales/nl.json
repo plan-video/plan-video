@@ -5187,7 +5187,6 @@
   "{shown} of {count} shown": "{shown} van {count} zichtbaar",
   "Replace picture": "Afbeelding vervangen",
   "Put back": "Terugzetten",
-  "or drop it on the thumbnail": "of sleep hem op de thumbnail",
   "All layers": "Alle lagen",
   "That isn't a Photoshop file": "Dat is geen Photoshop-bestand",
   "Pick a .psd file.": "Kies een .psd-bestand.",
@@ -5215,8 +5214,6 @@
   "From Photoshop": "Uit Photoshop",
   "Waiting to publish": "Wacht op publicatie",
   "Thumbnails": "Thumbnails",
-  "Drag anything to move it. Drop a picture on one to replace it.": "Sleep iets om het te verplaatsen. Sleep een afbeelding erop om het te vervangen.",
-  "Drag anything to move it.": "Sleep iets om het te verplaatsen.",
   "Hide {name}": "{name} verbergen",
   "Show {name}": "{name} tonen"
 }

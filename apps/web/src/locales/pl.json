@@ -5187,7 +5187,6 @@
   "{shown} of {count} shown": "Widoczne: {shown} z {count}",
   "Replace picture": "Zastąp obraz",
   "Put back": "Przywróć",
-  "or drop it on the thumbnail": "lub upuść go na miniaturę",
   "All layers": "Wszystkie warstwy",
   "That isn't a Photoshop file": "To nie jest plik Photoshopa",
   "Pick a .psd file.": "Wybierz plik .psd.",
@@ -5215,8 +5214,6 @@
   "From Photoshop": "Z Photoshopa",
   "Waiting to publish": "Czeka na publikację",
   "Thumbnails": "Miniatury",
-  "Drag anything to move it. Drop a picture on one to replace it.": "Przeciągnij dowolny element, aby go przesunąć. Upuść na nim obraz, aby go zastąpić.",
-  "Drag anything to move it.": "Przeciągnij dowolny element, aby go przesunąć.",
   "Hide {name}": "Ukryj {name}",
   "Show {name}": "Pokaż {name}"
 }

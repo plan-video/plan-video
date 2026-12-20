@@ -309,12 +309,6 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       <section class="flex min-w-0 flex-1 flex-col justify-center px-8 py-6 max-lg:px-4 max-lg:py-5">
         <div class="mx-auto flex w-full flex-col gap-4" style={{ "max-width": "calc((100dvh - 268px) * 16 / 9)" }}>
           <div class="flex min-h-8 items-center gap-3">
-            <Show when={view() === "edit"}>
-              <p class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-                <Info class="size-4 shrink-0" />
-                <span class="truncate">{slots().sets.length ? t("Drag anything to move it. Drop a picture on one to replace it.") : t("Drag anything to move it.")}</span>
-              </p>
-            </Show>
             <Segmented class="ml-auto shrink-0" label={t("View")} options={VIEWS} value={view()} onChange={setView} />
           </div>
           <Show when={view() === "edit"} fallback={<OnYouTube design={props.design} input={props.input} />}>
@@ -482,21 +476,18 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                       <div class={cx(CELL, "size-16 shrink-0")}>
                         <LayerPicture design={props.design} layer={set.items[0]} input={props.input} />
                       </div>
-                      <div class="flex min-w-0 flex-col items-start gap-1.5">
-                        <div class="flex gap-1.5">
-                          <label class={cx(BUTTON, busy() && "pointer-events-none opacity-50")}>
-                            <ImageUp class="size-4" />
-                            {t("Replace picture")}
-                            <FileInput accept={CUTOUT_ACCEPT} disabled={!!busy()} onFile={(file) => void replace(set.items[0], file)} />
-                          </label>
-                          <Show when={props.design.pictures[set.items[0].path]}>
-                            <button type="button" class={BUTTON} onClick={() => putBack(set.items[0])}>
-                              <RotateCcw class="size-4" />
-                              {t("Put back")}
-                            </button>
-                          </Show>
-                        </div>
-                        <span class="text-[12px] text-muted-foreground">{t("or drop it on the thumbnail")}</span>
+                      <div class="flex min-w-0 flex-wrap gap-1.5">
+                        <label class={cx(BUTTON, busy() && "pointer-events-none opacity-50")}>
+                          <ImageUp class="size-4" />
+                          {t("Replace picture")}
+                          <FileInput accept={CUTOUT_ACCEPT} disabled={!!busy()} onFile={(file) => void replace(set.items[0], file)} />
+                        </label>
+                        <Show when={props.design.pictures[set.items[0].path]}>
+                          <button type="button" class={BUTTON} onClick={() => putBack(set.items[0])}>
+                            <RotateCcw class="size-4" />
+                            {t("Put back")}
+                          </button>
+                        </Show>
                       </div>
                     </div>
                   }
