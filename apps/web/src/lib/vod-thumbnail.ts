@@ -9,7 +9,7 @@ import { isFamilyName } from "@plan.video/runtime";
 
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
-import { drawPsd, freshPsd, isPsd, movedArea, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
+import { drawPsd, freshPsd, isPsd, movedArea, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdTemplate } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
@@ -264,17 +264,9 @@ export type VodThumb = ThumbDesign | PsdDesign;
 export const thumbOf = (saved: unknown, templates: readonly PsdTemplate[] = [], fallback?: unknown): VodThumb =>
   psdDesignOf(saved, templates) ?? designOf(isPsd(saved) ? fallback : saved);
 
-/** The thumbnail the channel's last video went out with, which the next one starts from; null when YouTube picked. */
-export function lastThumb(settings: Pick<VodSettings, "thumbnail" | "templates" | "builtin">): VodThumb | null {
-  return settings.thumbnail === null ? null : thumbOf(settings.thumbnail, templatesOf(settings.templates), settings.builtin);
-}
-
 /** The built-in design as it was last set up, or the default. Channels from before `builtin` kept it as `thumbnail`. */
 export const builtinOf = (settings: Pick<VodSettings, "thumbnail" | "builtin">): ThumbDesign =>
   designOf(settings.builtin ?? (settings.thumbnail && !isPsd(settings.thumbnail) ? settings.thumbnail : undefined));
-
-/** `design` as a channel keeps it, with a template by its id. */
-export const storedThumb = (design: VodThumb): ThumbDesign | PsdSaved => (isPsd(design) ? savedPsd(design) : design);
 
 type ThumbSettings = Pick<VodSettings, "thumbnail" | "templates" | "builtin" | "designs">;
 
@@ -299,16 +291,10 @@ export function keepDesign(settings: ThumbSettings, design: VodThumb): Partial<V
   return isPsd(design) ? { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } } : { builtin: design };
 }
 
-/** The design a video starts from when the last one went out with YouTube's thumbnail: the newest template, else the built-in one. */
+/** The design a video's thumbnail is made from once Template is picked for it: the newest template, else the built-in one. */
 export const starterOf = (settings: ThumbSettings): VodThumb => designsOf(settings).at(-1)!.design;
 
-/** What the next video starts from once one goes out with `thumb`: its design, or YouTube's. A picture of the person's own can't be kept, so it changes nothing. */
-export function thumbAfter(thumb: "template" | "upload" | "none", design: VodThumb | null): Pick<VodSettings, "thumbnail"> | null {
-  if (thumb === "template" && design) return { thumbnail: storedThumb(design) };
-  return thumb === "none" ? { thumbnail: null } : null;
-}
-
-/** The settings without template `id`; a next video that would have started with it starts with the built-in design (see thumbOf). */
+/** The settings without template `id` and its set-up. */
 export function dropTemplate(settings: ThumbSettings, id: string): Partial<VodSettings> {
   const designs = { ...settings.designs };
   delete designs[id];

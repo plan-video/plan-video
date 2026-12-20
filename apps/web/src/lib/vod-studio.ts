@@ -33,7 +33,7 @@ export type VodSettings = {
   title?: string;
   description?: string;
   privacy?: VodPrivacy;
-  /** The thumbnail the last video went out with, which the next starts from (see lastThumb); null when YouTube picked. */
+  /** Where channels from before `builtin` kept their built-in design (see builtinOf). */
   thumbnail?: ThumbDesign | PsdSaved | null;
   /** Templates made from the person's Photoshop files, kept once here and picked by id. */
   templates?: PsdTemplate[];

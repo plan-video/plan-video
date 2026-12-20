@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, lastThumb, starterOf, thumbAfter, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, storedThumb, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -38,34 +38,9 @@ describe("designOf", () => {
   });
 });
 
-describe("lastThumb", () => {
-  const template: PsdTemplate = { id: "t1", name: "ZYB VOD", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
-  const builtin = { ...defaultDesign(), big: "GG" };
-
-  it("finds the last video's template design by the id it was kept under", () => {
-    const design = { ...freshPsd(template), words: { Title: "MATCH 3" } };
-    const thumbnail = storedThumb(design);
-    expect(thumbnail).toMatchObject({ version: "psd", template: "t1" });
-    expect(lastThumb({ thumbnail, templates: [template], builtin })).toEqual(design);
-  });
-
-  it("goes back to the built-in design when its template was removed, and to none when YouTube picked", () => {
-    expect(lastThumb({ thumbnail: storedThumb(freshPsd(template)), templates: [], builtin })).toEqual(builtin);
-    expect(lastThumb({ thumbnail: null, templates: [template], builtin })).toBeNull();
-  });
-});
-
-describe("the next video's thumbnail", () => {
-  const template: PsdTemplate = { id: "t1", name: "ZYB VOD", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
-  const sent = { ...freshPsd(template), words: { Title: "MATCH 3" } };
-
-  it("starts from the one the last video went out with, words and all, or YouTube's", () => {
-    expect(thumbAfter("template", sent)).toEqual({ thumbnail: storedThumb(sent) });
-    expect(thumbAfter("none", sent)).toEqual({ thumbnail: null });
-    expect(thumbAfter("upload", sent), "a picture of your own can't be kept").toBeNull();
-  });
-
-  it("offers the newest template when the last went out with YouTube's", () => {
+describe("a video's thumbnail", () => {
+  it("is made from the newest template once Template is picked, else the built-in design", () => {
+    const template: PsdTemplate = { id: "t1", name: "ZYB VOD", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
     const builtin = { ...defaultDesign(), big: "GG" };
     expect(starterOf({ templates: [template], builtin })).toEqual(freshPsd(template));
     expect(starterOf({ builtin })).toEqual(builtin);
@@ -78,29 +53,22 @@ describe("a channel's designs", () => {
   const builtin = { ...defaultDesign(), big: "GG" };
   const apply = (settings: object, patch: object) => ({ ...settings, ...patch });
 
-  it("keeps each template as it was set up, apart from the thumbnail the last video went out with", () => {
-    const last = storedThumb({ ...freshPsd(lfl), words: { Title: "MATCH 3" } });
-    let settings = { templates: [lfl, scrim], builtin, thumbnail: last } as object;
-    for (const design of [{ ...freshPsd(scrim), words: { Title: "SCRIM" } }, { ...freshPsd(lfl), words: { Title: "LFL" } }]) {
-      const patch = keepDesign(settings, design);
-      expect(patch).not.toHaveProperty("thumbnail");
-      settings = apply(settings, patch);
-    }
+  it("keeps each template as it was set up", () => {
+    let settings = { templates: [lfl, scrim], builtin } as object;
+    for (const design of [{ ...freshPsd(scrim), words: { Title: "SCRIM" } }, { ...freshPsd(lfl), words: { Title: "LFL" } }]) settings = apply(settings, keepDesign(settings, design));
     expect(designsOf(settings).map(({ id, design }) => [id, "words" in design ? design.words : design.big])).toEqual([[BUILTIN, "GG"], ["lfl", { Title: "LFL" }], ["scrim", { Title: "SCRIM" }]]);
-    expect(lastThumb(settings as never)).toMatchObject({ words: { Title: "MATCH 3" } });
   });
 
-  it("keeps the built-in design apart from a last video that went out with it, as channels from before kept it there", () => {
-    const sent = { ...builtin, big: "WIN" };
-    expect(builtinOf({ builtin, thumbnail: sent })).toEqual(builtin);
-    expect(builtinOf({ thumbnail: sent })).toEqual(sent);
+  it("finds the built-in design where channels from before kept it", () => {
+    const old = { ...builtin, big: "WIN" };
+    expect(builtinOf({ builtin, thumbnail: old })).toEqual(builtin);
+    expect(builtinOf({ thumbnail: old })).toEqual(old);
   });
 
-  it("starts the next video with the built-in design once the template the last one went out with is removed", () => {
+  it("removes a template with its set-up", () => {
     const lflSaved = { version: "psd" as const, template: "lfl", shown: {}, pictures: {}, words: {}, moves: {} };
-    const settings = { templates: [lfl, scrim], builtin, thumbnail: lflSaved, designs: { lfl: lflSaved } };
+    const settings = { templates: [lfl, scrim], builtin, designs: { lfl: lflSaved } };
     const dropped = apply(settings, dropTemplate(settings, "lfl"));
-    expect(lastThumb(dropped)).toEqual(builtin);
     expect(designsOf(dropped).map(({ id }) => id)).toEqual([BUILTIN, "scrim"]);
     expect(dropTemplate(settings, "lfl").designs).toEqual({});
   });

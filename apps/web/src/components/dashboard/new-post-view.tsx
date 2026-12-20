@@ -99,7 +99,7 @@ import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
 import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
-import { designsOf, lastThumb, photosOf, starterOf, thumbAfter, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
+import { designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
 import { PageToggle } from "@/components/dashboard/page-toggle";
@@ -232,7 +232,7 @@ type VodDraft = {
   part: VodPart;
   channel: VodChannel;
   facts: TitleFacts;
-  /** This video's thumbnail design, starting from the one the channel's last video went out with. */
+  /** This video's thumbnail design, as its template is set up until it's changed for this video. */
   template: VodThumb | null;
   /** Where the video stands among its channel's, for the photo Auto takes. */
   turn: number;
@@ -728,7 +728,6 @@ async function openVodPart(id: string) {
   if (hasContent() && contentMark() !== savedMark && !confirm(t("Put this part in place of the post you're writing?"))) return;
   const settings = settingsOf(channel);
   const facts = factsOf(part, channel, parts);
-  const last = lastThumb(settings);
   const held = parts.flatMap((other) => {
     const at = other.id !== part.id && (other.state === "waiting" || other.state === "cutting") ? other.post?.at : null;
     const moment = at ? momentOf(at.day, at.start, at.timeZone) : null;
@@ -760,9 +759,9 @@ async function openVodPart(id: string) {
         part,
         channel,
         facts,
-        template: kept?.template ?? last ?? starterOf(settings),
+        template: kept?.template ?? starterOf(settings),
         turn: turnOf(part, parts),
-        thumb: kept?.thumb ?? (last ? "template" : "none"),
+        thumb: kept?.thumb ?? "none",
         drawn: null,
         upload: null,
         held,
@@ -814,11 +813,7 @@ async function sendVodPart(draft: VodDraft, at: Date | null): Promise<string> {
     thumbnail,
     at: at ? { day: dayKeyAt(at), start: clockAt(at), timeZone: timeZone() } : null,
   });
-  const kept = {
-    ...(account.id !== draft.channel.settings.account ? { account: account.id } : {}),
-    ...thumbAfter(draft.thumb, structuredClone(unwrap(draft.template))),
-  };
-  if (Object.keys(kept).length) void saveChannel(draft.channel.id, { settings: { ...unwrap(draft.channel.settings), ...kept } }).catch(() => {});
+  if (account.id !== draft.channel.settings.account) void saveChannel(draft.channel.id, { settings: { ...unwrap(draft.channel.settings), account: account.id } }).catch(() => {});
   return accountLabel(account);
 }
 

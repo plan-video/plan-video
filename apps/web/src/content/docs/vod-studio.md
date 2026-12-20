@@ -73,7 +73,7 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-Each video gets its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see them under **Templates**: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look.
+Each video can get its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see them under **Templates**: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look.
 
 The built-in design has:
 
@@ -92,7 +92,7 @@ Drag your photo, the left side, the character, the words or the badge to move th
 
 **On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
 
-When you publish a part, its thumbnail starts as the last video's went out, words and pictures included, so you change only what's new, such as the opponent. Press **Edit** beside **Thumbnail** under **Media** to change it; **Template**, at the top of its panel, switches the video to another of the channel's templates. Changes there are for that video only. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or lets YouTube pick with **YouTube's**. The first video, and one after a video that went out with **YouTube's**, starts with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+When you publish a part, **Thumbnail** under **Media** starts on **YouTube's**, which lets YouTube pick. Choose **Template** to make one from your newest template, then press **Edit** to change its words and pictures for that video; **Template**, at the top of its panel, switches it to another of the channel's templates. Changes there are for that video only. **Your own** sends a picture made elsewhere (a JPEG or PNG up to 2 MB). If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 
 ### Photoshop templates
 
