@@ -5175,5 +5175,7 @@
   "Part": "Część",
   "Every video": "Każdy film",
   "Every stream": "Każda transmisja",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Po każdej transmisji jej filmy czekają w Do publikacji. Nic nie wychodzi, dopóki tego nie opublikujesz."
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Po każdej transmisji jej filmy czekają w Do publikacji. Nic nie wychodzi, dopóki tego nie opublikujesz.",
+  "Uploading to {network} · {share}%": "Przesyłanie do {network} · {share}%",
+  "Uploading · {share}%": "Przesyłanie · {share}%"
 }

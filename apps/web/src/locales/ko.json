@@ -5175,5 +5175,7 @@
   "Part": "파트",
   "Every video": "모든 영상",
   "Every stream": "모든 방송",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "방송이 끝날 때마다 영상이 게시 대기에서 기다립니다. 게시하기 전에는 아무것도 올라가지 않습니다."
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "방송이 끝날 때마다 영상이 게시 대기에서 기다립니다. 게시하기 전에는 아무것도 올라가지 않습니다.",
+  "Uploading to {network} · {share}%": "{network}에 업로드 중 · {share}%",
+  "Uploading · {share}%": "업로드 중 · {share}%"
 }

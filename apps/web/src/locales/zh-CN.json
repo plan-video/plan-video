@@ -5175,5 +5175,7 @@
   "Part": "段",
   "Every video": "每个视频",
   "Every stream": "每场直播",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "每场直播结束后，它的视频会在待发布中等待。在你发布之前，不会发出任何内容。"
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "每场直播结束后，它的视频会在待发布中等待。在你发布之前，不会发出任何内容。",
+  "Uploading to {network} · {share}%": "正在上传到 {network} · {share}%",
+  "Uploading · {share}%": "正在上传 · {share}%"
 }

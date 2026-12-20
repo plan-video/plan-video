@@ -5175,5 +5175,7 @@
   "Part": "Deel",
   "Every video": "Elke video",
   "Every stream": "Elke stream",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Na elke stream wachten de video's in Te publiceren. Er gaat niets uit tot je het publiceert."
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Na elke stream wachten de video's in Te publiceren. Er gaat niets uit tot je het publiceert.",
+  "Uploading to {network} · {share}%": "Uploaden naar {network} · {share}%",
+  "Uploading · {share}%": "Uploaden · {share}%"
 }

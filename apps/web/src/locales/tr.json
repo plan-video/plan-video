@@ -5175,5 +5175,7 @@
   "Part": "Bölüm",
   "Every video": "Her video",
   "Every stream": "Her yayın",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Her yayından sonra videoları Yayınlanacaklar'da bekler. Sen yayınlayana kadar hiçbir şey gitmez."
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Her yayından sonra videoları Yayınlanacaklar'da bekler. Sen yayınlayana kadar hiçbir şey gitmez.",
+  "Uploading to {network} · {share}%": "{network} platformuna yükleniyor · %{share}",
+  "Uploading · {share}%": "Yükleniyor · %{share}"
 }

@@ -4,6 +4,8 @@ import { PublishError } from "../errors.mjs";
 import { captionOf } from "./text.mjs";
 
 const CHUNK = 8 * 1024 * 1024;
+/** How often a long upload says how far it's got, for the dashboard: one small write each time. */
+const REPORT_BYTES = 256 * 1024 * 1024;
 /** YouTube's own limit. Sent a piece at a time, so a whole stream's recording holds no more memory than a short. */
 const MAX_VIDEO_BYTES = 256 * 1024 ** 3;
 /** YouTube's limit for a custom thumbnail. */
@@ -103,7 +105,7 @@ export const youtube = {
    * The upload's address is kept on the row as soon as YouTube gives it, so a try cut off partway carries on
    * with the same upload, and one whose last answer was lost finds the video already there, not sent twice.
    */
-  async send({ post, session, files, media, delivery, progress, fresh }) {
+  async send({ post, session, files, media, delivery, progress, uploaded, fresh }) {
     const chosen = post.youtube ?? {};
     const short = chosen.short === true;
     const wanted = privacyOf(chosen);
@@ -134,6 +136,9 @@ export const youtube = {
       if (state) offset = state.received;
       else uploadUrl = "";
     }
+    // A try that carries on says where from; one that starts again clears what an earlier upload said.
+    if (offset || delivery.progress) await uploaded?.(offset / file.size);
+    let reported = offset;
     if (!uploadUrl) {
       const title = clip((chosen.title || post.title || "").trim(), 100);
       if (!title) throw new PublishError("Add a YouTube title to the post.");
@@ -172,6 +177,10 @@ export const youtube = {
         const received = range ? Number(range[1]) + 1 : last;
         if (received <= offset) throw new PublishError("YouTube didn't confirm the upload. Carrying on soon.", { retry: true });
         offset = received;
+        if (offset - reported >= REPORT_BYTES) {
+          reported = offset;
+          await uploaded?.(offset / file.size);
+        }
         continue;
       }
       const payload = await response.json().catch(() => null);
