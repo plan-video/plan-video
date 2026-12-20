@@ -202,6 +202,13 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const path = picked();
     if (path && (!layers().has(path) || !boxOf(path))) setPicked(null);
   });
+  createEffect(() => {
+    if (!picked()) return;
+    // Capturing, so a press that stops its own event still lets go; a layer's name in the list picks it again on click.
+    const away = (event: PointerEvent) => !stage?.contains(event.target as Node) && setPicked(null);
+    document.addEventListener("pointerdown", away, true);
+    onCleanup(() => document.removeEventListener("pointerdown", away, true));
+  });
   const moveOf = (path: string): PsdMove => props.design.moves[path] ?? [0, 0, 1];
   const setMove = (path: string, move: PsdMove | null, key?: string) => {
     const moves = { ...props.design.moves };
