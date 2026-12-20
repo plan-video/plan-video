@@ -5211,5 +5211,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "Questo file non è un file di Photoshop che possiamo leggere. Salvalo come .psd e riprova.",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "Questo PSD non è in RGB. In Photoshop scegli Immagine › Metodo › Colore RGB, salvalo e riprova.",
   "That PSD has no layers to make a template from.": "Questo PSD non ha livelli da cui creare un modello.",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "I livelli di questo PSD sono troppo grandi da salvare. Prova con un file più piccolo."
+  "That PSD's layers came out too big to keep. Try a smaller file.": "I livelli di questo PSD sono troppo grandi da salvare. Prova con un file più piccolo.",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "I video usano la miniatura scelta da YouTube. Premi Usa per ogni video su un modello per dare loro la tua.",
+  "Made here": "Creato qui",
+  "From Photoshop": "Da Photoshop",
+  "Waiting to publish": "In attesa di pubblicazione",
+  "Thumbnails": "Miniature"
 }

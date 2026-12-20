@@ -5209,5 +5209,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "읽을 수 있는 Photoshop 파일이 아니에요. .psd로 저장한 뒤 다시 시도하세요.",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "이 PSD는 RGB가 아니에요. Photoshop에서 이미지 › 모드 › RGB 색상을 선택하고 저장한 뒤 다시 시도하세요.",
   "That PSD has no layers to make a template from.": "이 PSD에는 템플릿으로 만들 레이어가 없어요.",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "이 PSD의 레이어가 너무 커서 저장할 수 없어요. 더 작은 파일로 시도하세요."
+  "That PSD's layers came out too big to keep. Try a smaller file.": "이 PSD의 레이어가 너무 커서 저장할 수 없어요. 더 작은 파일로 시도하세요.",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "동영상에는 YouTube가 고른 썸네일이 쓰여요. 내 썸네일을 쓰려면 템플릿에서 [모든 동영상에 사용]을 누르세요.",
+  "Made here": "여기서 만듦",
+  "From Photoshop": "Photoshop에서",
+  "Waiting to publish": "게시 대기 중",
+  "Thumbnails": "썸네일"
 }

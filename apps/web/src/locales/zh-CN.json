@@ -5209,5 +5209,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "这个文件不是我们能读取的 Photoshop 文件。请另存为 .psd 后重试。",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "该 PSD 不是 RGB 模式。请在 Photoshop 中选择 图像 › 模式 › RGB 颜色，保存后重试。",
   "That PSD has no layers to make a template from.": "该 PSD 没有可制作模板的图层。",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "该 PSD 的图层太大，无法保存。请换一个更小的文件。"
+  "That PSD's layers came out too big to keep. Try a smaller file.": "该 PSD 的图层太大，无法保存。请换一个更小的文件。",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "视频使用 YouTube 选择的缩略图。在某个模板上点按“用于每个视频”即可改用你的。",
+  "Made here": "在这里制作",
+  "From Photoshop": "来自 Photoshop",
+  "Waiting to publish": "等待发布",
+  "Thumbnails": "缩略图"
 }

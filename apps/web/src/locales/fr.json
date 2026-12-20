@@ -5211,5 +5211,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "Ce fichier n'est pas un fichier Photoshop que nous pouvons lire. Enregistrez-le en .psd et réessayez.",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "Ce PSD n'est pas en RVB. Dans Photoshop, choisissez Image › Mode › Couleurs RVB, enregistrez-le et réessayez.",
   "That PSD has no layers to make a template from.": "Ce PSD n'a aucun calque pour en faire un modèle.",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "Les calques de ce PSD sont trop lourds à garder. Essayez un fichier plus petit."
+  "That PSD's layers came out too big to keep. Try a smaller file.": "Les calques de ce PSD sont trop lourds à garder. Essayez un fichier plus petit.",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "Les vidéos utilisent la miniature choisie par YouTube. Appuyez sur Utiliser pour chaque vidéo sur un modèle pour leur donner la vôtre.",
+  "Made here": "Fait ici",
+  "From Photoshop": "Depuis Photoshop",
+  "Waiting to publish": "En attente de publication",
+  "Thumbnails": "Miniatures"
 }

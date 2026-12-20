@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, channelThumb, charactersIn, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, storedThumb, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, channelThumb, charactersIn, designsOf, dropTemplate, inUseOf, keepDesign, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, storedThumb, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -52,6 +52,33 @@ describe("channelThumb", () => {
   it("goes back to the built-in design when its template was removed, and to none when YouTube picks", () => {
     expect(channelThumb({ thumbnail: storedThumb(freshPsd(template)), templates: [], builtin })).toEqual(builtin);
     expect(channelThumb({ thumbnail: null, templates: [template], builtin })).toBeNull();
+  });
+});
+
+describe("a channel's designs", () => {
+  const lfl: PsdTemplate = { id: "lfl", name: "LFL", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
+  const scrim: PsdTemplate = { ...lfl, id: "scrim", name: "Scrim" };
+  const builtin = { ...defaultDesign(), big: "GG" };
+  const apply = (settings: object, patch: object) => ({ ...settings, ...patch });
+
+  it("keeps each template as it was set up, and what every video starts with apart from the others", () => {
+    let settings = apply({ templates: [lfl, scrim], builtin }, keepDesign({ templates: [lfl, scrim], builtin }, { ...freshPsd(lfl), words: { Title: "MATCH 3" } }, true));
+    settings = apply(settings, keepDesign(settings, { ...freshPsd(scrim), words: { Title: "SCRIM" } }));
+    expect(inUseOf(settings)).toBe("lfl");
+    expect(designsOf(settings).map(({ id, design }) => [id, "words" in design ? design.words : design.big])).toEqual([[BUILTIN, "GG"], ["lfl", { Title: "MATCH 3" }], ["scrim", { Title: "SCRIM" }]]);
+
+    settings = apply(settings, keepDesign(settings, { ...freshPsd(lfl), words: { Title: "MATCH 4" } }));
+    expect(channelThumb(settings)).toMatchObject({ words: { Title: "MATCH 4" } });
+  });
+
+  it("starts videos with the built-in design once the template they started with is removed", () => {
+    const lflSaved = { version: "psd", template: "lfl", shown: {}, pictures: {}, words: {} } as const;
+    const settings = { templates: [lfl, scrim], builtin, thumbnail: lflSaved, designs: { lfl: lflSaved } };
+    const dropped = apply(settings, dropTemplate(settings, "lfl"));
+    expect(inUseOf(dropped)).toBe(BUILTIN);
+    expect(channelThumb(dropped)).toEqual(builtin);
+    expect(designsOf(dropped).map(({ id }) => id)).toEqual([BUILTIN, "scrim"]);
+    expect(dropTemplate(settings, "lfl").designs).toEqual({});
   });
 });
 

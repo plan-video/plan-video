@@ -5209,5 +5209,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "Bu dosya okuyabildiğimiz bir Photoshop dosyası değil. .psd olarak kaydedip tekrar dene.",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "Bu PSD RGB değil. Photoshop'ta Görüntü › Mod › RGB Renk'i seç, kaydet ve tekrar dene.",
   "That PSD has no layers to make a template from.": "Bu PSD'de şablon yapılacak katman yok.",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "Bu PSD'nin katmanları saklanamayacak kadar büyük. Daha küçük bir dosya dene."
+  "That PSD's layers came out too big to keep. Try a smaller file.": "Bu PSD'nin katmanları saklanamayacak kadar büyük. Daha küçük bir dosya dene.",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "Videolar YouTube'un seçtiği küçük resmi kullanır. Kendi küçük resmini vermek için bir şablonda Her video için kullan seçeneğine bas.",
+  "Made here": "Burada yapıldı",
+  "From Photoshop": "Photoshop'tan",
+  "Waiting to publish": "Yayınlanmayı bekliyor",
+  "Thumbnails": "Küçük resimler"
 }

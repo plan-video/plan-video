@@ -9,7 +9,7 @@ import { isFamilyName } from "@plan.video/runtime";
 
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
-import { drawPsd, isPsd, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
+import { drawPsd, freshPsd, isPsd, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
@@ -275,6 +275,46 @@ export const builtinOf = (settings: Pick<VodSettings, "thumbnail" | "builtin">):
 
 /** `design` as a channel keeps it, with a template by its id. */
 export const storedThumb = (design: VodThumb): ThumbDesign | PsdSaved => (isPsd(design) ? savedPsd(design) : design);
+
+type ThumbSettings = Pick<VodSettings, "thumbnail" | "templates" | "builtin" | "designs">;
+
+/** The built-in design's place among a channel's designs, beside its templates' ids. */
+export const BUILTIN = "builtin";
+
+export const designIdOf = (design: VodThumb) => (isPsd(design) ? design.template.id : BUILTIN);
+
+export const designName = (design: VodThumb) => (isPsd(design) ? design.template.name : t("Built-in"));
+
+/** Which design every video starts with: BUILTIN, a template's id, or null when YouTube picks. */
+export function inUseOf(settings: ThumbSettings): string | null {
+  const design = channelThumb(settings);
+  return design && designIdOf(design);
+}
+
+/** Every design a channel has, the built-in one first, each as it was last set up. */
+export function designsOf(settings: ThumbSettings): { id: string; design: VodThumb }[] {
+  const templates = templatesOf(settings.templates);
+  return [
+    { id: BUILTIN, design: builtinOf(settings) },
+    ...templates.map((template) => ({ id: template.id, design: psdDesignOf(settings.designs?.[template.id], templates) ?? freshPsd(template) })),
+  ];
+}
+
+/** The settings that keep `design` as set up, and as what every video starts with when it already is, or `everyVideo`. */
+export function keepDesign(settings: ThumbSettings, design: VodThumb, everyVideo = false): Partial<VodSettings> {
+  const every = everyVideo || inUseOf(settings) === designIdOf(design);
+  return {
+    ...(isPsd(design) ? { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } } : { builtin: design }),
+    ...(every ? { thumbnail: storedThumb(design) } : {}),
+  };
+}
+
+/** The settings without template `id`; videos that started with it start with the built-in design (see thumbOf). */
+export function dropTemplate(settings: ThumbSettings, id: string): Partial<VodSettings> {
+  const designs = { ...settings.designs };
+  delete designs[id];
+  return { templates: templatesOf(settings.templates).filter((one) => one.id !== id), designs };
+}
 
 export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
 export const leftsOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role === "left");

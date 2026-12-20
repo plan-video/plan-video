@@ -5209,5 +5209,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "読み込めるPhotoshopファイルではありません。.psdとして保存してもう一度お試しください。",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "このPSDはRGBではありません。Photoshopで［イメージ］›［モード］›［RGBカラー］を選び、保存してもう一度お試しください。",
   "That PSD has no layers to make a template from.": "このPSDにはテンプレートにできるレイヤーがありません。",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "このPSDのレイヤーは大きすぎて保存できません。もっと小さいファイルでお試しください。"
+  "That PSD's layers came out too big to keep. Try a smaller file.": "このPSDのレイヤーは大きすぎて保存できません。もっと小さいファイルでお試しください。",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "動画にはYouTubeが選んだサムネイルが使われます。自分のサムネイルにするには、テンプレートの［すべての動画に使う］を押してください。",
+  "Made here": "ここで作成",
+  "From Photoshop": "Photoshopから",
+  "Waiting to publish": "公開待ち",
+  "Thumbnails": "サムネイル"
 }

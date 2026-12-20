@@ -39,6 +39,8 @@ export type VodSettings = {
   templates?: PsdTemplate[];
   /** The built-in design as it was last set up, kept while a template is used. */
   builtin?: ThumbDesign;
+  /** Each template's design as it was last set up, by the template's id. */
+  designs?: Record<string, PsdSaved>;
   /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
   pictures?: ThumbPicture[];
   /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */

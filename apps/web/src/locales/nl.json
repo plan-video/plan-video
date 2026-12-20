@@ -5209,5 +5209,10 @@
   "That file isn't a Photoshop file we can read. Save it as a .psd and try again.": "Dat bestand is geen Photoshop-bestand dat we kunnen lezen. Sla het op als .psd en probeer het opnieuw.",
   "That PSD isn't in RGB. In Photoshop, pick Image › Mode › RGB Color, save it and try again.": "Die PSD is niet in RGB. Kies in Photoshop Afbeelding › Modus › RGB-kleur, sla hem op en probeer het opnieuw.",
   "That PSD has no layers to make a template from.": "Die PSD heeft geen lagen om een sjabloon van te maken.",
-  "That PSD's layers came out too big to keep. Try a smaller file.": "De lagen van die PSD zijn te groot om te bewaren. Probeer een kleiner bestand."
+  "That PSD's layers came out too big to keep. Try a smaller file.": "De lagen van die PSD zijn te groot om te bewaren. Probeer een kleiner bestand.",
+  "Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.": "Video's gebruiken de thumbnail die YouTube kiest. Druk bij een sjabloon op Voor elke video gebruiken om ze die van jou te geven.",
+  "Made here": "Hier gemaakt",
+  "From Photoshop": "Uit Photoshop",
+  "Waiting to publish": "Wacht op publicatie",
+  "Thumbnails": "Thumbnails"
 }
