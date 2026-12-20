@@ -5022,5 +5022,7 @@
   "Didn't make a part": "Geen deel gemaakt",
   "Sending a part to YouTube": "Een deel naar YouTube sturen",
   "Sent a part to YouTube": "Een deel naar YouTube gestuurd",
-  "Didn't send a part to YouTube": "Geen deel naar YouTube gestuurd"
+  "Didn't send a part to YouTube": "Geen deel naar YouTube gestuurd",
+  "Finished listening to {title}": "Klaar met luisteren naar {title}",
+  "Couldn't listen to {title}": "Kon niet luisteren naar {title}"
 }

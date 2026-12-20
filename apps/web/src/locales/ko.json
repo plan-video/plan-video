@@ -5022,5 +5022,7 @@
   "Didn't make a part": "파트를 만들지 않았어요",
   "Sending a part to YouTube": "파트를 YouTube로 보내는 중",
   "Sent a part to YouTube": "파트를 YouTube로 보냈어요",
-  "Didn't send a part to YouTube": "파트를 YouTube로 보내지 않았어요"
+  "Didn't send a part to YouTube": "파트를 YouTube로 보내지 않았어요",
+  "Finished listening to {title}": "{title} 듣기를 마쳤어요",
+  "Couldn't listen to {title}": "{title}을(를) 듣지 못했어요"
 }

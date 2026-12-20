@@ -5024,5 +5024,7 @@
   "Didn't make a part": "No creó la parte",
   "Sending a part to YouTube": "Enviando una parte a YouTube",
   "Sent a part to YouTube": "Envió una parte a YouTube",
-  "Didn't send a part to YouTube": "No envió la parte a YouTube"
+  "Didn't send a part to YouTube": "No envió la parte a YouTube",
+  "Finished listening to {title}": "Terminé de escuchar {title}",
+  "Couldn't listen to {title}": "No se pudo escuchar {title}"
 }

@@ -5022,5 +5022,7 @@
   "Didn't make a part": "パートを作成できませんでした",
   "Sending a part to YouTube": "パートを YouTube に送信中",
   "Sent a part to YouTube": "パートを YouTube に送りました",
-  "Didn't send a part to YouTube": "パートを YouTube に送れませんでした"
+  "Didn't send a part to YouTube": "パートを YouTube に送れませんでした",
+  "Finished listening to {title}": "{title} を聞き終えました",
+  "Couldn't listen to {title}": "{title} を聞けませんでした"
 }

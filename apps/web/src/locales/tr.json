@@ -5022,5 +5022,7 @@
   "Didn't make a part": "Bölüm oluşturulmadı",
   "Sending a part to YouTube": "Bölüm YouTube'a gönderiliyor",
   "Sent a part to YouTube": "Bölüm YouTube'a gönderildi",
-  "Didn't send a part to YouTube": "Bölüm YouTube'a gönderilmedi"
+  "Didn't send a part to YouTube": "Bölüm YouTube'a gönderilmedi",
+  "Finished listening to {title}": "{title} dinlendi",
+  "Couldn't listen to {title}": "{title} dinlenemedi"
 }

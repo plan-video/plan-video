@@ -294,6 +294,14 @@ export async function loadStreams(channels: readonly string[]): Promise<VodStrea
   return (data ?? []) as VodStream[];
 }
 
+/** Where hearing these broadcasts stands, for the Assistant to say when one is heard. */
+export async function hearingStates(vods: readonly string[]): Promise<{ vod: string; state: HearingState; title: string }[]> {
+  if (!vods.length) return [];
+  const { data, error } = await db().from("vod_streams").select("vod,state,stream").in("vod", vods);
+  if (error) failed(error);
+  return ((data ?? []) as Pick<VodStream, "vod" | "state" | "stream">[]).map((row) => ({ vod: row.vod, state: row.state, title: row.stream?.title?.trim() ?? "" }));
+}
+
 /** The video made from a moment: one with its stretch, or one cut longer or shorter under its name. */
 export function partOfMoment<P extends Pick<VodPart, "start_s" | "end_s" | "label">>(moment: Pick<VodMoment, "start_s" | "end_s" | "title">, parts: readonly P[]): P | undefined {
   return (

@@ -8,6 +8,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 import { createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
+import { toast } from "somoto";
 
 import { track } from "@/lib/analytics";
 import { CHANGING_TOOLS, mediaReference, runAgentTool } from "@/lib/agent-tools";
@@ -16,6 +17,7 @@ import { formatDuration, PLATFORM_IDS, socialPlatform, type PlatformId } from "@
 import { socialConnections } from "@/lib/social-connections";
 import { supabase } from "@/lib/supabase";
 import { timeZone } from "@/lib/time-zone";
+import { hearingStates } from "@/lib/vod-studio";
 import { activeWorkspaceId, onWorkspaceChange, workspaceDatabase, workspaceKey, workspaceOwner } from "@/lib/workspaces";
 
 import type { User } from "@supabase/supabase-js";
@@ -36,7 +38,9 @@ export type ChatSummary = { id: string; title: string; updatedAt: string };
 
 export type ChatItem =
   | { kind: "user"; text: string; media: string[] }
-  | { kind: "answer"; key: string; parts: AnswerPart[]; changed: boolean };
+  | { kind: "answer"; key: string; parts: AnswerPart[]; changed: boolean }
+  /** plan.video's word that a stream the Assistant started hearing is heard, which the Assistant answers by itself. */
+  | { kind: "heard"; title: string; failed: boolean };
 
 export type AnswerPart =
   | { kind: "text"; text: string }
@@ -215,6 +219,7 @@ export function loadAgentChats(current: User | null | undefined) {
   if (key === loadedFor) return;
   loadedFor = key;
   controller?.abort();
+  stopFollowing();
   freshChat();
   // Media comes from the workspace's own library, so a draft doesn't follow to another one.
   setDraftText("");
@@ -349,6 +354,7 @@ export function rateAnswer(key: string, rating: Rating) {
 const isText = (block: Block): block is TextBlock => block.type === "text" && typeof (block as TextBlock).text === "string";
 const isContext = (block: TextBlock) => block.text.startsWith(CONTEXT_OPEN);
 const MEDIA_ID = /^media:(\S+)/gm;
+const HEARD = /^(Heard|Couldn't hear) stream \d+: (".*")$/m;
 
 export function chatItems(): ChatItem[] {
   const items: ChatItem[] = [];
@@ -365,8 +371,11 @@ export function chatItems(): ChatItem[] {
     if (message.role === "user") {
       for (const block of message.content) {
         if (!isText(block)) continue;
-        if (isContext(block)) media = [...block.text.matchAll(MEDIA_ID)].map((match) => match[1]!);
-        else {
+        if (isContext(block)) {
+          media = [...block.text.matchAll(MEDIA_ID)].map((match) => match[1]!);
+          const heard = HEARD.exec(block.text);
+          if (heard) items.push({ kind: "heard", title: JSON.parse(heard[2]!) as string, failed: heard[1] !== "Heard" });
+        } else {
           items.push({ kind: "user", text: block.text, media });
           media = [];
         }
@@ -405,7 +414,7 @@ function channelLine(): string {
   return `Picked channels: ${chosen.length ? chosen.join("; ") : "none"}`;
 }
 
-function contextBlock(media: readonly MediaItem[]): string {
+function contextBlock(media: readonly MediaItem[], news: readonly string[] = []): string {
   const zone = timeZone();
   const now = new Intl.DateTimeFormat("en-GB", {
     timeZone: zone,
@@ -423,6 +432,7 @@ function contextBlock(media: readonly MediaItem[]): string {
     const length = item.kind === "video" ? `, ${formatDuration(item.duration)}` : "";
     lines.push(`${mediaReference(item.id)} ${item.kind}${length}, ${item.width}x${item.height}, ${quoted(item.name)}`);
   }
+  lines.push(...news);
   return `${CONTEXT_OPEN}\n${lines.join("\n")}\n</context>`;
 }
 
@@ -536,6 +546,7 @@ async function run() {
         }
         const output = await runAgentTool(call.name, call.input, { user: () => user, signal, confirm: (request) => confirmInChat(request, signal) });
         if (state.id !== chat) return;
+        if (call.name === "vod_moments" && !output.error && chat) followHearing(output.text, chat);
         pushResult({ type: "tool_result", tool_use_id: call.id, content: output.text, ...(output.error ? { is_error: true } : {}) }, index === 0);
       }
       save();
@@ -562,6 +573,12 @@ export async function sendToAgent(text: string, media: readonly MediaItem[] = []
     { type: "text", text: contextBlock(media) },
     { type: "text", text: prompt },
   ];
+  appendTurn(content, prompt);
+  track("agent_message", { media: media.length });
+  await run();
+}
+
+function appendTurn(content: TextBlock[], title: string) {
   setState(produce((draft) => {
     const last = draft.messages[draft.messages.length - 1];
     // A chat closed while a tool ran has calls without results; the model needs each one answered.
@@ -580,11 +597,87 @@ export async function sendToAgent(text: string, media: readonly MediaItem[] = []
     else draft.messages.push({ role: "user", content });
     if (!draft.id) {
       draft.id = crypto.randomUUID();
-      draft.title = titleOf(prompt);
+      draft.title = titleOf(title);
     }
   }));
-  track("agent_message", { media: media.length });
-  await run();
+}
+
+/** Streams the Assistant started hearing, by broadcast, with the chat that asked: it carries on by itself once each is heard. */
+const hearing = new Map<string, { chat: string; since: number }>();
+let hearingTimer: ReturnType<typeof setInterval> | undefined;
+const HEARING_EVERY_MS = 30_000;
+/** Longer than hearing a 12-hour stream takes. */
+const HEARING_GIVE_UP_MS = 3 * 60 * 60 * 1000;
+
+/** The Assistant page and the panel, while each shows the chat; the panel also says how to bring it up. */
+const showing = new Set<() => boolean>();
+let bringUp: (() => void) | null = null;
+
+export function chatShownBy(visible: () => boolean): () => void {
+  showing.add(visible);
+  return () => void showing.delete(visible);
+}
+
+export function setBringUpChat(open: (() => void) | null) {
+  bringUp = open;
+}
+
+function readJson<T>(text: string): T | null {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
+function followHearing(output: string, chat: string) {
+  const result = readJson<{ stream?: { id?: unknown }; status?: unknown }>(output);
+  const vod = result?.stream?.id;
+  if (result?.status !== "listening" || typeof vod !== "string") return;
+  hearing.set(vod, { chat, since: Date.now() });
+  hearingTimer ??= setInterval(() => void checkHearing(), HEARING_EVERY_MS);
+}
+
+function stopFollowing() {
+  hearing.clear();
+  clearInterval(hearingTimer);
+  hearingTimer = undefined;
+}
+
+async function checkHearing() {
+  for (const [vod, watch] of hearing) if (Date.now() - watch.since > HEARING_GIVE_UP_MS) hearing.delete(vod);
+  if (!hearing.size) return stopFollowing();
+  // Told once the turn under way ends, so the two answers don't cross.
+  if (state.busy || !user) return;
+  const rows = await hearingStates([...hearing.keys()]).catch(() => []);
+  const done = rows.find((row) => hearing.has(row.vod) && (row.state === "ready" || row.state === "failed"));
+  if (!done || state.busy) return;
+  const { chat } = hearing.get(done.vod)!;
+  hearing.delete(done.vod);
+  if (!hearing.size) stopFollowing();
+
+  const failed = done.state === "failed";
+  const title = done.title || done.vod;
+  const said = failed ? t("Couldn't listen to {title}", { title }) : t("Finished listening to {title}", { title });
+  const news = `${failed ? "Couldn't hear" : "Heard"} stream ${done.vod}: ${quoted(done.title)}`;
+  const carryOn = () => {
+    if (state.id !== chat || state.busy) return;
+    appendTurn([{ type: "text", text: contextBlock([], [news]) }], done.title);
+    void run();
+  };
+  if (state.id === chat) carryOn();
+  const shown = state.id === chat && [...showing].some((visible) => visible());
+  if (!shown) {
+    toast(said, {
+      action: {
+        label: t("Show"),
+        onClick: () => {
+          bringUp?.();
+          if (state.id !== chat) void openAgentChat(chat).then(carryOn);
+        },
+      },
+    });
+  }
 }
 
 export async function retryAgent() {

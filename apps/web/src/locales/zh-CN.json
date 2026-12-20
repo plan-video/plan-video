@@ -5022,5 +5022,7 @@
   "Didn't make a part": "未能创建这一段",
   "Sending a part to YouTube": "正在把一段发送到 YouTube",
   "Sent a part to YouTube": "已把一段发送到 YouTube",
-  "Didn't send a part to YouTube": "未能把这一段发送到 YouTube"
+  "Didn't send a part to YouTube": "未能把这一段发送到 YouTube",
+  "Finished listening to {title}": "已听完 {title}",
+  "Couldn't listen to {title}": "无法收听 {title}"
 }

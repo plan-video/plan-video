@@ -5024,5 +5024,7 @@
   "Didn't make a part": "Partie non créée",
   "Sending a part to YouTube": "Envoi d’une partie sur YouTube",
   "Sent a part to YouTube": "Partie envoyée sur YouTube",
-  "Didn't send a part to YouTube": "Partie non envoyée sur YouTube"
+  "Didn't send a part to YouTube": "Partie non envoyée sur YouTube",
+  "Finished listening to {title}": "Écoute terminée : {title}",
+  "Couldn't listen to {title}": "Impossible d’écouter {title}"
 }

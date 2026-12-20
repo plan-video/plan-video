@@ -91,6 +91,7 @@ Ask the [Assistant](/docs/assistant), or an [agent you've connected](/docs/agent
 It lists your channels' latest streams, finds their moments or something you ask for, makes parts, and sends them to YouTube now or at a time you pick. Each video takes its title, description and visibility from **Settings** unless you ask for others. Hearing a stream for its moments counts it against the month's streams, so it tells you that first.
 
 - The Assistant draws the channel's thumbnail template, as **Publish** does, and asks in the chat before it sends a part.
+- When the Assistant starts hearing a stream, it comes back in the same chat with the moments once the stream is heard, as long as plan.video is open. If you're on another page or chat, a note tells you. An agent connected from outside plan.video can't write first: ask it again once the stream is heard.
 - An agent connected from outside plan.video can't draw the template: it uses a picture from your [media library](/docs/media-library) (a JPEG or PNG up to 2 MB), or lets YouTube pick.
 - Like VOD Studio itself, it works in your own workspaces only.
 
