@@ -260,7 +260,7 @@ function realYouTubeSetup(t, posts, answer) {
   const context = setup({
     posts,
     networks: { youtube: realYouTube },
-    media: { postFile: async (_user, id) => ({ ...VIDEO, id }), bytes: async (_key, start, end) => Buffer.alloc(end - start + 1) },
+    media: { postFile: async (_user, id) => ({ ...VIDEO, id }), stream: async (_key, [start, end]) => ReadableStream.from([Buffer.alloc(end - start + 1)]) },
     session: { accessToken: "ya29.test" },
   });
   return { ...context, asked };
@@ -295,6 +295,7 @@ test("an upload YouTube started counts once, though it takes another try to fini
     if (count === 1) return started();
     if (count === 2) throw new TypeError("socket hang up");
     if (request.range === "bytes */10") return new Response(null, { status: 308 });
+    if (request.method === "GET") return Response.json({ items: [{ status: { uploadStatus: "processed", privacyStatus: "public" } }] });
     return Response.json({ id: "vid1" }, { status: 200 });
   });
   await runUntil(context, 1);

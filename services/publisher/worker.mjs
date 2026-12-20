@@ -647,8 +647,7 @@ export function createWorker({
       }
       const release = await memory.hold(network.holds?.(files) ?? 0);
       try {
-        const fresh = async () => (await vault.fresh(row.user_id, row.connection_id)).session;
-        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed), uploaded: uploaded(claimed), fresh });
+        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed), uploaded: uploaded(claimed) });
       } finally {
         release();
       }
@@ -739,7 +738,7 @@ export function createWorker({
         }
       }
       const login = await vault.fresh(row.user_id, row.connection_id);
-      result = await network.check({ post, session: login.session, delivery: row });
+      result = await network.check({ post, session: login.session, delivery: row, media });
       if (result.state === "processing") {
         // Only the next look moves: updated_at stays when processing started.
         await db.update("post_deliveries", { id: row.id }, { next_at: iso(now() + lookAgainIn(waited)) });
