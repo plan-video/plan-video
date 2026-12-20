@@ -2330,6 +2330,7 @@ async function readAnalytics(reads, scope, args, now) {
 }
 
 // apps/web/src/lib/vod-rules.ts
+var FIND_GAMES = false;
 var LONGEST_PART = 12 * 3600 - 60;
 var UNVERIFIED_LONGEST = 15 * 60;
 var YOUTUBE_VERIFY_URL = "https://www.youtube.com/verify";
@@ -2511,7 +2512,7 @@ function createVodTools(backend) {
         };
       }
       const asked = question ? await backend.ask(row.id, question) : [];
-      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed).map((moment) => [moment.id, moment]));
+      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed && (FIND_GAMES || moment.kind !== "game")).map((moment) => [moment.id, moment]));
       for (const moment of asked) kept.set(moment.id, moment);
       return {
         stream,
