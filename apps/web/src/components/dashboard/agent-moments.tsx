@@ -33,7 +33,7 @@ function Moment(props: { vod: string; moment: MomentCard }) {
   );
   const picture = (): JSX.Element => (
     <>
-      <Show when={frame()}>{(url) => <img src={url()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
+      <Show when={frame.state === "ready" && frame()}>{(url) => <img src={url()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
       <span class="absolute inset-0 grid place-items-center">
         <span class="grid size-6 place-items-center rounded-full bg-black/55 text-white">
           <Show when={open()} fallback={<Play class="size-3 translate-x-px" fill="currentColor" aria-hidden="true" />}>
@@ -110,7 +110,7 @@ function Player(props: { vod: string; moment: MomentCard }) {
     <div class="flex flex-col gap-2 px-2 pb-2">
       <div class="relative aspect-video overflow-hidden rounded-lg bg-black">
         <Show
-          when={!url.error && url()}
+          when={url.state === "ready" && url()}
           fallback={
             <Show when={url.error}>
               <p class="absolute inset-0 grid place-items-center px-6 text-center text-sm text-white/80">

@@ -71,8 +71,9 @@ export function VodCut(props: {
   const [placing, setPlacing] = createSignal<ChatLook | null>(null);
   const plays = playsStreams();
   const [playlist] = createResource(() => (plays ? props.vod : null), playlistOf);
-  // Reading a failed resource throws, which would take the whole page down instead of showing why.
-  const url = () => (playlist.error ? undefined : playlist());
+  // Read only once ready: a pending read suspends the whole app (the page blinks), a failed one throws.
+  const url = () => (playlist.state === "ready" ? playlist() : undefined);
+  const [badges] = createResource(() => props.vod, (vod) => badgeUrlsOf(vod).catch(() => new Map<string, string>()));
   const [now, setNow] = createSignal(props.range.start);
   const [playing, setPlaying] = createSignal(false);
 
@@ -231,10 +232,10 @@ export function VodCut(props: {
                   </span>
                 </Show>
               </Show>
-              <Show when={props.range.chat && peek() === null}>
-                <div class="pointer-events-none absolute inset-0">
+              <Show when={props.range.chat}>
+                <div class={cx("pointer-events-none absolute inset-0", peek() !== null && "invisible")}>
                   <ChatLayer
-                    vod={props.vod}
+                    badges={badges.state === "ready" ? badges() : undefined}
                     messages={chat()}
                     now={now()}
                     look={placing() ?? props.look}
@@ -832,20 +833,19 @@ function pictureAt(url: string | undefined): HTMLImageElement | null {
 }
 
 /** The chat over the player, drawn by the code services/clips draws it into the video with. */
-function ChatLayer(props: { vod: string; messages: Shown[]; now: number; look: ChatLook; onPlace(look: ChatLook): void; onPlaced(look: ChatLook): void }) {
+function ChatLayer(props: { badges: Map<string, string> | undefined; messages: Shown[]; now: number; look: ChatLook; onPlace(look: ChatLook): void; onPlaced(look: ChatLook): void }) {
   let canvas!: HTMLCanvasElement;
   const [dragging, setDragging] = createSignal(false);
   const [width, setWidth] = createSignal(0);
-  const [badges] = createResource(() => props.vod, (vod) => badgeUrlsOf(vod).catch(() => new Map<string, string>()));
   const [fonts] = createResource(() => Promise.all([document.fonts.load(chatFont(400)), document.fonts.load(chatFont(700))]).catch(() => []));
   const sources = {
-    hasBadge: (id: string) => badges()?.has(id) ?? false,
-    badge: (id: string) => pictureAt(badges()?.get(id)),
+    hasBadge: (id: string) => props.badges?.has(id) ?? false,
+    badge: (id: string) => pictureAt(props.badges?.get(id)),
     emote: (id: string) => pictureAt(emoteUrl(id)),
   };
   // Laid out once each, again when what changes their room (badges, the fonts) does.
   const laidOut = createMemo(() => {
-    void [props.look.badges, badges(), fonts()];
+    void [props.look.badges, props.badges, fonts.state];
     return new WeakMap<VideoMessage, LaidOut>();
   });
   const box = () => chatBox(props.look);
