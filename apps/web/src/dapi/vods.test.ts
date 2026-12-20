@@ -139,7 +139,7 @@ describe("publish_vod_part", () => {
       },
     ]);
     expect(sent).toMatchObject({ youtube: "Nisqy Clips", thumbnail: "youtube", streamsLeft: 29 });
-    expect(done.heard, "counted now, so its moments are heard for nothing more").toEqual(["111"]);
+    expect(done.heard, "publishing sends the video; the stream is heard only when someone asks for its moments").toEqual([]);
   });
 
   test("sends nothing for a part already on its way, a time gone by, or half a time", async () => {

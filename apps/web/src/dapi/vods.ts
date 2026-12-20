@@ -355,11 +355,6 @@ export function createVodTools(backend: VodBackend) {
       }
 
       await backend.queuePart(part.id, { ...post, thumbnail: thumbnail !== "youtube" });
-      // Counted now, so hearing it for its moments costs nothing more.
-      const seconds = part.stream.seconds ?? 0;
-      if (seconds > 0 && !studio.streams.some((row) => row.channel_id === channel.id && row.vod === part.vod && row.state !== "failed")) {
-        await backend.hear(channel.id, part.vod, part.stream, seconds).catch(() => {});
-      }
       return {
         part: part.id,
         post: `vod${part.id.replace(/-/g, "")}`,

@@ -2599,11 +2599,6 @@ function createVodTools(backend) {
         else note = "The channel's thumbnail template is drawn in plan.video's own page, so YouTube picks this video's thumbnail. Pass a picture from the media library to choose one.";
       }
       await backend.queuePart(part.id, { ...post, thumbnail: thumbnail !== "youtube" });
-      const seconds = part.stream.seconds ?? 0;
-      if (seconds > 0 && !studio.streams.some((row) => row.channel_id === channel.id && row.vod === part.vod && row.state !== "failed")) {
-        await backend.hear(channel.id, part.vod, part.stream, seconds).catch(() => {
-        });
-      }
       return {
         part: part.id,
         post: `vod${part.id.replace(/-/g, "")}`,
