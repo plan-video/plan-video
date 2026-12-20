@@ -201,12 +201,18 @@ describe("publish_vod_part", () => {
     expect(odd.done.confirms).toEqual([]);
   });
 
-  test("a part over 15 minutes to a channel YouTube hasn't verified is refused before anyone's asked, saying how to fix it", async () => {
+  test("a part over 15 minutes to a channel YouTube won't let post long videos is refused before anyone's asked", async () => {
+    const disallowed = fake({}, { long: "disallowed" });
+    await expect(disallowed.tools.publishPart({ part: "p1" })).rejects.toThrow("15 minutes or shorter");
+    expect(disallowed.done.confirms).toEqual([]);
+    expect(disallowed.done.queued).toEqual([]);
+  });
+
+  test("a long part to a channel YouTube still calls unverified goes, with a note on how to check", async () => {
     const eligible = fake({}, { long: "eligible" });
-    await expect(eligible.tools.publishPart({ part: "p1" })).rejects.toThrow("youtube.com/verify");
-    expect(eligible.done.confirms).toEqual([]);
-    expect(eligible.done.queued).toEqual([]);
-    await expect(fake({}, { long: "disallowed" }).tools.publishPart({ part: "p1" })).rejects.toThrow("15 minutes or shorter");
+    const sent = await eligible.tools.publishPart({ part: "p1" });
+    expect(sent.note).toContain("youtube.com/verify");
+    expect(eligible.done.queued).toHaveLength(1);
   });
 
   test("a long part goes when YouTube can't be asked, and a part of 15 minutes doesn't ask", async () => {

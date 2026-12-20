@@ -26,11 +26,13 @@ async function videoState(accessToken, videoId) {
   return "ready";
 }
 
-/** Asked before a long VOD Studio part goes up, so a channel YouTube would turn it down for isn't sent gigabytes. */
+/**
+ * Asked before a long VOD Studio part goes up, so a channel YouTube would turn it down for isn't sent gigabytes.
+ * "eligible" can outlast verifying in Studio, so it doesn't stop the part: an unverified channel gets YouTube's "length" rejection.
+ */
 async function mustTakeLong(post, accessToken) {
   if (!(Number(post.vod?.seconds) > UNVERIFIED_SECONDS)) return;
   const { longUploads } = await longUploadsFor(accessToken);
-  if (longUploads === "eligible") throw new PublishError("This YouTube channel can post videos up to 15 minutes. Verify it at youtube.com/verify, then try again.");
   if (longUploads === "disallowed") throw new PublishError("YouTube doesn't let this channel post videos over 15 minutes. Send the stream in parts of 15 minutes or less.");
 }
 

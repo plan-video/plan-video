@@ -135,17 +135,15 @@ function channelSays(t, longUploads, channelStatus = 200) {
   return { asked, send };
 }
 
-test("a part over 15 minutes to a channel YouTube hasn't verified fails before any of it is sent, saying how to fix it", async (t) => {
-  for (const [status, words] of [["eligible", /youtube\.com\/verify/], ["disallowed", /15 minutes or less/]]) {
-    const { asked, send } = channelSays(t, status);
-    await assert.rejects(send(15 * 60 + 1), (error) => error instanceof PublishError && error.retry === false && words.test(error.message), status);
-    assert.equal(asked.filter((call) => call.method !== "GET").length, 0, `${status}: nothing uploaded`);
-    t.mock.restoreAll();
-  }
+test("a part over 15 minutes to a channel YouTube won't let post long videos fails before any of it is sent", async (t) => {
+  const { asked, send } = channelSays(t, "disallowed");
+  await assert.rejects(send(15 * 60 + 1), (error) => error instanceof PublishError && error.retry === false && /15 minutes or less/.test(error.message));
+  assert.equal(asked.filter((call) => call.method !== "GET").length, 0, "nothing uploaded");
 });
 
-test("a long part goes up to a verified channel, or when YouTube won't say; a short one doesn't ask", async (t) => {
-  for (const [status, code] of [["allowed", 200], ["longUploadsUnspecified", 200], [undefined, 403]]) {
+// "eligible" can stay after the channel is verified in Studio; YouTube refuses the upload itself if it really isn't.
+test("a long part goes up to a verified channel, one YouTube still calls eligible, or when YouTube won't say; a short one doesn't ask", async (t) => {
+  for (const [status, code] of [["allowed", 200], ["eligible", 200], ["longUploadsUnspecified", 200], [undefined, 403]]) {
     const { send } = channelSays(t, status, code);
     assert.equal((await send(12 * 3600 - 60)).state, "sent", `${status} ${code}`);
     t.mock.restoreAll();

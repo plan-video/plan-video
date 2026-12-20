@@ -350,10 +350,12 @@ export function createVodTools(backend: VodBackend) {
       if (!ready.length) throw new DapiError("not-found", "No YouTube channel is connected in this workspace. Ask the user to connect one in plan.video's Connections.");
       if (!account) throw new DapiError("invalid-input", `Pass account, one of: ${ready.map((found) => `${found.id} (${found.handle})`).join(", ")}.`);
       if (!account.ready) throw new DapiError("invalid-input", `${account.handle} needs connecting again in plan.video's Connections before videos can go to it.`);
+      let unverified: string | undefined;
       if (part.end_s - part.start_s > UNVERIFIED_LONGEST) {
         const long = await backend.longUploads(account.id).catch((): LongUploads => "unknown");
+        // YouTube can say "eligible" for a while after the channel is verified, so it's a warning, not a refusal.
         if (long === "eligible") {
-          throw new DapiError("unsupported", `${account.handle} can post videos up to 15 minutes until it's verified. Ask the user to verify the channel with a phone number at ${YOUTUBE_VERIFY_URL}, then try again, or make the part 15 minutes or shorter.`);
+          unverified = `YouTube says ${account.handle} isn't verified for videos over 15 minutes, which it sometimes still says after verifying. If it really isn't, YouTube turns the video down: ask the user to check Feature eligibility in YouTube Studio, or verify at ${YOUTUBE_VERIFY_URL}.`;
         }
         if (long === "disallowed") throw new DapiError("unsupported", `YouTube doesn't let ${account.handle} post videos over 15 minutes. Make the part 15 minutes or shorter.`);
       }
@@ -402,7 +404,7 @@ export function createVodTools(backend: VodBackend) {
         when: at ? `${at.day} ${at.start} (${at.timeZone})` : "As soon as it's cut from the stream.",
         thumbnail,
         streamsLeft: streamsLeft(studio, part.vod),
-        ...(note ? { note } : {}),
+        ...(note || unverified ? { note: [unverified, note].filter(Boolean).join(" ") } : {}),
       };
     },
   };
