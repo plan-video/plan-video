@@ -16,7 +16,7 @@ import {
   onMount,
 } from "solid-js";
 
-import { WebFonts, getTextLook, type TextLook } from "@plan.video/runtime";
+import { getTextLook } from "@plan.video/runtime";
 import type { TextLookName } from "@plan.video/jsx";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -48,10 +48,9 @@ import {
 } from "@/lib/clip-texts";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { restyledLook, type TextFont } from "@/lib/post-builder";
 
-import { fontReady, useFont } from "./clip-canvas";
-import { FontSelect } from "./font-select";
+import { useFont } from "./clip-canvas";
+import { FontField } from "./font-select";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
 import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
@@ -499,24 +498,5 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
         />
       </Section>
     </>
-  );
-}
-
-/** The face a text is set in: its look's own unless another is picked. */
-function FontField(props: { look: TextLook; font?: TextFont; onChange(font: TextFont | undefined): void }) {
-  const restyled = (font: TextFont) => restyledLook(props.look, { font });
-  const loadAll = () => {
-    for (const font of Object.keys(WebFonts)) void fontReady(restyled(font));
-  };
-  return (
-    <FieldGroup label={t("Font")}>
-      <FontSelect
-        value={props.font ?? props.look.font}
-        weight={(font) => restyled(font).weight}
-        italic={props.look.italic}
-        onChange={(font) => props.onChange(font === props.look.font ? undefined : font)}
-        onOpen={loadAll}
-      />
-    </FieldGroup>
   );
 }

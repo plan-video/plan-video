@@ -16,7 +16,7 @@ import { clipVisuals, KILL_FLASH_SECONDS, type ClipVisualEffect, type PostVisual
 import { msg } from "@/lib/i18n";
 import { KILLFEED_SECONDS, type KillfeedPlayer, type KillfeedSpec } from "@/lib/killfeed";
 import { killfeedAgent } from "@/lib/killfeed-assets";
-import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
+import { HOOK_PICTURES, HOOK_SECONDS, HOOK_SIZE, HOOK_SOUND_VOLUME, HOOK_Y, restyledLook, type HookMotion, type KillPlace, type PostCaptions, type PostHook, type PostLines } from "@/lib/post-builder";
 import { hideSwears } from "@/lib/swear-words";
 import { segmentWords } from "@/lib/transcript-lines";
 import { trackVoice, voiceTrack, withoutEchoes } from "@/lib/track-words";
@@ -27,10 +27,10 @@ import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
 import { voiceoverWords, type CaptionVoice, type ClipSoundEffect, type HookVoice } from "@/lib/clip-sound-effects";
 
-import { NEUTRAL_GRADE, gradePrimitives, type GradeValues } from "@plan.video/runtime";
+import { NEUTRAL_GRADE, getTextLook, gradePrimitives, type GradeValues, type TextLook } from "@plan.video/runtime";
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 import type { CaptionPreset, TextLookName, WrittenLook } from "@plan.video/jsx";
-import { writtenLook, type OwnStyle } from "@/lib/text-styles";
+import { writtenLook, type OwnStyle, type TextFont } from "@/lib/text-styles";
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
@@ -85,9 +85,18 @@ export const ownCaptionStyle = (own: OwnStyle): ClipCaptionStyle => ({
   words: 3,
 });
 
-/** The captions' style, theirs included. */
-export const captionStyleOf = (captions: Pick<ClipEdit["captions"], "style" | "own">): ClipCaptionStyle =>
-  captions.style === OWN_CAPTIONS && captions.own ? ownCaptionStyle(captions.own) : captionStyle(captions.style);
+/** How caption words look under a style without a look of its own: white, as Subtle's draw. */
+export const PLAIN_CAPTIONS: TextLook = { font: "Montserrat", weight: 500, size: 1, fill: "#FFFFFF", shadows: [{ color: "#000000", blur: 0.3, opacity: 0.7 }] };
+
+/** A look set in another face, written out for the project. */
+const inFont = (look: TextLook, font: TextFont): WrittenLook => JSON.stringify(restyledLook(look, { font })) as WrittenLook;
+
+/** The captions' style, theirs included, in the face picked for them. */
+export function captionStyleOf(captions: Pick<ClipEdit["captions"], "style" | "own" | "font">): ClipCaptionStyle {
+  const style = captions.style === OWN_CAPTIONS && captions.own ? ownCaptionStyle(captions.own) : captionStyle(captions.style);
+  if (!captions.font) return style;
+  return { ...style, look: inFont(getTextLook(style.look) ?? PLAIN_CAPTIONS, captions.font) };
+}
 
 /** Two to a row in the Hook tab; looks without a gradient, so the preview draws them as the video does. */
 export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
@@ -125,7 +134,10 @@ type ClipHook = ClipEdit["hook"];
 /** Hooks saved before these settings have none of them. */
 export const hookLookOf = (hook: ClipHook): TextLookName => HOOK_LOOKS.find((entry) => entry.look === hook.look)?.look ?? "hook";
 /** The hook's look as the project takes it: a style the person made, written out, or a look's name. */
-export const hookLookKey = (hook: ClipHook): TextLookName | WrittenLook => (hook.own ? writtenLook(hook.own) : hookLookOf(hook));
+export function hookLookKey(hook: ClipHook): TextLookName | WrittenLook {
+  const look = hook.own ? writtenLook(hook.own) : hookLookOf(hook);
+  return hook.font ? inFont(getTextLook(look)!, hook.font) : look;
+}
 /** Null when the hook places itself. Clips and templates saved before it could still hold the old fixed spot. */
 export const hookYOf = (hook: ClipHook): number | null => (hook.y === null || hook.y === HOOK_Y ? null : hook.y);
 export const hookMotionOf = (hook: ClipHook): HookMotion => HOOK_MOTIONS.find((entry) => entry.id === hook.motion)?.id ?? "pop";
@@ -165,9 +177,9 @@ export type ClipEdit = {
   /**
    * `off`: speakers whose words stay out of the captions. `clean`: swear words show as "f***".
    * `tracks`: the upload's audio tracks the words are heard on, from 1, the first heard first; unset, its main one.
-   * `track`: the one track saved before several could be picked.
+   * `track`: the one track saved before several could be picked. `font`: a face in place of the style's own.
    */
-  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number; own?: OwnStyle };
+  captions: { on: boolean; style: string; size: number; color: string | null; words: number; y: number | null; off?: string[]; clean?: boolean; voice?: CaptionVoice; tracks?: number[]; track?: number; own?: OwnStyle; font?: TextFont };
   /** Broadcast time; only words inside [start, end] are captioned. */
   words: ClipWord[];
   /** False when nothing was heard yet: captions are then written when the clip is made. */
@@ -175,8 +187,8 @@ export type ClipEdit = {
   /** What was heard on the upload's audio tracks that are off, by track number, so turning one back on costs nothing. */
   heardTracks?: Record<string, { words: ClipWord[]; off?: string[] }>;
   /** `y`: its middle as a share of the frame, or null to sit clear of the layout's faces and UI. */
-  /** `own`: a style the person made, in place of `look`. */
-  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
+  /** `own`: a style the person made, in place of `look`. `font`: a face in place of the style's own. */
+  hook: { on: boolean; text: string; seconds: number; size: number; y: number | null; look?: TextLookName; own?: OwnStyle; font?: TextFont; color?: string | null; motion?: HookMotion; sounds?: boolean; volume?: number; voice?: HookVoice };
   title: string;
   caption: string;
   score: number | null;

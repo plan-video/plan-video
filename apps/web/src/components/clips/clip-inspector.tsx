@@ -34,6 +34,7 @@ import {
   captioned,
   clipVoices,
   clock,
+  hookLookKey,
   hookLookOf,
   hookMotionOf,
   hookVolumeOf,
@@ -59,7 +60,8 @@ import { hideSwears } from "@/lib/swear-words";
 import { HOOK_Y, captionsPlace, hookPlace, postLayout } from "@/lib/post-builder";
 import { GAMES, GAME_LAYOUTS, LAYOUT_HEIGHT, LAYOUT_WIDTH, STREAM_LAYOUTS, drawLayout, feedArea, findStreamLayout, gameOf, getStreamLayout, layoutLines, thumbnailSlots, type CropId, type LinePlaces, type StreamLayout } from "@/lib/stream-layouts";
 
-import { drawLines } from "./clip-canvas";
+import { drawLines, styleLook } from "./clip-canvas";
+import { FontField } from "./font-select";
 import { HookImageField, PicturePicker, Thumb, type Picked } from "./clip-images";
 import { AutoValue, LineColors, Section, Tile, useStill } from "./inspector-parts";
 import { PictureStyleEditor, editingPicture, setEditingPicture } from "./picture-style";
@@ -935,6 +937,16 @@ function CaptionsTab(props: InspectorProps) {
             picture={still()}
             onPick={(captions) => props.update((clip) => void applyStylePicks(clip, { captions }))}
           />
+          <FontField
+            look={styleLook(captionStyleOf({ ...props.clip.captions, font: undefined }))}
+            font={props.clip.captions.font}
+            onChange={(font) =>
+              props.update((clip) => {
+                if (font) clip.captions.font = font;
+                else delete clip.captions.font;
+              })
+            }
+          />
         </Section>
         <Section>
           <div class="grid grid-cols-2 gap-x-6">
@@ -1409,6 +1421,16 @@ function HookTab(props: InspectorProps) {
             onPick={(title) => props.update((clip) => void applyStylePicks(clip, { title }))}
           />
         </FieldGroup>
+        <FontField
+          look={getTextLook(hookLookKey({ ...props.clip.hook, font: undefined }))!}
+          font={props.clip.hook.font}
+          onChange={(font) =>
+            props.update((clip) => {
+              if (font) clip.hook.font = font;
+              else delete clip.hook.font;
+            })
+          }
+        />
         <ColorField
           value={props.clip.hook.color ?? null}
           onChange={(color) =>

@@ -280,7 +280,7 @@ describe("clip templates", () => {
 
   it("keep a text style in a font from a file all the way to the export, and refuse a font name that isn't one", async () => {
     const { getTextLook } = await import("@plan.video/runtime");
-    const { postCaptions } = await import("./clip-studio");
+    const { postCaptions, postHook } = await import("./clip-studio");
     const { NEW_OWN_STYLE, ownLook } = await import("./text-styles");
     const { applyStylePicks, myTextStyles, saveTextStyle } = templates;
     loadClipTemplates("u7");
@@ -294,5 +294,22 @@ describe("clip templates", () => {
     const look = getTextLook(postCaptions(clip)!.look);
     expect(look).toEqual(ownLook(mine));
     expect(look?.font).toBe("Gilroy ExtraBold");
+
+    // Picked straight for plan.video's styles, it keeps their outlines, and a saved look keeps it.
+    applyStylePicks(clip, { captions: "yellow", title: "comic" });
+    clip.captions.font = clip.hook.font = "Gilroy ExtraBold";
+    clip.hook.text = "No way";
+    expect(getTextLook(postCaptions(clip)!.look)).toMatchObject({ font: "Gilroy ExtraBold", strokes: getTextLook("yellow")!.strokes });
+    expect(getTextLook(postHook(clip)!.look)).toMatchObject({ font: "Gilroy ExtraBold", strokes: getTextLook("comic")!.strokes });
+    expect(getTextLook(postCaptions({ ...clip, captions: { ...clip.captions, style: "subtle" } })!.look)?.font).toBe("Gilroy ExtraBold");
+    const saved = saveClipTemplate("Gilroy", clip)!;
+    templates.reloadClipTemplates("u7");
+    expect(myClipTemplates()[0]).toMatchObject({ captions: { font: "Gilroy ExtraBold" }, hook: { font: "Gilroy ExtraBold" } });
+    expect(hasLook(clip, saved)).toBe(true);
+    expect(hasLook({ ...clip, hook: { ...clip.hook, font: "Anton" } }, saved)).toBe(false);
+    expect(isClipTemplateRow({ ...saved, hook: { ...saved.hook, font: '"Inter", 900 40px serif' } })).toBe(false);
+    // A style picked again comes in its own face.
+    applyStylePicks(clip, { captions: "yellow", title: "comic" });
+    expect([clip.captions.font, clip.hook.font]).toEqual([undefined, undefined]);
   });
 });

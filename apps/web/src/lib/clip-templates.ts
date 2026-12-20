@@ -7,6 +7,7 @@
 // The account copy loads this on every dashboard page, so it stays clear of the editor's runtime.
 
 import { createSignal } from "solid-js";
+import { isFamilyName } from "@plan.video/runtime";
 
 import { queueAccountSync } from "@/lib/account-sync-bus";
 import { ownerOf } from "@/lib/guest";
@@ -143,7 +144,7 @@ export function applyLook(clip: ClipEdit, look: ClipLook, anyLayout = false): Cl
 export function hasLook(clip: ClipEdit, look: ClipLook): boolean {
   const mine = lookOf(clip);
   const same = (a: ClipLook) =>
-    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds, a.captions.own ?? null, a.hook.own ?? null]);
+    JSON.stringify([a.captions.on, a.captions.style, a.captions.size, a.captions.color ?? null, a.captions.words, a.captions.y, a.hook.look ?? "hook", a.hook.motion ?? "pop", a.hook.color ?? null, a.hook.size, a.hook.y, a.hook.seconds, a.captions.own ?? null, a.hook.own ?? null, a.captions.font ?? null, a.hook.font ?? null]);
   const lines = (a: ClipLook) => JSON.stringify(a.lines && (a.lines.on ?? true) && a.lines.width > 0 ? [a.lines.width, a.lines.color, a.lines.opacity ?? 1, a.lines.places ?? "both"] : null);
   const tag = (a: ClipLook) => JSON.stringify(a.tag?.on ? a.tag : null);
   const json = (value: unknown) => JSON.stringify(value ?? null);
@@ -251,6 +252,8 @@ const isChatLook = (look: Partial<ClipChatLook>) =>
   (look.sound === undefined || look.sound === null || Object.hasOwn(SOUNDS, look.sound)) &&
   (look.volume === undefined || (isShare(look.volume) && look.volume >= 0 && look.volume <= 1));
 
+const isFont = (value: unknown) => value === undefined || (typeof value === "string" && isFamilyName(value));
+
 export function isClipLook(value: unknown): value is ClipLook {
   if (!value || typeof value !== "object") return false;
   const row = value as ClipLook;
@@ -264,6 +267,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     typeof captions.on === "boolean" &&
     isText(captions.style) &&
     (captions.own === undefined || isOwnStyle(captions.own)) &&
+    isFont(captions.font) &&
     isShare(captions.size) &&
     isColor(captions.color) &&
     isShare(captions.words) &&
@@ -275,6 +279,7 @@ export function isClipLook(value: unknown): value is ClipLook {
     (hook.y === null || isShare(hook.y)) &&
     (hook.look === undefined || isText(hook.look)) &&
     (hook.own === undefined || isOwnStyle(hook.own)) &&
+    isFont(hook.font) &&
     isColor(hook.color) &&
     (hook.motion === undefined || (["drop", "pop", "slide", "words", "fade"] satisfies HookMotion[]).includes(hook.motion)) &&
     (hook.sounds === undefined || typeof hook.sounds === "boolean") &&
@@ -486,7 +491,7 @@ export function applyStylePicks(clip: ClipEdit, picks: { captions?: string; titl
   if (captions === "none") clip.captions.on = false;
   else if (ownCaptions || builtIn) {
     const style = ownCaptions ? ownCaptionStyle(ownCaptions) : builtIn!;
-    const { own: _own, ...rest } = clip.captions;
+    const { own: _own, font: _font, ...rest } = clip.captions;
     clip.captions = { ...rest, on: true, style: style.id, size: style.size, words: style.words, ...(ownCaptions ? { own: structuredClone(ownCaptions) } : {}) };
     if (ownCaptions) clip.captions.style = OWN_CAPTIONS;
   }
@@ -495,7 +500,7 @@ export function applyStylePicks(clip: ClipEdit, picks: { captions?: string; titl
   const look = HOOK_LOOKS.find((entry) => entry.look === title)?.look;
   if (title === "none") clip.hook.on = false;
   else if (ownTitle || look) {
-    const { own: _own, ...rest } = clip.hook;
+    const { own: _own, font: _font, ...rest } = clip.hook;
     clip.hook = { ...rest, on: true, ...(ownTitle ? { own: structuredClone(ownTitle) } : { look }) };
   }
   return clip;

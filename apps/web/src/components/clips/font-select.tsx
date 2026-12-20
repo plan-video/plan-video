@@ -3,15 +3,19 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createMemo } from "solid-js";
-import { WebFonts } from "@plan.video/runtime";
+import { WebFonts, type TextLook } from "@plan.video/runtime";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { FieldGroup } from "@/components/publish/controls";
 import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts, pickOwnFont } from "@/lib/own-fonts";
+import { restyledLook } from "@/lib/post-builder";
 
 import type { TextFont } from "@/lib/text-styles";
+
+import { fontReady } from "./clip-canvas";
 
 const WEB_FONTS = Object.keys(WebFonts);
 const ADD = "\u0000add";
@@ -63,5 +67,24 @@ export function FontSelect(props: { value: TextFont; weight(font: TextFont): num
         <SelectContent class="max-h-80" />
       </SelectPortal>
     </Select>
+  );
+}
+
+/** The face a text, caption or hook is set in: its look's own unless another is picked. */
+export function FontField(props: { look: TextLook; font?: TextFont; onChange(font: TextFont | undefined): void }) {
+  const restyled = (font: TextFont) => restyledLook(props.look, { font });
+  const loadAll = () => {
+    for (const font of Object.keys(WebFonts)) void fontReady(restyled(font));
+  };
+  return (
+    <FieldGroup label={t("Font")}>
+      <FontSelect
+        value={props.font ?? props.look.font}
+        weight={(font) => restyled(font).weight}
+        italic={props.look.italic}
+        onChange={(font) => props.onChange(font === props.look.font ? undefined : font)}
+        onOpen={loadAll}
+      />
+    </FieldGroup>
   );
 }

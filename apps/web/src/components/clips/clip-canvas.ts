@@ -9,7 +9,7 @@ import { cubicBezier } from "animejs";
 import { AnimationPhase, AnimationType, NEUTRAL_GRADE, Token, WebFonts, drawText, emojiReady, getTextLook, gradeFilterUrl, poseAnimation, textBoxes, type AnimationPose, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import { chatBoxArea, chatKey, chatLookOf, chatMotion, chatPlaces, clipChats, drawChat, paintChatBox } from "@/lib/clip-chat-messages";
-import { clipPictures, captionStyleOf, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookKey, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipCaptionStyle, type ClipEdit } from "@/lib/clip-studio";
+import { PLAIN_CAPTIONS, clipPictures, captionStyleOf, clipLines, clipWords, ownCaptionPlace, type ClipWord, hookImages, hookLookKey, hookMotionOf, killMotion, killPlace, postGrade, postHook, postVisuals, type ClipCaptionStyle, type ClipEdit } from "@/lib/clip-studio";
 import { SHINE_BANDS, SHINE_SLANT, shineAt, VIBRATE_SECONDS } from "@/lib/killfeed-feed";
 import { HOOK_OUT_SECONDS, KILL_IN_SECONDS, KILL_OUT_SECONDS, HOOK_IMAGE_DELAY, IMAGE_OUT_SECONDS, IMAGE_POP_SECONDS, PICTURE_LOOP_SECONDS, captionImageBox, captionsClearOfKills, captionsPlace, dropKeys, tagBox, hookColors, hookImageBoxes, hookInSeconds, hookMiddle, hookSecondsBeside, killfeedBoxes, killYAt, postLayout, type HookKey, type KillBox, type KillFrame, type PictureIn, type PictureLoop, type PictureOut, type PostLines, restyledLook } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, layoutLines, slotView, type Box, type Slot } from "@/lib/stream-layouts";
@@ -31,9 +31,6 @@ import type { MarkSide } from "@/projects";
 
 const LINGER = 0.3;
 const POP_SECONDS = 0.16;
-
-/** What a caption style draws in, where it has no look of its own. */
-const PLAIN: TextLook = { font: "Montserrat", weight: 500, size: 1, fill: "#FFFFFF", shadows: [{ color: "#000000", blur: 0.3, opacity: 0.7 }] };
 
 const loading = new Map<string, Promise<void>>();
 
@@ -58,7 +55,7 @@ export function fontReady(look: Pick<TextLook, "font" | "weight" | "italic">): P
 }
 
 /** How a caption style's words look; one without a look of its own is plain white. */
-export const styleLook = (style: ClipCaptionStyle): TextLook => (style.look && getTextLook(style.look)) || PLAIN;
+export const styleLook = (style: ClipCaptionStyle): TextLook => (style.look && getTextLook(style.look)) || PLAIN_CAPTIONS;
 
 export const captionLook = (clip: ClipEdit): TextLook => styleLook(captionStyleOf(clip.captions));
 
