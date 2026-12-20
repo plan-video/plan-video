@@ -522,9 +522,9 @@ function VodInbox() {
   const [, setParams] = useSearchParams();
   const [showDismissed, setShowDismissed] = createSignal(false);
   const [picked, setPicked] = createSignal<string | null>(null);
-  const recent = (part: VodPart) => part.state !== "done" || Date.now() - Date.parse(part.finished_at ?? "") < 7 * 86_400_000;
+  const unsent = (part: VodPart) => part.state !== "done";
   const mine = () => vods.parts().filter((part) => part.channel_id === vods.channel()?.id);
-  const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && recent(part)));
+  const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && unsent(part)));
   const heardHere = () => (showDismissed() ? [] : vods.streams().filter((one) => one.channel_id === vods.channel()?.id));
   const heardOf = (vod: string) => heardHere().find((one) => one.vod === vod);
   const momentsOf = (vod: string) => {
@@ -584,6 +584,11 @@ function VodInbox() {
               <Show when={showDismissed()}>
                 <button type="button" class={PILL_MUTED} onClick={() => setShowDismissed(false)}>
                   {t("Back to To publish")}
+                </button>
+              </Show>
+              <Show when={!showDismissed() && dismissed()}>
+                <button type="button" class={PILL_QUIET} onClick={() => setShowDismissed(true)}>
+                  {t("Dismissed ({count})", { count: dismissed() })}
                 </button>
               </Show>
               <Show when={!showDismissed() && !vods.channel()?.automatic}>
