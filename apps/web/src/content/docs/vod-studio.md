@@ -16,7 +16,7 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Publish a stream
 
-**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, its [moments](#moments) not yet made into a video sit under its parts, under **Found in this stream**, with the bar to ask for another. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
 - **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
 - **Schedule** puts it up at a day and time you pick.
@@ -54,7 +54,7 @@ A stream can send up to 24 hours of video in all, enough for the whole stream an
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, they sit under its parts. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
 
 Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Moments** and **You asked** pick which show:
 

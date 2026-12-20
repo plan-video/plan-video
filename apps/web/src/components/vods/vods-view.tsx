@@ -53,6 +53,7 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, useVods, type VodContext, type VodTab } from "./vod-shared";
+import { StreamFound } from "./vod-moments";
 import { VodStreamView } from "./vod-stream";
 import { wakeVodNews } from "./vod-news";
 
@@ -701,14 +702,24 @@ function VodInbox() {
                   <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6">
                     <For each={list()}>{(part) => <VodPartCard part={part} onEdit={() => vods.go({ stream: vod(), cut: part.id })} />}</For>
                   </div>
-                  <Show when={moments().length}>
-                    {(count) => (
-                      <p class="text-sm text-muted-foreground">
-                        {t("{count, plural, one {# moment found} other {# moments found}}", { count: count() })} ·{" "}
-                        <button type="button" class="rounded-sm text-primary outline-none hover:underline focus-ring" onClick={() => vods.go({ stream: vod(), at: "found" })}>
-                          {t("{count, plural, one {See it} other {See them}}", { count: count() })}
-                        </button>
-                      </p>
+                  <Show when={moments().length ? heardOf(vod()) : undefined}>
+                    {(heard) => (
+                      <StreamFound
+                        heading={
+                          <h3 class="flex items-center gap-2 text-[15px] font-medium text-foreground">
+                            {t("Found in this stream")}
+                            <span class="font-normal text-muted-foreground tabular-nums">{moments().length}</span>
+                          </h3>
+                        }
+                        vod={vod()}
+                        seconds={facts().seconds ?? 0}
+                        facts={facts()}
+                        heard={heard()}
+                        found={vods.moments().filter((moment) => moment.stream_id === heard().id)}
+                        left={moments()}
+                        saved={mine().filter((part) => part.vod === vod() && part.state !== "dismissed")}
+                        playsGames={false}
+                      />
                     )}
                   </Show>
                 </div>
