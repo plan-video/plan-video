@@ -606,3 +606,27 @@ test("more social accounts the bank asks to confirm wait for the payment, on Str
   assert.equal(change.get("payment_behavior"), "pending_if_incomplete");
   assert.equal(sent.some((call) => call.path === "/rest/v1/rpc/billing_set_plan"), false);
 });
+
+test("an Agency customer on a retired price stays on Agency at that price, and can still add accounts", async (t) => {
+  // What setup-stripe.mjs leaves behind when a plan's price changes: no lookup key, the plan in its metadata.
+  const retired = { id: "price_agency_old", lookup_key: null, active: false, metadata: { app: "planvideo", plan: "agency", billing: "monthly" }, recurring: { interval: "month" } };
+  const agency = { id: "sub_old", status: "active", items: { data: [{ id: "si_plan", price: retired }] } };
+
+  const synced = await asPerson(t, "/api/billing/sync", {}, listed([agency]));
+  assert.equal(synced.sent.find((call) => call.path === "/rest/v1/rpc/billing_set_plan").body.level, 4);
+
+  t.mock.restoreAll();
+  await assert.rejects(asPerson(t, "/api/billing/checkout", { plan: "agency", billing: "monthly" }, listed([agency])), { status: 409 });
+
+  t.mock.restoreAll();
+  const { status, sent } = await asPerson(t, "/api/billing/accounts", { accounts: 103 }, (method, pathname) => {
+    if (method === "GET" && pathname === "/v1/subscriptions/sub_old") return Response.json({ ...agency, latest_invoice: { status: "paid" } });
+    return listed([agency])(method, pathname);
+  });
+  assert.equal(status, 200);
+  const added = sent.find((call) => call.method === "POST" && call.path === "/v1/subscription_items").body;
+  assert.equal(added.get("subscription"), "sub_old");
+  assert.equal(added.get("price"), "price_accounts_monthly");
+  assert.equal(added.get("quantity"), "3");
+  assert.equal(sent.some((call) => call.method === "POST" && call.path.startsWith("/v1/subscriptions/")), false);
+});
