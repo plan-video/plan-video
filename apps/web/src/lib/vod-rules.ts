@@ -7,6 +7,12 @@
 /** YouTube takes videos up to 12 hours long; services/clips/vods.mjs splits at the same. */
 export const LONGEST_PART = 12 * 3600 - 60;
 
+/** Longer videos go only to a channel YouTube has verified by phone (services/youtube/handler.mjs). */
+export const UNVERIFIED_LONGEST = 15 * 60;
+export const YOUTUBE_VERIFY_URL = "https://www.youtube.com/verify";
+/** "unknown" when YouTube doesn't say, which never stops a part: the publisher asks again before uploading. */
+export type LongUploads = "allowed" | "eligible" | "disallowed" | "unknown";
+
 /** "1:02:03" or "12:03". */
 export function clockOf(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));

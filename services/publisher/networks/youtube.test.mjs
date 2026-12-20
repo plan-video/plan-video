@@ -110,3 +110,47 @@ test("the post's thumbnail goes up after its video; one YouTube turns down leave
   const gone = await sent(t, { post, postFile: async () => null });
   assert.equal(gone.result.note, "thumbnail");
 });
+
+/** A stand-in YouTube whose channel answers `longUploads` (or fails with `channelStatus`), keeping each request. */
+function channelSays(t, longUploads, channelStatus = 200) {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const href = String(url);
+    asked.push({ url: href, method: init.method ?? "GET" });
+    if (href.includes("/youtube/v3/channels")) {
+      return Response.json(channelStatus === 200 ? { items: [{ status: { longUploadsStatus: longUploads } }] } : { error: { errors: [{ reason: "forbidden" }] } }, { status: channelStatus });
+    }
+    if (init.method === "POST") return new Response("{}", { status: 200, headers: { location: UPLOAD } });
+    return Response.json({ id: "vid1", status: { privacyStatus: "public", uploadStatus: "uploaded" } });
+  });
+  const send = (seconds) =>
+    youtube.send({
+      post: { id: "p1", title: "Hi", platforms: ["youtube"], youtube: { title: "Hi", privacy: "public" }, vod: { part: "a", stream: "1", seconds } },
+      session: { accessToken: "a" },
+      files: [VIDEO],
+      media,
+      delivery: { user_id: "u1" },
+      progress: async () => {},
+    });
+  return { asked, send };
+}
+
+test("a part over 15 minutes to a channel YouTube hasn't verified fails before any of it is sent, saying how to fix it", async (t) => {
+  for (const [status, words] of [["eligible", /youtube\.com\/verify/], ["disallowed", /15 minutes or less/]]) {
+    const { asked, send } = channelSays(t, status);
+    await assert.rejects(send(15 * 60 + 1), (error) => error instanceof PublishError && error.retry === false && words.test(error.message), status);
+    assert.equal(asked.filter((call) => call.method !== "GET").length, 0, `${status}: nothing uploaded`);
+    t.mock.restoreAll();
+  }
+});
+
+test("a long part goes up to a verified channel, or when YouTube won't say; a short one doesn't ask", async (t) => {
+  for (const [status, code] of [["allowed", 200], ["longUploadsUnspecified", 200], [undefined, 403]]) {
+    const { send } = channelSays(t, status, code);
+    assert.equal((await send(12 * 3600 - 60)).state, "sent", `${status} ${code}`);
+    t.mock.restoreAll();
+  }
+  const { asked, send } = channelSays(t, "eligible");
+  assert.equal((await send(15 * 60)).state, "sent");
+  assert.ok(!asked.some((call) => call.url.includes("/channels")));
+});

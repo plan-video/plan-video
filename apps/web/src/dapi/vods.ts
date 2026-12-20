@@ -12,7 +12,7 @@ import { isDateKey } from "@/components/calendar/utils";
 import { inEnglish } from "@/lib/i18n";
 import { clock, scheduleProblem } from "@/lib/post-rules";
 import { momentOf } from "@/lib/time-zone";
-import { fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type TitleFacts } from "@/lib/vod-rules";
+import { fillTemplate, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
 
 import type { QueuedPost, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
 
@@ -50,6 +50,8 @@ export interface VodBackend {
   /** Puts the thumbnail where the part's upload finds it; false when it can't be drawn here (a template, with no tab). */
   thumbnail(part: VodPart, channel: VodStudioChannel, choice: ThumbnailChoice): Promise<boolean>;
   queuePart(part: string, post: QueuedPost): Promise<void>;
+  /** Whether a YouTube account may post videos over 15 minutes. */
+  longUploads(account: string): Promise<LongUploads>;
   /** The Assistant's yes in the tab; agents at /mcp are asked by their own app. False stops the send. */
   confirm?(send: VodSend): Promise<boolean>;
   /** What {title}, {game}, {date}, {part} and {channel} become for a part. */
@@ -310,6 +312,13 @@ export function createVodTools(backend: VodBackend) {
       if (!ready.length) throw new DapiError("not-found", "No YouTube channel is connected in this workspace. Ask the user to connect one in plan.video's Connections.");
       if (!account) throw new DapiError("invalid-input", `Pass account, one of: ${ready.map((found) => `${found.id} (${found.handle})`).join(", ")}.`);
       if (!account.ready) throw new DapiError("invalid-input", `${account.handle} needs connecting again in plan.video's Connections before videos can go to it.`);
+      if (part.end_s - part.start_s > UNVERIFIED_LONGEST) {
+        const long = await backend.longUploads(account.id).catch((): LongUploads => "unknown");
+        if (long === "eligible") {
+          throw new DapiError("unsupported", `${account.handle} can post videos up to 15 minutes until it's verified. Ask the user to verify the channel with a phone number at ${YOUTUBE_VERIFY_URL}, then try again, or make the part 15 minutes or shorter.`);
+        }
+        if (long === "disallowed") throw new DapiError("unsupported", `YouTube doesn't let ${account.handle} post videos over 15 minutes. Make the part 15 minutes or shorter.`);
+      }
 
       if ((args.day === undefined) !== (args.time === undefined)) throw new DapiError("invalid-input", "Pass a day and a time together, or neither to send it once it's cut.");
       let at: QueuedPost["at"] = null;

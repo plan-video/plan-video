@@ -1,4 +1,4 @@
-import { clip, explain, failureText, startUpload } from "../../youtube/handler.mjs";
+import { UNVERIFIED_SECONDS, clip, explain, failureText, longUploadsFor, startUpload } from "../../youtube/handler.mjs";
 
 import { PublishError } from "../errors.mjs";
 import { captionOf } from "./text.mjs";
@@ -24,6 +24,14 @@ async function videoState(accessToken, videoId) {
   if (!status) return "missing";
   if (["failed", "rejected", "deleted"].includes(status.uploadStatus)) throw new PublishError(failureText(status));
   return "ready";
+}
+
+/** Asked before a long VOD Studio part goes up, so a channel YouTube would turn it down for isn't sent gigabytes. */
+async function mustTakeLong(post, accessToken) {
+  if (!(Number(post.vod?.seconds) > UNVERIFIED_SECONDS)) return;
+  const { longUploads } = await longUploadsFor(accessToken);
+  if (longUploads === "eligible") throw new PublishError("This YouTube channel can post videos up to 15 minutes. Verify it at youtube.com/verify, then try again.");
+  if (longUploads === "disallowed") throw new PublishError("YouTube doesn't let this channel post videos over 15 minutes. Send the stream in parts of 15 minutes or less.");
 }
 
 const watchUrl = (videoId, short) => (short ? `https://www.youtube.com/shorts/${videoId}` : `https://www.youtube.com/watch?v=${videoId}`);
@@ -127,6 +135,7 @@ export const youtube = {
     if (!uploadUrl) {
       const title = clip((chosen.title || post.title || "").trim(), 100);
       if (!title) throw new PublishError("Add a YouTube title to the post.");
+      await mustTakeLong(post, session.accessToken);
       const tags = Array.isArray(chosen.tags) ? chosen.tags.filter((tag) => typeof tag === "string" && tag.trim()).map((tag) => tag.trim()).slice(0, 30) : [];
       const started = await startUpload(session.accessToken, {
         videoSize: file.size,

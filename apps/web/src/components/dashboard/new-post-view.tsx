@@ -97,7 +97,8 @@ import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
 import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
-import { clockOf, fillTemplate, hearStream, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { clockOf, fillTemplate, hearStream, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
 import { designOf, photosOf, thumbnailJpeg, turnOf, type ThumbDesign, type ThumbInput, type ThumbPicture } from "@/lib/vod-thumbnail";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
@@ -646,6 +647,25 @@ async function loadPost(saved: StoredEvent, replace: boolean) {
 const SENDABLE_PARTS: readonly VodPart["state"][] = ["suggested", "dismissed", "failed"];
 
 /** What the part's thumbnail looks like: the template drawn, the picked picture, or Twitch's still while those load. */
+/** The YouTube account a part over 15 minutes goes to, which YouTube must have verified to take it. */
+const longVodAccount = () => (post.vod && post.vod.part.end_s - post.vod.part.start_s > UNVERIFIED_LONGEST ? (accountsFor("youtube", post.accounts)[0]?.id ?? null) : null);
+const [longVod, setLongVod] = createSignal<{ account: string; long: LongUploads } | null>(null);
+const [checkingLongVod, setCheckingLongVod] = createSignal(false);
+/** Null until YouTube has answered for this account. */
+const longVodState = (): LongUploads | null => {
+  const found = longVod();
+  return found && found.account === longVodAccount() ? found.long : null;
+};
+
+async function checkLongVod() {
+  const account = longVodAccount();
+  if (!account) return;
+  setCheckingLongVod(true);
+  const long = await youtubeLongUploads(account).catch((): LongUploads => "unknown");
+  setCheckingLongVod(false);
+  if (longVodAccount() === account) setLongVod({ account, long });
+}
+
 const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.url : draft.thumb === "template" ? draft.drawn : null) ?? draft.part.stream.thumb ?? undefined;
 
 /** A part's edits, kept for the tab so a reload opens it as it was. A picture of your own can't be kept, so it falls back to the template. */
@@ -1133,8 +1153,19 @@ export function DashboardNewPostView() {
     return [
       ...(accountsFor("youtube", post.accounts).length > 1 ? [{ platform: "youtube" as const, level: "error" as const, message: t("A stream goes to one YouTube channel. Pick one.") }] : []),
       ...(draft.thumb === "upload" && !draft.upload ? [{ platform: "youtube" as const, level: "error" as const, message: t("Pick a picture for the thumbnail, or use the template.") }] : []),
+      ...(longVodState() === "eligible" ? [{ platform: "youtube" as const, level: "error" as const, message: t("This YouTube channel can post videos up to 15 minutes until it's verified.") }] : []),
+      ...(longVodState() === "disallowed"
+        ? [{ platform: "youtube" as const, level: "error" as const, message: t("YouTube doesn't let this channel post videos over 15 minutes. Make the part 15 minutes or shorter in VOD Studio.") }]
+        : []),
     ];
   };
+  createEffect(on(longVodAccount, () => void checkLongVod()));
+  // Back from verifying on YouTube, it's asked again.
+  const longVodAgain = () => {
+    if (longVodState() === "eligible") void checkLongVod();
+  };
+  window.addEventListener("focus", longVodAgain);
+  onCleanup(() => window.removeEventListener("focus", longVodAgain));
   const issues = createMemo<PostIssue[]>(() => {
     const media = mediaSummary("tiktok");
     return [
@@ -1870,6 +1901,21 @@ function VodPartCard(props: { draft: VodDraft }) {
           <span class="mt-auto text-xs leading-4 text-muted-foreground">{t("Cut from the stream once you send it, usually within half an hour.")}</span>
         </div>
       </div>
+      <Show when={longVodState() === "eligible"}>
+        <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
+          <span class="min-w-48 flex-1 text-xs leading-4 text-muted-foreground">
+            {t("YouTube posts videos over 15 minutes from channels verified with a phone number. It takes a minute on YouTube.")}
+          </span>
+          <div class="flex gap-2">
+            <Button variant="secondary" class="button-type" disabled={checkingLongVod()} onClick={() => void checkLongVod()}>
+              {t("Check again")}
+            </Button>
+            <a href={YOUTUBE_VERIFY_URL} target="_blank" rel="noopener noreferrer" class={cx(buttonVariants({ variant: "default" }), "button-type")}>
+              {t("Verify on YouTube")}
+            </a>
+          </div>
+        </div>
+      </Show>
       <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
         <span class="text-xs text-foreground">{t("Thumbnail")}</span>
         <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />

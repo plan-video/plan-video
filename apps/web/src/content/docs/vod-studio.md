@@ -38,6 +38,12 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
 
+### Videos over 15 minutes
+
+YouTube only takes videos over 15 minutes from a channel verified with a phone number. If yours isn't, New post says so under the part, with **Verify on YouTube** to do it there (it takes a minute) and **Check again** for when you're back. Until then, parts of 15 minutes or less still go. If YouTube won't let a channel verify, send the stream in parts of 15 minutes or less.
+
+A stream can send up to 24 hours of video in all, enough for the whole stream and its best parts again. Every part counts toward this when it's published, including one that's published again after it failed, and deleting a part doesn't give its time back.
+
 ## Moments
 
 VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments and [games](#games) in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end, and so is a stream once you publish one of its parts. For any other stream, open it and press **Find moments and games** at the top (or **Find every moment** when no game was played).

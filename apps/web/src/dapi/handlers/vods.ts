@@ -24,6 +24,7 @@ import {
   savePart,
   twitchChannelInfo,
   uploadThumbnail,
+  youtubeLongUploads,
   type VodChannel,
   type VodPart,
 } from "@/lib/vod-studio";
@@ -62,6 +63,7 @@ function backend(ctx: ToolContext): VodBackend {
     ask: (stream, question) => askMoment(stream, question),
     savePart: (channel, vod, stream, part) => savePart(channel, vod, stream, part),
     queuePart: (part, post) => publishPart(part, post),
+    longUploads: (account) => youtubeLongUploads(account),
     async confirm({ post, youtube, stretch, stream }) {
       if (!ctx.confirm) return true;
       const at = post.at ? momentOf(post.at.day, post.at.start, post.at.timeZone) : null;

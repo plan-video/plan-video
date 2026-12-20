@@ -86,7 +86,7 @@ export async function askNetwork<T>(
 
 /** YouTube's tokens stay on the server: anyone holding one could upload around plan.video's YouTube quota. */
 export async function askYouTube<T>(
-  route: "youtube/exchange" | "youtube/profile" | "youtube/analytics",
+  route: "youtube/exchange" | "youtube/profile" | "youtube/analytics" | "youtube/long-uploads",
   body: object,
   team: TeamScope | null = activeScope(),
 ): Promise<T> {

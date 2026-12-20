@@ -8,6 +8,7 @@
 
 import { showClipsOut, type ClipsOut } from "@/lib/clips-allowance";
 import { askForAccount, inGuestMode } from "@/lib/guest";
+import { askYouTube } from "@/lib/publishing";
 import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
 import type { Storyboard } from "@/lib/stream-clips";
@@ -15,7 +16,7 @@ import { supabase } from "@/lib/supabase";
 import type { ChatLook } from "@/lib/vod-chat-draw";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
-import { LONGEST_PART } from "@/lib/vod-rules";
+import { LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
 
 export { clockOf, fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type TitleFacts } from "@/lib/vod-rules";
 
@@ -176,6 +177,15 @@ function failed(error: { message?: string; hint?: string; details?: string } | n
     const allowance = Number(error.details) || 0;
     throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
   }
+  if (error?.hint === "vod_stream_hours") {
+    const left = Number(error.details) || 0;
+    throw new VodError(
+      left >= 60
+        ? t("A stream can send up to 24 hours of video, and this one has {left} left. Make the part shorter.", { left: lengthOf(left) })
+        : t("This stream has sent its 24 hours of video, the most one stream can send."),
+    );
+  }
+  if (error?.hint === "vod_part_long") throw new VodError(t("YouTube takes videos up to 12 hours long. Make it shorter, or two parts."));
   throw new VodError(error?.message || t("VOD Studio couldn't save that. Try again."));
 }
 
@@ -484,6 +494,12 @@ export async function publishPart(part: string, post: QueuedPost): Promise<void>
   if (error) failed(error);
   // Only to start sooner: the server also looks every few seconds.
   void clips("kick", { method: "POST" }).catch(() => {});
+}
+
+/** Whether the YouTube account may post videos over 15 minutes, as YouTube says now. */
+export async function youtubeLongUploads(account: string): Promise<LongUploads> {
+  if (inGuestMode()) return "allowed";
+  return (await askYouTube<{ longUploads?: LongUploads }>("youtube/long-uploads", { connectionId: account })).longUploads ?? "unknown";
 }
 
 const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;

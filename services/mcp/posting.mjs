@@ -2331,6 +2331,8 @@ async function readAnalytics(reads, scope, args, now) {
 
 // apps/web/src/lib/vod-rules.ts
 var LONGEST_PART = 12 * 3600 - 60;
+var UNVERIFIED_LONGEST = 15 * 60;
+var YOUTUBE_VERIFY_URL = "https://www.youtube.com/verify";
 function secondsOf(text) {
   const parts = text.trim().split(":");
   if (!parts.length || parts.length > 3 || parts.some((part) => !/^\d{1,4}$/.test(part))) return null;
@@ -2560,6 +2562,13 @@ function createVodTools(backend) {
       if (!ready.length) throw new DapiError("not-found", "No YouTube channel is connected in this workspace. Ask the user to connect one in plan.video's Connections.");
       if (!account) throw new DapiError("invalid-input", `Pass account, one of: ${ready.map((found) => `${found.id} (${found.handle})`).join(", ")}.`);
       if (!account.ready) throw new DapiError("invalid-input", `${account.handle} needs connecting again in plan.video's Connections before videos can go to it.`);
+      if (part.end_s - part.start_s > UNVERIFIED_LONGEST) {
+        const long = await backend.longUploads(account.id).catch(() => "unknown");
+        if (long === "eligible") {
+          throw new DapiError("unsupported", `${account.handle} can post videos up to 15 minutes until it's verified. Ask the user to verify the channel with a phone number at ${YOUTUBE_VERIFY_URL}, then try again, or make the part 15 minutes or shorter.`);
+        }
+        if (long === "disallowed") throw new DapiError("unsupported", `YouTube doesn't let ${account.handle} post videos over 15 minutes. Make the part 15 minutes or shorter.`);
+      }
       if (args.day === void 0 !== (args.time === void 0)) throw new DapiError("invalid-input", "Pass a day and a time together, or neither to send it once it's cut.");
       let at = null;
       if (args.day !== void 0 && args.time !== void 0) {
@@ -2639,6 +2648,7 @@ function vodBackend(store, scope, now, site) {
     ask: (stream, question) => store.askVod(stream, question),
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
+    longUploads: async (account) => (await store.network(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
     async thumbnail(part, _channel, choice) {
       if (choice.kind === "template") return false;
       const item = scope.library.find((found) => found.id === choice.id);

@@ -8,6 +8,7 @@ import { vodBackend, type VodStore } from "./server/vods";
 import { createVodTools, type VodBackend, type VodSend, type VodStudio, type VodStudioChannel } from "./vods";
 
 import type { AgentContext } from "./server/posts";
+import type { LongUploads } from "@/lib/vod-rules";
 import type { QueuedPost, TwitchBroadcast, VodMoment, VodPart, VodStream } from "@/lib/vod-studio";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
@@ -89,8 +90,8 @@ const moment = (over: Partial<VodMoment> = {}): VodMoment => ({
 });
 
 /** A backend that keeps what it's asked to do, as the server's would with no template drawing. */
-function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, asked = [] as VodMoment[] } = {}) {
-  const done = { queued: [] as { part: string; post: QueuedPost }[], heard: [] as string[], saved: [] as object[], thumbnails: [] as string[], confirms: [] as VodSend[], asks: [] as string[] };
+function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, asked = [] as VodMoment[], long = "allowed" as LongUploads | Error } = {}) {
+  const done = { queued: [] as { part: string; post: QueuedPost }[], heard: [] as string[], saved: [] as object[], thumbnails: [] as string[], confirms: [] as VodSend[], asks: [] as string[], longAsked: 0 };
   const backend: VodBackend = {
     studio: async () => ({
       timeZone: ZONE,
@@ -114,6 +115,11 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, aske
       return true;
     },
     queuePart: async (id, post) => void done.queued.push({ part: id, post }),
+    longUploads: async () => {
+      done.longAsked++;
+      if (long instanceof Error) throw long;
+      return long;
+    },
     confirm: async (send) => (done.confirms.push(send), yes),
     facts: (one) => ({ title: one.stream.title ?? "Stream", game: one.stream.game ?? "", date: "Dec 17, 2026", part: "", channel: "Nisqy" }),
     now: () => NOW,
@@ -186,6 +192,22 @@ describe("publish_vod_part", () => {
     const odd = fake();
     await expect(odd.tools.publishPart({ part: "p1", thumbnail: "https://example.com/x.png" })).rejects.toThrow("media id");
     expect(odd.done.confirms).toEqual([]);
+  });
+
+  test("a part over 15 minutes to a channel YouTube hasn't verified is refused before anyone's asked, saying how to fix it", async () => {
+    const eligible = fake({}, { long: "eligible" });
+    await expect(eligible.tools.publishPart({ part: "p1" })).rejects.toThrow("youtube.com/verify");
+    expect(eligible.done.confirms).toEqual([]);
+    expect(eligible.done.queued).toEqual([]);
+    await expect(fake({}, { long: "disallowed" }).tools.publishPart({ part: "p1" })).rejects.toThrow("15 minutes or shorter");
+  });
+
+  test("a long part goes when YouTube can't be asked, and a part of 15 minutes doesn't ask", async () => {
+    await expect(fake({}, { long: "unknown" }).tools.publishPart({ part: "p1" })).resolves.toMatchObject({ youtube: "Nisqy Clips" });
+    await expect(fake({}, { long: new Error("down") }).tools.publishPart({ part: "p1" })).resolves.toMatchObject({ youtube: "Nisqy Clips" });
+    const short = fake({ parts: [part({ end_s: 15 * 60 })] }, { long: "eligible" });
+    await expect(short.tools.publishPart({ part: "p1" })).resolves.toMatchObject({ youtube: "Nisqy Clips" });
+    expect(short.done.longAsked).toBe(0);
   });
 
   test("with several YouTube channels and none chosen, it asks for one rather than guessing", async () => {

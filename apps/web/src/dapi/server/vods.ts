@@ -10,6 +10,7 @@ import { DapiError } from "@plan.video/dapi";
 import { createVodTools, type VodBackend, type VodStudioChannel } from "@/dapi/vods";
 
 import type { AgentContext } from "./posts";
+import type { LongUploads } from "@/lib/vod-rules";
 import type { QueuedPost, StreamFacts, TwitchBroadcast, VodMoment, VodPart, VodStream } from "@/lib/vod-studio";
 
 /** agent_vod_studio's answer: a channel's settings carry only whether it has a thumbnail template. */
@@ -30,6 +31,7 @@ export interface VodStore {
   askVod(stream: string, question: string): Promise<VodMoment[]>;
   saveVodPart(workspace: string, channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string>;
   queueVodPart(workspace: string, part: string, post: QueuedPost): Promise<void>;
+  network<T>(scope: AgentContext, route: string, body: object): Promise<T>;
   /** Copies a picture of the workspace's media library to be the part's thumbnail. */
   vodThumbnail(workspace: string, part: string, media: string): Promise<void>;
 }
@@ -65,6 +67,7 @@ export function vodBackend(store: VodStore, scope: AgentContext, now: number, si
     ask: (stream, question) => store.askVod(stream, question),
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
+    longUploads: async (account) => (await store.network<{ longUploads: LongUploads }>(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
     async thumbnail(part, _channel, choice) {
       if (choice.kind === "template") return false;
       const item = scope.library.find((found) => found.id === choice.id);
