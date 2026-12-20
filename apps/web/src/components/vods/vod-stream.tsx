@@ -732,7 +732,11 @@ function Timeline(props: {
         </For>
         <Show when={!wholeStream()}>
           <For each={props.ranges}>
-            {(range) => <div class="pointer-events-none absolute inset-y-0 rounded-xl inset-ring-2 inset-ring-primary" style={{ left: at(range.start), width: span(range.start, range.end, 2) }} />}
+            {(range, index) => (
+              <div class="@container pointer-events-none absolute inset-y-0 rounded-lg bg-primary/24" style={{ left: at(range.start), width: span(range.start, range.end, 2) }}>
+                <span class="absolute top-1 left-1.5 hidden text-[11px] font-semibold text-[color-mix(in_oklab,var(--primary)_60%,var(--foreground))] tabular-nums @min-[1.25rem]:block">{index() + 1}</span>
+              </div>
+            )}
           </For>
         </Show>
         <For each={props.moments}>
