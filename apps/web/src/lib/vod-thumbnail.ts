@@ -8,9 +8,10 @@
 import { isFamilyName } from "@plan.video/runtime";
 
 import { t } from "@/lib/i18n";
-import { loadOwnFonts } from "@/lib/own-fonts";
+import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
+import { drawPsd, isPsd, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
-import { fillTemplate, type TitleFacts, type VodPart } from "@/lib/vod-studio";
+import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
 export const THUMB_W = 1280;
 export const THUMB_H = 720;
@@ -252,6 +253,28 @@ export function designOf(saved: unknown): ThumbDesign {
     border: borderOf(design.border),
   };
 }
+
+/** A video's thumbnail: this design, or one from the person's own Photoshop template. */
+export type VodThumb = ThumbDesign | PsdDesign;
+
+/**
+ * A saved thumbnail as either kind, its template found among `templates`. A template that's gone, or anything else,
+ * starts from `fallback`, a saved built-in design.
+ */
+export const thumbOf = (saved: unknown, templates: readonly PsdTemplate[] = [], fallback?: unknown): VodThumb =>
+  psdDesignOf(saved, templates) ?? designOf(isPsd(saved) ? fallback : saved);
+
+/** The thumbnail a channel's videos start from, or null when YouTube picks. */
+export function channelThumb(settings: Pick<VodSettings, "thumbnail" | "templates" | "builtin">): VodThumb | null {
+  return settings.thumbnail === null ? null : thumbOf(settings.thumbnail, templatesOf(settings.templates), settings.builtin);
+}
+
+/** The built-in design to go back to from a template: as it was last set up, or the default. */
+export const builtinOf = (settings: Pick<VodSettings, "thumbnail" | "builtin">): ThumbDesign =>
+  designOf(settings.thumbnail && !isPsd(settings.thumbnail) ? settings.thumbnail : settings.builtin);
+
+/** `design` as a channel keeps it, with a template by its id. */
+export const storedThumb = (design: VodThumb): ThumbDesign | PsdSaved => (isPsd(design) ? savedPsd(design) : design);
 
 export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
 export const leftsOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role === "left");
@@ -869,10 +892,30 @@ function drawBorder(context: CanvasRenderingContext2D, border: ThumbBorder): voi
   context.restore();
 }
 
+/** Words in a template whose font the person hasn't added are set in this. */
+const STAND_IN = "Saira Extra Condensed";
+
+/** Draws either kind of thumbnail; only this design says where its pieces landed. */
+export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, input: ThumbInput, scale = 1): Promise<Drawn | null> {
+  if (!isPsd(design)) return drawThumbnail(canvas, design, input);
+  await Promise.all([thumbFontsReady([STAND_IN]), loadOwnFonts().catch(() => {})]);
+  await drawPsd(
+    canvas,
+    design,
+    {
+      image: (id) => input.sources.picture(id).catch(() => null).then((url) => (url ? imageOf(url) : null)),
+      font: (font) => ownFontFor(font, ownFonts()),
+      standIn: faceName(STAND_IN),
+    },
+    scale,
+  );
+  return null;
+}
+
 /** The thumbnail as a JPEG under YouTube's 2 MB. */
-export async function thumbnailJpeg(design: ThumbDesign, input: ThumbInput): Promise<Blob> {
+export async function thumbnailJpeg(design: VodThumb, input: ThumbInput): Promise<Blob> {
   const canvas = document.createElement("canvas");
-  await drawThumbnail(canvas, design, input);
+  await drawVodThumb(canvas, design, input);
   for (const quality of [0.92, 0.85, 0.75, 0.6]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
     if (blob && blob.size <= MOST_BYTES) return blob;

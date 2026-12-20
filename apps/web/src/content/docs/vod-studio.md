@@ -73,7 +73,7 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-A new channel lets YouTube pick each video's thumbnail. To give every video a thumbnail of your own instead, pick **Template** beside **Thumbnail** in **Settings → VOD Studio**, then press **Edit thumbnail** and it opens on its own page:
+A new channel lets YouTube pick each video's thumbnail. To give every video a thumbnail of your own instead, pick **Template** beside **Thumbnail** in **Settings → VOD Studio**, then press **Edit thumbnail** and it opens on its own page. **Template**, at the top of the panel, picks the design: **Built-in**, set up as below, or one made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). The built-in design has:
 
 - **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
 - **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
@@ -91,6 +91,16 @@ Drag your photo, the left side, the character, the words or the badge to move th
 **On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
 
 To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+
+### Photoshop templates
+
+If your thumbnails are made in Photoshop, press **Import a PSD** under **Template** and pick the .psd file. It's read in your browser and drawn as Photoshop draws it, and each video can then change:
+
+- **Words**: every text layer that shows, such as the title or the match. The new words take the layer's font, size and colour. If the font isn't one of yours yet, a note says so and they use a stand-in until you **Add font** with the same font file.
+- **Pictures**: each placed picture (a Smart Object), grouped as in the file. **Replace picture** swaps one for a picture of your own, and **Put back** returns the original; you can also drop a picture on the thumbnail, over the one it replaces. A picture that was cut out in the file, such as a player, has the background of its new one removed. For a group of players, press each one to show or hide it; where the file shows only one of a group at a time, **Pick one** does the same.
+- **All layers**, at the bottom, shows or hides any layer.
+
+Masks, clipping, blend modes, **Color Overlay** and **Color Lookup** layers are drawn. Other layer effects, such as drop shadows and glows, and other adjustment layers aren't yet: a note above the words lists any the file uses. A channel has room for a few templates; when it's full, remove one you don't use with the **×** on its tile. Videos already sent keep their thumbnails.
 
 ## With an agent
 

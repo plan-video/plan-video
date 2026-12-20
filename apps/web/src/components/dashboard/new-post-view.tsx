@@ -97,9 +97,10 @@ import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
 import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
-import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { clockOf, fillTemplate, fitsSettings, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
-import { designOf, photosOf, thumbnailJpeg, turnOf, type ThumbDesign, type ThumbInput, type ThumbPicture } from "@/lib/vod-thumbnail";
+import { builtinOf, channelThumb, photosOf, storedThumb, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
+import { isPsd, templatesOf, type PsdTemplate } from "@/lib/psd-template";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
 import { PageToggle } from "@/components/dashboard/page-toggle";
@@ -233,7 +234,7 @@ type VodDraft = {
   channel: VodChannel;
   facts: TitleFacts;
   /** This video's thumbnail, starting from the channel's; null when the channel lets YouTube pick. */
-  template: ThumbDesign | null;
+  template: VodThumb | null;
   /** Where the video stands among its channel's, for the photo Auto takes. */
   turn: number;
   thumb: "template" | "upload" | "none";
@@ -680,7 +681,7 @@ const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.
 type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
   youtube: Composer["settings"]["youtube"];
   account: string | null;
-  template: ThumbDesign | null;
+  template: VodThumb | null;
   thumb: VodDraft["thumb"];
 };
 const keptKey = (part: string) => `plan.vod-draft.${part}`;
@@ -689,7 +690,7 @@ function keptVod(part: string): KeptVod | null {
   try {
     const kept = JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
     // Kept before the design gained a part, it's brought up to date as a saved one is.
-    return kept && { ...kept, template: kept.template && designOf(kept.template) };
+    return kept && { ...kept, template: kept.template && thumbOf(kept.template) };
   } catch {
     return null;
   }
@@ -728,7 +729,7 @@ async function openVodPart(id: string) {
   if (hasContent() && contentMark() !== savedMark && !confirm(t("Put this part in place of the post you're writing?"))) return;
   const settings = settingsOf(channel);
   const facts = factsOf(part, channel, parts);
-  const template = settings.thumbnail === null ? null : designOf(settings.thumbnail);
+  const template = channelThumb(settings);
   const held = parts.flatMap((other) => {
     const at = other.id !== part.id && (other.state === "waiting" || other.state === "cutting") ? other.post?.at : null;
     const moment = at ? momentOf(at.day, at.start, at.timeZone) : null;
@@ -1946,7 +1947,7 @@ function VodPartCard(props: { draft: VodDraft }) {
   );
 }
 
-const ThumbnailEditor = lazy(() => import("@/components/vods/thumbnail-editor").then((module) => ({ default: module.ThumbnailEditor })));
+const ThumbStudio = lazy(() => import("@/components/vods/thumb-studio").then((module) => ({ default: module.ThumbStudio })));
 
 /** One video's thumbnail on a page of its own; changes stay with this video unless kept for every one. */
 function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
@@ -1954,7 +1955,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
   const input = createMemo(() => vodInput(props.draft));
   onCleanup(() => void redrawVod());
 
-  const change = (design: ThumbDesign) =>
+  const change = (design: VodThumb) =>
     batch(() => {
       if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
       setPost("vod", "drawn", null);
@@ -1965,14 +1966,26 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
     setPost("vod", "channel", "settings", "pictures", pictures);
     void saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), pictures } }).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
   };
+  const keepTemplates = (templates: PsdTemplate[]) => {
+    const channel = props.draft.channel;
+    const settings = { ...structuredClone(unwrap(channel.settings)), templates };
+    if (!fitsSettings(settings)) {
+      toast.error(t("This channel has no room for another template"), { description: t("Remove a template you don't use, then add this one.") });
+      return false;
+    }
+    setPost("vod", "channel", "settings", "templates", templates);
+    void saveChannel(channel.id, { settings }).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+    return true;
+  };
   const keepForEvery = async () => {
     const channel = props.draft.channel;
     const design = structuredClone(unwrap(props.draft.template));
     if (!design) return;
     setKeeping(true);
     try {
-      await saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), thumbnail: design } });
-      setPost("vod", "channel", "settings", "thumbnail", design);
+      const kept = { thumbnail: storedThumb(design), ...(isPsd(design) ? {} : { builtin: design }) };
+      await saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), ...kept } });
+      setPost("vod", "channel", "settings", (settings) => ({ ...settings, ...kept }));
       toast.success(t("{name}'s videos now start with this thumbnail.", { name: channel.twitch_name || channel.twitch_login }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -1986,13 +1999,16 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
       <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
       <Show when={props.draft.template}>
         {(design) => (
-          <ThumbnailEditor
+          <ThumbStudio
             design={design()}
             input={input()}
             suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
             pictures={props.draft.channel.settings.pictures ?? []}
+            templates={templatesOf(props.draft.channel.settings.templates)}
+            builtin={builtinOf(props.draft.channel.settings)}
             onChange={change}
             onPictures={keepPictures}
+            onTemplates={keepTemplates}
             footer={
               <>
                 <Button variant="secondary" class="h-9 px-3.5 text-[14px]" disabled={keeping()} onClick={() => void keepForEvery()}>

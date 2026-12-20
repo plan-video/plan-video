@@ -30,7 +30,7 @@ import {
   type VodChannel,
   type VodPart,
 } from "@/lib/vod-studio";
-import { designOf, photosOf, thumbnailJpeg, turnOf } from "@/lib/vod-thumbnail";
+import { channelThumb, photosOf, thumbnailJpeg, turnOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import type { ToolContext } from "@/dapi/handler";
@@ -102,7 +102,9 @@ function backend(ctx: ToolContext): VodBackend {
       }
       const channel = channels.get(studioChannel.id);
       if (!channel) return false;
-      const jpeg = await thumbnailJpeg(designOf(channel.settings.thumbnail), {
+      const design = channelThumb(channel.settings);
+      if (!design) return false;
+      const jpeg = await thumbnailJpeg(design, {
         facts: factsOf(part, channel, parts),
         sources: sourcesOf(part.vod, part.start_s, part.end_s),
         photos: photosOf(channel.settings.pictures).map((one) => one.id),

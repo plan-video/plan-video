@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
-vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {} }));
+vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, charactersIn, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
+import { freshPsd, type PsdTemplate } from "./psd-template";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, channelThumb, charactersIn, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, storedThumb, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -34,6 +35,23 @@ describe("designOf", () => {
   it("never lets a saved font name reach a canvas's font as anything but a name", () => {
     const text = designOf({ version: 2, text: { bigFont: '"; 900 40px serif', lineFont: 12, slant: "no" } }).text;
     expect(text).toEqual(DEFAULT_TEXT);
+  });
+});
+
+describe("channelThumb", () => {
+  const template: PsdTemplate = { id: "t1", name: "ZYB VOD", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
+  const builtin = { ...defaultDesign(), big: "GG" };
+
+  it("finds a channel's template design by the id it was kept under", () => {
+    const design = { ...freshPsd(template), words: { Title: "MATCH 3" } };
+    const thumbnail = storedThumb(design);
+    expect(thumbnail).toMatchObject({ version: "psd", template: "t1" });
+    expect(channelThumb({ thumbnail, templates: [template], builtin })).toEqual(design);
+  });
+
+  it("goes back to the built-in design when its template was removed, and to none when YouTube picks", () => {
+    expect(channelThumb({ thumbnail: storedThumb(freshPsd(template)), templates: [], builtin })).toEqual(builtin);
+    expect(channelThumb({ thumbnail: null, templates: [template], builtin })).toBeNull();
   });
 });
 

@@ -15,11 +15,13 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb 
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
-import { clockOf, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
-import { designOf, photosOf, type ThumbDesign, type ThumbInput } from "@/lib/vod-thumbnail";
+import { isPsd, templatesOf, type PsdTemplate } from "@/lib/psd-template";
+import { clockOf, fitsSettings, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
+import { builtinOf, channelThumb, photosOf, storedThumb, type ThumbInput, type VodThumb } from "@/lib/vod-thumbnail";
 import { isSharedId } from "@/lib/workspaces";
 
-import { ThumbnailEditor, ThumbnailPreview } from "./thumbnail-editor";
+import { ThumbStudio } from "./thumb-studio";
+import { ThumbnailPreview } from "./thumbnail-editor";
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
 import { PILL_PRIMARY } from "./vod-parts";
@@ -108,25 +110,34 @@ function ChannelSettings() {
   // The template changes on every drag step; it's saved once the hand rests.
   let pending: ReturnType<typeof setTimeout> | undefined;
   // Kept with its channel, so switching channels never shows one channel's unsaved design on another.
-  const [unsaved, setUnsaved] = createSignal<{ channel: string; design: ThumbDesign } | null>(null);
+  const [unsaved, setUnsaved] = createSignal<{ channel: string; design: VodThumb } | null>(null);
   const template = () => {
     const held = unsaved();
     return held && held.channel === vods.channel()?.id ? held.design : null;
   };
   const usesTemplate = () => !!template() || settings().thumbnail !== null;
-  const design = () => template() ?? designOf(settings().thumbnail);
+  const design = () => template() ?? channelThumb(settings()) ?? builtinOf(settings());
   const flush = () => {
     clearTimeout(pending);
     pending = undefined;
     const held = unsaved();
-    if (held && held.channel === vods.channel()?.id) void save({ thumbnail: held.design });
+    // The built-in design is kept as well, to come back to from a template.
+    if (held && held.channel === vods.channel()?.id) void save({ thumbnail: storedThumb(held.design), ...(isPsd(held.design) ? {} : { builtin: held.design }) });
   };
-  const changeTemplate = (next: ThumbDesign) => {
+  const changeTemplate = (next: VodThumb) => {
     const channel = vods.channel()?.id;
     if (!channel) return;
     setUnsaved({ channel, design: next });
     clearTimeout(pending);
     pending = setTimeout(flush, 600);
+  };
+  const keepTemplates = (templates: PsdTemplate[]) => {
+    if (!fitsSettings({ ...settings(), templates })) {
+      toast.error(t("This channel has no room for another template"), { description: t("Remove a template you don't use, then add this one.") });
+      return false;
+    }
+    void save({ templates });
+    return true;
   };
   const leaveToYouTube = () => {
     clearTimeout(pending);
@@ -160,13 +171,16 @@ function ChannelSettings() {
       fallback={
         <>
         <DashboardPageHeader crumbs={[{ label: "VOD Studio", icon: "vods", onClick: () => edit(false) }, { label: t("Thumbnail") }]} />
-        <ThumbnailEditor
+        <ThumbStudio
           design={design()}
           input={sample().input}
           suggest={sample().suggest}
           pictures={settings().pictures ?? []}
+          templates={templatesOf(settings().templates)}
+          builtin={builtinOf(settings())}
           onChange={changeTemplate}
           onPictures={(pictures) => void save({ pictures })}
+          onTemplates={keepTemplates}
           footer={
             <button type="button" class={PILL_PRIMARY} onClick={() => (flush(), edit(false))}>
               {t("Done")}
@@ -199,7 +213,7 @@ function ChannelSettings() {
                 </Show>
                 <div class="flex items-center gap-3">
                   <span class="min-w-0 flex-1 truncate text-xs font-medium text-(--plane-text-secondary)">{t("Thumbnail")}</span>
-                  <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(designOf(settings().thumbnail)) : leaveToYouTube())} />
+                  <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(builtinOf(settings())) : leaveToYouTube())} />
                 </div>
               </div>
               <div class="flex min-w-0 flex-col gap-4">
