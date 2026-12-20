@@ -33,7 +33,7 @@ import {
 } from "@/lib/vod-studio";
 
 import { FIELD_HINT, FIELD_LABEL, LengthBadge, MoreMenu, PILL_PRIMARY, SMALL_MUTED, SMALL_PRIMARY, StretchFrame, VideoFrame, stretchOf } from "./vod-parts";
-import { momentCut, publishRoute, stateOf, useVods } from "./vod-shared";
+import { momentCut, publishRoute, useVods } from "./vod-shared";
 
 type Kind = "all" | "games" | "moments" | "asked";
 const KINDS = [
@@ -369,79 +369,66 @@ export function useMomentActions(props: { moment: VodMoment; vod: string; facts:
   };
 }
 
-/** Publish, Add to videos and Dismiss, or how far its video has got once it's one. */
-export function MomentActions(props: { actions: ReturnType<typeof useMomentActions>; class?: string }) {
-  const actions = () => props.actions;
-  return (
-    <div class={cx("flex items-center gap-1.5", props.class)}>
-      <Show
-        when={actions().part()}
-        fallback={
-          <>
-            <button type="button" class={SMALL_PRIMARY} disabled={actions().busy()} onClick={() => void actions().publish()}>
-              {t("Publish")}
-            </button>
-            <button type="button" class={SMALL_MUTED} disabled={actions().busy()} onClick={() => void actions().add()}>
-              {t("Add to videos")}
-            </button>
-            <MoreMenu>
-              <DropdownMenuItem tone="neutral" disabled={actions().busy()} onSelect={() => void actions().dismiss()}>
-                {t("Dismiss")}
-              </DropdownMenuItem>
-            </MoreMenu>
-          </>
-        }
-      >
-        {(found) => (
-          <Show when={found().state === "suggested"} fallback={<span class={cx("text-xs", found().state === "failed" ? "text-destructive" : "text-muted-foreground")}>{stateOf(found())}</span>}>
-            <button type="button" class={SMALL_PRIMARY} disabled={actions().busy()} onClick={() => void actions().publish()}>
-              {t("Publish")}
-            </button>
-            <span class="text-xs text-muted-foreground">{t("In Videos")}</span>
-          </Show>
-        )}
-      </Show>
-    </div>
-  );
-}
+/** The quieter button, readable on any frame. */
+const ON_PICTURE = cx(SMALL_MUTED, "bg-black/60 text-white shadow-none hover:bg-black/75 active:bg-black/80");
 
 /** One game or moment as a card, like a video: its frame opens it to watch and cut. */
 function FoundCard(props: { moment: VodMoment; game: number; vod: string; facts: StreamFacts; saved: VodPart[] }) {
   const actions = useMomentActions(props);
   return (
     <article class="flex h-full min-w-0 flex-col gap-3">
-      <VideoFrame onOpen={() => actions.open()}>
+      <VideoFrame
+        onOpen={() => actions.open()}
+        actions={() => (
+          <>
+            <button type="button" class={SMALL_PRIMARY} disabled={actions.busy()} onClick={() => void actions.publish()}>
+              {t("Publish")}
+            </button>
+            <button type="button" class={ON_PICTURE} disabled={actions.busy()} onClick={() => void actions.add()}>
+              {t("Add to videos")}
+            </button>
+          </>
+        )}
+      >
         <StretchFrame vod={props.vod} start={props.moment.start_s} end={props.moment.end_s} fallback={props.facts.thumb ?? null} />
         <LengthBadge start={props.moment.start_s} end={props.moment.end_s} />
       </VideoFrame>
-      <div class="flex min-w-0 flex-1 flex-col gap-1 px-0.5">
-        <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          <Show when={props.game}>
-            <span class="shrink-0 font-medium text-foreground">{t("Game {number}", { number: props.game })}</span>
-            <span class="shrink-0">·</span>
-          </Show>
-          <Show when={props.moment.asked}>
-            {(asked) => (
-              <>
-                <MomentMark asked class="size-1.5" />
-                <span class="truncate text-primary">{t("You asked: {question}", { question: asked() })}</span>
-                <span class="shrink-0">·</span>
-              </>
-            )}
-          </Show>
-          <span class="shrink-0">{stretchOf(props.moment.start_s, props.moment.end_s)}</span>
-          <Show when={props.moment.result}>
-            {(result) => (
-              <span class={cx("shrink-0 rounded-full px-1.5 text-[11px] leading-[18px] font-medium", result() === "won" ? "bg-success-accent text-success-accent-foreground" : "bg-destructive-accent text-destructive-accent-foreground")}>
-                {result() === "won" ? t("Win") : t("Loss")}
-              </span>
-            )}
-          </Show>
+      <div class="flex min-w-0 items-start gap-2 px-0.5">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+            <Show when={props.game}>
+              <span class="shrink-0 font-medium text-foreground">{t("Game {number}", { number: props.game })}</span>
+              <span class="shrink-0">·</span>
+            </Show>
+            <Show when={props.moment.asked}>
+              {(asked) => (
+                <>
+                  <MomentMark asked class="size-1.5" />
+                  <span class="truncate text-primary">{t("You asked: {question}", { question: asked() })}</span>
+                  <span class="shrink-0">·</span>
+                </>
+              )}
+            </Show>
+            <span class="shrink-0">{stretchOf(props.moment.start_s, props.moment.end_s)}</span>
+            <Show when={props.moment.result}>
+              {(result) => (
+                <span class={cx("shrink-0 rounded-full px-1.5 text-[11px] leading-[18px] font-medium", result() === "won" ? "bg-success-accent text-success-accent-foreground" : "bg-destructive-accent text-destructive-accent-foreground")}>
+                  {result() === "won" ? t("Win") : t("Loss")}
+                </span>
+              )}
+            </Show>
+          </span>
+          <button type="button" class="line-clamp-2 rounded-sm text-left text-sm font-medium text-foreground outline-none hover:underline focus-ring" title={props.moment.reason || undefined} onClick={() => actions.open()}>
+            {props.moment.title}
+          </button>
+        </div>
+        <span class="-mt-1.5 -mr-1.5 shrink-0">
+          <MoreMenu>
+            <DropdownMenuItem tone="neutral" disabled={actions.busy()} onSelect={() => void actions.dismiss()}>
+              {t("Dismiss")}
+            </DropdownMenuItem>
+          </MoreMenu>
         </span>
-        <button type="button" class="line-clamp-2 rounded-sm text-left text-sm font-medium text-foreground outline-none hover:underline focus-ring" title={props.moment.reason || undefined} onClick={() => actions.open()}>
-          {props.moment.title}
-        </button>
-        <MomentActions actions={actions} class="mt-auto pt-2" />
       </div>
     </article>
   );

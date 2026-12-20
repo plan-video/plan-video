@@ -227,18 +227,33 @@ function Progress(props: { part: VodPart; class?: string }) {
 
 /** One video of a stream as a card: its frame, its stretch, how it's getting on, and what can be done with it. */
 /** A video's picture; with `onOpen`, pressing it opens the video to watch, cut and put chat on. */
-export function VideoFrame(props: { onOpen?: () => void; children: JSX.Element }) {
+export function VideoFrame(props: { onOpen?: () => void; actions?: () => JSX.Element; children: JSX.Element }) {
+  // Buttons on the picture show on hover or focus, and always where there's no hover to find them.
+  const shown = "opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100 pointer-coarse:opacity-100";
   return (
-    <Show when={props.onOpen} fallback={<div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">{props.children}</div>}>
-      {(open) => (
-        <button type="button" class="group/frame relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={t("Edit")} onClick={() => open()()}>
-          {props.children}
-          <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/frame:opacity-100 group-focus-visible/frame:opacity-100">
-            <span class="rounded-md bg-black/60 px-2.5 py-1 text-xs font-medium text-white">{t("Edit")}</span>
-          </span>
-        </button>
-      )}
-    </Show>
+    <Switch fallback={<div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">{props.children}</div>}>
+      <Match when={props.actions}>
+        {(actions) => (
+          <div class="group/card relative">
+            <button type="button" class="relative block aspect-video w-full cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={t("Edit")} onClick={() => props.onOpen?.()}>
+              {props.children}
+              <span class={cx("pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/70 to-transparent", shown)} />
+            </button>
+            <div class={cx("absolute bottom-2 left-2 flex items-center gap-1.5", shown)}>{actions()()}</div>
+          </div>
+        )}
+      </Match>
+      <Match when={props.onOpen}>
+        {(open) => (
+          <button type="button" class="group/frame relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={t("Edit")} onClick={() => open()()}>
+            {props.children}
+            <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/frame:opacity-100 group-focus-visible/frame:opacity-100">
+              <span class="rounded-md bg-black/60 px-2.5 py-1 text-xs font-medium text-white">{t("Edit")}</span>
+            </span>
+          </button>
+        )}
+      </Match>
+    </Switch>
   );
 }
 
