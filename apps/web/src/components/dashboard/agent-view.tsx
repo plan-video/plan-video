@@ -19,6 +19,7 @@ import XLucide from "lucide-solid/icons/x";
 import { toast } from "somoto";
 
 import { Markdown } from "@/agent-chat/markdown";
+import { AgentMoments } from "@/components/dashboard/agent-moments";
 import { confirmButtons, confirmDetail, ConfirmPost, confirmTitle, TikTokConsent } from "@/components/agent-confirm";
 import { Conversation, Shimmer } from "@/ai-editor/elements";
 import { PlaneButton, planeButton } from "@/components/dashboard/plane-button";
@@ -352,6 +353,7 @@ function Answer(props: { item: Extract<ChatItem, { kind: "answer" }>; last: bool
           </Switch>
         )}
       </Index>
+      <For each={props.item.moments}>{(list) => <AgentMoments list={list} />}</For>
       <Show when={working() && agentChat.confirm}>{(confirm) => <ConfirmCard confirm={confirm()} />}</Show>
       <Show when={!working() && text()}>
         <div
@@ -668,7 +670,7 @@ export function AssistantChat(props: { compact?: boolean }) {
               </For>
             </Show>
             <Show when={agentChat.busy && !lastIsAnswer()}>
-              <Answer item={{ kind: "answer", key: "live", parts: [], changed: false }} last />
+              <Answer item={{ kind: "answer", key: "live", parts: [], changed: false, moments: [] }} last />
             </Show>
             <Show when={agentChat.error}>
               {(error) => (

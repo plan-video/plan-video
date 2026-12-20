@@ -5024,5 +5024,9 @@
   "Sent a part to YouTube": "Een deel naar YouTube gestuurd",
   "Didn't send a part to YouTube": "Geen deel naar YouTube gestuurd",
   "Finished listening to {title}": "Klaar met luisteren naar {title}",
-  "Couldn't listen to {title}": "Kon niet luisteren naar {title}"
+  "Couldn't listen to {title}": "Kon niet luisteren naar {title}",
+  "Moments in {title}": "Momenten in {title}",
+  "Watch on Twitch": "Bekijken op Twitch",
+  "Make a part": "Maak een deel",
+  "Make a part from “{title}”, {start} – {end}.": "Maak een deel van ‘{title}’, {start} – {end}."
 }

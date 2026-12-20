@@ -5024,5 +5024,9 @@
   "Sent a part to YouTube": "파트를 YouTube로 보냈어요",
   "Didn't send a part to YouTube": "파트를 YouTube로 보내지 않았어요",
   "Finished listening to {title}": "{title} 듣기를 마쳤어요",
-  "Couldn't listen to {title}": "{title}을(를) 듣지 못했어요"
+  "Couldn't listen to {title}": "{title}을(를) 듣지 못했어요",
+  "Moments in {title}": "{title}의 순간",
+  "Watch on Twitch": "Twitch에서 보기",
+  "Make a part": "파트 만들기",
+  "Make a part from “{title}”, {start} – {end}.": "“{title}”({start} – {end})로 파트를 만들어 줘."
 }

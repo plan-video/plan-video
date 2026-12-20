@@ -260,6 +260,7 @@ var Part = z2.object({
 });
 var Moment = z2.object({
   id: z2.string().describe("Pass as moment to save_vod_part."),
+  watch: z2.string().describe("The moment on Twitch, from its start, while Twitch keeps the stream (7 to 60 days). Give it as a link so they can watch it."),
   start: z2.string().describe("h:mm:ss in the stream."),
   end: z2.string(),
   minutes: z2.number(),
@@ -318,7 +319,13 @@ var vodMoments = defineTool({
     listen: z2.boolean().optional().describe("Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted.")
   }),
   output: z2.object({
-    stream: z2.object({ id: z2.string(), title: z2.string(), channel: z2.string(), length: z2.string() }),
+    stream: z2.object({
+      id: z2.string(),
+      title: z2.string(),
+      channel: z2.string(),
+      length: z2.string(),
+      open: z2.string().describe("The stream in plan.video's VOD Studio, where its moments play and become parts.")
+    }),
     status: Hearing,
     heard: z2.string().optional().describe("How much has been heard so far, while listening."),
     talkStarts: z2.string().nullable().describe("Where the streamer starts talking, after the waiting screen. A first part usually starts here."),
@@ -2335,6 +2342,10 @@ function youtubeTitle(text) {
 }
 
 // apps/web/src/dapi/vods.ts
+function twitchAt(vod, at) {
+  const s = Math.max(0, Math.floor(at));
+  return `https://www.twitch.tv/videos/${vod}?t=${Math.floor(s / 3600)}h${Math.floor(s % 3600 / 60)}m${s % 60}s`;
+}
 var HEARING_PACE = 25 / 600;
 var FINDING_SECONDS = 90;
 var SENDABLE = ["suggested", "dismissed", "failed"];
@@ -2359,8 +2370,9 @@ var partView = (part) => ({
   state: part.state,
   ...part.state === "failed" && part.error ? { error: part.error } : {}
 });
-var momentView = (moment) => ({
+var momentView = (vod) => (moment) => ({
   id: moment.id,
+  watch: twitchAt(vod, moment.start_s),
   start: hms(moment.start_s),
   end: hms(moment.end_s),
   minutes: Math.round((moment.end_s - moment.start_s) / 6) / 10,
@@ -2455,7 +2467,13 @@ function createVodTools(backend) {
     async moments(args) {
       const studio = await backend.studio();
       const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
-      const stream = { id: vod, title: facts.title ?? "", channel: channel.twitch_login, length: hms(seconds) };
+      const stream = {
+        id: vod,
+        title: facts.title ?? "",
+        channel: channel.twitch_login,
+        length: hms(seconds),
+        open: `${backend.site}/dashboard?${new URLSearchParams({ dashboard: "vods", channel: channel.id, stream: vod })}`
+      };
       const row = studio.streams.find((found) => found.channel_id === channel.id && found.vod === vod);
       const question = args.ask?.replace(/\s+/g, " ").trim() ?? "";
       const askLater = question ? " Then ask again." : "";
@@ -2495,7 +2513,7 @@ function createVodTools(backend) {
         stream,
         status: "ready",
         talkStarts: row.starts_s === null ? null : hms(row.starts_s),
-        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView),
+        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView(vod)),
         ...question && !asked.length ? { note: "Nothing like that came up in this stream." } : {}
       };
     },
@@ -2596,7 +2614,7 @@ function dayOf(iso, zone) {
   const at = Date.parse(iso ?? "");
   return Number.isFinite(at) ? new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: zone }).format(at) : "";
 }
-function vodBackend(store, scope, now) {
+function vodBackend(store, scope, now, site) {
   if (scope.role !== "owner") throw new DapiError("unsupported", "VOD Studio works in your own workspaces. Switch to one of yours in plan.video, then try again.");
   const workspace = scope.workspace;
   return {
@@ -2638,10 +2656,11 @@ function vodBackend(store, scope, now) {
         channel: channel.twitch_name || channel.twitch_login
       };
     },
-    now: () => now
+    now: () => now,
+    site
   };
 }
-var vodToolsFor = (store, scope, now) => createVodTools(vodBackend(store, scope, now));
+var vodToolsFor = (store, scope, now, site) => createVodTools(vodBackend(store, scope, now, site));
 
 // apps/web/src/dapi/server/posts.ts
 var SCHEDULED_LIMIT = "On the Free plan, plan.video sends 10 posts a month across your accounts, and this one would go past that. Upgrade for unlimited posts.";
@@ -2692,10 +2711,10 @@ var HANDLERS = {
   ask_for_approval: askForApproval2,
   tiktok_creator: tiktokCreator2,
   analytics: (session, args) => readAnalytics(session.store, session.scope, args, session.now),
-  vod_streams: (session, args) => vodToolsFor(session.store, session.scope, session.now).streams(args),
-  vod_moments: (session, args) => vodToolsFor(session.store, session.scope, session.now).moments(args),
-  save_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now).savePart(args),
-  publish_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now).publishPart(args)
+  vod_streams: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).streams(args),
+  vod_moments: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).moments(args),
+  save_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).savePart(args),
+  publish_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).publishPart(args)
 };
 var connected = (scope) => scope.connections.filter((account) => isPlatform(account.platform));
 function accountsFor(scope, platform, choices) {

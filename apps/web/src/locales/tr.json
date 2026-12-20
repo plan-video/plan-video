@@ -5024,5 +5024,9 @@
   "Sent a part to YouTube": "Bölüm YouTube'a gönderildi",
   "Didn't send a part to YouTube": "Bölüm YouTube'a gönderilmedi",
   "Finished listening to {title}": "{title} dinlendi",
-  "Couldn't listen to {title}": "{title} dinlenemedi"
+  "Couldn't listen to {title}": "{title} dinlenemedi",
+  "Moments in {title}": "{title} içindeki anlar",
+  "Watch on Twitch": "Twitch'te izle",
+  "Make a part": "Bölüm yap",
+  "Make a part from “{title}”, {start} – {end}.": "“{title}” anından bir bölüm yap, {start} – {end}."
 }

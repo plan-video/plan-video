@@ -5024,5 +5024,9 @@
   "Sent a part to YouTube": "已把一段发送到 YouTube",
   "Didn't send a part to YouTube": "未能把这一段发送到 YouTube",
   "Finished listening to {title}": "已听完 {title}",
-  "Couldn't listen to {title}": "无法收听 {title}"
+  "Couldn't listen to {title}": "无法收听 {title}",
+  "Moments in {title}": "{title} 中的精彩时刻",
+  "Watch on Twitch": "在 Twitch 上观看",
+  "Make a part": "做成片段",
+  "Make a part from “{title}”, {start} – {end}.": "把“{title}”({start} – {end})做成一个片段。"
 }

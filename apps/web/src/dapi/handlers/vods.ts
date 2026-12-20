@@ -107,6 +107,7 @@ function backend(ctx: ToolContext): VodBackend {
     },
     facts: (part, channel, all) => factsOf(part, channels.get(channel.id) ?? null, all),
     now: () => Date.now(),
+    site: location.origin,
   };
 }
 

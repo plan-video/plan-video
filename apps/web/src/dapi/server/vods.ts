@@ -41,7 +41,7 @@ function dayOf(iso: string | null | undefined, zone: string): string {
   return Number.isFinite(at) ? new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: zone }).format(at) : "";
 }
 
-export function vodBackend(store: VodStore, scope: AgentContext, now: number): VodBackend {
+export function vodBackend(store: VodStore, scope: AgentContext, now: number, site: string): VodBackend {
   if (scope.role !== "owner") throw new DapiError("unsupported", "VOD Studio works in your own workspaces. Switch to one of yours in plan.video, then try again.");
   const workspace = scope.workspace;
   return {
@@ -84,7 +84,8 @@ export function vodBackend(store: VodStore, scope: AgentContext, now: number): V
       };
     },
     now: () => now,
+    site,
   };
 }
 
-export const vodToolsFor = (store: VodStore, scope: AgentContext, now: number) => createVodTools(vodBackend(store, scope, now));
+export const vodToolsFor = (store: VodStore, scope: AgentContext, now: number, site: string) => createVodTools(vodBackend(store, scope, now, site));

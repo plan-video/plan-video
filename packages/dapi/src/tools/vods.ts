@@ -25,6 +25,7 @@ const Part = z.object({
 
 const Moment = z.object({
   id: z.string().describe("Pass as moment to save_vod_part."),
+  watch: z.string().describe("The moment on Twitch, from its start, while Twitch keeps the stream (7 to 60 days). Give it as a link so they can watch it."),
   start: z.string().describe("h:mm:ss in the stream."),
   end: z.string(),
   minutes: z.number(),
@@ -90,7 +91,13 @@ export const vodMoments = defineTool({
     listen: z.boolean().optional().describe("Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted."),
   }),
   output: z.object({
-    stream: z.object({ id: z.string(), title: z.string(), channel: z.string(), length: z.string() }),
+    stream: z.object({
+      id: z.string(),
+      title: z.string(),
+      channel: z.string(),
+      length: z.string(),
+      open: z.string().describe("The stream in plan.video's VOD Studio, where its moments play and become parts."),
+    }),
     status: Hearing,
     heard: z.string().optional().describe("How much has been heard so far, while listening."),
     talkStarts: z.string().nullable().describe("Where the streamer starts talking, after the waiting screen. A first part usually starts here."),

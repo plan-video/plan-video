@@ -10,6 +10,7 @@ const shared = vi.hoisted(() => ({
   states: [] as { vod: string; state: string; title: string }[],
   checked: 0,
   toasts: [] as string[],
+  tool: null as object | null,
 }));
 
 vi.mock("idb", () => ({ openDB: () => Promise.reject(new Error("no IndexedDB here")) }));
@@ -29,7 +30,7 @@ vi.mock("@/lib/workspaces", () => ({
 vi.mock("@/lib/agent-tools", () => ({
   CHANGING_TOOLS: new Set(["vod_moments"]),
   mediaReference: (id: string) => `media:${id}`,
-  runAgentTool: async () => ({ text: JSON.stringify({ stream: { id: "111", title: "Demon mode" }, status: "listening", moments: [] }), error: false }),
+  runAgentTool: async () => ({ text: JSON.stringify(shared.tool ?? { stream: { id: "111", title: "Demon mode" }, status: "listening", moments: [] }), error: false }),
 }));
 vi.mock("@/lib/vod-studio", () => ({
   hearingStates: async () => {
@@ -64,6 +65,7 @@ beforeEach(() => {
   shared.states = [{ vod: "111", state: "hearing", title: "Demon mode" }];
   shared.checked = 0;
   shared.toasts = [];
+  shared.tool = null;
   asked = [];
   turns = [];
   vi.stubGlobal("fetch", async (_: string, init: { body: string }) => {
@@ -138,5 +140,42 @@ describe("a stream the Assistant started hearing", () => {
     expect(asked).toHaveLength(2);
     expect(agentChat.messages).toEqual([]);
     expect(shared.toasts).toEqual(["Couldn't listen to Demon mode"]);
+  });
+});
+
+describe("moments in the chat", () => {
+  const found = (id: string, start: string, end: string, asked: string | null = null) => ({ id, title: `Moment ${id}`, start, end, watch: `https://www.twitch.tv/videos/111?t=${id}`, asked });
+
+  it("draws the moments a heard stream has under the answer, or only those found for a question", async () => {
+    shared.tool = {
+      stream: { id: "111", title: "Demon mode" },
+      status: "ready",
+      moments: [found("m1", "0:16:02", "0:20:00"), found("m2", "1:00:00", "1:05:30", "the referees"), found("bad", "0:30:00", "0:29:00")],
+    };
+    turns = [[{ ...listen, input: { stream: "111" } }], [said("Two moments.")]];
+    await sendToAgent("Show me its moments");
+    const answer = chatItems().find((item) => item.kind === "answer");
+    expect(answer?.kind === "answer" && answer.moments).toEqual([
+      {
+        vod: "111",
+        title: "Demon mode",
+        moments: [
+          { id: "m1", title: "Moment m1", start: 962, end: 1200, watch: "https://www.twitch.tv/videos/111?t=m1" },
+          { id: "m2", title: "Moment m2", start: 3600, end: 3930, watch: "https://www.twitch.tv/videos/111?t=m2" },
+        ],
+      },
+    ]);
+
+    turns = [[{ ...listen, id: "call2", input: { stream: "111", ask: "  the   referees" } }], [said("Found it.")]];
+    await sendToAgent("When does he talk about the referees?");
+    const second = chatItems().filter((item) => item.kind === "answer")[1];
+    expect(second?.kind === "answer" && second.moments[0]!.moments.map((moment) => moment.id)).toEqual(["m2"]);
+  });
+
+  it("draws nothing while the stream is still being heard", async () => {
+    turns = [[listen], [said("I'll come back.")]];
+    await sendToAgent("Scan it");
+    const answer = chatItems().find((item) => item.kind === "answer");
+    expect(answer?.kind === "answer" && answer.moments).toEqual([]);
   });
 });

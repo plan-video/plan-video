@@ -5024,5 +5024,9 @@
   "Sent a part to YouTube": "パートを YouTube に送りました",
   "Didn't send a part to YouTube": "パートを YouTube に送れませんでした",
   "Finished listening to {title}": "{title} を聞き終えました",
-  "Couldn't listen to {title}": "{title} を聞けませんでした"
+  "Couldn't listen to {title}": "{title} を聞けませんでした",
+  "Moments in {title}": "{title} のモーメント",
+  "Watch on Twitch": "Twitchで見る",
+  "Make a part": "パートにする",
+  "Make a part from “{title}”, {start} – {end}.": "「{title}」({start} – {end})をパートにして。"
 }

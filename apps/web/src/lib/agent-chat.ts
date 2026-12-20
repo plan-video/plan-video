@@ -17,6 +17,7 @@ import { formatDuration, PLATFORM_IDS, socialPlatform, type PlatformId } from "@
 import { socialConnections } from "@/lib/social-connections";
 import { supabase } from "@/lib/supabase";
 import { timeZone } from "@/lib/time-zone";
+import { secondsOf } from "@/lib/vod-rules";
 import { hearingStates } from "@/lib/vod-studio";
 import { activeWorkspaceId, onWorkspaceChange, workspaceDatabase, workspaceKey, workspaceOwner } from "@/lib/workspaces";
 
@@ -38,9 +39,13 @@ export type ChatSummary = { id: string; title: string; updatedAt: string };
 
 export type ChatItem =
   | { kind: "user"; text: string; media: string[] }
-  | { kind: "answer"; key: string; parts: AnswerPart[]; changed: boolean }
+  | { kind: "answer"; key: string; parts: AnswerPart[]; changed: boolean; moments: MomentList[] }
   /** plan.video's word that a stream the Assistant started hearing is heard, which the Assistant answers by itself. */
   | { kind: "heard"; title: string; failed: boolean };
+
+export type MomentCard = { id: string; title: string; start: number; end: number; watch: string };
+/** What vod_moments found in one stream, drawn under the answer that asked, to play and make parts of. */
+export type MomentList = { vod: string; title: string; moments: MomentCard[] };
 
 export type AnswerPart =
   | { kind: "text"; text: string }
@@ -359,10 +364,14 @@ const HEARD = /^(Heard|Couldn't hear) stream \d+: (".*")$/m;
 export function chatItems(): ChatItem[] {
   const items: ChatItem[] = [];
   const outcome = new Map<string, boolean>();
+  const results = new Map<string, string>();
   for (const message of state.messages) {
     if (message.role !== "user") continue;
     for (const block of message.content) {
-      if (block.type === "tool_result") outcome.set((block as ToolResultBlock).tool_use_id, !!(block as ToolResultBlock).is_error);
+      if (block.type !== "tool_result") continue;
+      const result = block as ToolResultBlock;
+      outcome.set(result.tool_use_id, !!result.is_error);
+      if (!result.is_error) results.set(result.tool_use_id, result.content);
     }
   }
 
@@ -384,7 +393,7 @@ export function chatItems(): ChatItem[] {
     }
     let answer = items[items.length - 1];
     if (answer?.kind !== "answer") {
-      answer = { kind: "answer", key: String(index), parts: [], changed: false };
+      answer = { kind: "answer", key: String(index), parts: [], changed: false, moments: [] };
       items.push(answer);
     }
     for (const block of message.content) {
@@ -394,10 +403,27 @@ export function chatItems(): ChatItem[] {
         const failed = outcome.get(call.id);
         answer.parts.push({ kind: "tool", name: call.name, status: failed === undefined ? "running" : failed ? "error" : "done" });
         if (failed === false && CHANGING_TOOLS.has(call.name)) answer.changed = true;
+        const found = call.name === "vod_moments" ? momentsOf(call.input, results.get(call.id)) : null;
+        if (found) answer.moments = [...answer.moments.filter((list) => list.vod !== found.vod), found];
       }
     }
   });
   return items;
+}
+
+/** A heard stream's moments, or only those found for what was asked. */
+function momentsOf(input: unknown, output: string | undefined): MomentList | null {
+  const result = output ? readJson<{ stream?: { id?: string; title?: string }; moments?: { id: string; title: string; start: string; end: string; watch: string; asked: string | null }[] }>(output) : null;
+  if (!result?.stream?.id || !Array.isArray(result.moments)) return null;
+  const ask = typeof (input as { ask?: unknown } | null)?.ask === "string" ? (input as { ask: string }).ask.replace(/\s+/g, " ").trim() : "";
+  const moments = result.moments
+    .filter((moment) => !ask || moment.asked === ask)
+    .flatMap((moment) => {
+      const start = secondsOf(moment.start);
+      const end = secondsOf(moment.end);
+      return start === null || end === null || end <= start ? [] : [{ id: moment.id, title: moment.title, start, end, watch: moment.watch }];
+    });
+  return moments.length ? { vod: result.stream.id, title: result.stream.title ?? "", moments } : null;
 }
 
 // Account and file names come from networks and uploads, and whoever connected through a client link chose theirs: kept as one quoted value.

@@ -116,6 +116,7 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, aske
     confirm: async (send) => (done.confirms.push(send), yes),
     facts: (one) => ({ title: one.stream.title ?? "Stream", game: one.stream.game ?? "", date: "Dec 17, 2026", part: "", channel: "Nisqy" }),
     now: () => NOW,
+    site: "https://plan.video",
   };
   return { done, tools: createVodTools(backend) };
 }
@@ -220,6 +221,9 @@ describe("vod_moments", () => {
     expect(done.asks).toEqual(["referees"]);
     expect(found.moments.map((one) => one.id)).toEqual(["m2", "m1"]);
     expect(found.talkStarts).toBe("0:04:00");
+    // 600 s in: Twitch's own time format, so the link starts at the moment.
+    expect(found.moments[1]!.watch).toBe("https://www.twitch.tv/videos/111?t=0h10m0s");
+    expect(found.stream.open).toBe("https://plan.video/dashboard?dashboard=vods&channel=ch1&stream=111");
 
     const none = fake({ streams: [heard()] });
     expect((await none.tools.moments({ stream: "111", ask: "dragons" })).note).toContain("Nothing like that");
@@ -265,11 +269,11 @@ describe("the server's backend", () => {
   const store = { vodThumbnail: async (_workspace: string, _part: string, media: string) => void copied.push(media) } as unknown as VodStore;
 
   test("works only in the person's own workspaces", () => {
-    expect(() => vodBackend(store, scope({ role: "admin" }), NOW)).toThrow("your own workspaces");
+    expect(() => vodBackend(store, scope({ role: "admin" }), NOW, "https://plan.video")).toThrow("your own workspaces");
   });
 
   test("copies only a JPEG or PNG under 2 MB, and never draws a template", async () => {
-    const backend = vodBackend(store, scope(), NOW);
+    const backend = vodBackend(store, scope(), NOW, "https://plan.video");
     await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "pic" })).rejects.toThrow("JPEG or PNG");
     await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "big" })).rejects.toThrow("2 MB");
     await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "gone" })).rejects.toThrow("isn't in the media library");

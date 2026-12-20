@@ -5026,5 +5026,9 @@
   "Sent a part to YouTube": "Enviou uma parte para o YouTube",
   "Didn't send a part to YouTube": "Não enviou a parte para o YouTube",
   "Finished listening to {title}": "Terminei de ouvir {title}",
-  "Couldn't listen to {title}": "Não foi possível ouvir {title}"
+  "Couldn't listen to {title}": "Não foi possível ouvir {title}",
+  "Moments in {title}": "Momentos de {title}",
+  "Watch on Twitch": "Assistir na Twitch",
+  "Make a part": "Criar uma parte",
+  "Make a part from “{title}”, {start} – {end}.": "Crie uma parte de “{title}”, {start} – {end}."
 }

@@ -54,6 +54,14 @@ export interface VodBackend {
   /** What {title}, {game}, {date}, {part} and {channel} become for a part. */
   facts(part: VodPart, channel: VodStudioChannel, parts: readonly VodPart[]): TitleFacts;
   now(): number;
+  /** Where plan.video is, for links to VOD Studio. */
+  site: string;
+}
+
+/** The broadcast on Twitch from `at` seconds in. */
+export function twitchAt(vod: string, at: number): string {
+  const s = Math.max(0, Math.floor(at));
+  return `https://www.twitch.tv/videos/${vod}?t=${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m${s % 60}s`;
 }
 
 /** As VOD Studio's page guesses: seconds to hear a second of stream, then to pick the moments. */
@@ -87,8 +95,9 @@ const partView = (part: Pick<VodPart, "id" | "vod" | "start_s" | "end_s" | "labe
   ...(part.state === "failed" && part.error ? { error: part.error } : {}),
 });
 
-const momentView = (moment: VodMoment) => ({
+const momentView = (vod: string) => (moment: VodMoment) => ({
   id: moment.id,
+  watch: twitchAt(vod, moment.start_s),
   start: hms(moment.start_s),
   end: hms(moment.end_s),
   minutes: Math.round((moment.end_s - moment.start_s) / 6) / 10,
@@ -198,7 +207,13 @@ export function createVodTools(backend: VodBackend) {
     async moments(args: ToolArgs<"vod_moments">): Promise<ToolResult<"vod_moments">> {
       const studio = await backend.studio();
       const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
-      const stream = { id: vod, title: facts.title ?? "", channel: channel.twitch_login, length: hms(seconds) };
+      const stream = {
+        id: vod,
+        title: facts.title ?? "",
+        channel: channel.twitch_login,
+        length: hms(seconds),
+        open: `${backend.site}/dashboard?${new URLSearchParams({ dashboard: "vods", channel: channel.id, stream: vod })}`,
+      };
       const row = studio.streams.find((found) => found.channel_id === channel.id && found.vod === vod);
       const question = args.ask?.replace(/\s+/g, " ").trim() ?? "";
       const askLater = question ? " Then ask again." : "";
@@ -243,7 +258,7 @@ export function createVodTools(backend: VodBackend) {
         stream,
         status: "ready",
         talkStarts: row.starts_s === null ? null : hms(row.starts_s),
-        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView),
+        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView(vod)),
         ...(question && !asked.length ? { note: "Nothing like that came up in this stream." } : {}),
       };
     },
