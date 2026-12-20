@@ -658,12 +658,17 @@ function CloseUp(props: {
   const [from, setFrom] = createSignal(clampFrom((props.start + props.end) / 2 - span() / 2));
   const frameAround = (seconds: number) => setFrom(clampFrom(seconds - span() / 2));
   const inView = (seconds: number) => seconds >= from() && seconds <= from() + span();
-  // The view follows the playhead when it leaves, and the part when it's moved out of sight; never mid-drag.
+  // The view follows the playhead when it leaves, and the part when the part moves out of sight; never mid-drag.
+  // Only a moved part brings the view back to it, or a playhead far from the part would swap views every frame.
   createEffect(
-    on([() => props.now, () => props.start, () => props.end, dragging], ([now, start, end, held]) => {
-      if (held) return;
-      if (!inView(now) && (now < start || now > end)) frameAround(now + span() / 3);
-      else if (!inView(start) || !inView(end)) frameAround((start + end) / 2);
+    on([() => props.now, dragging], ([now, held]) => {
+      if (held || inView(now)) return;
+      frameAround(now >= props.start && now <= props.end ? (props.start + props.end) / 2 : now + span() / 3);
+    }),
+  );
+  createEffect(
+    on([() => props.start, () => props.end], ([start, end]) => {
+      if (!dragging() && (!inView(start) || !inView(end))) frameAround((start + end) / 2);
     }),
   );
 
