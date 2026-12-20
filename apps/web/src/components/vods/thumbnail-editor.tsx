@@ -43,6 +43,7 @@ import {
   keptOn,
   leftsOf,
   loadCharacters,
+  movedAreaOf,
   peekOf,
   photosOf,
   thumbnailJpeg,
@@ -145,35 +146,46 @@ export function ThumbnailPreview(props: {
   design: VodThumb;
   input: ThumbInput;
   class?: string;
-  /** Drawn at half size, for keeping up with a drag. */
-  rough?: boolean;
   onPlaced?(drawn: Drawn, drew: string): void;
 }) {
   let canvas!: HTMLCanvasElement;
   // While one drawing is under way, only the latest change waits for it, so a drag never queues up drawings.
   let drawing = false;
-  let next: { drew: string; input: ThumbInput; scale: number } | null = null;
+  let next: { drew: string; rest: readonly unknown[]; input: ThumbInput } | null = null;
+  // What the canvas shows, so a change that only moves things redraws just where they were and went.
+  let shown: { design: VodThumb; rest: readonly unknown[] } | null = null;
   const pump = async () => {
     drawing = true;
     while (next) {
-      const { drew, input, scale } = next;
+      const { drew, rest, input } = next;
       next = null;
+      const design = JSON.parse(drew) as VodThumb;
+      const area = shown && rest.every((one, index) => one === shown!.rest[index]) ? movedAreaOf(shown.design, design) : null;
+      if (area) {
+        const drawn = await drawVodThumb(canvas, design, input, 1, area).then(
+          () => true,
+          () => false,
+        );
+        shown = drawn ? { design, rest } : null;
+        continue;
+      }
       const scratch = document.createElement("canvas");
       let failed = false;
-      const result = await drawVodThumb(scratch, JSON.parse(drew) as VodThumb, input, scale).catch(() => ((failed = true), null));
+      const result = await drawVodThumb(scratch, design, input).catch(() => ((failed = true), null));
       if (next || failed) continue;
       canvas.width = THUMB_W;
       canvas.height = THUMB_H;
-      canvas.getContext("2d")?.drawImage(scratch, 0, 0, THUMB_W, THUMB_H);
+      canvas.getContext("2d")?.drawImage(scratch, 0, 0);
+      shown = { design, rest };
       if (result) props.onPlaced?.(result, drew);
     }
     drawing = false;
   };
   createEffect(
     on(
-      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join(), !!props.rough] as const,
-      ([drew]) => {
-        next = { drew, input: props.input, scale: props.rough ? 0.5 : 1 };
+      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join()] as const,
+      ([drew, ...rest]) => {
+        next = { drew, rest, input: props.input };
         if (!drawing) void pump();
       },
     ),

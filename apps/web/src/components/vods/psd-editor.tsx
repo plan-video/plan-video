@@ -334,7 +334,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                 void replace(layer, file);
               }}
             >
-              <ThumbnailPreview design={props.design} input={props.input} rough={dragging()} class="block rounded-none" />
+              <ThumbnailPreview design={props.design} input={props.input} class="block rounded-none" />
               <Show when={guides().x !== null}>
                 <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, props.design.template.width) }} />
               </Show>

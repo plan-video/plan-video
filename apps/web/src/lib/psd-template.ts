@@ -178,6 +178,33 @@ export function shiftsOf(design: PsdDesign): Map<string, Shift> {
   return shifts;
 }
 
+/**
+ * The part of the thumbnail that can look different between two set-ups of one template that differ only in where
+ * things sit; null when the whole of it has to be drawn again. Re-set words can run past where the file had them.
+ */
+export function movedArea(before: PsdDesign, after: PsdDesign): Box | null {
+  if (before.template.id !== after.template.id || JSON.stringify([before.shown, before.pictures, before.words]) !== JSON.stringify([after.shown, after.pictures, after.words])) return null;
+  const paths = [...new Set([...Object.keys(before.moves), ...Object.keys(after.moves)])].filter((path) => JSON.stringify(before.moves[path]) !== JSON.stringify(after.moves[path]));
+  const found = new Map<string, PsdLayer>();
+  eachLayer(after.template.layers, (layer) => found.set(layer.path, layer));
+  const boxes: Box[] = [];
+  for (const path of paths) {
+    const layer = found.get(path);
+    if (!layer || layer.clip) return null;
+    let plain = true;
+    eachLayer([layer], (one) => (plain &&= one.kind !== "lookup" && !(one.text && after.words[one.path] !== undefined && after.words[one.path] !== one.text.value)));
+    if (!plain) return null;
+    for (const design of [before, after]) {
+      const box = extentOf(design, layer);
+      if (box) boxes.push(shifted(shiftsOf(design).get(path) ?? STILL, box));
+    }
+  }
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+}
+
 /** Placed pictures side by side in one group, which a video shows some of; `one` when the file shows just one. */
 export type PsdSet = { name: string; items: PsdLayer[]; one: boolean };
 
@@ -242,11 +269,18 @@ export type PsdTools = {
 
 type Surface = { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D };
 
-/** Draws `design` onto `canvas` at the template's size times `scale`. */
-export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tools: PsdTools, scale = 1): Promise<void> {
+/** Draws `design` onto `canvas` at the template's size times `scale`; with `area` (see movedArea), only that part of what's on it already. */
+export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tools: PsdTools, scale = 1, area: Box | null = null): Promise<void> {
   const { template } = design;
   const width = Math.round(template.width * scale);
   const height = Math.round(template.height * scale);
+  // Whole pixels, one over on each side for the edges smoothing reaches.
+  const left = area ? Math.max(0, Math.floor(area.x * scale) - 1) : 0;
+  const top = area ? Math.max(0, Math.floor(area.y * scale) - 1) : 0;
+  const right = area ? Math.min(width, Math.ceil((area.x + area.w) * scale) + 1) : width;
+  const bottom = area ? Math.min(height, Math.ceil((area.y + area.h) * scale) + 1) : height;
+  const [w, h] = [right - left, bottom - top];
+  if (w <= 0 || h <= 0) return;
   const wanted = new Set<string>();
   eachLayer(template.layers, (layer) => {
     if (layer.kind === "picture" && design.pictures[layer.path]) wanted.add(design.pictures[layer.path]);
@@ -255,8 +289,10 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     Promise.all(template.sheets.map((sheet) => tools.image(sheet.id))),
     Promise.all([...wanted].map(async (id) => [id, await tools.image(id)] as const)).then((list) => new Map(list)),
   ]);
-  canvas.width = width;
-  canvas.height = height;
+  if (!area) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return;
   const shifts = shiftsOf(design);
@@ -268,10 +304,10 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
 
   const surface = (): Surface => {
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = w;
+    canvas.height = h;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
-    context.scale(scale, scale);
+    context.setTransform(scale, 0, 0, scale, -left, -top);
     return { canvas, context };
   };
   const put = (target: CanvasRenderingContext2D, piece: PsdPiece) => {
@@ -332,7 +368,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       own.context.save();
       own.context.setTransform(1, 0, 0, 1, 0, 0);
       own.context.globalCompositeOperation = "destination-in";
-      own.context.drawImage(mask, 0, 0, width, height);
+      own.context.drawImage(mask, 0, 0);
       own.context.restore();
     }
     return own;
@@ -350,7 +386,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       context.clearRect(mask.x, mask.y, mask.w, mask.h);
       put(context, mask);
       context.setTransform(1, 0, 0, 1, 0, 0);
-      const pixels = context.getImageData(0, 0, width, height);
+      const pixels = context.getImageData(0, 0, w, h);
       for (let at = 0; at < pixels.data.length; at += 4) pixels.data[at + 3] = pixels.data[at];
       context.putImageData(pixels, 0, 0);
       masks.set(key, (found = canvas));
@@ -364,7 +400,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       if (layer.kind === "lookup") {
         const table = lookupOf(layer);
         if (!table) return;
-        const pixels = target.getImageData(0, 0, width, height);
+        const pixels = target.getImageData(0, 0, w, h);
         lookUp(pixels.data, table, layer.opacity);
         target.putImageData(pixels, 0, 0);
         return;
@@ -394,7 +430,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
         mixed.context.drawImage(base.canvas, 0, 0);
         base.context.save();
         base.context.setTransform(1, 0, 0, 1, 0, 0);
-        base.context.clearRect(0, 0, width, height);
+        base.context.clearRect(0, 0, w, h);
         base.context.drawImage(mixed.canvas, 0, 0);
         base.context.restore();
       }
@@ -404,11 +440,10 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     });
   }
 
-  context.clearRect(0, 0, width, height);
-  context.save();
-  context.scale(scale, scale);
-  stack(context, template.layers);
-  context.restore();
+  const whole = surface();
+  stack(whole.context, template.layers);
+  context.clearRect(left, top, w, h);
+  context.drawImage(whole.canvas, left, top);
 }
 
 // Sampling a look takes longer than using it, and a drag redraws the same template many times over.

@@ -9,7 +9,7 @@ import { isFamilyName } from "@plan.video/runtime";
 
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
-import { drawPsd, freshPsd, isPsd, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
+import { drawPsd, freshPsd, isPsd, movedArea, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdSaved, type PsdTemplate } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
@@ -935,8 +935,14 @@ function drawBorder(context: CanvasRenderingContext2D, border: ThumbBorder): voi
 /** Words in a template whose font the person hasn't added are set in this. */
 const STAND_IN = "Saira Extra Condensed";
 
+/** Where `to` can look different from `from` when it only moves things on the same Photoshop template (see movedArea). */
+export function movedAreaOf(from: VodThumb, to: VodThumb): Box | null {
+  const full = (design: VodThumb): design is PsdDesign => isPsd(design) && typeof design.template === "object";
+  return full(from) && full(to) ? movedArea(from, to) : null;
+}
+
 /** Draws either kind of thumbnail; only this design says where its pieces landed. */
-export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, input: ThumbInput, scale = 1): Promise<Drawn | null> {
+export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, input: ThumbInput, scale = 1, area: Box | null = null): Promise<Drawn | null> {
   if (!isPsd(design)) return drawThumbnail(canvas, design, input);
   await Promise.all([thumbFontsReady([STAND_IN]), loadOwnFonts().catch(() => {})]);
   await drawPsd(
@@ -948,6 +954,7 @@ export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, 
       standIn: faceName(STAND_IN),
     },
     scale,
+    area,
   );
   return null;
 }

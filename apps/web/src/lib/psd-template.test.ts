@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extentOf, fontsWanted, freshPsd, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
+import { extentOf, fontsWanted, freshPsd, movedArea, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
 
 const layer = (path: string, kind: PsdLayer["kind"], more: Partial<PsdLayer> = {}): PsdLayer => ({ path, name: path.split(" / ").at(-1)!, kind, hidden: false, opacity: 1, blend: "source-over", clip: false, ...more });
 const text = (path: string, value: string, more: Partial<PsdLayer> = {}) =>
@@ -82,6 +82,17 @@ describe("moving layers", () => {
     expect(at({ "Logo / Mark": [0, 0, 2] }, "Logo / Mark")).toEqual({ x: 100, y: 100, w: 200, h: 200 });
     expect(at({ Logo: [0, 0, 0.5] }, "Logo / Tile")).toEqual({ x: 150, y: 150, w: 100, h: 100 });
     expect(at({ Logo: [0, 0, 0.5], "Logo / Mark": [100, 0, 1] }, "Logo / Mark")).toEqual({ x: 237.5, y: 175, w: 50, h: 50 });
+  });
+
+  it("redraws just where a moved layer was and went, and all of it when more than where things sit changed", () => {
+    const set = (moves: Record<string, [number, number, number]>, more: Partial<ReturnType<typeof freshPsd>> = {}) => ({ ...freshPsd(logo), moves, ...more });
+    expect(movedArea(set({}), set({ "Logo / Mark": [50, 0, 1] }))).toEqual({ x: 150, y: 150, w: 150, h: 100 });
+    expect(movedArea(set({ "Logo / Mark": [50, 0, 1] }), set({ "Logo / Mark": [60, 0, 1] }))).toEqual({ x: 200, y: 150, w: 110, h: 100 });
+    expect(movedArea(set({}), set({ Logo: [20, 30, 1] }))).toEqual({ x: 100, y: 100, w: 220, h: 230 });
+    expect(movedArea(set({}), set({ Logo: [20, 30, 1] }, { shown: { "Logo / Tile": false } }))).toBeNull();
+    const words: PsdTemplate = { ...logo, layers: [layer("Logo", "group", { children: [text("Logo / Name", "ZYB", { piece: piece(100, 100, 200, 50) })] })] };
+    const named = { ...freshPsd(words), words: { "Logo / Name": "A LONGER NAME" } };
+    expect(movedArea(named, { ...named, moves: { Logo: [10, 0, 1] } })).toBeNull();
   });
 });
 
