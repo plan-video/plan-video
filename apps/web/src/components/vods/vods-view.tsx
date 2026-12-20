@@ -699,7 +699,7 @@ function VodInbox() {
                 </div>
                 <div class="flex flex-col gap-6 px-8 pt-6 pb-12 max-lg:px-4">
                   <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6">
-                    <For each={list()}>{(part) => <VodPartCard part={part} />}</For>
+                    <For each={list()}>{(part) => <VodPartCard part={part} onEdit={() => vods.go({ stream: vod(), cut: part.id })} />}</For>
                   </div>
                   <Show when={moments().length}>
                     {(count) => (

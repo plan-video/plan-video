@@ -16,7 +16,7 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Publish a stream
 
-**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press **Publish** on a part and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
 - **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
 - **Schedule** puts it up at a day and time you pick.
