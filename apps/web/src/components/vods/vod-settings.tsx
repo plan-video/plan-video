@@ -274,9 +274,11 @@ function ChannelSettings() {
           />
         </DashboardSurfaceSection>
 
-        <DashboardSurfaceSection title={t("This month")}>
+        <DashboardSurfaceSection title={vods.ever() ? t("Free plan") : t("This month")}>
           <div class="flex flex-col gap-2">
-            <p class="text-xs text-foreground tabular-nums">{t("{used} of {allowance} streams", { used: vods.used(), allowance: vods.allowance() })}</p>
+            <p class="text-xs text-foreground tabular-nums">
+              {vods.ever() ? t("{used} of 1 stream to try", { used: vods.used() }) : t("{used} of {allowance} streams", { used: vods.used(), allowance: vods.allowance() })}
+            </p>
             <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
               <span class="block h-full rounded-full bg-primary" style={{ width: `${Math.round(used() * 100)}%` }} />
             </span>

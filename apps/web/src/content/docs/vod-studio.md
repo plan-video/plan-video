@@ -98,7 +98,7 @@ It lists your channels' latest streams, finds their moments or something you ask
 
 ## How many streams
 
-Each plan sends a number of streams a month: Free 1, Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. The count starts again on the 1st of each month.
+Free sends 1 stream to try, once. Paid plans send a number of streams a month: Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. On paid plans the count starts again on the 1st of each month.
 
 ## What it can read
 

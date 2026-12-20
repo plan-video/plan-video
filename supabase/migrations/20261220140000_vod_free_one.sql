@@ -1,4 +1,4 @@
--- Free sends 1 stream a month to YouTube. vodStreams in apps/web/src/lib/plans.ts must match.
+-- Free sends 1 stream to YouTube, once (private.take_vod_stream counts it ever). vodStreams in apps/web/src/lib/plans.ts must match.
 create or replace function private.vod_allowance(level integer, trial boolean)
 returns integer
 language sql immutable set search_path = '' as $$

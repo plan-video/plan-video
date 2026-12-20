@@ -5029,7 +5029,7 @@
   "Watch on Twitch": "在 Twitch 上观看",
   "Make a part": "做成片段",
   "Make a part from “{title}”, {start} – {end}.": "把“{title}”({start} – {end})做成一个片段。",
-  "VOD Studio, 1 stream a month": "VOD Studio，每月 1 场直播",
+  "VOD Studio, 1 stream to try": "VOD Studio，试用 1 场直播",
   "VOD Studio, 30 streams a month": "VOD Studio，每月 30 场直播",
   "VOD Studio, 100 streams a month": "VOD Studio，每月 100 场直播",
   "VOD Studio, 200 streams a month": "VOD Studio，每月 200 场直播",
@@ -5038,5 +5038,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "你的套餐每月可将 {count} 场直播发到 YouTube，将于 {date} 恢复。",
   "{plan} sends {count} streams a month to YouTube.": "{plan} 每月可将 {count} 场直播发到 YouTube。",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "免费试用可将 {count} 场直播发到 YouTube。立即开始套餐即可继续，或等到试用期于 {date} 结束。",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator 每月 {price}，每月可将 {count} 场直播发到 YouTube。"
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator 每月 {price}，每月可将 {count} 场直播发到 YouTube。",
+  "You've sent your free stream. Paid plans send more each month.": "你已发出免费的直播。付费套餐每月可发更多。",
+  "1 stream to try on Free": "Free 可试用 1 场直播",
+  "Free plan": "Free 套餐",
+  "{used} of 1 stream to try": "试用 1 场直播，已用 {used} 场",
+  "You've sent your free stream to YouTube": "你已将免费直播发到 YouTube"
 }

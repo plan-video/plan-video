@@ -169,6 +169,9 @@ function db() {
 }
 
 function failed(error: { message?: string; hint?: string; details?: string } | null): never {
+  if (error?.hint === "vod_free_spent") {
+    throw new VodError(t("You've sent your free stream. Paid plans send more each month."), 402, "vod_month_spent", Number(error.details) || 0);
+  }
   if (error?.hint === "vod_month_spent") {
     const allowance = Number(error.details) || 0;
     throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
@@ -485,15 +488,19 @@ export async function publishPart(part: string, post: QueuedPost): Promise<void>
 
 const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
 
-/** The streams counted this month and how many the plan sends, as queue_vod_part counts them. */
-export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[] }> {
-  const [usage, plan] = await Promise.all([
-    db().from("vod_usage").select("vod").eq("user_id", userId).eq("month", thisMonth()),
-    db().from("user_data").select("access_level,trial_until").eq("id", userId).maybeSingle(),
-  ]);
-  if (usage.error) failed(usage.error);
+/**
+ * The streams counted and how many the plan sends, as private.take_vod_stream counts them: this month's, or
+ * on Free (`ever`) every stream ever, as Free sends one to try.
+ */
+export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[]; ever: boolean }> {
+  const plan = await db().from("user_data").select("access_level,trial_until").eq("id", userId).maybeSingle();
+  const level = plan.data?.access_level ?? 1;
   const trial = Date.parse(plan.data?.trial_until ?? "") > Date.now();
-  return { allowance: allowanceOf(plan.data?.access_level ?? 1, trial), counted: (usage.data ?? []).map((row) => row.vod) };
+  const ever = level <= 1 && !trial;
+  const query = db().from("vod_usage").select("vod").eq("user_id", userId);
+  const usage = await (ever ? query : query.eq("month", thisMonth()));
+  if (usage.error) failed(usage.error);
+  return { allowance: allowanceOf(level, trial), counted: [...new Set((usage.data ?? []).map((row) => row.vod))], ever };
 }
 
 /**

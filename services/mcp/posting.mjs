@@ -281,7 +281,7 @@ var vodStreams = defineTool({
   }),
   output: z2.object({
     timeZone: z2.string().describe("The dashboard time zone, that days and times are read in."),
-    streamsLeft: z2.int().describe("Streams left this month."),
+    streamsLeft: z2.int().describe("Streams left this month, or on Free the one stream to try."),
     streamsPerMonth: z2.int(),
     youtube: z2.array(z2.object({ id: z2.string(), handle: z2.string() })).describe("The YouTube channels connected in this workspace, for publish_vod_part's account."),
     channels: z2.array(
@@ -1130,7 +1130,7 @@ var PLANS = [
     vodStreams: 1,
     features: [
       msg("Clip Studio, 1 stream to try"),
-      msg("VOD Studio, 1 stream a month"),
+      msg("VOD Studio, 1 stream to try"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),
@@ -2480,7 +2480,7 @@ function createVodTools(backend) {
       const question = args.ask?.replace(/\s+/g, " ").trim() ?? "";
       const askLater = question ? " Then ask again." : "";
       if (!row || row.state === "failed") {
-        const cost = studio.counted.includes(vod) ? "It's already counted this month, so it costs nothing more." : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
+        const cost = studio.counted.includes(vod) ? "It's already counted, so it costs nothing more." : studio.ever ? "It uses Free's one stream to try." : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
         if (!args.listen) {
           const said = row ? `Hearing it failed${row.error ? `: ${row.error}` : ""}. Pass listen true to try again.` : "It hasn't been heard yet. Pass listen true to hear it.";
           return { stream, status: hearingOf(row), talkStarts: null, moments: [], note: `${said} ${cost}` };
@@ -2494,7 +2494,7 @@ function createVodTools(backend) {
           heard: `0:00:00 of ${hms(seconds)}`,
           talkStarts: null,
           moments: [],
-          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted this month." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`
+          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted." : studio.ever ? "That used Free's one stream to try." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`
         };
       }
       if (row.state !== "ready") {
@@ -2576,7 +2576,7 @@ function createVodTools(backend) {
       else if (asked?.startsWith("media:") && asked.length > 6) choice = { kind: "media", id: asked.slice(6) };
       else if (asked) throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
       if (!studio.counted.includes(part.vod) && studio.counted.length >= studio.allowance) {
-        throw new DapiError("unsupported", `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
+        throw new DapiError("unsupported", studio.ever ? "Free's one stream to try is sent. Paid plans send more each month." : `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
       }
       const post = { title, description, privacy, madeForKids: args.madeForKids ?? false, tags: args.tags ?? [], account: account.id, thumbnail: false, at };
       const stretch = `${hms(part.start_s)}\u2013${hms(part.end_s)}`;
@@ -2630,7 +2630,8 @@ function vodBackend(store, scope, now, site) {
         streams: found.streams,
         moments: found.moments,
         allowance: found.allowance,
-        counted: found.counted
+        counted: found.counted,
+        ever: found.ever
       };
     },
     broadcasts: (login) => store.vodBroadcasts(login),

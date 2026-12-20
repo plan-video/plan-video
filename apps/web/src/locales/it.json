@@ -5031,7 +5031,7 @@
   "Watch on Twitch": "Guarda su Twitch",
   "Make a part": "Crea una parte",
   "Make a part from “{title}”, {start} – {end}.": "Crea una parte da «{title}», {start} – {end}.",
-  "VOD Studio, 1 stream a month": "VOD Studio, 1 stream al mese",
+  "VOD Studio, 1 stream to try": "VOD Studio, 1 stream di prova",
   "VOD Studio, 30 streams a month": "VOD Studio, 30 stream al mese",
   "VOD Studio, 100 streams a month": "VOD Studio, 100 stream al mese",
   "VOD Studio, 200 streams a month": "VOD Studio, 200 stream al mese",
@@ -5040,5 +5040,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "Il tuo piano invia {count} stream al mese su YouTube. Tornano il {date}.",
   "{plan} sends {count} streams a month to YouTube.": "{plan} invia {count} stream al mese su YouTube.",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "La tua prova gratuita invia {count} stream su YouTube. Avvia ora il tuo piano per continuare, o aspetta che la prova finisca il {date}.",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator invia {count} stream al mese su YouTube, a {price} al mese."
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator invia {count} stream al mese su YouTube, a {price} al mese.",
+  "You've sent your free stream. Paid plans send more each month.": "Hai inviato il tuo stream gratuito. I piani a pagamento ne inviano di più ogni mese.",
+  "1 stream to try on Free": "1 stream di prova con Free",
+  "Free plan": "Piano Free",
+  "{used} of 1 stream to try": "{used} di 1 stream di prova",
+  "You've sent your free stream to YouTube": "Hai inviato il tuo stream gratuito su YouTube"
 }

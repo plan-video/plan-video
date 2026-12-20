@@ -99,6 +99,7 @@ export function createVods() {
   const [moments, setMoments] = createSignal<VodMoment[]>([]);
   const [used, setUsed] = createSignal(0);
   const [allowance, setAllowance] = createSignal(0);
+  const [ever, setEver] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
 
@@ -121,6 +122,7 @@ export function createVods() {
     }));
     setUsed(month.counted.length);
     setAllowance(month.allowance);
+    setEver(month.ever);
     setStreams(heard);
     setMoments(await loadMoments(heard.filter((one) => one.state === "ready" || one.state === "finding").map((one) => one.id)));
   };
@@ -190,6 +192,7 @@ export function createVods() {
     refresh,
     used,
     allowance,
+    ever,
     go,
     async saveSettings(patch) {
       const current = channel();
@@ -293,7 +296,8 @@ export function DashboardVodsView() {
           </Match>
           <Match when={!channels().length || params.tab === "add"}>
             <VodSetup
-              trialStreams={context.allowance()}
+              streams={context.allowance()}
+              ever={context.ever()}
               onAdded={(added) => {
                 add(added);
                 go({ channel: added.id, tab: "streams", stream: null });
@@ -387,7 +391,7 @@ export function ChannelSwitch() {
 }
 
 /** The first look: which Twitch channel, sent to which YouTube channel. */
-function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): void; onCancel?: () => void }) {
+function VodSetup(props: { streams: number; ever: boolean; onAdded(channel: VodChannel): void; onCancel?: () => void }) {
   const auth = useAuth();
   const [, setParams] = useSearchParams();
   const youtube = () => connectionsFor("youtube");
@@ -474,7 +478,7 @@ function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): v
                 {t("Sent to")}
               </span>
               <YouTubeSelect class="w-56" accounts={youtube()} value={account()} onChange={setAccount} />
-              <span class="ml-auto text-muted-foreground">{t("{count} streams a month on your plan", { count: props.trialStreams })}</span>
+              <span class="ml-auto text-muted-foreground">{props.ever ? t("1 stream to try on Free") : t("{count} streams a month on your plan", { count: props.streams })}</span>
             </Show>
           </div>
           <Show when={error()}>

@@ -20,6 +20,7 @@ export type AgentVodStudio = {
   moments: VodMoment[];
   allowance: number;
   counted: string[];
+  ever: boolean;
 };
 
 export interface VodStore {
@@ -56,6 +57,7 @@ export function vodBackend(store: VodStore, scope: AgentContext, now: number, si
         moments: found.moments,
         allowance: found.allowance,
         counted: found.counted,
+        ever: found.ever,
       };
     },
     broadcasts: (login) => store.vodBroadcasts(login),

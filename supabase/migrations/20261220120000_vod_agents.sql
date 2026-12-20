@@ -56,8 +56,6 @@ declare
   level integer;
   trial boolean;
   allowance integer;
-  month date := date_trunc('month', now() at time zone 'utc')::date;
-  used integer;
   asked_at jsonb := post -> 'at';
 begin
   if person is null then
@@ -90,15 +88,7 @@ begin
 
   select d.access_level, coalesce(d.trial_until > now(), false) into level, trial from public.user_data d where d.id = person;
   allowance := private.vod_allowance(level, trial);
-  perform pg_advisory_xact_lock(hashtextextended('vod_usage:' || person::text, 0));
-  if not exists (select 1 from public.vod_usage u where u.user_id = person and u.month = month and u.vod = picked_part.vod) then
-    select count(*) into used from public.vod_usage u where u.user_id = person and u.month = month;
-    if used >= allowance then
-      raise exception 'You''ve sent this month''s % streams.', allowance
-        using errcode = 'P0001', hint = 'vod_month_spent', detail = allowance::text;
-    end if;
-    insert into public.vod_usage (user_id, month, vod) values (person, month, picked_part.vod);
-  end if;
+  perform private.take_vod_stream(person, picked_part.vod, true);
 
   update public.vod_parts p
     set state = 'waiting', post = queue_vod_part.post, post_id = public.vod_post_id(p.id), queued_at = now(),
@@ -227,9 +217,11 @@ begin
       from (select * from public.vod_moments m where m.stream_id = any(streams) and not m.dismissed order by m.created_at desc limit 1000) m
     ), '[]'),
     'allowance', private.vod_allowance(level, trial),
+    -- As take_vod_stream counts: Free's one stream ever, otherwise this month's.
+    'ever', coalesce(level, 1) <= 1 and not coalesce(trial, false),
     'counted', coalesce((
-      select jsonb_agg(u.vod) from public.vod_usage u
-      where u.user_id = person and u.month = date_trunc('month', now() at time zone 'utc')::date
+      select jsonb_agg(distinct u.vod) from public.vod_usage u
+      where u.user_id = person and ((coalesce(level, 1) <= 1 and not coalesce(trial, false)) or u.month = date_trunc('month', now() at time zone 'utc')::date)
     ), '[]')
   );
 end $$;

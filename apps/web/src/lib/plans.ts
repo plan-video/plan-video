@@ -28,7 +28,7 @@ export type Plan = {
   captionHours: number;
   /** Streams Clip Studio finds clips in: a month on paid plans, ever on Free. SCANS_BY_LEVEL in services/clips/handler.mjs must match. */
   clipScans: number;
-  /** Twitch streams VOD Studio sends to YouTube a month. private.vod_allowance in the latest migration that defines it must match. */
+  /** Twitch streams VOD Studio sends to YouTube a month, or on Free ever. private.vod_allowance in the latest migration that defines it must match. */
   vodStreams: number;
   extraAccounts?: { included: number; price: number };
 };
@@ -119,7 +119,7 @@ export const PLANS: Plan[] = [
     vodStreams: 1,
     features: [
       msg("Clip Studio, 1 stream to try"),
-      msg("VOD Studio, 1 stream a month"),
+      msg("VOD Studio, 1 stream to try"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),

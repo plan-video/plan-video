@@ -101,6 +101,7 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, aske
       moments: [],
       allowance: 30,
       counted: [],
+      ever: false,
       ...studio,
     }),
     broadcasts: async () => [broadcast("111", 3 * 3600), broadcast("222", 2 * 3600), broadcast("333", 1800, { live: true })],
@@ -153,6 +154,10 @@ describe("publish_vod_part", () => {
     const counted = fake({ allowance: 2, counted: ["111", "901"] });
     await expect(counted.tools.publishPart({ part: "p1" })).resolves.toMatchObject({ streamsLeft: 0 });
     expect(counted.done.queued).toHaveLength(1);
+
+    const free = fake({ allowance: 1, counted: ["900"], ever: true });
+    await expect(free.tools.publishPart({ part: "p1" })).rejects.toThrow("Free's one stream to try is sent");
+    expect(free.done.queued).toEqual([]);
   });
 
   test("a no in the tab uploads and queues nothing", async () => {

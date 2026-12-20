@@ -51,7 +51,7 @@ export const vodStreams = defineTool({
   }),
   output: z.object({
     timeZone: z.string().describe("The dashboard time zone, that days and times are read in."),
-    streamsLeft: z.int().describe("Streams left this month."),
+    streamsLeft: z.int().describe("Streams left this month, or on Free the one stream to try."),
     streamsPerMonth: z.int(),
     youtube: z.array(z.object({ id: z.string(), handle: z.string() })).describe("The YouTube channels connected in this workspace, for publish_vod_part's account."),
     channels: z.array(

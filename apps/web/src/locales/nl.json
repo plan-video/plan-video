@@ -5029,7 +5029,7 @@
   "Watch on Twitch": "Bekijken op Twitch",
   "Make a part": "Maak een deel",
   "Make a part from “{title}”, {start} – {end}.": "Maak een deel van ‘{title}’, {start} – {end}.",
-  "VOD Studio, 1 stream a month": "VOD Studio, 1 stream per maand",
+  "VOD Studio, 1 stream to try": "VOD Studio, 1 stream om te proberen",
   "VOD Studio, 30 streams a month": "VOD Studio, 30 streams per maand",
   "VOD Studio, 100 streams a month": "VOD Studio, 100 streams per maand",
   "VOD Studio, 200 streams a month": "VOD Studio, 200 streams per maand",
@@ -5038,5 +5038,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "Je abonnement stuurt {count} streams per maand naar YouTube. Ze komen terug op {date}.",
   "{plan} sends {count} streams a month to YouTube.": "{plan} stuurt {count} streams per maand naar YouTube.",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "Je gratis proefperiode stuurt {count} streams naar YouTube. Start je abonnement nu om door te gaan, of wacht tot de proefperiode eindigt op {date}.",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator stuurt {count} streams per maand naar YouTube, voor {price} per maand."
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator stuurt {count} streams per maand naar YouTube, voor {price} per maand.",
+  "You've sent your free stream. Paid plans send more each month.": "Je hebt je gratis stream gestuurd. Betaalde abonnementen sturen elke maand meer.",
+  "1 stream to try on Free": "1 stream om te proberen met Free",
+  "Free plan": "Free-abonnement",
+  "{used} of 1 stream to try": "{used} van 1 stream om te proberen",
+  "You've sent your free stream to YouTube": "Je hebt je gratis stream naar YouTube gestuurd"
 }

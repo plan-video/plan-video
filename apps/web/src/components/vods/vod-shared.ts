@@ -28,6 +28,8 @@ export type VodContext = {
   remove(channel: VodChannel): Promise<void>;
   used(): number;
   allowance(): number;
+  /** On Free: the allowance is one stream ever, not a month's. */
+  ever(): boolean;
   /** `cut`: a part's id, or "new", open in the cutting view; it closes whenever anything else changes. `at: "found"` scrolls a stream's page to what was found in it, once. */
   go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null; at?: "found" | null }): void;
 };

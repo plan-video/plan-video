@@ -5029,7 +5029,7 @@
   "Watch on Twitch": "Twitch'te izle",
   "Make a part": "Bölüm yap",
   "Make a part from “{title}”, {start} – {end}.": "“{title}” anından bir bölüm yap, {start} – {end}.",
-  "VOD Studio, 1 stream a month": "VOD Studio, ayda 1 yayın",
+  "VOD Studio, 1 stream to try": "VOD Studio, denemek için 1 yayın",
   "VOD Studio, 30 streams a month": "VOD Studio, ayda 30 yayın",
   "VOD Studio, 100 streams a month": "VOD Studio, ayda 100 yayın",
   "VOD Studio, 200 streams a month": "VOD Studio, ayda 200 yayın",
@@ -5038,5 +5038,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "Planın ayda {count} yayını YouTube'a gönderir. {date} tarihinde yenilenir.",
   "{plan} sends {count} streams a month to YouTube.": "{plan} ayda {count} yayını YouTube'a gönderir.",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "Ücretsiz deneme {count} yayını YouTube'a gönderir. Devam etmek için planını şimdi başlat ya da denemenin {date} tarihinde bitmesini bekle.",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator ayda {price} karşılığında ayda {count} yayını YouTube'a gönderir."
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator ayda {price} karşılığında ayda {count} yayını YouTube'a gönderir.",
+  "You've sent your free stream. Paid plans send more each month.": "Ücretsiz yayınını gönderdin. Ücretli planlar her ay daha fazlasını gönderir.",
+  "1 stream to try on Free": "Free ile denemek için 1 yayın",
+  "Free plan": "Free planı",
+  "{used} of 1 stream to try": "Denemek için 1 yayından {used}",
+  "You've sent your free stream to YouTube": "Ücretsiz yayınını YouTube'a gönderdin"
 }

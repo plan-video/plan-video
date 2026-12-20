@@ -5029,7 +5029,7 @@
   "Watch on Twitch": "Twitch에서 보기",
   "Make a part": "파트 만들기",
   "Make a part from “{title}”, {start} – {end}.": "“{title}”({start} – {end})로 파트를 만들어 줘.",
-  "VOD Studio, 1 stream a month": "VOD Studio, 한 달에 방송 1개",
+  "VOD Studio, 1 stream to try": "VOD Studio, 체험용 방송 1개",
   "VOD Studio, 30 streams a month": "VOD Studio, 한 달에 방송 30개",
   "VOD Studio, 100 streams a month": "VOD Studio, 한 달에 방송 100개",
   "VOD Studio, 200 streams a month": "VOD Studio, 한 달에 방송 200개",
@@ -5038,5 +5038,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "현재 플랜은 한 달에 방송 {count}개를 YouTube로 보내요. {date}에 다시 채워져요.",
   "{plan} sends {count} streams a month to YouTube.": "{plan}은 한 달에 방송 {count}개를 YouTube로 보내요.",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "무료 체험에서는 방송 {count}개를 YouTube로 보낼 수 있어요. 계속하려면 지금 플랜을 시작하거나, 체험이 끝나는 {date}까지 기다려 주세요.",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator는 월 {price}에 한 달에 방송 {count}개를 YouTube로 보내요."
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator는 월 {price}에 한 달에 방송 {count}개를 YouTube로 보내요.",
+  "You've sent your free stream. Paid plans send more each month.": "무료 방송을 보냈어요. 유료 플랜은 매달 더 많이 보내요.",
+  "1 stream to try on Free": "Free에서 체험용 방송 1개",
+  "Free plan": "Free 플랜",
+  "{used} of 1 stream to try": "체험용 방송 1개 중 {used}개",
+  "You've sent your free stream to YouTube": "무료 방송을 YouTube로 보냈어요"
 }

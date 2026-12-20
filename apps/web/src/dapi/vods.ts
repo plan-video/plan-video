@@ -31,8 +31,9 @@ export type VodStudio = {
   streams: VodStream[];
   moments: VodMoment[];
   allowance: number;
-  /** The streams counted this month. */
+  /** The streams counted this month, or on Free (`ever`) every one, as Free sends one stream to try. */
   counted: string[];
+  ever: boolean;
 };
 
 export type ThumbnailChoice = { kind: "template" } | { kind: "media"; id: string };
@@ -220,8 +221,10 @@ export function createVodTools(backend: VodBackend) {
 
       if (!row || row.state === "failed") {
         const cost = studio.counted.includes(vod)
-          ? "It's already counted this month, so it costs nothing more."
-          : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
+          ? "It's already counted, so it costs nothing more."
+          : studio.ever
+            ? "It uses Free's one stream to try."
+            : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
         if (!args.listen) {
           const said = row ? `Hearing it failed${row.error ? `: ${row.error}` : ""}. Pass listen true to try again.` : "It hasn't been heard yet. Pass listen true to hear it.";
           return { stream, status: hearingOf(row), talkStarts: null, moments: [], note: `${said} ${cost}` };
@@ -235,7 +238,7 @@ export function createVodTools(backend: VodBackend) {
           heard: `0:00:00 of ${hms(seconds)}`,
           talkStarts: null,
           moments: [],
-          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted this month." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`,
+          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted." : studio.ever ? "That used Free's one stream to try." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`,
         };
       }
 
@@ -326,7 +329,7 @@ export function createVodTools(backend: VodBackend) {
       else if (asked?.startsWith("media:") && asked.length > 6) choice = { kind: "media", id: asked.slice(6) };
       else if (asked) throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
       if (!studio.counted.includes(part.vod) && studio.counted.length >= studio.allowance) {
-        throw new DapiError("unsupported", `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
+        throw new DapiError("unsupported", studio.ever ? "Free's one stream to try is sent. Paid plans send more each month." : `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
       }
 
       const post: QueuedPost = { title, description, privacy, madeForKids: args.madeForKids ?? false, tags: args.tags ?? [], account: account.id, thumbnail: false, at };

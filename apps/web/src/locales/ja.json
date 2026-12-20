@@ -5029,7 +5029,7 @@
   "Watch on Twitch": "Twitchで見る",
   "Make a part": "パートにする",
   "Make a part from “{title}”, {start} – {end}.": "「{title}」({start} – {end})をパートにして。",
-  "VOD Studio, 1 stream a month": "VOD Studio、月1本の配信",
+  "VOD Studio, 1 stream to try": "VOD Studio、お試し1本の配信",
   "VOD Studio, 30 streams a month": "VOD Studio、月30本の配信",
   "VOD Studio, 100 streams a month": "VOD Studio、月100本の配信",
   "VOD Studio, 200 streams a month": "VOD Studio、月200本の配信",
@@ -5038,5 +5038,10 @@
   "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "ご利用のプランでは月に{count}本の配信をYouTubeに送れます。{date}にリセットされます。",
   "{plan} sends {count} streams a month to YouTube.": "{plan}では月に{count}本の配信をYouTubeに送れます。",
   "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "無料トライアルでは{count}本の配信をYouTubeに送れます。続けるには今すぐプランを開始するか、トライアルが終わる{date}までお待ちください。",
-  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creatorなら月{price}で、月に{count}本の配信をYouTubeに送れます。"
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creatorなら月{price}で、月に{count}本の配信をYouTubeに送れます。",
+  "You've sent your free stream. Paid plans send more each month.": "無料の配信を送りました。有料プランなら毎月もっと送れます。",
+  "1 stream to try on Free": "Freeではお試し1本の配信",
+  "Free plan": "Freeプラン",
+  "{used} of 1 stream to try": "お試し1本のうち{used}本",
+  "You've sent your free stream to YouTube": "無料の配信をYouTubeに送りました"
 }

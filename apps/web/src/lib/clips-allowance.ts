@@ -38,7 +38,8 @@ export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_free_network") return t("This connection has had its free scan this week");
   if (info.code === "clips_watermark") return t("Export clips without the watermark");
   if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
-  if (info.code === "vods_free_spent" || info.code === "vods_month_spent") return t("You've sent this month's streams to YouTube");
+  if (info.code === "vods_free_spent") return t("You've sent your free stream to YouTube");
+  if (info.code === "vods_month_spent") return t("You've sent this month's streams to YouTube");
   if (info.code === "vods_trial_spent") return t("You've sent your trial's streams to YouTube");
   return t("You've used your trial's stream scans");
 }
