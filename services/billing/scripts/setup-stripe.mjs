@@ -17,7 +17,7 @@ if (!key) {
 const PRICES = {
   creator: { name: "Creator", monthly: 19, yearly: 15, rupees: { monthly: 1999, yearly: 1599 } },
   pro: { name: "Pro", monthly: 39, yearly: 31, rupees: { monthly: 4199, yearly: 3299 } },
-  agency: { name: "Agency", monthly: 79, yearly: 63, rupees: { monthly: 8499, yearly: 6699 } },
+  agency: { name: "Agency", monthly: 99, yearly: 79, rupees: { monthly: 10599, yearly: 8399 } },
 };
 const ACCOUNT_PRICE = 1;
 const ACCOUNT_RUPEES = 99;

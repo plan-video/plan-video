@@ -35,6 +35,21 @@ test("a rupee charge above UPI's ₹15,000 starts without a trial", () => {
   expect(trialFits(agency!, "yearly")).toBe(true);
 });
 
+test("plan prices are the ones setup-stripe.mjs makes in Stripe", () => {
+  const script = readFileSync(new URL("../../../../services/billing/scripts/setup-stripe.mjs", import.meta.url), "utf8");
+  const pattern = /(\w+): \{ name: "\w+", monthly: (\d+), yearly: (\d+), rupees: \{ monthly: (\d+), yearly: (\d+) \} \}/g;
+  const stripe = Object.fromEntries([...script.matchAll(pattern)].map(([, id, ...prices]) => [id, prices.map(Number)]));
+  const prices = (plan: (typeof PLANS)[number]) => {
+    setCurrency("usd");
+    const { monthly, yearly } = plan.price;
+    setCurrency("inr");
+    return [monthly, yearly, plan.price.monthly, plan.price.yearly];
+  };
+  const app = Object.fromEntries(PLANS.filter((plan) => plan.id !== "free").map((plan) => [plan.id, prices(plan)]));
+  setCurrency("usd");
+  expect(app).toEqual(stripe);
+});
+
 test("VOD Studio's streams a month are the ones the database allows", () => {
   const folder = new URL("../../../../supabase/migrations/", import.meta.url);
   const latest = readdirSync(folder).sort().filter((name) => readFileSync(new URL(name, folder), "utf8").includes("function private.vod_allowance")).at(-1)!;

@@ -4,8 +4,8 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 
 | | Free | Creator | Pro | Agency |
 | --- | --- | --- | --- | --- |
-| Monthly | $0 | $19 | $39 | $79 |
-| Yearly, per month | $0 | $15 | $31 | $63 |
+| Monthly | $0 | $19 | $39 | $99 |
+| Yearly, per month | $0 | $15 | $31 | $79 |
 | Social accounts | 3 | 15 | 40 | 100, then $1 each |
 | Storage | 5 GB | 50 GB | 150 GB | 250 GB |
 | Posts | 10 a month | Unlimited | Unlimited | Unlimited |
@@ -19,7 +19,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
 | Team members | Just you | Just you | Unlimited | Unlimited |
 
-Paying yearly saves 20%, paid up front. Prices are in US dollars, and in Europe they're the same numbers in euros: Creator is €19 a month there. In India they're in rupees, so you can pay with UPI as well as a card: Creator is ₹1,999, Pro ₹4,199 and Agency ₹8,499 a month. Once you've paid, your plan stays in the currency you paid in.
+Paying yearly saves 20%, paid up front. Prices are in US dollars, and in Europe they're the same numbers in euros: Creator is €19 a month there. In India they're in rupees, so you can pay with UPI as well as a card: Creator is ₹1,999, Pro ₹4,199 and Agency ₹10,599 a month. Once you've paid, your plan stays in the currency you paid in.
 
 On every plan, an account and its workspaces can keep up to 100,000 posts. A new post past that isn't saved or sent, and it's marked **Not synced** until you delete some old posts to make room.
 

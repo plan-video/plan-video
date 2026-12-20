@@ -1186,7 +1186,7 @@ var PLANS = [
     name: msg("Agency"),
     text: msg("For agencies and clients."),
     get price() {
-      return local({ monthly: 79, yearly: 63 }, { monthly: 8499, yearly: 6699 });
+      return local({ monthly: 99, yearly: 79 }, { monthly: 10599, yearly: 8399 });
     },
     accounts: 100,
     captionHours: 40,
