@@ -4,6 +4,7 @@
 
 import { For, Show, type JSX } from "solid-js";
 
+import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 import type { DashboardView } from "./types";
@@ -136,6 +137,15 @@ export const TOOLS: Tool[] = [
 ];
 
 /** Without a line, the card is a centred tile: just the icon and the name. */
+export function ToolIcon(props: { hue: number; icon: () => JSX.Element; class?: string }) {
+  return (
+    <svg viewBox="-1 -1 34 34" aria-hidden="true" class={cx("dash-home-icon", props.class)} style={{ "--hue": String(props.hue) }}>
+      <g class="halo">{props.icon()}</g>
+      {props.icon()}
+    </svg>
+  );
+}
+
 export function HomeToolCard(props: { title: string; line?: string; hue: number; icon: () => JSX.Element; onClick(): void }) {
   return (
     <button
@@ -144,10 +154,7 @@ export function HomeToolCard(props: { title: string; line?: string; hue: number;
       classList={{ "px-4 pt-4 pb-[18px] text-left": !!props.line, "items-center px-3 py-[22px] text-center": !props.line }}
       onClick={props.onClick}
     >
-      <svg viewBox="-1 -1 34 34" aria-hidden="true" class="dash-home-icon size-11 transition-transform duration-200 ease-out group-hover:-translate-y-0.5" style={{ "--hue": String(props.hue) }}>
-        <g class="halo">{props.icon()}</g>
-        {props.icon()}
-      </svg>
+      <ToolIcon hue={props.hue} icon={props.icon} class="size-11 transition-transform duration-200 ease-out group-hover:-translate-y-0.5" />
       <span class="mt-3.5 text-[14px] leading-5 font-semibold text-(--plane-text-primary)" classList={{ truncate: !!props.line, "text-balance": !props.line }}>
         {props.title}
       </span>

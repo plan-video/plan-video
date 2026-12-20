@@ -434,14 +434,17 @@ function VodsSkeleton() {
         <Match when={page === "publish" && !Number(storedValue(VODS_WAITING_KEY))}>
           <div class="flex min-h-0 flex-1 items-center justify-center px-6 pb-[12vh]">
             <div class="flex max-w-sm flex-col items-center text-center">
-              <Bar class="size-10 rounded-xl" />
+              <Bar class="size-14 rounded-2xl" />
               <p class="mt-5 text-[24px] leading-tight font-normal tracking-[-0.02em]">
                 <Words>{t("Nothing to publish yet")}</Words>
               </p>
               <p class="mt-2 text-sm text-balance">
                 <Words>{t("Open a stream to pick its parts, or turn on automatic replays in Settings.")}</Words>
               </p>
-              <Bar class="mt-6 h-9 w-28" />
+              <div class="mt-6 flex gap-2">
+                <Bar class="h-9 w-24" />
+                <Bar class="h-9 w-28" />
+              </div>
             </div>
           </div>
         </Match>

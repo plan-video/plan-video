@@ -8,8 +8,9 @@ import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
 import { CARD_GRID, ChannelCard, tabClass, viewCount } from "@/components/clips/channels";
-import { SourceGlyph, SourceMark } from "@/components/clips/source-mark";
+import { SourceGlyph } from "@/components/clips/source-mark";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { TOOLS, ToolIcon } from "@/components/dashboard/home-tools";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
@@ -322,6 +323,8 @@ export function DashboardVodsView() {
   );
 }
 
+const VOD_TOOL = TOOLS.find((tool) => tool.open === "vods")!;
+
 function Centered(props: { children: JSX.Element }) {
   return <div class="flex min-h-0 flex-1 items-center justify-center px-6 pb-[12vh]">{props.children}</div>;
 }
@@ -567,7 +570,7 @@ function VodInbox() {
       fallback={
         <Centered>
           <div class="flex max-w-sm flex-col items-center text-center">
-            <SourceMark id="twitch" class="size-10 rounded-xl" />
+            <ToolIcon hue={VOD_TOOL.hue} icon={VOD_TOOL.icon} class="size-14" />
             <h2 class="mt-5 text-[24px] leading-tight font-normal tracking-[-0.02em] text-foreground">{showDismissed() ? t("Nothing dismissed") : t("Nothing to publish yet")}</h2>
             <p class="mt-2 text-sm text-balance text-muted-foreground">
               <Show when={!showDismissed()} fallback={t("Dismissed parts. Bring one back to publish it.")}>
@@ -578,12 +581,12 @@ function VodInbox() {
             </p>
             <div class="mt-6 flex gap-2">
               <Show when={showDismissed()}>
-                <button type="button" class={PILL_QUIET} onClick={() => setShowDismissed(false)}>
+                <button type="button" class={PILL_MUTED} onClick={() => setShowDismissed(false)}>
                   {t("Back to To publish")}
                 </button>
               </Show>
               <Show when={!showDismissed() && !vods.channel()?.automatic}>
-                <button type="button" class={PILL_QUIET} onClick={() => setParams({ dashboard: "vod-settings", tab: undefined, stream: undefined })}>
+                <button type="button" class={PILL_MUTED} onClick={() => setParams({ dashboard: "vod-settings", tab: undefined, stream: undefined })}>
                   {t("Settings")}
                 </button>
               </Show>
