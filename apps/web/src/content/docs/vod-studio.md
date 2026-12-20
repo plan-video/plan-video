@@ -73,9 +73,7 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-A new channel lets YouTube pick each video's thumbnail. To make your own, open **Thumbnails** at the top of VOD Studio. Under **Templates** are the channel's designs: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to change it, and **Use for every video** on it to have every video start with it; that one is marked **Every video**. **Edit thumbnail** in **Settings → VOD Studio** opens the same page.
-
-Under **Waiting to publish** are the videos in **To publish**, each with the thumbnail it will get. Press one to change the thumbnail for that video only: it opens with the video in [New post](/docs/create-a-post).
+Each video gets its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see them under **Templates**: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look.
 
 The built-in design has:
 
@@ -94,7 +92,7 @@ Drag your photo, the left side, the character, the words or the badge to move th
 
 **On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
 
-To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. **Template**, at the top of its panel, switches that video to another of the channel's designs. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+When you publish a part, its thumbnail starts as the last video's went out, words and pictures included, so you change only what's new, such as the opponent. Press **Edit** beside **Thumbnail** under **Media** to change it; **Template**, at the top of its panel, switches the video to another of the channel's templates. Changes there are for that video only. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or lets YouTube pick with **YouTube's**. The first video, and one after a video that went out with **YouTube's**, starts with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
 
 ### Photoshop templates
 
@@ -113,7 +111,7 @@ Ask the [Assistant](/docs/assistant), or an [agent you've connected](/docs/agent
 
 It lists your channels' latest streams, finds their moments or something you ask for, makes parts, and sends them to YouTube now or at a time you pick. Each video takes its title, description and visibility from **Settings** unless you ask for others. Hearing a stream for its moments counts it against the month's streams, so it tells you that first.
 
-- The Assistant draws the channel's thumbnail template, as **Publish** does, and asks in the chat before it sends a part.
+- YouTube picks the thumbnail of a part it sends, unless you give it a picture from your [media library](/docs/media-library). It asks in the chat before it sends a part.
 - It can start and end a part on what's said: "make a part from when I say okay chat to when I say see you tomorrow". It finds the words in a heard stream, which costs nothing.
 - The moments it finds show under its answer: press one's picture to play that stretch of the stream in the chat (in Chrome or Safari; elsewhere it opens on Twitch), or **Make a part** to have it made into one. An agent connected from outside plan.video gives a link to each moment on Twitch, and one to the stream in VOD Studio.
 - When the Assistant starts hearing a stream, it comes back in the same chat with the moments once the stream is heard, as long as plan.video is open. If you're on another page or chat, a note tells you. An agent connected from outside plan.video can't write first: ask it again once the stream is heard.

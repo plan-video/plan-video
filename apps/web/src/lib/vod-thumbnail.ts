@@ -264,14 +264,14 @@ export type VodThumb = ThumbDesign | PsdDesign;
 export const thumbOf = (saved: unknown, templates: readonly PsdTemplate[] = [], fallback?: unknown): VodThumb =>
   psdDesignOf(saved, templates) ?? designOf(isPsd(saved) ? fallback : saved);
 
-/** The thumbnail a channel's videos start from, or null when YouTube picks. */
-export function channelThumb(settings: Pick<VodSettings, "thumbnail" | "templates" | "builtin">): VodThumb | null {
+/** The thumbnail the channel's last video went out with, which the next one starts from; null when YouTube picked. */
+export function lastThumb(settings: Pick<VodSettings, "thumbnail" | "templates" | "builtin">): VodThumb | null {
   return settings.thumbnail === null ? null : thumbOf(settings.thumbnail, templatesOf(settings.templates), settings.builtin);
 }
 
-/** The built-in design to go back to from a template: as it was last set up, or the default. */
+/** The built-in design as it was last set up, or the default. Channels from before `builtin` kept it as `thumbnail`. */
 export const builtinOf = (settings: Pick<VodSettings, "thumbnail" | "builtin">): ThumbDesign =>
-  designOf(settings.thumbnail && !isPsd(settings.thumbnail) ? settings.thumbnail : settings.builtin);
+  designOf(settings.builtin ?? (settings.thumbnail && !isPsd(settings.thumbnail) ? settings.thumbnail : undefined));
 
 /** `design` as a channel keeps it, with a template by its id. */
 export const storedThumb = (design: VodThumb): ThumbDesign | PsdSaved => (isPsd(design) ? savedPsd(design) : design);
@@ -285,12 +285,6 @@ export const designIdOf = (design: VodThumb) => (isPsd(design) ? design.template
 
 export const designName = (design: VodThumb) => (isPsd(design) ? design.template.name : t("Built-in"));
 
-/** Which design every video starts with: BUILTIN, a template's id, or null when YouTube picks. */
-export function inUseOf(settings: ThumbSettings): string | null {
-  const design = channelThumb(settings);
-  return design && designIdOf(design);
-}
-
 /** Every design a channel has, the built-in one first, each as it was last set up. */
 export function designsOf(settings: ThumbSettings): { id: string; design: VodThumb }[] {
   const templates = templatesOf(settings.templates);
@@ -300,16 +294,21 @@ export function designsOf(settings: ThumbSettings): { id: string; design: VodThu
   ];
 }
 
-/** The settings that keep `design` as set up, and as what every video starts with when it already is, or `everyVideo`. */
-export function keepDesign(settings: ThumbSettings, design: VodThumb, everyVideo = false): Partial<VodSettings> {
-  const every = everyVideo || inUseOf(settings) === designIdOf(design);
-  return {
-    ...(isPsd(design) ? { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } } : { builtin: design }),
-    ...(every ? { thumbnail: storedThumb(design) } : {}),
-  };
+/** The settings that keep `design` as its template is set up, for videos to start from. */
+export function keepDesign(settings: ThumbSettings, design: VodThumb): Partial<VodSettings> {
+  return isPsd(design) ? { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } } : { builtin: design };
 }
 
-/** The settings without template `id`; videos that started with it start with the built-in design (see thumbOf). */
+/** The design a video starts from when the last one went out with YouTube's thumbnail: the newest template, else the built-in one. */
+export const starterOf = (settings: ThumbSettings): VodThumb => designsOf(settings).at(-1)!.design;
+
+/** What the next video starts from once one goes out with `thumb`: its design, or YouTube's. A picture of the person's own can't be kept, so it changes nothing. */
+export function thumbAfter(thumb: "template" | "upload" | "none", design: VodThumb | null): Pick<VodSettings, "thumbnail"> | null {
+  if (thumb === "template" && design) return { thumbnail: storedThumb(design) };
+  return thumb === "none" ? { thumbnail: null } : null;
+}
+
+/** The settings without template `id`; a next video that would have started with it starts with the built-in design (see thumbOf). */
 export function dropTemplate(settings: ThumbSettings, id: string): Partial<VodSettings> {
   const designs = { ...settings.designs };
   delete designs[id];

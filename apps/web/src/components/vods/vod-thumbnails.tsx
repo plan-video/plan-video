@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { useNavigate, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
 import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
@@ -13,17 +13,14 @@ import { DashboardCardButton, DashboardCardPreview, DashboardTitledSection } fro
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { fillTemplate, fitsSettings, lengthOf, type VodPart, type VodSettings } from "@/lib/vod-studio";
-import { BUILTIN, channelThumb, designIdOf, designName, designsOf, dropTemplate, inUseOf, keepDesign, photosOf, turnOf, type VodThumb } from "@/lib/vod-thumbnail";
+import { fitsSettings, type VodSettings } from "@/lib/vod-studio";
+import { BUILTIN, designIdOf, designName, designsOf, dropTemplate, keepDesign, type VodThumb } from "@/lib/vod-thumbnail";
 
 import { ThumbEditor, importTemplate } from "./thumb-studio";
 import { FileInput, ThumbnailPreview } from "./thumbnail-editor";
-import { factsOf, publishRoute, sampleOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
+import { sampleOf, settingsOf, useVods } from "./vod-shared";
 
-/** The most waiting videos shown, so a long queue doesn't draw dozens of thumbnails at once. */
-const MOST_WAITING = 12;
-
-/** VOD Studio's Thumbnails tab: the channel's designs and the videos waiting with theirs, or one design's editor. */
+/** VOD Studio's Thumbnails tab: the channel's designs, which a video picks from as it's published, or one design's editor. */
 export function VodThumbnails(): JSX.Element {
   const vods = useVods();
   const [params] = useSearchParams<{ design?: string }>();
@@ -42,18 +39,9 @@ function useSave() {
 
 function Designs(): JSX.Element {
   const vods = useVods();
-  const navigate = useNavigate();
   const save = useSave();
   const settings = () => settingsOf(vods.channel());
-  const inUse = () => inUseOf(settings());
   const sample = createMemo(() => sampleOf(vods.channel(), vods.parts()));
-  const waiting = createMemo(() =>
-    vods
-      .parts()
-      .filter((part) => part.channel_id === vods.channel()?.id && part.state === "suggested")
-      .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at) || a.start_s - b.start_s)
-      .slice(0, MOST_WAITING),
-  );
 
   const [reading, setReading] = createSignal(false);
   const add = async (file: File) => {
@@ -80,7 +68,7 @@ function Designs(): JSX.Element {
   return (
     <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
       <div class="flex flex-col gap-8">
-        <DashboardTitledSection title={t("Templates")} description={inUse() === null ? t("Videos use the thumbnail YouTube picks. Press Use for every video on a template to give them yours.") : undefined}>
+        <DashboardTitledSection title={t("Templates")}>
           <div class={CARD_GRID}>
             <For each={designsOf(settings())}>
               {(entry) => (
@@ -90,9 +78,6 @@ function Designs(): JSX.Element {
                 >
                   <DashboardCardPreview>
                     <ThumbnailPreview design={entry.design} input={sample().input} class="absolute inset-0 size-full rounded-none" />
-                    <Show when={inUse() === entry.id}>
-                      <span class="absolute top-2 left-2 rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">{t("Every video")}</span>
-                    </Show>
                     <Show when={entry.id !== BUILTIN}>
                       <button
                         type="button"
@@ -108,23 +93,9 @@ function Designs(): JSX.Element {
                       </button>
                     </Show>
                   </DashboardCardPreview>
-                  <div class="flex min-h-7 min-w-0 items-center gap-2 px-2">
-                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <p class="truncate text-sm font-medium text-foreground">{designName(entry.design)}</p>
-                      <p class="truncate text-xs text-muted-foreground">{entry.id === BUILTIN ? t("Made here") : t("From Photoshop")}</p>
-                    </div>
-                    <Show when={inUse() !== entry.id}>
-                      <Button
-                        variant="secondary"
-                        class="shrink-0"
-                        onClick={(event: MouseEvent) => {
-                          event.stopPropagation();
-                          void save(keepDesign(settings(), entry.design, true));
-                        }}
-                      >
-                        {t("Use for every video")}
-                      </Button>
-                    </Show>
+                  <div class="flex min-w-0 flex-col gap-0.5 px-2">
+                    <p class="truncate text-sm font-medium text-foreground">{designName(entry.design)}</p>
+                    <p class="truncate text-xs text-muted-foreground">{entry.id === BUILTIN ? t("Made here") : t("From Photoshop")}</p>
                   </div>
                 </DashboardCardButton>
               )}
@@ -144,44 +115,12 @@ function Designs(): JSX.Element {
           </div>
         </DashboardTitledSection>
 
-        <Show when={channelThumb(settings()) && waiting().length}>
-          <DashboardTitledSection title={t("Waiting to publish")}>
-            <div class={CARD_GRID}>
-              <For each={waiting()}>{(part) => <WaitingVideo part={part} onOpen={() => navigate(`${publishRoute(part)}&thumbnail=edit`)} />}</For>
-            </div>
-          </DashboardTitledSection>
-        </Show>
       </div>
     </div>
   );
 }
 
-/** A video waiting in To publish, with the thumbnail it starts with. */
-function WaitingVideo(props: { part: VodPart; onOpen(): void }): JSX.Element {
-  const vods = useVods();
-  const settings = () => settingsOf(vods.channel());
-  const facts = () => factsOf(props.part, vods.channel(), vods.parts());
-  const input = () => ({
-    facts: facts(),
-    sources: sourcesOf(props.part.vod, props.part.start_s, props.part.end_s),
-    photos: photosOf(settings().pictures).map((one) => one.id),
-    turn: turnOf(props.part, vods.parts()),
-  });
-  return (
-    <DashboardCardButton onClick={() => props.onOpen()}>
-      <DashboardCardPreview>
-        <Show when={channelThumb(settings())}>{(design) => <ThumbnailPreview design={design()} input={input()} class="absolute inset-0 size-full rounded-none" />}</Show>
-        <span class="absolute right-2 bottom-2 rounded bg-black/70 px-1 text-[11px] font-medium text-white tabular-nums">{lengthOf(props.part.end_s - props.part.start_s)}</span>
-      </DashboardCardPreview>
-      <div class="flex min-w-0 flex-col gap-0.5 px-2">
-        <p class="truncate text-sm font-medium text-foreground">{fillTemplate(settings().title, facts())}</p>
-        <p class="truncate text-xs text-muted-foreground">{[facts().date, props.part.label].filter(Boolean).join(" · ")}</p>
-      </div>
-    </DashboardCardButton>
-  );
-}
-
-/** One of the channel's designs, open to change; saved as it rests, and kept for every video when it's that one. */
+/** One of the channel's designs, open to change; saved as it rests. */
 function DesignEditor(props: { id: string }): JSX.Element {
   const vods = useVods();
   const save = useSave();
@@ -222,24 +161,9 @@ function DesignEditor(props: { id: string }): JSX.Element {
           onChange={change}
           onPictures={(pictures) => void save({ pictures })}
           footer={
-            <>
-              <Show when={inUseOf(settings()) !== props.id}>
-                <Button
-                  variant="secondary"
-                  class="h-9 px-3.5 text-[14px]"
-                  onClick={() => {
-                    clearTimeout(pending);
-                    pending = undefined;
-                    void save(keepDesign(settings(), current(), true));
-                  }}
-                >
-                  {t("Use for every video")}
-                </Button>
-              </Show>
-              <Button class="h-9 px-3.5 text-[14px]" onClick={() => (flush(), vods.go({ tab: "thumbnails" }))}>
-                {t("Done")}
-              </Button>
-            </>
+            <Button class="h-9 px-3.5 text-[14px]" onClick={() => (flush(), vods.go({ tab: "thumbnails" }))}>
+              {t("Done")}
+            </Button>
           }
         />
       )}

@@ -16,13 +16,11 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
 import { clockOf, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
-import { builtinOf, channelThumb, inUseOf } from "@/lib/vod-thumbnail";
 import { isSharedId } from "@/lib/workspaces";
 
-import { ThumbnailPreview } from "./thumbnail-editor";
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
-import { VodCtx, latestOf, sampleOf, settingsOf, useVods } from "./vod-shared";
+import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
 import { ChannelSwitch, createVods } from "./vods-view";
 
 const SPLITS = [
@@ -35,10 +33,6 @@ const PRIVACY = [
   { value: "public" as const, label: msg("Public") },
   { value: "unlisted" as const, label: msg("Unlisted") },
   { value: "private" as const, label: msg("Private") },
-];
-const THUMBNAILS = [
-  { value: "template" as const, label: msg("Template") },
-  { value: "youtube" as const, label: msg("YouTube's") },
 ];
 const WAITING = [
   { value: "cut" as const, label: msg("Cut it") },
@@ -100,12 +94,9 @@ function ChannelSettings() {
   const [, setParams] = useSearchParams();
   const settings = () => settingsOf(vods.channel());
   const accounts = () => connectionsFor("youtube");
-  const design = () => channelThumb(settings());
-  const sample = createMemo(() => sampleOf(vods.channel(), vods.parts()));
   const latest = createMemo(() => latestOf(vods.channel(), vods.parts()));
 
   const save = (patch: Parameters<typeof vods.saveSettings>[0]) => vods.saveSettings(patch).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
-  const edit = () => vods.go({ tab: "thumbnails", design: inUseOf(settings()) });
 
   return (
     <>
@@ -115,47 +106,26 @@ function ChannelSettings() {
       <div class="@container min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12">
         <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 @4xl:max-w-5xl">
           <DashboardTitledSection title={t("Every video")}>
-            <DashboardSurfaceCard class="grid gap-6 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-              <div class="flex flex-col gap-3">
-                <Show
-                  when={design()}
-                  fallback={<div class="grid aspect-video w-full place-items-center rounded-lg bg-(--plane-layer-2) px-6 text-center text-xs text-muted-foreground">{t("Videos use the thumbnail YouTube picks.")}</div>}
-                >
-                  <div class="relative">
-                    <button type="button" class="block w-full overflow-hidden rounded-lg outline-none focus-ring" aria-label={t("Edit thumbnail")} onClick={edit}>
-                      <ThumbnailPreview design={design()!} input={sample().input} class="block rounded-none" />
-                    </button>
-                    <Button variant="secondary" class="absolute bottom-2 left-2" onClick={edit}>
-                      {t("Edit thumbnail")}
-                    </Button>
-                  </div>
-                </Show>
-                <div class="flex items-center gap-3">
-                  <span class="min-w-0 flex-1 truncate text-xs font-medium text-(--plane-text-secondary)">{t("Thumbnail")}</span>
-                  <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={design() ? "template" : "youtube"} onChange={(pick) => void save({ thumbnail: pick === "template" ? builtinOf(settings()) : null })} />
+            <DashboardSurfaceCard class="flex flex-col gap-4">
+              <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
+              <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
+              <div class="grid gap-4 @lg:grid-cols-2">
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
+                  <Show
+                    when={accounts().length}
+                    fallback={
+                      <Button variant="secondary" class="self-start" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
+                        {t("Connect YouTube")}
+                      </Button>
+                    }
+                  >
+                    <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-full" />
+                  </Show>
                 </div>
-              </div>
-              <div class="flex min-w-0 flex-col gap-4">
-                <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
-                <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
-                <div class="grid gap-4 @lg:grid-cols-2">
-                  <div class="flex min-w-0 flex-col gap-1.5">
-                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
-                    <Show
-                      when={accounts().length}
-                      fallback={
-                        <Button variant="secondary" class="self-start" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
-                          {t("Connect YouTube")}
-                        </Button>
-                      }
-                    >
-                      <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-full" />
-                    </Show>
-                  </div>
-                  <div class="flex min-w-0 flex-col gap-1.5">
-                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
-                    <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
-                  </div>
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
+                  <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
                 </div>
               </div>
             </DashboardSurfaceCard>

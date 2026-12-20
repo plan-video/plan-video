@@ -19,7 +19,7 @@ const channel = (over: Partial<VodStudioChannel["settings"]> = {}): VodStudioCha
   twitch_login: "nisqy",
   twitch_name: "Nisqy",
   automatic: false,
-  settings: { title: "{title} | {part}", privacy: "unlisted", thumbnail: false, ...over },
+  settings: { title: "{title} | {part}", privacy: "unlisted", ...over },
 });
 
 const broadcast = (id: string, seconds: number, over: Partial<TwitchBroadcast> = {}): TwitchBroadcast => ({
@@ -89,8 +89,8 @@ const moment = (over: Partial<VodMoment> = {}): VodMoment => ({
   ...over,
 });
 
-/** A backend that keeps what it's asked to do, as the server's would with no template drawing. */
-function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, asked = [] as VodMoment[], long = "allowed" as LongUploads | Error } = {}) {
+/** A backend that keeps what it's asked to do. */
+function fake(studio: Partial<VodStudio> = {}, { yes = true, asked = [] as VodMoment[], long = "allowed" as LongUploads | Error } = {}) {
   const done = { queued: [] as { part: string; post: QueuedPost }[], heard: [] as string[], saved: [] as object[], thumbnails: [] as string[], confirms: [] as VodSend[], asks: [] as string[], words: [] as unknown[][], longAsked: 0 };
   const backend: VodBackend = {
     studio: async () => ({
@@ -116,11 +116,7 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, aske
     },
     wordsIn: async (stream, from, to) => (done.words.push([stream, from, to]), [{ text: "Okay", start: 100.3, end: 100.6 }]),
     savePart: async (_channel, vod, _stream, saved) => (done.saved.push({ vod, ...saved }), saved.id ?? "new-part"),
-    thumbnail: async (_part, _channel, choice) => {
-      if (choice.kind === "template" && !draws) return false;
-      done.thumbnails.push(choice.kind === "media" ? choice.id : "template");
-      return true;
-    },
+    thumbnail: async (_part, media) => void done.thumbnails.push(media),
     queuePart: async (id, post) => void done.queued.push({ part: id, post }),
     longUploads: async () => {
       done.longAsked++;
@@ -181,20 +177,20 @@ describe("publish_vod_part", () => {
     expect(done.queued).toEqual([]);
   });
 
-  test("a library picture becomes the thumbnail; a template that can't be drawn here leaves it to YouTube", async () => {
+  test("a library picture becomes the thumbnail; otherwise YouTube picks it, as a template is filled in by hand", async () => {
     const picture = fake();
     await expect(picture.tools.publishPart({ part: "p1", thumbnail: "media:pic" })).resolves.toMatchObject({ thumbnail: "picture" });
     expect(picture.done.thumbnails).toEqual(["pic"]);
     expect(picture.done.queued[0]!.post.thumbnail).toBe(true);
 
-    const template = fake({ channels: [channel({ thumbnail: true })] });
-    const sent = await template.tools.publishPart({ part: "p1" });
+    const left = fake();
+    const sent = await left.tools.publishPart({ part: "p1" });
     expect(sent.thumbnail).toBe("youtube");
-    expect(sent.note).toContain("thumbnail template");
-    expect(template.done.queued[0]!.post.thumbnail).toBe(false);
+    expect(sent.note).toBeUndefined();
+    expect(left.done.thumbnails).toEqual([]);
+    expect(left.done.queued[0]!.post.thumbnail).toBe(false);
 
-    const drawn = fake({ channels: [channel({ thumbnail: undefined })] }, { draws: true });
-    await expect(drawn.tools.publishPart({ part: "p1" }), "no design saved yet is the default template").resolves.toMatchObject({ thumbnail: "template" });
+    await expect(fake().tools.publishPart({ part: "p1", thumbnail: "template" })).rejects.toThrow("media id");
 
     const odd = fake();
     await expect(odd.tools.publishPart({ part: "p1", thumbnail: "https://example.com/x.png" })).rejects.toThrow("media id");
@@ -344,12 +340,11 @@ describe("the server's backend", () => {
     expect(() => vodBackend(store, scope({ role: "admin" }), NOW, "https://plan.video")).toThrow("your own workspaces");
   });
 
-  test("copies only a JPEG or PNG under 2 MB, and never draws a template", async () => {
+  test("copies only a JPEG or PNG under 2 MB", async () => {
     const backend = vodBackend(store, scope(), NOW, "https://plan.video");
-    await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "pic" })).rejects.toThrow("JPEG or PNG");
-    await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "big" })).rejects.toThrow("2 MB");
-    await expect(backend.thumbnail(part(), channel(), { kind: "media", id: "gone" })).rejects.toThrow("isn't in the media library");
-    await expect(backend.thumbnail(part(), channel(), { kind: "template" })).resolves.toBe(false);
+    await expect(backend.thumbnail(part(), "pic")).rejects.toThrow("JPEG or PNG");
+    await expect(backend.thumbnail(part(), "big")).rejects.toThrow("2 MB");
+    await expect(backend.thumbnail(part(), "gone")).rejects.toThrow("isn't in the media library");
     expect(copied).toEqual([]);
   });
 });
