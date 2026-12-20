@@ -30,6 +30,19 @@ export const TOOLS: Tool[] = [
     ),
   },
   {
+    title: "VOD Studio",
+    line: msg("Your full streams on YouTube"),
+    hue: 180,
+    open: "vods",
+    icon: () => (
+      <>
+        <rect class="s" x="3" y="8" width="26" height="18" rx="3" />
+        <path class="i fill" d="M14 13.5v7l5.5-3.5z" />
+        <path class="i" d="M11.5 3l4.5 4.5L20.5 3M10 29.5h12" />
+      </>
+    ),
+  },
+  {
     title: msg("Video editor"),
     line: msg("Captions, effects and music"),
     hue: 155,
@@ -84,26 +97,14 @@ export const TOOLS: Tool[] = [
     ),
   },
   {
-    title: msg("Plugs"),
-    line: msg("Repost or reply after posting"),
-    hue: 180,
-    open: "plugs",
-    icon: () => (
-      <>
-        <path class="s" d="M9 12.5h14v4.5a7 7 0 0 1-14 0z" />
-        <path class="i" d="M12.5 5.5v7M19.5 5.5v7M16 24v5" />
-      </>
-    ),
-  },
-  {
-    title: msg("Templates"),
-    line: msg("Start a post from a saved one"),
-    hue: 350,
-    open: "templates",
+    title: msg("Analytics"),
+    line: msg("What works, and when to post"),
+    hue: 270,
+    open: "analytics",
     icon: () => (
       <>
         <rect class="s" x="4" y="4" width="24" height="24" rx="3.5" />
-        <path class="i" d="M4 12h24M13 12v16" />
+        <path class="i thick" d="M10.5 22v-4M16 22v-8.5M21.5 22v-12" />
       </>
     ),
   },
@@ -121,14 +122,14 @@ export const TOOLS: Tool[] = [
     ),
   },
   {
-    title: msg("Analytics"),
-    line: msg("What works, and when to post"),
-    hue: 270,
-    open: "analytics",
+    title: msg("Templates"),
+    line: msg("Start a post from a saved one"),
+    hue: 350,
+    open: "templates",
     icon: () => (
       <>
         <rect class="s" x="4" y="4" width="24" height="24" rx="3.5" />
-        <path class="i thick" d="M10.5 22v-4M16 22v-8.5M21.5 22v-12" />
+        <path class="i" d="M4 12h24M13 12v16" />
       </>
     ),
   },
@@ -166,7 +167,7 @@ export function HomeTools(props: { clipsOpen: boolean; onOpen(view: DashboardVie
       <For each={tools()}>
         {(tool) => (
           <HomeToolCard
-            title={tool.title === "Clip Studio" ? tool.title : t(tool.title)}
+            title={tool.title.endsWith(" Studio") ? tool.title : t(tool.title)}
             line={t(tool.line)}
             hue={tool.hue}
             icon={tool.icon}
