@@ -12,7 +12,7 @@ import Info from "lucide-solid/icons/info";
 import Redo2 from "lucide-solid/icons/redo-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Undo2 from "lucide-solid/icons/undo-2";
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "@/lib/background-removal";
@@ -607,32 +607,50 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
 /** A layer's picture in its tile: the replacement when there is one, else its piece of the template. */
 function LayerPicture(props: { design: PsdDesign; layer: PsdLayer; input: ThumbInput }): JSX.Element {
   let canvas!: HTMLCanvasElement;
-  createEffect(() => {
+  // Only this layer's own picture redraws the tile, not every change to the design, such as each step of a drag.
+  const drawn = createMemo(() => {
     const replaced = props.design.pictures[props.layer.path];
     const piece = replaced ? null : (props.layer.piece ?? null);
-    const id = replaced ?? (piece ? props.design.template.sheets[piece.sheet]?.id : null);
-    const context = canvas.getContext("2d");
-    context?.clearRect(0, 0, canvas.width, canvas.height);
-    if (!id || !context) return;
-    let live = true;
-    onCleanup(() => (live = false));
-    void props.input.sources
-      .picture(id)
-      .catch(() => null)
-      .then((url) => (url ? imageFrom(url) : null))
-      .then((image) => live && image && drawTile(context, image, piece, props.layer.fill));
+    const id = replaced ?? (piece ? (props.design.template.sheets[piece.sheet]?.id ?? null) : null);
+    return JSON.stringify({ id, piece, fill: props.layer.fill ?? null });
   });
+  createEffect(
+    on([drawn, () => props.input.sources] as const, ([drawn, sources]) => {
+      const { id, piece, fill } = JSON.parse(drawn) as { id: string | null; piece: PsdPiece | null; fill: PsdLayer["fill"] | null };
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      if (!id) return context.clearRect(0, 0, canvas.width, canvas.height);
+      let live = true;
+      onCleanup(() => (live = false));
+      void sources
+        .picture(id)
+        .catch(() => null)
+        .then((url) => (url ? imageFrom(url) : null))
+        .then((image) => {
+          if (!live) return;
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          if (image) drawTile(context, image, piece, fill ?? undefined);
+        });
+    }),
+  );
   return <canvas ref={canvas} width={160} height={160} class="pointer-events-none size-full" />;
 }
 
+// Every tile cut from one sheet shares one decoded copy of it.
+const images = new Map<string, Promise<HTMLImageElement | null>>();
 function imageFrom(url: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    if (/^https?:/.test(url)) image.crossOrigin = "anonymous";
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = url;
-  });
+  let found = images.get(url);
+  if (!found) {
+    found = new Promise((resolve) => {
+      const image = new Image();
+      if (/^https?:/.test(url)) image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => (images.delete(url), resolve(null));
+      image.src = url;
+    });
+    images.set(url, found);
+  }
+  return found;
 }
 
 /** Tall pictures, such as people, fill the tile from the top so their face shows; others fit whole. */
