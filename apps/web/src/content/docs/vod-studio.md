@@ -24,7 +24,7 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. While it uploads, its post on the [calendar](/docs/calendar) shows how much of it YouTube has so far. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
 
-While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and **Download** saves the cut video until shortly after it goes out.
+While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and its card says whether it's scheduled or posted. **Open post** shows the post right there, to remove it or share it, and **Download** under **…** saves the cut video until shortly after it goes out.
 
 ### Knowing when it's done
 

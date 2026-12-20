@@ -5179,5 +5179,6 @@
   "Every stream": "Jeder Stream",
   "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Nach jedem Stream warten seine Videos unter Zu veröffentlichen. Nichts geht raus, bis du es veröffentlichst.",
   "Uploading to {network} · {share}%": "Wird auf {network} hochgeladen · {share} %",
-  "Uploading · {share}%": "Wird hochgeladen · {share} %"
+  "Uploading · {share}%": "Wird hochgeladen · {share} %",
+  "Open post": "Beitrag öffnen"
 }

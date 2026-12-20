@@ -6,6 +6,10 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Match, Show, Switch, createResource, createSignal, untrack, type JSX } from "solid-js";
 import { toast } from "somoto";
 
+import { EventPopover } from "@/components/calendar/event-popover";
+import { statusOf as postStatusOf } from "@/components/calendar/post-hover-card";
+import { allPosts, postAsEvent } from "@/components/calendar/store";
+import type { SelectedEvent, StoredEvent } from "@/components/calendar/types";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -53,9 +57,20 @@ function whenOf(part: VodPart): string {
 
 const titleOf = (part: VodPart, facts: { part: string }) => part.post?.title || [facts.part, part.label].filter(Boolean).join(" · ") || t("Whole stream");
 
-/** How it's getting on, with when it goes out once that's set. */
-const statusOf = (part: VodPart) =>
-  [stateOf(part), (part.state === "waiting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : ""].filter(Boolean).join(" · ");
+/** The post a cut part became, while it's still on the calendar. */
+const postOf = (part: VodPart): StoredEvent | undefined => (part.state === "done" && part.post_id ? allPosts().find((post) => post.id === part.post_id) : undefined);
+
+/** How it's getting on, with when it goes out once that's set. Once cut, the post on the calendar says. */
+function statusOf(part: VodPart): { text: string; failed: boolean } {
+  const post = postOf(part);
+  if (post) {
+    const status = postStatusOf(postAsEvent(post));
+    const moment = momentOf(post.day, post.start, post.timeZone);
+    return { text: [status.label, moment ? WHEN.format(moment) : ""].filter(Boolean).join(" · "), failed: status.tone === "failed" };
+  }
+  const text = [stateOf(part), (part.state === "waiting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : ""].filter(Boolean).join(" · ");
+  return { text, failed: part.state === "failed" };
+}
 
 /** A frame from the middle of a stretch of the broadcast, or the stream's own picture if Twitch has none. */
 export function StretchFrame(props: { vod: string; start: number; end: number; fallback: string | null; dim?: boolean }) {
@@ -145,7 +160,7 @@ function useActions(part: () => VodPart) {
   };
 }
 
-function Actions(props: { part: VodPart; onEdit?: () => void }) {
+function Actions(props: { part: VodPart; onEdit?: () => void; onOpenPost?: (anchor: HTMLElement) => void }) {
   const actions = useActions(() => props.part);
   return (
     <Switch>
@@ -180,9 +195,20 @@ function Actions(props: { part: VodPart; onEdit?: () => void }) {
         </button>
       </Match>
       <Match when={props.part.state === "done"}>
-        <button type="button" class={SMALL_MUTED} onClick={actions.calendar}>
-          {t("Calendar")}
-        </button>
+        <Show
+          when={props.onOpenPost}
+          fallback={
+            <button type="button" class={SMALL_MUTED} onClick={actions.calendar}>
+              {t("Calendar")}
+            </button>
+          }
+        >
+          {(open) => (
+            <button type="button" class={SMALL_MUTED} onClick={(event) => open()(event.currentTarget)}>
+              {t("Open post")}
+            </button>
+          )}
+        </Show>
         <Show when={!props.part.cleared_at}>
           <MoreMenu>
             <DropdownMenuItem tone="neutral" onSelect={actions.download}>
@@ -205,7 +231,7 @@ function Progress(props: { part: VodPart; class?: string }) {
 
 /** One video of a stream as a card: its frame, its stretch, how it's getting on, and what can be done with it. */
 /** A video's picture; with `onOpen`, pressing it opens the video to watch, cut and put chat on. */
-export function VideoFrame(props: { onOpen?: () => void; actions?: () => JSX.Element; children: JSX.Element }) {
+export function VideoFrame(props: { onOpen?: () => void; label?: string; actions?: () => JSX.Element; children: JSX.Element }) {
   // Buttons on the picture show on hover or focus, and always where there's no hover to find them.
   const shown = "opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100 pointer-coarse:opacity-100";
   return (
@@ -223,10 +249,10 @@ export function VideoFrame(props: { onOpen?: () => void; actions?: () => JSX.Ele
       </Match>
       <Match when={props.onOpen}>
         {(open) => (
-          <button type="button" class="group/frame relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={t("Edit")} onClick={() => open()()}>
+          <button type="button" class="group/frame relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={props.label ?? t("Edit")} onClick={() => open()()}>
             {props.children}
             <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/frame:opacity-100 group-focus-visible/frame:opacity-100">
-              <span class="rounded-md bg-black/60 px-2.5 py-1 text-xs font-medium text-white">{t("Edit")}</span>
+              <span class="rounded-md bg-black/60 px-2.5 py-1 text-xs font-medium text-white">{props.label ?? t("Edit")}</span>
             </span>
           </button>
         )}
@@ -240,9 +266,17 @@ export function VodPartCard(props: { part: VodPart; onEdit?: () => void }) {
   const facts = () => factsOf(props.part, vods.channel(), vods.parts());
   // The same parts the cutting view can still change.
   const editable = () => props.part.state === "suggested" || props.part.state === "failed";
+  const post = () => postOf(props.part);
+  const [opened, setOpened] = createSignal<SelectedEvent | null>(null);
+  const openPost = (anchor: HTMLElement) => {
+    const found = post();
+    if (found) setOpened({ anchor: anchor.getBoundingClientRect(), event: postAsEvent(found) });
+  };
+  let frame: HTMLElement | undefined;
+  const status = () => statusOf(props.part);
   return (
-    <article class="flex min-w-0 flex-col gap-3">
-      <VideoFrame onOpen={editable() ? props.onEdit : undefined}>
+    <article ref={frame} class="flex min-w-0 flex-col gap-3">
+      <VideoFrame onOpen={editable() ? props.onEdit : post() ? () => frame && openPost(frame) : undefined} label={editable() ? undefined : t("Open post")}>
         <PartFrame part={props.part} />
         <LengthBadge start={props.part.start_s} end={props.part.end_s} />
         <Show when={props.part.state === "cutting"}>
@@ -254,18 +288,21 @@ export function VodPartCard(props: { part: VodPart; onEdit?: () => void }) {
           <p class="truncate text-sm font-medium text-foreground" title={titleOf(props.part, facts())}>
             {titleOf(props.part, facts())}
           </p>
-          <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
+          <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums" title={props.part.state !== "suggested" ? status().text : undefined}>
             {stretchOf(props.part.start_s, props.part.end_s)}
             <Show when={props.part.state !== "suggested"}>
               {" · "}
-              <span class={cx(props.part.state === "failed" && "text-destructive")}>{statusOf(props.part)}</span>
+              <span class={cx(status().failed && "text-destructive")}>{status().text}</span>
             </Show>
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
-          <Actions part={props.part} onEdit={props.onEdit} />
+          <Actions part={props.part} onEdit={props.onEdit} onOpenPost={post() ? openPost : undefined} />
         </div>
       </div>
+      <Show when={opened()} keyed>
+        {(current) => <EventPopover selected={current} onClose={() => setOpened(null)} />}
+      </Show>
     </article>
   );
 }
