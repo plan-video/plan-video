@@ -8,7 +8,7 @@ const UNIQUE = {
 };
 
 export function fakeDb({ posts = [], users = [], recipients = {}, accounts = {}, rules = [] } = {}) {
-  const tables = { post_deliveries: [], social_tokens: [], bluesky_sessions: [], publisher_waiting: [], publisher_uploads: [], publisher_notices: [], post_replies: [], user_data: users, account_state: [], agent_chats: [] };
+  const tables = { post_deliveries: [], social_tokens: [], bluesky_sessions: [], publisher_waiting: [], publisher_uploads: [], publisher_notices: [], post_replies: [], user_data: users, account_state: [], agent_chats: [], vod_parts: [] };
   let serial = 0;
   const matches = (row, filter) => Object.entries(filter).every(([key, value]) => (Array.isArray(value) ? value.includes(row[key]) : row[key] === value));
   const keyOf = (table, row) => (UNIQUE[table] ?? ["id"]).map((key) => row[key]).join("|");

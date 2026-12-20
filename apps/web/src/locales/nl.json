@@ -5052,5 +5052,12 @@
   "1 stream to try on Free": "1 stream om te proberen met Free",
   "Free plan": "Free-abonnement",
   "{used} of 1 stream to try": "{used} van 1 stream om te proberen",
-  "You've sent your free stream to YouTube": "Je hebt je gratis stream naar YouTube gestuurd"
+  "You've sent your free stream to YouTube": "Je hebt je gratis stream naar YouTube gestuurd",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "Als een geplande post of een deel uit VOD Studio niet uitgaat, of de login van een account verloopt.",
+  "New streams to review": "Nieuwe streams om na te kijken",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "Als een kanaal met automatische herhalingen een nieuwe stream heeft waarvan de delen op je wachten.",
+  "{title} is cut and scheduled": "{title} is geknipt en ingepland",
+  "It goes to YouTube at its time.": "Het gaat op zijn tijd naar YouTube.",
+  "{title} couldn't be cut": "{title} kon niet worden geknipt",
+  "{count} updates in VOD Studio": "{count} updates in VOD Studio"
 }

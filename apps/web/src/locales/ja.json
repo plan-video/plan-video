@@ -5052,5 +5052,12 @@
   "1 stream to try on Free": "Freeではお試し1本の配信",
   "Free plan": "Freeプラン",
   "{used} of 1 stream to try": "お試し1本のうち{used}本",
-  "You've sent your free stream to YouTube": "無料の配信をYouTubeに送りました"
+  "You've sent your free stream to YouTube": "無料の配信をYouTubeに送りました",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "予約投稿や VOD Studio のパートが公開されなかったときや、アカウントのログインが切れるときにお知らせします。",
+  "New streams to review": "確認待ちの新しい配信",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "自動アーカイブがオンのチャンネルに、パートが確認を待っている新しい配信があるときにお知らせします。",
+  "{title} is cut and scheduled": "{title} をカットして予約しました",
+  "It goes to YouTube at its time.": "予定の時間に YouTube に公開されます。",
+  "{title} couldn't be cut": "{title} をカットできませんでした",
+  "{count} updates in VOD Studio": "VOD Studio に {count} 件のお知らせ"
 }

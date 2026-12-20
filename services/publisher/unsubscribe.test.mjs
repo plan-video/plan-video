@@ -29,7 +29,8 @@ test("a mail app's one-click POST turns off only that kind of email, for only th
   assert.deepEqual(saved, [{ table: "user_data", row: { id: ADA, clips_ready_email: "never" }, conflict: "id" }]);
   await hit(unsubscribe, "POST", pathOf(unsubscribe.link(ADA, "posts")));
   await hit(unsubscribe, "POST", pathOf(unsubscribe.link(ADA, "notes")));
-  assert.deepEqual(saved.slice(1).map((entry) => entry.row), [{ id: ADA, post_alerts_enabled: false }, { id: ADA, founder_notes_enabled: false }]);
+  await hit(unsubscribe, "POST", pathOf(unsubscribe.link(ADA, "vods")));
+  assert.deepEqual(saved.slice(1).map((entry) => entry.row), [{ id: ADA, post_alerts_enabled: false }, { id: ADA, founder_notes_enabled: false }, { id: ADA, vod_review_enabled: false }]);
 });
 
 test("opening the link turns nothing off, because link checkers open every link: it goes to the settings", async () => {

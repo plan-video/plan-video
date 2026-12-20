@@ -5052,5 +5052,12 @@
   "1 stream to try on Free": "Free에서 체험용 방송 1개",
   "Free plan": "Free 플랜",
   "{used} of 1 stream to try": "체험용 방송 1개 중 {used}개",
-  "You've sent your free stream to YouTube": "무료 방송을 YouTube로 보냈어요"
+  "You've sent your free stream to YouTube": "무료 방송을 YouTube로 보냈어요",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "예약한 게시물이나 VOD Studio 파트가 올라가지 않았거나 계정 로그인이 만료될 때 알려 드려요.",
+  "New streams to review": "확인할 새 방송",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "자동 다시보기가 켜진 채널에 파트가 기다리는 새 방송이 생기면 알려 드려요.",
+  "{title} is cut and scheduled": "{title} 자르기와 예약을 마쳤어요",
+  "It goes to YouTube at its time.": "정해진 시간에 YouTube에 올라가요.",
+  "{title} couldn't be cut": "{title}을(를) 자르지 못했어요",
+  "{count} updates in VOD Studio": "VOD Studio 소식 {count}개"
 }

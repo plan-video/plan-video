@@ -5054,5 +5054,12 @@
   "1 stream to try on Free": "1 stream di prova con Free",
   "Free plan": "Piano Free",
   "{used} of 1 stream to try": "{used} di 1 stream di prova",
-  "You've sent your free stream to YouTube": "Hai inviato il tuo stream gratuito su YouTube"
+  "You've sent your free stream to YouTube": "Hai inviato il tuo stream gratuito su YouTube",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "Quando un post programmato o una parte di VOD Studio non viene pubblicata, o l’accesso di un account scade.",
+  "New streams to review": "Nuove live da rivedere",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "Quando un canale con replay automatici ha una nuova live con parti che ti aspettano.",
+  "{title} is cut and scheduled": "{title} è tagliato e programmato",
+  "It goes to YouTube at its time.": "Va su YouTube al suo orario.",
+  "{title} couldn't be cut": "Impossibile tagliare {title}",
+  "{count} updates in VOD Studio": "{count} novità in VOD Studio"
 }

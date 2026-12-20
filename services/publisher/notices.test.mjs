@@ -345,3 +345,55 @@ test("a thread's follow-up that fails is emailed, saying the post went out", asy
   assert.match(email.text, /Follow-up 1 of the thread didn't go out on LinkedIn\. LinkedIn refused the request\./);
   assert.match(email.text, /\/dashboard\?dashboard=posts/);
 });
+
+/** What the database's trigger notes when a VOD Studio part on its way fails (20261220180000_vod_emails.sql). */
+const vodFailed = (db, part, { title = "Day 2 · Part 1", error = "Twitch took the video down." } = {}) => {
+  db.tables.vod_parts.push({ id: part, user_id: "u1", state: "failed" });
+  db.tables.publisher_notices.push({
+    id: `n-${part}`,
+    user_id: "u1",
+    key: `vod-failed:${part}:${new Date(T0).toISOString()}`,
+    kind: "failed",
+    detail: { vod_part: part, post_id: `post-${part}`, post: title, platform: "youtube", connection: "yt1", due: "2026-10-12T18:00:00+02:00", zone: "Europe/Berlin", error },
+    created_at: new Date(T0).toISOString(),
+    sent_at: null,
+    attempts: 0,
+  });
+};
+
+test("a VOD Studio part that couldn't be cut is emailed as a post problem, pointing to VOD Studio", async () => {
+  const { db, notices, emails, advance } = setup({ posts: [] });
+  vodFailed(db, "part-1");
+  assert.equal(await notices.send(), 0, "held like any notice");
+  advance(HOLD_MS);
+  assert.equal(await notices.send(), 1);
+  assert.equal(emails[0].subject, "“Day 2 · Part 1” couldn't be cut for YouTube");
+  assert.match(emails[0].text, /won't go to YouTube at its time\. Send it again from VOD Studio\./);
+  assert.match(emails[0].text, /YouTube · Mon 12 Oct, 18:00\nTwitch took the video down\./);
+  assert.match(emails[0].text, /Open VOD Studio: https:\/\/plan\.video\/dashboard\?dashboard=vods\n/);
+  assert.ok(db.tables.publisher_notices.every((row) => row.sent_at));
+});
+
+test("a VOD Studio part sent again before the email goes isn't emailed", async () => {
+  const { db, notices, emails, advance } = setup({ posts: [] });
+  vodFailed(db, "part-1");
+  vodFailed(db, "part-2", { title: "Day 2 · Part 2" });
+  db.tables.vod_parts[0].state = "waiting";
+  advance(HOLD_MS);
+  assert.equal(await notices.send(), 1);
+  assert.equal(emails[0].subject, "“Day 2 · Part 2” couldn't be cut for YouTube");
+  assert.doesNotMatch(emails[0].text, /Part 1/);
+  assert.ok(db.tables.publisher_notices.every((row) => row.sent_at), "the one sent again is let go");
+});
+
+test("failed posts and VOD Studio parts go in one email that says where each goes again", async () => {
+  const { db, worker, notices, emails, advance } = setup({ send: refused });
+  await worker.tick();
+  vodFailed(db, "part-1");
+  vodFailed(db, "part-2", { title: "Day 2 · Part 2" });
+  advance(HOLD_MS);
+  assert.equal(await notices.send(), 1);
+  assert.equal(emails[0].subject, "3 posts didn't go out");
+  assert.match(emails[0].text, /again from Failed\. Parts of streams go again from VOD Studio\./);
+  assert.match(emails[0].text, /See failed posts: /);
+});

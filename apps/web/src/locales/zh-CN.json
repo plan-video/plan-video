@@ -5052,5 +5052,12 @@
   "1 stream to try on Free": "Free 可试用 1 场直播",
   "Free plan": "Free 套餐",
   "{used} of 1 stream to try": "试用 1 场直播，已用 {used} 场",
-  "You've sent your free stream to YouTube": "你已将免费直播发到 YouTube"
+  "You've sent your free stream to YouTube": "你已将免费直播发到 YouTube",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "当排期的帖子或 VOD Studio 的分段没有发出，或账号登录即将过期时通知你。",
+  "New streams to review": "待查看的新直播",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "当开启自动回放的频道有新直播、其分段在等你处理时通知你。",
+  "{title} is cut and scheduled": "{title} 已剪好并排期",
+  "It goes to YouTube at its time.": "会按时发到 YouTube。",
+  "{title} couldn't be cut": "无法剪辑 {title}",
+  "{count} updates in VOD Studio": "VOD Studio 有 {count} 条新动态"
 }

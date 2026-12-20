@@ -21,6 +21,8 @@ import { secondsOf } from "@/lib/vod-rules";
 import { hearingStates } from "@/lib/vod-studio";
 import { activeWorkspaceId, onWorkspaceChange, workspaceDatabase, workspaceKey, workspaceOwner } from "@/lib/workspaces";
 
+import { toldByAssistant } from "@/components/vods/vod-news";
+
 import type { User } from "@supabase/supabase-js";
 import type { ConfirmRequest } from "@/lib/agent-confirm";
 import type { MediaItem } from "@/lib/media-library";
@@ -661,6 +663,7 @@ function followHearing(output: string, chat: string) {
   const vod = result?.stream?.id;
   if (result?.status !== "listening" || typeof vod !== "string") return;
   hearing.set(vod, { chat, since: Date.now() });
+  toldByAssistant(vod);
   hearingTimer ??= setInterval(() => void checkHearing(), HEARING_EVERY_MS);
 }
 

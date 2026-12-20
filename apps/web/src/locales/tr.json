@@ -5052,5 +5052,12 @@
   "1 stream to try on Free": "Free ile denemek için 1 yayın",
   "Free plan": "Free planı",
   "{used} of 1 stream to try": "Denemek için 1 yayından {used}",
-  "You've sent your free stream to YouTube": "Ücretsiz yayınını YouTube'a gönderdin"
+  "You've sent your free stream to YouTube": "Ücretsiz yayınını YouTube'a gönderdin",
+  "When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out.": "Planlanmış bir gönderi veya VOD Studio'daki bir parça paylaşılamadığında ya da bir hesabın oturumu sona erdiğinde.",
+  "New streams to review": "Gözden geçirilecek yeni yayınlar",
+  "When a channel with automatic replays has a new stream whose parts wait for you.": "Otomatik tekrarları açık bir kanalın, parçaları seni bekleyen yeni bir yayını olduğunda.",
+  "{title} is cut and scheduled": "{title} kesildi ve planlandı",
+  "It goes to YouTube at its time.": "Zamanı gelince YouTube'a yüklenir.",
+  "{title} couldn't be cut": "{title} kesilemedi",
+  "{count} updates in VOD Studio": "VOD Studio'da {count} yenilik"
 }

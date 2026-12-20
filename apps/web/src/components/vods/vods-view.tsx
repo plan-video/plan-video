@@ -53,6 +53,7 @@ import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from ".
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, useVods, type VodContext, type VodTab } from "./vod-shared";
 import { VodStreamView } from "./vod-stream";
+import { wakeVodNews } from "./vod-news";
 
 const TABS: { id: VodTab; label: () => string }[] = [
   { id: "publish", label: () => t("To publish") },
@@ -159,6 +160,10 @@ export function createVods() {
       if (one) rememberChannel(workspace(), one.id);
     }),
   );
+
+  createEffect(() => {
+    if (channels().length) wakeVodNews();
+  });
 
   // Parts on their way move along on the server; new broadcasts arrive for automatic channels.
   createEffect(() => {

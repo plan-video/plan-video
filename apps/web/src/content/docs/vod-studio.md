@@ -26,6 +26,13 @@ A video is cut from Twitch straight away and uploaded to YouTube as private a fe
 
 While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and **Download** saves the cut video until shortly after it goes out.
 
+### Knowing when it's done
+
+Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
+
+- **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
+- **A new stream to review**, once a channel with **Automatic replays** has a new stream heard and its parts wait in **To publish**: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+
 ## Cut a stream yourself
 
 **Streams** lists your channel's past broadcasts on Twitch, and warns you when Twitch is about to delete one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.

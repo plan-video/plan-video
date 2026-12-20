@@ -101,6 +101,7 @@ import { planOfLevel } from "@/lib/plans";
 
 import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/dashboard/types";
 import { openReadyStream, readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
+import { openVodNews, seenVodNews, setVodOpener, vodNews, watchVodNews } from "@/components/vods/vod-news";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "home",
@@ -497,6 +498,20 @@ export function DashboardPage() {
   const workspaceSwitcher = () => <WorkspaceSwitcher onSettings={() => setView("workspace")} />;
 
   const rail = () => railFor(view());
+
+  // VOD Studio's streams are heard and its parts cut on the server; their news comes wherever the person is.
+  setVodOpener((place) => (place ? setParams({ dashboard: "vods", channel: place.channel, stream: place.vod, tab: undefined, cut: undefined }) : openRail("vods")));
+  createEffect(
+    on(
+      () => (auth.isGuest() || CLOSED_VIEWS.includes("vods") ? undefined : auth.user()?.id),
+      (id) => {
+        if (id) onCleanup(watchVodNews(id, () => rail() === "vods"));
+      },
+    ),
+  );
+  createEffect(() => {
+    if (rail() === "vods") seenVodNews();
+  });
   const wholePage = () => rail() === "clips" || rail() === "vods" || rail() === "home" || ((view() === "new-post" || view() === "vod-settings") && params.thumbnail === "edit");
   const openRail = (next: DashboardRail) => {
     if (next === "settings" && isSettingsView(view())) return;
@@ -685,7 +700,11 @@ export function DashboardPage() {
           {/* Phones open VOD Studio from search; seven tabs don't fit the bar. */}
           <Show when={!CLOSED_VIEWS.includes("vods")}>
             <div class="contents max-md:hidden">
-              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "vods"} onClick={() => openRail("vods")} icon="vods" label="VOD Studio" />
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "vods"} onClick={() => openVodNews(vodNews())} icon="vods" label="VOD Studio">
+                <Show when={vodNews()}>
+                  <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
+                </Show>
+              </DashboardIconRailItem>
             </div>
           </Show>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />

@@ -142,6 +142,9 @@ export function createDb({ url, serviceKey, fetch: send = fetch }) {
     async pruneClipsReady(before) {
       await call("DELETE", `clip_ready_emails?created_at=lt.${before}`, { prefer: "return=minimal" });
     },
+    async pruneVodReviews(before) {
+      await call("DELETE", `vod_review_emails?created_at=lt.${before}`, { prefer: "return=minimal" });
+    },
     async pruneUploads(before, platforms) {
       await call("DELETE", `publisher_uploads?at=lt.${before}&platform=in.(${platforms.map(encodeURIComponent).join(",")})`, { prefer: "return=minimal" });
     },
