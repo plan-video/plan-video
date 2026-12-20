@@ -278,6 +278,7 @@ export function ChannelGrid(props: {
                   item={stream}
                   list={props.view === "list"}
                   detail={[dated(stream.createdAt), clock(stream.seconds)]}
+                  live={stream.live}
                   badge={[stream.live ? t("Live") : "", clips() !== undefined ? t("{count, plural, one {# clip} other {# clips}}", { count: clips()! }) : ""].filter(Boolean).join(" · ") || undefined}
                   onClick={() => props.onFindStream(stream, props.channel)}
                 />
@@ -314,6 +315,7 @@ export function ChannelCard(props: {
   detail: JSX.Element[];
   badge?: string;
   accent?: boolean;
+  live?: boolean;
   corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
   list: boolean;
   active?: boolean;
@@ -357,7 +359,7 @@ export function ChannelCard(props: {
                 class={cx(
                   "absolute top-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
                   props.corners?.topLeft ? "right-2" : "left-2",
-                  props.accent ? "bg-primary text-primary-foreground" : "bg-black/70 text-white",
+                  props.accent ? "bg-primary text-primary-foreground" : props.live ? "bg-destructive text-white" : "bg-black/70 text-white",
                 )}
               >
                 {props.badge}
@@ -388,7 +390,9 @@ export function ChannelCard(props: {
             <Show when={props.badge && props.accent}>
               <span class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />
             </Show>
-            {[props.badge, props.item.game].filter(Boolean).join(" · ")}
+            <span class={props.live ? "text-destructive" : undefined}>{props.badge}</span>
+            {props.badge && props.item.game ? " · " : ""}
+            {props.item.game}
           </p>
         </div>
         <For each={props.detail}>
