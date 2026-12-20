@@ -5210,5 +5210,8 @@
   "From Photoshop": "Uit Photoshop",
   "Thumbnails": "Thumbnails",
   "Hide {name}": "{name} verbergen",
-  "Show {name}": "{name} tonen"
+  "Show {name}": "{name} tonen",
+  "Uploading to {network} · {share}%": "Uploaden naar {network} · {share}%",
+  "Uploading · {share}%": "Uploaden · {share}%",
+  "Open post": "Bericht openen"
 }

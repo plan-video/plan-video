@@ -333,7 +333,7 @@ export function useMomentActions(props: { moment: VodMoment; vod: string; facts:
   const navigate = useNavigate();
   const [busy, setBusy] = createSignal(false);
   const part = () => partOfMoment(props.moment, props.saved);
-  const open = () => vods.go({ cut: cutOfMoment(props.moment, props.saved) });
+  const open = () => vods.go({ stream: props.vod, cut: cutOfMoment(props.moment, props.saved) });
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);

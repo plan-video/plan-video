@@ -5212,5 +5212,8 @@
   "From Photoshop": "Da Photoshop",
   "Thumbnails": "Miniature",
   "Hide {name}": "Nascondi {name}",
-  "Show {name}": "Mostra {name}"
+  "Show {name}": "Mostra {name}",
+  "Uploading to {network} · {share}%": "Caricamento su {network} · {share}%",
+  "Uploading · {share}%": "Caricamento · {share}%",
+  "Open post": "Apri il post"
 }

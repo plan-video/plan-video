@@ -5210,5 +5210,8 @@
   "From Photoshop": "来自 Photoshop",
   "Thumbnails": "缩略图",
   "Hide {name}": "隐藏 {name}",
-  "Show {name}": "显示 {name}"
+  "Show {name}": "显示 {name}",
+  "Uploading to {network} · {share}%": "正在上传到 {network} · {share}%",
+  "Uploading · {share}%": "正在上传 · {share}%",
+  "Open post": "打开帖子"
 }

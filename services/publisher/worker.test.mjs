@@ -479,12 +479,13 @@ test("where members need approval, a member's Post now sends only a post an appr
   assert.deepEqual(admin.calls.map((call) => call.name), ["youtube"]);
 });
 
-test("an upload the network is still processing is checked until it's up", async () => {
+test("an upload the network is still processing is checked until it's up, with the post's files at hand", async () => {
   let ready = false;
+  let files;
   const { db, worker, advance } = setup({
     posts: [scheduled({ platforms: ["tiktok"] })],
     send: () => ({ state: "processing", publishId: "pub1" }),
-    check: () => (ready ? { state: "sent", publishId: "pub1" } : { state: "processing", publishId: "pub1" }),
+    check: (_name, ctx) => ((files = ctx.media), ready ? { state: "sent", publishId: "pub1" } : { state: "processing", publishId: "pub1" }),
   });
   await worker.tick();
   assert.equal(db.tables.post_deliveries[0].state, "processing");
@@ -496,6 +497,7 @@ test("an upload the network is still processing is checked until it's up", async
   await worker.tick();
   assert.equal(db.tables.post_deliveries[0].state, "sent");
   assert.equal(db.tables.post_deliveries[0].publish_id, "pub1");
+  assert.equal(typeof files?.postFile, "function", "YouTube sets the thumbnail as it checks");
 });
 
 test("a post a network's limit stops once its file is up waits for the limit, then goes out once", async () => {
@@ -1420,6 +1422,23 @@ test("a restart in the middle of a TikTok upload that kept its id asks TikTok ag
   assert.equal(calls.length, 2);
   assert.equal(row.publish_id, "v_pub_1");
   assert.equal(row.state, "processing");
+});
+
+test("a long upload keeps how far it's got on its row, and one it can't keep doesn't stop the upload", async () => {
+  let row;
+  const { db, worker } = setup({
+    posts: [scheduled({ platforms: ["youtube"] })],
+    send: async (_name, ctx) => {
+      await ctx.uploaded(0.42);
+      row = { ...db.tables.post_deliveries[0] };
+      db.failNextUpdate = true;
+      await ctx.uploaded(0.84);
+      return { state: "sent", publishId: "youtube-id" };
+    },
+  });
+  await worker.tick();
+  assert.equal(row.progress, 0.42);
+  assert.equal(db.tables.post_deliveries[0].state, "sent");
 });
 
 test("a post saved on a device whose clock runs an hour fast still goes out at its time", async () => {

@@ -727,6 +727,7 @@ function outcomeOf(post: StoredEvent, row: AccountRowInfo, run: DeliveryRow[]): 
     if (mine.state === "sent") return sent(row.platform, mine.url ?? liveLink(row.platform, mine.publish_id), mine.error);
     if (mine.state === "failed") return { tone: "failed", label: t("Didn't go out"), detail: t(mine.error ?? "It didn't go out.") };
     if (mine.state === "queued" && mine.error) return { tone: "waiting", label: t("Waiting"), detail: t(mine.error) };
+    if (mine.state === "sending" && typeof mine.progress === "number") return { tone: "sending", label: t("Uploading · {share}%", { share: Math.floor(mine.progress * 100) }) };
     return { tone: "sending", label: t("Sending") };
   }
   const kept = post.deliveries?.[row.platform];

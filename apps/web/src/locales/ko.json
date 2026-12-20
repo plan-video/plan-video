@@ -5210,5 +5210,8 @@
   "From Photoshop": "Photoshop에서",
   "Thumbnails": "썸네일",
   "Hide {name}": "{name} 숨기기",
-  "Show {name}": "{name} 보이기"
+  "Show {name}": "{name} 보이기",
+  "Uploading to {network} · {share}%": "{network}에 업로드 중 · {share}%",
+  "Uploading · {share}%": "업로드 중 · {share}%",
+  "Open post": "게시물 열기"
 }

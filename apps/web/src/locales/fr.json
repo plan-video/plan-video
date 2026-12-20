@@ -5212,5 +5212,8 @@
   "From Photoshop": "Depuis Photoshop",
   "Thumbnails": "Miniatures",
   "Hide {name}": "Masquer {name}",
-  "Show {name}": "Afficher {name}"
+  "Show {name}": "Afficher {name}",
+  "Uploading to {network} · {share}%": "Envoi sur {network} · {share} %",
+  "Uploading · {share}%": "Envoi · {share} %",
+  "Open post": "Ouvrir la publication"
 }

@@ -32,6 +32,8 @@ export type DeliveryRow = {
   updated_at: string;
   plug_checks?: number;
   plugs_done?: string[];
+  /** How much of a long upload the network has so far, 0 to 1. */
+  progress?: number | null;
 };
 
 const [rows, setRows] = createSignal<ReadonlyMap<string, DeliveryRow>>(new Map());
@@ -56,6 +58,22 @@ export function accountRows(connectionId: string): DeliveryRow[] {
 }
 
 const LIVE = new Set(["queued", "sending", "processing"]);
+
+/** A long upload under way; the furthest behind when the post goes to several accounts. */
+export function uploading(postId: string): { platform: string; share: number } | null {
+  let behind: { platform: string; share: number } | null = null;
+  for (const row of latestRun(deliveryRows(postId))) {
+    if (row.state !== "sending" || typeof row.progress !== "number") continue;
+    if (!behind || row.progress < behind.share) behind = { platform: row.platform, share: row.progress };
+  }
+  return behind;
+}
+
+/** As "Uploading to YouTube · 42%". */
+export function uploadingLabel(postId: string): string | null {
+  const now = uploading(postId);
+  return now ? t("Uploading to {network} · {share}%", { network: platformName(now.platform), share: Math.floor(now.share * 100) }) : null;
+}
 
 export const YOUTUBE_PRIVATE = msg("YouTube keeps videos uploaded through plan.video private until it finishes reviewing plan.video's access. You can change it on YouTube once that's done.");
 
@@ -145,7 +163,7 @@ async function load(subject: Subject) {
   const since = new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString();
   let query = supabase
     .from("post_deliveries")
-    .select("id,post_id,occurrence,platform,connection_id,state,error,publish_id,url,attempts,due_at,updated_at,plug_checks,plugs_done")
+    .select("id,post_id,occurrence,platform,connection_id,state,error,publish_id,url,attempts,due_at,updated_at,plug_checks,plugs_done,progress")
     .eq("user_id", subject.owner);
   if (subject.workspace) query = query.eq("workspace_id", subject.workspace);
   const { data, error } = await query.gte("updated_at", since).order("updated_at", { ascending: true }).limit(2000);

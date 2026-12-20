@@ -5210,5 +5210,8 @@
   "From Photoshop": "Photoshop'tan",
   "Thumbnails": "Küçük resimler",
   "Hide {name}": "{name} gizle",
-  "Show {name}": "{name} göster"
+  "Show {name}": "{name} göster",
+  "Uploading to {network} · {share}%": "{network} platformuna yükleniyor · %{share}",
+  "Uploading · {share}%": "Yükleniyor · %{share}",
+  "Open post": "Gönderiyi aç"
 }

@@ -5210,5 +5210,8 @@
   "From Photoshop": "Photoshopから",
   "Thumbnails": "サムネイル",
   "Hide {name}": "{name}を非表示",
-  "Show {name}": "{name}を表示"
+  "Show {name}": "{name}を表示",
+  "Uploading to {network} · {share}%": "{network} にアップロード中 · {share}%",
+  "Uploading · {share}%": "アップロード中 · {share}%",
+  "Open post": "投稿を開く"
 }

@@ -54,6 +54,7 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
+import { StreamFound } from "./vod-moments";
 import { VodStreamView } from "./vod-stream";
 import { VodThumbnails } from "./vod-thumbnails";
 import { wakeVodNews } from "./vod-news";
@@ -531,9 +532,9 @@ function VodInbox() {
   const [, setParams] = useSearchParams();
   const [showDismissed, setShowDismissed] = createSignal(false);
   const [picked, setPicked] = createSignal<string | null>(null);
-  const recent = (part: VodPart) => part.state !== "done" || Date.now() - Date.parse(part.finished_at ?? "") < 7 * 86_400_000;
+  const unsent = (part: VodPart) => part.state !== "done";
   const mine = () => vods.parts().filter((part) => part.channel_id === vods.channel()?.id);
-  const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && recent(part)));
+  const shown = () => mine().filter((part) => (showDismissed() ? part.state === "dismissed" : part.state !== "dismissed" && unsent(part)));
   const heardHere = () => (showDismissed() ? [] : vods.streams().filter((one) => one.channel_id === vods.channel()?.id));
   const heardOf = (vod: string) => heardHere().find((one) => one.vod === vod);
   const momentsOf = (vod: string) => {
@@ -593,6 +594,11 @@ function VodInbox() {
               <Show when={showDismissed()}>
                 <button type="button" class={PILL_MUTED} onClick={() => setShowDismissed(false)}>
                   {t("Back to To publish")}
+                </button>
+              </Show>
+              <Show when={!showDismissed() && dismissed()}>
+                <button type="button" class={PILL_QUIET} onClick={() => setShowDismissed(true)}>
+                  {t("Dismissed ({count})", { count: dismissed() })}
                 </button>
               </Show>
               <Show when={!showDismissed() && !vods.channel()?.automatic}>
@@ -711,14 +717,24 @@ function VodInbox() {
                   <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6">
                     <For each={list()}>{(part) => <VodPartCard part={part} onEdit={() => vods.go({ stream: vod(), cut: part.id })} />}</For>
                   </div>
-                  <Show when={moments().length}>
-                    {(count) => (
-                      <p class="text-sm text-muted-foreground">
-                        {t("{count, plural, one {# moment found} other {# moments found}}", { count: count() })} ·{" "}
-                        <button type="button" class="rounded-sm text-primary outline-none hover:underline focus-ring" onClick={() => vods.go({ stream: vod(), at: "found" })}>
-                          {t("{count, plural, one {See it} other {See them}}", { count: count() })}
-                        </button>
-                      </p>
+                  <Show when={moments().length ? heardOf(vod()) : undefined}>
+                    {(heard) => (
+                      <StreamFound
+                        heading={
+                          <h3 class="flex items-center gap-2 text-[15px] font-medium text-foreground">
+                            {t("Found in this stream")}
+                            <span class="font-normal text-muted-foreground tabular-nums">{moments().length}</span>
+                          </h3>
+                        }
+                        vod={vod()}
+                        seconds={facts().seconds ?? 0}
+                        facts={facts()}
+                        heard={heard()}
+                        found={vods.moments().filter((moment) => moment.stream_id === heard().id)}
+                        left={moments()}
+                        saved={mine().filter((part) => part.vod === vod() && part.state !== "dismissed")}
+                        playsGames={false}
+                      />
                     )}
                   </Show>
                 </div>

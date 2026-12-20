@@ -5212,5 +5212,8 @@
   "From Photoshop": "Aus Photoshop",
   "Thumbnails": "Thumbnails",
   "Hide {name}": "{name} ausblenden",
-  "Show {name}": "{name} einblenden"
+  "Show {name}": "{name} einblenden",
+  "Uploading to {network} · {share}%": "Wird auf {network} hochgeladen · {share} %",
+  "Uploading · {share}%": "Wird hochgeladen · {share} %",
+  "Open post": "Beitrag öffnen"
 }

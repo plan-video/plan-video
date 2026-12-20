@@ -535,6 +535,13 @@ export function createWorker({
     row.publish_id = publishId;
   };
 
+  /** How much of a long upload the network has, 0 to 1, for the dashboard. Never worth stopping the upload over. */
+  const uploaded = (row) => async (share) => {
+    const progress = Math.round(Math.min(1, Math.max(0, share)) * 1000) / 1000;
+    await db.update("post_deliveries", { id: row.id }, { progress }).catch((error) => log.error("[publisher] couldn't keep upload progress", row.id, error instanceof Error ? error.message : error));
+    row.progress = progress;
+  };
+
   // Counts against the owner's daily YouTube uploads only once the network takes the upload. A count
   // that can't be kept is logged rather than stopping an upload YouTube already has.
   const counted = (row) => {
@@ -640,8 +647,7 @@ export function createWorker({
       }
       const release = await memory.hold(network.holds?.(files) ?? 0);
       try {
-        const fresh = async () => (await vault.fresh(row.user_id, row.connection_id)).session;
-        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed), fresh });
+        result = await network.send({ post, session: login.session, files, media, delivery: claimed, progress: counts ? counted(claimed) : progress(claimed), uploaded: uploaded(claimed) });
       } finally {
         release();
       }
@@ -732,7 +738,7 @@ export function createWorker({
         }
       }
       const login = await vault.fresh(row.user_id, row.connection_id);
-      result = await network.check({ post, session: login.session, delivery: row });
+      result = await network.check({ post, session: login.session, delivery: row, media });
       if (result.state === "processing") {
         // Only the next look moves: updated_at stays when processing started.
         await db.update("post_deliveries", { id: row.id }, { next_at: iso(now() + lookAgainIn(waited)) });

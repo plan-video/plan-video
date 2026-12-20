@@ -16,15 +16,15 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Publish a stream
 
-**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, its [moments](#moments) not yet made into a video sit under its parts, under **Found in this stream**, with the bar to ask for another. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
 - **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
 - **Schedule** puts it up at a day and time you pick.
 - **Post now** sends it as soon as it's cut from the stream, usually within half an hour.
 
-A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
+A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. While it uploads, its post on the [calendar](/docs/calendar) shows how much of it YouTube has so far. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
 
-While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and **Download** saves the cut video until shortly after it goes out.
+While a part waits to be cut, **Stop** takes it back. Once it's cut, it leaves To publish and becomes a post on your [calendar](/docs/calendar) like any other. It stays on its stream's page, where its card says whether it's scheduled or posted, and **Open post** shows the post right there, to remove it or share it, and **Download** under **…** saves the cut video until shortly after it goes out.
 
 ### Knowing when it's done
 
@@ -48,13 +48,13 @@ YouTube takes videos up to 12 hours long, so a longer stream always goes up in p
 
 ### Videos over 15 minutes
 
-YouTube only takes videos over 15 minutes from a channel verified with a phone number. If yours isn't, New post says so under the part, with **Verify on YouTube** to do it there (it takes a minute) and **Check again** for when you're back. YouTube verifies one channel at a time, so switch to the channel you post to before you verify. If **Feature eligibility** in YouTube Studio's settings shows the channel's intermediate features enabled, you can send the part even while YouTube still tells plan.video it isn't verified: that answer can take a while to update. If the channel really isn't verified, YouTube turns the video down, and parts of 15 minutes or less still go. If YouTube won't let a channel verify, send the stream in parts of 15 minutes or less.
+YouTube only takes videos over 15 minutes from a channel verified with a phone number. If yours isn't, New post says so under the part, with **Verify on YouTube** to do it there (it takes a minute) and **Check again** for when you're back. YouTube verifies one channel at a time, so switch to the channel you post to before you verify. If **Feature eligibility** in YouTube Studio's settings shows the channel's intermediate features enabled, you can send the part even while YouTube still tells plan.video it isn't verified: that answer can take a while to update. If the channel really isn't verified, YouTube turns the video down once it's uploaded, and the post fails with YouTube's reason; parts of 15 minutes or less still go. If YouTube won't let a channel verify, send the stream in parts of 15 minutes or less.
 
 A stream can send up to 24 hours of video in all, enough for the whole stream and its best parts again. Every part counts toward this when it's published, including one that's published again after it failed, and deleting a part doesn't give its time back.
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, they sit under its parts. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
 
 Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Moments** and **You asked** pick which show:
 
