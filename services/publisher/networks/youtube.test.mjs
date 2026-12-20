@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
 
 import { PublishError } from "../errors.mjs";
@@ -149,6 +150,39 @@ test("a whole stream's recording, past 2 GB, goes up in one request, streamed fr
   const puts = asked.filter((call) => call.method === "PUT");
   assert.equal(puts.length, 1);
   assert.ok(puts[0].body instanceof ReadableStream);
+});
+
+test("the bytes of an upload aren't kept in memory once sent", async (t) => {
+  const size = 256 * MB;
+  const server = createServer((request, response) => {
+    if (request.headers["content-range"]?.startsWith("bytes */")) return response.writeHead(308).end();
+    request.resume().on("end", () => response.writeHead(200, { "Content-Type": "application/json" }).end('{"id":"vid1"}'));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const before = process.memoryUsage().arrayBuffers;
+  let most = 0;
+  const fresh = {
+    stream: async (_key, [from, to]) =>
+      ReadableStream.from(
+        (function* () {
+          for (let at = from; at <= to; at += MB) {
+            most = Math.max(most, process.memoryUsage().arrayBuffers - before);
+            yield Buffer.alloc(Math.min(MB, to - at + 1));
+          }
+        })(),
+      ),
+  };
+  const result = await youtube.send({
+    post: { youtube: { title: "Hi" } },
+    session: { accessToken: "a" },
+    files: [{ ...VIDEO, size }],
+    media: fresh,
+    delivery: { user_id: "u1", publish_id: `upload:http://127.0.0.1:${server.address().port}/upload` },
+    progress: async () => {},
+  });
+  assert.deepEqual(result, { state: "processing", publishId: "vid1" });
+  assert.ok(most < 64 * MB, `held ${Math.round(most / MB)} MB of a ${size / MB} MB upload`);
 });
 
 test("the post's thumbnail goes up once YouTube has the video; one YouTube turns down leaves the video posted, with a note", async (t) => {

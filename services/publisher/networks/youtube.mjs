@@ -132,6 +132,8 @@ async function streamRest({ uploadUrl, file, media, offset, contentType, uploade
       headers: { "Content-Length": String(file.size - offset), "Content-Range": `bytes ${offset}-${file.size - 1}/${file.size}`, "Content-Type": contentType },
       body,
       duplex: "half",
+      // Any other mode keeps a copy of every byte sent, to send again after a redirect. A 308 then throws, read below as cut off.
+      redirect: "error",
       signal: stop.signal,
     });
   } catch {
