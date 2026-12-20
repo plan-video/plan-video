@@ -12,6 +12,7 @@ import {
   cloudHoldUps,
   cloudReadUrl,
   cloudUploads,
+  isServerOnlyCopy,
   deleteFromCloud,
   isSentCopy,
   queueCloud,
@@ -502,7 +503,7 @@ function overwrite<T extends { id: string }>(stored: readonly T[], incoming: rea
 }
 
 async function fileFromCloud(item: AccountMedia, team: TeamScope | null): Promise<File | null> {
-  if (!item.cloud || !cloudEnabled) return null;
+  if (!item.cloud || !cloudEnabled || isServerOnlyCopy(item.cloud)) return null;
   try {
     const url = await cloudReadUrl({ purpose: "posts", id: item.id }, team);
     const response = await fetch(url);

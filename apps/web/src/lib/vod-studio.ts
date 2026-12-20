@@ -1,0 +1,633 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// VOD Studio: a Twitch channel's broadcasts, whole or in parts, sent to a YouTube channel. Channels and parts
+// live in Supabase (vod_channels, vod_parts); the clips service reads Twitch, cuts each queued part into R2 and
+// turns it into a scheduled post (supabase/migrations/20261217120000_vod_studio.sql).
+
+import { showClipsOut, type ClipsOut } from "@/lib/clips-allowance";
+import { askForAccount, inGuestMode } from "@/lib/guest";
+import { askYouTube } from "@/lib/publishing";
+import { t } from "@/lib/i18n";
+import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
+import type { Storyboard } from "@/lib/stream-clips";
+import { supabase } from "@/lib/supabase";
+import type { ChatLook } from "@/lib/vod-chat-draw";
+import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
+
+import { LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
+
+export { clockOf, fillTemplate, LONGEST_PART, secondsOf, youtubeTitle, type TitleFacts } from "@/lib/vod-rules";
+
+export type VodSplit = "whole" | "category" | "hours" | "manual";
+export type VodPrivacy = "public" | "unlisted" | "private";
+
+/** A channel's own choices, kept in vod_channels.settings. */
+export type VodSettings = {
+  /** The YouTube account's connection id. */
+  account?: string;
+  split?: VodSplit;
+  hours?: number;
+  title?: string;
+  description?: string;
+  privacy?: VodPrivacy;
+  /** The thumbnail every video starts from (see designOf); null lets YouTube pick. */
+  thumbnail?: ThumbDesign | null;
+  /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
+  pictures?: ThumbPicture[];
+  /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
+  waiting?: "cut" | "keep";
+  /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
+  chat?: Partial<ChatLook>;
+};
+
+export type VodChannel = {
+  id: string;
+  user_id: string;
+  workspace_id: string;
+  twitch_login: string;
+  twitch_name: string;
+  twitch_picture: string | null;
+  automatic: boolean;
+  settings: VodSettings;
+  seen_vod: string | null;
+  created_at: string;
+};
+
+export type StreamFacts = { title?: string; createdAt?: string | null; expiresAt?: string | null; seconds?: number; game?: string; thumb?: string | null };
+export type PartState = "suggested" | "dismissed" | "waiting" | "cutting" | "done" | "failed";
+export type QueuedPost = {
+  title: string;
+  description: string;
+  privacy: VodPrivacy;
+  madeForKids?: boolean;
+  tags?: string[];
+  account: string;
+  thumbnail?: boolean;
+  at?: { day: string; start: string; timeZone: string } | null;
+};
+
+export type VodPart = {
+  id: string;
+  channel_id: string;
+  vod: string;
+  stream: StreamFacts;
+  start_s: number;
+  end_s: number;
+  label: string;
+  state: PartState;
+  /** The stream's chat drawn on the video (services/clips encodes it again for that). */
+  chat: boolean;
+  post: QueuedPost | null;
+  post_id: string | null;
+  bytes: number | null;
+  progress: number | null;
+  error: string | null;
+  created_at: string;
+  queued_at: string | null;
+  finished_at: string | null;
+  cleared_at: string | null;
+};
+
+export type HearingState = "waiting" | "hearing" | "finding" | "ready" | "failed";
+/** A whole stream heard for its moments (vod_streams). */
+export type VodStream = {
+  id: string;
+  channel_id: string;
+  vod: string;
+  stream: StreamFacts;
+  seconds: number;
+  state: HearingState;
+  heard_s: number;
+  /** Where talking starts, past the waiting screen. */
+  starts_s: number | null;
+  error: string | null;
+  /** When it was last looked through for its games; null if it never was. */
+  games_at: string | null;
+  created_at: string;
+};
+/**
+ * A stretch of a stream worth a video: found by Claude, or asked for (`asked`). A game is one match played in it,
+ * found from its picture, with its `result` when the victory or defeat was seen.
+ */
+export type VodMoment = {
+  id: string;
+  stream_id: string;
+  start_s: number;
+  end_s: number;
+  title: string;
+  reason: string;
+  asked: string | null;
+  kind: "moment" | "game";
+  result: "won" | "lost" | null;
+  dismissed: boolean;
+  created_at: string;
+};
+
+/** `games`: every category the broadcast went through, in order, each once. */
+export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; games?: { name: string; art: string | null }[]; thumb: string | null; live: boolean; views?: number | null };
+export type TwitchChannelInfo = { login: string; name: string; picture: string | null; partner: boolean };
+export type Chapter = { start: number; end: number; game: string; art: string | null };
+export type BroadcastDetail = { stream: TwitchBroadcast & { login?: string; channel?: string; previews: string | null; storyboard?: Storyboard | null }; chapters: Chapter[] };
+
+export const MOST_CHANNELS = 10;
+
+export class VodError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+    readonly code?: string,
+    /** With "vod_month_spent": the streams the month allows. */
+    readonly allowance?: number,
+  ) {
+    super(message);
+  }
+}
+
+async function token(): Promise<string> {
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  if (!session) {
+    if (inGuestMode()) askForAccount({ reason: "vods" });
+    throw new VodError(t("Sign in to use VOD Studio."), 401);
+  }
+  return session.access_token;
+}
+
+async function clips(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(`/api/clips/vods/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await token()}` } }).catch(() => null);
+  if (!response) throw new VodError(t("VOD Studio couldn't be reached. Check your connection and try again."));
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new VodError(body?.error || t("VOD Studio isn't available right now ({status}).", { status: response.status }), response.status);
+  }
+  return response;
+}
+
+function db() {
+  if (!supabase) throw new VodError(t("VOD Studio isn't available in this copy of plan.video."));
+  return supabase;
+}
+
+function failed(error: { message?: string; hint?: string; details?: string } | null): never {
+  if (error?.hint === "vod_free_spent") {
+    throw new VodError(t("You've sent your free stream. Paid plans send more each month."), 402, "vod_month_spent", Number(error.details) || 0);
+  }
+  if (error?.hint === "vod_month_spent") {
+    const allowance = Number(error.details) || 0;
+    throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
+  }
+  if (error?.hint === "vod_stream_hours") {
+    const left = Number(error.details) || 0;
+    throw new VodError(
+      left >= 60
+        ? t("A stream can send up to 24 hours of video, and this one has {left} left. Make the part shorter.", { left: lengthOf(left) })
+        : t("This stream has sent its 24 hours of video, the most one stream can send."),
+    );
+  }
+  if (error?.hint === "vod_part_long") throw new VodError(t("YouTube takes videos up to 12 hours long. Make it shorter, or two parts."));
+  throw new VodError(error?.message || t("VOD Studio couldn't save that. Try again."));
+}
+
+export async function twitchChannelInfo(login: string): Promise<{ channel: TwitchChannelInfo; streams: TwitchBroadcast[] }> {
+  return (await clips(`channel?${new URLSearchParams({ login })}`)).json();
+}
+
+const details = new Map<string, Promise<BroadcastDetail>>();
+/** Kept for the session: the breadcrumb, the stream page and its thumbnails all read it. */
+export function broadcastDetail(vod: string): Promise<BroadcastDetail> {
+  let found = details.get(vod);
+  if (!found) {
+    found = clips(`stream?${new URLSearchParams({ vod })}`).then((response) => response.json() as Promise<BroadcastDetail>);
+    found.catch(() => details.delete(vod));
+    details.set(vod, found);
+  }
+  return found;
+}
+
+/** Whether this browser plays a stream's HLS playlist itself: Chrome and Safari do, Firefox doesn't. */
+export const playsStreams = () => typeof document !== "undefined" && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
+
+/** The broadcast's 1080p playlist on Twitch (or the nearest below), for a <video> to play straight from there. */
+export async function playlistOf(vod: string): Promise<string> {
+  return ((await (await clips(`play?${new URLSearchParams({ vod })}`)).json()) as { url: string }).url;
+}
+
+const frames = new Map<string, Promise<string>>();
+const fetched = new Map<string, string | null>();
+/** A frame of the broadcast at `at` seconds, as an object URL for a canvas. */
+export function frameOf(vod: string, at: number): Promise<string> {
+  const key = `${vod}:${Math.round(at)}`;
+  let found = frames.get(key);
+  if (!found) {
+    found = clips(`frame?${new URLSearchParams({ vod, at: String(Math.round(at)) })}`).then(async (response) => {
+      const url = URL.createObjectURL(await response.blob());
+      fetched.set(key, url);
+      return url;
+    });
+    found.catch(() => {
+      frames.delete(key);
+      fetched.set(key, null);
+    });
+    if (frames.size > 200) {
+      frames.clear();
+      fetched.clear();
+    }
+    frames.set(key, found);
+  }
+  return found;
+}
+
+/** A frame `frameOf` already fetched (null if it failed), so a card built again shows it at once instead of loading it. */
+export const frameIfFetched = (vod: string, at: number): string | null | undefined => fetched.get(`${vod}:${Math.round(at)}`);
+
+const pictures = new Map<string, Promise<string>>();
+/** A template picture as an object URL. */
+export function pictureOf(id: string): Promise<string> {
+  let found = pictures.get(id);
+  if (!found) {
+    found = clips(`picture?${new URLSearchParams({ id })}`).then(async (response) => URL.createObjectURL(await response.blob()));
+    found.catch(() => pictures.delete(id));
+    pictures.set(id, found);
+  }
+  return found;
+}
+
+export async function uploadPicture(file: Blob): Promise<string> {
+  const { id } = (await (await clips("picture", { method: "PUT", body: file })).json()) as { id: string };
+  pictures.set(id, Promise.resolve(URL.createObjectURL(file)));
+  return id;
+}
+
+export async function uploadThumbnail(part: string, jpeg: Blob): Promise<void> {
+  await clips(`thumbnail?${new URLSearchParams({ part })}`, { method: "PUT", body: jpeg });
+}
+
+/** Opens the cut part's MP4 as a download. */
+export async function downloadPart(part: string): Promise<void> {
+  const { url } = (await (await clips(`download?${new URLSearchParams({ part })}`)).json()) as { url: string };
+  window.location.assign(url);
+}
+
+export async function loadChannels(workspace: string): Promise<VodChannel[]> {
+  const { data, error } = await db().from("vod_channels").select("*").eq("workspace_id", workspace).order("created_at");
+  if (error) failed(error);
+  return (data ?? []) as VodChannel[];
+}
+
+export async function addChannel(userId: string, workspace: string, login: string, settings: VodSettings): Promise<VodChannel> {
+  const { channel } = await twitchChannelInfo(login.trim().toLowerCase());
+  const { data, error } = await db()
+    .from("vod_channels")
+    .insert({ user_id: userId, workspace_id: workspace, twitch_login: channel.login, twitch_name: channel.name, twitch_picture: channel.picture, settings })
+    .select("*")
+    .single();
+  if (error?.code === "23505") throw new VodError(t("{name} is already in VOD Studio.", { name: channel.name }));
+  if (error) failed(error);
+  return data as VodChannel;
+}
+
+export async function saveChannel(id: string, patch: { automatic?: boolean; settings?: VodSettings }): Promise<void> {
+  const { error } = await db().from("vod_channels").update(patch).eq("id", id);
+  if (error) failed(error);
+}
+
+export async function removeChannel(channel: VodChannel): Promise<void> {
+  const { data, error } = await db().from("vod_channels").delete().eq("id", channel.id).select("id");
+  if (error) failed(error);
+  // Row security keeps a channel while one of its parts is being cut.
+  if (!data?.length) throw new VodError(t("{name} is sending a part to YouTube. Try again once it's done.", { name: channel.twitch_name || channel.twitch_login }));
+}
+
+export async function loadParts(channels: readonly string[]): Promise<VodPart[]> {
+  if (!channels.length) return [];
+  const { data, error } = await db().from("vod_parts").select("*").in("channel_id", channels).order("created_at", { ascending: false }).limit(500);
+  if (error) failed(error);
+  return (data ?? []) as VodPart[];
+}
+
+export async function loadStreams(channels: readonly string[]): Promise<VodStream[]> {
+  if (!channels.length) return [];
+  const { data, error } = await db().from("vod_streams").select("id,channel_id,vod,stream,seconds,state,heard_s,starts_s,error,games_at,created_at").in("channel_id", channels).order("created_at", { ascending: false }).limit(200);
+  if (error) failed(error);
+  return (data ?? []) as VodStream[];
+}
+
+/** Where hearing these broadcasts stands, for the Assistant to say when one is heard. */
+export async function hearingStates(vods: readonly string[]): Promise<{ vod: string; state: HearingState; title: string }[]> {
+  if (!vods.length) return [];
+  const { data, error } = await db().from("vod_streams").select("vod,state,stream").in("vod", vods);
+  if (error) failed(error);
+  return ((data ?? []) as Pick<VodStream, "vod" | "state" | "stream">[]).map((row) => ({ vod: row.vod, state: row.state, title: row.stream?.title?.trim() ?? "" }));
+}
+
+/** The video made from a moment: one with its stretch, or one cut longer or shorter under its name. */
+export function partOfMoment<P extends Pick<VodPart, "start_s" | "end_s" | "label">>(moment: Pick<VodMoment, "start_s" | "end_s" | "title">, parts: readonly P[]): P | undefined {
+  return (
+    parts.find((part) => part.start_s === moment.start_s && part.end_s === moment.end_s) ??
+    parts.find((part) => part.label === moment.title && part.start_s < moment.end_s && part.end_s > moment.start_s)
+  );
+}
+
+/** A heard stream's moments not yet made into one of its videos, in stream order. */
+export function momentsLeft<M extends Pick<VodMoment, "stream_id" | "start_s" | "end_s" | "title"> & { kind?: VodMoment["kind"] }>(
+  stream: Pick<VodStream, "id" | "channel_id" | "vod">,
+  moments: readonly M[],
+  parts: readonly Pick<VodPart, "channel_id" | "vod" | "start_s" | "end_s" | "label">[],
+): M[] {
+  const made = parts.filter((part) => part.vod === stream.vod && part.channel_id === stream.channel_id);
+  return moments
+    .filter((moment) => moment.stream_id === stream.id && moment.kind !== "game" && !partOfMoment(moment, made))
+    .sort((a, b) => a.start_s - b.start_s);
+}
+
+export async function loadMoments(streams: readonly string[]): Promise<VodMoment[]> {
+  if (!streams.length) return [];
+  const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,kind,result,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
+  if (error) failed(error);
+  return (data ?? []) as VodMoment[];
+}
+
+/** Queues a whole stream to be heard for its moments: counted against the month's streams, like publishing. */
+export async function hearStream(channel: string, vod: string, stream: StreamFacts, seconds: number): Promise<void> {
+  const { error } = await db().rpc("hear_vod_stream", { channel, vod, stream, seconds: Math.round(seconds) });
+  if (error) failed(error);
+  void clips("kick", { method: "POST" }).catch(() => {});
+}
+
+/** Stops a stream being heard. One that hadn't started gives its stream back to the month's allowance. */
+export async function stopHearing(stream: string): Promise<void> {
+  const { error } = await db().rpc("stop_vod_stream", { stream });
+  if (error) failed(error);
+}
+
+/** Seconds the clips server takes to hear a second of stream, and to pick the moments once it's all heard. */
+export const HEARING_PACE = 5 / 600;
+export const FINDING_SECONDS = 90;
+// Renamed when streams began to be heard six pieces at a time, so a pace saved before doesn't stick.
+const PACE_KEY = "plan.vod-studio.pace-2";
+
+/** The pace streams were last heard at on this device, or the usual one. */
+export function loadHearingPace(): number {
+  try {
+    const saved = Number(localStorage.getItem(PACE_KEY));
+    return saved > 0.001 && saved < 1 ? saved : HEARING_PACE;
+  } catch {
+    return HEARING_PACE;
+  }
+}
+
+/** Halfway from the pace expected to the one seen, so one slow stream doesn't throw the next guess. */
+export function learnHearingPace(seen: number) {
+  if (!(seen > 0.001 && seen < 1)) return;
+  try {
+    localStorage.setItem(PACE_KEY, String((loadHearingPace() + seen) / 2));
+  } catch {
+    // Without storage every stream is guessed from the usual pace.
+  }
+}
+
+type Heard = Pick<VodStream, "id" | "state" | "seconds" | "heard_s" | "created_at">;
+
+/**
+ * About how many seconds until a stream's moments show, at `pace` seconds per second of stream; null once it's
+ * done. A person's streams are heard one at a time, so a waiting one also waits for the `others` queued before it.
+ */
+export function hearingLeft(stream: Heard, pace: number, others: readonly Heard[] = []): number | null {
+  if (stream.state === "finding") return FINDING_SECONDS;
+  if (stream.state !== "waiting" && stream.state !== "hearing") return null;
+  const own = Math.max(0, stream.seconds - stream.heard_s) * pace + FINDING_SECONDS;
+  if (stream.state !== "waiting") return own;
+  const ahead = others.filter((other) => other.id !== stream.id && (other.state === "hearing" || other.state === "finding" || (other.state === "waiting" && other.created_at < stream.created_at)));
+  return ahead.reduce((sum, other) => sum + (hearingLeft(other, pace) ?? 0), own);
+}
+
+/**
+ * The pace a stream is being heard at, from the steps in `heard_s` as they're seen: null until two are. The
+ * first count seen may be minutes old, so timing starts at the first step.
+ */
+export function watchHearing() {
+  let seen: number | null = null;
+  let first: { at: number; heard: number } | null = null;
+  let pace: number | null = null;
+  return (heard: number, at = Date.now()): number | null => {
+    if (seen !== null && heard > seen) {
+      if (!first) first = { at, heard };
+      else pace = (at - first.at) / 1000 / (heard - first.heard);
+    }
+    seen = heard;
+    return pace;
+  };
+}
+
+/** Up to three stretches of a heard stream about `question`, kept as its moments. */
+export async function askMoment(stream: string, question: string): Promise<VodMoment[]> {
+  const response = await clips("ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream, question }) });
+  return ((await response.json()) as { moments: VodMoment[] }).moments;
+}
+
+/** Looks through a heard stream for the matches played in it, in place of any found before; about a minute. */
+export async function findGames(stream: string): Promise<VodMoment[]> {
+  const response = await clips("games", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream }) });
+  return ((await response.json()) as { games: VodMoment[] }).games;
+}
+
+/** Twitch categories with no matches to find in them. */
+const NOT_GAMES = new Set(["", "Just Chatting", "IRL", "Music", "Art", "ASMR", "Talk Shows & Podcasts", "Special Events", "Sports", "Travel & Outdoors", "Food & Drink", "Science & Technology", "Software and Game Development", "Makers & Crafting", "Beauty & Body Art", "Fitness & Health", "Pools, Hot Tubs, and Beaches", "Politics", "DJs", "Animals, Aquariums, and Zoos", "Watch Party", "Chess"]);
+
+/** Whether a stream went through a category with matches to find, from its chapters. */
+export const playsGames = (chapters: readonly Pick<Chapter, "game">[]) => chapters.some((chapter) => !NOT_GAMES.has(chapter.game.trim()));
+
+export async function dismissMoment(id: string, dismissed = true): Promise<void> {
+  const { error } = await db().from("vod_moments").update({ dismissed }).eq("id", id);
+  if (error) failed(error);
+}
+
+/** A part to publish from New post, with its channel, the rest of its stream, and the parts already on their way. */
+export async function loadPartToPublish(id: string): Promise<{ part: VodPart; channel: VodChannel; parts: VodPart[] }> {
+  const { data: part, error } = await db().from("vod_parts").select("*").eq("id", id).maybeSingle();
+  if (error) failed(error);
+  if (!part) throw new VodError(t("That part is no longer in VOD Studio."), 404);
+  const found = part as VodPart;
+  const [channel, parts] = await Promise.all([
+    db().from("vod_channels").select("*").eq("id", found.channel_id).single(),
+    db().from("vod_parts").select("*").or(`vod.eq.${found.vod},state.in.(waiting,cutting)`).limit(500),
+  ]);
+  if (channel.error) failed(channel.error);
+  if (parts.error) failed(parts.error);
+  return { part: found, channel: channel.data as VodChannel, parts: (parts.data ?? []) as VodPart[] };
+}
+
+/** A new part (no `id`), or a part not yet sent moved. Returns its id. */
+export async function savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string; chat?: boolean }): Promise<string> {
+  const { data, error } = await db().rpc("save_vod_part", {
+    channel,
+    vod,
+    stream,
+    part: part.id ?? null,
+    start_s: Math.round(part.start),
+    end_s: Math.round(part.end),
+    label: part.label,
+  });
+  if (error) failed(error);
+  if (part.chat !== undefined) {
+    const { error: chatError } = await db().from("vod_parts").update({ chat: part.chat }).eq("id", data as string);
+    if (chatError) failed(chatError);
+  }
+  return data as string;
+}
+
+export async function dismissParts(ids: readonly string[], dismissed: boolean): Promise<void> {
+  if (!ids.length) return;
+  const { error } = await db().rpc("dismiss_vod_parts", { parts: ids, dismissed });
+  if (error) failed(error);
+}
+
+export async function deletePart(id: string): Promise<void> {
+  const { error } = await db().from("vod_parts").delete().eq("id", id);
+  if (error) failed(error);
+}
+
+/** Sends a part: counted against the month's streams, then cut and scheduled by the server. */
+export async function publishPart(part: string, post: QueuedPost): Promise<void> {
+  const { error } = await db().rpc("queue_vod_part", { part, post });
+  if (error) failed(error);
+  // Only to start sooner: the server also looks every few seconds.
+  void clips("kick", { method: "POST" }).catch(() => {});
+}
+
+/** Whether the YouTube account may post videos over 15 minutes, as YouTube says now. */
+export async function youtubeLongUploads(account: string): Promise<LongUploads> {
+  if (inGuestMode()) return "allowed";
+  return (await askYouTube<{ longUploads?: LongUploads }>("youtube/long-uploads", { connectionId: account })).longUploads ?? "unknown";
+}
+
+const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
+
+/**
+ * The streams counted and how many the plan sends, as private.take_vod_stream counts them: this month's, or
+ * on Free (`ever`) every stream ever, as Free sends one to try.
+ */
+export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[]; ever: boolean }> {
+  const plan = await db().from("user_data").select("access_level,trial_until").eq("id", userId).maybeSingle();
+  const level = plan.data?.access_level ?? 1;
+  const trial = Date.parse(plan.data?.trial_until ?? "") > Date.now();
+  const ever = level <= 1 && !trial;
+  const query = db().from("vod_usage").select("vod").eq("user_id", userId);
+  const usage = await (ever ? query : query.eq("month", thisMonth()));
+  if (usage.error) failed(usage.error);
+  return { allowance: allowanceOf(level, trial), counted: [...new Set((usage.data ?? []).map((row) => row.vod))], ever };
+}
+
+/**
+ * When `error` is the month's streams running out, opens the dialog that offers more and says so; the caller shows
+ * any other error itself. Free and a trial are offered a plan, a paid plan the next one up.
+ */
+export function vodsOutShown(error: unknown): boolean {
+  if (!(error instanceof VodError) || error.code !== "vod_month_spent") return false;
+  const allowance = error.allowance ?? 0;
+  void (async () => {
+    const person = supabase ? (await supabase.auth.getSession()).data.session?.user.id : undefined;
+    const plan = person ? await db().from("user_data").select("access_level,trial_until").eq("id", person).maybeSingle() : null;
+    showClipsOut(vodsOut(allowance, plan?.data?.access_level ?? 1, plan?.data?.trial_until));
+  })().catch(() => showClipsOut(vodsOut(allowance, 2, null)));
+  return true;
+}
+
+/** Which offer a month's spent streams get: a trial starts its plan, Free tries Creator, a paid plan sees the next one up. */
+export function vodsOut(allowance: number, level: number, trialUntil: string | null | undefined, now = new Date()): ClipsOut {
+  if (Date.parse(trialUntil ?? "") > now.getTime()) return { code: "vods_trial_spent", allowance, until: trialUntil! };
+  if (level <= 1) return { code: "vods_free_spent", allowance };
+  return { code: "vods_month_spent", allowance, resets: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString() };
+}
+
+/** Streams a calendar month (UTC) on this plan. */
+function allowanceOf(level: number, trial: boolean): number {
+  const streams = planOfLevel(level).vodStreams;
+  return trial ? Math.min(streams, TRIAL_VOD_STREAMS) : streams;
+}
+
+/** "3h 12m" or "45m". */
+export function lengthOf(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(minutes / 60);
+  return h ? (minutes % 60 ? t("{h}h {m}m", { h, m: minutes % 60 }) : t("{h}h", { h })) : t("{m}m", { m: minutes });
+}
+
+/** Days until Twitch deletes the broadcast; null when Twitch didn't say. */
+export function daysLeft(expiresAt: string | null | undefined, now = Date.now()): number | null {
+  const at = Date.parse(expiresAt ?? "");
+  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - now) / 86_400_000)) : null;
+}
+
+const SHORTEST_CATEGORY = 5 * 60;
+const SHORTEST_TAIL = 10 * 60;
+
+export type VodRange = { start: number; end: number; label: string };
+
+function evenly(start: number, end: number, label: string): VodRange[] {
+  const count = Math.max(1, Math.ceil((end - start) / LONGEST_PART));
+  const size = (end - start) / count;
+  return Array.from({ length: count }, (_, index) => ({ start: Math.round(start + index * size), end: index === count - 1 ? end : Math.round(start + (index + 1) * size), label }));
+}
+
+/** Where a part added by hand starts out: from where the stream's parts so far end (or its waiting screen) to where the game changes. */
+export function nextPart(seconds: number, chapters: readonly Chapter[], partEnds: readonly number[], waitingEnds: number | null): { start: number; end: number } {
+  const length = Math.round(seconds);
+  const first = Math.min(waitingEnds ?? 0, Math.max(0, length - 60));
+  const after = Math.max(first, ...partEnds);
+  const start = after <= length - 60 ? after : first;
+  const game = chapters.find((chapter) => chapter.start <= start && start < chapter.end)?.game;
+  const change = chapters.find((chapter) => chapter.start >= start + 60 && chapter.game !== game)?.start ?? length;
+  return { start, end: Math.min(length, change, start + LONGEST_PART) };
+}
+
+/** Videos of the lengths asked for, one after another from `from`; whatever is left of the stream is the last. */
+export function splitByLengths(seconds: number, from: number, lengths: readonly number[]): VodRange[] {
+  const length = Math.round(seconds);
+  if (length < 1) return [];
+  let start = Math.max(0, Math.min(Math.round(from), length - 60));
+  const parts: VodRange[] = [];
+  for (const each of lengths) {
+    if (length - start < 60) break;
+    const end = Math.min(length, start + Math.min(LONGEST_PART, Math.max(60, Math.round(each))));
+    parts.push({ start, end, label: "" });
+    start = end;
+  }
+  const last = parts.at(-1);
+  if (start >= length) return parts;
+  if (last && length - start < SHORTEST_TAIL && length - last.start <= LONGEST_PART) last.end = length;
+  else parts.push(...evenly(start, length, ""));
+  return parts;
+}
+
+/** As services/clips/vods.mjs splits a stream for automatic replays. */
+export function splitStream(seconds: number, chapters: readonly Chapter[], split: VodSplit, hours: number): VodRange[] {
+  const length = Math.round(seconds);
+  if (length < 1) return [];
+  if (split === "hours") {
+    const step = Math.min(LONGEST_PART, Math.min(12, Math.max(1, Math.round(hours) || 2)) * 3600);
+    const parts: VodRange[] = [];
+    for (let start = 0; start < length; start += step) parts.push({ start, end: Math.min(length, start + step), label: "" });
+    const tail = parts.at(-1)!;
+    if (parts.length > 1 && tail.end - tail.start < SHORTEST_TAIL && tail.end - parts.at(-2)!.start <= LONGEST_PART) {
+      parts.pop();
+      parts.at(-1)!.end = length;
+    }
+    return parts;
+  }
+  if (split === "category" && chapters.length) {
+    const kept: { start: number; end: number; game: string }[] = [];
+    for (const chapter of chapters) {
+      const start = Math.max(0, Math.min(length, chapter.start));
+      const end = Math.max(start, Math.min(length, chapter.end));
+      if (end <= start) continue;
+      const last = kept.at(-1);
+      if (last && (last.game === chapter.game || end - start < SHORTEST_CATEGORY)) last.end = end;
+      else if (last && last.end - last.start < SHORTEST_CATEGORY) Object.assign(last, { end, game: chapter.game });
+      else kept.push({ start, end, game: chapter.game });
+    }
+    return kept.flatMap((chapter) => evenly(chapter.start, chapter.end, chapter.game));
+  }
+  return evenly(0, length, "");
+}

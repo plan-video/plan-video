@@ -11,6 +11,7 @@ export const KINDS = {
   posts: { post_alerts_enabled: false },
   clips: { clips_ready_email: "never" },
   notes: { founder_notes_enabled: false },
+  vods: { vod_review_enabled: false },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

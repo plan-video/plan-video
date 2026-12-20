@@ -2,9 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
-import type { Plugin } from "vite";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import type { Plugin, ViteDevServer } from "vite";
 
 import { clipsDir, importPrivate } from "./private-services";
 import { devQueue, scanSetup } from "./scan-dev";
@@ -13,6 +16,15 @@ import { serverEnv } from "./server-env";
 type Handle = (req: IncomingMessage, res: ServerResponse, env: Record<string, unknown>) => Promise<void>;
 type Failure = new (...args: never[]) => Error & { status: number; body?: unknown };
 type Clips = { [name: string]: unknown; json(res: ServerResponse, status: number, body: unknown): void; memoryQueue(): unknown; Refused: Failure; StreamError: Failure };
+type Bucket = { get(key: string): Promise<Response | null>; put(key: string, body: string | Uint8Array, type?: string): Promise<void>; remove(key: string): Promise<void> };
+type VodDatabase = { hearing: unknown };
+type Hearing = { look(): void; stop(): void };
+type VodJobs = { vodDatabase(env: Record<string, unknown>): VodDatabase };
+type VodHear = {
+  startHearing(options: { db: unknown; holder: string; hear: (job: unknown, options: { hold: unknown }) => Promise<unknown> }): Hearing;
+  hearStream(job: unknown, options: { env: Record<string, unknown>; bucket: Bucket; hold: unknown }): Promise<unknown>;
+};
+type VodWork = { db: VodDatabase; look(): void };
 
 const ROUTES: Record<string, string> = {
   "/api/clips/scan": "handleScan",
@@ -40,8 +52,11 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
     name: "plan-clips",
     async configureServer(server) {
       const clips = await importPrivate<Clips>(join(clipsDir(envDir), "handler.mjs"), server);
+      const vods = await startDevHearing(server, envDir, mode);
       server.middlewares.use((req, res, next) => {
-        const route = ROUTES[req.url?.split("?")[0] ?? ""];
+        const path = req.url?.split("?")[0] ?? "";
+        // VOD Studio's files go to R2, which no dev server reaches: those routes say it isn't set up here, unless HEAR_VODS is on.
+        const route = ROUTES[path] ?? (path.startsWith("/api/clips/vods/") ? "handleVods" : undefined);
         if (!route) {
           next();
           return;
@@ -63,10 +78,12 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           queue: devQueue(envFile, clips.memoryQueue),
           transcribeUrl: `${self}/api/transcribe`,
           agentUrl: `${self}/api/agent/moments`,
+          sectionsUrl: `${self}/api/agent/vod-moments`,
           ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",
           ffprobe: envFile.FFPROBE?.trim() || "ffprobe",
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",
           ytdlpCookies: envFile.YTDLP_COOKIES?.trim() || "",
+          ...(vods && { bucket: vods.bucket, vodWork: vods.work }),
         };
         const handle = clips[route] as Handle;
         void handle(req, res, env).catch((error: unknown) => {
@@ -75,6 +92,64 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           else clips.json(res, 500, { error: error instanceof Error ? error.message : "Finding clips failed" });
         });
       });
+    },
+  };
+}
+
+// VOD Studio hears streams on the clips server, which takes them from the real database with SCAN_KEY. With
+// HEAR_VODS=true too, this dev server hears them instead and keeps what it heard in a folder, not R2.
+async function startDevHearing(server: ViteDevServer, envDir: string, mode: string): Promise<{ bucket: Bucket; work: VodWork } | null> {
+  const envFile = serverEnv(mode, envDir);
+  if (envFile.HEAR_VODS?.trim() !== "true") return null;
+  const scanKey = envFile.SCAN_KEY?.trim();
+  if (!scanKey) {
+    server.config.logger.warn("VOD Studio: HEAR_VODS needs the clips server's SCAN_KEY in server.env.");
+    return null;
+  }
+  const jobs = await importPrivate<VodJobs>(join(clipsDir(envDir), "vod-jobs.mjs"), server);
+  const hear = await importPrivate<VodHear>(join(clipsDir(envDir), "vod-hear.mjs"), server);
+  if (!jobs || jobs instanceof Error || !hear || hear instanceof Error) return null;
+
+  const bucket = folderBucket(join(tmpdir(), "plan-video-vods"));
+  const env: Record<string, unknown> = {
+    supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
+    supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
+    scanKey,
+    ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",
+  };
+  const db = jobs.vodDatabase(env);
+  let hearing: Hearing | null = null;
+  const start = () => {
+    const port = (server.httpServer?.address() as AddressInfo | null)?.port ?? server.config.server.port ?? 5173;
+    const self = `http://localhost:${port}`;
+    Object.assign(env, { transcribeUrl: `${self}/api/transcribe`, sectionsUrl: `${self}/api/agent/vod-moments` });
+    hearing = hear.startHearing({ db: db.hearing, holder: `dev-${process.pid}`, hear: (job, { hold }) => hear.hearStream(job, { env, bucket, hold }) });
+    server.config.logger.info("VOD Studio: this dev server hears waiting streams (HEAR_VODS=true).");
+  };
+  if (server.httpServer?.listening) start();
+  else server.httpServer?.once("listening", start);
+  server.httpServer?.once("close", () => hearing?.stop());
+  return { bucket, work: { db, look: () => hearing?.look() } };
+}
+
+/** R2's get, put and remove, on files under `root`. */
+function folderBucket(root: string): Bucket {
+  const at = (key: string) => {
+    const path = resolve(root, key);
+    if (!path.startsWith(root + sep)) throw new Error(`${key} isn't a file in the dev bucket`);
+    return path;
+  };
+  return {
+    async get(key) {
+      const bytes = await readFile(at(key)).catch(() => null);
+      return bytes && new Response(bytes);
+    },
+    async put(key, body) {
+      await mkdir(dirname(at(key)), { recursive: true });
+      await writeFile(at(key), body);
+    },
+    async remove(key) {
+      await rm(at(key), { force: true });
     },
   };
 }

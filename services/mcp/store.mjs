@@ -13,7 +13,10 @@ const COPY_MS = 120_000;
 const PUBLISHER_MS = 30_000;
 const NOT_YET = "plan.video is being updated. Try again in a few minutes.";
 /** Raised by the agent_* functions and the posts table's rules with words meant for the agent. */
-const OWN_CODES = new Set(["28000", "42501", "22023", "P0002", "P0001", "54000"]);
+const OWN_CODES = new Set(["28000", "42501", "22023", "P0002", "P0001", "54000", "55000"]);
+/** Twitch through services/clips can take a while for a channel it hasn't read lately; asking for a moment longer. */
+const CLIPS_MS = 30_000;
+const ASK_MS = 120_000;
 
 async function answer(response) {
   const text = await response.text();
@@ -27,7 +30,7 @@ async function answer(response) {
 /** The workspace the publisher acts in, which it checks the agent's person is in. */
 const teamOf = (scope) => ({ owner: scope.owner, workspace: scope.workspace });
 
-export function createStore({ supabaseUrl, anonKey, storageUrl, publisherUrl, token, fetch: fetchImpl = fetch }) {
+export function createStore({ supabaseUrl, anonKey, storageUrl, publisherUrl, clipsUrl, token, fetch: fetchImpl = fetch }) {
   async function rpc(name, args) {
     let response;
     try {
@@ -67,8 +70,53 @@ export function createStore({ supabaseUrl, anonKey, storageUrl, publisherUrl, to
     throw new Error(typeof found?.error === "string" && found.error ? found.error : "plan.video couldn't do that.");
   }
 
+  /** services/clips' VOD Studio routes, which take the connector's token for these alone. */
+  async function clips(route, { method = "GET", query, body, ms = CLIPS_MS } = {}) {
+    let response;
+    try {
+      response = await fetchImpl(`${clipsUrl}/api/clips/vods/${route}${query ? `?${new URLSearchParams(query)}` : ""}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(ms),
+      });
+    } catch {
+      throw new Error("VOD Studio can't be reached right now. Try again in a minute.");
+    }
+    const found = await answer(response);
+    if (response.ok) return found ?? {};
+    if (response.status === 404 && !found?.error) throw new Error(NOT_YET);
+    throw new Error(typeof found?.error === "string" && found.error ? found.error : "VOD Studio couldn't do that. Try again in a minute.");
+  }
+
+  /** Only to start sooner: services/clips also looks every few seconds. */
+  const kick = () => clips("kick", { method: "POST", body: {} }).catch(() => {});
+
   return {
     context: () => rpc("agent_context", {}),
+
+    vodStudio: (workspace) => rpc("agent_vod_studio", { workspace }),
+
+    vodBroadcasts: async (login) => (await clips("channel", { query: { login } })).streams ?? [],
+
+    async hearVod(workspace, channel, vod, stream, seconds) {
+      await rpc("agent_hear_vod_stream", { workspace, channel, vod, stream, seconds });
+      void kick();
+    },
+
+    askVod: async (stream, question) => (await clips("ask", { method: "POST", body: { stream, question }, ms: ASK_MS })).moments ?? [],
+
+    saveVodPart: (workspace, channel, vod, stream, part) =>
+      rpc("agent_save_vod_part", { workspace, channel, vod, stream, part: part.id ?? null, start_s: part.start, end_s: part.end, label: part.label }),
+
+    async queueVodPart(workspace, part, post) {
+      await rpc("agent_queue_vod_part", { workspace, part, post });
+      void kick();
+    },
+
+    vodThumbnail: async (workspace, part, media) => {
+      await clips("thumbnail-from", { method: "POST", body: { workspace, part, media } });
+    },
 
     posts: (scope, filter) =>
       rpc("agent_posts", {

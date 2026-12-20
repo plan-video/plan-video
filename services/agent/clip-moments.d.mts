@@ -15,4 +15,4 @@ export type HandleMoments = (req: IncomingMessage, res: ServerResponse, env: Mom
 
 export const kit: Record<string, unknown>;
 
-export function loadMoments(url: URL): Promise<HandleMoments | null>;
+export function loadMoments(url: URL, name?: string): Promise<HandleMoments | null>;

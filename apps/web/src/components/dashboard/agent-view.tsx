@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Index, Match, Show, Switch, createEffect, createSignal } from "solid-js";
+import { For, Index, Match, Show, Switch, createEffect, createSignal, onCleanup } from "solid-js";
 import ArrowUpLucide from "lucide-solid/icons/arrow-up";
 import AtSignLucide from "lucide-solid/icons/at-sign";
 import CheckLucide from "lucide-solid/icons/check";
@@ -19,6 +19,7 @@ import XLucide from "lucide-solid/icons/x";
 import { toast } from "somoto";
 
 import { Markdown } from "@/agent-chat/markdown";
+import { AgentMoments } from "@/components/dashboard/agent-moments";
 import { confirmButtons, confirmDetail, ConfirmPost, confirmTitle, TikTokConsent } from "@/components/agent-confirm";
 import { Conversation, Shimmer } from "@/ai-editor/elements";
 import { PlaneButton, planeButton } from "@/components/dashboard/plane-button";
@@ -33,6 +34,7 @@ import { droppedFiles } from "@/engine/asset-actions";
 import {
   agentChat,
   chatItems,
+  chatShownBy,
   confirmAgentAction,
   deleteAgentChat,
   draftMedia,
@@ -262,6 +264,18 @@ function MediaThumb(props: { item: MediaItem; onRemove?: () => void }) {
   );
 }
 
+/** plan.video's own line, not the person's: the Assistant answers it by itself. */
+function Heard(props: { item: Extract<ChatItem, { kind: "heard" }> }) {
+  return (
+    <p class="flex items-center gap-2.5 text-[12px] leading-5 text-(--plane-text-tertiary)">
+      <StepMark status={props.item.failed ? "error" : "done"} />
+      <span class="min-w-0 truncate">
+        {props.item.failed ? t("Couldn't listen to {title}", { title: props.item.title }) : t("Finished listening to {title}", { title: props.item.title })}
+      </span>
+    </p>
+  );
+}
+
 function UserMessage(props: { item: Extract<ChatItem, { kind: "user" }> }) {
   const media = () => props.item.media.map((id) => mediaItems().find((item) => item.id === id)).filter((item): item is MediaItem => !!item);
   return (
@@ -339,6 +353,7 @@ function Answer(props: { item: Extract<ChatItem, { kind: "answer" }>; last: bool
           </Switch>
         )}
       </Index>
+      <For each={props.item.moments}>{(list) => <AgentMoments list={list} />}</For>
       <Show when={working() && agentChat.confirm}>{(confirm) => <ConfirmCard confirm={confirm()} />}</Show>
       <Show when={!working() && text()}>
         <div
@@ -605,7 +620,7 @@ export function AssistantChat(props: { compact?: boolean }) {
   void loadMediaLibrary();
 
   const items = () => chatItems();
-  const sent = () => items().filter((item) => item.kind === "user").length;
+  const sent = () => items().filter((item) => item.kind !== "answer").length;
   const lastIsAnswer = () => items()[items().length - 1]?.kind === "answer";
   const canRetry = () => !agentChat.busy && !!agentChat.error && !lastIsAnswer();
   const fresh = () => !agentChat.opening && !agentChat.busy && !agentChat.error && !items().length;
@@ -649,12 +664,13 @@ export function AssistantChat(props: { compact?: boolean }) {
                   <Switch>
                     <Match when={item.kind === "user" && item}>{(entry) => <UserMessage item={entry()} />}</Match>
                     <Match when={item.kind === "answer" && item}>{(entry) => <Answer item={entry()} last={index() === items().length - 1} />}</Match>
+                    <Match when={item.kind === "heard" && item}>{(entry) => <Heard item={entry()} />}</Match>
                   </Switch>
                 )}
               </For>
             </Show>
             <Show when={agentChat.busy && !lastIsAnswer()}>
-              <Answer item={{ kind: "answer", key: "live", parts: [], changed: false }} last />
+              <Answer item={{ kind: "answer", key: "live", parts: [], changed: false, moments: [] }} last />
             </Show>
             <Show when={agentChat.error}>
               {(error) => (
@@ -691,5 +707,6 @@ export function AssistantChat(props: { compact?: boolean }) {
 }
 
 export function DashboardAgentView() {
+  onCleanup(chatShownBy(() => true));
   return <AssistantChat />;
 }

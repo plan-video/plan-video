@@ -1,0 +1,137 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { createContext, useContext } from "solid-js";
+
+import { appRoute } from "@/hooks/use-project-route";
+import { intlLocale, t } from "@/lib/i18n";
+import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
+
+import type { Storyboard } from "@/lib/stream-clips";
+import type { ThumbSources } from "@/lib/vod-thumbnail";
+
+export type VodTab = "publish" | "streams";
+
+export type VodContext = {
+  userId(): string | undefined;
+  workspace(): string;
+  channels(): VodChannel[];
+  channel(): VodChannel | null;
+  parts(): VodPart[];
+  /** Streams heard, or being heard, for their moments. */
+  streams(): VodStream[];
+  moments(): VodMoment[];
+  refresh(): Promise<void>;
+  saveSettings(patch: Partial<VodSettings>): Promise<void>;
+  setAutomatic(on: boolean): Promise<void>;
+  remove(channel: VodChannel): Promise<void>;
+  used(): number;
+  allowance(): number;
+  /** On Free: the allowance is one stream ever, not a month's. */
+  ever(): boolean;
+  /** `cut`: a part's id, or "new", open in the cutting view; it closes whenever anything else changes. `at: "found"` scrolls a stream's page to what was found in it, once. */
+  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null; at?: "found" | null }): void;
+};
+
+export const VodCtx = createContext<VodContext>();
+
+export function useVods(): VodContext {
+  const found = useContext(VodCtx);
+  if (!found) throw new Error("VOD Studio's pieces need its page around them.");
+  return found;
+}
+
+export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "title" | "description" | "privacy">> = {
+  split: "whole",
+  hours: 3,
+  title: "{title} | {part}",
+  description: "",
+  privacy: "public",
+};
+
+export const settingsOf = (channel: VodChannel | null) => ({ ...DEFAULT_SETTINGS, ...(channel?.settings ?? {}) });
+
+/** "8 days ago", as Twitch says it under a past broadcast. */
+export function agoOf(iso: string | null | undefined, now = Date.now()): string {
+  const at = Date.parse(iso ?? "");
+  if (!Number.isFinite(at)) return "";
+  const format = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
+  const minutes = Math.round((at - now) / 60_000);
+  if (minutes > -60) return format.format(Math.min(-1, minutes), "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours > -24) return format.format(hours, "hour");
+  const days = Math.round(hours / 24);
+  if (days > -30) return format.format(days, "day");
+  const months = Math.round(days / 30.44);
+  return months > -12 ? format.format(months, "month") : format.format(Math.round(days / 365.25), "year");
+}
+
+export function dayOf(iso: string | null | undefined): string {
+  const at = Date.parse(iso ?? "");
+  return Number.isFinite(at) ? new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: "numeric" }).format(at) : "";
+}
+
+/** Parts of the same broadcast that are still meant to go out, in order. */
+export const siblingsOf = (part: VodPart, parts: readonly VodPart[]) => parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);
+
+/** What {title}, {game}, {date}, {part} and {channel} become for one part. */
+export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label" | "stream" | "start_s">, channel: VodChannel | null, parts: readonly VodPart[]): TitleFacts {
+  const siblings = parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);
+  const index = siblings.findIndex((other) => other.id === part.id);
+  return {
+    title: part.stream.title?.trim() || t("Stream"),
+    game: part.label || part.stream.game || "",
+    date: dayOf(part.stream.createdAt),
+    part: siblings.length > 1 ? t("Part {n}", { n: (index < 0 ? siblings.length : index) + 1 }) : "",
+    channel: channel?.twitch_name || channel?.twitch_login || "",
+  };
+}
+
+/** A moment opens in the cutting view under this `cut`, until it's saved as a part. */
+export const momentCut = (moment: Pick<VodMoment, "id">) => `moment-${moment.id}`;
+export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment-") ? cut.slice("moment-".length) : null);
+
+/** New post, set to send this part to YouTube. */
+export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&vod=${encodeURIComponent(part.id)}`;
+
+/** Frames come from the part's own stretch of the broadcast. */
+const boards = new Map<string, Promise<Storyboard | null>>();
+function storyboardOf(vod: string): Promise<Storyboard | null> {
+  let found = boards.get(vod);
+  if (!found) {
+    found = broadcastDetail(vod).then(
+      (detail) => detail.stream.storyboard ?? null,
+      () => (boards.delete(vod), null),
+    );
+    boards.set(vod, found);
+  }
+  return found;
+}
+
+export function sourcesOf(vod: string | null, start: number, end: number): ThumbSources {
+  return {
+    span: vod && end > start ? { start, end } : null,
+    storyboard: () => (vod ? storyboardOf(vod) : Promise.resolve(null)),
+    frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
+    picture: (id) => pictureOf(id),
+  };
+}
+
+/** How a part is getting on, in a few words. */
+export function stateOf(part: VodPart): string {
+  switch (part.state) {
+    case "waiting":
+      return t("Waiting to be cut");
+    case "cutting":
+      return part.progress ? t("Cutting · {share}%", { share: Math.round(part.progress * 100) }) : t("Cutting");
+    case "done":
+      return part.cleared_at ? t("Sent") : t("Scheduled");
+    case "failed":
+      return part.error || t("Couldn't be cut");
+    case "dismissed":
+      return t("Dismissed");
+    default:
+      return t("Ready to publish");
+  }
+}

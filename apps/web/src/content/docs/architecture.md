@@ -71,7 +71,7 @@ Nothing on the internet reaches the publisher directly. The [gateway](/docs/serv
 
 An agent adds `https://your-domain.com/mcp`. The `mcp` service points it to Supabase's OAuth server, where the agent registers itself and the person signs in and allows it on `/oauth/consent`.
 
-When the agent calls a tool, such as `schedule_post`, `mcp` runs it with the same rules as the dashboard, using the agent's own token. That token reaches only the `agent_*` database functions, `storage`'s copy of a library file onto a post, and the publisher's routes for sending a post now and reading networks. Each of them asks the database whose token it is and which workspace that person has open. Nothing needs plan.video open in a browser, and posts go out from the publisher.
+When the agent calls a tool, such as `schedule_post`, `mcp` runs it with the same rules as the dashboard, using the agent's own token. That token reaches only the `agent_*` database functions, `storage`'s copy of a library file onto a post, the publisher's routes for sending a post now and reading networks, and VOD Studio's routes in `clips` for a channel's streams, asking for a moment and a part's thumbnail. Each of them asks the database whose token it is and which workspace that person has open. Nothing needs plan.video open in a browser, and posts go out from the publisher.
 
 ## Where the secrets are
 

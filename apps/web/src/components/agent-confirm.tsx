@@ -20,6 +20,7 @@ const TITLES = {
   update_post: msg("Save the changes to this post?"),
   publish_post: msg("Publish this post now?"),
   delete_post: msg("Delete this post?"),
+  publish_vod_part: msg("Send this part to YouTube?"),
 } as const;
 
 export const confirmTitle = (request: ConfirmRequest) => t(TITLES[request.tool]);
@@ -27,6 +28,7 @@ export const confirmTitle = (request: ConfirmRequest) => t(TITLES[request.tool])
 export function confirmDetail(request: ConfirmRequest): string {
   if (request.tool === "publish_post") return t("It goes out right away, and can't be taken back from here.");
   if (request.tool === "delete_post") return t("It comes off your calendar for good.");
+  if (request.tool === "publish_vod_part" && !request.day) return t("It goes out as soon as it's cut from the stream.");
   if (request.leavesSchedule) return t("It comes off the schedule and won't go out on its own.");
   if (request.soon) return t("It goes out in a few minutes.");
   if (request.tiktok) return t("It goes to your TikTok profile.");
@@ -37,6 +39,7 @@ export function confirmButtons(request: ConfirmRequest): { yes: string; no: stri
   if (request.tool === "publish_post") return { yes: t("Publish"), no: t("Don't publish") };
   if (request.tool === "delete_post") return { yes: t("Delete"), no: t("Keep it") };
   if (request.tool === "update_post") return { yes: t("Save"), no: t("Don't save") };
+  if (request.tool === "publish_vod_part") return { yes: t("Send"), no: t("Don't send") };
   return { yes: t("Schedule"), no: t("Don't schedule") };
 }
 

@@ -63,6 +63,8 @@ const RESOURCE = `${PUBLIC_URL}${MCP_PATH}`;
 const STORAGE_URL = (env.STORAGE_URL || "http://127.0.0.1:8788").replace(/\/$/, "");
 // The gateway in front of the publisher (services/gateway).
 const PUBLISHER_URL = (env.PUBLISHER_URL || "http://127.0.0.1:8798").replace(/\/$/, "");
+// services/clips, for VOD Studio: on this server, or its own (CLIPS_URL).
+const CLIPS_URL = (env.CLIPS_URL || "http://127.0.0.1:8800").replace(/\/$/, "");
 const OPENAI_CHALLENGE = (env.OPENAI_APPS_CHALLENGE || "").trim();
 const METADATA_URL = `${PUBLIC_URL}/.well-known/oauth-protected-resource${MCP_PATH}`;
 
@@ -87,7 +89,7 @@ const SERVER_CARD = JSON.stringify({
 
 const auth = createAuth({ supabaseUrl: env.SUPABASE_URL, supabaseAnonKey: env.SUPABASE_ANON_KEY });
 const postingFor = (token) =>
-  createPostingTools(createStore({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, storageUrl: STORAGE_URL, publisherUrl: PUBLISHER_URL, token }), { site: PUBLIC_URL });
+  createPostingTools(createStore({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY, storageUrl: STORAGE_URL, publisherUrl: PUBLISHER_URL, clipsUrl: CLIPS_URL, token }), { site: PUBLIC_URL });
 
 // Rate limits live in memory: a restart only forgives a few minutes.
 

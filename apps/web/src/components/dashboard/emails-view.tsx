@@ -16,6 +16,7 @@ import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, Das
 const SWITCHES: readonly EmailPreferenceColumn[] = [
   "post_alerts_enabled",
   "founder_notes_enabled",
+  "vod_review_enabled",
   "product_updates_enabled",
   "marketing_announcements_enabled",
 ];
@@ -50,6 +51,7 @@ export function DashboardEmailsView() {
   const saved = (column: EmailPreferenceColumn) => {
     if (column === "post_alerts_enabled") return auth.postAlertsEnabled();
     if (column === "founder_notes_enabled") return auth.founderNotesEnabled();
+    if (column === "vod_review_enabled") return auth.vodReviewEnabled();
     if (column === "product_updates_enabled") return auth.productUpdatesEnabled();
     return auth.marketingAnnouncementsEnabled();
   };
@@ -100,7 +102,7 @@ export function DashboardEmailsView() {
       </DashboardSurfaceCard>
 
       <DashboardSurfaceSection title={t("Posts")}>
-        {switchRow("post_alerts_enabled", t("Post problems"), t("When a scheduled post doesn't go out or an account's login runs out."))}
+        {switchRow("post_alerts_enabled", t("Post problems"), t("When a scheduled post or a VOD Studio part doesn't go out, or an account's login runs out."))}
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title="Clip Studio">
@@ -127,6 +129,10 @@ export function DashboardEmailsView() {
             </SelectPortal>
           </Select>
         </div>
+      </DashboardSurfaceSection>
+
+      <DashboardSurfaceSection title="VOD Studio">
+        {switchRow("vod_review_enabled", t("New streams to review"), t("When a channel with automatic replays has a new stream whose parts wait for you."))}
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title={t("From plan.video")}>

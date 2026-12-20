@@ -28,6 +28,7 @@ import { keepThrowawayDomainsFresh } from "./throwaway.mjs";
 import { createTrialThanks } from "./trial-thanks.mjs";
 import { createCheckoutNotes } from "./checkout-notes.mjs";
 import { UNSUBSCRIBE_PATH, createUnsubscribe } from "./unsubscribe.mjs";
+import { createVodReviews } from "./vod-review.mjs";
 import { createWelcomes } from "./welcome.mjs";
 import { blueskyNodeProblem, createBlueskyOAuth } from "./bluesky-oauth.mjs";
 import { createBluesky, useBlueskyOAuth } from "./networks/bluesky.mjs";
@@ -149,6 +150,7 @@ const noticeMailer = own.RESEND_API_KEY ? createMailer({ apiKey: own.RESEND_API_
 const unsubscribe = createUnsubscribe({ db, key: own.TOKEN_KEY, publicUrl });
 const notices = noticeMailer ? createNotices({ db, vault, publicUrl, unsubscribe, mailer: noticeMailer }) : null;
 const clipsReady = noticeMailer ? createClipsReady({ db, publicUrl, unsubscribe, mailer: noticeMailer }) : null;
+const vodReviews = noticeMailer ? createVodReviews({ db, publicUrl, unsubscribe, mailer: noticeMailer }) : null;
 if (!notices) console.warn("[publisher] RESEND_API_KEY isn't set, so failed posts, expiring logins and finished scans aren't emailed");
 // The welcome, trial emails and checkout note are plan.video's own, signed by its founder, so a copy sends them only once WELCOME_FROM is set.
 const founderMailer = own.RESEND_API_KEY && own.WELCOME_FROM ? createMailer({ apiKey: own.RESEND_API_KEY, from: own.WELCOME_FROM }) : null;
@@ -322,7 +324,7 @@ server.listen(SENDER_PORT, HOST, () => {
         // With a key that opens no login, every send would fail: the posts wait for the right key instead.
         paused: () => health.keyWrong(),
         passed: (planned) => planned && passes.passed(),
-        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send(), clipsReady?.send(), nextStreams?.send()]),
+        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send(), clipsReady?.send(), vodReviews?.send(), nextStreams?.send()]),
         passMs: PASS_MS,
         dispatchMs: DISPATCH_MS,
         wakeAfterMs: WAKE_AFTER_MS,
@@ -364,4 +366,5 @@ server.listen(SENDER_PORT, HOST, () => {
   }
   if (adminAlerts) setInterval(adminAlerts.check, 5 * 60_000);
   if (clipsReady) setInterval(() => clipsReady.prune().catch((error) => console.error("[publisher] pruning finished scans failed", error)), 6 * 60 * 60_000);
+  if (vodReviews) setInterval(() => vodReviews.prune().catch((error) => console.error("[publisher] pruning VOD Studio's new streams failed", error)), 6 * 60 * 60_000);
 });

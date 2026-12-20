@@ -1,5 +1,5 @@
 {
-  "instructions": "These tools plan and publish the user's social posts on plan.video, in the workspace open last in their plan.video dashboard at https://plan.video. They work with plan.video closed.\n\nHow to work:\n- Start with social_accounts: it gives the connected accounts, their ids, and the dashboard time zone that every day and time is read in.\n- Check social_schema before writing for a short network such as X or Bluesky. One caption is shared by every network on a post; when networks need different captions, make one post per network.\n- Media comes from the user's media library. Find files with list_media and pass the media id as media, or a list of picture ids to post them together as a carousel. You can't upload files from your side: when the one they want isn't in the library, ask them to add it in the dashboard's Media tab.\n- schedule_post puts a post on the calendar at a day and time, or as a draft. A scheduled post goes out on its own at that time. publish_post sends a post at once and can't be undone: call it only when the user asks to publish now. Ask before deleting a post they didn't point to.\n- TikTok asks the user to accept its terms in plan.video before anything goes to their profile, so you can't put a post there yourself. A TikTok post you schedule is saved as a draft at its day and time: tell the user to open it in plan.video's calendar and press Schedule. publish_post won't send one either: they press Post now in plan.video. Other networks on that post wait with it, so give TikTok a post of its own. When the user has said who can watch and the rest, pass them in tiktok (tiktok_creator lists what the account allows); they can change them in plan.video. tiktok.inbox true sends the video to their TikTok inbox instead, at its time, where they finish it in TikTok.\n- Posts that went out can't be changed, but copy_post makes a new post from any post, with its file and settings, on the day and time asked. When the user refers to posts they made, find them with list_posts rather than asking for the content again.\n- When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.\n- When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.\n- When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.\n- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.",
+  "instructions": "These tools plan and publish the user's social posts on plan.video, in the workspace open last in their plan.video dashboard at https://plan.video. They work with plan.video closed.\n\nHow to work:\n- Start with social_accounts: it gives the connected accounts, their ids, and the dashboard time zone that every day and time is read in.\n- Check social_schema before writing for a short network such as X or Bluesky. One caption is shared by every network on a post; when networks need different captions, make one post per network.\n- Media comes from the user's media library. Find files with list_media and pass the media id as media, or a list of picture ids to post them together as a carousel. You can't upload files from your side: when the one they want isn't in the library, ask them to add it in the dashboard's Media tab.\n- schedule_post puts a post on the calendar at a day and time, or as a draft. A scheduled post goes out on its own at that time. publish_post sends a post at once and can't be undone: call it only when the user asks to publish now. Ask before deleting a post they didn't point to.\n- TikTok asks the user to accept its terms in plan.video before anything goes to their profile, so you can't put a post there yourself. A TikTok post you schedule is saved as a draft at its day and time: tell the user to open it in plan.video's calendar and press Schedule. publish_post won't send one either: they press Post now in plan.video. Other networks on that post wait with it, so give TikTok a post of its own. When the user has said who can watch and the rest, pass them in tiktok (tiktok_creator lists what the account allows); they can change them in plan.video. tiktok.inbox true sends the video to their TikTok inbox instead, at its time, where they finish it in TikTok.\n- Posts that went out can't be changed, but copy_post makes a new post from any post, with its file and settings, on the day and time asked. When the user refers to posts they made, find them with list_posts rather than asking for the content again.\n- When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.\n- When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.\n- When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.\n- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.\n- VOD Studio sends the user's past Twitch streams to YouTube, whole or in parts. Start with vod_streams. vod_moments finds the parts worth a video of their own, or something they ask for, once a stream is heard; hearing one uses one of the month's streams, so say so and listen only when they want its moments. Give each moment's watch link, so they can watch it on Twitch before choosing, and the stream's open link to see them all in VOD Studio. Make a part with save_vod_part, from a moment or a start and end, then send it with publish_vod_part, at a day and time or as soon as it's cut. Its title, description and visibility start from the channel's settings. For a thumbnail, pass a picture from their media library or let YouTube pick: the channel's thumbnail template is drawn in plan.video's own page.",
   "reference": "",
   "tools": [
     {
@@ -811,7 +811,7 @@
     {
       "name": "ask_for_approval",
       "title": "Ask for approval",
-      "description": "Ask for a post to be approved before it goes out, by a client or by the workspace's owner or an admin. It stays on the calendar at its time but off the schedule until it's approved; approving schedules it. Returns the link to send to whoever approves: they approve or ask for changes there without an account. Give the user the link. Comes with paid plans.",
+      "description": "Ask for a post to be approved before it goes out, by a client or by the workspace's owner or an admin. It stays on the calendar at its time but off the schedule until it's approved; approving schedules it. Returns the link to send to whoever approves: they approve or ask for changes there without an account, except where members need approval, where anyone with it can only comment and the owner or an admin approves, signed in. Give the user the link. Comes with paid plans.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -875,6 +875,187 @@
         "title": "Publish post",
         "readOnlyHint": false,
         "destructiveHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "vod_streams",
+      "title": "VOD Studio streams",
+      "description": "List the Twitch channels set up in plan.video's VOD Studio, their latest streams, and the parts made from each. VOD Studio sends a past stream to YouTube, whole or in parts. Call this first, and use the stream ids it returns. It also says how many streams are left this month: each stream counts once, whether it's heard for its moments or any part of it is published.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "description": "Only this Twitch channel, by login. Omit for every channel.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many of each channel's latest streams (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        }
+      },
+      "annotations": {
+        "title": "VOD Studio streams",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "vod_moments",
+      "title": "Find moments in a stream",
+      "description": "The moments of a Twitch stream in VOD Studio worth a video of their own: stories, topics, matches, each with its stretch of the stream and a title. A stream has to be heard first: pass listen true to start, which uses one of this month's streams unless it's already counted (vod_streams says). Hearing takes a few minutes for every hour of stream; call again to see how it's going. Pass ask to find something in particular once it's heard, such as \"when he talks about the referees\": up to three stretches come back, 20 asks a day for each stream.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stream id from vod_streams."
+          },
+          "ask": {
+            "description": "What to find, in a few words.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "listen": {
+            "description": "Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stream"
+        ]
+      },
+      "annotations": {
+        "title": "Find moments in a stream",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "save_vod_part",
+      "title": "Cut a part",
+      "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stream id from vod_streams."
+          },
+          "moment": {
+            "description": "A moment id from vod_moments: the part takes its stretch and title.",
+            "type": "string"
+          },
+          "start": {
+            "description": "Where it starts, as h:mm:ss or seconds.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "end": {
+            "description": "Where it ends, as h:mm:ss or seconds.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "label": {
+            "description": "What it's about. Fills {game} in the channel's title, and shows in VOD Studio.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "part": {
+            "description": "An existing part's id, to move it instead of making one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stream"
+        ]
+      },
+      "annotations": {
+        "title": "Cut a part",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "publish_vod_part",
+      "title": "Publish a part to YouTube",
+      "description": "Send a part from VOD Studio to YouTube. plan.video cuts it from the Twitch stream, then it goes out at the day and time given, or as soon as it's cut when they're left out, and shows on the calendar. Title, description and visibility start from the channel's settings in VOD Studio; pass them to change them for this video. Its stream counts against this month's streams if it isn't already.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A part id from vod_streams or save_vod_part."
+          },
+          "title": {
+            "description": "The YouTube title, up to 100 characters. Defaults to the channel's title in VOD Studio.",
+            "type": "string",
+            "maxLength": 100
+          },
+          "description": {
+            "description": "The YouTube description. Defaults to the channel's.",
+            "type": "string",
+            "maxLength": 5000
+          },
+          "privacy": {
+            "description": "Who can watch. Defaults to the channel's.",
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted",
+              "private"
+            ]
+          },
+          "account": {
+            "description": "A YouTube account id from vod_streams. Defaults to the channel's, or the only one connected.",
+            "type": "string"
+          },
+          "day": {
+            "description": "YYYY-MM-DD in the dashboard time zone. Pass with time, or leave both out to send it once it's cut.",
+            "type": "string"
+          },
+          "time": {
+            "description": "HH:MM in that time zone, 24-hour.",
+            "type": "string"
+          },
+          "thumbnail": {
+            "description": "A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail.",
+            "type": "string"
+          },
+          "madeForKids": {
+            "description": "Whether it's made for children, as YouTube asks. Default false.",
+            "type": "boolean"
+          },
+          "tags": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        },
+        "required": [
+          "part"
+        ]
+      },
+      "annotations": {
+        "title": "Publish a part to YouTube",
+        "readOnlyHint": false,
+        "destructiveHint": false,
         "openWorldHint": true
       }
     }

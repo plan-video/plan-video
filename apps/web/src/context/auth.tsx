@@ -59,6 +59,7 @@ type AuthContextValue = {
   marketingAnnouncementsEnabled: Accessor<boolean>;
   postAlertsEnabled: Accessor<boolean>;
   founderNotesEnabled: Accessor<boolean>;
+  vodReviewEnabled: Accessor<boolean>;
   setEmailPreference: (column: EmailPreferenceColumn, enabled: boolean) => Promise<{ error: string | null }>;
   clipsReadyEmail: Accessor<ClipsReadyEmail>;
   setClipsReadyEmail: (choice: ClipsReadyEmail) => Promise<{ error: string | null }>;
@@ -78,7 +79,7 @@ const FREE_CREDITS_QUOTA = 50;
 
 const AuthContext = createContext<AuthContextValue>();
 
-export type EmailPreferenceColumn = 'product_updates_enabled' | 'marketing_announcements_enabled' | 'post_alerts_enabled' | 'founder_notes_enabled';
+export type EmailPreferenceColumn = 'product_updates_enabled' | 'marketing_announcements_enabled' | 'post_alerts_enabled' | 'founder_notes_enabled' | 'vod_review_enabled';
 
 /** When Clip Studio emails that a scan's clips are ready: every time, only when no page saw it finish, or never. */
 export type ClipsReadyEmail = 'always' | 'closed' | 'never';
@@ -253,6 +254,23 @@ export function AuthProvider(props: { children: JSX.Element }) {
     }),
   );
 
+  // And this one.
+  const [vodReview, setVodReview] = createSignal(true);
+  createEffect(
+    on(sessionUserId, (userId) => {
+      setVodReview(true);
+      if (!userId || !supabase) return;
+      void supabase
+        .from('user_data')
+        .select('vod_review_enabled')
+        .eq('id', userId)
+        .single()
+        .then(({ data, error }) => {
+          if (!error && sessionUserId() === userId) setVodReview((data as { vod_review_enabled?: boolean } | null)?.vod_review_enabled ?? true);
+        });
+    }),
+  );
+
   // Read apart as well, so a database without the column still loads the rest.
   const [clipsReadyEmail, setClipsReadyEmailValue] = createSignal<ClipsReadyEmail>('always');
   createEffect(
@@ -311,6 +329,8 @@ export function AuthProvider(props: { children: JSX.Element }) {
           if (typeof alerts === 'boolean') setPostAlerts(alerts);
           const notes = (payload.new as { founder_notes_enabled?: unknown }).founder_notes_enabled;
           if (typeof notes === 'boolean') setFounderNotes(notes);
+          const vods = (payload.new as { vod_review_enabled?: unknown }).vod_review_enabled;
+          if (typeof vods === 'boolean') setVodReview(vods);
           const clipsEmail = (payload.new as { clips_ready_email?: unknown }).clips_ready_email;
           if (isClipsReadyEmail(clipsEmail)) setClipsReadyEmailValue(clipsEmail);
         },
@@ -470,8 +490,9 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
     const { error } = await supabase.rpc('set_email_preference', { preference: column, enabled });
     if (error) return { error: error.message };
-    if (column === 'post_alerts_enabled' || column === 'founder_notes_enabled') {
-      if (sessionUserId() === userId) (column === 'post_alerts_enabled' ? setPostAlerts : setFounderNotes)(enabled);
+    const apart = { post_alerts_enabled: setPostAlerts, founder_notes_enabled: setFounderNotes, vod_review_enabled: setVodReview } as const;
+    if (column in apart) {
+      if (sessionUserId() === userId) apart[column as keyof typeof apart](enabled);
       return { error: null };
     }
     // Realtime brings the row too, but not every project has it on.
@@ -544,6 +565,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
     marketingAnnouncementsEnabled,
     postAlertsEnabled: postAlerts,
     founderNotesEnabled: founderNotes,
+    vodReviewEnabled: vodReview,
     setEmailPreference,
     clipsReadyEmail,
     setClipsReadyEmail,

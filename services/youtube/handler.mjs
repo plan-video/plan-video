@@ -140,7 +140,7 @@ export function failureText(status) {
     copyright: "YouTube rejected it for copyright.",
     duplicate: "YouTube already has this video.",
     inappropriate: "YouTube rejected it.",
-    length: "The video is too long for YouTube.",
+    length: "YouTube turned it down as too long. Unverified channels post up to 15 minutes: verify yours at youtube.com/verify, then delete the video on YouTube and send it again.",
     termsOfUse: "YouTube rejected it under its terms.",
     claim: "YouTube rejected it because of a claim.",
     trademark: "YouTube rejected it for a trademark.",
@@ -203,6 +203,20 @@ async function googleGet(url, accessToken) {
   const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(15_000) });
   const payload = await response.json().catch(() => null);
   return response.ok ? { payload } : { error: explain(payload) };
+}
+
+/** Videos past this length need a channel YouTube has verified by phone. */
+export const UNVERIFIED_SECONDS = 15 * 60;
+const LONG_UPLOADS = new Set(["allowed", "eligible", "disallowed"]);
+
+/**
+ * Whether the channel may post videos over 15 minutes: "allowed", "eligible" (once verified at
+ * youtube.com/verify) or "disallowed"; "unknown" when YouTube doesn't say, which never stops a post.
+ */
+export async function longUploadsFor(accessToken) {
+  const found = await googleGet("https://www.googleapis.com/youtube/v3/channels?part=status&mine=true", accessToken).catch(() => ({ error: "Couldn't reach YouTube." }));
+  const status = found.payload?.items?.[0]?.status?.longUploadsStatus;
+  return { longUploads: LONG_UPLOADS.has(status) ? status : "unknown" };
 }
 
 function count(value) {
@@ -323,7 +337,7 @@ export async function startUpload(accessToken, meta) {
     },
     body: JSON.stringify({
       snippet,
-      status: { privacyStatus: meta.privacy, selfDeclaredMadeForKids: meta.madeForKids },
+      status: { privacyStatus: meta.publishAt ? "private" : meta.privacy, selfDeclaredMadeForKids: meta.madeForKids, ...(meta.publishAt ? { publishAt: meta.publishAt } : {}) },
     }),
   });
   if (!response.ok) return { error: explain(await response.json().catch(() => null)), busy: response.status === 429 || response.status >= 500 };

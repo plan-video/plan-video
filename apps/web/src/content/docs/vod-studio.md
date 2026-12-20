@@ -1,0 +1,120 @@
+VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut into parts, each with its title, description and thumbnail, at the times you pick. Open it from **VOD Studio** in the dashboard's left rail, under Clip Studio.
+
+## Set it up
+
+<Steps>
+  <Step title="Connect YouTube">
+    VOD Studio sends to a YouTube channel you've [connected](/docs/connect-accounts). If you haven't yet, **Connect YouTube** takes you there.
+  </Step>
+  <Step title="Add your Twitch channel">
+    Type your Twitch channel's name or paste its link, pick the YouTube channel under **Sent to**, and press the arrow. You can add up to 10 Twitch channels, each with its own settings: switch between them at the top right, and **+** adds another.
+  </Step>
+  <Step title="Pick how streams are split">
+    In **Settings → VOD Studio** (or the settings button at VOD Studio's top right), choose how each stream is split, and the title, description, visibility and thumbnail each video starts with. Turn on **Automatic replays** to have each new stream wait in **To publish** once it ends.
+  </Step>
+</Steps>
+
+## Publish a stream
+
+**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press **Publish** on a part and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+
+- **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
+- **Schedule** puts it up at a day and time you pick.
+- **Post now** sends it as soon as it's cut from the stream, usually within half an hour.
+
+A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
+
+While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on your [calendar](/docs/calendar) like any other post, and **Download** saves the cut video until shortly after it goes out.
+
+### Knowing when it's done
+
+Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
+
+- **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
+- **A new stream to review**, once a channel with **Automatic replays** has a new stream heard and its parts wait in **To publish**: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+
+## Cut a stream yourself
+
+**Streams** lists your channel's past broadcasts on Twitch, and warns you when Twitch is about to delete one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
+
+- Under **Split this stream** beside the videos, **Whole**, **By category** and **Every few hours** each show how the stream would be split, with the chapters underneath. Pick **Custom** at the bottom of the hours list to choose each video's length yourself, say an hour, then 30 minutes, then two hours: whatever is left of the stream becomes the last video. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
+- Press a video's picture to open it, to change where it starts and ends or put the chat on it. Before you've picked **Use these parts**, opening one keeps the split you're looking at. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there. Beside it are buttons to jump 10 seconds back or forward (**J** and **L**), change the speed from half to double (**<** and **>**), turn the sound off (**M**) and fill the screen (**F**).
+- **Add a part** opens the same view for one of your own, for a moment or a stretch you want on its own.
+- Turn **Chat on the video** on, above the chat, to put the stream's chat on the video as it went, looking as it does on Twitch, with each message for up to 30 seconds. Under it, **Badges** shows or hides the little pictures before people's names, **Size** makes the chat smaller or larger, **Background** puts it on Twitch's dark panel or a see-through one, or straight on the video with an outline around the words (**None**, the default), and **Fade** fades the oldest messages out toward the top. Drag the chat on the video to put it anywhere: it settles at the edges and the middle as you go, and the arrow keys move it too once it's selected. These are the same for every video with chat from that channel. You see it on the video as it plays, and the part goes to YouTube with it. A part with chat takes about as long to make as it lasts, as its video is made afresh, so a 3-hour part is ready about 3 hours after you publish it.
+- Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by.
+
+YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
+
+### Videos over 15 minutes
+
+YouTube only takes videos over 15 minutes from a channel verified with a phone number. If yours isn't, New post says so under the part, with **Verify on YouTube** to do it there (it takes a minute) and **Check again** for when you're back. Until then, parts of 15 minutes or less still go. If YouTube won't let a channel verify, send the stream in parts of 15 minutes or less.
+
+A stream can send up to 24 hours of video in all, enough for the whole stream and its best parts again. Every part counts toward this when it's published, including one that's published again after it failed, and deleting a part doesn't give its time back.
+
+## Moments
+
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments and [games](#games) in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find moments and games** at the top (or **Find every moment** when no game was played).
+
+Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Games**, **Moments** and **You asked** pick which show:
+
+- Press its picture or title to watch it, with the stream's chat beside it. Drag its ends, or type a start and end, to cut it shorter or make it longer, then press **Add to videos** or **Publish**.
+- Or, without watching:
+  - **Publish** opens it in New post, like any part.
+  - **Add to videos** moves it up to the stream's videos, to publish later, and to **To publish**.
+  - **⋯ → Dismiss** hides it.
+
+
+Type in **Ask for a moment** to find something in particular, such as "when I talk about the referees". You get up to three stretches about it, marked **You asked**, or a note that nothing like it came up. You can ask about a stream 20 times a day.
+
+### Waiting screen
+
+Once a stream is heard, VOD Studio knows when you start talking. With **Waiting screen** set to **Cut it**, the stream's first video starts there instead of at 0:00, and the bar shows the waiting screen hatched. **Keep it** starts at 0:00. Set it for each stream on its page, or for every new stream in **Settings → VOD Studio**.
+
+## Games
+
+While it listens, VOD Studio also watches the stream for the matches you play, such as each League of Legends game or Valorant match. Under **Found in this stream**, each match shows as **Game 1**, **Game 2** and on, from its loading screen to its victory or defeat, with **Win** or **Loss** when it was seen, and the bar above the stream shows each as a block. Each has the same **Publish**, **Add to videos** and **Dismiss** as a moment, so you can publish one video per match.
+
+For a stream heard before games were looked for, press **Look for games** under the list: it takes about a minute and doesn't count as another stream. **Look again**, under **Games**, looks once more. It goes by what's on screen, so a match is cut a few seconds early rather than late. Games without separate matches, and quick ones like online chess, have none.
+
+## Thumbnails
+
+Each channel has a thumbnail every video starts with, made in **Settings → VOD Studio**, under **Thumbnail**. Press **Edit thumbnail** and it opens on its own page:
+
+- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
+- **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
+- **Font** sets each line in one of the thumbnail fonts or one of your own: **Add a font…** adds one from a .ttf, .otf, .woff or .woff2 file, saved to your account. **Capitals**, **Slanted** and **Gradient** turn capital letters, the big word's lean and its fade to a lighter colour on or off.
+- **Colour** paints the big word. **Auto** picks a colour that stands out from the background.
+- **Outline** draws a white line, or one in the big word's colour, around your photo, the left side and the character, so they stand out from a busy background.
+- **Border** draws a line around the whole thumbnail, with corners as round as YouTube's, so it stands out among other videos. Pick its colour, then set its **Thickness** and how much it **Glow**s. **None** takes it off.
+- **Your photo** puts you on the right. Add a few photos of yourself, one for each mood, and their background is removed for you. **Auto** takes them in turn, so videos next to each other look different. **None** leaves it off, for when you're already in the background.
+- **Left side** adds someone else, such as a guest or a teammate.
+- **Champion**, **Agent** or **Hero** puts a character from League of Legends, Valorant or Deadlock behind you. The game follows the stream's category, and you can switch it under the heading. Characters named in the title come first, and **Search** finds any other.
+- **Background** is a frame from the stream, or a picture of your own. **Split** puts two side by side, such as what was on screen on the **Left** and you on the **Right**: press a side's frame to pick its moment on the frames under the thumbnail. Drag along the frames under the thumbnail to see it change as you go, and let go on the one you want. The arrows, or the arrow keys, move it a second at a time. **Bright**, **Dim** and **Dark** set how much it's darkened under the words, **Blur** softens it, and **Zoom** moves in closer: drag the frame on its picture, or the background on the thumbnail, to choose what shows. Each side of a split is aimed the same way.
+
+Drag your photo, the left side, the character, the words or the badge to move them, and pull a corner to resize them. They line up with the middle and the edges as you drag; hold **Alt** (**Option** on a Mac) to place them freely. Press one to get **−** and **+** to resize it, **Flip** to mirror it, so you look into the thumbnail, and **Reset** to put it back.
+
+**On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
+
+To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+
+## With an agent
+
+Ask the [Assistant](/docs/assistant), or an [agent you've connected](/docs/agents) such as Claude, to work in VOD Studio for you: "Find where I talk about the referees in yesterday's stream and put it on YouTube, unlisted, tomorrow at 6pm."
+
+It lists your channels' latest streams, finds their moments or something you ask for, makes parts, and sends them to YouTube now or at a time you pick. Each video takes its title, description and visibility from **Settings** unless you ask for others. Hearing a stream for its moments counts it against the month's streams, so it tells you that first.
+
+- The Assistant draws the channel's thumbnail template, as **Publish** does, and asks in the chat before it sends a part.
+- The moments it finds show under its answer: press one's picture to play that stretch of the stream in the chat (in Chrome or Safari; elsewhere it opens on Twitch), or **Make a part** to have it made into one. An agent connected from outside plan.video gives a link to each moment on Twitch, and one to the stream in VOD Studio.
+- When the Assistant starts hearing a stream, it comes back in the same chat with the moments once the stream is heard, as long as plan.video is open. If you're on another page or chat, a note tells you. An agent connected from outside plan.video can't write first: ask it again once the stream is heard.
+- An agent connected from outside plan.video can't draw the template: it uses a picture from your [media library](/docs/media-library) (a JPEG or PNG up to 2 MB), or lets YouTube pick.
+- Like VOD Studio itself, it works in your own workspaces only.
+
+## How many streams
+
+Free sends 1 stream to try, once. Paid plans send a number of streams a month: Creator 30, Pro 100 and Agency 200. A [free trial](/docs/plans-and-billing) sends up to 5. A stream counts once, however many parts it's split into, when its first part is published or it's heard for its moments, whichever comes first. Stopping a part doesn't give the stream back. On paid plans the count starts again on the 1st of each month.
+
+## What it can read
+
+- The stream has to be a past broadcast on Twitch that anyone can watch. Broadcasts for subscribers only can't be read.
+- A Twitch channel's past broadcasts are only there if the streamer keeps them on Twitch, and only until Twitch deletes them, after 7 to 60 days depending on the channel.
+- A stream that's still live can't be split until it's over.

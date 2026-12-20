@@ -182,6 +182,7 @@ node services/billing/scripts/db-key.mjs
 | `PUBLIC_URL` | | Your site's address. It names the server to agents, and the site they ask people to open, so it must be right. Default `https://plan.video`. |
 | `STORAGE_URL` | | Where it reaches `storage` to attach files to agents' posts. Default `http://127.0.0.1:8788`, the same server. |
 | `PUBLISHER_URL` | | Where it reaches the publisher, through `gateway`, to send posts now and read networks. Default `http://127.0.0.1:8798`, the same server. |
+| `CLIPS_URL` | | Where it reaches `clips` for VOD Studio: a channel's streams, asking for a moment, and a part's thumbnail. Default `http://127.0.0.1:8800`, the same server. Set it when `clips` runs on a server of its own. |
 | `OPENAI_APPS_CHALLENGE` | | The token ChatGPT's app review asks your domain to serve at `/.well-known/openai-apps-challenge`. Only for listing your copy in ChatGPT. |
 
 ## monitor.env

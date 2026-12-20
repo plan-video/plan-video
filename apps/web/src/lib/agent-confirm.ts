@@ -7,7 +7,7 @@
 // post is also the person's yes to TikTok's terms. Agents at plan.video/mcp are asked by their own app instead,
 // which goes by each tool's annotations.
 
-export type ConfirmTool = "schedule_post" | "copy_post" | "update_post" | "publish_post" | "delete_post";
+export type ConfirmTool = "schedule_post" | "copy_post" | "update_post" | "publish_post" | "delete_post" | "publish_vod_part";
 
 export type ConfirmRequest = {
   tool: ConfirmTool;
@@ -49,5 +49,5 @@ export function isSoon(at: Date | null, now = Date.now()): boolean {
 }
 
 export function needsConfirm(input: { tool: ConfirmTool; scheduled?: boolean }): boolean {
-  return input.tool === "publish_post" || input.tool === "delete_post" || !!input.scheduled;
+  return input.tool === "publish_post" || input.tool === "delete_post" || input.tool === "publish_vod_part" || !!input.scheduled;
 }

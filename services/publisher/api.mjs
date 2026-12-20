@@ -5,7 +5,7 @@
 
 import { memberFor, pageNumbers } from "../linkedin/handler.mjs";
 import { creatorFor, profileFor, videosFor } from "../tiktok/handler.mjs";
-import { analyticsFor, analyticsProblem, channelFor } from "../youtube/handler.mjs";
+import { analyticsFor, analyticsProblem, channelFor, longUploadsFor } from "../youtube/handler.mjs";
 
 import { connectWithin } from "./accounts.mjs";
 import { PublishError, Refused } from "./errors.mjs";
@@ -42,6 +42,7 @@ const AGENT_ROUTES = new Set([
   "/api/publisher/tiktok/creator",
   "/api/publisher/tiktok/videos",
   "/api/publisher/youtube/analytics",
+  "/api/publisher/youtube/long-uploads",
   "/api/publisher/linkedin/analytics",
   "/api/publisher/instagram/analytics",
   "/api/publisher/facebook/analytics",
@@ -496,7 +497,7 @@ export function createApi({ env, vault, worker, users, kick, bluesky, limits, pl
       return;
     }
 
-    if (path === "/api/publisher/youtube/profile" || path === "/api/publisher/youtube/analytics") {
+    if (path === "/api/publisher/youtube/profile" || path === "/api/publisher/youtube/analytics" || path === "/api/publisher/youtube/long-uploads") {
       const connectionId = connectionOf(body);
       limit(`youtube:${user.id}`, 60, 600);
       await mustBeListed(scope, connectionId);
@@ -508,7 +509,11 @@ export function createApi({ env, vault, worker, users, kick, bluesky, limits, pl
       if (problem) throw new Refused(400, problem);
       const login = await vault.fresh(scope.actor, connectionId);
       if (login.platform !== "youtube") throw new Refused(400, "That isn't a YouTube channel.");
-      const result = analytics ? await analyticsFor(login.session.accessToken, startDate, endDate, videoId) : await channelFor(login.session.accessToken);
+      const result = analytics
+        ? await analyticsFor(login.session.accessToken, startDate, endDate, videoId)
+        : path.endsWith("/long-uploads")
+          ? await longUploadsFor(login.session.accessToken)
+          : await channelFor(login.session.accessToken);
       json(res, result.error ? 400 : 200, result);
       return;
     }

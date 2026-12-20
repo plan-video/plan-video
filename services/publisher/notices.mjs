@@ -72,7 +72,7 @@ const dayOf = (time) => format(new Date(time), { day: "numeric", month: "long" }
 export function compose(notices, { accounts = new Map(), publicUrl = "https://plan.video" } = {}) {
   // A send that failed again since is listed once, as it failed last.
   const byDelivery = new Map();
-  for (const notice of notices.filter((item) => item.kind === "failed")) byDelivery.set(notice.detail.delivery ?? notice.id, notice);
+  for (const notice of notices.filter((item) => item.kind === "failed")) byDelivery.set(notice.detail.delivery ?? notice.detail.vod_part ?? notice.id, notice);
   const failed = [...byDelivery.values()].sort((a, b) => String(a.detail.due).localeCompare(String(b.detail.due)));
   // An account whose login ran out is listed once, as ran out rather than running out.
   const byAccount = new Map();
@@ -87,22 +87,29 @@ export function compose(notices, { accounts = new Map(), publicUrl = "https://pl
   const only = failed[0]?.detail.post;
   // Follow-ups of a thread whose post went out: there's nothing to post again from Failed.
   const followUps = posts > 0 && failed.every((notice) => notice.detail.reply);
+  // VOD Studio's parts that couldn't be cut: they're sent again from VOD Studio, not Failed.
+  const parts = failed.filter((notice) => notice.detail.vod_part).length;
+  const vodOnly = posts > 0 && parts === failed.length;
+  const one = failed.length === 1;
   const expired = logins.filter((notice) => notice.kind === "login");
   let subject;
-  if (followUps) subject = posts === 1 && only ? `Part of the thread under “${only}” didn't go out` : "Part of a thread didn't go out";
+  if (vodOnly) subject = posts === 1 ? (only ? `“${only}” couldn't be cut for YouTube` : "A part of your stream couldn't be cut for YouTube") : `${posts} parts of your streams couldn't be cut for YouTube`;
+  else if (followUps) subject = posts === 1 && only ? `Part of the thread under “${only}” didn't go out` : "Part of a thread didn't go out";
   else if (posts === 1) subject = only ? `“${only}” didn't go out` : `A post didn't go out to ${networkName(failed[0].detail.platform)}`;
   else if (posts > 1) subject = `${posts} posts didn't go out`;
   else if (logins.length > 1) subject = expired.length ? `${logins.length} accounts need connecting again` : `${logins.length} LinkedIn logins run out soon`;
   else if (expired.length) subject = `Your ${networkName(logins[0].detail.platform)} login ran out`;
   else subject = `Your ${networkName(logins[0].detail.platform)} login runs out on ${dayOf(logins[0].detail.expires)}`;
 
-  const intro = followUps
+  const intro = vodOnly
+    ? `plan.video couldn't cut ${one ? "this part of your stream, so it won't go" : "these parts of your streams, so they won't go"} to YouTube at ${one ? "its" : "their"} time. Send ${one ? "it" : "them"} again from VOD Studio.`
+    : followUps
     ? "The post went out, but plan.video couldn't send what's below under it, or anything after it in the thread. Add it there yourself if you still want it."
     : posts
-    ? `plan.video couldn't send ${failed.length === 1 ? "this post at its time" : "these at their time"}. Once you've fixed what's below, post ${failed.length === 1 ? "it" : "them"} again from Failed.`
+    ? `plan.video couldn't send ${one ? "this post at its time" : "these at their time"}. Once you've fixed what's below, post ${one ? "it" : "them"} again from Failed.${parts ? " Parts of streams go again from VOD Studio." : ""}`
     : "LinkedIn logins last 60 days and can't renew themselves. Connect the account again in Connections so its posts keep going out.";
-  const link = followUps ? `${publicUrl}/dashboard?dashboard=posts` : posts ? `${publicUrl}/dashboard?dashboard=failed` : `${publicUrl}/dashboard?dashboard=connections`;
-  const button = followUps ? "See your posts" : posts ? "See failed posts" : "Open Connections";
+  const link = vodOnly ? `${publicUrl}/dashboard?dashboard=vods` : followUps ? `${publicUrl}/dashboard?dashboard=posts` : posts ? `${publicUrl}/dashboard?dashboard=failed` : `${publicUrl}/dashboard?dashboard=connections`;
+  const button = vodOnly ? "Open VOD Studio" : followUps ? "See your posts" : posts ? "See failed posts" : "Open Connections";
   const settings = `${publicUrl}/dashboard?dashboard=emails`;
 
   const items = [
@@ -222,19 +229,23 @@ export function createNotices({ db, vault, mailer, unsubscribe, publicUrl = "htt
   }
 
   async function stillSo(userId, notices) {
-    const sendsOf = (reply) => notices.filter((item) => item.kind === "failed" && !!item.detail.reply === reply).map((item) => item.detail.delivery);
+    const sendsOf = (reply) => notices.filter((item) => item.kind === "failed" && !item.detail.vod_part && !!item.detail.reply === reply).map((item) => item.detail.delivery);
     const deliveries = sendsOf(false);
     const replies = sendsOf(true);
+    const vodParts = notices.filter((item) => item.kind === "failed" && item.detail.vod_part).map((item) => item.detail.vod_part);
     const connections = [...new Set(notices.filter((item) => item.kind !== "failed").map((item) => item.detail.connection))];
-    const [sends, followUps, logins] = await Promise.all([
+    const [sends, followUps, parts, logins] = await Promise.all([
       deliveries.length ? db.select("post_deliveries", { id: deliveries }, "id,state") : [],
       replies.length ? db.select("post_replies", { id: replies }, "id,state") : [],
+      vodParts.length ? db.select("vod_parts", { id: vodParts }, "id,state") : [],
       connections.length ? db.select("social_tokens", { user_id: userId, connection_id: connections }, "connection_id,updated_at") : [],
     ]);
-    const failed = new Set([...sends, ...followUps].filter((row) => row.state === "failed").map((row) => row.id));
+    const failed = new Set([...sends, ...followUps, ...parts].filter((row) => row.state === "failed").map((row) => row.id));
     const kept = new Map(logins.map((row) => [row.connection_id, row.updated_at]));
     return notices.filter((item) =>
-      item.kind === "failed" ? item.detail.unqueued || failed.has(item.detail.delivery) : kept.has(item.detail.connection) && Date.parse(kept.get(item.detail.connection)) === Date.parse(item.detail.updated),
+      item.kind === "failed"
+        ? item.detail.unqueued || failed.has(item.detail.vod_part ?? item.detail.delivery)
+        : kept.has(item.detail.connection) && Date.parse(kept.get(item.detail.connection)) === Date.parse(item.detail.updated),
     );
   }
 

@@ -782,5 +782,158 @@
         "id"
       ]
     }
+  },
+  {
+    "name": "vod_streams",
+    "description": "List the Twitch channels set up in plan.video's VOD Studio, their latest streams, and the parts made from each. VOD Studio sends a past stream to YouTube, whole or in parts. Call this first, and use the stream ids it returns. It also says how many streams are left this month: each stream counts once, whether it's heard for its moments or any part of it is published.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "description": "Only this Twitch channel, by login. Omit for every channel.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "How many of each channel's latest streams (default 10).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        }
+      }
+    }
+  },
+  {
+    "name": "vod_moments",
+    "description": "The moments of a Twitch stream in VOD Studio worth a video of their own: stories, topics, matches, each with its stretch of the stream and a title. A stream has to be heard first: pass listen true to start, which uses one of this month's streams unless it's already counted (vod_streams says). Hearing takes a few minutes for every hour of stream; call again to see how it's going. Pass ask to find something in particular once it's heard, such as \"when he talks about the referees\": up to three stretches come back, 20 asks a day for each stream.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A stream id from vod_streams."
+        },
+        "ask": {
+          "description": "What to find, in a few words.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "listen": {
+          "description": "Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stream"
+      ]
+    }
+  },
+  {
+    "name": "save_vod_part",
+    "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A stream id from vod_streams."
+        },
+        "moment": {
+          "description": "A moment id from vod_moments: the part takes its stretch and title.",
+          "type": "string"
+        },
+        "start": {
+          "description": "Where it starts, as h:mm:ss or seconds.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "end": {
+          "description": "Where it ends, as h:mm:ss or seconds.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "label": {
+          "description": "What it's about. Fills {game} in the channel's title, and shows in VOD Studio.",
+          "type": "string",
+          "maxLength": 100
+        },
+        "part": {
+          "description": "An existing part's id, to move it instead of making one.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stream"
+      ]
+    }
+  },
+  {
+    "name": "publish_vod_part",
+    "description": "Send a part from VOD Studio to YouTube. plan.video cuts it from the Twitch stream, then it goes out at the day and time given, or as soon as it's cut when they're left out, and shows on the calendar. Title, description and visibility start from the channel's settings in VOD Studio; pass them to change them for this video. Its stream counts against this month's streams if it isn't already.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "part": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A part id from vod_streams or save_vod_part."
+        },
+        "title": {
+          "description": "The YouTube title, up to 100 characters. Defaults to the channel's title in VOD Studio.",
+          "type": "string",
+          "maxLength": 100
+        },
+        "description": {
+          "description": "The YouTube description. Defaults to the channel's.",
+          "type": "string",
+          "maxLength": 5000
+        },
+        "privacy": {
+          "description": "Who can watch. Defaults to the channel's.",
+          "type": "string",
+          "enum": [
+            "public",
+            "unlisted",
+            "private"
+          ]
+        },
+        "account": {
+          "description": "A YouTube account id from vod_streams. Defaults to the channel's, or the only one connected.",
+          "type": "string"
+        },
+        "day": {
+          "description": "YYYY-MM-DD in the dashboard time zone. Pass with time, or leave both out to send it once it's cut.",
+          "type": "string"
+        },
+        "time": {
+          "description": "HH:MM in that time zone, 24-hour.",
+          "type": "string"
+        },
+        "thumbnail": {
+          "description": "A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail.",
+          "type": "string"
+        },
+        "madeForKids": {
+          "description": "Whether it's made for children, as YouTube asks. Default false.",
+          "type": "boolean"
+        },
+        "tags": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      },
+      "required": [
+        "part"
+      ]
+    }
   }
 ]

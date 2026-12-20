@@ -5,6 +5,7 @@
 import { useNavigate } from "@solidjs/router";
 import { Match, Show, Switch, createResource, createSignal } from "solid-js";
 import ScissorsLucide from "lucide-solid/icons/scissors";
+import TvMinimalPlayLucide from "lucide-solid/icons/tv-minimal-play";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { TrialChoice, type TrialPick } from "@/components/trial-choice";
@@ -35,27 +36,35 @@ export function ClipsOutDialog() {
     chose("not_now");
     closeClipsOut();
   };
+  /** VOD Studio's streams to YouTube ran out, rather than Clip Studio's. */
+  const vods = () => clipsOut()?.code.startsWith("vods_") ?? false;
   const spent = () => {
     const now = clipsOut();
-    return now?.code === "clips_trial_spent" ? now : null;
+    return now?.code === "clips_trial_spent" || now?.code === "vods_trial_spent" ? now : null;
   };
-  const freeSpent = () => ["clips_free_spent", "clips_free_email", "clips_free_network"].includes(clipsOut()?.code ?? "");
+  const freeSpent = () => ["clips_free_spent", "clips_free_email", "clips_free_network", "vods_free_spent"].includes(clipsOut()?.code ?? "");
   const watermark = () => clipsOut()?.code === "clips_watermark";
   const monthSpent = () => {
     const now = clipsOut();
-    return now?.code === "clips_month_spent" ? now : null;
+    return now?.code === "clips_month_spent" || now?.code === "vods_month_spent" ? now : null;
   };
-  /** The next plan up that finds clips in more streams, if there is one. */
+  const streamsOf = (plan: (typeof PLANS)[number]) => (vods() ? plan.vodStreams : plan.clipScans);
+  /** The next plan up with more streams, if there is one. */
   const bigger = () => {
     const now = monthSpent();
-    return now ? PLANS.find((plan) => plan.price.monthly > 0 && plan.clipScans > now.allowance) : undefined;
+    return now ? PLANS.find((plan) => plan.price.monthly > 0 && streamsOf(plan) > now.allowance) : undefined;
   };
   const description = () => {
     const month = monthSpent();
     if (!month) return t("Find the best moments of your streams on Creator and up.");
-    const back = t("Your plan finds clips in {count} streams a month. They come back on {date}.", { count: month.allowance, date: resetsOn(month.resets) });
+    const date = resetsOn(month.resets);
+    const back = vods()
+      ? t("Your plan sends {count} streams a month to YouTube. They come back on {date}.", { count: month.allowance, date })
+      : t("Your plan finds clips in {count} streams a month. They come back on {date}.", { count: month.allowance, date });
     const next = bigger();
-    return next ? `${back} ${t("{plan} finds clips in {count} streams a month.", { plan: t(next.name), count: next.clipScans })}` : back;
+    if (!next) return back;
+    const more = { plan: t(next.name), count: streamsOf(next) };
+    return `${back} ${vods() ? t("{plan} sends {count} streams a month to YouTube.", more) : t("{plan} finds clips in {count} streams a month.", more)}`;
   };
   const resetsOn = (at: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(at));
   const trialEnds = (until: string) => new Intl.DateTimeFormat(intlLocale(), { month: "long", day: "numeric" }).format(new Date(until));
@@ -75,7 +84,9 @@ export function ClipsOutDialog() {
           >
             <div class="flex items-start justify-between">
               <div class="grid size-9 place-items-center rounded-lg bg-accent text-foreground ring-1 ring-border-strong">
-                <ScissorsLucide class="size-[18px]" stroke-width={1.75} />
+                <Show when={vods()} fallback={<ScissorsLucide class="size-[18px]" stroke-width={1.75} />}>
+                  <TvMinimalPlayLucide class="size-[18px]" stroke-width={1.75} />
+                </Show>
               </div>
               <Button type="button" variant="ghost" size="icon-square" class="-mt-1 -mr-1" aria-label={t("Close")} onClick={dismiss}>
                 <Icon name="close-remove" class="size-5" />
@@ -107,17 +118,22 @@ export function ClipsOutDialog() {
               }
             >
               <Match when={freeSpent() || watermark()}>
-                <TrialOffer title={clipsOutTitle(clipsOut()!)} watermark={watermark()} onChose={chose} onComparePlans={() => seePlans("compare_plans")} />
+                <TrialOffer title={clipsOutTitle(clipsOut()!)} reason={watermark() ? "watermark" : vods() ? "vods" : "clips"} onChose={chose} onComparePlans={() => seePlans("compare_plans")} />
               </Match>
               <Match when={spent()}>
                 {(trial) => (
                   <>
                     <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{clipsOutTitle(trial())}</DialogTitle>
                     <DialogDescription class="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-                      {t("Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.", {
-                        count: trial().allowance,
-                        date: trialEnds(trial().until),
-                      })}
+                      {(vods()
+                        ? t("Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.", {
+                            count: trial().allowance,
+                            date: trialEnds(trial().until),
+                          })
+                        : t("Your free trial finds clips in {count} streams. Start your plan now to keep going, or wait until the trial ends on {date}.", {
+                            count: trial().allowance,
+                            date: trialEnds(trial().until),
+                          }))}
                     </DialogDescription>
                     <ChargedToday />
                     <div class="mt-5 flex justify-end gap-1.5">
@@ -142,8 +158,8 @@ export function ClipsOutDialog() {
   );
 }
 
-/** Free's scan is used or refused, or its clips carry the watermark: Creator's trial in one step, the other plans one click away. */
-function TrialOffer(props: { title: string; watermark: boolean; onChose(choice: string): void; onComparePlans(): void }) {
+/** Free's scan or month of VOD Studio streams is used, the scan is refused, or clips carry the watermark: Creator's trial in one step, the other plans one click away. */
+function TrialOffer(props: { title: string; reason: "clips" | "watermark" | "vods"; onChose(choice: string): void; onComparePlans(): void }) {
   // Also sets the currency prices are shown in, so nothing below shows until it answers.
   const [account] = createResource(() => billingAccount().catch(() => null));
   const trial = () => (account()?.trialDays ?? TRIAL_DAYS) > 0;
@@ -154,7 +170,7 @@ function TrialOffer(props: { title: string; watermark: boolean; onChose(choice: 
     const now = trial() && pick() === "now";
     props.onChose(now ? "start_now" : trial() ? "start_trial" : "upgrade");
     setOpening(true);
-    await startCheckout("creator", "monthly", undefined, props.watermark ? "watermark" : "clips_limit", undefined, now);
+    await startCheckout("creator", "monthly", undefined, props.reason === "watermark" ? "watermark" : props.reason === "vods" ? "vods_limit" : "clips_limit", undefined, now);
     setOpening(false);
   };
   return (
@@ -162,13 +178,15 @@ function TrialOffer(props: { title: string; watermark: boolean; onChose(choice: 
       <DialogTitle class="mt-4 text-[15px] leading-5 font-medium text-foreground">{props.title}</DialogTitle>
       <DialogDescription class="mt-1.5 min-h-5 text-[13px] leading-5 text-muted-foreground">
         <Show when={!account.loading}>
-          {props.watermark
+          {props.reason === "watermark"
             ? t("Your clips export clean on Creator.")
-            : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })}
+            : props.reason === "vods"
+              ? t("Creator sends {count} streams a month to YouTube, for {price} a month.", { count: CREATOR.vodStreams, price: price() })
+              : t("Creator finds clips in {count} streams a month, for {price} a month.", { count: CREATOR.clipScans, price: price() })}
         </Show>
       </DialogDescription>
       <Show when={!account.loading && trial()}>
-        <TrialChoice class="mt-4" tone="panel" pick={pick()} onPick={setPick} />
+        <TrialChoice class="mt-4" tone="panel" vods={props.reason === "vods"} pick={pick()} onPick={setPick} />
       </Show>
       <div class="mt-5 flex items-center gap-1.5">
         <Button type="button" variant="ghost" class="-ml-2.5 text-muted-foreground" onClick={props.onComparePlans}>

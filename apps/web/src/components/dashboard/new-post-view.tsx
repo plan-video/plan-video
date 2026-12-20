@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, batch, type JSX, createEffect, createMemo, createResource, createRoot, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Switch, batch, type JSX, createEffect, createMemo, createResource, createRoot, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { createStore, produce, reconcile, unwrap, type SetStoreFunction } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -95,7 +95,14 @@ import { track } from "@/lib/analytics";
 import { cx } from "@/lib/cva";
 import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
-import { activeScope } from "@/lib/workspaces";
+import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
+import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
+import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
+import { designOf, photosOf, thumbnailJpeg, turnOf, type ThumbDesign, type ThumbInput, type ThumbPicture } from "@/lib/vod-thumbnail";
+import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
+import { SourceGlyph } from "@/components/clips/source-mark";
+import { PageToggle } from "@/components/dashboard/page-toggle";
 import { hasLink, xLinksUsedUntil } from "@/lib/x-links";
 import { warnBeforeLeaving } from "@/lib/leave-guard";
 import { paidToolsLocked } from "@/lib/paid-tools";
@@ -217,6 +224,24 @@ type Composer = {
   thread: ComposerReply[];
   signature: boolean;
   replaces: string | null;
+  /** A VOD Studio part: it goes to one YouTube channel, cut on the server once it's sent. */
+  vod: VodDraft | null;
+};
+
+type VodDraft = {
+  part: VodPart;
+  channel: VodChannel;
+  facts: TitleFacts;
+  /** This video's thumbnail, starting from the channel's; null when the channel lets YouTube pick. */
+  template: ThumbDesign | null;
+  /** Where the video stands among its channel's, for the photo Auto takes. */
+  turn: number;
+  thumb: "template" | "upload" | "none";
+  /** The template drawn for this part, as an object URL. */
+  drawn: string | null;
+  upload: { file: File; url: string } | null;
+  /** "YYYY-MM-DD HH:MM" of parts already on their way, which aren't posts yet, so Auto-schedule passes them by. */
+  held: string[];
 };
 
 function freshComposer(platforms: PlatformId[] = [], kind: PostKind = "video"): Composer {
@@ -240,6 +265,7 @@ function freshComposer(platforms: PlatformId[] = [], kind: PostKind = "video"): 
     thread: [],
     signature: true,
     replaces: null,
+    vod: null,
   };
 }
 
@@ -276,6 +302,7 @@ function nextSeriesRun(): Date | null | undefined {
 }
 
 function kindFromMedia(): PostKind {
+  if (post.vod) return "video";
   const items = allMedia();
   const hasVideo = !!post.project || items.some((item) => item.kind === "video");
   if (post.kind === "story" && (hasVideo || items.length)) return "story";
@@ -284,8 +311,8 @@ function kindFromMedia(): PostKind {
 }
 
 /** Picked platforms stay listed even when they don't fit, so they can be unpicked. */
-const availablePlatforms = () =>
-  post.kind === "text" ? [...PLATFORM_IDS] : PLATFORM_IDS.filter((id) => platformsFor(post.kind).includes(id) || post.platforms.includes(id));
+const availablePlatforms = (): PlatformId[] =>
+  post.vod ? ["youtube"] : post.kind === "text" ? [...PLATFORM_IDS] : PLATFORM_IDS.filter((id) => platformsFor(post.kind).includes(id) || post.platforms.includes(id));
 
 const captionFor = (id: PlatformId) => post.overrides[id] ?? post.caption;
 const signatureText = () => (post.signature && post.kind !== "story" ? vaultSignature()?.body : undefined);
@@ -299,6 +326,7 @@ const sharingMedia = () => post.platforms.filter((id) => !post.ownMedia[id]);
 
 /** A project without its export counts as a video of unknown length and shape, so it isn't told it needs media. */
 const mediaSummary = (id: PlatformId): MediaSummary | null => {
+  if (post.vod) return { kind: "video", duration: post.vod.part.end_s - post.vod.part.start_s, width: 1920, height: 1080 };
   const own = post.ownMedia[id];
   if (own) return summarizeMedia(own.items);
   return post.media.length ? summarizeMedia(post.media) : post.project ? { kind: "video", duration: 0, width: 0, height: 0 } : null;
@@ -310,6 +338,7 @@ const threadMedia = () => post.thread.flatMap((reply) => reply.media);
 const keptReplies = () => post.thread.filter(replyHasContent).slice(0, MAX_REPLIES);
 
 const hasContent = () =>
+  post.vod !== null ||
   post.media.length > 0 ||
   post.project !== null ||
   post.caption.trim().length > 0 ||
@@ -323,6 +352,7 @@ const contentMark = () =>
     post.caption,
     post.overrides,
     post.project?.key ?? null,
+    post.vod?.part.id ?? null,
     post.media.map(fileMark),
     Object.entries(post.ownMedia).map(([id, own]) => [id, own?.items.map(fileMark)]),
     post.thread.map((reply) => [reply.text, reply.media.map(fileMark)]),
@@ -614,6 +644,172 @@ async function loadPost(saved: StoredEvent, replace: boolean) {
   savedMark = contentMark();
 }
 
+const SENDABLE_PARTS: readonly VodPart["state"][] = ["suggested", "dismissed", "failed"];
+
+/** What the part's thumbnail looks like: the template drawn, the picked picture, or Twitch's still while those load. */
+/** The YouTube account a part over 15 minutes goes to, which YouTube must have verified to take it. */
+const longVodAccount = () => (post.vod && post.vod.part.end_s - post.vod.part.start_s > UNVERIFIED_LONGEST ? (accountsFor("youtube", post.accounts)[0]?.id ?? null) : null);
+const [longVod, setLongVod] = createSignal<{ account: string; long: LongUploads } | null>(null);
+const [checkingLongVod, setCheckingLongVod] = createSignal(false);
+/** Null until YouTube has answered for this account. */
+const longVodState = (): LongUploads | null => {
+  const found = longVod();
+  return found && found.account === longVodAccount() ? found.long : null;
+};
+
+async function checkLongVod() {
+  const account = longVodAccount();
+  if (!account) return;
+  setCheckingLongVod(true);
+  const long = await youtubeLongUploads(account).catch((): LongUploads => "unknown");
+  setCheckingLongVod(false);
+  if (longVodAccount() === account) setLongVod({ account, long });
+}
+
+const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.url : draft.thumb === "template" ? draft.drawn : null) ?? draft.part.stream.thumb ?? undefined;
+
+/** A part's edits, kept for the tab so a reload opens it as it was. A picture of your own can't be kept, so it falls back to the template. */
+type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
+  youtube: Composer["settings"]["youtube"];
+  account: string | null;
+  template: ThumbDesign | null;
+  thumb: VodDraft["thumb"];
+};
+const keptKey = (part: string) => `plan.vod-draft.${part}`;
+
+function keptVod(part: string): KeptVod | null {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
+    // Kept before the design gained a part, it's brought up to date as a saved one is.
+    return kept && { ...kept, template: kept.template && designOf(kept.template) };
+  } catch {
+    return null;
+  }
+}
+
+function keepVod(draft: VodDraft) {
+  const kept: KeptVod = {
+    caption: post.caption,
+    when: post.when,
+    day: post.day,
+    time: post.time,
+    youtube: post.settings.youtube,
+    account: post.accounts.youtube?.[0] ?? null,
+    template: draft.template,
+    thumb: draft.thumb === "upload" ? (draft.template ? "template" : "none") : draft.thumb,
+  };
+  try {
+    sessionStorage.setItem(keptKey(draft.part.id), JSON.stringify(kept));
+  } catch {
+    // Storage can be full or blocked; the part still opens fresh.
+  }
+}
+
+function dropVodPictures() {
+  if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
+  if (post.vod?.upload) URL.revokeObjectURL(post.vod.upload.url);
+}
+
+/** A VOD Studio part, with its title, description and YouTube channel as the channel's settings have them. */
+async function openVodPart(id: string) {
+  const { part, channel, parts } = await loadPartToPublish(id);
+  // Opened again while the first load was in flight (a reload does this): it's already here.
+  if (post.vod?.part.id === id) return;
+  if (!SENDABLE_PARTS.includes(part.state)) throw new Error(t("That part is already on its way."));
+  if (channel.workspace_id !== activeWorkspaceId()) throw new Error(t("That part is in another workspace. Switch to it to publish the part."));
+  if (hasContent() && contentMark() !== savedMark && !confirm(t("Put this part in place of the post you're writing?"))) return;
+  const settings = settingsOf(channel);
+  const facts = factsOf(part, channel, parts);
+  const template = settings.thumbnail === null ? null : designOf(settings.thumbnail);
+  const held = parts.flatMap((other) => {
+    const at = other.id !== part.id && (other.state === "waiting" || other.state === "cutting") ? other.post?.at : null;
+    const moment = at ? momentOf(at.day, at.start, at.timeZone) : null;
+    return moment ? [`${dayKeyAt(moment)} ${clockAt(moment)}`] : [];
+  });
+  const earlier = part.post;
+  const kept = keptVod(part.id);
+  const account = kept?.account ?? earlier?.account ?? settings.account;
+  const fresh = freshComposer(["youtube"], "video");
+  for (const item of [...allMedia(), ...threadMedia()]) releaseMedia(item);
+  dropVodPictures();
+  setPost(
+    reconcile({
+      ...fresh,
+      accounts: account ? { youtube: [account] } : accountsForPlatforms(["youtube"]),
+      caption: kept?.caption ?? earlier?.description ?? fillTemplate(settings.description, facts),
+      signature: false,
+      settings: {
+        ...fresh.settings,
+        youtube: kept?.youtube ?? {
+          title: youtubeTitle(earlier?.title ?? fillTemplate(settings.title, facts)),
+          privacy: earlier?.privacy ?? settings.privacy,
+          madeForKids: earlier?.madeForKids ?? false,
+          tags: [...(earlier?.tags ?? [])],
+        },
+      },
+      ...(kept ? { when: kept.when, day: kept.day, time: kept.time } : { when: nextQueueTimes(1, { alsoHeld: held })[0] ? "queue" : fresh.when }),
+      vod: {
+        part,
+        channel,
+        facts,
+        template: kept && template ? kept.template : template,
+        turn: turnOf(part, parts),
+        thumb: kept && template ? kept.thumb : template ? "template" : "none",
+        drawn: null,
+        upload: null,
+        held,
+      },
+    }),
+  );
+  setEditing("all");
+  savedMark = null;
+  await redrawVod();
+}
+
+const vodInput = (draft: VodDraft): ThumbInput => ({
+  facts: draft.facts,
+  sources: sourcesOf(draft.part.vod, draft.part.start_s, draft.part.end_s),
+  photos: photosOf(draft.channel.settings.pictures).map((one) => one.id),
+  turn: draft.turn,
+});
+
+/** Draws the part's thumbnail for its card, unless it changed again while drawing. */
+async function redrawVod() {
+  const draft = post.vod;
+  if (!draft?.template || draft.drawn) return;
+  const design = JSON.stringify(draft.template);
+  const jpeg = await thumbnailJpeg(structuredClone(unwrap(draft.template)), vodInput(draft)).catch(() => null);
+  if (!jpeg || post.vod?.part.id !== draft.part.id || post.vod.drawn || JSON.stringify(post.vod.template) !== design) return;
+  setPost("vod", "drawn", URL.createObjectURL(jpeg));
+}
+
+/** Queues the part to be cut; the server makes it a post on the calendar once it is. */
+async function sendVodPart(draft: VodDraft, at: Date | null): Promise<string> {
+  const account = accountsFor("youtube", post.accounts)[0];
+  if (!account) throw new Error(t("Connect a YouTube channel in Connections first."));
+  let thumbnail = false;
+  if (draft.thumb === "template" && draft.template) {
+    const jpeg = draft.drawn ? await (await fetch(draft.drawn)).blob() : await thumbnailJpeg(structuredClone(unwrap(draft.template)), vodInput(draft));
+    await uploadThumbnail(draft.part.id, jpeg);
+    thumbnail = true;
+  } else if (draft.thumb === "upload" && draft.upload) {
+    await uploadThumbnail(draft.part.id, draft.upload.file);
+    thumbnail = true;
+  }
+  await publishPart(draft.part.id, {
+    title: youtubeTitle(post.settings.youtube.title),
+    description: finalCaption("youtube").slice(0, 5000),
+    privacy: post.settings.youtube.privacy,
+    madeForKids: post.settings.youtube.madeForKids,
+    tags: [...post.settings.youtube.tags],
+    account: account.id,
+    thumbnail,
+    at: at ? { day: dayKeyAt(at), start: clockAt(at), timeZone: timeZone() } : null,
+  });
+  if (account.id !== draft.channel.settings.account) void saveChannel(draft.channel.id, { settings: { ...unwrap(draft.channel.settings), account: account.id } }).catch(() => {});
+  return accountLabel(account);
+}
+
 async function putFiles(files: File[]) {
   const videos = files.filter((file) => mediaKind(file) === "video");
   const kind: PostKind = post.kind === "story" && files.length === 1 ? "story" : videos.length ? "video" : "image";
@@ -896,6 +1092,27 @@ export function DashboardNewPostView() {
       },
     ),
   );
+  createEffect(
+    on(
+      () => params.vod,
+      (id) => {
+        if (typeof id !== "string" || !id || id === post.vod?.part.id) return;
+        void openVodPart(id)
+          .catch((error) => toast.error(t("That part couldn't be opened"), { description: error instanceof Error ? error.message : String(error) }))
+          .finally(() => {
+            if (post.vod?.part.id !== id) setParams({ vod: post.vod?.part.id }, { replace: true });
+          });
+      },
+    ),
+  );
+  // The part stays in the address while it's open, so a reload opens it again.
+  createEffect(on(() => post.vod?.part.id, (id) => setParams({ vod: id, ...(id ? {} : { thumbnail: undefined }) }, { replace: true }), { defer: true }));
+  onMount(() => {
+    if (post.vod && !params.vod) setParams({ vod: post.vod.part.id }, { replace: true });
+  });
+  createEffect(() => {
+    if (post.vod) keepVod(post.vod);
+  });
   onMount(() => {
     const made = projectVideo;
     if (!made) return;
@@ -911,7 +1128,7 @@ export function DashboardNewPostView() {
   onCleanup(() => clearInterval(ticker));
   const queuedAt = createMemo(() => {
     minute();
-    return nextQueueTimes(1)[0] ?? null;
+    return nextQueueTimes(1, { alsoHeld: post.vod?.held })[0] ?? null;
   });
 
   // X's links count against the owner's plan, so only the owner's own workspaces are checked here.
@@ -928,6 +1145,25 @@ export function DashboardNewPostView() {
     return [{ platform: "x", level: "warning", message: t("Your posts to X with a link are used up until {date}, so this one won't go to X. Take the link out, or leave X off.", { date }) }];
   });
 
+  const vodIssues = (): PostIssue[] => {
+    const draft = post.vod;
+    if (!draft || !post.platforms.includes("youtube")) return [];
+    return [
+      ...(accountsFor("youtube", post.accounts).length > 1 ? [{ platform: "youtube" as const, level: "error" as const, message: t("A stream goes to one YouTube channel. Pick one.") }] : []),
+      ...(draft.thumb === "upload" && !draft.upload ? [{ platform: "youtube" as const, level: "error" as const, message: t("Pick a picture for the thumbnail, or use the template.") }] : []),
+      ...(longVodState() === "eligible" ? [{ platform: "youtube" as const, level: "error" as const, message: t("This YouTube channel can post videos up to 15 minutes until it's verified.") }] : []),
+      ...(longVodState() === "disallowed"
+        ? [{ platform: "youtube" as const, level: "error" as const, message: t("YouTube doesn't let this channel post videos over 15 minutes. Make the part 15 minutes or shorter in VOD Studio.") }]
+        : []),
+    ];
+  };
+  createEffect(on(longVodAccount, () => void checkLongVod()));
+  // Back from verifying on YouTube, it's asked again.
+  const longVodAgain = () => {
+    if (longVodState() === "eligible") void checkLongVod();
+  };
+  window.addEventListener("focus", longVodAgain);
+  onCleanup(() => window.removeEventListener("focus", longVodAgain));
   const issues = createMemo<PostIssue[]>(() => {
     const media = mediaSummary("tiktok");
     return [
@@ -941,6 +1177,7 @@ export function DashboardNewPostView() {
       }),
       ...tiktokLimitIssues(post.kind, post.platforms, media?.kind === "video" ? media.duration : null),
       ...xLinkIssues(),
+      ...vodIssues(),
       ...(post.kind === "story" ? [] : threadIssues(keptThread(keptReplies()), post.platforms, (index) => summarizeMedia(keptReplies()[index]?.media ?? []))),
       ...post.platforms.flatMap((id): PostIssue[] =>
         connectionsFor(id).length && readChoices(post.accounts)[id]?.length && !accountsFor(id, post.accounts).length
@@ -973,6 +1210,7 @@ export function DashboardNewPostView() {
 
   const reset = () => {
     for (const item of [...allMedia(), ...threadMedia()]) releaseMedia(item);
+    dropVodPictures();
     setPost(reconcile(freshComposer([...post.platforms], post.kind)));
     setEditing("all");
     savedMark = null;
@@ -1174,6 +1412,11 @@ export function DashboardNewPostView() {
         return;
       }
 
+      if (post.vod) {
+        await sendVod();
+        return;
+      }
+
       if (toInbox()) {
         await publishNow();
         return;
@@ -1223,9 +1466,26 @@ export function DashboardNewPostView() {
     }
   };
 
-  /** Posts here wait for an owner or admin, as does a member's change to one already waiting. */
-  const mustAsk = () => !toInbox() && (mustAskForApproval(auth.user()?.id) || (!canApprove() && !!replacing() && awaitingApproval(replacing()!)));
-  const canAsk = () => !toInbox() && (mustAsk() || !paidToolsLocked() || !!(post.replaces && previewOf(post.replaces)));
+  const sendVod = async () => {
+    const draft = post.vod!;
+    const at = post.when === "schedule" ? scheduledAt() : post.when === "queue" ? (nextQueueTimes(1, { alsoHeld: draft.held })[0] ?? null) : null;
+    const title = youtubeTitle(post.settings.youtube.title);
+    try {
+      const channel = await sendVodPart(draft, at);
+      track(at ? "vod_part_scheduled" : "vod_part_sent", { queued: post.when === "queue" });
+      toast.success(at ? t("{title} goes up on {channel} at {time}", { title, channel, time: formatWhen(at) }) : t("{title} goes up on {channel} once it's cut", { title, channel }));
+      sessionStorage.removeItem(keptKey(draft.part.id));
+      savedMark = contentMark();
+      reset();
+      setParams({ dashboard: "vods" });
+    } catch (error) {
+      if (!vodsOutShown(error)) toast.error(t("That video couldn't be sent"), { description: error instanceof Error ? error.message : String(error) });
+    }
+  };
+
+  /** Posts here wait for an owner or admin, as does a member's change to one already waiting. VOD parts go from the owner's own workspace. */
+  const mustAsk = () => !post.vod && !toInbox() && (mustAskForApproval(auth.user()?.id) || (!canApprove() && !!replacing() && awaitingApproval(replacing()!)));
+  const canAsk = () => !post.vod && !toInbox() && (mustAsk() || !paidToolsLocked() || !!(post.replaces && previewOf(post.replaces)));
 
   const askApproval = async () => {
     if (!canSubmit() || busy()) return;
@@ -1290,6 +1550,7 @@ export function DashboardNewPostView() {
 
   return (
     <div class="@container flex min-h-0 flex-1 overflow-hidden">
+      <Show when={params.thumbnail === "edit" && post.vod?.template ? post.vod : null} fallback={<>
       <main class="flex min-w-0 flex-1 flex-col">
         <DashboardPageHeader>
           <Show when={hasContent()}>
@@ -1297,7 +1558,9 @@ export function DashboardNewPostView() {
               {t("Start over")}
             </PlaneButton>
           </Show>
-          <TemplatesMenu canSave={hasContent() || post.platforms.length > 0} />
+          <Show when={!post.vod}>
+            <TemplatesMenu canSave={hasContent() || post.platforms.length > 0} />
+          </Show>
         </DashboardPageHeader>
 
         <div class="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
@@ -1347,7 +1610,9 @@ export function DashboardNewPostView() {
             <Show when={post.kind !== "story"}>
               <TitleSection />
               <CaptionSection />
-              <ThreadSection />
+              <Show when={!post.vod}>
+                <ThreadSection />
+              </Show>
             </Show>
             <PlatformSettingsSection />
             <Show when={mirror().length}>
@@ -1362,9 +1627,11 @@ export function DashboardNewPostView() {
               <WhenButton problem={scheduleProblem()} queuedAt={queuedAt()} />
             </Show>
             <span class="flex-1" />
-            <Button variant="ghost" class="text-muted-foreground" disabled={!!busy() || (!hasContent() && !post.platforms.length)} onClick={() => void saveDraft()}>
-              {t("Save draft")}
-            </Button>
+            <Show when={!post.vod}>
+              <Button variant="ghost" class="text-muted-foreground" disabled={!!busy() || (!hasContent() && !post.platforms.length)} onClick={() => void saveDraft()}>
+                {t("Save draft")}
+              </Button>
+            </Show>
             <Show when={canAsk() && !mustAsk()}>
               <Button variant="ghost" class="gap-1.5 text-muted-foreground" disabled={!canSubmit()} onClick={() => void askApproval()}>
                 <Show when={busy() === "approval"}>
@@ -1414,6 +1681,9 @@ export function DashboardNewPostView() {
       </main>
 
       <PreviewPanel issues={issues()} />
+      </>}>
+        {(draft) => <VodThumbnailPage draft={draft()} onBack={() => setParams({ thumbnail: undefined })} />}
+      </Show>
       <SlotPictureEditor />
       <SlotVideoEditor />
     </div>
@@ -1549,7 +1819,7 @@ function MediaSection() {
   };
 
   const canBeStory = () =>
-    active() === "all" && (post.kind === "story" || (!Object.keys(post.ownMedia).length && post.media.length + (post.project ? 1 : 0) === 1));
+    !post.vod && active() === "all" && (post.kind === "story" || (!Object.keys(post.ownMedia).length && post.media.length + (post.project ? 1 : 0) === 1));
   const toggleStory = () =>
     setKind(post.kind !== "story" ? "story" : post.project || post.media[0]?.kind === "video" ? "video" : "image");
 
@@ -1575,6 +1845,7 @@ function MediaSection() {
       }
     >
       <Switch>
+        <Match when={post.vod}>{(draft) => <VodPartCard draft={draft()} />}</Match>
         <Match when={active() === "all"}>
           <MediaEditor slot={SHARED_MEDIA} />
           <SharedMediaNote />
@@ -1587,6 +1858,143 @@ function MediaSection() {
         </Match>
       </Switch>
     </FormSection>
+  );
+}
+
+const VOD_THUMBS = [
+  { value: "template" as const, label: msg("Template") },
+  { value: "upload" as const, label: msg("Your own") },
+  { value: "none" as const, label: msg("YouTube's") },
+];
+
+function VodPartCard(props: { draft: VodDraft }) {
+  const [, setParams] = useSearchParams();
+  const part = () => props.draft.part;
+  const thumbs = () => VOD_THUMBS.filter((option) => option.value !== "template" || props.draft.template);
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 ** 2) {
+      toast.error(t("YouTube takes thumbnails under 2 MB."));
+      return;
+    }
+    if (props.draft.upload) URL.revokeObjectURL(props.draft.upload.url);
+    setPost("vod", "upload", { file, url: URL.createObjectURL(file) });
+  };
+  return (
+    <div class="flex flex-col gap-3 rounded-xl border border-(--border-input) p-3">
+      <div class="flex items-start gap-4">
+        <div class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-black">
+          <Show when={vodCover(props.draft)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-full object-cover" draggable={false} />}</Show>
+          <span class="absolute right-1 bottom-1 rounded-md bg-black/75 px-1 text-xs font-medium text-white tabular-nums">{clockOf(part().end_s - part().start_s)}</span>
+        </div>
+        <div class="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
+          <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <SourceGlyph id="twitch" class="size-3.5" />
+            {[props.draft.channel.twitch_name, props.draft.facts.date].filter(Boolean).join(" · ")}
+          </span>
+          <span class="truncate text-sm text-foreground">{props.draft.facts.title}</span>
+          <span class="truncate text-xs text-muted-foreground tabular-nums">
+            {[props.draft.facts.part, part().label, `${clockOf(part().start_s)} – ${clockOf(part().end_s)}`, lengthOf(part().end_s - part().start_s)].filter(Boolean).join(" · ")}
+          </span>
+          <span class="mt-auto text-xs leading-4 text-muted-foreground">{t("Cut from the stream once you send it, usually within half an hour.")}</span>
+        </div>
+      </div>
+      <Show when={longVodState() === "eligible"}>
+        <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
+          <span class="min-w-48 flex-1 text-xs leading-4 text-muted-foreground">
+            {t("YouTube posts videos over 15 minutes from channels verified with a phone number. It takes a minute on YouTube.")}
+          </span>
+          <div class="flex gap-2">
+            <Button variant="secondary" class="button-type" disabled={checkingLongVod()} onClick={() => void checkLongVod()}>
+              {t("Check again")}
+            </Button>
+            <a href={YOUTUBE_VERIFY_URL} target="_blank" rel="noopener noreferrer" class={cx(buttonVariants({ variant: "default" }), "button-type")}>
+              {t("Verify on YouTube")}
+            </a>
+          </div>
+        </div>
+      </Show>
+      <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
+        <span class="text-xs text-foreground">{t("Thumbnail")}</span>
+        <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />
+        <span class="flex-1" />
+        <Show when={props.draft.thumb === "template" && props.draft.template}>
+          <Button variant="secondary" class="button-type" aria-label={t("Edit thumbnail")} onClick={() => setParams({ thumbnail: "edit" })}>
+            {t("Edit")}
+          </Button>
+        </Show>
+        <Show when={props.draft.thumb === "upload"}>
+          <label class={cx(buttonVariants({ variant: "secondary" }), "button-type relative cursor-pointer")}>
+            {props.draft.upload ? t("Change picture") : t("Choose a picture")}
+            <input type="file" accept="image/jpeg,image/png" class="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => pick(event.currentTarget.files?.[0])} />
+          </label>
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+const ThumbnailEditor = lazy(() => import("@/components/vods/thumbnail-editor").then((module) => ({ default: module.ThumbnailEditor })));
+
+/** One video's thumbnail on a page of its own; changes stay with this video unless kept for every one. */
+function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
+  const [keeping, setKeeping] = createSignal(false);
+  const input = createMemo(() => vodInput(props.draft));
+  onCleanup(() => void redrawVod());
+
+  const change = (design: ThumbDesign) =>
+    batch(() => {
+      if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
+      setPost("vod", "drawn", null);
+      setPost("vod", "template", reconcile(design));
+    });
+  const keepPictures = (pictures: ThumbPicture[]) => {
+    const channel = props.draft.channel;
+    setPost("vod", "channel", "settings", "pictures", pictures);
+    void saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), pictures } }).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+  };
+  const keepForEvery = async () => {
+    const channel = props.draft.channel;
+    const design = structuredClone(unwrap(props.draft.template));
+    if (!design) return;
+    setKeeping(true);
+    try {
+      await saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), thumbnail: design } });
+      setPost("vod", "channel", "settings", "thumbnail", design);
+      toast.success(t("{name}'s videos now start with this thumbnail.", { name: channel.twitch_name || channel.twitch_login }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setKeeping(false);
+    }
+  };
+
+  return (
+    <main class="flex min-w-0 flex-1 flex-col">
+      <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
+      <Show when={props.draft.template}>
+        {(design) => (
+          <ThumbnailEditor
+            design={design()}
+            input={input()}
+            suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
+            pictures={props.draft.channel.settings.pictures ?? []}
+            onChange={change}
+            onPictures={keepPictures}
+            footer={
+              <>
+                <Button variant="secondary" class="h-9 px-3.5 text-[14px]" disabled={keeping()} onClick={() => void keepForEvery()}>
+                  {t("Use for every video")}
+                </Button>
+                <Button class="h-9 px-3.5 text-[14px]" onClick={() => props.onBack()}>
+                  {t("Done")}
+                </Button>
+              </>
+            }
+          />
+        )}
+      </Show>
+    </main>
   );
 }
 
@@ -3219,8 +3627,10 @@ function WhenFields(props: { problem: string | null; queuedAt: Date | null }) {
                 })
               }
             />
-            <span class="self-start pt-1.5 whitespace-nowrap text-xs text-foreground">{t("Repeat")}</span>
-            <RepeatField value={post.repeat} day={post.day} onChange={(repeat) => setPost("repeat", repeat)} />
+            <Show when={!post.vod}>
+              <span class="self-start pt-1.5 whitespace-nowrap text-xs text-foreground">{t("Repeat")}</span>
+              <RepeatField value={post.repeat} day={post.day} onChange={(repeat) => setPost("repeat", repeat)} />
+            </Show>
             <Show when={post.repeat}>
               <span class="self-start pt-1.5 whitespace-nowrap text-xs text-foreground">{t("Ends")}</span>
               <RepeatEndField value={post.repeatEnd} repeat={post.repeat} day={post.day} onChange={(end) => setPost("repeatEnd", end)} />
@@ -3436,6 +3846,7 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
           account={previewAccount()?.id}
           media={mediaFor(platform())}
           story={post.kind === "story"}
+          format={post.vod ? "video" : undefined}
           caption={post.kind === "story" ? "" : finalCaption(platform())}
           thread={
             post.kind !== "story" && THREAD_PLATFORMS.includes(platform())
@@ -3444,6 +3855,7 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
           }
           title={platformTitle(post.settings, platform())}
           cover={
+            (post.vod ? vodCover(post.vod) : undefined) ??
             coverFor(platform())?.src ??
             (post.ownMedia[platform()] || post.media.length ? undefined : (post.project?.cover ?? undefined))
           }

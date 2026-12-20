@@ -51,3 +51,106 @@ test("starting an upload is tried again when YouTube is busy, and not when it tu
   t.mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "Too long", errors: [{ reason: "invalidTitle" }] } }, { status: 400 }), { times: 1 });
   await assert.rejects(starting(), (error) => error instanceof PublishError && error.retry === false);
 });
+
+/** Runs one upload against a stand-in YouTube, keeping each request's url and body. */
+async function sent(t, { post, delivery = { user_id: "u1" }, files = [VIDEO], thumbnail = 200, postFile } = {}) {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const href = String(url);
+    asked.push({ url: href, method: init.method, body: typeof init.body === "string" ? JSON.parse(init.body) : init.body });
+    if (href.includes("/thumbnails/set")) return new Response("{}", { status: thumbnail });
+    if (init.method === "POST") return new Response("{}", { status: 200, headers: { location: UPLOAD } });
+    return Response.json({ id: "vid1", status: { privacyStatus: asked[0]?.body?.status?.privacyStatus, uploadStatus: "uploaded" } });
+  });
+  const result = await youtube.send({
+    post: { id: "p1", title: "Hi", platforms: ["youtube"], ...post },
+    session: { accessToken: "a" },
+    files,
+    media: { ...media, postFile: postFile ?? (async (_user, id) => ({ id, key: `vods/u1/${id}`, size: 5, type: "image/jpeg", kind: "image" })) },
+    delivery,
+    progress: async () => {},
+  });
+  return { result, asked };
+}
+
+const inHours = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+test("a video uploading ahead goes up private, for YouTube to make public at its time, and isn't taken for a locked one", async (t) => {
+  const { result, asked } = await sent(t, { post: { uploadAhead: true, youtube: { title: "Hi", privacy: "public" } }, delivery: { user_id: "u1", due_at: inHours(5) } });
+  const status = asked[0].body.status;
+  assert.equal(status.privacyStatus, "private");
+  assert.ok(Math.abs(Date.parse(status.publishAt) - (Date.now() + 5 * 3_600_000)) < 60_000);
+  assert.equal(result.note, undefined);
+});
+
+test("a video uploading ahead goes up as asked when it isn't public, or its time is too close", async (t) => {
+  for (const [privacy, hours] of [["unlisted", 5], ["private", 5], ["public", 0.1], ["public", -1]]) {
+    const { asked } = await sent(t, { post: { uploadAhead: true, youtube: { title: "Hi", privacy } }, delivery: { user_id: "u1", due_at: inHours(hours) } });
+    assert.equal(asked[0].body.status.privacyStatus, privacy, `${privacy} in ${hours} h`);
+    assert.equal(asked[0].body.status.publishAt, undefined, `${privacy} in ${hours} h`);
+  }
+});
+
+test("a whole stream's recording, past 2 GB, goes up", async (t) => {
+  const { result } = await sent(t, { post: { youtube: { title: "Hi" } }, files: [{ ...VIDEO, size: 30 * 1024 ** 3 }] });
+  assert.equal(result.state, "sent");
+});
+
+test("the post's thumbnail goes up after its video; one YouTube turns down leaves the video posted, with a note", async (t) => {
+  const post = { youtube: { title: "Hi", thumbnail: "p1_vodthumb" } };
+  const set = await sent(t, { post });
+  const call = set.asked.find((item) => item.url.includes("/thumbnails/set"));
+  assert.ok(call.url.includes("videoId=vid1"));
+  assert.equal(set.result.note, undefined);
+  t.mock.restoreAll();
+  const refused = await sent(t, { post, thumbnail: 403 });
+  assert.equal(refused.result.state, "sent");
+  assert.equal(refused.result.note, "thumbnail");
+  t.mock.restoreAll();
+  const gone = await sent(t, { post, postFile: async () => null });
+  assert.equal(gone.result.note, "thumbnail");
+});
+
+/** A stand-in YouTube whose channel answers `longUploads` (or fails with `channelStatus`), keeping each request. */
+function channelSays(t, longUploads, channelStatus = 200) {
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    const href = String(url);
+    asked.push({ url: href, method: init.method ?? "GET" });
+    if (href.includes("/youtube/v3/channels")) {
+      return Response.json(channelStatus === 200 ? { items: [{ status: { longUploadsStatus: longUploads } }] } : { error: { errors: [{ reason: "forbidden" }] } }, { status: channelStatus });
+    }
+    if (init.method === "POST") return new Response("{}", { status: 200, headers: { location: UPLOAD } });
+    return Response.json({ id: "vid1", status: { privacyStatus: "public", uploadStatus: "uploaded" } });
+  });
+  const send = (seconds) =>
+    youtube.send({
+      post: { id: "p1", title: "Hi", platforms: ["youtube"], youtube: { title: "Hi", privacy: "public" }, vod: { part: "a", stream: "1", seconds } },
+      session: { accessToken: "a" },
+      files: [VIDEO],
+      media,
+      delivery: { user_id: "u1" },
+      progress: async () => {},
+    });
+  return { asked, send };
+}
+
+test("a part over 15 minutes to a channel YouTube hasn't verified fails before any of it is sent, saying how to fix it", async (t) => {
+  for (const [status, words] of [["eligible", /youtube\.com\/verify/], ["disallowed", /15 minutes or less/]]) {
+    const { asked, send } = channelSays(t, status);
+    await assert.rejects(send(15 * 60 + 1), (error) => error instanceof PublishError && error.retry === false && words.test(error.message), status);
+    assert.equal(asked.filter((call) => call.method !== "GET").length, 0, `${status}: nothing uploaded`);
+    t.mock.restoreAll();
+  }
+});
+
+test("a long part goes up to a verified channel, or when YouTube won't say; a short one doesn't ask", async (t) => {
+  for (const [status, code] of [["allowed", 200], ["longUploadsUnspecified", 200], [undefined, 403]]) {
+    const { send } = channelSays(t, status, code);
+    assert.equal((await send(12 * 3600 - 60)).state, "sent", `${status} ${code}`);
+    t.mock.restoreAll();
+  }
+  const { asked, send } = channelSays(t, "eligible");
+  assert.equal((await send(15 * 60)).state, "sent");
+  assert.ok(!asked.some((call) => call.url.includes("/channels")));
+});

@@ -13,26 +13,7 @@ import { ClipsRefused, refusal, token } from "@/lib/stream-clips";
  */
 export type StreamChatMessage = { t: number; text: string; name: string; color: string; badges: string[]; emotes?: Record<string, string> };
 
-/**
- * Seconds between a moment on stream and chat typing about it: the stream reaching viewers, then them reacting.
- * Each message shows this much earlier than it was typed, so chat's reaction lands on the moment.
- */
-export const CHAT_DELAY = 6;
-
-/** When each message shows, in broadcast seconds: `CHAT_DELAY` before it was typed, those typed in the same second spread across it. */
-export function chatTimes(messages: Pick<StreamChatMessage, "t">[]): number[] {
-  const bySecond = new Map<number, number[]>();
-  messages.forEach((message, index) => {
-    const second = Math.floor(message.t);
-    bySecond.set(second, [...(bySecond.get(second) ?? []), index]);
-  });
-  const times = messages.map((message) => message.t - CHAT_DELAY);
-  for (const [second, indexes] of bySecond) {
-    if (indexes.length < 2 || indexes.some((index) => messages[index]!.t !== second)) continue;
-    indexes.forEach((index, i) => (times[index] = Math.round((second - CHAT_DELAY + i / indexes.length) * 100) / 100));
-  }
-  return times;
-}
+export { CHAT_DELAY, chatTimes } from "@/lib/chat-times";
 
 /** Whether a video is a past broadcast whose chat replay can be read: not a viewer's clip or a file of your own. */
 export const hasChatReplay = (id: string) => /^(\d{6,12}|kick:.+|yt:.+)$/.test(id);
@@ -62,7 +43,8 @@ export async function fetchStreamChat(vod: string, from: number, to: number, { s
 }
 
 /** A chatter's name colour as text on the page: pulled toward the theme's text colour, so white or navy names still read. */
-export const nameColor = (color: string | undefined) => (color ? `color-mix(in oklab, ${color} 65%, var(--color-foreground))` : undefined);
+export const nameColor = (color: string | undefined, dark = 65) =>
+  color ? `light-dark(color-mix(in oklab, ${color} 65%, var(--color-foreground)), color-mix(in oklab, ${color} ${dark}%, var(--color-foreground)))` : undefined;
 
 /** Bots streamers commonly run, by name; anything else named "…bot" counts too. */
 const BOTS = new Set(["nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "botrix", "botrixoficial", "sery_bot", "kofistreambot", "soundalerts", "pokemoncommunitygame", "kickbot", "blerp", "own3d"]);

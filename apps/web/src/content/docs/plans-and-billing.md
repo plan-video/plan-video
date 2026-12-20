@@ -13,6 +13,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
 | Voiceover a month | 1 minute | 20 minutes | 50 minutes | 100 minutes |
 | Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
+| Streams sent to YouTube by [VOD Studio](/docs/vod-studio) | 1 stream, once | 30 a month | 100 a month | 200 a month |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
 | X | No | Yes | Yes | Yes |
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |
@@ -46,7 +47,7 @@ Click **Upgrade** at the bottom of the dashboard's left bar (or **Billing** in t
 
 Your first paid plan starts with 7 days free. Click **Start free trial** on any paid plan and add a card or UPI. Nothing is charged until the trial ends, and the end date shows in **Billing**. In India, plans billed yearly start straight away instead and are paid by card, as UPI can't take more than ₹15,000 automatically.
 
-- **Everything in the plan, with four limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, 5 minutes of voiceover, and clips found in 5 streams, on top of Free's one. Finding clips listens to up to 36 minutes of each of these streams, apart from the hour of captions. The limits lift when the trial ends.
+- **Everything in the plan, with five limits:** up to 25 posts to X (5 with a link), 1 hour of auto-captions, 5 minutes of voiceover, clips found in 5 streams, on top of Free's one, and 5 streams sent to YouTube by VOD Studio. Finding clips listens to up to 36 minutes of each of these streams, apart from the hour of captions. The limits lift when the trial ends.
 - **Start your plan early:** when the trial's auto-captions or stream scans run out, **Start my plan now** ends the trial straight away. Your card is charged then, and the full limits start. If your bank asks you to confirm the payment, Stripe's payment page opens so you can; the trial carries on until it's paid.
 - **Skip the trial for 10 more streams:** after **Start free trial** on any plan, pick **Start now** instead of **7 days free** to start the plan straight away. Your card is charged that day. In return, your plan finds clips in 10 more streams every month for as long as it lasts. Switching plans keeps them; if you cancel, they end with the plan.
 - **Switch plans during the trial:** pick another plan in **Billing**. It changes straight away, nothing is charged, and the trial keeps its end date.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dueAtOf, matchesRecurrence, momentOf, runsBetween } from "./schedule.mjs";
+import { UPLOAD_AHEAD_MS, dueAtOf, matchesRecurrence, momentOf, nextRunAfter, runsBetween } from "./schedule.mjs";
 
 const at = (text) => Date.parse(text);
 
@@ -137,4 +137,29 @@ test("a post's next run: none for a post with no time, one past, or a series tha
   assert.equal(nextRunAfter({ day: "2026-10-01", start: "09:00", recurrence: "every:1:day", recurrenceEnd: "2026-10-11" }, "UTC", after), null);
   assert.equal(nextRunAfter({ day: "2026-10-01", start: "09:00", recurrence: "every:1:day", recurrenceEnd: "2026-10-13" }, "UTC", after), at("2026-10-13T09:00:00Z"));
   assert.equal(nextRunAfter({ day: "2026-10-01", start: "09:00", recurrence: "every:99:month" }, "UTC", after), at("2035-01-01T09:00:00Z"));
+});
+
+test("a YouTube video that uploads ahead is planned before its time, never before it was given that time", () => {
+  const slot = at("2026-12-18T06:00:00Z");
+  const post = { day: "2026-12-18", start: "06:00", timeZone: "UTC", platforms: ["youtube"], uploadAhead: true, sendFrom: "2026-12-17T12:00:00Z" };
+  const plannedAt = slot - UPLOAD_AHEAD_MS;
+  assert.deepEqual(runsBetween(post, "UTC", plannedAt - 1, plannedAt), [{ occurrence: "once", dueAt: slot }]);
+  assert.deepEqual(runsBetween(post, "UTC", plannedAt, slot), []);
+  assert.equal(nextRunAfter(post, "UTC", at("2026-12-17T12:00:00Z")), plannedAt);
+  // Timed less than the lead before its slot: planned as soon as it was timed.
+  const soon = { ...post, sendFrom: "2026-12-18T04:00:00Z" };
+  assert.deepEqual(runsBetween(soon, "UTC", at("2026-12-18T03:59:59Z"), at("2026-12-18T04:00:00Z")), [{ occurrence: "once", dueAt: slot }]);
+  assert.equal(nextRunAfter(soon, "UTC", at("2026-12-18T03:00:00Z")), at("2026-12-18T04:00:00Z"));
+  // Timed after its slot had passed: like any post, only at its own time, which the window already left.
+  const past = { ...post, sendFrom: "2026-12-18T07:00:00Z" };
+  assert.equal(nextRunAfter(past, "UTC", at("2026-12-18T07:00:00Z")), null);
+});
+
+test("only a one-off post to YouTube alone uploads ahead", () => {
+  const slot = at("2026-12-18T06:00:00Z");
+  const post = { day: "2026-12-18", start: "06:00", timeZone: "UTC", platforms: ["youtube"], uploadAhead: true, sendFrom: "2026-12-17T12:00:00Z" };
+  for (const other of [{ platforms: ["youtube", "tiktok"] }, { recurrence: "every:1:day" }, { uploadAhead: "yes" }, { uploadAhead: false }]) {
+    const plain = { ...post, ...other };
+    assert.equal(nextRunAfter(plain, "UTC", at("2026-12-17T12:00:00Z")), slot, JSON.stringify(other));
+  }
 });

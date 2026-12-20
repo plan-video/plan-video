@@ -29,7 +29,7 @@ type Showable = StreamChatMessage & { at: number };
 const keyOf = (message: { at: number; name: string; text: string }) => `${message.at}|${message.name}|${message.text}`;
 
 /** A message's words, its emotes as their pictures. */
-function Said(props: { message: StreamChatMessage }) {
+export function Said(props: { message: StreamChatMessage }) {
   return (
     <For each={props.message.text.split(/(\s+)/)}>
       {(word) => (

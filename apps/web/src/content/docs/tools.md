@@ -14,6 +14,10 @@ These are the tools plan.video gives your agent. You don't need to call them you
 | `ask_for_approval` | Holds a post until a client or your team approves it, and gives the link to send them. |
 | `delete_post` | Deletes a draft or a scheduled post. |
 | `publish_post` | Sends a saved post now, to one account per network. |
+| `vod_streams` | Lists the Twitch channels in [VOD Studio](/docs/vod-studio), their latest streams and parts, and how many streams are left this month. |
+| `vod_moments` | Finds the moments in a stream worth a video, or something you ask for. Hearing a stream first counts it against the month's streams. |
+| `save_vod_part` | Makes a part of a stream from a moment or a start and end, or moves one that hasn't gone out. |
+| `publish_vod_part` | Sends a part to YouTube, now or at a time, with its title, description, visibility and thumbnail. |
 
 ## What agents can't do
 
@@ -23,6 +27,7 @@ These are the tools plan.video gives your agent. You don't need to call them you
 - **Edit videos.** Editing with an agent isn't available yet.
 - **Give each network its own caption.** A post has one caption, so ask for one post per network instead.
 - **Use Auto-schedule.** Agents always give a day and time.
+- **Draw a VOD Studio thumbnail template.** A part an agent sends gets a picture from your media library, or YouTube's.
 - **Filter by failed posts.** `list_posts` shows draft, scheduled and posted, and says whether each send worked.
 
 <Warning>

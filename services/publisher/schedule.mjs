@@ -88,6 +88,20 @@ export function dayAt(time, zone) {
   return new Date(partsIn(time, zone)).toISOString().slice(0, 10);
 }
 
+/** Long enough for a stream's whole recording to reach YouTube before its time (VOD Studio's posts). */
+export const UPLOAD_AHEAD_MS = 6 * 3_600_000;
+
+/** A one-off post to YouTube alone can upload ahead, private until YouTube itself makes it public at its time. */
+export const uploadsAhead = (post) => post?.uploadAhead === true && !post.recurrence && Array.isArray(post.platforms) && post.platforms.length === 1 && post.platforms[0] === "youtube";
+
+/** When a run due at `dueAt` is planned: its time, or ahead of it but never before the post was given that time. */
+export function plannedAt(post, dueAt) {
+  if (!uploadsAhead(post)) return dueAt;
+  const timed = Date.parse(post.sendFrom ?? "");
+  if (Number.isFinite(timed) && dueAt <= timed) return dueAt;
+  return Math.max(dueAt - UPLOAD_AHEAD_MS, Number.isFinite(timed) ? timed : -Infinity);
+}
+
 /** A one-off's run is `once`. All-day posts count from the start of their day, like the calendar. */
 export function runsBetween(post, accountZone, from, to) {
   if (!post || !isDayKey(post.day) || from > to) return [];
@@ -97,7 +111,8 @@ export function runsBetween(post, accountZone, from, to) {
 
   if (!post.recurrence) {
     const dueAt = momentOf(post.day, time, zone);
-    return dueAt > from && dueAt <= to ? [{ occurrence: "once", dueAt }] : [];
+    const at = plannedAt(post, dueAt);
+    return at > from && at <= to ? [{ occurrence: "once", dueAt }] : [];
   }
   if (!parseRecurrence(post.recurrence)) return [];
 
@@ -127,8 +142,8 @@ export function nextRunAfter(post, accountZone, after) {
   if (!time) return null;
 
   if (!post.recurrence) {
-    const dueAt = momentOf(post.day, time, zone);
-    return dueAt > after ? dueAt : null;
+    const at = plannedAt(post, momentOf(post.day, time, zone));
+    return at > after ? at : null;
   }
   if (!parseRecurrence(post.recurrence)) return null;
 

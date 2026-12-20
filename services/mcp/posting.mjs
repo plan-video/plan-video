@@ -245,6 +245,137 @@ var publishPost = defineTool({
   output: ScheduledPost
 });
 
+// packages/dapi/src/tools/vods.ts
+import { z as z2 } from "zod";
+var Clock = z2.union([z2.string(), z2.number()]);
+var PartState = z2.enum(["suggested", "dismissed", "waiting", "cutting", "done", "failed"]).describe("suggested: waiting in To publish. waiting and cutting: on its way, being cut from the stream. done: a post on the calendar. failed: couldn't be cut, and can be published again. dismissed: hidden from To publish.");
+var Part = z2.object({
+  id: z2.string(),
+  stream: z2.string().describe("The Twitch stream it's cut from."),
+  start: z2.string().describe("Where it starts in the stream, h:mm:ss."),
+  end: z2.string().describe("Where it ends, h:mm:ss."),
+  label: z2.string(),
+  state: PartState,
+  error: z2.string().optional().describe("Why it couldn't be cut, when it failed.")
+});
+var Moment = z2.object({
+  id: z2.string().describe("Pass as moment to save_vod_part."),
+  watch: z2.string().describe("The moment on Twitch, from its start, while Twitch keeps the stream (7 to 60 days). Give it as a link so they can watch it."),
+  start: z2.string().describe("h:mm:ss in the stream."),
+  end: z2.string(),
+  minutes: z2.number(),
+  title: z2.string().describe("A title for YouTube."),
+  reason: z2.string().describe("Why it's worth a video."),
+  asked: z2.string().nullable().describe("What was asked for, or null for a moment found when the stream was heard."),
+  kind: z2.enum(["moment", "game"]).describe("game: one whole match, found by VOD Studio's Games tab."),
+  result: z2.enum(["won", "lost"]).nullable().describe("For a game, won or lost when the stream showed it.")
+});
+var Hearing = z2.enum(["not heard", "listening", "ready", "failed"]).describe("not heard: its moments haven't been looked for. listening: being heard now. ready: its moments are found. failed: hearing it failed, and listen true tries again.");
+var vodStreams = defineTool({
+  name: "vod_streams",
+  title: "VOD Studio streams",
+  description: "List the Twitch channels set up in plan.video's VOD Studio, their latest streams, and the parts made from each. VOD Studio sends a past stream to YouTube, whole or in parts. Call this first, and use the stream ids it returns. It also says how many streams are left this month: each stream counts once, whether it's heard for its moments or any part of it is published.",
+  input: z2.object({
+    channel: z2.string().optional().describe("Only this Twitch channel, by login. Omit for every channel."),
+    limit: z2.int().min(1).max(30).optional().describe("How many of each channel's latest streams (default 10).")
+  }),
+  output: z2.object({
+    timeZone: z2.string().describe("The dashboard time zone, that days and times are read in."),
+    streamsLeft: z2.int().describe("Streams left this month, or on Free the one stream to try."),
+    streamsPerMonth: z2.int(),
+    youtube: z2.array(z2.object({ id: z2.string(), handle: z2.string() })).describe("The YouTube channels connected in this workspace, for publish_vod_part's account."),
+    channels: z2.array(
+      z2.object({
+        id: z2.string(),
+        twitch: z2.string().describe("The Twitch login."),
+        name: z2.string(),
+        automatic: z2.boolean().describe("Automatic replays: each new stream waits in To publish once it ends, and is heard for its moments."),
+        youtube: z2.string().nullable().describe("The YouTube account id its videos go to by default."),
+        note: z2.string().optional().describe("Why its streams couldn't be listed."),
+        streams: z2.array(
+          z2.object({
+            id: z2.string().describe("The stream id to pass to vod_moments and save_vod_part."),
+            title: z2.string(),
+            game: z2.string(),
+            date: z2.string().nullable().describe("When it was streamed, as an ISO time."),
+            length: z2.string().describe("h:mm:ss."),
+            views: z2.int().nullable(),
+            counted: z2.boolean().describe("Already counted this month, so hearing it or publishing it costs nothing more."),
+            moments: Hearing,
+            parts: z2.array(Part)
+          })
+        )
+      })
+    )
+  })
+});
+var vodMoments = defineTool({
+  name: "vod_moments",
+  title: "Find moments in a stream",
+  description: `The moments of a Twitch stream in VOD Studio worth a video of their own: stories, topics, matches, each with its stretch of the stream and a title. A stream has to be heard first: pass listen true to start, which uses one of this month's streams unless it's already counted (vod_streams says). Hearing takes a few minutes for every hour of stream; call again to see how it's going. Pass ask to find something in particular once it's heard, such as "when he talks about the referees": up to three stretches come back, 20 asks a day for each stream.`,
+  input: z2.object({
+    stream: z2.string().min(1).describe("A stream id from vod_streams."),
+    ask: z2.string().max(200).optional().describe("What to find, in a few words."),
+    listen: z2.boolean().optional().describe("Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted.")
+  }),
+  output: z2.object({
+    stream: z2.object({
+      id: z2.string(),
+      title: z2.string(),
+      channel: z2.string(),
+      length: z2.string(),
+      open: z2.string().describe("The stream in plan.video's VOD Studio, where its moments play and become parts.")
+    }),
+    status: Hearing,
+    heard: z2.string().optional().describe("How much has been heard so far, while listening."),
+    talkStarts: z2.string().nullable().describe("Where the streamer starts talking, after the waiting screen. A first part usually starts here."),
+    moments: z2.array(Moment),
+    note: z2.string().optional()
+  })
+});
+var saveVodPart = defineTool({
+  name: "save_vod_part",
+  title: "Cut a part",
+  description: "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+  input: z2.object({
+    stream: z2.string().min(1).describe("A stream id from vod_streams."),
+    moment: z2.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),
+    start: Clock.optional().describe("Where it starts, as h:mm:ss or seconds."),
+    end: Clock.optional().describe("Where it ends, as h:mm:ss or seconds."),
+    label: z2.string().max(100).optional().describe("What it's about. Fills {game} in the channel's title, and shows in VOD Studio."),
+    part: z2.string().optional().describe("An existing part's id, to move it instead of making one.")
+  }),
+  output: z2.object({ part: Part, length: z2.string() })
+});
+var publishVodPart = defineTool({
+  name: "publish_vod_part",
+  title: "Publish a part to YouTube",
+  description: "Send a part from VOD Studio to YouTube. plan.video cuts it from the Twitch stream, then it goes out at the day and time given, or as soon as it's cut when they're left out, and shows on the calendar. Title, description and visibility start from the channel's settings in VOD Studio; pass them to change them for this video. Its stream counts against this month's streams if it isn't already.",
+  input: z2.object({
+    part: z2.string().min(1).describe("A part id from vod_streams or save_vod_part."),
+    title: z2.string().max(100).optional().describe("The YouTube title, up to 100 characters. Defaults to the channel's title in VOD Studio."),
+    description: z2.string().max(5e3).optional().describe("The YouTube description. Defaults to the channel's."),
+    privacy: z2.enum(["public", "unlisted", "private"]).optional().describe("Who can watch. Defaults to the channel's."),
+    account: z2.string().optional().describe("A YouTube account id from vod_streams. Defaults to the channel's, or the only one connected."),
+    day: z2.string().optional().describe("YYYY-MM-DD in the dashboard time zone. Pass with time, or leave both out to send it once it's cut."),
+    time: z2.string().optional().describe("HH:MM in that time zone, 24-hour."),
+    thumbnail: z2.string().optional().describe("A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail."),
+    madeForKids: z2.boolean().optional().describe("Whether it's made for children, as YouTube asks. Default false."),
+    tags: z2.array(z2.string().max(100)).max(100).optional()
+  }),
+  output: z2.object({
+    part: z2.string(),
+    post: z2.string().describe("The calendar post it becomes once it's cut."),
+    title: z2.string(),
+    youtube: z2.string().describe("The YouTube channel it goes to."),
+    privacy: z2.enum(["public", "unlisted", "private"]),
+    when: z2.string().describe("When it goes out: a day and time in the dashboard time zone, or once it's cut."),
+    thumbnail: z2.enum(["template", "picture", "youtube"]),
+    streamsLeft: z2.int(),
+    note: z2.string().optional()
+  })
+});
+
 // packages/dapi/src/catalog.ts
 var catalog = [
   socialAccounts,
@@ -256,7 +387,11 @@ var catalog = [
   updatePost,
   askForApproval,
   deletePost,
-  publishPost
+  publishPost,
+  vodStreams,
+  vodMoments,
+  saveVodPart,
+  publishVodPart
 ];
 var byName = new Map(catalog.map((tool) => [tool.name, tool]));
 function toolByName(name) {
@@ -344,81 +479,81 @@ function promotionFlags(promotion) {
 var PROMOTION_QUESTION = "TikTok needs to know whether the post promotes something. Ask the user, then pass tiktok.promotion: none; your_brand, when it promotes themselves or their own business (labelled Promotional content); branded_content, when it promotes another brand or a third party (labelled Paid partnership, and it can't be private); or both.";
 
 // packages/dapi/src/tools/analytics.ts
-import { z as z2 } from "zod";
-var Numbers = z2.object({
-  views: z2.int(),
-  likes: z2.int(),
-  comments: z2.int()
+import { z as z3 } from "zod";
+var Numbers = z3.object({
+  views: z3.int(),
+  likes: z3.int(),
+  comments: z3.int()
 });
-var PostedWhen = z2.object({
-  posts: z2.int().describe("Posts that went out then."),
-  medianViews: z2.int().describe("The middle post's views: a post that took off doesn't sway it."),
-  averageViews: z2.int(),
-  engagement: z2.number().describe("Likes and comments per view, over those posts.")
+var PostedWhen = z3.object({
+  posts: z3.int().describe("Posts that went out then."),
+  medianViews: z3.int().describe("The middle post's views: a post that took off doesn't sway it."),
+  averageViews: z3.int(),
+  engagement: z3.number().describe("Likes and comments per view, over those posts.")
 });
 var analytics = defineTool({
   name: "analytics",
   title: "Analytics",
   description: "Read the person's numbers from the Analytics page: views, likes and comments for each connected account that reports them (TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages), how posts did by the weekday and hour they went out, and their top posts. Call this before picking days or times from how their posts perform, or when they ask how they're doing. Days and hours are in the dashboard time zone. A post's numbers are its totals so far, so the newest posts have had less time.",
-  input: z2.object({
-    platform: z2.enum(["tiktok", "youtube", "instagram", "facebook", "threads", "linkedin"]).optional().describe("One network. Omit for every account that reports numbers."),
-    account: z2.string().optional().describe("One account id, from social_accounts."),
-    days: z2.int().min(7).max(730).optional().describe("How far back to look, counting today. Defaults to 90.")
+  input: z3.object({
+    platform: z3.enum(["tiktok", "youtube", "instagram", "facebook", "threads", "linkedin"]).optional().describe("One network. Omit for every account that reports numbers."),
+    account: z3.string().optional().describe("One account id, from social_accounts."),
+    days: z3.int().min(7).max(730).optional().describe("How far back to look, counting today. Defaults to 90.")
   }),
-  output: z2.object({
-    timeZone: z2.string(),
-    from: z2.string().describe("First day, YYYY-MM-DD."),
-    to: z2.string().describe("Last day, YYYY-MM-DD."),
-    accounts: z2.array(
-      z2.object({
-        platform: z2.string(),
-        accountId: z2.string(),
-        handle: z2.string(),
-        state: z2.string().describe("ready, or why its numbers couldn't be read."),
+  output: z3.object({
+    timeZone: z3.string(),
+    from: z3.string().describe("First day, YYYY-MM-DD."),
+    to: z3.string().describe("Last day, YYYY-MM-DD."),
+    accounts: z3.array(
+      z3.object({
+        platform: z3.string(),
+        accountId: z3.string(),
+        handle: z3.string(),
+        state: z3.string().describe("ready, or why its numbers couldn't be read."),
         totals: Numbers,
         previous: Numbers.describe("The same number of days just before."),
-        posts: z2.int()
+        posts: z3.int()
       })
     ),
-    noNumbers: z2.array(z2.string()).describe("Connected accounts whose network doesn't send plan.video its numbers."),
-    byWeekday: z2.array(PostedWhen.extend({ weekday: z2.string() })).describe("Monday first; days with no posts are left out."),
-    byHour: z2.array(PostedWhen.extend({ hour: z2.string().describe("HH:00, the hour the posts went out.") })),
-    topPosts: z2.array(
+    noNumbers: z3.array(z3.string()).describe("Connected accounts whose network doesn't send plan.video its numbers."),
+    byWeekday: z3.array(PostedWhen.extend({ weekday: z3.string() })).describe("Monday first; days with no posts are left out."),
+    byHour: z3.array(PostedWhen.extend({ hour: z3.string().describe("HH:00, the hour the posts went out.") })),
+    topPosts: z3.array(
       Numbers.extend({
-        title: z2.string(),
-        platform: z2.string(),
-        handle: z2.string(),
-        postedAt: z2.string().describe("YYYY-MM-DD HH:MM, weekday.")
+        title: z3.string(),
+        platform: z3.string(),
+        handle: z3.string(),
+        postedAt: z3.string().describe("YYYY-MM-DD HH:MM, weekday.")
       })
     ),
-    note: z2.string().optional().describe("Why there is little or nothing to go on.")
+    note: z3.string().optional().describe("Why there is little or nothing to go on.")
   })
 });
 
 // packages/dapi/src/tools/library.ts
-import { z as z3 } from "zod";
+import { z as z4 } from "zod";
 var listMedia = defineTool({
   name: "list_media",
   title: "Media library",
   description: "List the videos and pictures in the person's plan.video media library, newest first. Pass an item's media id to schedule_post or update_post as media. Only files in the library can be attached: when the one they want isn't there, ask them to add it in the dashboard's Media tab.",
-  input: z3.object({
-    kind: z3.enum(["video", "image"]).optional().describe("Only videos, or only pictures. Omit for both."),
-    search: z3.string().optional().describe("Words the file name contains."),
-    limit: z3.int().min(1).max(100).optional().describe("How many to return (default 30).")
+  input: z4.object({
+    kind: z4.enum(["video", "image"]).optional().describe("Only videos, or only pictures. Omit for both."),
+    search: z4.string().optional().describe("Words the file name contains."),
+    limit: z4.int().min(1).max(100).optional().describe("How many to return (default 30).")
   }),
-  output: z3.object({
-    total: z3.int().describe("How many matched before the limit."),
-    media: z3.array(
-      z3.object({
-        id: z3.string().describe("The media id to pass as media, such as media:2f9c1e."),
-        name: z3.string(),
-        kind: z3.enum(["video", "image"]),
-        seconds: z3.number().describe("Length of a video. 0 for a picture."),
-        width: z3.int(),
-        height: z3.int(),
-        bytes: z3.int(),
-        added: z3.string().describe("When it was added, as an ISO time."),
-        uses: z3.int().describe("How many posts have used it.")
+  output: z4.object({
+    total: z4.int().describe("How many matched before the limit."),
+    media: z4.array(
+      z4.object({
+        id: z4.string().describe("The media id to pass as media, such as media:2f9c1e."),
+        name: z4.string(),
+        kind: z4.enum(["video", "image"]),
+        seconds: z4.number().describe("Length of a video. 0 for a picture."),
+        width: z4.int(),
+        height: z4.int(),
+        bytes: z4.int(),
+        added: z4.string().describe("When it was added, as an ISO time."),
+        uses: z4.int().describe("How many posts have used it.")
       })
     )
   })
@@ -992,8 +1127,10 @@ var PLANS = [
     accounts: 3,
     captionHours: 0.25,
     clipScans: 1,
+    vodStreams: 1,
     features: [
       msg("Clip Studio, 1 stream to try"),
+      msg("VOD Studio, 1 stream to try"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),
@@ -1013,9 +1150,11 @@ var PLANS = [
     accounts: 15,
     captionHours: 10,
     clipScans: 30,
+    vodStreams: 30,
     builds: msg("Free"),
     features: [
       msg("Clip Studio, 30 streams a month"),
+      msg("VOD Studio, 30 streams a month"),
       msg("Unlimited posts per month"),
       msg("150 posts to X a month"),
       msg("15 social accounts"),
@@ -1038,8 +1177,9 @@ var PLANS = [
     accounts: 40,
     captionHours: 20,
     clipScans: 100,
+    vodStreams: 100,
     builds: msg("Creator"),
-    features: [msg("Clip Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")]
+    features: [msg("Clip Studio, 100 streams a month"), msg("VOD Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")]
   },
   {
     id: "agency",
@@ -1051,8 +1191,9 @@ var PLANS = [
     accounts: 100,
     captionHours: 40,
     clipScans: 200,
+    vodStreams: 200,
     builds: msg("Pro"),
-    features: [msg("Clip Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
+    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
     extraAccounts: {
       included: 100,
       get price() {
@@ -2188,6 +2329,347 @@ async function readAnalytics(reads, scope, args, now) {
   });
 }
 
+// apps/web/src/lib/vod-rules.ts
+var LONGEST_PART = 12 * 3600 - 60;
+var UNVERIFIED_LONGEST = 15 * 60;
+var YOUTUBE_VERIFY_URL = "https://www.youtube.com/verify";
+function secondsOf(text) {
+  const parts = text.trim().split(":");
+  if (!parts.length || parts.length > 3 || parts.some((part) => !/^\d{1,4}$/.test(part))) return null;
+  return parts.reduce((total, part) => total * 60 + Number(part), 0);
+}
+function fillTemplate(template, facts) {
+  return template.replace(/\{(title|game|date|part|channel)\}/g, (_whole, name) => facts[name] ?? "").replace(/[ \t]+/g, " ").replace(/\s*[-–—|·]\s*$/u, "").replace(/^\s*[-–—|·]\s*/u, "").trim();
+}
+function youtubeTitle(text) {
+  return text.replace(/[<>]/g, "").trim().slice(0, 100);
+}
+
+// apps/web/src/dapi/vods.ts
+function twitchAt(vod, at) {
+  const s = Math.max(0, Math.floor(at));
+  return `https://www.twitch.tv/videos/${vod}?t=${Math.floor(s / 3600)}h${Math.floor(s % 3600 / 60)}m${s % 60}s`;
+}
+var HEARING_PACE = 25 / 600;
+var FINDING_SECONDS = 90;
+var SENDABLE = ["suggested", "dismissed", "failed"];
+var DEFAULTS = { title: "{title} | {part}", description: "", privacy: "public" };
+function hms(seconds) {
+  const whole2 = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole2 / 3600)}:${String(Math.floor(whole2 % 3600 / 60)).padStart(2, "0")}:${String(whole2 % 60).padStart(2, "0")}`;
+}
+function secondsIn(value, name) {
+  if (value === void 0) return void 0;
+  const seconds = typeof value === "number" ? value : secondsOf(value);
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) throw new DapiError("invalid-input", `${name} is h:mm:ss or seconds, such as 1:02:03 or 3723.`);
+  return Math.round(seconds);
+}
+var loginOf = (text) => text.trim().toLowerCase().replace(/^@/, "").replace(/^https?:\/\/(www\.)?twitch\.tv\//, "").split(/[/?#]/)[0];
+var partView = (part) => ({
+  id: part.id,
+  stream: part.vod,
+  start: hms(part.start_s),
+  end: hms(part.end_s),
+  label: part.label,
+  state: part.state,
+  ...part.state === "failed" && part.error ? { error: part.error } : {}
+});
+var momentView = (vod) => (moment) => ({
+  id: moment.id,
+  watch: twitchAt(vod, moment.start_s),
+  start: hms(moment.start_s),
+  end: hms(moment.end_s),
+  minutes: Math.round((moment.end_s - moment.start_s) / 6) / 10,
+  title: moment.title,
+  reason: moment.reason,
+  asked: moment.asked,
+  kind: moment.kind === "game" ? "game" : "moment",
+  result: moment.kind === "game" ? moment.result ?? null : null
+});
+var hearingOf = (row) => !row ? "not heard" : row.state === "ready" ? "ready" : row.state === "failed" ? "failed" : "listening";
+var streamsLeft = (studio, also) => Math.max(0, studio.allowance - studio.counted.length - (also && !studio.counted.includes(also) ? 1 : 0));
+var factsOfBroadcast = (stream) => ({
+  title: stream.title,
+  createdAt: stream.createdAt,
+  expiresAt: stream.expiresAt,
+  seconds: stream.seconds,
+  game: stream.game,
+  thumb: stream.thumb
+});
+function noChannels(studio) {
+  if (!studio.channels.length) throw new DapiError("not-found", "No Twitch channel is set up in VOD Studio yet. Ask the user to add one in plan.video's VOD Studio.");
+}
+async function locate(backend, studio, vod) {
+  noChannels(studio);
+  const id = vod.trim().replace(/^v/, "");
+  if (!/^\d{1,15}$/.test(id)) throw new DapiError("invalid-input", "Pass a stream id from vod_streams, such as 2345678901.");
+  const saved = studio.streams.find((row) => row.vod === id) ?? studio.parts.find((part) => part.vod === id);
+  const savedChannel = saved && studio.channels.find((channel) => channel.id === saved.channel_id);
+  for (const channel of savedChannel ? [savedChannel] : studio.channels) {
+    const broadcast = await backend.broadcasts(channel.twitch_login).then(
+      (list) => list.find((stream) => stream.id === id),
+      () => void 0
+    );
+    if (broadcast) {
+      if (broadcast.live) throw new DapiError("unsupported", "That stream is still live. Its parts can be made once it ends.");
+      return { channel, vod: id, facts: factsOfBroadcast(broadcast), seconds: broadcast.seconds };
+    }
+    if (savedChannel && saved) {
+      const facts = "stream" in saved ? saved.stream : {};
+      const seconds = "seconds" in saved && typeof saved.seconds === "number" ? saved.seconds : facts.seconds ?? 0;
+      return { channel, vod: id, facts, seconds };
+    }
+  }
+  throw new DapiError("not-found", "That stream isn't among the latest streams of the channels in VOD Studio. List them with vod_streams.");
+}
+function createVodTools(backend) {
+  return {
+    async streams(args) {
+      const studio = await backend.studio();
+      noChannels(studio);
+      const login = args.channel ? loginOf(args.channel) : null;
+      const channels = login ? studio.channels.filter((channel) => channel.twitch_login === login) : studio.channels;
+      if (login && !channels.length) {
+        throw new DapiError("not-found", `${login} isn't in VOD Studio. Its channels are ${studio.channels.map((channel) => channel.twitch_login).join(", ")}.`);
+      }
+      const limit = args.limit ?? 10;
+      return {
+        timeZone: studio.timeZone,
+        streamsLeft: streamsLeft(studio),
+        streamsPerMonth: studio.allowance,
+        youtube: studio.youtube.map(({ id, handle }) => ({ id, handle })),
+        channels: await Promise.all(
+          channels.map(async (channel) => {
+            let note;
+            const broadcasts = await backend.broadcasts(channel.twitch_login).catch((error) => {
+              note = `Its streams couldn't be read from Twitch: ${error.message}`;
+              return [];
+            });
+            return {
+              id: channel.id,
+              twitch: channel.twitch_login,
+              name: channel.twitch_name || channel.twitch_login,
+              automatic: channel.automatic,
+              youtube: channel.settings.account ?? null,
+              ...note ? { note } : {},
+              streams: broadcasts.filter((stream) => !stream.live).slice(0, limit).map((stream) => ({
+                id: stream.id,
+                title: stream.title,
+                game: stream.game,
+                date: stream.createdAt,
+                length: hms(stream.seconds),
+                views: typeof stream.views === "number" ? stream.views : null,
+                counted: studio.counted.includes(stream.id),
+                moments: hearingOf(studio.streams.find((row) => row.channel_id === channel.id && row.vod === stream.id)),
+                parts: studio.parts.filter((part) => part.channel_id === channel.id && part.vod === stream.id && part.state !== "dismissed").sort((a, b) => a.start_s - b.start_s).map(partView)
+              }))
+            };
+          })
+        )
+      };
+    },
+    async moments(args) {
+      const studio = await backend.studio();
+      const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
+      const stream = {
+        id: vod,
+        title: facts.title ?? "",
+        channel: channel.twitch_login,
+        length: hms(seconds),
+        open: `${backend.site}/dashboard?${new URLSearchParams({ dashboard: "vods", channel: channel.id, stream: vod })}`
+      };
+      const row = studio.streams.find((found) => found.channel_id === channel.id && found.vod === vod);
+      const question = args.ask?.replace(/\s+/g, " ").trim() ?? "";
+      const askLater = question ? " Then ask again." : "";
+      if (!row || row.state === "failed") {
+        const cost = studio.counted.includes(vod) ? "It's already counted, so it costs nothing more." : studio.ever ? "It uses Free's one stream to try." : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
+        if (!args.listen) {
+          const said = row ? `Hearing it failed${row.error ? `: ${row.error}` : ""}. Pass listen true to try again.` : "It hasn't been heard yet. Pass listen true to hear it.";
+          return { stream, status: hearingOf(row), talkStarts: null, moments: [], note: `${said} ${cost}` };
+        }
+        if (!seconds) throw new DapiError("not-found", "Twitch didn't say how long that stream is, so it can't be heard. Try again in a minute.");
+        await backend.hear(channel.id, vod, facts, seconds);
+        const minutes = Math.max(1, Math.round((seconds * HEARING_PACE + FINDING_SECONDS) / 60));
+        return {
+          stream,
+          status: "listening",
+          heard: `0:00:00 of ${hms(seconds)}`,
+          talkStarts: null,
+          moments: [],
+          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted." : studio.ever ? "That used Free's one stream to try." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`
+        };
+      }
+      if (row.state !== "ready") {
+        const left = row.state === "finding" ? FINDING_SECONDS : (row.seconds - row.heard_s) * HEARING_PACE + FINDING_SECONDS;
+        return {
+          stream,
+          status: "listening",
+          heard: `${hms(row.heard_s)} of ${hms(row.seconds)}`,
+          talkStarts: null,
+          moments: [],
+          note: `About ${Math.max(1, Math.round(left / 60))} minutes left. Call vod_moments again then.${askLater}`
+        };
+      }
+      const asked = question ? await backend.ask(row.id, question) : [];
+      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed).map((moment) => [moment.id, moment]));
+      for (const moment of asked) kept.set(moment.id, moment);
+      return {
+        stream,
+        status: "ready",
+        talkStarts: row.starts_s === null ? null : hms(row.starts_s),
+        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView(vod)),
+        ...question && !asked.length ? { note: "Nothing like that came up in this stream." } : {}
+      };
+    },
+    async savePart(args) {
+      const studio = await backend.studio();
+      const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
+      const moment = args.moment ? studio.moments.find((found) => found.id === args.moment) : void 0;
+      if (args.moment && (!moment || !studio.streams.some((row) => row.id === moment.stream_id && row.vod === vod))) {
+        throw new DapiError("not-found", "That moment isn't in this stream. List its moments with vod_moments.");
+      }
+      const existing = args.part ? studio.parts.find((part) => part.id === args.part) : void 0;
+      if (args.part) {
+        if (!existing || existing.vod !== vod || existing.channel_id !== channel.id) throw new DapiError("not-found", "That part isn't in this stream. List its parts with vod_streams.");
+        if (!SENDABLE.includes(existing.state)) throw new DapiError("invalid-input", "That part is already on its way, so it can't be moved.");
+      }
+      const start = secondsIn(args.start, "start") ?? moment?.start_s ?? existing?.start_s;
+      const end = secondsIn(args.end, "end") ?? moment?.end_s ?? existing?.end_s;
+      if (start === void 0 || end === void 0) throw new DapiError("invalid-input", "Pass a moment, or a start and an end.");
+      if (end <= start) throw new DapiError("invalid-input", "The end has to come after the start.");
+      if (seconds && end > Math.round(seconds)) throw new DapiError("invalid-input", `The stream is ${hms(seconds)} long, so a part ends by then.`);
+      if (end - start > LONGEST_PART) throw new DapiError("invalid-input", "YouTube takes videos up to 12 hours long. Make it shorter, or two parts.");
+      const label = (args.label ?? moment?.title ?? existing?.label ?? "").trim().slice(0, 100);
+      const id = await backend.savePart(channel.id, vod, facts, { id: existing?.id, start, end, label });
+      return { part: partView({ id, vod, start_s: start, end_s: end, label, state: existing?.state === "dismissed" ? "suggested" : existing?.state ?? "suggested", error: null }), length: hms(end - start) };
+    },
+    async publishPart(args) {
+      const studio = await backend.studio();
+      noChannels(studio);
+      const part = studio.parts.find((found) => found.id === args.part);
+      const channel = part && studio.channels.find((found) => found.id === part.channel_id);
+      if (!part || !channel) throw new DapiError("not-found", "That part isn't in VOD Studio. List the parts with vod_streams, or make one with save_vod_part.");
+      if (!SENDABLE.includes(part.state)) throw new DapiError("invalid-input", "That part is already on its way to YouTube.");
+      const settings = { ...DEFAULTS, ...channel.settings };
+      const facts = backend.facts(part, channel, studio.parts);
+      const title = youtubeTitle(args.title ?? fillTemplate(settings.title, facts));
+      if (!title) throw new DapiError("invalid-input", "Give the video a title.");
+      const description = (args.description ?? fillTemplate(settings.description, facts)).slice(0, 5e3);
+      const privacy = args.privacy ?? settings.privacy;
+      const ready = studio.youtube.filter((account2) => account2.ready);
+      const named = args.account ?? (settings.account && ready.some((account2) => account2.id === settings.account) ? settings.account : ready.length === 1 ? ready[0].id : void 0);
+      const account = named ? studio.youtube.find((found) => found.id === named) : void 0;
+      if (!ready.length) throw new DapiError("not-found", "No YouTube channel is connected in this workspace. Ask the user to connect one in plan.video's Connections.");
+      if (!account) throw new DapiError("invalid-input", `Pass account, one of: ${ready.map((found) => `${found.id} (${found.handle})`).join(", ")}.`);
+      if (!account.ready) throw new DapiError("invalid-input", `${account.handle} needs connecting again in plan.video's Connections before videos can go to it.`);
+      if (part.end_s - part.start_s > UNVERIFIED_LONGEST) {
+        const long = await backend.longUploads(account.id).catch(() => "unknown");
+        if (long === "eligible") {
+          throw new DapiError("unsupported", `${account.handle} can post videos up to 15 minutes until it's verified. Ask the user to verify the channel with a phone number at ${YOUTUBE_VERIFY_URL}, then try again, or make the part 15 minutes or shorter.`);
+        }
+        if (long === "disallowed") throw new DapiError("unsupported", `YouTube doesn't let ${account.handle} post videos over 15 minutes. Make the part 15 minutes or shorter.`);
+      }
+      if (args.day === void 0 !== (args.time === void 0)) throw new DapiError("invalid-input", "Pass a day and a time together, or neither to send it once it's cut.");
+      let at = null;
+      if (args.day !== void 0 && args.time !== void 0) {
+        if (!isDateKey(args.day)) throw new DapiError("invalid-input", "Day is YYYY-MM-DD.");
+        const time = clock(args.time);
+        const problem = inEnglish(() => scheduleProblem(momentOf(args.day, time, studio.timeZone), studio.timeZone, backend.now()));
+        if (problem) throw new DapiError("invalid-input", problem);
+        at = { day: args.day, start: time, timeZone: studio.timeZone };
+      }
+      const asked = args.thumbnail?.trim();
+      let choice = channel.settings.thumbnail !== null && channel.settings.thumbnail !== false ? { kind: "template" } : null;
+      if (asked === "youtube") choice = null;
+      else if (asked === "template") choice = { kind: "template" };
+      else if (asked?.startsWith("media:") && asked.length > 6) choice = { kind: "media", id: asked.slice(6) };
+      else if (asked) throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
+      if (!studio.counted.includes(part.vod) && studio.counted.length >= studio.allowance) {
+        throw new DapiError("unsupported", studio.ever ? "Free's one stream to try is sent. Paid plans send more each month." : `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
+      }
+      const post = { title, description, privacy, madeForKids: args.madeForKids ?? false, tags: args.tags ?? [], account: account.id, thumbnail: false, at };
+      const stretch = `${hms(part.start_s)}\u2013${hms(part.end_s)}`;
+      if (backend.confirm && !await backend.confirm({ post, youtube: account.handle, stretch, stream: part.stream.title ?? "" })) {
+        throw new DapiError("canceled", "The person didn't confirm in plan.video, so nothing was sent. Ask them before trying again.");
+      }
+      let thumbnail = "youtube";
+      let note;
+      if (choice) {
+        if (await backend.thumbnail(part, channel, choice)) thumbnail = choice.kind === "media" ? "picture" : "template";
+        else note = "The channel's thumbnail template is drawn in plan.video's own page, so YouTube picks this video's thumbnail. Pass a picture from the media library to choose one.";
+      }
+      await backend.queuePart(part.id, { ...post, thumbnail: thumbnail !== "youtube" });
+      return {
+        part: part.id,
+        post: `vod${part.id.replace(/-/g, "")}`,
+        title,
+        youtube: account.handle,
+        privacy,
+        when: at ? `${at.day} ${at.start} (${at.timeZone})` : "As soon as it's cut from the stream.",
+        thumbnail,
+        streamsLeft: streamsLeft(studio, part.vod),
+        ...note ? { note } : {}
+      };
+    }
+  };
+}
+
+// apps/web/src/dapi/server/vods.ts
+var THUMBNAIL_BYTES = 2 * 1024 ** 2;
+function dayOf(iso, zone) {
+  const at = Date.parse(iso ?? "");
+  return Number.isFinite(at) ? new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: zone }).format(at) : "";
+}
+function vodBackend(store, scope, now, site) {
+  if (scope.role !== "owner") throw new DapiError("unsupported", "VOD Studio works in your own workspaces. Switch to one of yours in plan.video, then try again.");
+  const workspace = scope.workspace;
+  return {
+    async studio() {
+      const found = await store.vodStudio(workspace);
+      return {
+        timeZone: scope.timeZone,
+        youtube: scope.connections.filter((account) => account.platform === "youtube").map((account) => ({ id: account.id, handle: account.handle, ready: account.ready })),
+        channels: found.channels,
+        parts: found.parts,
+        streams: found.streams,
+        moments: found.moments,
+        allowance: found.allowance,
+        counted: found.counted,
+        ever: found.ever
+      };
+    },
+    broadcasts: (login) => store.vodBroadcasts(login),
+    hear: (channel, vod, stream, seconds) => store.hearVod(workspace, channel, vod, stream, Math.round(seconds)),
+    ask: (stream, question) => store.askVod(stream, question),
+    savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
+    queuePart: (part, post) => store.queueVodPart(workspace, part, post),
+    longUploads: async (account) => (await store.network(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
+    async thumbnail(part, _channel, choice) {
+      if (choice.kind === "template") return false;
+      const item = scope.library.find((found) => found.id === choice.id);
+      if (!item) throw new DapiError("not-found", "That picture isn't in the media library. Find one with list_media.");
+      if (item.kind !== "image" || !/^image\/(jpeg|png)$/.test(item.type)) throw new DapiError("invalid-input", "YouTube takes JPEG or PNG thumbnails.");
+      if (item.size > THUMBNAIL_BYTES) throw new DapiError("invalid-input", "YouTube takes thumbnails up to 2 MB. Pick a smaller picture.");
+      await store.vodThumbnail(workspace, part.id, item.id);
+      return true;
+    },
+    facts(part, channel, parts) {
+      const siblings = parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);
+      const index = siblings.findIndex((other) => other.id === part.id);
+      return {
+        title: part.stream.title?.trim() || "Stream",
+        game: part.label || part.stream.game || "",
+        date: dayOf(part.stream.createdAt, scope.timeZone),
+        part: siblings.length > 1 ? `Part ${(index < 0 ? siblings.length : index) + 1}` : "",
+        channel: channel.twitch_name || channel.twitch_login
+      };
+    },
+    now: () => now,
+    site
+  };
+}
+var vodToolsFor = (store, scope, now, site) => createVodTools(vodBackend(store, scope, now, site));
+
 // apps/web/src/dapi/server/posts.ts
 var SCHEDULED_LIMIT = "On the Free plan, plan.video sends 10 posts a month across your accounts, and this one would go past that. Upgrade for unlimited posts.";
 var CONFLICT = "The post changed in plan.video while this was saved, so nothing was changed. Read it again with list_posts and try again.";
@@ -2236,7 +2718,11 @@ var HANDLERS = {
   publish_post: publishPost2,
   ask_for_approval: askForApproval2,
   tiktok_creator: tiktokCreator2,
-  analytics: (session, args) => readAnalytics(session.store, session.scope, args, session.now)
+  analytics: (session, args) => readAnalytics(session.store, session.scope, args, session.now),
+  vod_streams: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).streams(args),
+  vod_moments: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).moments(args),
+  save_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).savePart(args),
+  publish_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).publishPart(args)
 };
 var connected = (scope) => scope.connections.filter((account) => isPlatform(account.platform));
 function accountsFor(scope, platform, choices) {

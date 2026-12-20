@@ -9,6 +9,7 @@ import type { User } from "@supabase/supabase-js";
 
 import { readAnalytics } from "@/lib/agent-analytics";
 import { askForApproval, copyPost, deletePost, listPosts, publishPost, schedulePost, socialAccounts, socialSchema, tiktokCreator, updatePost } from "@/dapi/handlers/posts";
+import { publishVodPart, saveVodPart, vodMoments, vodStreams } from "@/dapi/handlers/vods";
 import { msg } from "@/lib/i18n";
 import { loadMediaLibrary, markMediaUsed, mediaFile, mediaItems } from "@/lib/media-library";
 import { loadWorkspaces } from "@/lib/workspaces";
@@ -30,6 +31,10 @@ const HANDLERS = {
   delete_post: deletePost,
   publish_post: publishPost,
   list_media: listMedia,
+  vod_streams: vodStreams,
+  vod_moments: vodMoments,
+  save_vod_part: saveVodPart,
+  publish_vod_part: publishVodPart,
   read_docs: async (args: { query?: string; page?: string }) => (await import("@/lib/docs-search")).readDocs(args),
 } as const;
 
@@ -44,10 +49,10 @@ export type AgentToolName = keyof typeof HANDLERS;
 export const isAgentTool = (name: string): name is AgentToolName => Object.hasOwn(HANDLERS, name);
 
 /** A turn that ran one isn't run again. */
-export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "delete_post", "publish_post"]);
+export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["schedule_post", "copy_post", "update_post", "ask_for_approval", "delete_post", "publish_post", "vod_moments", "save_vod_part", "publish_vod_part"]);
 
 /** Always wait for the person's yes; the rest wait as lib/agent-confirm decides. */
-export const CONFIRM_TOOLS: ReadonlySet<string> = new Set(["publish_post", "delete_post"]);
+export const CONFIRM_TOOLS: ReadonlySet<string> = new Set(["publish_post", "delete_post", "publish_vod_part"]);
 
 export type StepStatus = "running" | "done" | "error" | "waiting";
 
@@ -64,6 +69,10 @@ const LABELS: Record<AgentToolName, { running: string; done: string; failed: str
   ask_for_approval: { running: msg("Asking for approval"), done: msg("Asked for approval"), failed: msg("Didn't ask for approval") },
   delete_post: { running: msg("Deleting a post"), done: msg("Deleted a post"), failed: msg("Didn't delete a post") },
   publish_post: { running: msg("Publishing a post"), done: msg("Published a post"), failed: msg("Didn't publish a post") },
+  vod_streams: { running: msg("Reading VOD Studio"), done: msg("Read VOD Studio"), failed: msg("Couldn't read VOD Studio") },
+  vod_moments: { running: msg("Looking for moments"), done: msg("Looked for moments"), failed: msg("Couldn't look for moments") },
+  save_vod_part: { running: msg("Making a part"), done: msg("Made a part"), failed: msg("Didn't make a part") },
+  publish_vod_part: { running: msg("Sending a part to YouTube"), done: msg("Sent a part to YouTube"), failed: msg("Didn't send a part to YouTube") },
   read_docs: { running: msg("Reading the docs"), done: msg("Read the docs"), failed: msg("Couldn't read the docs") },
 };
 

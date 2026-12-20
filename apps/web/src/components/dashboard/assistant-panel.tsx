@@ -10,7 +10,7 @@ import { WhatsNewList } from "@/components/dashboard/whats-new";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { agentChat, newAgentChat, openAgentChat, setAssistantPage } from "@/lib/agent-chat";
+import { agentChat, chatShownBy, newAgentChat, openAgentChat, setAssistantPage, setBringUpChat } from "@/lib/agent-chat";
 import { changelogSeenId, changelogUnread, loadRecentChangelog, markChangelogSeen, recentChangelog, watchChangelog } from "@/lib/changelog-seen";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -155,6 +155,15 @@ export function AssistantLauncher(props: {
   createEffect(() => {
     if (shown()) setDrawn(true);
   });
+
+  onCleanup(chatShownBy(() => shown() && tab() === "assistant"));
+  // Where the panel can't open, the Assistant page shows the chat.
+  setBringUpChat(() => {
+    if (props.hidden) return props.onExpand();
+    setTab("assistant");
+    setOpen(true);
+  });
+  onCleanup(() => setBringUpChat(null));
 
   onMount(() => {
     if (!hasNews) return;

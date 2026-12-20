@@ -419,7 +419,6 @@ export function PlatformSettingsFields(props: {
         <FieldGroup
           label={t("Tags")}
           trailing={<CharCount count={youtubeTagsLength(props.settings.youtube.tags)} limit={YOUTUBE_TAGS_LIMIT} />}
-          hint={t("Helps YouTube with misspellings of your title. Press Enter or a comma after each one.")}
         >
           <TagInput
             label={t("YouTube tags")}

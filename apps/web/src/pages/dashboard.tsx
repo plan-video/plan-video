@@ -13,6 +13,7 @@ const DashboardCalendarView = lazy(() => import("@/components/calendar/calendar-
 const DashboardConnectionsView = lazy(() => import("@/components/dashboard/connections-view").then((module) => ({ default: module.DashboardConnectionsView })));
 const DashboardAnalyticsView = lazy(() => import("@/components/dashboard/analytics-view").then((module) => ({ default: module.DashboardAnalyticsView })));
 const DashboardClipsView = lazy(() => import("@/components/clips/clips-view").then((module) => ({ default: module.DashboardClipsView })));
+const DashboardVodsView = lazy(() => import("@/components/vods/vods-view").then((module) => ({ default: module.DashboardVodsView })));
 const WhyNoClip = lazy(() => import("@/components/clips/why-no-clip").then((module) => ({ default: module.WhyNoClip })));
 const DashboardVaultView = lazy(() => import("@/components/dashboard/vault-view").then((module) => ({ default: module.DashboardVaultView })));
 const DashboardTemplatesView = lazy(() => import("@/components/dashboard/templates-view").then((module) => ({ default: module.DashboardTemplatesView })));
@@ -36,6 +37,7 @@ const DashboardTrashView = lazy(() => import("@/components/dashboard/trash-view"
 const DashboardSettingsView = lazy(() => import("@/components/dashboard/settings-view").then((module) => ({ default: module.DashboardSettingsView })));
 const DashboardAdminView = lazy(() => import("@/components/dashboard/admin-view").then((module) => ({ default: module.DashboardAdminView })));
 const DashboardUsageView = lazy(() => import("@/components/dashboard/usage-view").then((module) => ({ default: module.DashboardUsageView })));
+const VodSettingsView = lazy(() => import("@/components/vods/vod-settings").then((module) => ({ default: module.VodSettingsView })));
 const TwitchBotSettingsView = lazy(() => import("@/components/clips/twitch-bot").then((module) => ({ default: module.TwitchBotSettingsView })));
 const DashboardStorageView = lazy(() => import("@/components/dashboard/storage-view").then((module) => ({ default: module.DashboardStorageView })));
 const DashboardWorkspaceView = lazy(() => import("@/components/dashboard/workspace-view").then((module) => ({ default: module.DashboardWorkspaceView })));
@@ -99,11 +101,14 @@ import { planOfLevel } from "@/lib/plans";
 
 import { CLOSED_VIEWS, type DashboardView, type PostsTab } from "@/components/dashboard/types";
 import { openReadyStream, readyStream, resumeScan, setStreamOpener } from "@/components/clips/scan-ready";
+import { openVodNews, seenVodNews, setVodOpener, vodNews, watchVodNews } from "@/components/vods/vod-news";
 
 const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "home",
   "projects",
   "clips",
+  "vods",
+  "vod-settings",
   "twitch-bot",
   "trash",
   "templates",
@@ -171,6 +176,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
   "workspace",
   "connections",
   "twitch-bot",
+  "vod-settings",
   "settings",
   "storage",
   "usage",
@@ -181,7 +187,7 @@ const SETTINGS_VIEWS: readonly DashboardView[] = [
 ];
 
 /** Pages that need an account; guest mode sends them to Preferences. */
-const GUEST_HIDDEN: readonly DashboardView[] = ["account", "emails", "billing", "usage", "admin", "twitch-bot"];
+const GUEST_HIDDEN: readonly DashboardView[] = ["account", "emails", "billing", "usage", "admin", "twitch-bot", "vod-settings"];
 
 function parseView(value: string | string[] | undefined): DashboardView {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -192,7 +198,7 @@ function isSettingsView(view: DashboardView): boolean {
   return SETTINGS_VIEWS.includes(view);
 }
 
-type DashboardRail = "home" | "work" | "agent" | "projects" | "clips" | "library" | "analytics" | "plugs" | "settings";
+type DashboardRail = "home" | "work" | "agent" | "projects" | "clips" | "vods" | "library" | "analytics" | "plugs" | "settings";
 
 const RAIL_LABELS: Record<DashboardRail, string> = {
   home: msg("Home"),
@@ -200,6 +206,7 @@ const RAIL_LABELS: Record<DashboardRail, string> = {
   agent: msg("Assistant"),
   projects: msg("Projects"),
   clips: "Clip Studio",
+  vods: "VOD Studio",
   library: msg("Library"),
   analytics: msg("Analytics"),
   plugs: msg("Plugs"),
@@ -212,6 +219,7 @@ const RAIL_HOME: Record<DashboardRail, DashboardView> = {
   agent: "agent",
   projects: "projects",
   clips: "clips",
+  vods: "vods",
   library: "media",
   analytics: "analytics",
   plugs: "plugs",
@@ -228,6 +236,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   agent: { label: msg("Assistant"), icon: "agent" },
   projects: { label: msg("All projects"), icon: "project" },
   clips: { label: "Clip Studio", icon: "clips" },
+  vods: { label: "VOD Studio", icon: "vods" },
   trash: { label: msg("Trash"), icon: "trash" },
   media: { label: msg("Media"), icon: "video-file" },
   templates: { label: msg("Templates"), icon: "template" },
@@ -242,6 +251,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   settings: { label: msg("Preferences"), icon: "preferences" },
   connections: { label: msg("Connections"), icon: "link" },
   "twitch-bot": { label: msg("Twitch bot"), icon: "clips" },
+  "vod-settings": { label: "VOD Studio", icon: "vods" },
   workspace: { label: msg("General"), icon: "workspace" },
   storage: { label: msg("Storage"), icon: "archive" },
   usage: { label: msg("Usage"), icon: "gauge" },
@@ -286,6 +296,8 @@ const OWN_HEADER = new Set<DashboardView>([
   "queue",
   "projects",
   "clips",
+  "vods",
+  "vod-settings",
   "trash",
   "media",
   "templates",
@@ -323,6 +335,7 @@ function railFor(view: DashboardView): DashboardRail {
   if (view === "agent") return "agent";
   if (view === "projects" || view === "trash") return "projects";
   if (view === "clips") return "clips";
+  if (view === "vods") return "vods";
   if (view === "media" || view === "templates" || view === "vault") return "library";
   if (analyticsSectionOf(view)) return "analytics";
   if (view === "plugs") return "plugs";
@@ -485,6 +498,21 @@ export function DashboardPage() {
   const workspaceSwitcher = () => <WorkspaceSwitcher onSettings={() => setView("workspace")} />;
 
   const rail = () => railFor(view());
+
+  // VOD Studio's streams are heard and its parts cut on the server; their news comes wherever the person is.
+  setVodOpener((place) => (place ? setParams({ dashboard: "vods", channel: place.channel, stream: place.vod, tab: undefined, cut: undefined }) : openRail("vods")));
+  createEffect(
+    on(
+      () => (auth.isGuest() || CLOSED_VIEWS.includes("vods") ? undefined : auth.user()?.id),
+      (id) => {
+        if (id) onCleanup(watchVodNews(id, () => rail() === "vods"));
+      },
+    ),
+  );
+  createEffect(() => {
+    if (rail() === "vods") seenVodNews();
+  });
+  const wholePage = () => rail() === "clips" || rail() === "vods" || rail() === "home" || ((view() === "new-post" || view() === "vod-settings") && params.thumbnail === "edit");
   const openRail = (next: DashboardRail) => {
     if (next === "settings" && isSettingsView(view())) return;
     setView(next === "settings" && auth.isGuest() ? "settings" : RAIL_HOME[next]);
@@ -590,7 +618,7 @@ export function DashboardPage() {
           type="button"
           aria-label={t("Menu")}
           aria-expanded={drawerOpen()}
-          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", rail() === "clips" || rail() === "home" ? "hidden" : "grid")}
+          class={cx("size-9 shrink-0 place-items-center rounded-md text-(--plane-text-secondary) outline-none press focus-ring md:hidden", wholePage() ? "hidden" : "grid")}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <Show when={drawerOpen()} fallback={<Menu class="size-5" />}>
@@ -669,6 +697,16 @@ export function DashboardPage() {
               </Show>
             </DashboardIconRailItem>
           </Show>
+          {/* Phones open VOD Studio from search; seven tabs don't fit the bar. */}
+          <Show when={!CLOSED_VIEWS.includes("vods")}>
+            <div class="contents max-md:hidden">
+              <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "vods"} onClick={() => openVodNews(vodNews())} icon="vods" label="VOD Studio">
+                <Show when={vodNews()}>
+                  <span aria-hidden="true" class="absolute right-0.5 top-0.5 size-2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-canvas)" />
+                </Show>
+              </DashboardIconRailItem>
+            </div>
+          </Show>
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "library"} onClick={() => openRail("library")} icon="library" label={t("Library")} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "agent"} onClick={() => openRail("agent")} icon="agent" label={t(RAIL_LABELS.agent)} />
           <DashboardIconRailItem showLabel={railLabels()} tooltip="right" active={rail() === "analytics"} onClick={() => openRail("analytics")} icon="analytics" label={t("Analytics")} />
@@ -694,7 +732,7 @@ export function DashboardPage() {
               classList={{
                 "max-md:invisible max-md:-translate-x-full": !drawerOpen(),
                 // Its page lists the channels and streams itself, so it takes the sidebar's room.
-                hidden: rail() === "clips" || rail() === "home",
+                hidden: wholePage(),
               }}
             >
               <div class="flex h-11 shrink-0 items-center gap-2 px-5">
@@ -846,6 +884,9 @@ export function DashboardPage() {
                     <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("twitch-bot")}>
                       <PageLink view="twitch-bot" />
                     </Show>
+                    <Show when={!auth.isGuest() && !CLOSED_VIEWS.includes("vods")}>
+                      <PageLink view="vod-settings" />
+                    </Show>
                   </DashboardSidebarSection>
                   <DashboardSidebarSection title={t("Workspace")}>
                     <PageLink view="workspace" />
@@ -951,6 +992,9 @@ export function DashboardPage() {
                       <Match when={view() === "clips"}>
                         <DashboardClipsView />
                       </Match>
+                      <Match when={view() === "vods"}>
+                        <DashboardVodsView />
+                      </Match>
                       <Match when={view() === "billing"}>
                         <DashboardBillingView />
                       </Match>
@@ -971,6 +1015,9 @@ export function DashboardPage() {
                       </Match>
                       <Match when={view() === "usage"}>
                         <DashboardUsageView />
+                      </Match>
+                      <Match when={view() === "vod-settings"}>
+                        <VodSettingsView />
                       </Match>
                       <Match when={view() === "twitch-bot"}>
                         <TwitchBotSettingsView />
@@ -997,7 +1044,7 @@ export function DashboardPage() {
               {/* The Assistant from any page; its own boundary, so the page never waits for it. */}
               <div class="contents max-md:hidden">
                 <Suspense>
-                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips"} onExpand={() => setView("agent")} />
+                  <AssistantLauncher page={pageOf(view()).label} hidden={view() === "agent" || view() === "clips" || view() === "vods" || ((view() === "new-post" || view() === "vod-settings") && params.thumbnail === "edit")} onExpand={() => setView("agent")} />
                 </Suspense>
               </div>
               <Suspense>
