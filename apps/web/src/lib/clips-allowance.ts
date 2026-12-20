@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
  * As services/clips answers a 402: no plan that finds clips, Free's one scan used or refused (an email address at no big provider, or an inbox or connection
  * whose free scan another account had this week), a free trial's streams all used,
  * or a paid plan's for the month. Or, asked for on the page, clips that export without the watermark.
+ * The vods_ codes are VOD Studio's streams sent to YouTube running out, on Free, a trial or a paid plan.
  */
 export type ClipsOut =
   | { code: "clips_plan" }
@@ -19,7 +20,10 @@ export type ClipsOut =
   | { code: "clips_free_email"; allowance: number }
   | { code: "clips_free_network"; allowance: number }
   | { code: "clips_trial_spent"; allowance: number; until: string }
-  | { code: "clips_month_spent"; allowance: number; resets: string };
+  | { code: "clips_month_spent"; allowance: number; resets: string }
+  | { code: "vods_free_spent"; allowance: number }
+  | { code: "vods_trial_spent"; allowance: number; until: string }
+  | { code: "vods_month_spent"; allowance: number; resets: string };
 
 const [out, setOut] = createSignal<ClipsOut | null>(null);
 
@@ -34,6 +38,8 @@ export function clipsOutTitle(info: ClipsOut) {
   if (info.code === "clips_free_network") return t("This connection has had its free scan this week");
   if (info.code === "clips_watermark") return t("Export clips without the watermark");
   if (info.code === "clips_month_spent") return t("You've used this month's stream scans");
+  if (info.code === "vods_free_spent" || info.code === "vods_month_spent") return t("You've sent this month's streams to YouTube");
+  if (info.code === "vods_trial_spent") return t("You've sent your trial's streams to YouTube");
   return t("You've used your trial's stream scans");
 }
 
@@ -48,6 +54,12 @@ export function showClipsOut(body: unknown): ClipsOut | null {
     next = { code: "clips_trial_spent", allowance: refusal.allowance, until: refusal.until };
   } else if (refusal?.code === "clips_month_spent" && typeof refusal.allowance === "number" && typeof refusal.resets === "string") {
     next = { code: "clips_month_spent", allowance: refusal.allowance, resets: refusal.resets };
+  }
+  else if (refusal?.code === "vods_free_spent" && typeof refusal.allowance === "number") next = { code: "vods_free_spent", allowance: refusal.allowance };
+  else if (refusal?.code === "vods_trial_spent" && typeof refusal.allowance === "number" && typeof refusal.until === "string") {
+    next = { code: "vods_trial_spent", allowance: refusal.allowance, until: refusal.until };
+  } else if (refusal?.code === "vods_month_spent" && typeof refusal.allowance === "number" && typeof refusal.resets === "string") {
+    next = { code: "vods_month_spent", allowance: refusal.allowance, resets: refusal.resets };
   }
   if (next) {
     setOut(next);

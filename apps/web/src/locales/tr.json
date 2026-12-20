@@ -5028,5 +5028,15 @@
   "Moments in {title}": "{title} içindeki anlar",
   "Watch on Twitch": "Twitch'te izle",
   "Make a part": "Bölüm yap",
-  "Make a part from “{title}”, {start} – {end}.": "“{title}” anından bir bölüm yap, {start} – {end}."
+  "Make a part from “{title}”, {start} – {end}.": "“{title}” anından bir bölüm yap, {start} – {end}.",
+  "VOD Studio, 2 streams a month": "VOD Studio, ayda 2 yayın",
+  "VOD Studio, 30 streams a month": "VOD Studio, ayda 30 yayın",
+  "VOD Studio, 100 streams a month": "VOD Studio, ayda 100 yayın",
+  "VOD Studio, 200 streams a month": "VOD Studio, ayda 200 yayın",
+  "You've sent this month's streams to YouTube": "Bu ay YouTube'a gönderebileceğin yayınları kullandın",
+  "You've sent your trial's streams to YouTube": "Denemende YouTube'a gönderebileceğin yayınları kullandın",
+  "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "Planın ayda {count} yayını YouTube'a gönderir. {date} tarihinde yenilenir.",
+  "{plan} sends {count} streams a month to YouTube.": "{plan} ayda {count} yayını YouTube'a gönderir.",
+  "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "Ücretsiz deneme {count} yayını YouTube'a gönderir. Devam etmek için planını şimdi başlat ya da denemenin {date} tarihinde bitmesini bekle.",
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator ayda {price} karşılığında ayda {count} yayını YouTube'a gönderir."
 }

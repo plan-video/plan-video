@@ -26,6 +26,7 @@ import {
   savePart,
   stopHearing,
   watchHearing,
+  vodsOutShown,
   type StreamFacts,
   type VodMoment,
   type VodPart,
@@ -120,7 +121,7 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
       await vods.refresh();
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      if (!vodsOutShown(error)) toast.error(error instanceof Error ? error.message : String(error));
       return false;
     } finally {
       setBusy(false);

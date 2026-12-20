@@ -18,7 +18,7 @@ export type Plan = {
   builds?: string;
   /**
    * Each kind of line sits at the same index on every plan, as the pricing page sets them side by side:
-   * Clip Studio, posts, X, accounts, storage, then the rest. A plan lists only what it adds to the one below.
+   * Clip Studio, VOD Studio, posts, X, accounts, storage, then the rest. A plan lists only what it adds to the one below.
    */
   features: string[];
   recommended?: boolean;
@@ -119,6 +119,7 @@ export const PLANS: Plan[] = [
     vodStreams: 2,
     features: [
       msg("Clip Studio, 1 stream to try"),
+      msg("VOD Studio, 2 streams a month"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),
@@ -142,6 +143,7 @@ export const PLANS: Plan[] = [
     builds: msg("Free"),
     features: [
       msg("Clip Studio, 30 streams a month"),
+      msg("VOD Studio, 30 streams a month"),
       msg("Unlimited posts per month"),
       msg("150 posts to X a month"),
       msg("15 social accounts"),
@@ -166,7 +168,7 @@ export const PLANS: Plan[] = [
     clipScans: 100,
     vodStreams: 100,
     builds: msg("Creator"),
-    features: [msg("Clip Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")],
+    features: [msg("Clip Studio, 100 streams a month"), msg("VOD Studio, 100 streams a month"), msg("Unlimited team members"), msg("400 posts to X a month"), msg("40 social accounts"), msg("150 GB storage")],
   },
   {
     id: "agency",
@@ -180,7 +182,7 @@ export const PLANS: Plan[] = [
     clipScans: 200,
     vodStreams: 200,
     builds: msg("Pro"),
-    features: [msg("Clip Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
+    features: [msg("Clip Studio, 200 streams a month"), msg("VOD Studio, 200 streams a month"), msg("100 social accounts, then {price} each"), msg("800 posts to X a month"), msg("250 GB storage")],
     extraAccounts: {
       included: 100,
       get price() {

@@ -25,6 +25,7 @@ import {
   partOfMoment,
   playsGames,
   savePart,
+  vodsOutShown,
   type VodMoment,
   type BroadcastDetail,
   type Chapter,
@@ -184,7 +185,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       await work();
       await vods.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      if (!vodsOutShown(error)) toast.error(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }

@@ -22,12 +22,10 @@ import { cx } from "@/lib/cva";
 import { askForAccount } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
-import { supabase } from "@/lib/supabase";
 import {
   broadcastDetail,
   MOST_CHANNELS,
   addChannel,
-  allowanceOf,
   clockOf,
   daysLeft,
   dismissParts,
@@ -37,9 +35,9 @@ import {
   loadParts,
   loadStreams,
   momentsLeft,
+  monthOfStreams,
   removeChannel,
   saveChannel,
-  streamsUsed,
   twitchChannelInfo,
   type StreamFacts,
   type TwitchBroadcast,
@@ -100,7 +98,7 @@ export function createVods() {
   const [streams, setStreams] = createSignal<VodStream[]>([]);
   const [moments, setMoments] = createSignal<VodMoment[]>([]);
   const [used, setUsed] = createSignal(0);
-  const [trial, setTrial] = createSignal(false);
+  const [allowance, setAllowance] = createSignal(0);
   const [loaded, setLoaded] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
 
@@ -114,14 +112,15 @@ export function createVods() {
     const person = userId();
     if (!person) return;
     const ids = channels().map((one) => one.id);
-    const [found, count, heard] = await Promise.all([loadParts(ids), streamsUsed(person), loadStreams(ids)]);
+    const [found, month, heard] = await Promise.all([loadParts(ids), monthOfStreams(person), loadStreams(ids)]);
     // Unchanged parts keep their object, so their rows (and any dialog open on one) stay put.
     const before = new Map(parts().map((part) => [part.id, part]));
     setParts(found.map((part) => {
       const old = before.get(part.id);
       return old && JSON.stringify(old) === JSON.stringify(part) ? old : part;
     }));
-    setUsed(count);
+    setUsed(month.counted.length);
+    setAllowance(month.allowance);
     setStreams(heard);
     setMoments(await loadMoments(heard.filter((one) => one.state === "ready" || one.state === "finding").map((one) => one.id)));
   };
@@ -141,8 +140,6 @@ export function createVods() {
         setLastChannel(storedChannel(space));
         setChannels(await loadChannels(space));
         await refresh();
-        const plan = await supabase?.from("user_data").select("trial_until").eq("id", person).maybeSingle();
-        setTrial(Date.parse(plan?.data?.trial_until ?? "") > Date.now());
         setFailure(null);
       } catch (error) {
         setFailure(error instanceof Error ? error.message : String(error));
@@ -151,6 +148,9 @@ export function createVods() {
       }
     }),
   );
+
+  // A plan bought, started or changed elsewhere shows here at once.
+  createEffect(on(auth.accessLevel, () => loaded() && void refresh().catch(() => {}), { defer: true }));
 
   createEffect(
     on(channel, (one) => {
@@ -189,7 +189,7 @@ export function createVods() {
     moments,
     refresh,
     used,
-    allowance: () => allowanceOf(auth.accessLevel(), trial()),
+    allowance,
     go,
     async saveSettings(patch) {
       const current = channel();

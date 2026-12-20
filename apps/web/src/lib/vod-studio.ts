@@ -6,6 +6,7 @@
 // live in Supabase (vod_channels, vod_parts); the clips service reads Twitch, cuts each queued part into R2 and
 // turns it into a scheduled post (supabase/migrations/20261217120000_vod_studio.sql).
 
+import { showClipsOut, type ClipsOut } from "@/lib/clips-allowance";
 import { askForAccount, inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
@@ -136,6 +137,8 @@ export class VodError extends Error {
     message: string,
     readonly status = 0,
     readonly code?: string,
+    /** With "vod_month_spent": the streams the month allows. */
+    readonly allowance?: number,
   ) {
     super(message);
   }
@@ -166,7 +169,10 @@ function db() {
 }
 
 function failed(error: { message?: string; hint?: string; details?: string } | null): never {
-  if (error?.hint === "vod_month_spent") throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: Number(error.details) || 0 }), 402, "vod_month_spent");
+  if (error?.hint === "vod_month_spent") {
+    const allowance = Number(error.details) || 0;
+    throw new VodError(t("You've sent this month's {count} streams. More come with a bigger plan, or next month.", { count: allowance }), 402, "vod_month_spent", allowance);
+  }
   throw new VodError(error?.message || t("VOD Studio couldn't save that. Try again."));
 }
 
@@ -479,12 +485,6 @@ export async function publishPart(part: string, post: QueuedPost): Promise<void>
 
 const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
 
-export async function streamsUsed(userId: string): Promise<number> {
-  const { count, error } = await db().from("vod_usage").select("vod", { count: "exact", head: true }).eq("user_id", userId).eq("month", thisMonth());
-  if (error) failed(error);
-  return count ?? 0;
-}
-
 /** The streams counted this month and how many the plan sends, as queue_vod_part counts them. */
 export async function monthOfStreams(userId: string): Promise<{ allowance: number; counted: string[] }> {
   const [usage, plan] = await Promise.all([
@@ -496,8 +496,30 @@ export async function monthOfStreams(userId: string): Promise<{ allowance: numbe
   return { allowance: allowanceOf(plan.data?.access_level ?? 1, trial), counted: (usage.data ?? []).map((row) => row.vod) };
 }
 
+/**
+ * When `error` is the month's streams running out, opens the dialog that offers more and says so; the caller shows
+ * any other error itself. Free and a trial are offered a plan, a paid plan the next one up.
+ */
+export function vodsOutShown(error: unknown): boolean {
+  if (!(error instanceof VodError) || error.code !== "vod_month_spent") return false;
+  const allowance = error.allowance ?? 0;
+  void (async () => {
+    const person = supabase ? (await supabase.auth.getSession()).data.session?.user.id : undefined;
+    const plan = person ? await db().from("user_data").select("access_level,trial_until").eq("id", person).maybeSingle() : null;
+    showClipsOut(vodsOut(allowance, plan?.data?.access_level ?? 1, plan?.data?.trial_until));
+  })().catch(() => showClipsOut(vodsOut(allowance, 2, null)));
+  return true;
+}
+
+/** Which offer a month's spent streams get: a trial starts its plan, Free tries Creator, a paid plan sees the next one up. */
+export function vodsOut(allowance: number, level: number, trialUntil: string | null | undefined, now = new Date()): ClipsOut {
+  if (Date.parse(trialUntil ?? "") > now.getTime()) return { code: "vods_trial_spent", allowance, until: trialUntil! };
+  if (level <= 1) return { code: "vods_free_spent", allowance };
+  return { code: "vods_month_spent", allowance, resets: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString() };
+}
+
 /** Streams a calendar month (UTC) on this plan. */
-export function allowanceOf(level: number, trial: boolean): number {
+function allowanceOf(level: number, trial: boolean): number {
   const streams = planOfLevel(level).vodStreams;
   return trial ? Math.min(streams, TRIAL_VOD_STREAMS) : streams;
 }

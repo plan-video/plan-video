@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { FINDING_SECONDS, LONGEST_PART, fillTemplate, hearingLeft, momentsLeft, nextPart, partOfMoment, secondsOf, splitByLengths, splitStream, watchHearing } from "./vod-studio";
+import { FINDING_SECONDS, LONGEST_PART, fillTemplate, hearingLeft, momentsLeft, nextPart, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -161,5 +161,19 @@ describe("watchHearing", () => {
     expect(watch(1200, 20_000)).toBeNull();
     expect(watch(1200, 30_000)).toBeNull();
     expect(watch(2400, 70_000)).toBeCloseTo(50 / 1200);
+  });
+});
+
+describe("vodsOut", () => {
+  const now = new Date("2026-12-20T12:00:00Z");
+
+  it("offers Free a plan, and a paid plan the next one up once the month resets", () => {
+    expect(vodsOut(2, 1, null, now)).toEqual({ code: "vods_free_spent", allowance: 2 });
+    expect(vodsOut(30, 2, null, now)).toEqual({ code: "vods_month_spent", allowance: 30, resets: "2027-01-01T00:00:00.000Z" });
+  });
+
+  it("asks a trial to start its plan, and treats a trial that ended as the plan", () => {
+    expect(vodsOut(5, 2, "2026-12-24T12:00:00Z", now)).toEqual({ code: "vods_trial_spent", allowance: 5, until: "2026-12-24T12:00:00Z" });
+    expect(vodsOut(30, 2, "2026-12-19T12:00:00Z", now).code).toBe("vods_month_spent");
   });
 });

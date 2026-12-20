@@ -6,7 +6,7 @@ import { For, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { PLANS, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, currency, formatPrice, planPrice, trialChargeDate, type Billing, type Plan } from "@/lib/plans";
+import { PLANS, START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, TRIAL_VOD_STREAMS, currency, formatPrice, planPrice, trialChargeDate, type Billing, type Plan } from "@/lib/plans";
 
 const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
 
@@ -17,11 +17,13 @@ export type TrialPick = "trial" | "now";
  * The two ways into Creator as picked rows, for one button below to act on. `card` sits on a plan card's
  * pastel colour, which is the same in both themes; `panel` on the dashboard's own surfaces.
  */
-export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): void; plan?: Plan; billing?: Billing; accounts?: number; twitch?: boolean; tone: "card" | "panel"; class?: string }) {
+export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): void; plan?: Plan; billing?: Billing; accounts?: number; twitch?: boolean; vods?: boolean; tone: "card" | "panel"; class?: string }) {
   const plan = () => props.plan ?? CREATOR;
   const billing = () => props.billing ?? "monthly";
   const price = () => formatPrice(planPrice(plan(), billing(), props.accounts) * (billing() === "yearly" ? 12 : 1));
-  const streams = () => plan().clipScans + START_BONUS_SCANS;
+  // VOD Studio's streams: a trial sends fewer than the plan, and starting now adds no bonus to them.
+  const streams = () => (props.vods ? plan().vodStreams : plan().clipScans + START_BONUS_SCANS);
+  const trialStreams = () => (props.vods ? TRIAL_VOD_STREAMS : TRIAL_CLIP_SCANS);
   const rows = (): { pick: TrialPick; title: string; badge?: string; cost: string; text: string }[] => [
     {
       pick: "trial",
@@ -29,15 +31,15 @@ export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): v
       cost: t("{price} today", { price: formatPrice(0) }),
       text:
         billing() === "yearly"
-          ? t("{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() })
+          ? t("{count} streams to try it out. Card needed, charged {price} a year from {date} unless you cancel.", { count: trialStreams(), price: price(), date: trialChargeDate() })
           : currency() === "inr"
-            ? t("{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() })
-            : t("{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.", { count: TRIAL_CLIP_SCANS, price: price(), date: trialChargeDate() }),
+            ? t("{count} streams to try it out. Card or UPI needed, charged {price} a month from {date} unless you cancel.", { count: trialStreams(), price: price(), date: trialChargeDate() })
+            : t("{count} streams to try it out. Card needed, charged {price} a month from {date} unless you cancel.", { count: trialStreams(), price: price(), date: trialChargeDate() }),
     },
     {
       pick: "now",
       title: t("Start now"),
-      badge: t("+{count} streams", { count: START_BONUS_SCANS }),
+      badge: props.vods ? undefined : t("+{count} streams", { count: START_BONUS_SCANS }),
       cost: t("{price} today", { price: price() }),
       text: props.twitch
         ? t("{count} streams a month, to clip past streams before Twitch deletes them.", { count: streams() })

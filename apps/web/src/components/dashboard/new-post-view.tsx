@@ -97,7 +97,7 @@ import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
 import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
-import { clockOf, fillTemplate, hearStream, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeTitle, type TitleFacts, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { clockOf, fillTemplate, hearStream, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { designOf, photosOf, thumbnailJpeg, turnOf, type ThumbDesign, type ThumbInput, type ThumbPicture } from "@/lib/vod-thumbnail";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
@@ -1450,7 +1450,7 @@ export function DashboardNewPostView() {
       reset();
       setParams({ dashboard: "vods" });
     } catch (error) {
-      toast.error(t("That video couldn't be sent"), { description: error instanceof Error ? error.message : String(error) });
+      if (!vodsOutShown(error)) toast.error(t("That video couldn't be sent"), { description: error instanceof Error ? error.message : String(error) });
     }
   };
 

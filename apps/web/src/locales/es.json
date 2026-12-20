@@ -5030,5 +5030,15 @@
   "Moments in {title}": "Momentos de {title}",
   "Watch on Twitch": "Ver en Twitch",
   "Make a part": "Hacer una parte",
-  "Make a part from “{title}”, {start} – {end}.": "Haz una parte de «{title}», {start} – {end}."
+  "Make a part from “{title}”, {start} – {end}.": "Haz una parte de «{title}», {start} – {end}.",
+  "VOD Studio, 2 streams a month": "VOD Studio, 2 streams al mes",
+  "VOD Studio, 30 streams a month": "VOD Studio, 30 streams al mes",
+  "VOD Studio, 100 streams a month": "VOD Studio, 100 streams al mes",
+  "VOD Studio, 200 streams a month": "VOD Studio, 200 streams al mes",
+  "You've sent this month's streams to YouTube": "Has enviado los streams de este mes a YouTube",
+  "You've sent your trial's streams to YouTube": "Has enviado los streams de tu prueba a YouTube",
+  "Your plan sends {count} streams a month to YouTube. They come back on {date}.": "Tu plan envía {count} streams al mes a YouTube. Vuelven el {date}.",
+  "{plan} sends {count} streams a month to YouTube.": "{plan} envía {count} streams al mes a YouTube.",
+  "Your free trial sends {count} streams to YouTube. Start your plan now to keep going, or wait until the trial ends on {date}.": "Tu prueba gratis envía {count} streams a YouTube. Empieza tu plan ahora para seguir, o espera a que la prueba termine el {date}.",
+  "Creator sends {count} streams a month to YouTube, for {price} a month.": "Creator envía {count} streams al mes a YouTube, por {price} al mes."
 }
