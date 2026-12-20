@@ -277,4 +277,22 @@ describe("clip templates", () => {
     applyStylePicks(clip, { captions: "yellow", title: "comic" });
     expect([clip.captions.on, clip.hook.on]).toEqual([true, true]);
   });
+
+  it("keep a text style in a font from a file all the way to the export, and refuse a font name that isn't one", async () => {
+    const { getTextLook } = await import("@plan.video/runtime");
+    const { postCaptions } = await import("./clip-studio");
+    const { NEW_OWN_STYLE, ownLook } = await import("./text-styles");
+    const { applyStylePicks, myTextStyles, saveTextStyle } = templates;
+    loadClipTemplates("u7");
+    const mine = { ...NEW_OWN_STYLE, font: "Gilroy ExtraBold", weight: 400 };
+    const row = saveTextStyle(mine)!;
+    stored.set(clipTemplatesKey("u7"), JSON.stringify([...JSON.parse(stored.get(clipTemplatesKey("u7"))!), { ...row, id: "bad", style: { ...mine, font: '"Inter", 900 40px serif' } }]));
+    templates.reloadClipTemplates("u7");
+    expect(myTextStyles().map((entry) => entry.id)).toEqual([row.id]);
+
+    const clip = applyStylePicks(clipFromMoment(moment, video), { captions: `own:${row.id}`, title: "none" });
+    const look = getTextLook(postCaptions(clip)!.look);
+    expect(look).toEqual(ownLook(mine));
+    expect(look?.font).toBe("Gilroy ExtraBold");
+  });
 });

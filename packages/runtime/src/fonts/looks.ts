@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { WebFonts } from './fixtures';
+import { isFamilyName } from './fixtures';
 
 /** Lengths are in ems of the font size, so a look is the same at any size. A `<captions look>` keeps its preset's grouping and motion but gives up its face, colour, outline and shadow. */
 export type TextLook = {
-	font: keyof typeof WebFonts;
+	/** One of the WebFonts, or a face the app added to the page itself, such as a font someone uploaded. */
+	font: string;
 	weight: number;
 	italic?: boolean;
 	/** Font size against the other looks, 1 being a plain title. */
@@ -253,7 +254,7 @@ function readLook(json: string): TextLook | null {
 			shadows.every((shadow) => isColor(shadow?.color) && isNumber(shadow?.blur, 0, 3) && [shadow.x, shadow.y].every((at) => at === undefined || isNumber(at, -1, 1)) && (shadow.opacity === undefined || isNumber(shadow.opacity, 0, 1))));
 	if (
 		typeof font !== 'string' ||
-		!Object.hasOwn(WebFonts, font) ||
+		!isFamilyName(font) ||
 		!isNumber(weight, 100, 900) ||
 		(italic !== undefined && typeof italic !== 'boolean') ||
 		!isNumber(size, 0.2, 3) ||

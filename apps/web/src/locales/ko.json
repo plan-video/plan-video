@@ -5145,5 +5145,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "클립을 찾은 방송은 한 번만 셉니다. 클립 단어를 켜면 plan.video가 방송 전체를 들어서 듣기 시간이 더 빨리 줄어듭니다.",
   "Listening time": "듣기 시간",
   "Captions and voiceover": "자막과 내레이션",
-  "Monthly allowances start again on {date}.": "월간 사용량은 {date}에 다시 시작돼요."
+  "Monthly allowances start again on {date}.": "월간 사용량은 {date}에 다시 시작돼요.",
+  "Add a font": "글꼴 추가",
+  "As it was streamed, at its own size, with no edits": "방송된 그대로, 원래 크기로, 편집 없이",
+  "Fonts from your files": "내 파일의 글꼴",
+  "More ways to download": "다른 다운로드 방법",
+  "Original video": "원본 동영상",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "계정에 저장되며 Clip Studio와 편집기의 텍스트에 쓸 수 있어요. .ttf, .otf, .woff, .woff2 파일이에요.",
+  "That font couldn't be removed": "그 글꼴을 삭제하지 못했어요",
+  "This clip's video couldn't be read.": "이 클립의 동영상을 읽지 못했어요.",
+  "Your fonts": "내 글꼴",
+  "{name} (original)": "{name} (원본)"
 }

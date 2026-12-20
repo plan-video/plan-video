@@ -33,6 +33,7 @@ import { useProject } from "@/context/project";
 import { cx } from "@/lib/cva";
 import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
+import { loadOwnFonts } from "@/lib/own-fonts";
 import { useEngineContext } from "@/engine";
 
 import type { Mount } from '@plan.video/reconciler';
@@ -145,7 +146,8 @@ export function EditorPage() {
       const compiling: Promise<{ result: CompileResult; text?: string | null }> = composition.read(() => compileProject(dir));
       const loading = library.load();
 
-      const [{ result, text }] = await Promise.all([compiling, loading]);
+      // A text in a font the person added draws in it from the first frame.
+      const [{ result, text }] = await Promise.all([compiling, loading, loadOwnFonts().catch(() => {})]);
       if (disposed || current !== generation) return;
 
       if (!result.ok) {

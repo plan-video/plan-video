@@ -5145,5 +5145,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Elke stream waarin je clips zoekt telt één keer. Met clipwoorden aan luistert plan.video naar de hele stream, waardoor de luistertijd sneller op is.",
   "Listening time": "Luistertijd",
   "Captions and voiceover": "Ondertitels en voice-over",
-  "Monthly allowances start again on {date}.": "Maandelijkse tegoeden beginnen opnieuw op {date}."
+  "Monthly allowances start again on {date}.": "Maandelijkse tegoeden beginnen opnieuw op {date}.",
+  "Add a font": "Lettertype toevoegen",
+  "As it was streamed, at its own size, with no edits": "Zoals het werd gestreamd, op het eigen formaat, zonder bewerkingen",
+  "Fonts from your files": "Lettertypen uit je bestanden",
+  "More ways to download": "Meer manieren om te downloaden",
+  "Original video": "Originele video",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "Opgeslagen in je account, voor tekst in Clip Studio en de editor. Een .ttf-, .otf-, .woff- of .woff2-bestand.",
+  "That font couldn't be removed": "Dat lettertype kon niet worden verwijderd",
+  "This clip's video couldn't be read.": "De video van deze clip kon niet worden gelezen.",
+  "Your fonts": "Jouw lettertypen",
+  "{name} (original)": "{name} (origineel)"
 }

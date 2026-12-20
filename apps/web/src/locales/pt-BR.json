@@ -5147,5 +5147,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Cada live em que você procura clipes conta uma vez. Com as palavras de clipe ativadas, o plan.video ouve a live inteira, o que gasta o tempo de escuta mais rápido.",
   "Listening time": "Tempo de escuta",
   "Captions and voiceover": "Legendas e narração",
-  "Monthly allowances start again on {date}.": "As cotas mensais recomeçam em {date}."
+  "Monthly allowances start again on {date}.": "As cotas mensais recomeçam em {date}.",
+  "Add a font": "Adicionar uma fonte",
+  "As it was streamed, at its own size, with no edits": "Como foi transmitido, no tamanho original, sem edições",
+  "Fonts from your files": "Fontes dos seus arquivos",
+  "More ways to download": "Mais formas de baixar",
+  "Original video": "Vídeo original",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "Salvas na sua conta, para textos no Clip Studio e no editor. Um arquivo .ttf, .otf, .woff ou .woff2.",
+  "That font couldn't be removed": "Não foi possível remover essa fonte",
+  "This clip's video couldn't be read.": "Não foi possível ler o vídeo deste clipe.",
+  "Your fonts": "Suas fontes",
+  "{name} (original)": "{name} (original)"
 }

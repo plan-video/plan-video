@@ -42,13 +42,15 @@ export function getWebFonts(): types.FontSources[] {
 /** Loads in flight, by source and weight, so a second caller waits for the face instead of drawing before it. */
 const pending = new Map<string, Promise<unknown>>();
 
+/** Any other family is one the app added to the page itself, so there's nothing to fetch. */
 export async function loadWebFont(
 	world: World,
-	family: keyof typeof WebFonts,
+	family: string,
 	style: FontStyle = FontStyle.NORMAL,
 	weight?: string,
 ): Promise<types.FontSource> {
-	const source = `url(${WebFonts[family].url})`;
+	if (!Object.hasOwn(WebFonts, family)) return { source: '', family, weight, style };
+	const source = `url(${WebFonts[family as keyof typeof WebFonts].url})`;
 	const font: types.FontSource = {
 		source,
 		family,

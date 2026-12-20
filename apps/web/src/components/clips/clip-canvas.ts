@@ -21,6 +21,7 @@ import { textAlignOf, textWindow, type ClipText } from "@/lib/clip-texts";
 import { visualPose } from "@/lib/clip-visual-effects";
 import { t } from "@/lib/i18n";
 import { TAG_FONT, bakeTag, clipTagOf, tagBakeKey, tagIn, tagShown, tagWindow, tagWords } from "@/lib/clip-tag";
+import { loadOwnFonts } from "@/lib/own-fonts";
 
 import type { DrawnKill } from "./clip-killfeed";
 
@@ -47,8 +48,8 @@ export function fontReady(look: Pick<TextLook, "font" | "weight" | "italic">): P
   if (typeof FontFace === "undefined") return Promise.resolve();
   let pending = loading.get(key);
   if (!pending) {
-    const source = WebFonts[look.font];
-    if (!source) return Promise.resolve();
+    const source = Object.hasOwn(WebFonts, look.font) ? WebFonts[look.font as keyof typeof WebFonts] : null;
+    if (!source) return loadOwnFonts();
     const face = new FontFace(look.font, `url(${source.url})`, { weight: String(look.weight), style: look.italic ? "italic" : "normal" });
     pending = face.load().then((loaded) => void document.fonts.add(loaded)).catch(() => {});
     loading.set(key, pending);

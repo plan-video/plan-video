@@ -11,7 +11,7 @@ import { getDocumentEditor } from './editor';
 
 import type { AnimationType } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
-import type { TextLook, TextLookId, WebFonts } from '@plan.video/runtime';
+import type { TextLook, TextLookId } from '@plan.video/runtime';
 
 const SECONDS = 4;
 
@@ -272,7 +272,7 @@ export const MOVING_TEXT_STYLES: MovingTextStyle[] = ([
 /** Pixels per em of a style at size 1, on a frame whose short side is 1080. */
 const EM = 112;
 
-type Font = { family: keyof typeof WebFonts; weight: number; italic?: boolean; size: number; letterSpacing?: number };
+type Font = { family: string; weight: number; italic?: boolean; size: number; letterSpacing?: number };
 
 let measureCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
 

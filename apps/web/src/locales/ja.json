@@ -5145,5 +5145,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "クリップを探した配信は1回として数えます。クリップワードをオンにすると、plan.videoは配信全体を聞き取るため、聞き取り時間を早く使います。",
   "Listening time": "聞き取り時間",
   "Captions and voiceover": "字幕とナレーション",
-  "Monthly allowances start again on {date}.": "毎月の利用枠は{date}にリセットされます。"
+  "Monthly allowances start again on {date}.": "毎月の利用枠は{date}にリセットされます。",
+  "Add a font": "フォントを追加",
+  "As it was streamed, at its own size, with no edits": "配信されたまま、元のサイズで、編集なし",
+  "Fonts from your files": "ファイルから追加したフォント",
+  "More ways to download": "その他のダウンロード方法",
+  "Original video": "オリジナル動画",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "アカウントに保存され、Clip Studioとエディターのテキストで使えます。.ttf、.otf、.woff、.woff2ファイルに対応しています。",
+  "That font couldn't be removed": "そのフォントを削除できませんでした",
+  "This clip's video couldn't be read.": "このクリップの動画を読み込めませんでした。",
+  "Your fonts": "自分のフォント",
+  "{name} (original)": "{name}（オリジナル）"
 }

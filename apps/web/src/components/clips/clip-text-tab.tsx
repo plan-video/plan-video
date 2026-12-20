@@ -26,7 +26,6 @@ import {
   Segmented,
 } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectPortal, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SliderRow } from "@/components/ui/slider-row";
 import {
   HOOK_LOOKS,
@@ -52,6 +51,7 @@ import { t } from "@/lib/i18n";
 import { restyledLook, type TextFont } from "@/lib/post-builder";
 
 import { fontReady, useFont } from "./clip-canvas";
+import { FontSelect } from "./font-select";
 import { TextPictureField } from "./clip-images";
 import { ColorField, HookTile, showInspectorTab } from "./clip-inspector";
 import { SpokenBox, TextVoiceButton, TextVoiceField, spokenTextarea } from "./clip-voiceover";
@@ -502,41 +502,21 @@ export function TextEditor(props: TextTabProps & { text: ClipText }) {
   );
 }
 
-const FONTS = Object.keys(WebFonts) as TextFont[];
-
-/** The face a text is set in: its look's own unless another is picked, each shown in itself. */
+/** The face a text is set in: its look's own unless another is picked. */
 function FontField(props: { look: TextLook; font?: TextFont; onChange(font: TextFont | undefined): void }) {
-  const chosen = () => props.font ?? props.look.font;
-  const face = (font: TextFont) => {
-    const look = restyledLook(props.look, { font });
-    return { "font-family": `"${font}"`, "font-weight": look.weight, "font-style": look.italic ? "italic" : "normal" };
-  };
+  const restyled = (font: TextFont) => restyledLook(props.look, { font });
   const loadAll = () => {
-    for (const font of FONTS) void fontReady(restyledLook(props.look, { font }));
+    for (const font of Object.keys(WebFonts)) void fontReady(restyled(font));
   };
   return (
     <FieldGroup label={t("Font")}>
-      <Select<TextFont>
-        options={FONTS}
-        value={chosen()}
-        onChange={(font) => font && props.onChange(font === props.look.font ? undefined : font)}
-        onOpenChange={(open) => open && loadAll()}
-        gutter={4}
-        itemComponent={(item) => (
-          <SelectItem item={item.item}>
-            <span class="text-[15px]" style={face(item.item.rawValue)}>
-              {item.item.rawValue}
-            </span>
-          </SelectItem>
-        )}
-      >
-        <SelectTrigger aria-label={t("Font")} class="border border-(--border-input) focus-ring">
-          <SelectValue<TextFont>>{(state) => <span style={face(state.selectedOption())}>{state.selectedOption()}</span>}</SelectValue>
-        </SelectTrigger>
-        <SelectPortal>
-          <SelectContent class="max-h-80" />
-        </SelectPortal>
-      </Select>
+      <FontSelect
+        value={props.font ?? props.look.font}
+        weight={(font) => restyled(font).weight}
+        italic={props.look.italic}
+        onChange={(font) => props.onChange(font === props.look.font ? undefined : font)}
+        onOpen={loadAll}
+      />
     </FieldGroup>
   );
 }

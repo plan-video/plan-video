@@ -69,7 +69,7 @@ import { isInputTarget } from "@/utils";
 import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
-import { clipExportSettings, clipProject, downloadClip } from "./clip-actions";
+import { clipExportSettings, clipProject, downloadClip, downloadOriginal } from "./clip-actions";
 import { CHAT_BOX, CHAT_STACK, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookDrawn, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
 import { addTextAt, editingText, setEditingText } from "./clip-text-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
@@ -105,6 +105,7 @@ export type ClipActions = {
   cancel(): void;
   schedule(): void;
   download(): void;
+  downloadOriginal(): void;
   openInEditor(): void;
 };
 
@@ -1180,6 +1181,15 @@ export function ClipEditor(props: ClipEditorProps) {
       finished("downloaded", "clip_downloaded", { watermark: clipsWatermarked() });
     });
 
+  const original = () =>
+    run("download", async (signal) => {
+      await downloadOriginal(props.video, props.clip, props.clip.title, signal);
+      props.update((clip) => {
+        clip.downloaded = true;
+      });
+      finished("downloaded", "clip_downloaded", { original: true });
+    });
+
   const openInEditor = () =>
     run("open", async (signal) => {
       const made = await clipProject(props.video, props.clip, remember, signal, markSide);
@@ -1194,7 +1204,7 @@ export function ClipEditor(props: ClipEditorProps) {
     return t("Making the clip…");
   };
 
-  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, openInEditor };
+  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, downloadOriginal: original, openInEditor };
   props.onActions(actions);
   onCleanup(() => props.onActions(null, actions));
 

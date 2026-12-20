@@ -5,10 +5,16 @@
 // Text styles people make themselves, for a clip's captions or its title: what the style editor sets,
 // turned into the runtime's look, which the preview and the export both draw.
 
-import { WebFonts, type TextLook } from "@plan.video/runtime";
+import { WebFonts, isFamilyName, type TextLook } from "@plan.video/runtime";
 import type { WrittenLook } from "@plan.video/jsx";
 
-export type TextFont = keyof typeof WebFonts;
+/** One of the WebFonts, or a font someone added from a file (lib/own-fonts.ts). */
+export type TextFont = string;
+
+/** The weights to offer for a face: a web font's own, or one for a font from a file, which draws every weight alike. */
+export function fontWeights(font: TextFont): number[] {
+  return Object.hasOwn(WebFonts, font) ? WebFonts[font as keyof typeof WebFonts].weights.map(Number) : [400];
+}
 
 /** Lengths are in ems of the font size, like a look's. */
 export type OwnStyle = {
@@ -100,12 +106,12 @@ const isLine = (value: unknown, limit: { least: number; most: number }) => {
 export function isOwnStyle(value: unknown): value is OwnStyle {
   if (!value || typeof value !== "object") return false;
   const style = value as OwnStyle;
-  const face = Object.hasOwn(WebFonts, style.font) ? WebFonts[style.font] : undefined;
   const shadow = style.shadow;
   const glow = style.glow;
   return (
-    !!face &&
-    (face.weights as readonly string[]).includes(String(style.weight)) &&
+    typeof style.font === "string" &&
+    isFamilyName(style.font) &&
+    fontWeights(style.font).includes(style.weight) &&
     typeof style.italic === "boolean" &&
     ["none", "upper", "lower"].includes(style.textCase) &&
     isIn(style.letterSpacing, OWN_STYLE_LIMITS.letterSpacing) &&
@@ -121,5 +127,5 @@ export function isOwnStyle(value: unknown): value is OwnStyle {
 
 /** The weight a face has nearest to `weight`. */
 export function nearestWeight(font: TextFont, weight: number): number {
-  return WebFonts[font].weights.map(Number).reduce((best, next) => (Math.abs(next - weight) < Math.abs(best - weight) ? next : best));
+  return fontWeights(font).reduce((best, next) => (Math.abs(next - weight) < Math.abs(best - weight) ? next : best));
 }

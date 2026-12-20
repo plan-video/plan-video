@@ -22,6 +22,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuGroupLabel,
+  DropdownMenuItem,
   DropdownMenuPortal,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -55,6 +56,7 @@ import {
   loadWebFont,
 } from '@plan.video/runtime';
 import { getLocalFonts } from '@/engine/fonts';
+import { loadOwnFonts, ownFonts, pickOwnFont } from '@/lib/own-fonts';
 import { useDerived, useEditor, useTool } from '@/engine/hooks';
 import { removeKeyframeTrack, syncKeyframe } from '@/engine/keyframes';
 import { TEXT_MOTION_PRESETS } from './animation-types';
@@ -391,6 +393,16 @@ export function FontDropdown(props: FontDropdownProps) {
     return webfonts().filter((f) => f.family.toLowerCase().includes(q));
   });
 
+  const filteredOwnFonts = createMemo(() => {
+    const q = fontQuery().trim().toLowerCase();
+    return q ? ownFonts().filter((family) => family.toLowerCase().includes(q)) : ownFonts();
+  });
+
+  const addFont = () =>
+    void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message })).then((family) => {
+      if (family) props.onFamilyChange(family);
+    });
+
   const filteredLocalFonts = createMemo(() => {
     const q = fontQuery().trim().toLowerCase();
     const fonts = settled(localFonts);
@@ -407,6 +419,7 @@ export function FontDropdown(props: FontDropdownProps) {
 
   const handleOpenChange = (isOpen: boolean) => {
     open = isOpen;
+    if (isOpen) void loadOwnFonts();
     setFontQuery('');
     // Only a selection authors a family, and `family` is the authored one whether or not this picker changed it.
     if (!isOpen) props.onPreview(props.family);
@@ -453,6 +466,25 @@ export function FontDropdown(props: FontDropdownProps) {
           </div>
           <DropdownMenuSeparator />
           <div class="overflow-y-auto flex-1 flex flex-col gap-2">
+            <Show when={!fontQuery().trim() || filteredOwnFonts().length}>
+              <DropdownMenuGroup>
+                <DropdownMenuGroupLabel>{t("Your fonts")}</DropdownMenuGroupLabel>
+                <For each={filteredOwnFonts()}>
+                  {(family) => (
+                    <LazyFontItem family={family} checked={props.family === family} onPointerEnter={preview} onSelect={props.onFamilyChange}>
+                      {family}
+                    </LazyFontItem>
+                  )}
+                </For>
+                <Show when={!fontQuery().trim()}>
+                  <DropdownMenuItem tone="neutral" class="text-muted-foreground" onSelect={addFont}>
+                    <Icon name="plus-add-small" class="size-6" />
+                    {t("Add a font…")}
+                  </DropdownMenuItem>
+                </Show>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </Show>
             <DropdownMenuGroup>
               <DropdownMenuGroupLabel>{t("Web Fonts")}</DropdownMenuGroupLabel>
               <For each={filteredWebFonts()}>

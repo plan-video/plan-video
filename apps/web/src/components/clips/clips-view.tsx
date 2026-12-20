@@ -704,10 +704,25 @@ export function DashboardClipsView() {
               fallback={
                 <>
                   <RemoveWatermark class="sm:hidden" />
-                  <Button variant="secondary" class="gap-1.5 px-2.5" onClick={() => actions().download()}>
-                    <Icon name="download" class="size-4" />
-                    <span class="max-sm:sr-only">{t("Download")}</span>
-                  </Button>
+                  <div class="flex items-center">
+                    <Button variant="secondary" class="gap-1.5 rounded-r-none px-2.5" onClick={() => actions().download()}>
+                      <Icon name="download" class="size-4" />
+                      <span class="max-sm:sr-only">{t("Download")}</span>
+                    </Button>
+                    <DropdownMenu placement="bottom-end">
+                      <DropdownMenuTrigger as={Button} variant="secondary" size="icon" aria-label={t("More ways to download")} class="-ml-px rounded-l-none text-(--plane-text-secondary)">
+                        <Icon name="chevron-down" class="size-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuContent class="w-64">
+                          <DropdownMenuItem tone="neutral" class="h-auto flex-col items-start gap-0.5 py-1.5" onSelect={() => actions().downloadOriginal()}>
+                            <span class="text-foreground">{t("Original video")}</span>
+                            <span class="text-muted-foreground">{t("As it was streamed, at its own size, with no edits")}</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenu>
+                  </div>
                   <Button class="px-2.5" onClick={() => actions().schedule()}>
                     {t("Schedule")}
                   </Button>

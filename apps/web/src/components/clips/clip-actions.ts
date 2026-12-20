@@ -4,6 +4,7 @@
 
 // A clip becomes an ordinary editor project, which New post, the editor and downloads all use.
 
+import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } from "mediabunny";
 import { toast } from "somoto";
 
 import { findProject } from "@/components/publish/project-picker";
@@ -202,6 +203,36 @@ async function clipTagFile(clip: ClipEdit, video: StreamVideo): Promise<NonNulla
 /** Renders the clip's project to an MP4 and hands it to the browser to save. */
 export async function downloadClip(made: ClipProject, name: string, onProgress: (percent: number) => void, signal?: AbortSignal): Promise<void> {
   const { file } = await exportProjectVideo(made.project, { settings: clipExportSettings(made.fps), onProgress, signal, download: true });
+  saveFile(file, name);
+}
+
+/**
+ * The clip from its start to its end as the stream showed it: the stream's own picture and sound, with nothing
+ * added. Copied rather than re-encoded, so it keeps the stream's size and quality and needs no video encoder.
+ */
+export async function downloadOriginal(video: StreamVideo, clip: ClipEdit, name: string, signal?: AbortSignal): Promise<void> {
+  const loaded = await clipMedia(video, clip, signal);
+  signal?.throwIfAborted();
+  const target = new BufferTarget();
+  const conversion = await Conversion.init({
+    input: new Input({ source: new BlobSource(loaded.file), formats: ALL_FORMATS }),
+    output: new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target }),
+    trim: { start: Math.max(0, loaded.at(clip.start)), end: loaded.at(clip.end) },
+    showWarnings: false,
+  });
+  if (!conversion.isValid) throw new Error(t("This clip's video couldn't be read."));
+  const cancel = () => void conversion.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    await conversion.execute();
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+  signal?.throwIfAborted();
+  saveFile(new File([target.buffer!], "clip.mp4", { type: "video/mp4" }), t("{name} (original)", { name: name.trim() || t("Untitled clip") }));
+}
+
+function saveFile(file: File, name: string) {
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;

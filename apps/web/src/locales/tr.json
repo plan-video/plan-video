@@ -5145,5 +5145,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Klip aradığınız her yayın bir kez sayılır. Klip sözcükleri açıkken plan.video yayının tamamını dinler ve dinleme süresi daha hızlı biter.",
   "Listening time": "Dinleme süresi",
   "Captions and voiceover": "Altyazı ve seslendirme",
-  "Monthly allowances start again on {date}.": "Aylık haklar {date} tarihinde yeniden başlar."
+  "Monthly allowances start again on {date}.": "Aylık haklar {date} tarihinde yeniden başlar.",
+  "Add a font": "Yazı tipi ekle",
+  "As it was streamed, at its own size, with no edits": "Yayınlandığı gibi, kendi boyutunda, düzenleme olmadan",
+  "Fonts from your files": "Dosyalarındaki yazı tipleri",
+  "More ways to download": "Diğer indirme seçenekleri",
+  "Original video": "Orijinal video",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "Hesabına kaydedilir; Clip Studio ve düzenleyicideki metinler için. Bir .ttf, .otf, .woff veya .woff2 dosyası.",
+  "That font couldn't be removed": "Bu yazı tipi kaldırılamadı",
+  "This clip's video couldn't be read.": "Bu klibin videosu okunamadı.",
+  "Your fonts": "Yazı tiplerin",
+  "{name} (original)": "{name} (orijinal)"
 }

@@ -26,6 +26,7 @@ import { createCapture } from "@/engine/capture";
 import { attachLibrary } from "@/engine/library";
 import { MIME_TYPES, getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
 import { t } from "@/lib/i18n";
+import { loadOwnFonts } from "@/lib/own-fonts";
 import { postableExport } from "@/lib/social-media";
 import { allowedExport } from "@/lib/paid-tools";
 import { watermarkFor } from "@/lib/watermark";
@@ -86,7 +87,7 @@ export async function exportProjectVideo(project: ProjectInfo, options: PostExpo
   let mounted: { dispose(): void } | undefined;
   let capture: Capture | undefined;
   try {
-    const [result, , overlay] = await Promise.all([compileProject(dir), library.load(), options.download ? watermarkFor(dir) : undefined]);
+    const [result, , overlay] = await Promise.all([compileProject(dir), library.load(), options.download ? watermarkFor(dir) : undefined, loadOwnFonts().catch(() => {})]);
     if (!result.ok) throw new Error(result.error);
     if (signal?.aborted) throw canceled();
 

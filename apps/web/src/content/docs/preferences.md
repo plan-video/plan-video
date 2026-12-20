@@ -35,6 +35,10 @@ With another app's keys, the arrow keys move the playhead: ← and → step a fr
 
 Your time zone starts as your device's. Change it under **Preferences** → **Time zone**. Scheduling, the calendar and analytics all use it, and posts go out at that time.
 
+## Your fonts
+
+Add a font from a .ttf, .otf, .woff or .woff2 file under **Preferences** → **Your fonts**, or with **Add a font…** in any font list in Clip Studio and the editor. It's saved to your account, so it's ready for text in Clip Studio and the editor on every device you sign in on, and draws in your downloads and posts. Fonts count towards your cloud storage. **Remove** takes it off everywhere: text set in it goes back to the default font.
+
 ## New post
 
 When you add a video or pictures to a new post, its file name fills in an empty title and caption. To keep them empty, turn off **Preferences** → **Use the file name as the title and caption**. The choice is kept on this device.

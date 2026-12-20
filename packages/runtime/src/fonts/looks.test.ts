@@ -14,9 +14,16 @@ describe('getTextLook', () => {
 		expect(getTextLook('hook')).toBe(TEXT_LOOKS.hook);
 	});
 
+	it('reads a look in a face someone uploaded', () => {
+		const uploaded = { ...own, font: 'Gilroy ExtraBold-2' };
+		expect(getTextLook(JSON.stringify(uploaded))).toEqual(uploaded);
+	});
+
 	it('refuses a written look with anything a look cannot have', () => {
 		const bad = [
-			{ ...own, font: 'Comic Sans MS' },
+			{ ...own, font: '"Inter", 900 40px serif' },
+			{ ...own, font: 'Font (1)' },
+			{ ...own, font: '' },
 			{ ...own, weight: 2000 },
 			{ ...own, fill: 'url(https://example.com/x.png)' },
 			{ ...own, strokes: [{ color: '#000000', width: 50 }] },

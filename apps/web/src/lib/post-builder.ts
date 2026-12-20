@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { WebFonts, getTextLook, type GradeValues, type TextLook } from "@plan.video/runtime";
+import { getTextLook, type GradeValues, type TextLook } from "@plan.video/runtime";
 
 import {
   LAYOUT_HEIGHT,
@@ -26,6 +26,7 @@ import {
 import { TAG_LEFT, TAG_Y } from "./clip-tag";
 import { EDITOR_EFFECT_NAMES, visualTracks, type EffectKey, type PostVisual } from "./clip-visual-effects";
 import { t } from "./i18n";
+import { nearestWeight, type TextFont } from "./text-styles";
 import { KILL_SHINE_WGSL, VIBRATE_SECONDS } from "./killfeed-feed";
 
 import type { CaptionPreset, TextLookName, WrittenLook } from "@plan.video/jsx";
@@ -154,18 +155,14 @@ export type PostText = {
   glow?: TextGlow;
 };
 
-export type TextFont = keyof typeof WebFonts;
+export type { TextFont };
 /** `size`: how far the glow spreads, 50 being the Neon style's. */
 export type TextGlow = { color: string; size: number };
 
 /** A look in another face, at the weight nearest its own the face has; a glow takes the place of its shadows. */
 export function restyledLook(look: TextLook, change: { font?: TextFont; glow?: TextGlow }): TextLook {
   let next = look;
-  const face = change.font && change.font !== look.font ? WebFonts[change.font] : undefined;
-  if (face) {
-    const weight = face.weights.map(Number).reduce((best, weight) => (Math.abs(weight - look.weight) < Math.abs(best - look.weight) ? weight : best));
-    next = { ...next, font: change.font!, weight };
-  }
+  if (change.font && change.font !== look.font) next = { ...next, font: change.font, weight: nearestWeight(change.font, look.weight) };
   if (change.glow) {
     const spread = change.glow.size / 50;
     next = { ...next, shadows: [{ color: change.glow.color, blur: 0.7 * spread }, { color: change.glow.color, blur: 0.2 * spread }] };

@@ -19,13 +19,14 @@ import { SliderRow } from "@/components/ui/slider-row";
 import { MOST_TEMPLATE_LETTERS } from "@/lib/clip-templates";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { NEW_OWN_STYLE, OWN_STYLE_LIMITS, nearestWeight, ownLook, type OwnStyle, type TextFont } from "@/lib/text-styles";
+import { NEW_OWN_STYLE, OWN_STYLE_LIMITS, fontWeights, nearestWeight, ownLook, type OwnStyle } from "@/lib/text-styles";
 
 import { drawTextSample, fontReady } from "./clip-canvas";
+import { FontSelect } from "./font-select";
 
 export type StyleFor = "captions" | "title";
 
-const FONTS = Object.keys(WebFonts) as TextFont[];
+const FONTS = Object.keys(WebFonts);
 
 const CASES = [
   { id: "none", label: "Aa" },
@@ -102,35 +103,14 @@ function Controls(props: { style: OwnStyle; for: StyleFor; set(change: Partial<O
   const loadAll = () => {
     for (const font of FONTS) void fontReady({ font, weight: nearestWeight(font, props.style.weight), italic: false });
   };
-  const face = (font: TextFont) => ({ "font-family": `"${font}"`, "font-weight": String(nearestWeight(font, props.style.weight)) });
   // A new list on every change would have the select hand its value back each time.
-  const weights = createMemo(() => WebFonts[props.style.font].weights.map(Number));
+  const weights = createMemo(() => fontWeights(props.style.font));
   return (
     <>
       <section class="flex flex-col gap-3">
         <h3 class="text-xs font-medium text-foreground">{t("Text")}</h3>
         <FieldGroup label={t("Font")}>
-          <Select<TextFont>
-            options={FONTS}
-            value={props.style.font}
-            onChange={(font) => font && font !== props.style.font && props.set({ font, weight: nearestWeight(font, props.style.weight) })}
-            onOpenChange={(open) => open && loadAll()}
-            gutter={4}
-            itemComponent={(item) => (
-              <SelectItem item={item.item}>
-                <span class="text-[15px]" style={face(item.item.rawValue)}>
-                  {item.item.rawValue}
-                </span>
-              </SelectItem>
-            )}
-          >
-            <SelectTrigger aria-label={t("Font")} class="border border-(--border-input) focus-ring">
-              <SelectValue<TextFont>>{(state) => <span style={face(state.selectedOption())}>{state.selectedOption()}</span>}</SelectValue>
-            </SelectTrigger>
-            <SelectPortal>
-              <SelectContent class="max-h-80" />
-            </SelectPortal>
-          </Select>
+          <FontSelect value={props.style.font} weight={(font) => nearestWeight(font, props.style.weight)} onChange={(font) => props.set({ font, weight: nearestWeight(font, props.style.weight) })} onOpen={loadAll} />
         </FieldGroup>
         <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
           <FieldGroup label={t("Weight")}>

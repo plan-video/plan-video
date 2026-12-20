@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Match, Show, Switch, createSignal, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from "solid-js";
 import { toast } from "somoto";
 
 import { DefaultCalendarViewToggle } from "@/components/calendar/view-toggle";
@@ -12,6 +12,7 @@ import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb 
 import { t } from "@/lib/i18n";
 import { dashboardRailLabels, setDashboardRailLabels } from "@/lib/dashboard-theme";
 import { fileNameCaptions, setFileNameCaptions } from "@/lib/file-name-captions";
+import { loadOwnFonts, ownFonts, pickOwnFont, removeOwnFont } from "@/lib/own-fonts";
 import { chosenZone, timeZone, zonedFormat } from "@/lib/time-zone";
 import { usePermissionState, type PermissionState } from "@/hooks/use-permission";
 
@@ -160,6 +161,40 @@ function PermissionActionButton(props: PermissionActionButtonProps) {
   );
 }
 
+function DashboardFontsSection() {
+  onMount(() => void loadOwnFonts());
+  const add = () => void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message }));
+  return (
+    <DashboardSurfaceSection title={t("Your fonts")}>
+      <DashboardDividedStack>
+        <DashboardInfoActionRow
+          title={t("Fonts from your files")}
+          description={t("Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.")}
+          action={
+            <Button variant="secondary" onClick={add}>
+              {t("Add a font")}
+            </Button>
+          }
+        />
+        <For each={ownFonts()}>
+          {(family) => (
+            <DashboardInfoActionRow
+              layout="inline"
+              title={family}
+              titleContent={<span class="min-w-0 flex-1 truncate text-sm text-foreground" style={{ "font-family": `"${family}", Inter` }}>{family}</span>}
+              action={
+                <Button variant="secondary" onClick={() => void removeOwnFont(family).catch((error: unknown) => toast.error(t("That font couldn't be removed"), { description: error instanceof Error ? error.message : String(error) }))}>
+                  {t("Remove")}
+                </Button>
+              }
+            />
+          )}
+        </For>
+      </DashboardDividedStack>
+    </DashboardSurfaceSection>
+  );
+}
+
 function DashboardPermissionsSection() {
   const clipboardState = usePermissionState("clipboard-read");
   const fontState = usePermissionState("local-fonts");
@@ -243,6 +278,7 @@ export function DashboardSettingsView() {
       <DashboardTimeZoneSection />
       <DashboardCalendarSection />
       <DashboardNewPostSection />
+      <DashboardFontsSection />
       <DashboardPermissionsSection />
     </DashboardScrollView>
   );

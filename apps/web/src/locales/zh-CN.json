@@ -5145,5 +5145,15 @@
   "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "每场找过剪辑的直播只算一次。开启剪辑口令后，plan.video 会听完整场直播，聆听时长会用得更快。",
   "Listening time": "聆听时长",
   "Captions and voiceover": "字幕和配音",
-  "Monthly allowances start again on {date}.": "每月额度将于 {date} 重新开始。"
+  "Monthly allowances start again on {date}.": "每月额度将于 {date} 重新开始。",
+  "Add a font": "添加字体",
+  "As it was streamed, at its own size, with no edits": "与直播时一致，保持原尺寸，不做任何编辑",
+  "Fonts from your files": "来自你文件的字体",
+  "More ways to download": "更多下载方式",
+  "Original video": "原始视频",
+  "Saved to your account, for text in Clip Studio and the editor. A .ttf, .otf, .woff or .woff2 file.": "保存在你的账号中，用于 Clip Studio 和编辑器中的文字。支持 .ttf、.otf、.woff 或 .woff2 文件。",
+  "That font couldn't be removed": "无法移除该字体",
+  "This clip's video couldn't be read.": "无法读取这个片段的视频。",
+  "Your fonts": "你的字体",
+  "{name} (original)": "{name}（原片）"
 }
