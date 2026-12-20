@@ -63,7 +63,7 @@ export function VodCut(props: {
   onChange(next: Partial<CutRange>): void;
   onCancel(): void;
   onSave(): void;
-  /** Saves it as a part and opens it in New post; given for a moment. */
+  /** Saves it as a part and opens it in New post; left out once the part is on its way or sent. */
   onPublish?(): void;
   /** The heard stream (vod_streams) whose words a part can start and end on; null until it's heard. */
   heard: string | null;

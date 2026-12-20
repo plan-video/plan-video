@@ -39,7 +39,7 @@ import { chatLookOf } from "@/lib/vod-chat-draw";
 
 import { VodCut, type CutRange } from "./vod-cut";
 import { HearingStatus, StreamFound, cutOfMoment } from "./vod-moments";
-import { FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, StretchFrame, VideoFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
+import { FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, SMALL_PRIMARY, StretchFrame, VideoFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
 import { momentOfCut, publishRoute, settingsOf, useVods } from "./vod-shared";
 
 const SPLITS = [
@@ -234,12 +234,19 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       for (const draft of drafts()) await savePart(channel.id, stream().id, factsOfStream(props.detail), draft);
     });
 
-  /** Opening one of the split's videos keeps the split, as Use these parts does, so it has a part to open. */
-  const openDraft = (index: number) =>
+  /** Opening or publishing one of the split's videos keeps the split, as Use these parts does, so it has a part to open. */
+  const openDraft = (index: number, publish = false) =>
     void keepDrafts().then(() => {
       const part = saved()[index];
-      if (part) vods.go({ cut: part.id });
+      if (!part) return;
+      if (publish) navigate(publishRoute(part));
+      else vods.go({ cut: part.id });
     });
+  /** A part on its way or sent can't be sent again from the cutting view. */
+  const publishable = () => {
+    const part = saved().find((one) => one.id === params.cut);
+    return !part || part.state === "suggested" || part.state === "failed";
+  };
 
   /** What was found and isn't one of the videos yet. */
   const left = createMemo(() => moments().filter((moment) => !partOfMoment(moment, saved())));
@@ -341,9 +348,14 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                                 <StretchFrame vod={stream().id} start={range.start} end={range.end} fallback={stream().thumb ?? null} />
                                 <LengthBadge start={range.start} end={range.end} />
                               </VideoFrame>
-                              <div class="min-w-0 px-0.5">
-                                <p class="truncate text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
-                                <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{stretchOf(range.start, range.end)}</p>
+                              <div class="flex min-w-0 items-start gap-3 px-0.5">
+                                <div class="min-w-0 flex-1">
+                                  <p class="truncate text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
+                                  <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{stretchOf(range.start, range.end)}</p>
+                                </div>
+                                <button type="button" class={SMALL_PRIMARY} disabled={busy()} onClick={() => openDraft(index(), true)}>
+                                  {t("Publish")}
+                                </button>
                               </div>
                             </article>
                           )}
@@ -573,7 +585,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
           onChange={(next) => setEditing({ ...range(), ...next })}
           onCancel={() => vods.go({ cut: null })}
           onSave={() => void saveRange(range())}
-          onPublish={momentOfCut(params.cut) ? () => void saveRange(range(), true) : undefined}
+          onPublish={publishable() ? () => void saveRange(range(), true) : undefined}
           heard={heard()?.state === "ready" ? heard()!.id : null}
         />
       )}
