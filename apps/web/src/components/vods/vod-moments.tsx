@@ -321,17 +321,19 @@ export function HearingStatus(props: { vod: string; seconds: number; heard: VodS
   );
 }
 
+/** What opens to watch and cut a find: its own part while that can still change, otherwise the moment itself. */
+export function cutOfMoment(moment: VodMoment, saved: VodPart[]): string {
+  const own = partOfMoment(moment, saved);
+  return own?.state === "suggested" ? own.id : momentCut(moment);
+}
+
 /** What can be done with a moment or a game: watch and cut it, publish it, keep it with the videos, or dismiss it. */
 export function useMomentActions(props: { moment: VodMoment; vod: string; facts: StreamFacts; saved: VodPart[] }) {
   const vods = useVods();
   const navigate = useNavigate();
   const [busy, setBusy] = createSignal(false);
   const part = () => partOfMoment(props.moment, props.saved);
-  /** Its own part while that can still change; otherwise the moment, to watch and cut again. */
-  const open = () => {
-    const own = part();
-    vods.go({ cut: own?.state === "suggested" ? own.id : momentCut(props.moment) });
-  };
+  const open = () => vods.go({ cut: cutOfMoment(props.moment, props.saved) });
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);

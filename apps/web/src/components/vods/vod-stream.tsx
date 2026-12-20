@@ -38,7 +38,7 @@ import {
 import { chatLookOf } from "@/lib/vod-chat-draw";
 
 import { VodCut, type CutRange } from "./vod-cut";
-import { HearingStatus, StreamFound } from "./vod-moments";
+import { HearingStatus, StreamFound, cutOfMoment } from "./vod-moments";
 import { FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, StretchFrame, VideoFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
 import { momentOfCut, publishRoute, settingsOf, useVods } from "./vod-shared";
 
@@ -320,6 +320,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                     heardTo={listening()?.state === "finding" ? seconds() : listening()?.state === "hearing" ? listening()!.heard_s : null}
                     hovered={hoveredChapter()}
                     onHover={setHoveredChapter}
+                    onOpen={(moment) => vods.go({ cut: cutOfMoment(moment, saved()) })}
                   />
                   <Show when={listening()}>{(heard) => <HearingStatus vod={stream().id} seconds={seconds()} heard={heard()} />}</Show>
                 </div>
@@ -591,8 +592,10 @@ function Timeline(props: {
   heardTo: number | null;
   hovered: number | null;
   onHover: (index: number | null) => void;
+  onOpen: (find: VodMoment) => void;
 }) {
   let track!: HTMLDivElement;
+  const [pointed, setPointed] = createSignal<{ find: VodMoment; game?: number } | null>(null);
   const at = (seconds: number) => `${(Math.max(0, Math.min(props.seconds, seconds)) / Math.max(1, props.seconds)) * 100}%`;
   /** One video from where the stream starts to its end needs no frame of its own. */
   const wholeStream = () => props.ranges.length === 1 && props.ranges[0].start <= (props.waitingEnds ?? 0) && props.ranges[0].end >= props.seconds;
@@ -613,7 +616,6 @@ function Timeline(props: {
     labelIndex.set(element, index);
     sizes.observe(element);
   };
-  const pixels = (seconds: number) => (seconds / Math.max(1, props.seconds)) * trackWidth();
   /** Where each category's label ends, in seconds: games start after it rather than under it. */
   const labelEnds = createMemo(() =>
     props.chapters.map((chapter, index) => {
@@ -621,13 +623,23 @@ function Timeline(props: {
       return { from, to: from + ((labelWidths()[index] ?? 0) / Math.max(1, trackWidth())) * props.seconds };
     }),
   );
-  const shownGames = createMemo(() =>
-    props.games.flatMap((game, index) => {
-      const label = labelEnds().find((one) => game.start_s >= one.from && game.start_s < one.to);
-      const start = label ? label.to + (4 / Math.max(1, trackWidth())) * props.seconds : game.start_s;
-      return pixels(game.end_s - start) < 24 ? [] : [{ game, number: index + 1, start }];
-    }),
-  );
+  /** Every game gets a block: one under a label starts after it, nudging the next along, and none is too thin to point at. */
+  /** The thinnest a game's block gets: 24px, less when that many games wouldn't fit. */
+  const least = () => Math.min(24, trackWidth() / Math.max(1, props.games.length * 1.4));
+  const shownGames = createMemo(() => {
+    const perPixel = props.seconds / Math.max(1, trackWidth());
+    let floor = 0;
+    return props.games.map((game, index) => {
+      const label = labelEnds().find((one) => game.start_s < one.to && game.end_s > one.from);
+      if (label) floor = Math.max(floor, label.to + 4 * perPixel);
+      const chapterEnd = props.chapters.find((chapter) => game.start_s >= chapter.start && game.start_s < chapter.end)?.end ?? props.seconds;
+      const last = Math.min(props.seconds, chapterEnd - (chapterEnd < props.seconds ? 2 * perPixel : 0));
+      const start = Math.min(Math.max(game.start_s, floor), last - least() * perPixel);
+      const end = Math.min(last, Math.max(game.end_s, start + least() * perPixel));
+      floor = end + 3 * perPixel;
+      return { game, number: index + 1, start, end };
+    });
+  });
   const chapterAt = (event: PointerEvent) => {
     const box = track.getBoundingClientRect();
     const seconds = ((event.clientX - box.left) / Math.max(1, box.width)) * props.seconds;
@@ -676,13 +688,23 @@ function Timeline(props: {
         </For>
         <For each={shownGames()}>
           {(shown) => (
-            <div
-              class="absolute inset-y-1.5 rounded-lg bg-foreground/7"
-              style={{ left: at(shown.start), width: span(shown.start, shown.game.end_s, 3) }}
-              title={`${t("Game {number}", { number: shown.number })} · ${clockOf(shown.game.start_s)} – ${clockOf(shown.game.end_s)}`}
+            <button
+              type="button"
+              class={cx("@container absolute inset-y-1.5 cursor-pointer rounded-lg text-left outline-none focus-ring transition-colors", pointed()?.find === shown.game ? "bg-foreground/14" : "bg-foreground/7")}
+              style={{ left: at(shown.start), width: span(shown.start, shown.end, 3) }}
+              aria-label={`${t("Game {number}", { number: shown.number })} · ${shown.game.title}`}
+              onPointerEnter={() => setPointed({ find: shown.game, game: shown.number })}
+              onPointerLeave={() => setPointed(null)}
+              onFocus={() => setPointed({ find: shown.game, game: shown.number })}
+              onBlur={() => setPointed(null)}
+              onClick={() => props.onOpen(shown.game)}
             >
-              <span class="absolute top-0.5 right-1.5 text-[11px] text-muted-foreground tabular-nums">{shown.number}</span>
-            </div>
+              <span class="absolute top-1 left-2 flex max-w-[calc(100%-0.75rem)] gap-1 overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+                <span class="hidden @min-[1.25rem]:inline @min-[4.5rem]:hidden">{shown.number}</span>
+                <span class="hidden @min-[4.5rem]:inline">{t("Game {number}", { number: shown.number })}</span>
+                <Show when={shown.game.result}>{(result) => <span class="hidden @min-[7rem]:inline">· {result() === "won" ? t("Win") : t("Loss")}</span>}</Show>
+              </span>
+            </button>
           )}
         </For>
         <For each={props.chapters}>
@@ -691,7 +713,11 @@ function Timeline(props: {
             return (
               <Show when={from() < chapter.end}>
                 <div class="@container pointer-events-none absolute inset-y-0 flex overflow-hidden" style={{ left: at(from()), width: span(from(), chapter.end, 2) }}>
-                  <span ref={watchLabel(index())} class="hidden h-full min-w-0 items-center gap-2.5 pr-3 pl-1.5 @min-[2rem]:flex">
+                  <span
+                    ref={watchLabel(index())}
+                    class="hidden h-full min-w-0 items-center gap-2.5 pr-3 pl-1.5 @min-[2rem]:flex"
+                    style={{ "max-width": `calc(100% - ${props.games.filter((game) => game.start_s >= chapter.start && game.start_s < chapter.end).length * (least() + 3)}px)` }}
+                  >
                     <BoxArt src={chapter.art} class="h-10" />
                     <span class="hidden min-w-0 flex-col @min-[8rem]:flex">
                       <span class="truncate text-[13px] font-medium text-foreground">{chapter.game || t("Stream")}</span>
@@ -710,15 +736,46 @@ function Timeline(props: {
         </Show>
         <For each={props.moments}>
           {(moment) => (
-            <span
-              class="absolute top-full mt-1.5 h-1 rounded-full bg-primary"
-              style={{ left: at(moment.start_s), width: `max(6px, ${at(moment.end_s - moment.start_s)})` }}
-              title={`${moment.title} · ${clockOf(moment.start_s)} – ${clockOf(moment.end_s)}`}
-            />
+            <button
+              type="button"
+              class="group absolute top-full h-3.5 min-w-1.5 cursor-pointer rounded-full outline-none focus-ring"
+              style={{ left: at(moment.start_s), width: at(moment.end_s - moment.start_s) }}
+              aria-label={moment.title}
+              onPointerEnter={() => setPointed({ find: moment })}
+              onPointerLeave={() => setPointed(null)}
+              onFocus={() => setPointed({ find: moment })}
+              onBlur={() => setPointed(null)}
+              onClick={() => props.onOpen(moment)}
+            >
+              <span class={cx("absolute inset-x-0 top-1.5 h-1 rounded-full bg-primary transition-[height]", pointed()?.find === moment && "h-1.5")} />
+            </button>
           )}
         </For>
       </div>
-      <Show when={props.hovered !== null && props.chapters[props.hovered!]}>
+      <Show when={pointed()}>
+        {(one) => (
+          <div
+            class="pointer-events-none absolute bottom-full z-20 mb-2 flex w-72 flex-col gap-0.5 rounded-xl bg-(--plane-layer-1) px-3 py-2.5 shadow-lg inset-ring inset-ring-(--plane-border-subtle)"
+            style={{ left: `clamp(0px, calc(${at((one().find.start_s + one().find.end_s) / 2)} - 9rem), calc(100% - 18rem))` }}
+          >
+            <span class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground tabular-nums">
+              <Show when={one().game}>{(number) => <span class="font-medium text-foreground">{t("Game {number}", { number: number() })}</span>}</Show>
+              <span class="truncate">
+                {clockOf(one().find.start_s)} – {clockOf(one().find.end_s)}
+              </span>
+              <Show when={one().find.result}>
+                {(result) => (
+                  <span class={cx("shrink-0 rounded-full px-1.5 text-[11px] leading-[18px] font-medium", result() === "won" ? "bg-success-accent text-success-accent-foreground" : "bg-destructive-accent text-destructive-accent-foreground")}>
+                    {result() === "won" ? t("Win") : t("Loss")}
+                  </span>
+                )}
+              </Show>
+            </span>
+            <span class="line-clamp-2 text-sm font-medium text-foreground">{one().find.title}</span>
+          </div>
+        )}
+      </Show>
+      <Show when={!pointed() && props.hovered !== null && props.chapters[props.hovered!]}>
         {(chapter) => (
           <div
             class="pointer-events-none absolute bottom-full z-20 mb-2 flex w-64 items-center gap-3 rounded-xl bg-(--plane-layer-1) p-2 shadow-lg inset-ring inset-ring-(--plane-border-subtle)"
