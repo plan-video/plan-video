@@ -5156,5 +5156,19 @@
   "This clip's video couldn't be read.": "无法读取这个片段的视频。",
   "Your fonts": "你的字体",
   "{name} (original)": "{name}（原片）",
-  "Your full streams on YouTube": "把完整直播发到 YouTube"
+  "Your full streams on YouTube": "把完整直播发到 YouTube",
+  "Find words in this stream": "在这场直播中查找话语",
+  "Nobody says that in this stream.": "这场直播里没人说过这句话。",
+  "Start here": "从这里开始",
+  "End here": "在这里结束",
+  "Showing the first {count}. Add a word to narrow it down.": "显示前 {count} 处。再加一个词来缩小范围。",
+  "Start a word earlier": "提早一个词开始",
+  "End a word earlier": "提早一个词结束",
+  "Start a word later": "推迟一个词开始",
+  "End a word later": "推迟一个词结束",
+  "Its words show here once the stream is heard.": "听完这场直播后，这里会显示说的话。",
+  "Nobody talks here.": "这里没人说话。",
+  "Looking for words": "正在查找话语",
+  "Looked for words": "已查找话语",
+  "Couldn't look for words": "无法查找话语"
 }

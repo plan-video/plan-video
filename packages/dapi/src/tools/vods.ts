@@ -106,6 +106,43 @@ export const vodMoments = defineTool({
   }),
 });
 
+export const vodWords = defineTool({
+  name: "vod_words",
+  title: "Find words in a stream",
+  description:
+    "Find where words are said in a heard Twitch stream in VOD Studio, or read every word said in a stretch of it, each with its time. Use it to start or end a part on exact words, such as \"from when he says okay chat to see you tomorrow\": pass the first word's start and the last word's end, in seconds, to save_vod_part. A part's video can only begin on a keyframe, so it may start up to 3 seconds before its first word. The stream has to be heard first (vod_moments with listen true). Finding words costs nothing.",
+  input: z.object({
+    stream: z.string().min(1).describe("A stream id from vod_streams."),
+    find: z.string().max(200).optional().describe("Words to find, such as \"see you tomorrow\". Case and punctuation don't matter, and the last word may be unfinished."),
+    from: Clock.optional().describe("Instead of find: read every word from here, as h:mm:ss or seconds. Pass with to, up to 10 minutes apart."),
+    to: Clock.optional().describe("Where the stretch to read ends."),
+  }),
+  output: z.object({
+    stream: z.string(),
+    status: Hearing,
+    matches: z
+      .array(
+        z.object({
+          at: z.string().describe("h:mm:ss in the stream."),
+          start: z.number().describe("Seconds into the stream the first word starts: a part's start."),
+          end: z.number().describe("Seconds into the stream the last word ends: a part's end."),
+          before: z.string().describe("A few words said just before."),
+          said: z.string(),
+          after: z.string().describe("A few words said just after."),
+          watch: z.string().describe("The place on Twitch, while Twitch keeps the stream."),
+        }),
+      )
+      .optional()
+      .describe("Where the words are said, first to last, up to 20."),
+    more: z.boolean().optional().describe("There were more than 20 places: add words to narrow it down."),
+    words: z
+      .array(z.object({ text: z.string(), start: z.number().describe("Seconds into the stream."), end: z.number() }))
+      .optional()
+      .describe("Every word said in the stretch."),
+    note: z.string().optional(),
+  }),
+});
+
 export const saveVodPart = defineTool({
   name: "save_vod_part",
   title: "Cut a part",
@@ -114,8 +151,8 @@ export const saveVodPart = defineTool({
   input: z.object({
     stream: z.string().min(1).describe("A stream id from vod_streams."),
     moment: z.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),
-    start: Clock.optional().describe("Where it starts, as h:mm:ss or seconds."),
-    end: Clock.optional().describe("Where it ends, as h:mm:ss or seconds."),
+    start: Clock.optional().describe("Where it starts, as h:mm:ss or seconds. Seconds may be a word's start from vod_words, rounded down to the second it's said in."),
+    end: Clock.optional().describe("Where it ends, as h:mm:ss or seconds. Seconds may be a word's end from vod_words, rounded up so the word is said in full."),
     label: z.string().max(100).optional().describe("What it's about. Fills {game} in the channel's title, and shows in VOD Studio."),
     part: z.string().optional().describe("An existing part's id, to move it instead of making one."),
   }),

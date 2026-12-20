@@ -5156,5 +5156,19 @@
   "This clip's video couldn't be read.": "Bu klibin videosu okunamadı.",
   "Your fonts": "Yazı tiplerin",
   "{name} (original)": "{name} (orijinal)",
-  "Your full streams on YouTube": "Yayınlarının tamamı YouTube'da"
+  "Your full streams on YouTube": "Yayınlarının tamamı YouTube'da",
+  "Find words in this stream": "Bu yayında kelime bul",
+  "Nobody says that in this stream.": "Bu yayında kimse bunu söylemiyor.",
+  "Start here": "Buradan başlat",
+  "End here": "Burada bitir",
+  "Showing the first {count}. Add a word to narrow it down.": "İlk {count} tanesi gösteriliyor. Daraltmak için bir kelime ekle.",
+  "Start a word earlier": "Bir kelime önce başlat",
+  "End a word earlier": "Bir kelime önce bitir",
+  "Start a word later": "Bir kelime sonra başlat",
+  "End a word later": "Bir kelime sonra bitir",
+  "Its words show here once the stream is heard.": "Yayın dinlendiğinde kelimeleri burada görünür.",
+  "Nobody talks here.": "Burada kimse konuşmuyor.",
+  "Looking for words": "Kelimeler aranıyor",
+  "Looked for words": "Kelimeler arandı",
+  "Couldn't look for words": "Kelimeler aranamadı"
 }

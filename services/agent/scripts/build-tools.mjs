@@ -15,7 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dapi = resolve(here, "../../../packages/dapi/src");
 
 /** In the order the agent meets them. */
-const NAMES = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "read_docs", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post", "vod_streams", "vod_moments", "save_vod_part", "publish_vod_part"];
+const NAMES = ["social_accounts", "social_schema", "tiktok_creator", "analytics", "read_docs", "schedule_post", "copy_post", "list_posts", "update_post", "ask_for_approval", "delete_post", "publish_post", "vod_streams", "vod_moments", "vod_words", "save_vod_part", "publish_vod_part"];
 
 /** On the website, media comes from the person's library, not a path on their machine. */
 const MEDIA =

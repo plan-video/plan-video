@@ -574,6 +574,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
           onCancel={() => vods.go({ cut: null })}
           onSave={() => void saveRange(range())}
           onPublish={momentOfCut(params.cut) ? () => void saveRange(range(), true) : undefined}
+          heard={heard()?.state === "ready" ? heard()!.id : null}
         />
       )}
     </Show>

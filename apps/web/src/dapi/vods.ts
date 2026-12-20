@@ -14,7 +14,7 @@ import { clock, scheduleProblem } from "@/lib/post-rules";
 import { momentOf } from "@/lib/time-zone";
 import { fillTemplate, FIND_GAMES, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
 
-import type { QueuedPost, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
+import type { HeardWord, QueuedPost, SaidAt, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
 
 /** A channel as the tools need it: of its thumbnail template, only whether it has one. */
 export type VodStudioChannel = Pick<VodChannel, "id" | "twitch_login" | "twitch_name" | "automatic"> & {
@@ -46,6 +46,9 @@ export interface VodBackend {
   broadcasts(login: string): Promise<TwitchBroadcast[]>;
   hear(channel: string, vod: string, stream: StreamFacts, seconds: number): Promise<void>;
   ask(stream: string, question: string): Promise<VodMoment[]>;
+  /** Where words are said in a heard stream (vod_streams id), and every word said in a stretch of it. */
+  findWords(stream: string, find: string): Promise<{ matches: SaidAt[]; more: boolean }>;
+  wordsIn(stream: string, from: number, to: number): Promise<HeardWord[]>;
   savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string>;
   /** Puts the thumbnail where the part's upload finds it; false when it can't be drawn here (a template, with no tab). */
   thumbnail(part: VodPart, channel: VodStudioChannel, choice: ThumbnailChoice): Promise<boolean>;
@@ -79,12 +82,16 @@ export function hms(seconds: number): string {
   return `${Math.floor(whole / 3600)}:${String(Math.floor((whole % 3600) / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-function secondsIn(value: string | number | undefined, name: string): number | undefined {
+/** Whole seconds, for a part: `round` is Math.floor for a start and Math.ceil for an end, so a word's time keeps the word whole. */
+function secondsIn(value: string | number | undefined, name: string, round: (seconds: number) => number = Math.round): number | undefined {
   if (value === undefined) return undefined;
   const seconds = typeof value === "number" ? value : secondsOf(value);
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) throw new DapiError("invalid-input", `${name} is h:mm:ss or seconds, such as 1:02:03 or 3723.`);
-  return Math.round(seconds);
+  return round(seconds);
 }
+
+/** The most seconds of words read at once. */
+const WORDS_SPAN = 600;
 
 const loginOf = (text: string) => text.trim().toLowerCase().replace(/^@/, "").replace(/^https?:\/\/(www\.)?twitch\.tv\//, "").split(/[/?#]/)[0]!;
 
@@ -268,6 +275,37 @@ export function createVodTools(backend: VodBackend) {
       };
     },
 
+    async words(args: ToolArgs<"vod_words">): Promise<ToolResult<"vod_words">> {
+      const studio = await backend.studio();
+      const { channel, vod } = await locate(backend, studio, args.stream);
+      const row = studio.streams.find((found) => found.channel_id === channel.id && found.vod === vod);
+      const find = args.find?.replace(/\s+/g, " ").trim() ?? "";
+      const from = secondsIn(args.from, "from", (seconds) => seconds);
+      const to = secondsIn(args.to, "to", (seconds) => seconds);
+      if (!find && (from === undefined || to === undefined)) throw new DapiError("invalid-input", "Pass find, or from and to.");
+      if (!find && to! <= from!) throw new DapiError("invalid-input", "to has to come after from.");
+      if (!find && to! - from! > WORDS_SPAN) throw new DapiError("invalid-input", "Read up to 10 minutes of words at a time.");
+      if (!row || row.state !== "ready") {
+        const note = !row
+          ? "It hasn't been heard yet, so its words aren't known. Hear it with vod_moments and listen true."
+          : row.state === "failed"
+            ? "Hearing it failed. vod_moments with listen true tries again."
+            : "It's still being heard. Call vod_moments to see how it's going, then try again.";
+        return { stream: vod, status: hearingOf(row), note };
+      }
+      if (find) {
+        const found = await backend.findWords(row.id, find);
+        return {
+          stream: vod,
+          status: "ready",
+          matches: found.matches.map((match) => ({ at: hms(match.start), start: match.start, end: match.end, before: match.before, said: match.said, after: match.after, watch: twitchAt(vod, match.start) })),
+          more: found.more,
+          ...(found.matches.length ? {} : { note: "Nobody says that in this stream. Try fewer or other words." }),
+        };
+      }
+      return { stream: vod, status: "ready", words: await backend.wordsIn(row.id, from!, to!) };
+    },
+
     async savePart(args: ToolArgs<"save_vod_part">): Promise<ToolResult<"save_vod_part">> {
       const studio = await backend.studio();
       const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
@@ -280,8 +318,8 @@ export function createVodTools(backend: VodBackend) {
         if (!existing || existing.vod !== vod || existing.channel_id !== channel.id) throw new DapiError("not-found", "That part isn't in this stream. List its parts with vod_streams.");
         if (!SENDABLE.includes(existing.state)) throw new DapiError("invalid-input", "That part is already on its way, so it can't be moved.");
       }
-      const start = secondsIn(args.start, "start") ?? moment?.start_s ?? existing?.start_s;
-      const end = secondsIn(args.end, "end") ?? moment?.end_s ?? existing?.end_s;
+      const start = secondsIn(args.start, "start", Math.floor) ?? moment?.start_s ?? existing?.start_s;
+      const end = secondsIn(args.end, "end", Math.ceil) ?? moment?.end_s ?? existing?.end_s;
       if (start === undefined || end === undefined) throw new DapiError("invalid-input", "Pass a moment, or a start and an end.");
       if (end <= start) throw new DapiError("invalid-input", "The end has to come after the start.");
       if (seconds && end > Math.round(seconds)) throw new DapiError("invalid-input", `The stream is ${hms(seconds)} long, so a part ends by then.`);

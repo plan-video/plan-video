@@ -6,7 +6,7 @@ import type { z } from "zod";
 import type { GenericTool } from "./tool";
 
 import { socialAccounts, socialSchema, tiktokCreator, schedulePost, copyPost, listPosts, updatePost, askForApproval, deletePost, publishPost } from "./tools/posts";
-import { publishVodPart, saveVodPart, vodMoments, vodStreams } from "./tools/vods";
+import { publishVodPart, saveVodPart, vodMoments, vodStreams, vodWords } from "./tools/vods";
 
 /** In listing order. */
 export const catalog = [
@@ -22,6 +22,7 @@ export const catalog = [
   publishPost,
   vodStreams,
   vodMoments,
+  vodWords,
   saveVodPart,
   publishVodPart,
 ] as const;

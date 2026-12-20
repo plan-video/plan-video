@@ -106,6 +106,8 @@ export function createStore({ supabaseUrl, anonKey, storageUrl, publisherUrl, cl
 
     askVod: async (stream, question) => (await clips("ask", { method: "POST", body: { stream, question }, ms: ASK_MS })).moments ?? [],
 
+    vodWords: (stream, query) => clips("words", { query: { stream, ...query } }),
+
     saveVodPart: (workspace, channel, vod, stream, part) =>
       rpc("agent_save_vod_part", { workspace, channel, vod, stream, part: part.id ?? null, start_s: part.start, end_s: part.end, label: part.label }),
 

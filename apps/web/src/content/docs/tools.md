@@ -16,6 +16,7 @@ These are the tools plan.video gives your agent. You don't need to call them you
 | `publish_post` | Sends a saved post now, to one account per network. |
 | `vod_streams` | Lists the Twitch channels in [VOD Studio](/docs/vod-studio), their latest streams and parts, and how many streams are left this month. |
 | `vod_moments` | Finds the moments in a stream worth a video, or something you ask for. Hearing a stream first counts it against the month's streams. |
+| `vod_words` | Finds where words are said in a heard stream, or reads what's said in a stretch, so a part can start and end on them. |
 | `save_vod_part` | Makes a part of a stream from a moment or a start and end, or moves one that hasn't gone out. |
 | `publish_vod_part` | Sends a part to YouTube, now or at a time, with its title, description, visibility and thumbnail. |
 

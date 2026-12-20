@@ -333,6 +333,35 @@ var vodMoments = defineTool({
     note: z2.string().optional()
   })
 });
+var vodWords = defineTool({
+  name: "vod_words",
+  title: "Find words in a stream",
+  description: `Find where words are said in a heard Twitch stream in VOD Studio, or read every word said in a stretch of it, each with its time. Use it to start or end a part on exact words, such as "from when he says okay chat to see you tomorrow": pass the first word's start and the last word's end, in seconds, to save_vod_part. A part's video can only begin on a keyframe, so it may start up to 3 seconds before its first word. The stream has to be heard first (vod_moments with listen true). Finding words costs nothing.`,
+  input: z2.object({
+    stream: z2.string().min(1).describe("A stream id from vod_streams."),
+    find: z2.string().max(200).optional().describe(`Words to find, such as "see you tomorrow". Case and punctuation don't matter, and the last word may be unfinished.`),
+    from: Clock.optional().describe("Instead of find: read every word from here, as h:mm:ss or seconds. Pass with to, up to 10 minutes apart."),
+    to: Clock.optional().describe("Where the stretch to read ends.")
+  }),
+  output: z2.object({
+    stream: z2.string(),
+    status: Hearing,
+    matches: z2.array(
+      z2.object({
+        at: z2.string().describe("h:mm:ss in the stream."),
+        start: z2.number().describe("Seconds into the stream the first word starts: a part's start."),
+        end: z2.number().describe("Seconds into the stream the last word ends: a part's end."),
+        before: z2.string().describe("A few words said just before."),
+        said: z2.string(),
+        after: z2.string().describe("A few words said just after."),
+        watch: z2.string().describe("The place on Twitch, while Twitch keeps the stream.")
+      })
+    ).optional().describe("Where the words are said, first to last, up to 20."),
+    more: z2.boolean().optional().describe("There were more than 20 places: add words to narrow it down."),
+    words: z2.array(z2.object({ text: z2.string(), start: z2.number().describe("Seconds into the stream."), end: z2.number() })).optional().describe("Every word said in the stretch."),
+    note: z2.string().optional()
+  })
+});
 var saveVodPart = defineTool({
   name: "save_vod_part",
   title: "Cut a part",
@@ -340,8 +369,8 @@ var saveVodPart = defineTool({
   input: z2.object({
     stream: z2.string().min(1).describe("A stream id from vod_streams."),
     moment: z2.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),
-    start: Clock.optional().describe("Where it starts, as h:mm:ss or seconds."),
-    end: Clock.optional().describe("Where it ends, as h:mm:ss or seconds."),
+    start: Clock.optional().describe("Where it starts, as h:mm:ss or seconds. Seconds may be a word's start from vod_words, rounded down to the second it's said in."),
+    end: Clock.optional().describe("Where it ends, as h:mm:ss or seconds. Seconds may be a word's end from vod_words, rounded up so the word is said in full."),
     label: z2.string().max(100).optional().describe("What it's about. Fills {game} in the channel's title, and shows in VOD Studio."),
     part: z2.string().optional().describe("An existing part's id, to move it instead of making one.")
   }),
@@ -390,6 +419,7 @@ var catalog = [
   publishPost,
   vodStreams,
   vodMoments,
+  vodWords,
   saveVodPart,
   publishVodPart
 ];
@@ -2359,12 +2389,13 @@ function hms(seconds) {
   const whole2 = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole2 / 3600)}:${String(Math.floor(whole2 % 3600 / 60)).padStart(2, "0")}:${String(whole2 % 60).padStart(2, "0")}`;
 }
-function secondsIn(value, name) {
+function secondsIn(value, name, round2 = Math.round) {
   if (value === void 0) return void 0;
   const seconds = typeof value === "number" ? value : secondsOf(value);
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) throw new DapiError("invalid-input", `${name} is h:mm:ss or seconds, such as 1:02:03 or 3723.`);
-  return Math.round(seconds);
+  return round2(seconds);
 }
+var WORDS_SPAN = 600;
 var loginOf = (text) => text.trim().toLowerCase().replace(/^@/, "").replace(/^https?:\/\/(www\.)?twitch\.tv\//, "").split(/[/?#]/)[0];
 var partView = (part) => ({
   id: part.id,
@@ -2522,6 +2553,32 @@ function createVodTools(backend) {
         ...question && !asked.length ? { note: "Nothing like that came up in this stream." } : {}
       };
     },
+    async words(args) {
+      const studio = await backend.studio();
+      const { channel, vod } = await locate(backend, studio, args.stream);
+      const row = studio.streams.find((found) => found.channel_id === channel.id && found.vod === vod);
+      const find = args.find?.replace(/\s+/g, " ").trim() ?? "";
+      const from = secondsIn(args.from, "from", (seconds) => seconds);
+      const to = secondsIn(args.to, "to", (seconds) => seconds);
+      if (!find && (from === void 0 || to === void 0)) throw new DapiError("invalid-input", "Pass find, or from and to.");
+      if (!find && to <= from) throw new DapiError("invalid-input", "to has to come after from.");
+      if (!find && to - from > WORDS_SPAN) throw new DapiError("invalid-input", "Read up to 10 minutes of words at a time.");
+      if (!row || row.state !== "ready") {
+        const note = !row ? "It hasn't been heard yet, so its words aren't known. Hear it with vod_moments and listen true." : row.state === "failed" ? "Hearing it failed. vod_moments with listen true tries again." : "It's still being heard. Call vod_moments to see how it's going, then try again.";
+        return { stream: vod, status: hearingOf(row), note };
+      }
+      if (find) {
+        const found = await backend.findWords(row.id, find);
+        return {
+          stream: vod,
+          status: "ready",
+          matches: found.matches.map((match) => ({ at: hms(match.start), start: match.start, end: match.end, before: match.before, said: match.said, after: match.after, watch: twitchAt(vod, match.start) })),
+          more: found.more,
+          ...found.matches.length ? {} : { note: "Nobody says that in this stream. Try fewer or other words." }
+        };
+      }
+      return { stream: vod, status: "ready", words: await backend.wordsIn(row.id, from, to) };
+    },
     async savePart(args) {
       const studio = await backend.studio();
       const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
@@ -2534,8 +2591,8 @@ function createVodTools(backend) {
         if (!existing || existing.vod !== vod || existing.channel_id !== channel.id) throw new DapiError("not-found", "That part isn't in this stream. List its parts with vod_streams.");
         if (!SENDABLE.includes(existing.state)) throw new DapiError("invalid-input", "That part is already on its way, so it can't be moved.");
       }
-      const start = secondsIn(args.start, "start") ?? moment?.start_s ?? existing?.start_s;
-      const end = secondsIn(args.end, "end") ?? moment?.end_s ?? existing?.end_s;
+      const start = secondsIn(args.start, "start", Math.floor) ?? moment?.start_s ?? existing?.start_s;
+      const end = secondsIn(args.end, "end", Math.ceil) ?? moment?.end_s ?? existing?.end_s;
       if (start === void 0 || end === void 0) throw new DapiError("invalid-input", "Pass a moment, or a start and an end.");
       if (end <= start) throw new DapiError("invalid-input", "The end has to come after the start.");
       if (seconds && end > Math.round(seconds)) throw new DapiError("invalid-input", `The stream is ${hms(seconds)} long, so a part ends by then.`);
@@ -2642,6 +2699,11 @@ function vodBackend(store, scope, now, site) {
     broadcasts: (login) => store.vodBroadcasts(login),
     hear: (channel, vod, stream, seconds) => store.hearVod(workspace, channel, vod, stream, Math.round(seconds)),
     ask: (stream, question) => store.askVod(stream, question),
+    findWords: async (stream, find) => {
+      const found = await store.vodWords(stream, { find });
+      return { matches: found.matches ?? [], more: !!found.more };
+    },
+    wordsIn: async (stream, from, to) => (await store.vodWords(stream, { from, to })).words ?? [],
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
     longUploads: async (account) => (await store.network(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
@@ -2722,6 +2784,7 @@ var HANDLERS = {
   analytics: (session, args) => readAnalytics(session.store, session.scope, args, session.now),
   vod_streams: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).streams(args),
   vod_moments: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).moments(args),
+  vod_words: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).words(args),
   save_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).savePart(args),
   publish_vod_part: (session, args) => vodToolsFor(session.store, session.scope, session.now, session.options.site).publishPart(args)
 };

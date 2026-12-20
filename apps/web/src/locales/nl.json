@@ -5156,5 +5156,19 @@
   "This clip's video couldn't be read.": "De video van deze clip kon niet worden gelezen.",
   "Your fonts": "Jouw lettertypen",
   "{name} (original)": "{name} (origineel)",
-  "Your full streams on YouTube": "Je hele streams op YouTube"
+  "Your full streams on YouTube": "Je hele streams op YouTube",
+  "Find words in this stream": "Woorden in deze stream vinden",
+  "Nobody says that in this stream.": "Niemand zegt dat in deze stream.",
+  "Start here": "Hier beginnen",
+  "End here": "Hier eindigen",
+  "Showing the first {count}. Add a word to narrow it down.": "De eerste {count} worden getoond. Voeg een woord toe om te verfijnen.",
+  "Start a word earlier": "Een woord eerder beginnen",
+  "End a word earlier": "Een woord eerder eindigen",
+  "Start a word later": "Een woord later beginnen",
+  "End a word later": "Een woord later eindigen",
+  "Its words show here once the stream is heard.": "De woorden verschijnen hier zodra de stream beluisterd is.",
+  "Nobody talks here.": "Hier praat niemand.",
+  "Looking for words": "Woorden zoeken",
+  "Looked for words": "Woorden gezocht",
+  "Couldn't look for words": "Woorden zoeken mislukt"
 }

@@ -37,7 +37,7 @@ function context(overrides: Partial<AgentContext> = {}): AgentContext {
 
 /** The VOD Studio tools have their own tests (../vods.test.ts). */
 const NO_VODS = Object.fromEntries(
-  ["vodStudio", "vodBroadcasts", "hearVod", "askVod", "saveVodPart", "queueVodPart", "vodThumbnail"].map((name) => [name, () => Promise.reject(new Error(`${name} isn't in this test`))]),
+  ["vodStudio", "vodBroadcasts", "hearVod", "askVod", "vodWords", "saveVodPart", "queueVodPart", "vodThumbnail"].map((name) => [name, () => Promise.reject(new Error(`${name} isn't in this test`))]),
 ) as unknown as VodStore;
 
 const CREATOR = { creator_nickname: "Me", creator_username: "me", privacy_level_options: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"], comment_disabled: false, duet_disabled: false, stitch_disabled: false, max_video_post_duration_sec: 600 };

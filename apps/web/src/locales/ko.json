@@ -5156,5 +5156,19 @@
   "This clip's video couldn't be read.": "이 클립의 동영상을 읽지 못했어요.",
   "Your fonts": "내 글꼴",
   "{name} (original)": "{name} (원본)",
-  "Your full streams on YouTube": "전체 방송을 YouTube로"
+  "Your full streams on YouTube": "전체 방송을 YouTube로",
+  "Find words in this stream": "이 방송에서 말 찾기",
+  "Nobody says that in this stream.": "이 방송에서 그 말을 한 적이 없어요.",
+  "Start here": "여기서 시작",
+  "End here": "여기서 끝",
+  "Showing the first {count}. Add a word to narrow it down.": "처음 {count}개를 보여 주고 있어요. 단어를 더해 범위를 좁혀 보세요.",
+  "Start a word earlier": "한 단어 일찍 시작",
+  "End a word earlier": "한 단어 일찍 끝내기",
+  "Start a word later": "한 단어 늦게 시작",
+  "End a word later": "한 단어 늦게 끝내기",
+  "Its words show here once the stream is heard.": "방송을 다 들으면 여기에 말이 표시돼요.",
+  "Nobody talks here.": "여기서는 아무도 말하지 않아요.",
+  "Looking for words": "말을 찾는 중",
+  "Looked for words": "말을 찾았어요",
+  "Couldn't look for words": "말을 찾지 못했어요"
 }

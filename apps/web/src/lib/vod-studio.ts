@@ -427,6 +427,45 @@ export async function askMoment(stream: string, question: string): Promise<VodMo
   return ((await response.json()) as { moments: VodMoment[] }).moments;
 }
 
+/** A word of a heard stream, with when it's said. */
+export type HeardWord = { text: string; start: number; end: number };
+/** A place some words are said, with a few words either side. */
+export type SaidAt = { start: number; end: number; before: string; said: string; after: string };
+
+/** Where `find` is said in a heard stream, first to last; `more` when there were too many to list. */
+export async function findWords(stream: string, find: string): Promise<{ matches: SaidAt[]; more: boolean }> {
+  return (await clips(`words?${new URLSearchParams({ stream, find })}`)).json();
+}
+
+/** Every word said in [from, to) of a heard stream, up to ten minutes of it. */
+export async function wordsIn(stream: string, from: number, to: number): Promise<HeardWord[]> {
+  const response = await clips(`words?${new URLSearchParams({ stream, from: String(Math.max(0, from)), to: String(to) })}`);
+  return ((await response.json()) as { words: HeardWord[] }).words;
+}
+
+/** Parts keep whole seconds, so one starting on a word starts at the second it's said in, and one ending on a word ends once it's said. */
+export const startOn = (word: Pick<HeardWord, "start">) => Math.floor(word.start);
+export const endOn = (word: Pick<HeardWord, "end">) => Math.ceil(word.end);
+
+/**
+ * What a part's start or end falls on: for a start, the first word said from it, after a few said just before;
+ * for an end, the last word said by it, after the few before it and then a few just after. `edge` is null where
+ * nobody talks.
+ */
+export function edgeWords(words: readonly HeardWord[], edge: "start" | "end", at: number, before = edge === "start" ? 3 : 6, after = edge === "start" ? 6 : 3) {
+  const index = edge === "start" ? words.findIndex((word) => word.start >= at) : words.findLastIndex((word) => word.end <= at);
+  const near = index >= 0 && (edge === "start" ? words[index]!.start - at : at - words[index]!.end) < 10;
+  if (!near) return { before: [], edge: null, after: [] };
+  return { before: words.slice(Math.max(0, index - before), index), edge: words[index]!, after: words.slice(index + 1, index + 1 + after) };
+}
+
+/** A start or end moved one word on (`step` 1) or back (-1), to a second it isn't on yet; null when no word is there. */
+export function nudgeEdge(words: readonly HeardWord[], edge: "start" | "end", at: number, step: 1 | -1): number | null {
+  const place = edge === "start" ? startOn : endOn;
+  const found = step > 0 ? words.find((word) => place(word) > at) : words.findLast((word) => place(word) < at);
+  return found ? place(found) : null;
+}
+
 /** Looks through a heard stream for the matches played in it, in place of any found before; about a minute. */
 export async function findGames(stream: string): Promise<VodMoment[]> {
   const response = await clips("games", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream }) });

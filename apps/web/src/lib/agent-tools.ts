@@ -9,7 +9,7 @@ import type { User } from "@supabase/supabase-js";
 
 import { readAnalytics } from "@/lib/agent-analytics";
 import { askForApproval, copyPost, deletePost, listPosts, publishPost, schedulePost, socialAccounts, socialSchema, tiktokCreator, updatePost } from "@/dapi/handlers/posts";
-import { publishVodPart, saveVodPart, vodMoments, vodStreams } from "@/dapi/handlers/vods";
+import { publishVodPart, saveVodPart, vodMoments, vodStreams, vodWords } from "@/dapi/handlers/vods";
 import { msg } from "@/lib/i18n";
 import { loadMediaLibrary, markMediaUsed, mediaFile, mediaItems } from "@/lib/media-library";
 import { loadWorkspaces } from "@/lib/workspaces";
@@ -33,6 +33,7 @@ const HANDLERS = {
   list_media: listMedia,
   vod_streams: vodStreams,
   vod_moments: vodMoments,
+  vod_words: vodWords,
   save_vod_part: saveVodPart,
   publish_vod_part: publishVodPart,
   read_docs: async (args: { query?: string; page?: string }) => (await import("@/lib/docs-search")).readDocs(args),
@@ -71,6 +72,7 @@ const LABELS: Record<AgentToolName, { running: string; done: string; failed: str
   publish_post: { running: msg("Publishing a post"), done: msg("Published a post"), failed: msg("Didn't publish a post") },
   vod_streams: { running: msg("Reading VOD Studio"), done: msg("Read VOD Studio"), failed: msg("Couldn't read VOD Studio") },
   vod_moments: { running: msg("Looking for moments"), done: msg("Looked for moments"), failed: msg("Couldn't look for moments") },
+  vod_words: { running: msg("Looking for words"), done: msg("Looked for words"), failed: msg("Couldn't look for words") },
   save_vod_part: { running: msg("Making a part"), done: msg("Made a part"), failed: msg("Didn't make a part") },
   publish_vod_part: { running: msg("Sending a part to YouTube"), done: msg("Sent a part to YouTube"), failed: msg("Didn't send a part to YouTube") },
   read_docs: { running: msg("Reading the docs"), done: msg("Read the docs"), failed: msg("Couldn't read the docs") },

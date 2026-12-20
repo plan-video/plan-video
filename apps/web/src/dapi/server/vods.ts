@@ -11,7 +11,7 @@ import { createVodTools, type VodBackend, type VodStudioChannel } from "@/dapi/v
 
 import type { AgentContext } from "./posts";
 import type { LongUploads } from "@/lib/vod-rules";
-import type { QueuedPost, StreamFacts, TwitchBroadcast, VodMoment, VodPart, VodStream } from "@/lib/vod-studio";
+import type { HeardWord, QueuedPost, SaidAt, StreamFacts, TwitchBroadcast, VodMoment, VodPart, VodStream } from "@/lib/vod-studio";
 
 /** agent_vod_studio's answer: a channel's settings carry only whether it has a thumbnail template. */
 export type AgentVodStudio = {
@@ -29,6 +29,8 @@ export interface VodStore {
   vodBroadcasts(login: string): Promise<TwitchBroadcast[]>;
   hearVod(workspace: string, channel: string, vod: string, stream: StreamFacts, seconds: number): Promise<void>;
   askVod(stream: string, question: string): Promise<VodMoment[]>;
+  /** services/clips' words route: `{ find }`, or `{ from, to }`. */
+  vodWords(stream: string, query: { find: string } | { from: number; to: number }): Promise<{ matches?: SaidAt[]; more?: boolean; words?: HeardWord[] }>;
   saveVodPart(workspace: string, channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string>;
   queueVodPart(workspace: string, part: string, post: QueuedPost): Promise<void>;
   network<T>(scope: AgentContext, route: string, body: object): Promise<T>;
@@ -65,6 +67,11 @@ export function vodBackend(store: VodStore, scope: AgentContext, now: number, si
     broadcasts: (login) => store.vodBroadcasts(login),
     hear: (channel, vod, stream, seconds) => store.hearVod(workspace, channel, vod, stream, Math.round(seconds)),
     ask: (stream, question) => store.askVod(stream, question),
+    findWords: async (stream, find) => {
+      const found = await store.vodWords(stream, { find });
+      return { matches: found.matches ?? [], more: !!found.more };
+    },
+    wordsIn: async (stream, from, to) => (await store.vodWords(stream, { from, to })).words ?? [],
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
     longUploads: async (account) => (await store.network<{ longUploads: LongUploads }>(scope, "youtube/long-uploads", { connectionId: account })).longUploads,

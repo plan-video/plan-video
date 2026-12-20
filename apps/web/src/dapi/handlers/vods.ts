@@ -14,6 +14,8 @@ import { connectionsFor } from "@/lib/social-connections";
 import { momentOf, timeZone } from "@/lib/time-zone";
 import {
   askMoment,
+  findWords,
+  wordsIn,
   hearStream,
   loadChannels,
   loadMoments,
@@ -61,6 +63,8 @@ function backend(ctx: ToolContext): VodBackend {
     broadcasts: async (login) => (await twitchChannelInfo(login)).streams,
     hear: (channel, vod, stream, seconds) => hearStream(channel, vod, stream, seconds),
     ask: (stream, question) => askMoment(stream, question),
+    findWords: (stream, find) => findWords(stream, find),
+    wordsIn: (stream, from, to) => wordsIn(stream, from, to),
     savePart: (channel, vod, stream, part) => savePart(channel, vod, stream, part),
     queuePart: (part, post) => publishPart(part, post),
     longUploads: (account) => youtubeLongUploads(account),
@@ -115,5 +119,6 @@ function backend(ctx: ToolContext): VodBackend {
 
 export const vodStreams = (args: ToolArgs<"vod_streams">, ctx: ToolContext) => createVodTools(backend(ctx)).streams(args);
 export const vodMoments = (args: ToolArgs<"vod_moments">, ctx: ToolContext) => createVodTools(backend(ctx)).moments(args);
+export const vodWords = (args: ToolArgs<"vod_words">, ctx: ToolContext) => createVodTools(backend(ctx)).words(args);
 export const saveVodPart = (args: ToolArgs<"save_vod_part">, ctx: ToolContext) => createVodTools(backend(ctx)).savePart(args);
 export const publishVodPart = (args: ToolArgs<"publish_vod_part">, ctx: ToolContext) => createVodTools(backend(ctx)).publishPart(args);

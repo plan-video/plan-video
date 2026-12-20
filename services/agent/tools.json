@@ -829,6 +829,42 @@
     }
   },
   {
+    "name": "vod_words",
+    "description": "Find where words are said in a heard Twitch stream in VOD Studio, or read every word said in a stretch of it, each with its time. Use it to start or end a part on exact words, such as \"from when he says okay chat to see you tomorrow\": pass the first word's start and the last word's end, in seconds, to save_vod_part. A part's video can only begin on a keyframe, so it may start up to 3 seconds before its first word. The stream has to be heard first (vod_moments with listen true). Finding words costs nothing.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "stream": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A stream id from vod_streams."
+        },
+        "find": {
+          "description": "Words to find, such as \"see you tomorrow\". Case and punctuation don't matter, and the last word may be unfinished.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "from": {
+          "description": "Instead of find: read every word from here, as h:mm:ss or seconds. Pass with to, up to 10 minutes apart.",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "to": {
+          "description": "Where the stretch to read ends.",
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "stream"
+      ]
+    }
+  },
+  {
     "name": "save_vod_part",
     "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
     "input_schema": {
@@ -844,14 +880,14 @@
           "type": "string"
         },
         "start": {
-          "description": "Where it starts, as h:mm:ss or seconds.",
+          "description": "Where it starts, as h:mm:ss or seconds. Seconds may be a word's start from vod_words, rounded down to the second it's said in.",
           "type": [
             "string",
             "number"
           ]
         },
         "end": {
-          "description": "Where it ends, as h:mm:ss or seconds.",
+          "description": "Where it ends, as h:mm:ss or seconds. Seconds may be a word's end from vod_words, rounded up so the word is said in full.",
           "type": [
             "string",
             "number"

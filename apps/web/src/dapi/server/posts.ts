@@ -195,6 +195,7 @@ const HANDLERS = {
   analytics: (session: Session, args: AnalyticsArgs) => readAnalytics(session.store, session.scope, args, session.now),
   vod_streams: (session: Session, args: ToolArgs<"vod_streams">) => vodToolsFor(session.store, session.scope, session.now, session.options.site).streams(args),
   vod_moments: (session: Session, args: ToolArgs<"vod_moments">) => vodToolsFor(session.store, session.scope, session.now, session.options.site).moments(args),
+  vod_words: (session: Session, args: ToolArgs<"vod_words">) => vodToolsFor(session.store, session.scope, session.now, session.options.site).words(args),
   save_vod_part: (session: Session, args: ToolArgs<"save_vod_part">) => vodToolsFor(session.store, session.scope, session.now, session.options.site).savePart(args),
   publish_vod_part: (session: Session, args: ToolArgs<"publish_vod_part">) => vodToolsFor(session.store, session.scope, session.now, session.options.site).publishPart(args),
 };

@@ -22,7 +22,7 @@ import { CHAT_DELAY, chatTimes, nameColor } from "@/lib/stream-chat";
 import type { Storyboard } from "@/lib/stream-clips";
 import { chatPageAt, nextChatAt, type ReplayMessage } from "@/lib/vod-chat";
 import { CHAT_BACKDROPS, CHAT_SIZES, badgeUrlsOf, chatBox, chatFont, chatPlaceAt, chatShown, drawChat, emoteUrl, layOut, type ChatLook, type LaidOut, type VideoMessage } from "@/lib/vod-chat-draw";
-import { LONGEST_PART, clockOf, lengthOf, playlistOf, playsStreams } from "@/lib/vod-studio";
+import { LONGEST_PART, clockOf, edgeWords, endOn, findWords, lengthOf, nudgeEdge, playlistOf, playsStreams, startOn, wordsIn, type HeardWord, type SaidAt } from "@/lib/vod-studio";
 
 
 export type CutRange = { id: string | null; start: number; end: number; label: string; chat: boolean };
@@ -65,6 +65,8 @@ export function VodCut(props: {
   onSave(): void;
   /** Saves it as a part and opens it in New post; given for a moment. */
   onPublish?(): void;
+  /** The heard stream (vod_streams) whose words a part can start and end on; null until it's heard. */
+  heard: string | null;
 }) {
   let video: HTMLVideoElement | undefined;
   /** The chat's look while it's being dragged, saved once it's let go. */
@@ -335,9 +337,18 @@ export function VodCut(props: {
             onChange={(start, end) => props.onChange({ start, end })}
           />
 
+          <Show when={props.heard}>{(stream) => <FindWords stream={stream()} onSeek={(at) => seek(at - 1)} onStart={(at) => place("start", at)} onEnd={(at) => place("end", Math.min(props.seconds, at))} />}</Show>
+
+          <div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
+            <EdgeCard edge="start" stream={props.heard} at={props.range.start} onPlace={(at) => place("start", Math.max(0, at))}>
+              <EdgeField edge="start" value={props.range.start} tenths={false} onChange={(start) => place("start", Math.round(Math.max(0, start)))} onPlayhead={startHere} />
+            </EdgeCard>
+            <EdgeCard edge="end" stream={props.heard} at={props.range.end} onPlace={(at) => place("end", Math.min(props.seconds, at))}>
+              <EdgeField edge="end" value={props.range.end} tenths={false} onChange={(end) => place("end", Math.round(Math.min(props.seconds, end)))} onPlayhead={endHere} />
+            </EdgeCard>
+          </div>
+
           <div class="flex flex-wrap items-center gap-x-1 gap-y-3">
-            <EdgeField edge="start" value={props.range.start} tenths={false} onChange={(start) => place("start", Math.round(Math.max(0, start)))} onPlayhead={startHere} />
-            <EdgeField edge="end" value={props.range.end} tenths={false} onChange={(end) => place("end", Math.round(Math.min(props.seconds, end)))} onPlayhead={endHere} />
             <span class={cx("px-1 text-[13px] tabular-nums", valid() ? "text-muted-foreground" : "text-destructive")}>
               {valid() ? lengthOf(length()) : length() > LONGEST_PART ? t("YouTube takes videos up to 12 hours long.") : t("A part needs at least a minute.")}
             </span>
@@ -417,6 +428,185 @@ const SNAP = 8;
  * Follows a press until its button is let go, however that's heard: a pointerup that never reaches the element
  * (capture dropped, released over another window, focus lost) would otherwise leave the drag on the cursor.
  */
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Typing words finds where they're said in the stream; each place plays, or starts or ends the part. */
+function FindWords(props: { stream: string; onSeek(at: number): void; onStart(at: number): void; onEnd(at: number): void }) {
+  const [text, setText] = createSignal("");
+  const [found, setFound] = createSignal<{ matches: SaidAt[]; more: boolean } | null>(null);
+  const [failed, setFailed] = createSignal<string | null>(null);
+  const wanted = () => text().replace(/\s+/g, " ").trim();
+  createEffect(
+    on(wanted, (asked) => {
+      if (asked.length < 2) {
+        setFound(null);
+        setFailed(null);
+        return;
+      }
+      const timer = setTimeout(() => {
+        findWords(props.stream, asked).then(
+          (result) => wanted() === asked && (setFound(result), setFailed(null)),
+          (error) => wanted() === asked && setFailed(errorText(error)),
+        );
+      }, 300);
+      onCleanup(() => clearTimeout(timer));
+    }),
+  );
+
+  return (
+    <div class="flex flex-col gap-1.5">
+      <label class={cx(fieldControlBase, "flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px]")}>
+        <Icon name="search" class="size-4 shrink-0 text-muted-foreground" />
+        <input
+          class="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+          value={text()}
+          maxlength={200}
+          spellcheck={false}
+          autocomplete="off"
+          placeholder={t("Find words in this stream")}
+          aria-label={t("Find words in this stream")}
+          onInput={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => event.key === "Escape" && setText("")}
+        />
+      </label>
+      <Show when={failed()}>{(said) => <p class="px-1 text-[13px] text-destructive">{said()}</p>}</Show>
+      <Show when={!failed() && wanted().length >= 2 && found()}>
+        {(result) => (
+          <Show when={result().matches.length} fallback={<p class="px-1 text-[13px] text-muted-foreground">{t("Nobody says that in this stream.")}</p>}>
+            <div class="flex max-h-52 flex-col overflow-y-auto rounded-lg bg-(--plane-layer-1) p-1">
+              <For each={result().matches}>
+                {(match) => (
+                  <div class="flex items-center gap-1.5 rounded-md py-0.5 pr-0.5 pl-1 hover:bg-accent max-sm:flex-wrap max-sm:pb-1.5">
+                    <button type="button" class="flex min-w-0 flex-1 items-baseline gap-2.5 rounded py-1 pl-1 text-left text-[13px] outline-none focus-ring max-sm:basis-full" title={t("Play from here")} onClick={() => props.onSeek(match.start)}>
+                      <span class="w-14 shrink-0 text-xs tabular-nums text-muted-foreground">{clockOf(match.start)}</span>
+                      <span class="min-w-0 truncate">
+                        <Show when={match.before}>
+                          <span class="text-muted-foreground">{match.before} </span>
+                        </Show>
+                        <span class="rounded-sm bg-primary/15 px-0.5 text-foreground">{match.said}</span>
+                        <Show when={match.after}>
+                          <span class="text-muted-foreground"> {match.after}</span>
+                        </Show>
+                      </span>
+                    </button>
+                    <Button variant="secondary" onClick={() => props.onStart(startOn(match))}>
+                      {t("Start here")}
+                    </Button>
+                    <Button variant="secondary" onClick={() => props.onEnd(endOn(match))}>
+                      {t("End here")}
+                    </Button>
+                  </div>
+                )}
+              </For>
+              <Show when={result().more}>
+                <p class="px-2 py-1.5 text-xs text-muted-foreground">{t("Showing the first {count}. Add a word to narrow it down.", { count: result().matches.length })}</p>
+              </Show>
+            </div>
+          </Show>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** Seconds of words read at a time around a part's start or end, starting a step before it. */
+const WORDS_STEP = 30;
+
+/** The words around `at` in a heard stream, read again once `at` moves a step away; null while they're read. */
+function wordsNear(stream: () => string | null, at: () => number) {
+  const key = createMemo(() => (stream() ? `${stream()}|${Math.floor(at() / WORDS_STEP)}` : null));
+  const [loaded, setLoaded] = createSignal<{ key: string; words: HeardWord[] } | null>(null);
+  const [failed, setFailed] = createSignal<string | null>(null);
+  createEffect(
+    on(key, (now) => {
+      if (!now) return;
+      const [id, step] = [now.split("|")[0]!, Number(now.split("|")[1])];
+      // A drag moves the edge through many steps: read only where it settles.
+      const timer = setTimeout(() => {
+        wordsIn(id, (step - 1) * WORDS_STEP, (step + 2) * WORDS_STEP).then(
+          (words) => key() === now && (setLoaded({ key: now, words }), setFailed(null)),
+          (error) => key() === now && setFailed(errorText(error)),
+        );
+      }, loaded() ? 250 : 0);
+      onCleanup(() => clearTimeout(timer));
+    }),
+  );
+  return { words: () => (loaded()?.key === key() ? loaded()!.words : null), failed };
+}
+
+/** A part's start or end, with the words it falls on: arrows move it a word at a time, and any word shown moves it there. */
+function EdgeCard(props: { edge: "start" | "end"; stream: string | null; at: number; onPlace(at: number): void; children: JSX.Element }) {
+  const near = wordsNear(
+    () => props.stream,
+    () => props.at,
+  );
+  const shown = createMemo(() => {
+    const words = near.words();
+    return words ? edgeWords(words, props.edge, props.at) : null;
+  });
+  const stepTo = (by: 1 | -1) => {
+    const words = near.words();
+    return words ? nudgeEdge(words, props.edge, props.at, by) : null;
+  };
+  const onto = (word: HeardWord) => props.onPlace(props.edge === "start" ? startOn(word) : endOn(word));
+  const earlier = () => (props.edge === "start" ? t("Start a word earlier") : t("End a word earlier"));
+  const later = () => (props.edge === "start" ? t("Start a word later") : t("End a word later"));
+
+  const word = (heard: HeardWord, kind: "muted" | "plain" | "edge") => (
+    <>
+      <button
+        type="button"
+        title={clockOf(heard.start)}
+        class={cx(
+          "rounded-sm outline-none focus-ring hover:bg-accent hover:text-foreground",
+          kind === "muted" && "text-muted-foreground",
+          kind === "edge" && cx("bg-primary/15 px-0.5 text-foreground", props.edge === "start" ? "border-l-2 border-primary" : "border-r-2 border-primary"),
+        )}
+        onClick={() => onto(heard)}
+      >
+        {heard.text}
+      </button>{" "}
+    </>
+  );
+
+  return (
+    <div class="flex min-w-0 flex-col gap-1 rounded-lg bg-(--plane-layer-1) p-1.5">
+      <div class="flex items-center justify-between gap-1">
+        {props.children}
+        <Show when={props.stream}>
+          <div class="flex items-center">
+            <Button variant="ghost" size="icon" aria-label={earlier()} title={earlier()} disabled={stepTo(-1) === null} onClick={() => props.onPlace(stepTo(-1)!)}>
+              <Icon name="chevron-left" class="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" aria-label={later()} title={later()} disabled={stepTo(1) === null} onClick={() => props.onPlace(stepTo(1)!)}>
+              <Icon name="chevron-right" class="size-4" />
+            </Button>
+          </div>
+        </Show>
+      </div>
+      <p class="line-clamp-2 min-h-10 px-1.5 pb-0.5 text-[13px] leading-5">
+        <Show when={props.stream} fallback={<span class="text-muted-foreground">{t("Its words show here once the stream is heard.")}</span>}>
+          <Show when={!near.failed()} fallback={<span class="text-muted-foreground">{near.failed()}</span>}>
+            <Show when={shown()}>
+              {(found) => (
+                <Show when={found().edge} fallback={<span class="text-muted-foreground">{t("Nobody talks here.")}</span>}>
+                  {(edge) => (
+                    <>
+                      <For each={found().before}>{(heard) => word(heard, props.edge === "start" ? "muted" : "plain")}</For>
+                      {word(edge(), "edge")}
+                      <For each={found().after}>{(heard) => word(heard, props.edge === "end" ? "muted" : "plain")}</For>
+                    </>
+                  )}
+                </Show>
+              )}
+            </Show>
+          </Show>
+        </Show>
+      </p>
+    </div>
+  );
+}
+
 function follow(event: PointerEvent, move: (next: PointerEvent) => void, end: () => void) {
   const target = event.currentTarget as HTMLElement;
   try {

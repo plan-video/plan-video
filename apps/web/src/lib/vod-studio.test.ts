@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { FINDING_SECONDS, LONGEST_PART, fillTemplate, hearingLeft, momentsLeft, nextPart, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
+import { FINDING_SECONDS, LONGEST_PART, edgeWords, fillTemplate, hearingLeft, momentsLeft, nextPart, nudgeEdge, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -175,5 +175,35 @@ describe("vodsOut", () => {
   it("asks a trial to start its plan, and treats a trial that ended as the plan", () => {
     expect(vodsOut(5, 2, "2026-12-24T12:00:00Z", now)).toEqual({ code: "vods_trial_spent", allowance: 5, until: "2026-12-24T12:00:00Z" });
     expect(vodsOut(30, 2, "2026-12-19T12:00:00Z", now).code).toBe("vods_month_spent");
+  });
+});
+
+describe("a part's start and end on words", () => {
+  // "okay chat listen" from 100 s, then quiet, then "see you tomorrow" from 200 s.
+  const words = [
+    { text: "anyway", start: 98.2, end: 98.9 },
+    { text: "Okay", start: 100.3, end: 100.6 },
+    { text: "chat,", start: 100.7, end: 101.1 },
+    { text: "listen.", start: 101.4, end: 101.9 },
+    { text: "see", start: 200.1, end: 200.3 },
+    { text: "you", start: 200.4, end: 200.6 },
+    { text: "tomorrow!", start: 200.7, end: 201.3 },
+  ];
+  const texts = (found: ReturnType<typeof edgeWords>) => [found.before.map((word) => word.text), found.edge?.text ?? null, found.after.map((word) => word.text)];
+
+  it("shows the first word a part starts on, and the last it ends on, with the words around them", () => {
+    expect(texts(edgeWords(words, "start", 100, 1, 2))).toEqual([["anyway"], "Okay", ["chat,", "listen."]]);
+    expect(texts(edgeWords(words, "end", 202, 2, 1))).toEqual([["see", "you"], "tomorrow!", []]);
+    expect(edgeWords(words, "start", 150).edge, "nobody talks within ten seconds").toBeNull();
+  });
+
+  it("moves an edge one word on or back, to a whole second it isn't on yet", () => {
+    expect(nudgeEdge(words, "start", 100, 1)).toBe(101);
+    expect(nudgeEdge(words, "start", 101, 1), "the next word said in a later second").toBe(200);
+    expect(nudgeEdge(words, "start", 100, -1)).toBe(98);
+    expect(nudgeEdge(words, "end", 202, -1), "ends once the word before is said").toBe(201);
+    expect(nudgeEdge(words, "end", 201, 1)).toBe(202);
+    expect(nudgeEdge(words, "end", 202, 1)).toBeNull();
+    expect(nudgeEdge(words, "start", 98, -1)).toBeNull();
   });
 });

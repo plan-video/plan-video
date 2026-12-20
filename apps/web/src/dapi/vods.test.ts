@@ -91,7 +91,7 @@ const moment = (over: Partial<VodMoment> = {}): VodMoment => ({
 
 /** A backend that keeps what it's asked to do, as the server's would with no template drawing. */
 function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, asked = [] as VodMoment[], long = "allowed" as LongUploads | Error } = {}) {
-  const done = { queued: [] as { part: string; post: QueuedPost }[], heard: [] as string[], saved: [] as object[], thumbnails: [] as string[], confirms: [] as VodSend[], asks: [] as string[], longAsked: 0 };
+  const done = { queued: [] as { part: string; post: QueuedPost }[], heard: [] as string[], saved: [] as object[], thumbnails: [] as string[], confirms: [] as VodSend[], asks: [] as string[], words: [] as unknown[][], longAsked: 0 };
   const backend: VodBackend = {
     studio: async () => ({
       timeZone: ZONE,
@@ -108,6 +108,13 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, draws = false, aske
     broadcasts: async () => [broadcast("111", 3 * 3600), broadcast("222", 2 * 3600), broadcast("333", 1800, { live: true })],
     hear: async (_channel, vod) => void done.heard.push(vod),
     ask: async (_stream, question) => (done.asks.push(question), asked),
+    findWords: async (stream, find) => {
+      done.words.push([stream, find]);
+      return find === "see you"
+        ? { matches: [{ start: 3725.42, end: 3726.1, before: "that's it,", said: "see you", after: "tomorrow" }], more: false }
+        : { matches: [], more: false };
+    },
+    wordsIn: async (stream, from, to) => (done.words.push([stream, from, to]), [{ text: "Okay", start: 100.3, end: 100.6 }]),
     savePart: async (_channel, vod, _stream, saved) => (done.saved.push({ vod, ...saved }), saved.id ?? "new-part"),
     thumbnail: async (_part, _channel, choice) => {
       if (choice.kind === "template" && !draws) return false;
@@ -257,7 +264,39 @@ describe("vod_moments", () => {
   });
 });
 
+describe("vod_words", () => {
+  test("finds where words are said in a heard stream, with places to start and end a part on", async () => {
+    const { done, tools } = fake({ streams: [heard()] });
+    const found = await tools.words({ stream: "111", find: "  see   you " });
+    expect(done.words).toEqual([["s1", "see you"]]);
+    expect(found.matches).toEqual([{ at: "1:02:05", start: 3725.42, end: 3726.1, before: "that's it,", said: "see you", after: "tomorrow", watch: "https://www.twitch.tv/videos/111?t=1h2m5s" }]);
+    expect((await tools.words({ stream: "111", find: "dragons" })).note).toContain("Nobody says that");
+  });
+
+  test("reads a stretch of up to ten minutes", async () => {
+    const { done, tools } = fake({ streams: [heard()] });
+    expect((await tools.words({ stream: "111", from: "0:01:30", to: 130 })).words).toEqual([{ text: "Okay", start: 100.3, end: 100.6 }]);
+    expect(done.words).toEqual([["s1", 90, 130]]);
+    await expect(tools.words({ stream: "111", from: 0, to: 601 })).rejects.toThrow("10 minutes");
+    await expect(tools.words({ stream: "111" })).rejects.toThrow("find, or from and to");
+  });
+
+  test("a stream that isn't heard has no words yet, and isn't heard by asking", async () => {
+    const { done, tools } = fake({ streams: [heard({ state: "hearing", heard_s: 600 })] });
+    expect(await tools.words({ stream: "111", find: "see you" })).toMatchObject({ status: "listening", note: expect.stringContaining("still being heard") });
+    const unheard = fake();
+    expect(await unheard.tools.words({ stream: "111", find: "see you" })).toMatchObject({ status: "not heard", note: expect.stringContaining("listen true") });
+    expect([...done.words, ...unheard.done.words, ...unheard.done.heard]).toEqual([]);
+  });
+});
+
 describe("save_vod_part", () => {
+  test("a part on words starts at the second its first word is said in and ends once its last is said", async () => {
+    const { done, tools } = fake({ streams: [heard()] });
+    await tools.savePart({ stream: "111", start: 3600.8, end: 3725.1 });
+    expect(done.saved).toEqual([{ vod: "111", id: undefined, start: 3600, end: 3726, label: "" }]);
+  });
+
   test("makes a part from a moment, and keeps parts inside the stream and under 12 hours", async () => {
     const { done, tools } = fake({ streams: [heard()], moments: [moment()] });
     await expect(tools.savePart({ stream: "111", moment: "m1" })).resolves.toMatchObject({ part: { start: "0:10:00", end: "0:25:00", label: "The baron steal" }, length: "0:15:00" });

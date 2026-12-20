@@ -1,5 +1,5 @@
 {
-  "instructions": "These tools plan and publish the user's social posts on plan.video, in the workspace open last in their plan.video dashboard at https://plan.video. They work with plan.video closed.\n\nHow to work:\n- Start with social_accounts: it gives the connected accounts, their ids, and the dashboard time zone that every day and time is read in.\n- Check social_schema before writing for a short network such as X or Bluesky. One caption is shared by every network on a post; when networks need different captions, make one post per network.\n- Media comes from the user's media library. Find files with list_media and pass the media id as media, or a list of picture ids to post them together as a carousel. You can't upload files from your side: when the one they want isn't in the library, ask them to add it in the dashboard's Media tab.\n- schedule_post puts a post on the calendar at a day and time, or as a draft. A scheduled post goes out on its own at that time. publish_post sends a post at once and can't be undone: call it only when the user asks to publish now. Ask before deleting a post they didn't point to.\n- TikTok asks the user to accept its terms in plan.video before anything goes to their profile, so you can't put a post there yourself. A TikTok post you schedule is saved as a draft at its day and time: tell the user to open it in plan.video's calendar and press Schedule. publish_post won't send one either: they press Post now in plan.video. Other networks on that post wait with it, so give TikTok a post of its own. When the user has said who can watch and the rest, pass them in tiktok (tiktok_creator lists what the account allows); they can change them in plan.video. tiktok.inbox true sends the video to their TikTok inbox instead, at its time, where they finish it in TikTok.\n- Posts that went out can't be changed, but copy_post makes a new post from any post, with its file and settings, on the day and time asked. When the user refers to posts they made, find them with list_posts rather than asking for the content again.\n- When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.\n- When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.\n- When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.\n- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.\n- VOD Studio sends the user's past Twitch streams to YouTube, whole or in parts. Start with vod_streams. vod_moments finds the parts worth a video of their own, or something they ask for, once a stream is heard; hearing one uses one of the month's streams, so say so and listen only when they want its moments. Give each moment's watch link, so they can watch it on Twitch before choosing, and the stream's open link to see them all in VOD Studio. Make a part with save_vod_part, from a moment or a start and end, then send it with publish_vod_part, at a day and time or as soon as it's cut. Its title, description and visibility start from the channel's settings. For a thumbnail, pass a picture from their media library or let YouTube pick: the channel's thumbnail template is drawn in plan.video's own page.",
+  "instructions": "These tools plan and publish the user's social posts on plan.video, in the workspace open last in their plan.video dashboard at https://plan.video. They work with plan.video closed.\n\nHow to work:\n- Start with social_accounts: it gives the connected accounts, their ids, and the dashboard time zone that every day and time is read in.\n- Check social_schema before writing for a short network such as X or Bluesky. One caption is shared by every network on a post; when networks need different captions, make one post per network.\n- Media comes from the user's media library. Find files with list_media and pass the media id as media, or a list of picture ids to post them together as a carousel. You can't upload files from your side: when the one they want isn't in the library, ask them to add it in the dashboard's Media tab.\n- schedule_post puts a post on the calendar at a day and time, or as a draft. A scheduled post goes out on its own at that time. publish_post sends a post at once and can't be undone: call it only when the user asks to publish now. Ask before deleting a post they didn't point to.\n- TikTok asks the user to accept its terms in plan.video before anything goes to their profile, so you can't put a post there yourself. A TikTok post you schedule is saved as a draft at its day and time: tell the user to open it in plan.video's calendar and press Schedule. publish_post won't send one either: they press Post now in plan.video. Other networks on that post wait with it, so give TikTok a post of its own. When the user has said who can watch and the rest, pass them in tiktok (tiktok_creator lists what the account allows); they can change them in plan.video. tiktok.inbox true sends the video to their TikTok inbox instead, at its time, where they finish it in TikTok.\n- Posts that went out can't be changed, but copy_post makes a new post from any post, with its file and settings, on the day and time asked. When the user refers to posts they made, find them with list_posts rather than asking for the content again.\n- When asked for the best days or times, or how they're doing, call analytics first and go by the weekdays and hours with the highest median views. When it says there's too little to go on, say so and pick sensible times.\n- When the user wants a client or their team to approve a post first, call ask_for_approval and give them the link it returns. A post waiting for approval, or sent back with changes, doesn't go out; it's scheduled once it's approved.\n- When several posts are asked for, spread them sensibly over the days and times given, and don't put two on one channel at the same time.\n- After you schedule or change posts, say briefly what you did: where each goes, when, and its caption if it's short.\n- VOD Studio sends the user's past Twitch streams to YouTube, whole or in parts. Start with vod_streams. vod_moments finds the parts worth a video of their own, or something they ask for, once a stream is heard; hearing one uses one of the month's streams, so say so and listen only when they want its moments. Give each moment's watch link, so they can watch it on Twitch before choosing, and the stream's open link to see them all in VOD Studio. Make a part with save_vod_part, from a moment or a start and end; to start or end it on what the streamer says, find the words with vod_words and pass their seconds. Then send it with publish_vod_part, at a day and time or as soon as it's cut. Its title, description and visibility start from the channel's settings. For a thumbnail, pass a picture from their media library or let YouTube pick: the channel's thumbnail template is drawn in plan.video's own page.",
   "reference": "",
   "tools": [
     {
@@ -938,6 +938,49 @@
       }
     },
     {
+      "name": "vod_words",
+      "title": "Find words in a stream",
+      "description": "Find where words are said in a heard Twitch stream in VOD Studio, or read every word said in a stretch of it, each with its time. Use it to start or end a part on exact words, such as \"from when he says okay chat to see you tomorrow\": pass the first word's start and the last word's end, in seconds, to save_vod_part. A part's video can only begin on a keyframe, so it may start up to 3 seconds before its first word. The stream has to be heard first (vod_moments with listen true). Finding words costs nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A stream id from vod_streams."
+          },
+          "find": {
+            "description": "Words to find, such as \"see you tomorrow\". Case and punctuation don't matter, and the last word may be unfinished.",
+            "type": "string",
+            "maxLength": 200
+          },
+          "from": {
+            "description": "Instead of find: read every word from here, as h:mm:ss or seconds. Pass with to, up to 10 minutes apart.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "to": {
+            "description": "Where the stretch to read ends.",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "stream"
+        ]
+      },
+      "annotations": {
+        "title": "Find words in a stream",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "save_vod_part",
       "title": "Cut a part",
       "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
@@ -954,14 +997,14 @@
             "type": "string"
           },
           "start": {
-            "description": "Where it starts, as h:mm:ss or seconds.",
+            "description": "Where it starts, as h:mm:ss or seconds. Seconds may be a word's start from vod_words, rounded down to the second it's said in.",
             "type": [
               "string",
               "number"
             ]
           },
           "end": {
-            "description": "Where it ends, as h:mm:ss or seconds.",
+            "description": "Where it ends, as h:mm:ss or seconds. Seconds may be a word's end from vod_words, rounded up so the word is said in full.",
             "type": [
               "string",
               "number"

@@ -5158,5 +5158,19 @@
   "This clip's video couldn't be read.": "No se pudo leer el vídeo de este clip.",
   "Your fonts": "Tus fuentes",
   "{name} (original)": "{name} (original)",
-  "Your full streams on YouTube": "Tus directos completos en YouTube"
+  "Your full streams on YouTube": "Tus directos completos en YouTube",
+  "Find words in this stream": "Buscar palabras en este stream",
+  "Nobody says that in this stream.": "Nadie dice eso en este stream.",
+  "Start here": "Empezar aquí",
+  "End here": "Terminar aquí",
+  "Showing the first {count}. Add a word to narrow it down.": "Se muestran los primeros {count}. Añade una palabra para afinar la búsqueda.",
+  "Start a word earlier": "Empezar una palabra antes",
+  "End a word earlier": "Terminar una palabra antes",
+  "Start a word later": "Empezar una palabra después",
+  "End a word later": "Terminar una palabra después",
+  "Its words show here once the stream is heard.": "Sus palabras aparecen aquí cuando se haya escuchado el stream.",
+  "Nobody talks here.": "Aquí no habla nadie.",
+  "Looking for words": "Buscando palabras",
+  "Looked for words": "Buscó palabras",
+  "Couldn't look for words": "No pudo buscar palabras"
 }

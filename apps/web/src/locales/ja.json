@@ -5156,5 +5156,19 @@
   "This clip's video couldn't be read.": "このクリップの動画を読み込めませんでした。",
   "Your fonts": "自分のフォント",
   "{name} (original)": "{name}（オリジナル）",
-  "Your full streams on YouTube": "配信をまるごと YouTube へ"
+  "Your full streams on YouTube": "配信をまるごと YouTube へ",
+  "Find words in this stream": "この配信で言葉を探す",
+  "Nobody says that in this stream.": "この配信でそれを言っている人はいません。",
+  "Start here": "ここから始める",
+  "End here": "ここで終える",
+  "Showing the first {count}. Add a word to narrow it down.": "最初の {count} 件を表示しています。言葉を足して絞り込んでください。",
+  "Start a word earlier": "1 語早く始める",
+  "End a word earlier": "1 語早く終える",
+  "Start a word later": "1 語遅く始める",
+  "End a word later": "1 語遅く終える",
+  "Its words show here once the stream is heard.": "配信を聞き終えると、ここに言葉が表示されます。",
+  "Nobody talks here.": "ここでは誰も話していません。",
+  "Looking for words": "言葉を探しています",
+  "Looked for words": "言葉を探しました",
+  "Couldn't look for words": "言葉を探せませんでした"
 }
