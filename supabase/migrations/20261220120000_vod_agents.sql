@@ -47,7 +47,7 @@ language sql security definer set search_path = '' as $$
   select private.save_vod_part((select auth.uid()), channel, vod, stream, part, start_s, end_s, label);
 $$;
 
-create function private.queue_vod_part(person uuid, part uuid, post jsonb)
+create or replace function private.queue_vod_part(person uuid, part uuid, post jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
