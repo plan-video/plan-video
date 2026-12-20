@@ -16,7 +16,11 @@ describe("reading Twitch's chat replay", () => {
           id: "a",
           contentOffsetSeconds: 1495,
           commenter: { displayName: "Ponooch", login: "ponooch" },
-          message: { userColor: "#FF7F50", fragments: [{ text: "BANGG " }, { text: "Kappa", emote: { emoteID: "25" } }] },
+          message: {
+            userColor: "#ff7f50",
+            fragments: [{ text: "BANGG " }, { text: "Kappa", emote: { emoteID: "25" } }],
+            userBadges: [{ setID: "", version: "" }, { setID: "subscriber", version: "3" }, { setID: "moderator", version: "1" }],
+          },
         },
       ]),
     );
@@ -25,9 +29,18 @@ describe("reading Twitch's chat replay", () => {
       t: 1495,
       text: "BANGG Kappa",
       name: "Ponooch",
-      color: "#FF7F50",
+      color: "#ff7f50",
       badges: [],
       emotes: { Kappa: "https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/3.0" },
+      video: {
+        id: "a",
+        t: 1495,
+        name: "Ponooch",
+        login: "ponooch",
+        color: "#FF7F50",
+        badges: ["subscriber/3", "moderator/1"],
+        parts: [{ text: "BANGG " }, { text: "Kappa", emote: "25" }],
+      },
     });
   });
 
@@ -43,3 +56,4 @@ describe("reading Twitch's chat replay", () => {
     expect(nextChatAt([], 1500)).toBe(1520);
   });
 });
+

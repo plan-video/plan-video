@@ -53,7 +53,6 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
-import { StreamMoments } from "./vod-moments";
 import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, useVods, type VodContext, type VodTab } from "./vod-shared";
 import { VodStreamView } from "./vod-stream";
 
@@ -93,7 +92,7 @@ function rememberChannel(space: string, id: string) {
 /** VOD Studio's channels, parts and allowance, for its own page and for its page in Settings. */
 export function createVods() {
   const auth = useAuth();
-  const [params, setParams] = useSearchParams<{ dashboard?: string; tab?: string; channel?: string; stream?: string; cut?: string }>();
+  const [params, setParams] = useSearchParams<{ dashboard?: string; tab?: string; channel?: string; stream?: string; cut?: string; at?: string }>();
   const userId = () => auth.user()?.id;
   const workspace = () => activeWorkspaceId();
   const [channels, setChannels] = createSignal<VodChannel[]>([]);
@@ -175,6 +174,7 @@ export function createVods() {
       channel: next.channel === undefined ? params.channel : (next.channel ?? undefined),
       stream: next.stream === undefined ? (next.tab ? undefined : params.stream) : (next.stream ?? undefined),
       cut: next.cut === undefined ? undefined : (next.cut ?? undefined),
+      at: next.at ?? undefined,
     });
 
   const update = (id: string, patch: Partial<VodChannel>) => setChannels((list) => list.map((one) => (one.id === id ? { ...one, ...patch } : one)));
@@ -236,8 +236,7 @@ export function DashboardVodsView() {
 
   const waiting = createMemo(() => {
     const here = parts().filter((part) => part.channel_id === channel()?.id);
-    const heard = context.streams().filter((one) => one.channel_id === channel()?.id && one.state === "ready");
-    return here.filter((part) => part.state === "suggested").length + heard.reduce((sum, one) => sum + momentsLeft(one, context.moments(), here).length, 0);
+    return here.filter((part) => part.state === "suggested").length;
   });
 
   const [streamDetail] = createResource(() => params.stream, (vod) => broadcastDetail(vod).catch(() => null));
@@ -498,8 +497,6 @@ function VodSetup(props: { trialStreams: number; onAdded(channel: VodChannel): v
   );
 }
 
-const SECTION = "flex items-center gap-2 text-sm font-medium text-foreground";
-
 /** Where a heard stream is up to, in a few words: strong once it has moments waiting. */
 function hearingNote(heard: VodStream, moments: number): { text: string; strong: boolean } | null {
   if (heard.state === "waiting") return { text: t("Next in line"), strong: false };
@@ -509,7 +506,7 @@ function hearingNote(heard: VodStream, moments: number): { text: string; strong:
   return moments ? { text: t("{count, plural, one {# moment} other {# moments}}", { count: moments }), strong: true } : null;
 }
 
-/** What's ready to go out: the streams down the side as Clip Studio lists clips, the open one's videos and moments beside them. */
+/** What's ready to go out: the streams down the side as Clip Studio lists clips, the open one's videos beside them. Moments stay on the stream's page until one is made a video. */
 function VodInbox() {
   const vods = useVods();
   const [, setParams] = useSearchParams();
@@ -524,16 +521,14 @@ function VodInbox() {
     const heard = heardOf(vod);
     return heard ? momentsLeft(heard, vods.moments(), mine()) : [];
   };
-  // A heard stream stays while it's being heard or still has moments that aren't videos yet; one that failed shows on its card in Streams.
-  const pending = (one: VodStream) => (one.state === "ready" ? momentsOf(one.vod).length > 0 : one.state !== "failed");
   // Keyed by broadcast id, so a reload doesn't remount the cards (and close a dialog open on one).
   const streams = createMemo(
-    () => [...new Set([...shown().map((part) => part.vod), ...heardHere().filter(pending).map((one) => one.vod)])].sort((a, b) => Number(BigInt(b) - BigInt(a))),
+    () => [...new Set(shown().map((part) => part.vod))].sort((a, b) => Number(BigInt(b) - BigInt(a))),
     undefined,
     { equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]) },
   );
   const partsOf = (vod: string) => shown().filter((part) => part.vod === vod).sort((a, b) => a.start_s - b.start_s);
-  const factsOf = (vod: string): StreamFacts => partsOf(vod)[0]?.stream ?? heardOf(vod)?.stream ?? {};
+  const factsOf = (vod: string): StreamFacts => partsOf(vod)[0]?.stream ?? {};
   const open = () => (picked() && streams().includes(picked()!) ? picked()! : streams()[0] ?? null);
   const dismissed = () => mine().filter((part) => part.state === "dismissed").length;
   const waitingIn = (vod: string) => partsOf(vod).filter((part) => part.state === "suggested" || part.state === "failed");
@@ -622,7 +617,7 @@ function VodInbox() {
                 const left = () => daysLeft(facts().expiresAt);
                 const note = () => {
                   const heard = heardOf(vod);
-                  return heard ? hearingNote(heard, momentsOf(vod).length) : null;
+                  return heard && heard.state !== "ready" ? hearingNote(heard, 0) : null;
                 };
                 return (
                   <li>
@@ -635,7 +630,7 @@ function VodInbox() {
                     >
                       <span class="relative aspect-video w-[clamp(96px,38%,144px)] shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)">
                         <Show when={facts().thumb}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
-                        <Show when={facts().seconds || heardOf(vod)?.seconds}>
+                        <Show when={facts().seconds}>
                           {(seconds) => <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium text-white tabular-nums">{lengthOf(seconds())}</span>}
                         </Show>
                       </span>
@@ -670,9 +665,7 @@ function VodInbox() {
           {(vod) => {
             const list = () => partsOf(vod());
             const facts = () => factsOf(vod());
-            const heard = () => heardOf(vod());
             const moments = () => momentsOf(vod());
-            const withMoments = () => !!heard() && pending(heard()!);
             return (
               <section class={cx("flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto", !picked() && "max-lg:hidden")}>
                 <div class="flex items-start gap-4 px-8 pt-8 max-lg:px-4 max-lg:pt-5">
@@ -695,34 +688,19 @@ function VodInbox() {
                     </button>
                   </div>
                 </div>
-                <div class="flex flex-col gap-10 px-8 pt-6 pb-12 max-lg:px-4">
-                  <Show when={list().length}>
-                    <div class="flex flex-col gap-4">
-                      <Show when={withMoments()}>
-                        <h3 class={SECTION}>{t("Videos")}</h3>
-                      </Show>
-                      <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6">
-                        <For each={list()}>{(part) => <VodPartCard part={part} />}</For>
-                      </div>
-                    </div>
-                  </Show>
-                  <Show when={withMoments()}>
-                    <div class="flex flex-col gap-4">
-                      <h3 class={SECTION}>
-                        {t("Moments")}
-                        <Show when={moments().length}>
-                          <span class="font-normal text-muted-foreground tabular-nums">{moments().length}</span>
-                        </Show>
-                      </h3>
-                      <StreamMoments
-                        vod={vod()}
-                        seconds={facts().seconds || heard()!.seconds}
-                        facts={facts()}
-                        heard={heard()}
-                        moments={moments()}
-                        saved={mine().filter((part) => part.vod === vod() && part.state !== "dismissed")}
-                      />
-                    </div>
+                <div class="flex flex-col gap-6 px-8 pt-6 pb-12 max-lg:px-4">
+                  <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] content-start gap-x-4 gap-y-6">
+                    <For each={list()}>{(part) => <VodPartCard part={part} />}</For>
+                  </div>
+                  <Show when={moments().length}>
+                    {(count) => (
+                      <p class="text-sm text-muted-foreground">
+                        {t("{count, plural, one {# moment found} other {# moments found}}", { count: count() })} ·{" "}
+                        <button type="button" class="rounded-sm text-primary outline-none hover:underline focus-ring" onClick={() => vods.go({ stream: vod(), at: "found" })}>
+                          {t("{count, plural, one {See it} other {See them}}", { count: count() })}
+                        </button>
+                      </p>
+                    )}
                   </Show>
                 </div>
               </section>

@@ -693,6 +693,8 @@ function dropVodPictures() {
 /** A VOD Studio part, with its title, description and YouTube channel as the channel's settings have them. */
 async function openVodPart(id: string) {
   const { part, channel, parts } = await loadPartToPublish(id);
+  // Opened again while the first load was in flight (a reload does this): it's already here.
+  if (post.vod?.part.id === id) return;
   if (!SENDABLE_PARTS.includes(part.state)) throw new Error(t("That part is already on its way."));
   if (channel.workspace_id !== activeWorkspaceId()) throw new Error(t("That part is in another workspace. Switch to it to publish the part."));
   if (hasContent() && contentMark() !== savedMark && !confirm(t("Put this part in place of the post you're writing?"))) return;

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Index, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Index, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import MaximizeIcon from "lucide-solid/icons/maximize";
 import MinimizeIcon from "lucide-solid/icons/minimize";
 import RotateCcwIcon from "lucide-solid/icons/rotate-ccw";
@@ -12,18 +12,20 @@ import { StoryboardThumb } from "@/components/clips/clip-list";
 import { Said } from "@/components/clips/stream-chat-picker";
 import { EdgeField } from "@/components/clips/trim-bar";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { PageToggle } from "@/components/dashboard/page-toggle";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fieldControlBase } from "@/components/publish/controls";
 import { cx } from "@/lib/cva";
-import { intlLocale, t } from "@/lib/i18n";
+import { intlLocale, msg, t } from "@/lib/i18n";
 import { CHAT_DELAY, chatTimes, nameColor } from "@/lib/stream-chat";
 import type { Storyboard } from "@/lib/stream-clips";
 import { chatPageAt, nextChatAt, type ReplayMessage } from "@/lib/vod-chat";
+import { CHAT_BACKDROPS, CHAT_SIZES, badgeUrlsOf, chatBox, chatFont, chatPlaceAt, chatShown, drawChat, emoteUrl, layOut, type ChatLook, type LaidOut, type VideoMessage } from "@/lib/vod-chat-draw";
 import { LONGEST_PART, clockOf, lengthOf, playlistOf, playsStreams } from "@/lib/vod-studio";
 
 
-export type CutRange = { id: string | null; start: number; end: number; label: string };
+export type CutRange = { id: string | null; start: number; end: number; label: string; chat: boolean };
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 /** Seconds the skip buttons, and J and L, jump. */
@@ -37,6 +39,13 @@ const CHAT_BEHIND = 20;
 /** The most messages kept read; a long play-through drops the oldest. */
 const CHAT_KEPT = 1500;
 
+const CHAT_CHOICES = [
+  { value: "off" as const, label: msg("Off") },
+  { value: "on" as const, label: msg("On") },
+];
+const SIZE_CHOICES = CHAT_SIZES.map((value) => ({ value, label: { small: msg("Small"), medium: msg("Medium"), large: msg("Large") }[value] }));
+const BACKDROP_CHOICES = CHAT_BACKDROPS.map((value) => ({ value, label: { twitch: msg("Dark"), dim: msg("See-through"), none: msg("None") }[value] }));
+
 /**
  * One part of a broadcast, cut by eye as Clip Studio picks a time: the broadcast plays straight from Twitch,
  * the part's ends are dragged on its frames close up, and the stream's chat replays beside it.
@@ -47,6 +56,9 @@ export function VodCut(props: {
   storyboard: Storyboard | null | undefined;
   thumb: string | null;
   range: CutRange;
+  /** How chat looks on this channel's videos, and saving a change to it. */
+  look: ChatLook;
+  onLook(look: ChatLook): void;
   busy: boolean;
   onChange(next: Partial<CutRange>): void;
   onCancel(): void;
@@ -55,6 +67,8 @@ export function VodCut(props: {
   onPublish?(): void;
 }) {
   let video: HTMLVideoElement | undefined;
+  /** The chat's look while it's being dragged, saved once it's let go. */
+  const [placing, setPlacing] = createSignal<ChatLook | null>(null);
   const plays = playsStreams();
   const [playlist] = createResource(() => (plays ? props.vod : null), playlistOf);
   // Reading a failed resource throws, which would take the whole page down instead of showing why.
@@ -89,6 +103,7 @@ export function VodCut(props: {
 
   /** A frame shown over the video while an end is dragged: the stream is only asked for once it's let go. */
   const [peek, setPeek] = createSignal<number | null>(null);
+  const [chat, setChat] = createSignal<Shown[]>([]);
   const [muted, setMuted] = createSignal(false);
   const [hover, setHover] = createSignal<number | null>(null);
   const [speed, setSpeed] = createSignal(1);
@@ -216,11 +231,26 @@ export function VodCut(props: {
                   </span>
                 </Show>
               </Show>
+              <Show when={props.range.chat && peek() === null}>
+                <div class="pointer-events-none absolute inset-0">
+                  <ChatLayer
+                    vod={props.vod}
+                    messages={chat()}
+                    now={now()}
+                    look={placing() ?? props.look}
+                    onPlace={setPlacing}
+                    onPlaced={(look) => {
+                      props.onLook(look);
+                      setPlacing(null);
+                    }}
+                  />
+                </div>
+              </Show>
 
               <div
                 class={cx(
                   "pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-1 bg-linear-to-t from-black/80 via-black/40 to-transparent px-2.5 pt-12 pb-2 text-white transition-opacity duration-200",
-                  playing() && !speedMenu() ? "opacity-0 group-hover/player:opacity-100 focus-within:opacity-100" : "opacity-100",
+                  placing() ? "invisible opacity-0" : playing() && !speedMenu() ? "opacity-0 group-hover/player:opacity-100 focus-within:opacity-100" : "opacity-100",
                 )}
               >
                 <button type="button" class={overlayButton} aria-label={playing() ? t("Pause") : t("Play")} disabled={!url()} onClick={toggle}>
@@ -337,7 +367,18 @@ export function VodCut(props: {
       </section>
 
       <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:h-[70vh] max-lg:w-full max-lg:border-t max-lg:border-l-0">
-        <ChatReplay vod={props.vod} seconds={props.seconds} start={props.range.start} end={props.range.end} now={now()} onSeek={seek} />
+        <ChatReplay vod={props.vod} seconds={props.seconds} start={props.range.start} end={props.range.end} now={now()} onSeek={seek} onMessages={setChat}>
+          <div class="flex flex-col gap-1.5 border-b border-(--plane-border-subtle) px-6 py-4 max-lg:px-4">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-sm font-medium text-foreground">{t("Chat on the video")}</p>
+              <PageToggle label={t("Chat on the video")} options={CHAT_CHOICES} value={props.range.chat ? "on" : "off"} onChange={(value) => props.onChange({ chat: value === "on" })} />
+            </div>
+            <Show when={props.range.chat}>
+              <p class="text-xs text-muted-foreground">{t("This video takes about as long to make as it lasts.")}</p>
+              <ChatLookFields look={props.look} onLook={props.onLook} />
+            </Show>
+          </div>
+        </ChatReplay>
       </aside>
     </div>
   );
@@ -600,7 +641,7 @@ function CloseUp(props: {
 type Shown = ReplayMessage & { at: number };
 
 /** The stream's chat as it went, up to where the video is: read from Twitch page by page, a little ahead of the video. */
-function ChatReplay(props: { vod: string; seconds: number; start: number; end: number; now: number; onSeek(at: number): void }) {
+function ChatReplay(props: { vod: string; seconds: number; start: number; end: number; now: number; onSeek(at: number): void; onMessages(messages: Shown[]): void; children: JSX.Element }) {
   let list!: HTMLDivElement;
   const [messages, setMessages] = createSignal<Shown[]>([]);
   const [reading, setReading] = createSignal(false);
@@ -665,6 +706,7 @@ function ChatReplay(props: { vod: string; seconds: number; start: number; end: n
     run += 1;
     abort?.abort();
   });
+  createEffect(() => props.onMessages(messages()));
 
   const shown = createMemo(() => {
     const all = messages();
@@ -698,6 +740,7 @@ function ChatReplay(props: { vod: string; seconds: number; start: number; end: n
       <div class="border-b border-(--plane-border-subtle) px-6 py-5 max-lg:px-4">
         <p class="text-[18px] leading-6 font-medium text-foreground">{t("Chat")}</p>
       </div>
+      {props.children}
       <div
         ref={list}
         class="min-h-0 flex-1 overflow-y-auto px-4 py-3"
@@ -738,5 +781,152 @@ function ChatReplay(props: { vod: string; seconds: number; start: number; end: n
         </Show>
       </div>
     </>
+  );
+}
+
+/** How chat looks on the video, for every video with chat on this channel. */
+function ChatLookFields(props: { look: ChatLook; onLook(look: ChatLook): void }) {
+  const set = (patch: Partial<ChatLook>) => props.onLook({ ...props.look, ...patch });
+  const row = "flex items-center justify-between gap-3 text-[13px] text-(--plane-text-secondary)";
+  return (
+    <div class="mt-2 flex flex-col gap-2.5">
+      <div class={row}>
+        <span>{t("Badges")}</span>
+        <PageToggle label={t("Badges")} options={CHAT_CHOICES} value={props.look.badges ? "on" : "off"} onChange={(value) => set({ badges: value === "on" })} />
+      </div>
+      <div class={row}>
+        <span>{t("Size")}</span>
+        <PageToggle label={t("Size")} options={SIZE_CHOICES} value={props.look.size} onChange={(size) => set({ size })} />
+      </div>
+      <div class={row}>
+        <span>{t("Background")}</span>
+        <PageToggle label={t("Background")} options={BACKDROP_CHOICES} value={props.look.background} onChange={(background) => set({ background })} />
+      </div>
+      <div class={row}>
+        <span>{t("Fade")}</span>
+        <PageToggle label={t("Fade")} options={CHAT_CHOICES} value={props.look.fade ? "on" : "off"} onChange={(value) => set({ fade: value === "on" })} />
+      </div>
+      <div class={row}>
+        <span>{t("Position")}</span>
+        <span class="text-xs text-muted-foreground">{t("Drag it on the video")}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Pictures by address, loaded once; `loaded` changes as each arrives, so what draws them can draw again. */
+const pictures = new Map<string, HTMLImageElement | null>();
+const [loadedPictures, setLoadedPictures] = createSignal(0);
+function pictureAt(url: string | undefined): HTMLImageElement | null {
+  if (!url) return null;
+  if (!pictures.has(url)) {
+    pictures.set(url, null);
+    const image = new Image();
+    image.onload = () => {
+      pictures.set(url, image);
+      setLoadedPictures((n) => n + 1);
+    };
+    image.src = url;
+  }
+  return pictures.get(url) ?? null;
+}
+
+/** The chat over the player, drawn by the code services/clips draws it into the video with. */
+function ChatLayer(props: { vod: string; messages: Shown[]; now: number; look: ChatLook; onPlace(look: ChatLook): void; onPlaced(look: ChatLook): void }) {
+  let canvas!: HTMLCanvasElement;
+  const [dragging, setDragging] = createSignal(false);
+  const [width, setWidth] = createSignal(0);
+  const [badges] = createResource(() => props.vod, (vod) => badgeUrlsOf(vod).catch(() => new Map<string, string>()));
+  const [fonts] = createResource(() => Promise.all([document.fonts.load(chatFont(400)), document.fonts.load(chatFont(700))]).catch(() => []));
+  const sources = {
+    hasBadge: (id: string) => badges()?.has(id) ?? false,
+    badge: (id: string) => pictureAt(badges()?.get(id)),
+    emote: (id: string) => pictureAt(emoteUrl(id)),
+  };
+  // Laid out once each, again when what changes their room (badges, the fonts) does.
+  const laidOut = createMemo(() => {
+    void [props.look.badges, badges(), fonts()];
+    return new WeakMap<VideoMessage, LaidOut>();
+  });
+  const box = () => chatBox(props.look);
+
+  onMount(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+    observer.observe(canvas.parentElement!.parentElement!);
+    onCleanup(() => observer.disconnect());
+  });
+
+  createEffect(() => {
+    void loadedPictures();
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !width()) return;
+    const cache = laidOut();
+    const lay = (message: Shown) => {
+      let laid = cache.get(message.video);
+      if (!laid) cache.set(message.video, (laid = layOut(ctx, message.video, props.look, sources)));
+      return laid;
+    };
+    const shown = chatShown(props.messages, props.now, lay);
+    const unit = (width() / 1920) * (window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(box().width * unit));
+    canvas.height = Math.max(1, Math.round(box().height * unit));
+    drawChat(ctx, shown, props.look, sources, unit);
+  });
+
+  // Near the middle and the edges it settles there, so it lines up without fiddling.
+  const settle = (at: number) => [0, 0.5, 1].find((mark) => Math.abs(at - mark) < 0.03) ?? at;
+  const drag = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const frame = event.currentTarget.parentElement!.getBoundingClientRect();
+    const from = box();
+    const [startX, startY] = [event.clientX, event.clientY];
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    setDragging(true);
+    const before = props.look;
+    let look = before;
+    const move = (moved: PointerEvent) => {
+      const at = chatPlaceAt(before.size, from.x + ((moved.clientX - startX) * 1920) / frame.width, from.y + ((moved.clientY - startY) * 1080) / frame.height);
+      look = { ...before, x: settle(at.x), y: settle(at.y) };
+      props.onPlace(look);
+    };
+    const done = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", done);
+      target.removeEventListener("pointercancel", done);
+      setDragging(false);
+      if (look !== before) props.onPlaced(look);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", done);
+    target.addEventListener("pointercancel", done);
+  };
+  const nudge = (event: KeyboardEvent) => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const by = event.shiftKey ? 0.1 : 0.02;
+    const clamp = (at: number) => Math.min(1, Math.max(0, at));
+    props.onPlaced({ ...props.look, x: clamp(props.look.x + step[0]! * by), y: clamp(props.look.y + step[1]! * by) });
+  };
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={t("Drag it on the video")}
+      class={cx(
+        "pointer-events-auto absolute cursor-move touch-none rounded-[3px] outline-none focus-ring",
+        dragging() ? "outline-1 -outline-offset-1 outline-dashed outline-white/60" : "hover:outline-1 hover:-outline-offset-1 hover:outline-dashed hover:outline-white/60",
+      )}
+      style={{ left: `${(box().x / 1920) * 100}%`, top: `${(box().y / 1080) * 100}%`, width: `${(box().width / 1920) * 100}%`, height: `${(box().height / 1080) * 100}%` }}
+      onPointerDown={drag}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={nudge}
+    >
+      <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />
+    </div>
   );
 }

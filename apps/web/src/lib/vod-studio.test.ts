@@ -135,6 +135,7 @@ describe("momentsLeft", () => {
       { channel_id: "c2", vod: "42", start_s: 50, end_s: 60, label: "d" },
     ];
     expect(momentsLeft(stream, moments, parts).map((one) => one.id)).toEqual(["d", "b"]);
+    expect(momentsLeft(stream, [...moments, { ...moment("g", "s1", 2000, 3800), kind: "game" as const }], parts).map((one) => one.id)).toEqual(["d", "b"]);
   });
 
   it("counts a moment cut longer or shorter under its name as made, but not a part that only overlaps it", () => {

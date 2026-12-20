@@ -226,18 +226,36 @@ function Progress(props: { part: VodPart; class?: string }) {
 }
 
 /** One video of a stream as a card: its frame, its stretch, how it's getting on, and what can be done with it. */
+/** A video's picture; with `onOpen`, pressing it opens the video to watch, cut and put chat on. */
+export function VideoFrame(props: { onOpen?: () => void; children: JSX.Element }) {
+  return (
+    <Show when={props.onOpen} fallback={<div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">{props.children}</div>}>
+      {(open) => (
+        <button type="button" class="group/frame relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-(--plane-layer-3) text-left outline-none focus-ring" aria-label={t("Edit")} onClick={() => open()()}>
+          {props.children}
+          <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity duration-150 group-hover/frame:opacity-100 group-focus-visible/frame:opacity-100">
+            <span class="rounded-md bg-black/60 px-2.5 py-1 text-xs font-medium text-white">{t("Edit")}</span>
+          </span>
+        </button>
+      )}
+    </Show>
+  );
+}
+
 export function VodPartCard(props: { part: VodPart; onEdit?: () => void }) {
   const vods = useVods();
   const facts = () => factsOf(props.part, vods.channel(), vods.parts());
+  // The same parts the cutting view can still change.
+  const editable = () => props.part.state === "suggested" || props.part.state === "failed";
   return (
     <article class="flex min-w-0 flex-col gap-3">
-      <div class="relative aspect-video overflow-hidden rounded-xl bg-(--plane-layer-3)">
+      <VideoFrame onOpen={editable() ? props.onEdit : undefined}>
         <PartFrame part={props.part} />
         <LengthBadge start={props.part.start_s} end={props.part.end_s} />
         <Show when={props.part.state === "cutting"}>
           <Progress part={props.part} class="absolute inset-x-2 bottom-2 mr-14" />
         </Show>
-      </div>
+      </VideoFrame>
       <div class="flex min-w-0 items-start gap-3 px-0.5">
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-foreground" title={titleOf(props.part, facts())}>

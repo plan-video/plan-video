@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
 import type { Storyboard } from "@/lib/stream-clips";
 import { supabase } from "@/lib/supabase";
+import type { ChatLook } from "@/lib/vod-chat-draw";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
 export type VodSplit = "whole" | "category" | "hours" | "manual";
@@ -31,6 +32,8 @@ export type VodSettings = {
   pictures?: ThumbPicture[];
   /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
   waiting?: "cut" | "keep";
+  /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
+  chat?: Partial<ChatLook>;
 };
 
 export type VodChannel = {
@@ -68,6 +71,8 @@ export type VodPart = {
   end_s: number;
   label: string;
   state: PartState;
+  /** The stream's chat drawn on the video (services/clips encodes it again for that). */
+  chat: boolean;
   post: QueuedPost | null;
   post_id: string | null;
   bytes: number | null;
@@ -92,10 +97,27 @@ export type VodStream = {
   /** Where talking starts, past the waiting screen. */
   starts_s: number | null;
   error: string | null;
+  /** When it was last looked through for its games; null if it never was. */
+  games_at: string | null;
   created_at: string;
 };
-/** A stretch of a stream worth a video: found by Claude, or asked for (`asked`). */
-export type VodMoment = { id: string; stream_id: string; start_s: number; end_s: number; title: string; reason: string; asked: string | null; dismissed: boolean; created_at: string };
+/**
+ * A stretch of a stream worth a video: found by Claude, or asked for (`asked`). A game is one match played in it,
+ * found from its picture, with its `result` when the victory or defeat was seen.
+ */
+export type VodMoment = {
+  id: string;
+  stream_id: string;
+  start_s: number;
+  end_s: number;
+  title: string;
+  reason: string;
+  asked: string | null;
+  kind: "moment" | "game";
+  result: "won" | "lost" | null;
+  dismissed: boolean;
+  created_at: string;
+};
 
 /** `games`: every category the broadcast went through, in order, each once. */
 export type TwitchBroadcast = { id: string; title: string; seconds: number; createdAt: string | null; expiresAt: string | null; game: string; games?: { name: string; art: string | null }[]; thumb: string | null; live: boolean; views?: number | null };
@@ -265,7 +287,7 @@ export async function loadParts(channels: readonly string[]): Promise<VodPart[]>
 
 export async function loadStreams(channels: readonly string[]): Promise<VodStream[]> {
   if (!channels.length) return [];
-  const { data, error } = await db().from("vod_streams").select("id,channel_id,vod,stream,seconds,state,heard_s,starts_s,error,created_at").in("channel_id", channels).order("created_at", { ascending: false }).limit(200);
+  const { data, error } = await db().from("vod_streams").select("id,channel_id,vod,stream,seconds,state,heard_s,starts_s,error,games_at,created_at").in("channel_id", channels).order("created_at", { ascending: false }).limit(200);
   if (error) failed(error);
   return (data ?? []) as VodStream[];
 }
@@ -279,20 +301,20 @@ export function partOfMoment<P extends Pick<VodPart, "start_s" | "end_s" | "labe
 }
 
 /** A heard stream's moments not yet made into one of its videos, in stream order. */
-export function momentsLeft<M extends Pick<VodMoment, "stream_id" | "start_s" | "end_s" | "title">>(
+export function momentsLeft<M extends Pick<VodMoment, "stream_id" | "start_s" | "end_s" | "title"> & { kind?: VodMoment["kind"] }>(
   stream: Pick<VodStream, "id" | "channel_id" | "vod">,
   moments: readonly M[],
   parts: readonly Pick<VodPart, "channel_id" | "vod" | "start_s" | "end_s" | "label">[],
 ): M[] {
   const made = parts.filter((part) => part.vod === stream.vod && part.channel_id === stream.channel_id);
   return moments
-    .filter((moment) => moment.stream_id === stream.id && !partOfMoment(moment, made))
+    .filter((moment) => moment.stream_id === stream.id && moment.kind !== "game" && !partOfMoment(moment, made))
     .sort((a, b) => a.start_s - b.start_s);
 }
 
 export async function loadMoments(streams: readonly string[]): Promise<VodMoment[]> {
   if (!streams.length) return [];
-  const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
+  const { data, error } = await db().from("vod_moments").select("id,stream_id,start_s,end_s,title,reason,asked,kind,result,dismissed,created_at").in("stream_id", streams).eq("dismissed", false).order("created_at").limit(1000);
   if (error) failed(error);
   return (data ?? []) as VodMoment[];
 }
@@ -311,9 +333,10 @@ export async function stopHearing(stream: string): Promise<void> {
 }
 
 /** Seconds the clips server takes to hear a second of stream, and to pick the moments once it's all heard. */
-export const HEARING_PACE = 15 / 600;
-export const FINDING_SECONDS = 180;
-const PACE_KEY = "plan.vod-studio.pace";
+export const HEARING_PACE = 5 / 600;
+export const FINDING_SECONDS = 90;
+// Renamed when streams began to be heard six pieces at a time, so a pace saved before doesn't stick.
+const PACE_KEY = "plan.vod-studio.pace-2";
 
 /** The pace streams were last heard at on this device, or the usual one. */
 export function loadHearingPace(): number {
@@ -374,6 +397,18 @@ export async function askMoment(stream: string, question: string): Promise<VodMo
   return ((await response.json()) as { moments: VodMoment[] }).moments;
 }
 
+/** Looks through a heard stream for the matches played in it, in place of any found before; about a minute. */
+export async function findGames(stream: string): Promise<VodMoment[]> {
+  const response = await clips("games", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stream }) });
+  return ((await response.json()) as { games: VodMoment[] }).games;
+}
+
+/** Twitch categories with no matches to find in them. */
+const NOT_GAMES = new Set(["", "Just Chatting", "IRL", "Music", "Art", "ASMR", "Talk Shows & Podcasts", "Special Events", "Sports", "Travel & Outdoors", "Food & Drink", "Science & Technology", "Software and Game Development", "Makers & Crafting", "Beauty & Body Art", "Fitness & Health", "Pools, Hot Tubs, and Beaches", "Politics", "DJs", "Animals, Aquariums, and Zoos", "Watch Party", "Chess"]);
+
+/** Whether a stream went through a category with matches to find, from its chapters. */
+export const playsGames = (chapters: readonly Pick<Chapter, "game">[]) => chapters.some((chapter) => !NOT_GAMES.has(chapter.game.trim()));
+
 export async function dismissMoment(id: string, dismissed = true): Promise<void> {
   const { error } = await db().from("vod_moments").update({ dismissed }).eq("id", id);
   if (error) failed(error);
@@ -395,7 +430,7 @@ export async function loadPartToPublish(id: string): Promise<{ part: VodPart; ch
 }
 
 /** A new part (no `id`), or a part not yet sent moved. Returns its id. */
-export async function savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string> {
+export async function savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string; chat?: boolean }): Promise<string> {
   const { data, error } = await db().rpc("save_vod_part", {
     channel,
     vod,
@@ -406,6 +441,10 @@ export async function savePart(channel: string, vod: string, stream: StreamFacts
     label: part.label,
   });
   if (error) failed(error);
+  if (part.chat !== undefined) {
+    const { error: chatError } = await db().from("vod_parts").update({ chat: part.chat }).eq("id", data as string);
+    if (chatError) failed(chatError);
+  }
   return data as string;
 }
 

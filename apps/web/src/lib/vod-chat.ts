@@ -5,8 +5,10 @@
 // A Twitch broadcast's chat replay, read by the person's own browser a page at a time, as Twitch's player does.
 
 import type { StreamChatMessage } from "@/lib/stream-chat";
+import { videoMessageOf, type VideoMessage } from "@/lib/vod-chat-draw";
 
-export type ReplayMessage = StreamChatMessage & { id: string };
+/** `video` is the message as Twitch sent it, for drawing it on the video (lib/vod-chat-draw.ts). */
+export type ReplayMessage = StreamChatMessage & { id: string; video: VideoMessage };
 
 const GQL = "https://gql.twitch.tv/gql";
 // Twitch's own web client, which its chat replay is read with; the clips service uses the same.
@@ -20,7 +22,7 @@ type CommentNode = {
   id?: string;
   contentOffsetSeconds?: number;
   commenter?: { displayName?: string; login?: string } | null;
-  message?: { fragments?: Fragment[]; userColor?: string | null } | null;
+  message?: { fragments?: Fragment[]; userColor?: string | null; userBadges?: { setID?: string; version?: string }[] | null } | null;
 };
 
 /** The messages of one answer to VideoCommentsByOffsetOrCursor, in order; anything unreadable is left out. */
@@ -28,7 +30,8 @@ export function commentsOf(payload: unknown): ReplayMessage[] {
   const edges = (payload as [{ data?: { video?: { comments?: { edges?: { node?: CommentNode }[] } } } }] | null)?.[0]?.data?.video?.comments?.edges;
   if (!Array.isArray(edges)) return [];
   return edges.flatMap(({ node }) => {
-    if (!node?.id || !Number.isFinite(node.contentOffsetSeconds)) return [];
+    const video = videoMessageOf(node);
+    if (!node?.id || !video) return [];
     const fragments = node.message?.fragments ?? [];
     const emotes = Object.fromEntries(fragments.flatMap((part) => (part.emote?.emoteID ? [[String(part.text ?? "").trim(), `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(part.emote.emoteID)}/static/dark/3.0`]] : [])));
     return [
@@ -40,6 +43,7 @@ export function commentsOf(payload: unknown): ReplayMessage[] {
         color: String(node.message?.userColor ?? ""),
         badges: [],
         ...(Object.keys(emotes).length ? { emotes } : {}),
+        video,
       },
     ];
   });
@@ -63,3 +67,4 @@ export async function chatPageAt(vod: string, second: number, signal?: AbortSign
   if (!response.ok) throw new Error(`Twitch answered ${response.status}`);
   return commentsOf(await response.json());
 }
+

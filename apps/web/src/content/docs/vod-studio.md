@@ -16,7 +16,7 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Publish a stream
 
-**To publish** lists what's waiting to go out, grouped by stream: its parts, and its [moments](#moments) once it's been heard. Press **Publish** on a part and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, a line under its parts says how many [moments](#moments) were found and takes you to them. Press **Publish** on a part and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
 - **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
 - **Schedule** puts it up at a day and time you pick.
@@ -30,32 +30,38 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it shows on
 
 **Streams** lists your channel's past broadcasts on Twitch, and warns you when Twitch is about to delete one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
 
-- **Whole**, **By category** and **Every few hours** show how the stream would be split. Pick **Custom** at the bottom of the hours list to choose each video's length yourself, say an hour, then 30 minutes, then two hours: whatever is left of the stream becomes the last video. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
-- Press the edit button beside a part's **Publish** to change where it starts and ends. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there. Beside it are buttons to jump 10 seconds back or forward (**J** and **L**), change the speed from half to double (**<** and **>**), turn the sound off (**M**) and fill the screen (**F**).
+- Under **Split this stream** beside the videos, **Whole**, **By category** and **Every few hours** each show how the stream would be split, with the chapters underneath. Pick **Custom** at the bottom of the hours list to choose each video's length yourself, say an hour, then 30 minutes, then two hours: whatever is left of the stream becomes the last video. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
+- Press a video's picture to open it, to change where it starts and ends or put the chat on it. Before you've picked **Use these parts**, opening one keeps the split you're looking at. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there. Beside it are buttons to jump 10 seconds back or forward (**J** and **L**), change the speed from half to double (**<** and **>**), turn the sound off (**M**) and fill the screen (**F**).
 - **Add a part** opens the same view for one of your own, for a moment or a stretch you want on its own.
+- Turn **Chat on the video** on, above the chat, to put the stream's chat on the video as it went, looking as it does on Twitch, with each message for up to 30 seconds. Under it, **Badges** shows or hides the little pictures before people's names, **Size** makes the chat smaller or larger, **Background** puts it on Twitch's dark panel or a see-through one, or straight on the video with an outline around the words (**None**, the default), and **Fade** fades the oldest messages out toward the top. Drag the chat on the video to put it anywhere: it settles at the edges and the middle as you go, and the arrow keys move it too once it's selected. These are the same for every video with chat from that channel. You see it on the video as it plays, and the part goes to YouTube with it. A part with chat takes about as long to make as it lasts, as its video is made afresh, so a 3-hour part is ready about 3 hours after you publish it.
 - Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by.
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. Its moments wait in **To publish** under the stream's parts, and on the stream's page under **Moments**; in **Streams**, its card says how many it has. Streams with **Automatic replays** are heard as soon as they end, and so is a stream once you publish one of its parts. For any other stream, open it, switch to **Moments**, and ask for a moment or press **find every moment** under the box. A question asked before the stream is heard is answered once it is.
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments and [games](#games) in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, a line under its parts links to them. Streams with **Automatic replays** are heard as soon as they end, and so is a stream once you publish one of its parts. For any other stream, open it and press **Find moments and games** at the top (or **Find every moment** when no game was played).
 
-Hearing a long stream takes a while: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream:
+Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Games**, **Moments** and **You asked** pick which show:
 
 - Press its picture or title to watch it, with the stream's chat beside it. Drag its ends, or type a start and end, to cut it shorter or make it longer, then press **Add to videos** or **Publish**.
-- Or press **⋯** beside its title, for the same without watching:
+- Or, without watching:
   - **Publish** opens it in New post, like any part.
-  - **Add to videos** keeps it with the stream's other parts, to publish later. It moves up to the stream's videos in **To publish**.
-  - **Dismiss** hides it.
+  - **Add to videos** moves it up to the stream's videos, to publish later, and to **To publish**.
+  - **⋯ → Dismiss** hides it.
 
-While it listens, VOD Studio also watches the stream for the matches you play, such as each League of Legends game or Valorant match. Every match becomes a moment of its own, from its loading screen to its victory or defeat, so you can publish one video per match. It goes by what's on screen, so a match is cut a few seconds early rather than late. Games without separate matches, and quick ones like online chess, get none.
 
 Type in **Ask for a moment** to find something in particular, such as "when I talk about the referees". You get up to three stretches about it, marked **You asked**, or a note that nothing like it came up. You can ask about a stream 20 times a day.
 
 ### Waiting screen
 
 Once a stream is heard, VOD Studio knows when you start talking. With **Waiting screen** set to **Cut it**, the stream's first video starts there instead of at 0:00, and the bar shows the waiting screen hatched. **Keep it** starts at 0:00. Set it for each stream on its page, or for every new stream in **Settings → VOD Studio**.
+
+## Games
+
+While it listens, VOD Studio also watches the stream for the matches you play, such as each League of Legends game or Valorant match. Under **Found in this stream**, each match shows as **Game 1**, **Game 2** and on, from its loading screen to its victory or defeat, with **Win** or **Loss** when it was seen, and the bar above the stream shows each as a block. Each has the same **Publish**, **Add to videos** and **Dismiss** as a moment, so you can publish one video per match.
+
+For a stream heard before games were looked for, press **Look for games** under the list: it takes about a minute and doesn't count as another stream. **Look again**, under **Games**, looks once more. It goes by what's on screen, so a match is cut a few seconds early rather than late. Games without separate matches, and quick ones like online chess, have none.
 
 ## Thumbnails
 
