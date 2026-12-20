@@ -109,6 +109,7 @@ export function VodCut(props: {
   const [hover, setHover] = createSignal<number | null>(null);
   const [speed, setSpeed] = createSignal(1);
   const [speedMenu, setSpeedMenu] = createSignal(false);
+  const [chatSettings, setChatSettings] = createSignal(false);
   createEffect(() => video && (video.playbackRate = speed()));
   const nudgeSpeed = (step: number) => setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed()) + step))]!);
   const speedText = (rate: number) => `${rate.toLocaleString(intlLocale())}×`;
@@ -375,8 +376,13 @@ export function VodCut(props: {
               <PageToggle label={t("Chat on the video")} options={CHAT_CHOICES} value={props.range.chat ? "on" : "off"} onChange={(value) => props.onChange({ chat: value === "on" })} />
             </div>
             <Show when={props.range.chat}>
-              <p class="text-xs text-muted-foreground">{t("This video takes about as long to make as it lasts.")}</p>
-              <ChatLookFields look={props.look} onLook={props.onLook} />
+              <Show when={chatSettings()}>
+                <ChatLookFields look={props.look} onLook={props.onLook} />
+              </Show>
+              <Button variant="link" class="-mb-1 mt-1 gap-1 self-center text-[13px]" aria-expanded={chatSettings()} onClick={() => setChatSettings(!chatSettings())}>
+                {t("Settings")}
+                <Icon name="chevron-down" class={cx("size-3.5 transition-transform", chatSettings() && "rotate-180")} />
+              </Button>
             </Show>
           </div>
         </ChatReplay>
