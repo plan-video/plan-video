@@ -55,7 +55,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
       const vods = await startDevHearing(server, envDir, mode);
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0] ?? "";
-        // VOD Studio's files go to R2, which no dev server reaches: those routes say it isn't set up here, unless HEAR_VODS is on.
+        // VOD Studio's files go to R2, which no dev server reaches: here they're kept in a folder, so only what this machine heard (HEAR_VODS) is found.
         const route = ROUTES[path] ?? (path.startsWith("/api/clips/vods/") ? "handleVods" : undefined);
         if (!route) {
           next();
@@ -83,7 +83,8 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           ffprobe: envFile.FFPROBE?.trim() || "ffprobe",
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",
           ytdlpCookies: envFile.YTDLP_COOKIES?.trim() || "",
-          ...(vods && { bucket: vods.bucket, vodWork: vods.work }),
+          bucket: vods?.bucket ?? folderBucket(DEV_VODS),
+          ...(vods && { vodWork: vods.work }),
         };
         const handle = clips[route] as Handle;
         void handle(req, res, env).catch((error: unknown) => {
@@ -95,6 +96,8 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
     },
   };
 }
+
+const DEV_VODS = join(tmpdir(), "plan-video-vods");
 
 // VOD Studio hears streams on the clips server, which takes them from the real database with SCAN_KEY. With
 // HEAR_VODS=true too, this dev server hears them instead and keeps what it heard in a folder, not R2.
@@ -110,7 +113,7 @@ async function startDevHearing(server: ViteDevServer, envDir: string, mode: stri
   const hear = await importPrivate<VodHear>(join(clipsDir(envDir), "vod-hear.mjs"), server);
   if (!jobs || jobs instanceof Error || !hear || hear instanceof Error) return null;
 
-  const bucket = folderBucket(join(tmpdir(), "plan-video-vods"));
+  const bucket = folderBucket(DEV_VODS);
   const env: Record<string, unknown> = {
     supabaseUrl: envFile.VITE_SUPABASE_URL?.trim() ?? "",
     supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
