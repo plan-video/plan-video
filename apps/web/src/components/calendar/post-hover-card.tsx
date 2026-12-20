@@ -8,6 +8,7 @@ import { For, Show, createEffect, createSignal, onCleanup, type Accessor } from 
 import { Portal } from "solid-js/web";
 
 import { AccountAvatar } from "@/components/publish/account-avatar";
+import { uploadingLabel } from "@/components/publish/deliveries";
 import { heldBack } from "@/components/publish/publisher";
 import { useAuth } from "@/context/auth";
 import { APPROVAL_LABELS } from "@/lib/approval-state";
@@ -87,7 +88,7 @@ export const STATUS_DOT: Record<string, string> = {
 
 export function statusOf(event: CalendarEvent): { tone: string; label: string } {
   if (event.delivery === "failed") return { tone: "failed", label: t("Didn't go out") };
-  if (event.delivery === "sending") return event.waiting ? { tone: "held", label: t("Waiting") } : { tone: "sending", label: t("Sending") };
+  if (event.delivery === "sending") return event.waiting ? { tone: "held", label: t("Waiting") } : { tone: "sending", label: uploadingLabel(event.sourceId) ?? t("Sending") };
   const held = heldBack({ id: event.sourceId, status: event.status });
   if (held) return { tone: "held", label: held.label };
   if (event.paused) return { tone: "paused", label: t("Paused") };

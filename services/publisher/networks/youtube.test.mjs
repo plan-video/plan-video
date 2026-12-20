@@ -152,3 +152,37 @@ test("a long part goes up to a verified channel, one YouTube still calls eligibl
   assert.equal((await send(15 * 60)).state, "sent");
   assert.ok(!asked.some((call) => call.url.includes("/channels")));
 });
+
+test("a long upload says how far it's got every 256 MB, carries on from where YouTube got to, and starting over clears it", async (t) => {
+  const GB = 1024 ** 3;
+  const said = [];
+  const run = (delivery, size) =>
+    youtube.send({
+      post: { id: "p1", title: "Hi", platforms: ["youtube"], youtube: { title: "Hi" } },
+      session: { accessToken: "a" },
+      files: [{ ...VIDEO, size }],
+      media,
+      delivery: { user_id: "u1", ...delivery },
+      progress: async () => {},
+      uploaded: async (share) => void said.push(share),
+    });
+  t.mock.method(globalThis, "fetch", async (url, init = {}) => {
+    if (init.method === "POST") return new Response("{}", { status: 200, headers: { location: UPLOAD } });
+    const range = init.headers?.["Content-Range"] ?? "";
+    const piece = range.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+    if (piece && Number(piece[2]) + 1 < Number(piece[3])) return new Response(null, { status: 308, headers: { range: `bytes=0-${piece[2]}` } });
+    if (range.startsWith("bytes */")) return new Response(null, { status: 308, headers: { range: `bytes=0-${GB / 2 - 1}` } });
+    return Response.json({ id: "vid1", status: { privacyStatus: "public", uploadStatus: "uploaded" } });
+  });
+
+  await run({}, GB);
+  assert.deepEqual(said, [0.25, 0.5, 0.75]);
+
+  said.length = 0;
+  await run({ publish_id: `upload:${UPLOAD}` }, GB);
+  assert.deepEqual(said, [0.5, 0.75]);
+
+  said.length = 0;
+  await run({ progress: 0.4 }, 100);
+  assert.deepEqual(said, [0]);
+});

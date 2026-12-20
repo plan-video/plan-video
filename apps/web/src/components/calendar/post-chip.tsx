@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { heldBack } from "@/components/publish/publisher";
-import { HeldMark, StatusMark } from "./event-fields";
+import { uploading, uploadingLabel } from "@/components/publish/deliveries";
+import { HeldMark, ProgressMark, StatusMark } from "./event-fields";
 import { PostLogos } from "./post-logos";
 import { MIN_CHIP_HEIGHT, cn } from "./utils";
 import type { CalendarEvent } from "./types";
@@ -79,9 +80,12 @@ export function PostChipBody(props: PostChipBodyProps) {
       </span>
       <Show when={hasMark()}>
         <span class={cn("flex shrink-0 items-center pr-[7px]", props.top ? "self-start pt-[5px]" : "self-center")}>
-          <Show when={held()} fallback={<StatusMark event={event()} />}>
-            {(state) => <HeldMark title={state().label} />}
-          </Show>
+          <Switch fallback={<StatusMark event={event()} />}>
+            <Match when={held()}>{(state) => <HeldMark title={state().label} />}</Match>
+            <Match when={event().delivery === "sending" && !event().waiting && uploading(event().sourceId)}>
+              {(now) => <ProgressMark share={now().share} title={uploadingLabel(event().sourceId) ?? ""} />}
+            </Match>
+          </Switch>
         </span>
       </Show>
     </>

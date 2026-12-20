@@ -301,6 +301,19 @@ export function StatusMark(props: { event: Pick<CalendarEvent, "delivery" | "wai
   );
 }
 
+/** How far something is along, such as a long upload, as a ring that fills. */
+export function ProgressMark(props: { share: number | null; title: string }) {
+  const share = () => Math.max(0.04, Math.min(1, props.share ?? 0));
+  return (
+    <span title={props.title} class="grid size-3.5 shrink-0 place-items-center">
+      <svg viewBox="0 0 14 14" class="size-3.5 -rotate-90" aria-hidden="true">
+        <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.75" class="text-foreground/15" />
+        <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" pathLength="100" stroke-dasharray={`${share() * 100} 100`} class="text-primary" />
+      </svg>
+    </span>
+  );
+}
+
 export function HeldMark(props: { title: string }) {
   return (
     <span title={props.title} class="grid size-3.5 shrink-0 place-items-center rounded-full bg-meter-yellow text-black">

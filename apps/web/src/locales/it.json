@@ -5177,5 +5177,7 @@
   "Part": "Parte",
   "Every video": "Ogni video",
   "Every stream": "Ogni live",
-  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Dopo ogni live, i suoi video aspettano in Da pubblicare. Non esce nulla finché non lo pubblichi."
+  "After each stream, its videos wait in To publish. Nothing goes out until you publish it.": "Dopo ogni live, i suoi video aspettano in Da pubblicare. Non esce nulla finché non lo pubblichi.",
+  "Uploading to {network} · {share}%": "Caricamento su {network} · {share}%",
+  "Uploading · {share}%": "Caricamento · {share}%"
 }

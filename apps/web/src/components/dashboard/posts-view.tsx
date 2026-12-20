@@ -29,6 +29,7 @@ import {
 } from "@/components/calendar/store";
 import { dateFromKey, localDateKey, recurrenceLabel, shiftDay, statusLabel } from "@/components/calendar/utils";
 import { DatePicker } from "@/components/publish/date-time-picker";
+import { uploadingLabel } from "@/components/publish/deliveries";
 import { atLocal, formatWhen } from "@/components/publish/save";
 import { threadStatus, watchThread, type ThreadStatus } from "@/components/publish/thread-status";
 import { AccountAvatar } from "@/components/publish/account-avatar";
@@ -891,7 +892,7 @@ function PostRow(props: {
     waiting()
       ? t("Waiting")
       : sending()
-        ? t("Sending")
+        ? (uploadingLabel(props.post.id) ?? t("Sending"))
         : failure()
           ? t("Failed")
           : held()

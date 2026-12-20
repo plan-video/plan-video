@@ -1422,6 +1422,23 @@ test("a restart in the middle of a TikTok upload that kept its id asks TikTok ag
   assert.equal(row.state, "processing");
 });
 
+test("a long upload keeps how far it's got on its row, and one it can't keep doesn't stop the upload", async () => {
+  let row;
+  const { db, worker } = setup({
+    posts: [scheduled({ platforms: ["youtube"] })],
+    send: async (_name, ctx) => {
+      await ctx.uploaded(0.42);
+      row = { ...db.tables.post_deliveries[0] };
+      db.failNextUpdate = true;
+      await ctx.uploaded(0.84);
+      return { state: "sent", publishId: "youtube-id" };
+    },
+  });
+  await worker.tick();
+  assert.equal(row.progress, 0.42);
+  assert.equal(db.tables.post_deliveries[0].state, "sent");
+});
+
 test("a post saved on a device whose clock runs an hour fast still goes out at its time", async () => {
   // Saved at 16:00 for 16:30, by a device that thought it was 17:00.
   const post = scheduled({ start: "16:30", sendFrom: new Date(T0 + 60 * 60_000).toISOString() });
