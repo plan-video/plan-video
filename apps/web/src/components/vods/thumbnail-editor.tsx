@@ -21,6 +21,7 @@ import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import type { Storyboard } from "@/lib/stream-clips";
+import { ownFonts } from "@/lib/own-fonts";
 import { clockOf, fillTemplate, uploadPicture } from "@/lib/vod-studio";
 import {
   BORDER_WIDTHS,
@@ -37,11 +38,12 @@ import {
   THUMB_W,
   charactersIn,
   cutOutPhoto,
-  drawThumbnail,
+  drawVodThumb,
   gameOf,
   keptOn,
   leftsOf,
   loadCharacters,
+  movedAreaOf,
   peekOf,
   photosOf,
   thumbnailJpeg,
@@ -59,16 +61,17 @@ import {
   type ThumbPiece,
   type ThumbSource,
   type ThumbText,
+  type VodThumb,
 } from "@/lib/vod-thumbnail";
 
 import { ThumbFontSelect } from "./thumb-font-select";
 
-const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
-const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
-const CELL = "relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg bg-(--plane-layer-3) text-[10px] leading-none text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
-const PICKED = "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)";
-const ADD = "cursor-pointer border border-(--plane-border-subtle) bg-transparent";
-const SECTION = "flex flex-col gap-2.5 border-t border-(--plane-border-subtle) px-6 py-5 first:border-t-0 max-lg:px-4";
+export const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
+export const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
+export const CELL = "relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg bg-(--plane-layer-3) text-[10px] leading-none text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
+export const PICKED = "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)";
+export const ADD = "cursor-pointer border border-(--plane-border-subtle) bg-transparent";
+export const SECTION = "flex flex-col gap-2.5 border-t border-(--plane-border-subtle) px-6 py-5 first:border-t-0 max-lg:px-4";
 const CHARACTER_NAMES: Record<Game, string> = { lol: msg("Champion"), valorant: msg({ message: "Agent", context: "A Valorant character" }), deadlock: msg({ message: "Hero", context: "A Deadlock character" }) };
 const GAME_NAMES: Record<Game, string> = { lol: "League", valorant: "Valorant", deadlock: "Deadlock" };
 const PIECE_NAMES: Record<Exclude<ThumbPiece, "character">, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words"), badge: msg("Badge") };
@@ -115,34 +118,75 @@ const LENGTH_BADGE: Box = { x: 1050, y: 620, w: 230, h: 100 };
 /** Below this the big word's capitals turn into a smudge at YouTube's smaller sizes. */
 const SMALL_CAPITALS = 64;
 /** Lines a dragged piece snaps to, in thumbnail pixels: the edges, a margin inside them and the middle. */
-const SNAP_X = [0, 48, THUMB_W / 2, THUMB_W - 48, THUMB_W];
-const SNAP_Y = [0, 48, THUMB_H / 2, THUMB_H - 48, THUMB_H];
+export const SNAP_X = [0, 48, THUMB_W / 2, THUMB_W - 48, THUMB_W];
+export const SNAP_Y = [0, 48, THUMB_H / 2, THUMB_H - 48, THUMB_H];
+
+/** How far to shift a piece at `start`, `size` long, so its nearest edge or middle lands on a line within `reach`. */
+export function snapOf(start: number, size: number, lines: number[], reach: number) {
+  let best: { by: number; at: number } | null = null;
+  for (const at of lines)
+    for (const edge of [start, start + size / 2, start + size]) if (Math.abs(at - edge) <= reach && (!best || Math.abs(at - edge) < Math.abs(best.by))) best = { by: at - edge, at };
+  return best;
+}
+
+export const percent = (value: number, of: number) => `${(value / of) * 100}%`;
+
+/** Where a selected piece's buttons sit: above it, or under it when it's at the top. */
+export const barOf = (box: Box) => ({
+  left: percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
+  top: box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
+  transform: "translateX(-100%)",
+});
 /** How many of the stream's frames the background strip shows; fewer when each has to be fetched. */
 const STRIP_FRAMES = 14;
 const FETCHED_FRAMES = 6;
 
 /** The design drawn for one video, redrawn when anything in it changes; `onPlaced` hears where each piece landed. */
 export function ThumbnailPreview(props: {
-  design: ThumbDesign;
+  design: VodThumb;
   input: ThumbInput;
   class?: string;
   onPlaced?(drawn: Drawn, drew: string): void;
 }) {
   let canvas!: HTMLCanvasElement;
-  let drawn = 0;
+  // While one drawing is under way, only the latest change waits for it, so a drag never queues up drawings.
+  let drawing = false;
+  let next: { drew: string; rest: readonly unknown[]; input: ThumbInput } | null = null;
+  // What the canvas shows, so a change that only moves things redraws just where they were and went.
+  let shown: { design: VodThumb; rest: readonly unknown[] } | null = null;
+  const pump = async () => {
+    drawing = true;
+    while (next) {
+      const { drew, rest, input } = next;
+      next = null;
+      const design = JSON.parse(drew) as VodThumb;
+      const area = shown && rest.every((one, index) => one === shown!.rest[index]) ? movedAreaOf(shown.design, design) : null;
+      if (area) {
+        const drawn = await drawVodThumb(canvas, design, input, 1, area).then(
+          () => true,
+          () => false,
+        );
+        shown = drawn ? { design, rest } : null;
+        continue;
+      }
+      const scratch = document.createElement("canvas");
+      let failed = false;
+      const result = await drawVodThumb(scratch, design, input).catch(() => ((failed = true), null));
+      if (next || failed) continue;
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      canvas.getContext("2d")?.drawImage(scratch, 0, 0);
+      shown = { design, rest };
+      if (result) props.onPlaced?.(result, drew);
+    }
+    drawing = false;
+  };
   createEffect(
     on(
-      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek] as const,
-      ([drew]) => {
-        const turn = ++drawn;
-        const scratch = document.createElement("canvas");
-        void drawThumbnail(scratch, JSON.parse(drew) as ThumbDesign, props.input).then((result) => {
-          if (turn !== drawn) return;
-          canvas.width = THUMB_W;
-          canvas.height = THUMB_H;
-          canvas.getContext("2d")?.drawImage(scratch, 0, 0);
-          props.onPlaced?.(result, drew);
-        });
+      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join()] as const,
+      ([drew, ...rest]) => {
+        next = { drew, rest, input: props.input };
+        if (!drawing) void pump();
       },
     ),
   );
@@ -162,6 +206,8 @@ export function ThumbnailEditor(props: {
   suggest?: string;
   onChange(design: ThumbDesign): void;
   onPictures(pictures: ThumbPicture[]): void;
+  /** The pane's first section, such as the templates to pick from. */
+  top?: JSX.Element;
   footer: JSX.Element;
 }) {
   const [placed, setPlaced] = createSignal<Partial<Record<ThumbPiece, Box>>>({});
@@ -246,13 +292,6 @@ export function ThumbnailEditor(props: {
 
   /** Guides shown while a piece sits on a line it snapped to. */
   const [guides, setGuides] = createSignal<{ x: number | null; y: number | null }>({ x: null, y: null });
-  /** How far to shift a piece at `start`, `size` long, so its nearest edge or middle lands on a line within `reach`. */
-  const snapOf = (start: number, size: number, lines: number[], reach: number) => {
-    let best: { by: number; at: number } | null = null;
-    for (const at of lines)
-      for (const edge of [start, start + size / 2, start + size]) if (Math.abs(at - edge) <= reach && (!best || Math.abs(at - edge) < Math.abs(best.by))) best = { by: at - edge, at };
-    return best;
-  };
 
   const [dragging, setDragging] = createSignal(false);
   // A piece left off the thumbnail by an older version is brought back, so it can be grabbed.
@@ -523,13 +562,7 @@ export function ThumbnailEditor(props: {
     );
   };
 
-  const percent = (value: number, of: number) => `${(value / of) * 100}%`;
   // The bar sits over the piece's right end, clear of its name tag, or under it near the top.
-  const bar = (box: Box) => ({
-    left: percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
-    top: box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
-    transform: "translateX(-100%)",
-  });
 
 
   return (
@@ -599,7 +632,7 @@ export function ThumbnailEditor(props: {
           </For>
           <Show when={picked() && placed()[picked()!] ? { piece: picked()!, box: placed()[picked()!]! } : null}>
             {(selected) => (
-              <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={bar(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
+              <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={barOf(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
                 <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Smaller")} title={t("Smaller")} onClick={() => zoom(selected().piece, 1 / 1.1)}>
                   −
                 </button>
@@ -652,6 +685,7 @@ export function ThumbnailEditor(props: {
           </div>
         </div>
         <div class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+          {props.top}
           <div class={SECTION}>
             <span class={LABEL}>{t("Words")}</span>
             <WordsField label={t("Big word")} value={props.design.big} most={60} onInput={(big) => change({ big }, "big")} />
@@ -984,7 +1018,7 @@ function UploadTile(props: { accept: string; label: string; disabled?: boolean; 
   );
 }
 
-function FileInput(props: { accept: string; disabled?: boolean; onFile(file: File): void }): JSX.Element {
+export function FileInput(props: { accept: string; disabled?: boolean; onFile(file: File): void }): JSX.Element {
   return (
     <input
       type="file"
@@ -1000,10 +1034,10 @@ function FileInput(props: { accept: string; disabled?: boolean; onFile(file: Fil
   );
 }
 
-const TOOL = "grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
-const mod = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl+";
+export const TOOL = "grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
+export const mod = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
-function Segmented<T extends string>(props: { label: string; options: { value: T; label: string }[]; value: T; class?: string; onChange(value: T): void }): JSX.Element {
+export function Segmented<T extends string>(props: { label: string; options: { value: T; label: string }[]; value: T; class?: string; onChange(value: T): void }): JSX.Element {
   return (
     <div role="group" aria-label={props.label} class={cx("grid h-8 gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]", props.class)} style={{ "grid-template-columns": `repeat(${props.options.length}, minmax(0, 1fr))` }}>
       <For each={props.options}>
@@ -1063,7 +1097,8 @@ function Framer(props: { share: { w: number; h: number }; aim: { x: number; y: n
 }
 
 /** The thumbnail where people will meet it: a home-page card and a row of Up next, at YouTube's sizes, with the video's length on it. */
-function OnYouTube(props: { design: ThumbDesign; input: ThumbInput }): JSX.Element {
+/** The thumbnail where YouTube shows it: a home-page card and an Up next row, with the video's length on it. */
+export function OnYouTube(props: { design: VodThumb; input: ThumbInput }): JSX.Element {
   const length = () => {
     const span = props.input.sources.span;
     return clockOf(span ? span.end - span.start : 3 * 3600 + 14 * 60 + 5);
@@ -1103,7 +1138,7 @@ function OnYouTube(props: { design: ThumbDesign; input: ThumbInput }): JSX.Eleme
   );
 }
 
-const TILE_LABEL = "absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/75 to-transparent px-1.5 pt-3 pb-1 text-left text-[11px] leading-none text-white tabular-nums";
+export const TILE_LABEL = "absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/75 to-transparent px-1.5 pt-3 pb-1 text-left text-[11px] leading-none text-white tabular-nums";
 
 function StreamTile(props: { url: () => Promise<string | null>; label: string; active: boolean; onClick(): void }): JSX.Element {
   const url = useUrl(props.url);

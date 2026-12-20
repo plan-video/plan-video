@@ -14,6 +14,7 @@ import { TRIAL_VOD_STREAMS, planOfLevel } from "@/lib/plans";
 import type { Storyboard } from "@/lib/stream-clips";
 import { supabase } from "@/lib/supabase";
 import type { ChatLook } from "@/lib/vod-chat-draw";
+import type { PsdSaved, PsdTemplate } from "@/lib/psd-template";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
 import { FIND_GAMES, LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
@@ -32,8 +33,14 @@ export type VodSettings = {
   title?: string;
   description?: string;
   privacy?: VodPrivacy;
-  /** The thumbnail every video starts from (see designOf); null lets YouTube pick. */
-  thumbnail?: ThumbDesign | null;
+  /** Where channels from before `builtin` kept their built-in design (see builtinOf). */
+  thumbnail?: ThumbDesign | PsdSaved | null;
+  /** Templates made from the person's Photoshop files, kept once here and picked by id. */
+  templates?: PsdTemplate[];
+  /** The built-in design as it was last set up, kept while a template is used. */
+  builtin?: ThumbDesign;
+  /** Each template's design as it was last set up, by the template's id. */
+  designs?: Record<string, PsdSaved>;
   /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
   pictures?: ThumbPicture[];
   /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
@@ -41,6 +48,23 @@ export type VodSettings = {
   /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
   chat?: Partial<ChatLook>;
 };
+
+/** vod_channels.settings may take 65,536 bytes as Postgres prints it; a little is left for what other tabs add. */
+const SETTINGS_BYTES = 64_000;
+const utf8 = new TextEncoder();
+
+/** How long `value` is as Postgres prints jsonb: like JSON, with a space after each ":" and ",". */
+export function jsonbBytes(value: unknown): number {
+  if (Array.isArray(value)) return 2 + value.reduce<number>((sum, one, index) => sum + jsonbBytes(one) + (index ? 2 : 0), 0);
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, one]) => one !== undefined);
+    return 2 + entries.reduce((sum, [key, one], index) => sum + utf8.encode(JSON.stringify(key)).length + 2 + jsonbBytes(one) + (index ? 2 : 0), 0);
+  }
+  return utf8.encode(JSON.stringify(value ?? null)).length;
+}
+
+/** Whether `settings` can be saved to a channel. */
+export const fitsSettings = (settings: VodSettings) => jsonbBytes(settings) <= SETTINGS_BYTES;
 
 export type VodChannel = {
   id: string;

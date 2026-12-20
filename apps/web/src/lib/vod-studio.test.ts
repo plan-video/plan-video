@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
 
-import { FINDING_SECONDS, LONGEST_PART, edgeWords, fillTemplate, hearingLeft, momentsLeft, nextPart, nudgeEdge, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
+import { FINDING_SECONDS, LONGEST_PART, edgeWords, fillTemplate, fitsSettings, jsonbBytes, hearingLeft, momentsLeft, nextPart, nudgeEdge, partOfMoment, secondsOf, splitByLengths, splitStream, vodsOut, watchHearing } from "./vod-studio";
 
 const hours = (count: number) => count * 3600;
 
@@ -205,5 +205,19 @@ describe("a part's start and end on words", () => {
     expect(nudgeEdge(words, "end", 201, 1)).toBe(202);
     expect(nudgeEdge(words, "end", 202, 1)).toBeNull();
     expect(nudgeEdge(words, "start", 98, -1)).toBeNull();
+  });
+});
+
+describe("jsonbBytes", () => {
+  it("counts a channel's settings as Postgres prints them, which the 64 KB check reads", () => {
+    const settings = { title: "{title} — é", templates: [{ id: "x", opacity: 0.761, hidden: false, missing: [] }], none: null };
+    // Checked against Postgres 14: octet_length(settings::jsonb::text).
+    const printed = '{"none": null, "title": "{title} — é", "templates": [{"id": "x", "hidden": false, "missing": [], "opacity": 0.761}]}';
+    expect(jsonbBytes(settings)).toBe(new TextEncoder().encode(printed).length);
+  });
+
+  it("refuses settings past the room the check leaves", () => {
+    expect(fitsSettings({ title: "x".repeat(60_000) })).toBe(true);
+    expect(fitsSettings({ title: "x".repeat(64_000) })).toBe(false);
   });
 });

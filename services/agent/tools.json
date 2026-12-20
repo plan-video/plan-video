@@ -951,7 +951,7 @@
           "type": "string"
         },
         "thumbnail": {
-          "description": "A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail.",
+          "description": "A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB). Left out, YouTube picks it.",
           "type": "string"
         },
         "madeForKids": {

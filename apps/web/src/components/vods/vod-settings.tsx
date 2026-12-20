@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { toast } from "somoto";
 
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
@@ -16,14 +16,11 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
 import { clockOf, LONGEST_PART, type VodPrivacy, type VodSplit } from "@/lib/vod-studio";
-import { designOf, photosOf, type ThumbDesign, type ThumbInput } from "@/lib/vod-thumbnail";
 import { isSharedId } from "@/lib/workspaces";
 
-import { ThumbnailEditor, ThumbnailPreview } from "./thumbnail-editor";
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
-import { PILL_PRIMARY } from "./vod-parts";
-import { VodCtx, factsOf, settingsOf, sourcesOf, useVods } from "./vod-shared";
+import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
 import { ChannelSwitch, createVods } from "./vods-view";
 
 const SPLITS = [
@@ -36,10 +33,6 @@ const PRIVACY = [
   { value: "public" as const, label: msg("Public") },
   { value: "unlisted" as const, label: msg("Unlisted") },
   { value: "private" as const, label: msg("Private") },
-];
-const THUMBNAILS = [
-  { value: "template" as const, label: msg("Template") },
-  { value: "youtube" as const, label: msg("YouTube's") },
 ];
 const WAITING = [
   { value: "cut" as const, label: msg("Cut it") },
@@ -98,131 +91,41 @@ export function VodSettingsView() {
 
 function ChannelSettings() {
   const vods = useVods();
-  const [params, setParams] = useSearchParams<{ thumbnail?: string }>();
+  const [, setParams] = useSearchParams();
   const settings = () => settingsOf(vods.channel());
   const accounts = () => connectionsFor("youtube");
-  const editing = () => params.thumbnail === "edit";
+  const latest = createMemo(() => latestOf(vods.channel(), vods.parts()));
 
   const save = (patch: Parameters<typeof vods.saveSettings>[0]) => vods.saveSettings(patch).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
 
-  // The template changes on every drag step; it's saved once the hand rests.
-  let pending: ReturnType<typeof setTimeout> | undefined;
-  // Kept with its channel, so switching channels never shows one channel's unsaved design on another.
-  const [unsaved, setUnsaved] = createSignal<{ channel: string; design: ThumbDesign } | null>(null);
-  const template = () => {
-    const held = unsaved();
-    return held && held.channel === vods.channel()?.id ? held.design : null;
-  };
-  const usesTemplate = () => !!template() || settings().thumbnail !== null;
-  const design = () => template() ?? designOf(settings().thumbnail);
-  const flush = () => {
-    clearTimeout(pending);
-    pending = undefined;
-    const held = unsaved();
-    if (held && held.channel === vods.channel()?.id) void save({ thumbnail: held.design });
-  };
-  const changeTemplate = (next: ThumbDesign) => {
-    const channel = vods.channel()?.id;
-    if (!channel) return;
-    setUnsaved({ channel, design: next });
-    clearTimeout(pending);
-    pending = setTimeout(flush, 600);
-  };
-  const leaveToYouTube = () => {
-    clearTimeout(pending);
-    pending = undefined;
-    setUnsaved(null);
-    void save({ thumbnail: null });
-  };
-  onCleanup(() => pending !== undefined && flush());
-
-  const edit = (on: boolean) => setParams({ thumbnail: on ? "edit" : undefined });
-  createEffect(on(() => vods.channel()?.id, () => edit(false), { defer: true }));
-
-  /** The latest stream stands in for {title}, {game} and the frames while the template is made. */
-  const latest = createMemo(() =>
-    vods
-      .parts()
-      .filter((part) => part.channel_id === vods.channel()?.id)
-      .sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0],
-  );
-  const sample = () => {
-    const channel = vods.channel();
-    const part = latest();
-    const photos = photosOf(settings().pictures).map((one) => one.id);
-    if (part) return { input: { facts: factsOf(part, channel, vods.parts()), sources: sourcesOf(part.vod, part.start_s, part.end_s), photos, turn: 0 } satisfies ThumbInput, suggest: `${part.stream.title ?? ""} ${part.label}` };
-    return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 } satisfies ThumbInput, suggest: "" };
-  };
-
   return (
-    <Show
-      when={!editing()}
-      fallback={
-        <>
-        <DashboardPageHeader crumbs={[{ label: "VOD Studio", icon: "vods", onClick: () => edit(false) }, { label: t("Thumbnail") }]} />
-        <ThumbnailEditor
-          design={design()}
-          input={sample().input}
-          suggest={sample().suggest}
-          pictures={settings().pictures ?? []}
-          onChange={changeTemplate}
-          onPictures={(pictures) => void save({ pictures })}
-          footer={
-            <button type="button" class={PILL_PRIMARY} onClick={() => (flush(), edit(false))}>
-              {t("Done")}
-            </button>
-          }
-        />
-        </>
-      }
-    >
+    <>
       <DashboardPageHeader>
         <ChannelSwitch />
       </DashboardPageHeader>
       <div class="@container min-h-0 flex-1 overflow-y-auto px-6 pt-8 pb-12">
         <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 @4xl:max-w-5xl">
           <DashboardTitledSection title={t("Every video")}>
-            <DashboardSurfaceCard class="grid gap-6 @3xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-              <div class="flex flex-col gap-3">
-                <Show
-                  when={usesTemplate()}
-                  fallback={<div class="grid aspect-video w-full place-items-center rounded-lg bg-(--plane-layer-2) px-6 text-center text-xs text-muted-foreground">{t("Videos use the thumbnail YouTube picks.")}</div>}
-                >
-                  <div class="relative">
-                    <button type="button" class="block w-full overflow-hidden rounded-lg outline-none focus-ring" aria-label={t("Edit thumbnail")} onClick={() => edit(true)}>
-                      <ThumbnailPreview design={design()} input={sample().input} class="block rounded-none" />
-                    </button>
-                    <Button variant="secondary" class="absolute bottom-2 left-2" onClick={() => edit(true)}>
-                      {t("Edit thumbnail")}
-                    </Button>
-                  </div>
-                </Show>
-                <div class="flex items-center gap-3">
-                  <span class="min-w-0 flex-1 truncate text-xs font-medium text-(--plane-text-secondary)">{t("Thumbnail")}</span>
-                  <PageToggle label={t("Thumbnail")} options={THUMBNAILS} value={usesTemplate() ? "template" : "youtube"} onChange={(pick) => (pick === "template" ? changeTemplate(designOf(settings().thumbnail)) : leaveToYouTube())} />
+            <DashboardSurfaceCard class="flex flex-col gap-4">
+              <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
+              <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
+              <div class="grid gap-4 @lg:grid-cols-2">
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
+                  <Show
+                    when={accounts().length}
+                    fallback={
+                      <Button variant="secondary" class="self-start" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
+                        {t("Connect YouTube")}
+                      </Button>
+                    }
+                  >
+                    <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-full" />
+                  </Show>
                 </div>
-              </div>
-              <div class="flex min-w-0 flex-col gap-4">
-                <TemplateField label={t("Title")} insert value={settings().title ?? ""} maxLength={200} onChange={(title) => void save({ title })} />
-                <TemplateField label={t("Description")} multiline value={settings().description ?? ""} maxLength={5000} onChange={(description) => void save({ description })} />
-                <div class="grid gap-4 @lg:grid-cols-2">
-                  <div class="flex min-w-0 flex-col gap-1.5">
-                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("YouTube channel")}</span>
-                    <Show
-                      when={accounts().length}
-                      fallback={
-                        <Button variant="secondary" class="self-start" onClick={() => setParams({ dashboard: "connections", thumbnail: undefined })}>
-                          {t("Connect YouTube")}
-                        </Button>
-                      }
-                    >
-                      <YouTubeSelect accounts={accounts()} value={settings().account} onChange={(account) => void save({ account })} class="w-full" />
-                    </Show>
-                  </div>
-                  <div class="flex min-w-0 flex-col gap-1.5">
-                    <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
-                    <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
-                  </div>
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <span class="text-xs font-medium text-(--plane-text-secondary)">{t("Visibility")}</span>
+                  <PageToggle even label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} />
                 </div>
               </div>
             </DashboardSurfaceCard>
@@ -272,7 +175,7 @@ function ChannelSettings() {
           </DashboardSurfaceSection>
         </div>
       </div>
-    </Show>
+    </>
   );
 }
 

@@ -73,7 +73,9 @@ Once a stream is heard, VOD Studio knows when you start talking. With **Waiting 
 
 ## Thumbnails
 
-A new channel lets YouTube pick each video's thumbnail. To give every video a thumbnail of your own instead, pick **Template** beside **Thumbnail** in **Settings → VOD Studio**, then press **Edit thumbnail** and it opens on its own page:
+Each video can get its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see them under **Templates**: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look.
+
+The built-in design has:
 
 - **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
 - **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
@@ -90,7 +92,18 @@ Drag your photo, the left side, the character, the words or the badge to move th
 
 **On YouTube**, above the thumbnail, shows it as people will meet it: on a home-page card and in **Up next**, with the video's length in the corner. A note above the thumbnail says when the length covers your words, or the big word comes out too small to read there. **Undo** and **Redo** are at the top of the panel (**⌘Z** and **⇧⌘Z**, or **Ctrl+Z** and **Ctrl+Shift+Z**), beside **Download**, which saves the thumbnail as a JPEG.
 
-To change the thumbnail for one video, press **Edit** beside **Thumbnail** under **Media** when you publish a part. Changes there are for that video only; **Use for every video** makes them the channel's thumbnail instead. **Thumbnail** under **Media** uses it with **Template**, or sends **Your own** picture made elsewhere (a JPEG or PNG up to 2 MB), or let YouTube pick with **YouTube's**. If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+When you publish a part, **Thumbnail** under **Media** starts on **YouTube's**, which lets YouTube pick. Choose **Template** to make one from your newest template, then press **Edit** to change its words and pictures for that video; **Template**, at the top of its panel, switches it to another of the channel's templates. Changes there are for that video only. **Your own** sends a picture made elsewhere (a JPEG or PNG up to 2 MB). If YouTube doesn't take a thumbnail, the video still goes out, and the calendar says so: add it in YouTube Studio.
+
+### Photoshop templates
+
+If your thumbnails are made in Photoshop, press **Import a PSD** under **Templates** in **Thumbnails** and pick the .psd file. It's read in your browser and drawn as Photoshop draws it. Set it up as it should usually look, and each video can then change:
+
+- **Words**: every text layer that shows, such as the title or the match. The new words take the layer's font, size and colour. If the font isn't one of yours yet, a note says so and they use a stand-in until you **Add font** with the same font file.
+- **Pictures**: each placed picture (a Smart Object), grouped as in the file. **Replace picture** swaps one for a picture of your own, and **Put back** returns the original; you can also drop a picture on the thumbnail, over the one it replaces. A picture that was cut out in the file, such as a player, has the background of its new one removed. For a group of players, press each one to show or hide it; where the file shows only one of a group at a time, **Pick one** does the same.
+- **Where things sit**: drag anything on the thumbnail to move it, or a corner of its box to resize it; it snaps to the middle and the edges unless you hold Alt (Option on a Mac). The arrow keys nudge it, **−** and **+** resize it, and **Reset** puts it back where the file had it. To move a whole group, such as a logo with its tile, press its name in **All layers** first.
+- **All layers**, at the bottom, shows or hides any layer.
+
+Masks, clipping, blend modes, **Color Overlay** and **Color Lookup** layers are drawn. Other layer effects, such as drop shadows and glows, and other adjustment layers aren't yet: a note above the words lists any the file uses. A channel has room for a few templates; when it's full, remove one you don't use with the **×** on its card. Videos already sent keep their thumbnails.
 
 ## With an agent
 
@@ -98,7 +111,7 @@ Ask the [Assistant](/docs/assistant), or an [agent you've connected](/docs/agent
 
 It lists your channels' latest streams, finds their moments or something you ask for, makes parts, and sends them to YouTube now or at a time you pick. Each video takes its title, description and visibility from **Settings** unless you ask for others. Hearing a stream for its moments counts it against the month's streams, so it tells you that first.
 
-- The Assistant draws the channel's thumbnail template, as **Publish** does, and asks in the chat before it sends a part.
+- YouTube picks the thumbnail of a part it sends, unless you give it a picture from your [media library](/docs/media-library). It asks in the chat before it sends a part.
 - It can start and end a part on what's said: "make a part from when I say okay chat to when I say see you tomorrow". It finds the words in a heard stream, which costs nothing.
 - The moments it finds show under its answer: press one's picture to play that stretch of the stream in the chat (in Chrome or Safari; elsewhere it opens on Twitch), or **Make a part** to have it made into one. An agent connected from outside plan.video gives a link to each moment on Twitch, and one to the stream in VOD Studio.
 - When the Assistant starts hearing a stream, it comes back in the same chat with the moments once the stream is heard, as long as plan.video is open. If you're on another page or chat, a note tells you. An agent connected from outside plan.video can't write first: ask it again once the stream is heard.

@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase", () => ({ supabase: null }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {} }));
-vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {} }));
+vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, charactersIn, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
+import { freshPsd, type PsdTemplate } from "./psd-template";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -34,6 +35,42 @@ describe("designOf", () => {
   it("never lets a saved font name reach a canvas's font as anything but a name", () => {
     const text = designOf({ version: 2, text: { bigFont: '"; 900 40px serif', lineFont: 12, slant: "no" } }).text;
     expect(text).toEqual(DEFAULT_TEXT);
+  });
+});
+
+describe("a video's thumbnail", () => {
+  it("is made from the newest template once Template is picked, else the built-in design", () => {
+    const template: PsdTemplate = { id: "t1", name: "ZYB VOD", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
+    const builtin = { ...defaultDesign(), big: "GG" };
+    expect(starterOf({ templates: [template], builtin })).toEqual(freshPsd(template));
+    expect(starterOf({ builtin })).toEqual(builtin);
+  });
+});
+
+describe("a channel's designs", () => {
+  const lfl: PsdTemplate = { id: "lfl", name: "LFL", width: 1280, height: 720, sheets: [], layers: [], missing: [] };
+  const scrim: PsdTemplate = { ...lfl, id: "scrim", name: "Scrim" };
+  const builtin = { ...defaultDesign(), big: "GG" };
+  const apply = (settings: object, patch: object) => ({ ...settings, ...patch });
+
+  it("keeps each template as it was set up", () => {
+    let settings = { templates: [lfl, scrim], builtin } as object;
+    for (const design of [{ ...freshPsd(scrim), words: { Title: "SCRIM" } }, { ...freshPsd(lfl), words: { Title: "LFL" } }]) settings = apply(settings, keepDesign(settings, design));
+    expect(designsOf(settings).map(({ id, design }) => [id, "words" in design ? design.words : design.big])).toEqual([[BUILTIN, "GG"], ["lfl", { Title: "LFL" }], ["scrim", { Title: "SCRIM" }]]);
+  });
+
+  it("finds the built-in design where channels from before kept it", () => {
+    const old = { ...builtin, big: "WIN" };
+    expect(builtinOf({ builtin, thumbnail: old })).toEqual(builtin);
+    expect(builtinOf({ thumbnail: old })).toEqual(old);
+  });
+
+  it("removes a template with its set-up", () => {
+    const lflSaved = { version: "psd" as const, template: "lfl", shown: {}, pictures: {}, words: {}, moves: {} };
+    const settings = { templates: [lfl, scrim], builtin, designs: { lfl: lflSaved } };
+    const dropped = apply(settings, dropTemplate(settings, "lfl"));
+    expect(designsOf(dropped).map(({ id }) => id)).toEqual([BUILTIN, "scrim"]);
+    expect(dropTemplate(settings, "lfl").designs).toEqual({});
   });
 });
 

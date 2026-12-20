@@ -9,9 +9,9 @@ import { intlLocale, t } from "@/lib/i18n";
 import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
 import type { Storyboard } from "@/lib/stream-clips";
-import type { ThumbSources } from "@/lib/vod-thumbnail";
+import { photosOf, type ThumbInput, type ThumbSources } from "@/lib/vod-thumbnail";
 
-export type VodTab = "publish" | "streams";
+export type VodTab = "publish" | "streams" | "thumbnails";
 
 export type VodContext = {
   userId(): string | undefined;
@@ -29,8 +29,11 @@ export type VodContext = {
   allowance(): number;
   /** On Free: the allowance is one stream ever, not a month's. */
   ever(): boolean;
-  /** `cut`: a part's id, or "new", open in the cutting view; it closes whenever anything else changes. `at: "found"` scrolls a stream's page to what was found in it, once. */
-  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null; at?: "found" | null }): void;
+  /**
+   * `cut`: a part's id, or "new", open in the cutting view; `design`: a thumbnail design's id (see designsOf), open in
+   * its editor. Both close whenever anything else changes. `at: "found"` scrolls a stream's page to what was found in it, once.
+   */
+  go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null; design?: string | null; at?: "found" | null }): void;
 };
 
 export const VodCtx = createContext<VodContext>();
@@ -87,6 +90,18 @@ export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label
   };
 }
 
+/** The part of the channel's latest stream that was made first. */
+export const latestOf = (channel: VodChannel | null, parts: readonly VodPart[]): VodPart | undefined =>
+  parts.filter((part) => part.channel_id === channel?.id).sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
+
+/** The latest stream stands in for {title}, {game} and the frames while a thumbnail is set up. */
+export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[]): { input: ThumbInput; suggest: string } {
+  const latest = latestOf(channel, parts);
+  const photos = photosOf(settingsOf(channel).pictures).map((one) => one.id);
+  if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0 }, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+  return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 }, suggest: "" };
+}
+
 /** A moment opens in the cutting view under this `cut`, until it's saved as a part. */
 export const momentCut = (moment: Pick<VodMoment, "id">) => `moment-${moment.id}`;
 export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment-") ? cut.slice("moment-".length) : null);
@@ -108,13 +123,21 @@ function storyboardOf(vod: string): Promise<Storyboard | null> {
   return found;
 }
 
+// One object per stretch, so a thumbnail drawn from it isn't drawn again each time the parts are loaded.
+const sourcesMade = new Map<string, ThumbSources>();
 export function sourcesOf(vod: string | null, start: number, end: number): ThumbSources {
-  return {
-    span: vod && end > start ? { start, end } : null,
-    storyboard: () => (vod ? storyboardOf(vod) : Promise.resolve(null)),
-    frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
-    picture: (id) => pictureOf(id),
-  };
+  const key = `${vod}:${start}:${end}`;
+  let found = sourcesMade.get(key);
+  if (!found) {
+    found = {
+      span: vod && end > start ? { start, end } : null,
+      storyboard: () => (vod ? storyboardOf(vod) : Promise.resolve(null)),
+      frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
+      picture: (id) => pictureOf(id),
+    };
+    sourcesMade.set(key, found);
+  }
+  return found;
 }
 
 /** How a part is getting on, in a few words. */

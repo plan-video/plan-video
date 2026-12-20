@@ -175,7 +175,7 @@ export const publishVodPart = defineTool({
     thumbnail: z
       .string()
       .optional()
-      .describe("A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail."),
+      .describe("A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB). Left out, YouTube picks it."),
     madeForKids: z.boolean().optional().describe("Whether it's made for children, as YouTube asks. Default false."),
     tags: z.array(z.string().max(100)).max(100).optional(),
   }),
@@ -186,7 +186,7 @@ export const publishVodPart = defineTool({
     youtube: z.string().describe("The YouTube channel it goes to."),
     privacy: z.enum(["public", "unlisted", "private"]),
     when: z.string().describe("When it goes out: a day and time in the dashboard time zone, or once it's cut."),
-    thumbnail: z.enum(["template", "picture", "youtube"]),
+    thumbnail: z.enum(["picture", "youtube"]),
     streamsLeft: z.int(),
     note: z.string().optional(),
   }),

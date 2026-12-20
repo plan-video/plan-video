@@ -388,7 +388,7 @@ var publishVodPart = defineTool({
     account: z2.string().optional().describe("A YouTube account id from vod_streams. Defaults to the channel's, or the only one connected."),
     day: z2.string().optional().describe("YYYY-MM-DD in the dashboard time zone. Pass with time, or leave both out to send it once it's cut."),
     time: z2.string().optional().describe("HH:MM in that time zone, 24-hour."),
-    thumbnail: z2.string().optional().describe("A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB), or youtube to let YouTube pick. Defaults to the channel's thumbnail."),
+    thumbnail: z2.string().optional().describe("A picture from the media library by media id, such as media:2f9c1e (a JPEG or PNG up to 2 MB). Left out, YouTube picks it."),
     madeForKids: z2.boolean().optional().describe("Whether it's made for children, as YouTube asks. Default false."),
     tags: z2.array(z2.string().max(100)).max(100).optional()
   }),
@@ -399,7 +399,7 @@ var publishVodPart = defineTool({
     youtube: z2.string().describe("The YouTube channel it goes to."),
     privacy: z2.enum(["public", "unlisted", "private"]),
     when: z2.string().describe("When it goes out: a day and time in the dashboard time zone, or once it's cut."),
-    thumbnail: z2.enum(["template", "picture", "youtube"]),
+    thumbnail: z2.enum(["picture", "youtube"]),
     streamsLeft: z2.int(),
     note: z2.string().optional()
   })
@@ -2638,11 +2638,9 @@ function createVodTools(backend) {
         at = { day: args.day, start: time, timeZone: studio.timeZone };
       }
       const asked = args.thumbnail?.trim();
-      let choice = channel.settings.thumbnail !== null && channel.settings.thumbnail !== false ? { kind: "template" } : null;
-      if (asked === "youtube") choice = null;
-      else if (asked === "template") choice = { kind: "template" };
-      else if (asked?.startsWith("media:") && asked.length > 6) choice = { kind: "media", id: asked.slice(6) };
-      else if (asked) throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
+      let media = null;
+      if (asked?.startsWith("media:") && asked.length > 6) media = asked.slice(6);
+      else if (asked && asked !== "youtube") throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
       if (!studio.counted.includes(part.vod) && studio.counted.length >= studio.allowance) {
         throw new DapiError("unsupported", studio.ever ? "Free's one stream to try is sent. Paid plans send more each month." : `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
       }
@@ -2651,13 +2649,9 @@ function createVodTools(backend) {
       if (backend.confirm && !await backend.confirm({ post, youtube: account.handle, stretch, stream: part.stream.title ?? "" })) {
         throw new DapiError("canceled", "The person didn't confirm in plan.video, so nothing was sent. Ask them before trying again.");
       }
-      let thumbnail = "youtube";
-      let note;
-      if (choice) {
-        if (await backend.thumbnail(part, channel, choice)) thumbnail = choice.kind === "media" ? "picture" : "template";
-        else note = "The channel's thumbnail template is drawn in plan.video's own page, so YouTube picks this video's thumbnail. Pass a picture from the media library to choose one.";
-      }
-      await backend.queuePart(part.id, { ...post, thumbnail: thumbnail !== "youtube" });
+      if (media) await backend.thumbnail(part, media);
+      const thumbnail = media ? "picture" : "youtube";
+      await backend.queuePart(part.id, { ...post, thumbnail: !!media });
       return {
         part: part.id,
         post: `vod${part.id.replace(/-/g, "")}`,
@@ -2667,7 +2661,7 @@ function createVodTools(backend) {
         when: at ? `${at.day} ${at.start} (${at.timeZone})` : "As soon as it's cut from the stream.",
         thumbnail,
         streamsLeft: streamsLeft(studio, part.vod),
-        ...note || unverified ? { note: [unverified, note].filter(Boolean).join(" ") } : {}
+        ...unverified ? { note: unverified } : {}
       };
     }
   };
@@ -2708,14 +2702,12 @@ function vodBackend(store, scope, now, site) {
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
     longUploads: async (account) => (await store.network(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
-    async thumbnail(part, _channel, choice) {
-      if (choice.kind === "template") return false;
-      const item = scope.library.find((found) => found.id === choice.id);
+    async thumbnail(part, media) {
+      const item = scope.library.find((found) => found.id === media);
       if (!item) throw new DapiError("not-found", "That picture isn't in the media library. Find one with list_media.");
       if (item.kind !== "image" || !/^image\/(jpeg|png)$/.test(item.type)) throw new DapiError("invalid-input", "YouTube takes JPEG or PNG thumbnails.");
       if (item.size > THUMBNAIL_BYTES) throw new DapiError("invalid-input", "YouTube takes thumbnails up to 2 MB. Pick a smaller picture.");
       await store.vodThumbnail(workspace, part.id, item.id);
-      return true;
     },
     facts(part, channel, parts) {
       const siblings = parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);

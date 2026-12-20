@@ -99,7 +99,7 @@ import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
 import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
-import { designOf, photosOf, thumbnailJpeg, turnOf, type ThumbDesign, type ThumbInput, type ThumbPicture } from "@/lib/vod-thumbnail";
+import { designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
 import { PageToggle } from "@/components/dashboard/page-toggle";
@@ -232,8 +232,8 @@ type VodDraft = {
   part: VodPart;
   channel: VodChannel;
   facts: TitleFacts;
-  /** This video's thumbnail, starting from the channel's; null when the channel lets YouTube pick. */
-  template: ThumbDesign | null;
+  /** This video's thumbnail design, as its template is set up until it's changed for this video. */
+  template: VodThumb | null;
   /** Where the video stands among its channel's, for the photo Auto takes. */
   turn: number;
   thumb: "template" | "upload" | "none";
@@ -680,7 +680,7 @@ const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.
 type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
   youtube: Composer["settings"]["youtube"];
   account: string | null;
-  template: ThumbDesign | null;
+  template: VodThumb | null;
   thumb: VodDraft["thumb"];
 };
 const keptKey = (part: string) => `plan.vod-draft.${part}`;
@@ -689,7 +689,7 @@ function keptVod(part: string): KeptVod | null {
   try {
     const kept = JSON.parse(sessionStorage.getItem(keptKey(part)) ?? "null") as KeptVod | null;
     // Kept before the design gained a part, it's brought up to date as a saved one is.
-    return kept && { ...kept, template: kept.template && designOf(kept.template) };
+    return kept && { ...kept, template: kept.template && thumbOf(kept.template) };
   } catch {
     return null;
   }
@@ -728,7 +728,6 @@ async function openVodPart(id: string) {
   if (hasContent() && contentMark() !== savedMark && !confirm(t("Put this part in place of the post you're writing?"))) return;
   const settings = settingsOf(channel);
   const facts = factsOf(part, channel, parts);
-  const template = settings.thumbnail === null ? null : designOf(settings.thumbnail);
   const held = parts.flatMap((other) => {
     const at = other.id !== part.id && (other.state === "waiting" || other.state === "cutting") ? other.post?.at : null;
     const moment = at ? momentOf(at.day, at.start, at.timeZone) : null;
@@ -760,9 +759,9 @@ async function openVodPart(id: string) {
         part,
         channel,
         facts,
-        template: kept && template ? kept.template : template,
+        template: kept?.template ?? starterOf(settings),
         turn: turnOf(part, parts),
-        thumb: kept && template ? kept.thumb : template ? "template" : "none",
+        thumb: kept?.thumb ?? "none",
         drawn: null,
         upload: null,
         held,
@@ -1946,15 +1945,14 @@ function VodPartCard(props: { draft: VodDraft }) {
   );
 }
 
-const ThumbnailEditor = lazy(() => import("@/components/vods/thumbnail-editor").then((module) => ({ default: module.ThumbnailEditor })));
+const ThumbStudio = lazy(() => import("@/components/vods/thumb-studio").then((module) => ({ default: module.ThumbStudio })));
 
-/** One video's thumbnail on a page of its own; changes stay with this video unless kept for every one. */
+/** One video's thumbnail on a page of its own. */
 function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
-  const [keeping, setKeeping] = createSignal(false);
   const input = createMemo(() => vodInput(props.draft));
   onCleanup(() => void redrawVod());
 
-  const change = (design: ThumbDesign) =>
+  const change = (design: VodThumb) =>
     batch(() => {
       if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
       setPost("vod", "drawn", null);
@@ -1965,43 +1963,24 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
     setPost("vod", "channel", "settings", "pictures", pictures);
     void saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), pictures } }).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
   };
-  const keepForEvery = async () => {
-    const channel = props.draft.channel;
-    const design = structuredClone(unwrap(props.draft.template));
-    if (!design) return;
-    setKeeping(true);
-    try {
-      await saveChannel(channel.id, { settings: { ...structuredClone(unwrap(channel.settings)), thumbnail: design } });
-      setPost("vod", "channel", "settings", "thumbnail", design);
-      toast.success(t("{name}'s videos now start with this thumbnail.", { name: channel.twitch_name || channel.twitch_login }));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setKeeping(false);
-    }
-  };
 
   return (
     <main class="flex min-w-0 flex-1 flex-col">
       <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
       <Show when={props.draft.template}>
         {(design) => (
-          <ThumbnailEditor
+          <ThumbStudio
             design={design()}
             input={input()}
             suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
             pictures={props.draft.channel.settings.pictures ?? []}
+            designs={designsOf(props.draft.channel.settings)}
             onChange={change}
             onPictures={keepPictures}
             footer={
-              <>
-                <Button variant="secondary" class="h-9 px-3.5 text-[14px]" disabled={keeping()} onClick={() => void keepForEvery()}>
-                  {t("Use for every video")}
-                </Button>
-                <Button class="h-9 px-3.5 text-[14px]" onClick={() => props.onBack()}>
-                  {t("Done")}
-                </Button>
-              </>
+              <Button class="h-9 px-3.5 text-[14px]" onClick={() => props.onBack()}>
+                {t("Done")}
+              </Button>
             }
           />
         )}

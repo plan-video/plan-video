@@ -2,12 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// VOD Studio's tools for the dashboard Assistant, with the tab's sign-in: the same calls VOD Studio's page makes,
-// and the channel's thumbnail template drawn here as New post draws it.
+// VOD Studio's tools for the dashboard Assistant, with the tab's sign-in: the same calls VOD Studio's page makes.
 
 import { DapiError, type ToolArgs } from "@plan.video/dapi";
 
-import { factsOf, sourcesOf } from "@/components/vods/vod-shared";
+import { factsOf } from "@/components/vods/vod-shared";
 import { createVodTools, type VodBackend } from "@/dapi/vods";
 import { isSoon } from "@/lib/agent-confirm";
 import { connectionsFor } from "@/lib/social-connections";
@@ -28,9 +27,7 @@ import {
   uploadThumbnail,
   youtubeLongUploads,
   type VodChannel,
-  type VodPart,
 } from "@/lib/vod-studio";
-import { designOf, photosOf, thumbnailJpeg, turnOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import type { ToolContext } from "@/dapi/handler";
@@ -39,16 +36,14 @@ function backend(ctx: ToolContext): VodBackend {
   const person = ctx.app.requireUser("Sign in to use VOD Studio.").id;
   const workspace = activeWorkspaceId();
   if (isSharedId(workspace)) throw new DapiError("unsupported", "VOD Studio works in your own workspaces. Switch to one of yours, then try again.");
-  // Full channels, for drawing a template; the tools see them through studio().
+  // Full channels, for a part's title facts; the tools see them through studio().
   const channels = new Map<string, VodChannel>();
-  let parts: VodPart[] = [];
   return {
     async studio() {
       const found = await loadChannels(workspace);
       for (const channel of found) channels.set(channel.id, channel);
       const ids = found.map((channel) => channel.id);
       const [loadedParts, streams, month] = await Promise.all([loadParts(ids), loadStreams(ids), monthOfStreams(person)]);
-      parts = loadedParts;
       const moments = await loadMoments(streams.map((stream) => stream.id));
       return {
         timeZone: timeZone(),
@@ -91,25 +86,12 @@ function backend(ctx: ToolContext): VodBackend {
         },
       });
     },
-    async thumbnail(part, studioChannel, choice) {
-      if (choice.kind === "media") {
-        const file = await ctx.media?.(`media:${choice.id}`);
-        if (!file) throw new DapiError("not-found", "That picture isn't in the media library.");
-        if (!/^image\/(jpeg|png)$/.test(file.type)) throw new DapiError("invalid-input", "YouTube takes JPEG or PNG thumbnails.");
-        if (file.size > 2 * 1024 ** 2) throw new DapiError("invalid-input", "YouTube takes thumbnails up to 2 MB. Pick a smaller picture.");
-        await uploadThumbnail(part.id, file);
-        return true;
-      }
-      const channel = channels.get(studioChannel.id);
-      if (!channel) return false;
-      const jpeg = await thumbnailJpeg(designOf(channel.settings.thumbnail), {
-        facts: factsOf(part, channel, parts),
-        sources: sourcesOf(part.vod, part.start_s, part.end_s),
-        photos: photosOf(channel.settings.pictures).map((one) => one.id),
-        turn: turnOf(part, parts),
-      });
-      await uploadThumbnail(part.id, jpeg);
-      return true;
+    async thumbnail(part, media) {
+      const file = await ctx.media?.(`media:${media}`);
+      if (!file) throw new DapiError("not-found", "That picture isn't in the media library.");
+      if (!/^image\/(jpeg|png)$/.test(file.type)) throw new DapiError("invalid-input", "YouTube takes JPEG or PNG thumbnails.");
+      if (file.size > 2 * 1024 ** 2) throw new DapiError("invalid-input", "YouTube takes thumbnails up to 2 MB. Pick a smaller picture.");
+      await uploadThumbnail(part.id, file);
     },
     facts: (part, channel, all) => factsOf(part, channels.get(channel.id) ?? null, all),
     now: () => Date.now(),

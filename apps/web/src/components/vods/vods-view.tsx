@@ -48,18 +48,21 @@ import {
   type VodSettings,
   type VodStream,
 } from "@/lib/vod-studio";
+import { designName, designsOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
-import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, useVods, type VodContext, type VodTab } from "./vod-shared";
+import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
 import { StreamFound } from "./vod-moments";
 import { VodStreamView } from "./vod-stream";
+import { VodThumbnails } from "./vod-thumbnails";
 import { wakeVodNews } from "./vod-news";
 
 const TABS: { id: VodTab; label: () => string }[] = [
   { id: "publish", label: () => t("To publish") },
   { id: "streams", label: () => t("Streams") },
+  { id: "thumbnails", label: () => t("Thumbnails") },
 ];
 /** While a part is on its way it's looked at this often; otherwise only for new suggestions. */
 const BUSY_EVERY_MS = 5000;
@@ -93,7 +96,7 @@ function rememberChannel(space: string, id: string) {
 /** VOD Studio's channels, parts and allowance, for its own page and for its page in Settings. */
 export function createVods() {
   const auth = useAuth();
-  const [params, setParams] = useSearchParams<{ dashboard?: string; tab?: string; channel?: string; stream?: string; cut?: string; at?: string }>();
+  const [params, setParams] = useSearchParams<{ dashboard?: string; tab?: string; channel?: string; stream?: string; cut?: string; design?: string; at?: string }>();
   const userId = () => auth.user()?.id;
   const workspace = () => activeWorkspaceId();
   const [channels, setChannels] = createSignal<VodChannel[]>([]);
@@ -176,11 +179,12 @@ export function createVods() {
   // Settings only changes which channel it shows; anything else opens VOD Studio.
   const go: VodContext["go"] = (next) =>
     setParams({
-      ...(next.tab !== undefined || next.stream || next.cut ? { dashboard: "vods" } : {}),
+      ...(next.tab !== undefined || next.stream || next.cut || next.design ? { dashboard: "vods" } : {}),
       tab: next.tab === undefined ? params.tab : next.tab === "publish" ? undefined : next.tab,
       channel: next.channel === undefined ? params.channel : (next.channel ?? undefined),
       stream: next.stream === undefined ? (next.tab ? undefined : params.stream) : (next.stream ?? undefined),
       cut: next.cut === undefined ? undefined : (next.cut ?? undefined),
+      design: next.design ?? undefined,
       at: next.at ?? undefined,
     });
 
@@ -236,10 +240,11 @@ export function createVods() {
 }
 
 export function DashboardVodsView() {
-  const [params] = useSearchParams<{ tab?: string; stream?: string; cut?: string }>();
+  const [params] = useSearchParams<{ tab?: string; stream?: string; cut?: string; design?: string }>();
   const { context, loaded, failure, add } = createVods();
   const { channels, channel, parts, workspace, go } = context;
-  const tab = (): VodTab => (params.tab === "streams" ? "streams" : "publish");
+  const tab = (): VodTab => (params.tab === "streams" || params.tab === "thumbnails" ? params.tab : "publish");
+  const design = () => (tab() === "thumbnails" && params.design ? (designsOf(settingsOf(channel())).find((one) => one.id === params.design) ?? null) : null);
 
   const waiting = createMemo(() => {
     const here = parts().filter((part) => part.channel_id === channel()?.id);
@@ -250,6 +255,8 @@ export function DashboardVodsView() {
   const streamName = () => (streamDetail.state === "ready" && streamDetail()?.stream.title) || t("Stream");
   const crumbs = () => {
     const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ stream: null }) }];
+    const open = design();
+    if (open) return [...list, { label: t("Thumbnails"), onClick: () => go({ tab: "thumbnails" }) }, { label: designName(open.design) }];
     if (!params.stream) return list;
     return params.cut ? [...list, { label: streamName(), onClick: () => go({ cut: null }) }, { label: params.cut === "new" ? t("Add a part") : momentOfCut(params.cut) ? t("Moment") : t("Change its start and end") }] : [...list, { label: streamName() }];
   };
@@ -260,7 +267,7 @@ export function DashboardVodsView() {
         <DashboardPageHeader
           crumbs={crumbs()}
           nav={
-            <Show when={channels().length && !params.stream}>
+            <Show when={channels().length && !params.stream && !design()}>
               <div role="tablist" class="flex min-w-0 items-center gap-0.5 overflow-x-auto">
                 <For each={TABS}>
                   {(entry) => (
@@ -314,6 +321,9 @@ export function DashboardVodsView() {
           </Match>
           <Match when={tab() === "streams"}>
             <VodStreams />
+          </Match>
+          <Match when={tab() === "thumbnails"}>
+            <VodThumbnails />
           </Match>
           <Match when={true}>
             <VodInbox />

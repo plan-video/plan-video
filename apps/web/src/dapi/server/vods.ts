@@ -13,7 +13,7 @@ import type { AgentContext } from "./posts";
 import type { LongUploads } from "@/lib/vod-rules";
 import type { HeardWord, QueuedPost, SaidAt, StreamFacts, TwitchBroadcast, VodMoment, VodPart, VodStream } from "@/lib/vod-studio";
 
-/** agent_vod_studio's answer: a channel's settings carry only whether it has a thumbnail template. */
+/** agent_vod_studio's answer. */
 export type AgentVodStudio = {
   channels: VodStudioChannel[];
   parts: VodPart[];
@@ -75,14 +75,12 @@ export function vodBackend(store: VodStore, scope: AgentContext, now: number, si
     savePart: (channel, vod, stream, part) => store.saveVodPart(workspace, channel, vod, stream, part),
     queuePart: (part, post) => store.queueVodPart(workspace, part, post),
     longUploads: async (account) => (await store.network<{ longUploads: LongUploads }>(scope, "youtube/long-uploads", { connectionId: account })).longUploads,
-    async thumbnail(part, _channel, choice) {
-      if (choice.kind === "template") return false;
-      const item = scope.library.find((found) => found.id === choice.id);
+    async thumbnail(part, media) {
+      const item = scope.library.find((found) => found.id === media);
       if (!item) throw new DapiError("not-found", "That picture isn't in the media library. Find one with list_media.");
       if (item.kind !== "image" || !/^image\/(jpeg|png)$/.test(item.type)) throw new DapiError("invalid-input", "YouTube takes JPEG or PNG thumbnails.");
       if (item.size > THUMBNAIL_BYTES) throw new DapiError("invalid-input", "YouTube takes thumbnails up to 2 MB. Pick a smaller picture.");
       await store.vodThumbnail(workspace, part.id, item.id);
-      return true;
     },
     facts(part, channel, parts) {
       const siblings = parts.filter((other) => other.vod === part.vod && other.channel_id === part.channel_id && other.state !== "dismissed").sort((a, b) => a.start_s - b.start_s);

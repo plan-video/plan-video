@@ -16,9 +16,9 @@ import { fillTemplate, FIND_GAMES, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, 
 
 import type { HeardWord, QueuedPost, SaidAt, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
 
-/** A channel as the tools need it: of its thumbnail template, only whether it has one. */
+/** A channel as the tools need it. */
 export type VodStudioChannel = Pick<VodChannel, "id" | "twitch_login" | "twitch_name" | "automatic"> & {
-  settings: Pick<VodSettings, "account" | "title" | "description" | "privacy"> & { thumbnail?: unknown };
+  settings: Pick<VodSettings, "account" | "title" | "description" | "privacy">;
 };
 
 /** Everything VOD Studio keeps for the person in this workspace. */
@@ -36,8 +36,6 @@ export type VodStudio = {
   ever: boolean;
 };
 
-export type ThumbnailChoice = { kind: "template" } | { kind: "media"; id: string };
-
 /** What a part is about to be sent as, for the person's yes. */
 export type VodSend = { post: QueuedPost; youtube: string; stretch: string; stream: string };
 
@@ -50,8 +48,8 @@ export interface VodBackend {
   findWords(stream: string, find: string): Promise<{ matches: SaidAt[]; more: boolean }>;
   wordsIn(stream: string, from: number, to: number): Promise<HeardWord[]>;
   savePart(channel: string, vod: string, stream: StreamFacts, part: { id?: string; start: number; end: number; label: string }): Promise<string>;
-  /** Puts the thumbnail where the part's upload finds it; false when it can't be drawn here (a template, with no tab). */
-  thumbnail(part: VodPart, channel: VodStudioChannel, choice: ThumbnailChoice): Promise<boolean>;
+  /** Puts a picture of the media library where the part's upload finds it, as its thumbnail. */
+  thumbnail(part: VodPart, media: string): Promise<void>;
   queuePart(part: string, post: QueuedPost): Promise<void>;
   /** Whether a YouTube account may post videos over 15 minutes. */
   longUploads(account: string): Promise<LongUploads>;
@@ -370,13 +368,11 @@ export function createVodTools(backend: VodBackend) {
         at = { day: args.day, start: time, timeZone: studio.timeZone };
       }
 
+      // A thumbnail template is filled in for each video as it's published in VOD Studio, which an agent doesn't do.
       const asked = args.thumbnail?.trim();
-      // No design saved yet means the default template; null means YouTube's, as Settings has it.
-      let choice: ThumbnailChoice | null = channel.settings.thumbnail !== null && channel.settings.thumbnail !== false ? { kind: "template" } : null;
-      if (asked === "youtube") choice = null;
-      else if (asked === "template") choice = { kind: "template" };
-      else if (asked?.startsWith("media:") && asked.length > 6) choice = { kind: "media", id: asked.slice(6) };
-      else if (asked) throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
+      let media: string | null = null;
+      if (asked?.startsWith("media:") && asked.length > 6) media = asked.slice(6);
+      else if (asked && asked !== "youtube") throw new DapiError("invalid-input", "Pass thumbnail as a media id from list_media, such as media:2f9c1e, or youtube.");
       if (!studio.counted.includes(part.vod) && studio.counted.length >= studio.allowance) {
         throw new DapiError("unsupported", studio.ever ? "Free's one stream to try is sent. Paid plans send more each month." : `This month's ${studio.allowance} streams are sent. More come with a bigger plan, or next month.`);
       }
@@ -387,14 +383,10 @@ export function createVodTools(backend: VodBackend) {
         throw new DapiError("canceled", "The person didn't confirm in plan.video, so nothing was sent. Ask them before trying again.");
       }
 
-      let thumbnail: "template" | "picture" | "youtube" = "youtube";
-      let note: string | undefined;
-      if (choice) {
-        if (await backend.thumbnail(part, channel, choice)) thumbnail = choice.kind === "media" ? "picture" : "template";
-        else note = "The channel's thumbnail template is drawn in plan.video's own page, so YouTube picks this video's thumbnail. Pass a picture from the media library to choose one.";
-      }
+      if (media) await backend.thumbnail(part, media);
+      const thumbnail = media ? "picture" : "youtube";
 
-      await backend.queuePart(part.id, { ...post, thumbnail: thumbnail !== "youtube" });
+      await backend.queuePart(part.id, { ...post, thumbnail: !!media });
       return {
         part: part.id,
         post: `vod${part.id.replace(/-/g, "")}`,
@@ -404,7 +396,7 @@ export function createVodTools(backend: VodBackend) {
         when: at ? `${at.day} ${at.start} (${at.timeZone})` : "As soon as it's cut from the stream.",
         thumbnail,
         streamsLeft: streamsLeft(studio, part.vod),
-        ...(note || unverified ? { note: [unverified, note].filter(Boolean).join(" ") } : {}),
+        ...(unverified ? { note: unverified } : {}),
       };
     },
   };
