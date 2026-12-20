@@ -1127,10 +1127,10 @@ var PLANS = [
     accounts: 3,
     captionHours: 0.25,
     clipScans: 1,
-    vodStreams: 2,
+    vodStreams: 1,
     features: [
       msg("Clip Studio, 1 stream to try"),
-      msg("VOD Studio, 2 streams a month"),
+      msg("VOD Studio, 1 stream a month"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),

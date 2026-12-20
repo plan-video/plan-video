@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 import { expect, test } from "vitest";
 import { PLANS, TRIAL_VOD_STREAMS, currencyFor, planPrice, setCurrency, trialFits } from "./plans";
@@ -36,10 +36,13 @@ test("a rupee charge above UPI's ₹15,000 starts without a trial", () => {
 });
 
 test("VOD Studio's streams a month are the ones the database allows", () => {
-  const sql = readFileSync(new URL("../../../../supabase/migrations/20261217120000_vod_studio.sql", import.meta.url), "utf8");
-  const allowance = sql.slice(sql.indexOf("create function private.vod_allowance"), sql.indexOf("$$;", sql.indexOf("create function private.vod_allowance")));
+  const folder = new URL("../../../../supabase/migrations/", import.meta.url);
+  const latest = readdirSync(folder).sort().filter((name) => readFileSync(new URL(name, folder), "utf8").includes("function private.vod_allowance")).at(-1)!;
+  const sql = readFileSync(new URL(latest, folder), "utf8");
+  const start = sql.indexOf("function private.vod_allowance");
+  const allowance = sql.slice(start, sql.indexOf("$$;", start));
   const [, free, creator, pro, agency] = /when 1 then (\d+) when 2 then (\d+) when 3 then (\d+) else (\d+)/.exec(allowance) ?? [];
   expect(PLANS.map((plan) => plan.vodStreams)).toEqual([free, creator, pro, agency].map(Number));
   expect(allowance).toContain(`least(${TRIAL_VOD_STREAMS}, x)`);
-  for (const plan of PLANS) expect(plan.features).toContain(`VOD Studio, ${plan.vodStreams} streams a month`);
+  for (const plan of PLANS) expect(plan.features).toContain(`VOD Studio, ${plan.vodStreams} ${plan.vodStreams === 1 ? "stream" : "streams"} a month`);
 });

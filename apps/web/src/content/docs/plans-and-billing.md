@@ -13,7 +13,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
 | Voiceover a month | 1 minute | 20 minutes | 50 minutes | 100 minutes |
 | Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
-| Streams sent to YouTube by [VOD Studio](/docs/vod-studio) | 2 a month | 30 a month | 100 a month | 200 a month |
+| Streams sent to YouTube by [VOD Studio](/docs/vod-studio) | 1 a month | 30 a month | 100 a month | 200 a month |
 | YouTube uploads a day | 3 | 50 | 100 | 200 |
 | X | No | Yes | Yes | Yes |
 | Posts to X a month | | 150, 10 with links | 400, 25 with links | 800, 40 with links |

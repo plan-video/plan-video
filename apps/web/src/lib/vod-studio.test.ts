@@ -168,7 +168,7 @@ describe("vodsOut", () => {
   const now = new Date("2026-12-20T12:00:00Z");
 
   it("offers Free a plan, and a paid plan the next one up once the month resets", () => {
-    expect(vodsOut(2, 1, null, now)).toEqual({ code: "vods_free_spent", allowance: 2 });
+    expect(vodsOut(1, 1, null, now)).toEqual({ code: "vods_free_spent", allowance: 1 });
     expect(vodsOut(30, 2, null, now)).toEqual({ code: "vods_month_spent", allowance: 30, resets: "2027-01-01T00:00:00.000Z" });
   });
 
