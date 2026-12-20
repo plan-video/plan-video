@@ -5140,5 +5140,12 @@
   "{title} couldn't be cut": "Impossibile tagliare {title}",
   "{count} updates in VOD Studio": "{count} novità in VOD Studio",
   "{count, plural, one {# video} other {# videos}}": "{count, plural, one {# video} other {# video}}",
-  "Chapters": "Capitoli"
+  "Chapters": "Capitoli",
+  "free trial": "prova gratuita",
+  "to try": "per provare",
+  "Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.": "Creator aggiunge post illimitati, la pubblicazione su X e {count} live al mese in Clip Studio e VOD Studio.",
+  "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Ogni live in cui cerchi clip conta una volta. Con le parole clip attive, plan.video ascolta tutta la live, e il tempo di ascolto si consuma più in fretta.",
+  "Listening time": "Tempo di ascolto",
+  "Captions and voiceover": "Sottotitoli e voce fuori campo",
+  "Monthly allowances start again on {date}.": "Le quote mensili ripartono il {date}."
 }

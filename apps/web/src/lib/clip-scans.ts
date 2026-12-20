@@ -12,9 +12,9 @@ const SCAN_SECONDS = 36 * 60;
 
 /**
  * `monthly`: a paid plan's streams this month; otherwise Free's one stream, or a free trial's on top of it,
- * which never come back. `listenLeft` is the stream listening left, in seconds, which clip words use up faster.
+ * which never come back. `listenLeft` of `listenMost` is the stream listening left, in seconds, which clip words use up faster.
  */
-export type ClipScans = { allowance: number; left: number; trial: boolean; monthly: boolean; listenLeft: number };
+export type ClipScans = { allowance: number; left: number; trial: boolean; monthly: boolean; listenLeft: number; listenMost: number };
 
 /** UTC months, as clip_scans and scan_usage key them. */
 const thisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
@@ -35,7 +35,7 @@ export async function clipScans(userId: string, level: number): Promise<ClipScan
     ]);
     if (scans.error || heard.error) return null;
     const listenLeft = Math.max(0, allowance * SCAN_SECONDS - Number(heard.data?.seconds ?? 0));
-    return { allowance, left: Math.max(0, allowance - (scans.count ?? 0)), trial, monthly: true, listenLeft };
+    return { allowance, left: Math.max(0, allowance - (scans.count ?? 0)), trial, monthly: true, listenLeft, listenMost: allowance * SCAN_SECONDS };
   }
   const allowance = trial ? free + TRIAL_CLIP_SCANS : free;
   const [scans, heard] = await Promise.all([
@@ -44,5 +44,5 @@ export async function clipScans(userId: string, level: number): Promise<ClipScan
   ]);
   if (scans.error || heard.error) return null;
   const listenLeft = Math.max(0, allowance * SCAN_SECONDS - Number(heard.data?.seconds ?? 0));
-  return { allowance, left: Math.max(0, allowance - (scans.count ?? 0)), trial, monthly: false, listenLeft };
+  return { allowance, left: Math.max(0, allowance - (scans.count ?? 0)), trial, monthly: false, listenLeft, listenMost: allowance * SCAN_SECONDS };
 }

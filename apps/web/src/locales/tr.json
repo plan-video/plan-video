@@ -5138,5 +5138,12 @@
   "{title} couldn't be cut": "{title} kesilemedi",
   "{count} updates in VOD Studio": "VOD Studio'da {count} yenilik",
   "{count, plural, one {# video} other {# videos}}": "{count, plural, other {# video}}",
-  "Chapters": "Bölümler"
+  "Chapters": "Bölümler",
+  "free trial": "ücretsiz deneme",
+  "to try": "denemek için",
+  "Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.": "Creator sınırsız gönderi, X'te paylaşım ve Clip Studio ile VOD Studio'da ayda {count} yayın ekler.",
+  "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Klip aradığınız her yayın bir kez sayılır. Klip sözcükleri açıkken plan.video yayının tamamını dinler ve dinleme süresi daha hızlı biter.",
+  "Listening time": "Dinleme süresi",
+  "Captions and voiceover": "Altyazı ve seslendirme",
+  "Monthly allowances start again on {date}.": "Aylık haklar {date} tarihinde yeniden başlar."
 }

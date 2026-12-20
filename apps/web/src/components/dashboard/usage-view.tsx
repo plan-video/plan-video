@@ -3,21 +3,24 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { Match, Show, Switch, createEffect, createResource, onMount, type JSX } from "solid-js";
+import { Match, Show, Switch, createEffect, createResource, onMount, type JSX, type Resource } from "solid-js";
 
 import { hydrateCalendar, monthlySends, scheduledLimitHere } from "@/components/calendar/store";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { CLOSED_VIEWS } from "@/components/dashboard/types";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { captionSecondsUsed, captionsResetDay } from "@/lib/caption-allowance";
+import { clipScans } from "@/lib/clip-scans";
 import { voiceAllowance, voiceCharactersUsed, voiceSeconds } from "@/lib/voiceover";
 import { cloudEnabled, cloudUsage } from "@/lib/cloud-storage";
 import { intlLocale, t } from "@/lib/i18n";
 import { MONTH_MS, sentPosts } from "@/lib/monthly-posts";
-import { TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
+import { PLANS, TRIAL_CAPTION_HOURS, accountsLimit, planOfLevel } from "@/lib/plans";
 import { publisherUsage, type PublisherUsage } from "@/lib/publishing";
 import { connectedAccountCount, loadSocialConnections } from "@/lib/social-connections";
 import { formatBytes } from "@/lib/social-media";
+import { monthOfStreams } from "@/lib/vod-studio";
 import { activeScope } from "@/lib/workspaces";
 
 import { DashboardScrollView, DashboardSurfaceSection } from "./shared";
@@ -85,43 +88,6 @@ function UpgradeRow(props: { text: string }) {
   );
 }
 
-function PostsSection(props: { free: boolean }) {
-  onMount(() => void hydrateCalendar());
-  const limit = scheduledLimitHere;
-  const sent = () => sentPosts().filter((at) => at > Date.now() - MONTH_MS).sort((a, b) => a - b);
-  const scheduled = () => monthlySends().filter((at) => at >= Date.now() && at < Date.now() + MONTH_MS).length;
-
-  return (
-    <DashboardSurfaceSection
-      title={t("Posts")}
-      description={
-        limit() !== undefined
-          ? t("The Free plan sends {count} posts a month across your accounts. A post to two accounts counts as two.", { count: limit()! })
-          : activeScope()
-            ? t("This workspace is on its owner's plan.")
-            : t("Your plan has no limit on posts.")
-      }
-    >
-      <Show when={limit()}>
-        {(most) => (
-          <>
-            <UsageRow
-              label={t("Posts")}
-              hint={t("last 30 days")}
-              used={sent().length}
-              most={most()}
-              note={sent().length >= most() ? freesUp(new Date(sent()[0]! + MONTH_MS).toISOString()) : scheduled() ? t("{count} more scheduled in the next 30 days", { count: count(scheduled()) }) : null}
-            />
-            <Show when={props.free}>
-              <UpgradeRow text={t("Creator has unlimited posts, and can post to X.")} />
-            </Show>
-          </>
-        )}
-      </Show>
-    </DashboardSurfaceSection>
-  );
-}
-
 function NetworksSection(props: { usage: PublisherUsage }) {
   const usage = () => props.usage;
   const note = (counted: { used: number; most: number; freesAt: string | null }) => (counted.most && counted.used >= counted.most && counted.freesAt ? freesUp(counted.freesAt) : null);
@@ -145,6 +111,58 @@ function NetworksSection(props: { usage: PublisherUsage }) {
   );
 }
 
+function PostsSection(props: { network: Resource<PublisherUsage>; onRetry: () => void }) {
+  onMount(() => void hydrateCalendar());
+  const network = props.network;
+  const limit = scheduledLimitHere;
+  const sent = () => sentPosts().filter((at) => at > Date.now() - MONTH_MS).sort((a, b) => a - b);
+  const scheduled = () => monthlySends().filter((at) => at >= Date.now() && at < Date.now() + MONTH_MS).length;
+
+  return (
+    <DashboardSurfaceSection
+      title={t("Posts")}
+      description={[
+        limit() !== undefined
+          ? t("The Free plan sends {count} posts a month across your accounts. A post to two accounts counts as two.", { count: limit()! })
+          : activeScope()
+            ? t("This workspace is on its owner's plan.")
+            : t("Your plan has no limit on posts."),
+        t("YouTube and X limit how often plan.video can post for you. These count every workspace you own."),
+      ].join(" ")}
+    >
+      <Show when={limit()}>
+        {(most) => (
+          <UsageRow
+            label={t("Posts")}
+            hint={t("last 30 days")}
+            used={sent().length}
+            most={most()}
+            note={sent().length >= most() ? freesUp(new Date(sent()[0]! + MONTH_MS).toISOString()) : scheduled() ? t("{count} more scheduled in the next 30 days", { count: count(scheduled()) }) : null}
+          />
+        )}
+      </Show>
+      <Switch>
+        <Match when={network.error}>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <p class="min-w-0 flex-1 text-xs text-muted-foreground">{network.error instanceof Error && network.error.message ? network.error.message : t("Usage isn't available right now.")}</p>
+            <Button variant="secondary" onClick={() => props.onRetry()}>
+              {t("Try again")}
+            </Button>
+          </div>
+        </Match>
+        <Match when={network.latest}>{(usage) => <NetworksSection usage={usage()} />}</Match>
+        <Match when={network.loading}>
+          <Pending />
+        </Match>
+      </Switch>
+    </DashboardSurfaceSection>
+  );
+}
+
+function Pending() {
+  return <span class="h-6 w-full animate-pulse rounded-md bg-accent" />;
+}
+
 export function DashboardUsageView() {
   const auth = useAuth();
   const userId = () => auth.user()?.id;
@@ -153,51 +171,99 @@ export function DashboardUsageView() {
   const plan = () => planOfLevel(auth.accessLevel());
   const free = () => auth.accessLevel() <= 1;
   const [network, { refetch }] = createResource(userId, () => publisherUsage());
-  const captionHours = () => (network.latest?.trial ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
+  const trial = () => !!network.latest?.trial;
+  const captionHours = () => (trial() ? Math.min(plan().captionHours, TRIAL_CAPTION_HOURS) : plan().captionHours);
   const [captions] = createResource(userId, (id) => captionSecondsUsed(id).catch(() => null));
   const [voice] = createResource(userId, (id) => voiceCharactersUsed(id).catch(() => null));
-  const voiceMost = () => voiceSeconds(voiceAllowance(auth.accessLevel(), !!network.latest?.trial));
+  const voiceMost = () => voiceSeconds(voiceAllowance(auth.accessLevel(), trial()));
   const [storage] = createResource(() => cloudEnabled || undefined, () => cloudUsage().catch(() => null));
+  const [scans] = createResource(
+    () => {
+      const id = userId();
+      return id ? { id, level: auth.accessLevel() } : undefined;
+    },
+    ({ id, level }) => clipScans(id, level).catch(() => null),
+  );
+  const [vods] = createResource(
+    () => {
+      const id = userId();
+      return id ? { id, level: auth.accessLevel() } : undefined;
+    },
+    ({ id }) => monthOfStreams(id).catch(() => null),
+  );
+  const scope = (monthly: boolean, onTrial: boolean) => (monthly ? t("this month") : onTrial ? t("free trial") : t("to try"));
 
   return (
     <DashboardScrollView>
-        <PostsSection free={free()} />
+      <DashboardSurfaceSection
+        title={t("{plan} plan", { plan: t(plan().name) })}
+        description={trial() ? t("During your free trial") : t("Monthly allowances start again on {date}.", { date: captionsResetDay() })}
+      >
+        <Show when={userId()}>
+          {(id) => (
+            <Show when={accountsLimit()}>
+              {(most) => <UsageRow label={t("Social accounts")} hint={t("all workspaces")} used={connectedAccountCount(id())} most={most()} />}
+            </Show>
+          )}
+        </Show>
+        <Show when={storage.latest}>
+          {(current) => (
+            <UsageRow
+              label={t("Cloud storage")}
+              used={current().used}
+              most={current().limit}
+              value={t("{used} of {limit}", { used: bytes(current().used), limit: bytes(current().limit) })}
+            />
+          )}
+        </Show>
+        <Show when={free()}>
+          <UpgradeRow text={t("Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.", { count: PLANS[1]!.clipScans })} />
+        </Show>
+      </DashboardSurfaceSection>
 
-        <DashboardSurfaceSection title={t("Posting limits")} description={t("YouTube and X limit how often plan.video can post for you. These count every workspace you own.")}>
-          <Switch>
-            <Match when={network.error}>
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <p class="min-w-0 flex-1 text-xs text-muted-foreground">{network.error instanceof Error && network.error.message ? network.error.message : t("Usage isn't available right now.")}</p>
-                <Button variant="secondary" onClick={() => void refetch()}>
-                  {t("Try again")}
-                </Button>
-              </div>
-            </Match>
-            <Match when={network.latest}>{(usage) => <NetworksSection usage={usage()} />}</Match>
-            <Match when={network.loading}>
-              <span class="h-6 w-full animate-pulse rounded-md bg-accent" />
-            </Match>
-          </Switch>
-        </DashboardSurfaceSection>
+      <PostsSection network={network} onRetry={() => void refetch()} />
 
-        <DashboardSurfaceSection title={t("{plan} plan", { plan: t(plan().name) })}>
-          <Show when={userId()}>
-            {(id) => (
-              <Show when={accountsLimit()}>
-                {(most) => <UsageRow label={t("Social accounts")} hint={t("all workspaces")} used={connectedAccountCount(id())} most={most()} />}
-              </Show>
+      <Show when={!CLOSED_VIEWS.includes("clips") && (scans.loading || scans.latest)}>
+        <DashboardSurfaceSection title="Clip Studio" description={t("Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.")}>
+          <Show when={scans.latest} fallback={<Pending />}>
+            {(now) => (
+              <>
+                <UsageRow
+                  label={t("Streams")}
+                  hint={scope(now().monthly, now().trial)}
+                  used={now().allowance - now().left}
+                  most={now().allowance}
+                />
+                <UsageRow
+                  label={t("Listening time")}
+                  hint={scope(now().monthly, now().trial)}
+                  used={now().listenMost - now().listenLeft}
+                  most={now().listenMost}
+                  value={t("{used} of {limit}", { used: duration(now().listenMost - now().listenLeft), limit: duration(now().listenMost) })}
+                />
+              </>
             )}
           </Show>
-          <Show when={storage.latest}>
-            {(current) => (
+        </DashboardSurfaceSection>
+      </Show>
+
+      <Show when={!CLOSED_VIEWS.includes("vods") && (vods.loading || vods.latest)}>
+        <DashboardSurfaceSection title="VOD Studio" description={t("A stream counts once, however many videos it's split into.")}>
+          <Show when={vods.latest} fallback={<Pending />}>
+            {(now) => (
               <UsageRow
-                label={t("Cloud storage")}
-                used={current().used}
-                most={current().limit}
-                value={t("{used} of {limit}", { used: bytes(current().used), limit: bytes(current().limit) })}
+                label={t("Streams")}
+                hint={scope(!now().ever && !trial(), trial())}
+                used={now().counted.length}
+                most={now().allowance}
               />
             )}
           </Show>
+        </DashboardSurfaceSection>
+      </Show>
+
+      <Show when={(captions.latest ?? null) !== null || (voice.latest ?? null) !== null}>
+        <DashboardSurfaceSection title={t("Captions and voiceover")}>
           <Show when={captions.latest !== undefined && captions.latest !== null}>
             <UsageRow
               label={t("Auto-captions")}
@@ -205,7 +271,6 @@ export function DashboardUsageView() {
               used={captions.latest ?? 0}
               most={captionHours() * 3600}
               value={t("{used} of {limit}", { used: duration(captions.latest ?? 0), limit: duration(captionHours() * 3600) })}
-              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
             />
           </Show>
           <Show when={voice.latest !== undefined && voice.latest !== null}>
@@ -215,10 +280,10 @@ export function DashboardUsageView() {
               used={voiceSeconds(voice.latest ?? 0)}
               most={voiceMost()}
               value={t("{used} of {limit}", { used: duration(voiceSeconds(voice.latest ?? 0)), limit: duration(voiceMost()) })}
-              note={network.latest?.trial ? t("During your free trial") : t("Resets on {date}", { date: captionsResetDay() })}
             />
           </Show>
         </DashboardSurfaceSection>
+      </Show>
     </DashboardScrollView>
   );
 }

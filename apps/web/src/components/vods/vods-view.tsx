@@ -98,7 +98,6 @@ export function createVods() {
   const [parts, setParts] = createSignal<VodPart[]>([]);
   const [streams, setStreams] = createSignal<VodStream[]>([]);
   const [moments, setMoments] = createSignal<VodMoment[]>([]);
-  const [used, setUsed] = createSignal(0);
   const [allowance, setAllowance] = createSignal(0);
   const [ever, setEver] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
@@ -121,7 +120,6 @@ export function createVods() {
       const old = before.get(part.id);
       return old && JSON.stringify(old) === JSON.stringify(part) ? old : part;
     }));
-    setUsed(month.counted.length);
     setAllowance(month.allowance);
     setEver(month.ever);
     setStreams(heard);
@@ -195,7 +193,6 @@ export function createVods() {
     streams,
     moments,
     refresh,
-    used,
     allowance,
     ever,
     go,

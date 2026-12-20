@@ -150,8 +150,6 @@ function ChannelSettings() {
     return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 } satisfies ThumbInput, suggest: "" };
   };
 
-  const used = () => Math.min(1, vods.used() / Math.max(1, vods.allowance()));
-
   return (
     <Show
       when={!editing()}
@@ -272,18 +270,6 @@ function ChannelSettings() {
             title={t("Visibility")}
             action={<div class="flex"><PageToggle label={t("Visibility")} options={PRIVACY} value={settings().privacy} onChange={(privacy: VodPrivacy) => void save({ privacy })} /></div>}
           />
-        </DashboardSurfaceSection>
-
-        <DashboardSurfaceSection title={vods.ever() ? t("Free plan") : t("This month")}>
-          <div class="flex flex-col gap-2">
-            <p class="text-xs text-foreground tabular-nums">
-              {vods.ever() ? t("{used} of 1 stream to try", { used: vods.used() }) : t("{used} of {allowance} streams", { used: vods.used(), allowance: vods.allowance() })}
-            </p>
-            <span class="block h-1 overflow-hidden rounded-full bg-foreground/10">
-              <span class="block h-full rounded-full bg-primary" style={{ width: `${Math.round(used() * 100)}%` }} />
-            </span>
-            <p class="text-xs text-muted-foreground">{t("A stream counts once, however many videos it's split into.")}</p>
-          </div>
         </DashboardSurfaceSection>
       </DashboardScrollView>
     </Show>

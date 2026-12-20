@@ -5138,5 +5138,12 @@
   "{title} couldn't be cut": "Nie udało się wyciąć: {title}",
   "{count} updates in VOD Studio": "VOD Studio: nowości ({count})",
   "{count, plural, one {# video} other {# videos}}": "{count, plural, one {# film} few {# filmy} many {# filmów} other {# filmu}}",
-  "Chapters": "Rozdziały"
+  "Chapters": "Rozdziały",
+  "free trial": "darmowy okres próbny",
+  "to try": "na próbę",
+  "Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.": "Creator daje nielimitowane posty, publikowanie na X i {count} transmisji miesięcznie w Clip Studio i VOD Studio.",
+  "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "Każda transmisja, w której szukasz klipów, liczy się raz. Z włączonymi słowami klipu plan.video słucha całej transmisji, co szybciej zużywa czas słuchania.",
+  "Listening time": "Czas słuchania",
+  "Captions and voiceover": "Napisy i lektor",
+  "Monthly allowances start again on {date}.": "Miesięczne limity zaczynają się od nowa {date}."
 }

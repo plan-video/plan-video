@@ -26,7 +26,6 @@ export type VodContext = {
   saveSettings(patch: Partial<VodSettings>): Promise<void>;
   setAutomatic(on: boolean): Promise<void>;
   remove(channel: VodChannel): Promise<void>;
-  used(): number;
   allowance(): number;
   /** On Free: the allowance is one stream ever, not a month's. */
   ever(): boolean;

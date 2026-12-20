@@ -5138,5 +5138,12 @@
   "{title} couldn't be cut": "无法剪辑 {title}",
   "{count} updates in VOD Studio": "VOD Studio 有 {count} 条新动态",
   "{count, plural, one {# video} other {# videos}}": "{count, plural, other {# 个视频}}",
-  "Chapters": "章节"
+  "Chapters": "章节",
+  "free trial": "免费试用",
+  "to try": "试用",
+  "Creator adds unlimited posts, posting to X, and {count} streams a month in Clip Studio and VOD Studio.": "Creator 不限帖子数，可以发布到 X，并且每月在 Clip Studio 和 VOD Studio 各有 {count} 场直播。",
+  "Each stream you find clips in counts once. With clip words on, plan.video listens to the whole stream, which uses listening time faster.": "每场找过剪辑的直播只算一次。开启剪辑口令后，plan.video 会听完整场直播，聆听时长会用得更快。",
+  "Listening time": "聆听时长",
+  "Captions and voiceover": "字幕和配音",
+  "Monthly allowances start again on {date}.": "每月额度将于 {date} 重新开始。"
 }

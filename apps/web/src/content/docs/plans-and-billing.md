@@ -37,7 +37,7 @@ Every plan has the [Assistant](/docs/assistant), with a daily limit that grows w
 
 ## See what's left
 
-Open **Settings** → **Usage** to see how much of your plan you've used: your posts this month on Free, your YouTube uploads and posts to X, your social accounts, storage and this month's auto-captions and voiceover.
+Open **Settings** → **Usage** to see how much of your plan you've used, all in one place: your social accounts and storage, your posts this month on Free, your YouTube uploads and posts to X, your streams and listening time in Clip Studio, your streams in VOD Studio, and this month's auto-captions and voiceover.
 
 ## Upgrade
 
