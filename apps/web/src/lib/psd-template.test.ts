@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extentOf, fontsWanted, freshPsd, movedArea, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
+import { extentOf, fontsWanted, freshPsd, isReplaceable, keepsMask, movedArea, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
 
 const layer = (path: string, kind: PsdLayer["kind"], more: Partial<PsdLayer> = {}): PsdLayer => ({ path, name: path.split(" / ").at(-1)!, kind, hidden: false, opacity: 1, blend: "source-over", clip: false, ...more });
 const text = (path: string, value: string, more: Partial<PsdLayer> = {}) =>
@@ -51,6 +51,15 @@ describe("freshPsd", () => {
     const from = { ...freshPsd(template), shown: { "EQUIPE / Riip": true, "Gone / X": false }, pictures: { "Logo Adversaire / Calque 7": "opponent", "EQUIPE / Hiro": "new-hiro" }, words: { "LFL WINTER - MATCH 2": "MATCH 3" } };
     const other: PsdTemplate = { ...template, id: "u", layers: template.layers.filter((one) => one.path !== "LFL WINTER - MATCH 2").concat(layer("LFL WINTER - MATCH 2", "pixels")) };
     expect(freshPsd(other, from)).toMatchObject({ template: other, shown: { "EQUIPE / Riip": true }, pictures: { "Logo Adversaire / Calque 7": "opponent", "EQUIPE / Hiro": "new-hiro" }, words: {} });
+  });
+
+  it("carries a replaced layer of pixels, which drops its cut-out mask for the new picture's own edges", () => {
+    const mask = { sheet: 0, sx: 0, sy: 0, x: 0, y: 0, w: 10, h: 10, outside: 0 };
+    const pixels: PsdTemplate = { ...template, layers: [layer("Player", "pixels", { place: { x: 0, y: 0, w: 10, h: 10 }, mask, cutout: true }), layer("Glow", "pixels", { place: { x: 0, y: 0, w: 10, h: 10 }, mask })] };
+    const design = freshPsd(pixels, { ...freshPsd(pixels), pictures: { Player: "new-player", Glow: "new-glow" } });
+    expect(design.pictures).toEqual({ Player: "new-player", Glow: "new-glow" });
+    const [player, glow] = pixels.layers;
+    expect([isReplaceable(player), keepsMask(design, player), keepsMask(design, glow), keepsMask(freshPsd(pixels), player)]).toEqual([true, false, true, true]);
   });
 });
 

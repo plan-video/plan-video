@@ -6,10 +6,10 @@
 // packed onto a few sheets: a designer's file is mostly the full-size originals inside its smart objects, which a
 // thumbnail never needs, so those are skipped unread.
 
-import type { BlendMode, Color, Layer, Psd } from "ag-psd";
+import type { BlendMode, Color, EffectSolidGradient, Layer, LayerEffectGradientOverlay, Psd, UnitsValue } from "ag-psd";
 
 import { msg, t } from "@/lib/i18n";
-import type { Box, PsdKind, PsdLayer, PsdPiece, PsdTemplate } from "@/lib/psd-template";
+import { overlapOf, type Box, type PsdGradient, type PsdKind, type PsdLayer, type PsdPiece, type PsdShadow, type PsdTemplate } from "@/lib/psd-template";
 
 const SHEET = 2048;
 /** What the picture route takes. */
@@ -39,14 +39,11 @@ const BLENDS: Partial<Record<BlendMode, GlobalCompositeOperation>> = {
 };
 /** Effects not drawn yet, by their English names, which the note translates. */
 const EFFECTS: Record<string, string> = {
-  dropShadow: msg("Drop shadow"),
   innerShadow: msg("Inner shadow"),
-  outerGlow: msg("Outer glow"),
   innerGlow: msg("Inner glow"),
   bevel: msg("Bevel"),
   satin: msg("Satin"),
   stroke: msg("Stroke"),
-  gradientOverlay: msg("Gradient overlay"),
   patternOverlay: msg("Pattern overlay"),
 };
 
@@ -55,6 +52,57 @@ function cssOf(color: Color | undefined): string | null {
   if (color && "r" in color) return `#${hex(color.r)}${hex(color.g)}${hex(color.b)}`;
   if (color && "fr" in color) return `#${hex(color.fr * 255)}${hex(color.fg * 255)}${hex(color.fb * 255)}`;
   return null;
+}
+
+/** `gradient`'s colours and see-through stops as one list of stops, `reverse`d when Photoshop's Reverse is ticked. */
+function stopsOf(gradient: EffectSolidGradient, reverse: boolean): [number, string][] {
+  type Stop = { at: number; value: number[] };
+  const colors: Stop[] = gradient.colorStops.map((stop) => ({ at: stop.location, value: stop.color && "r" in stop.color ? [stop.color.r, stop.color.g, stop.color.b] : [0, 0, 0] }));
+  const alphas: Stop[] = gradient.opacityStops.map((stop) => ({ at: stop.location, value: [stop.opacity] }));
+  const valueAt = (stops: Stop[], at: number, none: number[]) => {
+    const after = stops.findIndex((stop) => stop.at >= at);
+    if (after <= 0) return stops.at(after)?.value ?? none;
+    const [a, b] = [stops[after - 1], stops[after]];
+    const k = b.at > a.at ? (at - a.at) / (b.at - a.at) : 1;
+    return a.value.map((one, index) => one * (1 - k) + b.value[index] * k);
+  };
+  const css = (at: number, rgb: number[], [alpha]: number[]) => [at, `rgb(${rgb.map(Math.round).join(" ")} / ${Math.round(alpha * 1000) / 1000})`] as [number, string];
+  const stops = [
+    ...colors.map((stop) => css(stop.at, stop.value, valueAt(alphas, stop.at, [1]))),
+    ...alphas.filter((stop) => !colors.some((one) => one.at === stop.at)).map((stop) => css(stop.at, valueAt(colors, stop.at, [0, 0, 0]), stop.value)),
+  ].sort((a, b) => a[0] - b[0]);
+  return reverse ? stops.reverse().map(([at, color]) => [1 - at, color]) : stops;
+}
+
+/** Where a Gradient Overlay's stops 0 and 1 land in `box`, as Photoshop lays it across the box at its angle. */
+function gradientOf(effect: LayerEffectGradientOverlay, box: Box): PsdGradient | null {
+  const { gradient, type = "linear" } = effect;
+  if (gradient?.type !== "solid" || (type !== "linear" && type !== "reflected")) return null;
+  const angle = ((effect.angle ?? 90) * Math.PI) / 180;
+  const [dx, dy] = [Math.cos(angle), -Math.sin(angle)];
+  const length = Math.min(Math.abs(dx) > 1e-6 ? box.w / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-6 ? box.h / Math.abs(dy) : Infinity) * (effect.scale ?? 1);
+  const cx = box.x + box.w / 2 + (effect.offset?.x ?? 0) * box.w;
+  const cy = box.y + box.h / 2 + (effect.offset?.y ?? 0) * box.h;
+  const half = length / 2;
+  return {
+    from: [round(cx - dx * half), round(cy - dy * half)],
+    to: [round(cx + dx * half), round(cy + dy * half)],
+    reflected: type === "reflected",
+    stops: stopsOf(gradient, !!effect.reverse),
+    opacity: effect.opacity ?? 1,
+    blend: BLENDS[(effect.blendMode ?? "normal") as BlendMode] ?? "source-over",
+  };
+}
+
+/** A drop shadow or outer glow in thumbnail pixels: Photoshop's spread thickens the shape by its share of the size, and the rest blurs. */
+function shadowOf(scale: number, size: UnitsValue | undefined, spread: UnitsValue | undefined, color: Color | undefined, opacity = 1, blend: BlendMode = "normal", x = 0, y = 0, range = 1): PsdShadow | null {
+  const css = cssOf(color);
+  if (!css) return null;
+  const grown = ((size?.value ?? 0) * (spread?.value ?? 0)) / 100;
+  const shadow: PsdShadow = { color: css, opacity, blend: BLENDS[blend] ?? "source-over", x: round(x * scale), y: round(y * scale), blur: round(((size?.value ?? 0) - grown) * scale) };
+  if (grown) shadow.spread = round(grown * scale);
+  if (range < 1) shadow.range = range;
+  return shadow;
 }
 
 type Pending = { source: HTMLCanvasElement; sx: number; sy: number; sw: number; sh: number; piece: PsdPiece };
@@ -116,6 +164,31 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
     }
     const solid = fills?.solidFill?.find((one) => one.enabled);
     const fillColor = solid ? cssOf(solid.color) : null;
+    const sized = scale * (fills?.scale ?? 1);
+    const shadows: PsdShadow[] = [];
+    for (const one of fills?.dropShadow ?? []) {
+      if (!one.enabled) continue;
+      const angle = (((one.useGlobalLight ? psd.imageResources?.globalAngle : one.angle) ?? 120) * Math.PI) / 180;
+      const distance = one.distance?.value ?? 0;
+      const shadow = shadowOf(sized, one.size, one.choke, one.color, one.opacity, one.blendMode, -distance * Math.cos(angle), distance * Math.sin(angle));
+      if (shadow) shadows.push(shadow);
+      else miss(msg("Drop shadow"), name);
+    }
+    const glow = fills?.outerGlow;
+    if (glow?.enabled) {
+      const shadow = shadowOf(sized, glow.size, glow.choke, glow.color, glow.opacity, glow.blendMode, 0, 0, glow.range);
+      if (shadow) shadows.push(shadow);
+      else miss(msg("Outer glow"), name);
+    }
+    const bounds = { x: left + (layer.left ?? 0) * scale, y: top + (layer.top ?? 0) * scale, w: ((layer.right ?? 0) - (layer.left ?? 0)) * scale, h: ((layer.bottom ?? 0) - (layer.top ?? 0)) * scale };
+    const gradients: PsdGradient[] = [];
+    for (const one of fills?.gradientOverlay ?? []) {
+      if (!one.enabled) continue;
+      const box = one.align === false ? { x: left, y: top, w: psd.width * scale, h: psd.height * scale } : bounds;
+      const gradient = box.w > 0 && box.h > 0 ? gradientOf(one, box) : null;
+      if (gradient) gradients.push(gradient);
+      else miss(msg("Gradient overlay"), name);
+    }
     let kind: PsdKind = layer.children ? "group" : layer.text ? "text" : layer.placedLayer ? "picture" : "pixels";
     const lookup = layer.adjustment?.type === "color lookup" && layer.adjustment.profile ? layer.adjustment.profile : null;
     if (layer.adjustment) {
@@ -136,10 +209,12 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
     };
     if (lookup) out.lookup = btoa(Array.from(lookup, (byte) => String.fromCharCode(byte)).join(""));
     if (fillColor && solid) out.fill = { color: fillColor, opacity: solid.opacity ?? 1 };
+    if (shadows.length) out.shadows = shadows;
+    if (gradients.length) out.gradients = gradients;
     const mask = layer.mask;
     if (mask?.canvas && !mask.disabled) {
       const piece = pieceOf(mask.canvas, mask.left ?? 0, mask.top ?? 0);
-      if (piece) out.mask = { ...piece, outside: mask.defaultColor ?? 0 };
+      if (piece) out.mask = Object.assign(piece, { outside: mask.defaultColor ?? 0 });
     }
     if (layer.children) {
       out.children = layer.children.map((child) => layerOf(child, path)).filter((child): child is PsdLayer => !!child);
@@ -152,6 +227,10 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
       const ys = [corners[1], corners[3], corners[5], corners[7]].map((y) => top + y * scale);
       out.place = boxAround(xs, ys);
       if (layer.canvas && seeThrough(layer.canvas)) out.cutout = true;
+    } else if (kind === "pixels" && out.piece && !layer.vectorMask && !layer.vectorFill) {
+      const seen = out.mask && !out.mask.outside ? overlapOf(out.piece, out.mask) : out.piece;
+      if (seen) out.place = { x: seen.x, y: seen.y, w: seen.w, h: seen.h };
+      if ((layer.canvas && seeThrough(layer.canvas)) || (mask?.canvas && out.mask && seeThrough(mask.canvas, 0, 4))) out.cutout = true;
     }
     const text = layer.text;
     const style = text?.style;
@@ -180,17 +259,17 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
   return { name: fileName.replace(/\.(psd|psb)$/i, "").trim().slice(0, 60) || t("Template"), width, height, layers, pending, missing: [...missing.values()] };
 }
 
-/** Whether a fair share of `canvas` is see-through, as a cut-out's background is. */
-function seeThrough(canvas: HTMLCanvasElement): boolean {
+/** Whether one part in `share` of `canvas` is see-through, as a cut-out's background is; `channel` 0 reads a mask's grey. */
+function seeThrough(canvas: HTMLCanvasElement, channel = 3, share = 20): boolean {
   const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
   let clear = 0;
   let seen = 0;
-  for (let at = 3; at < data.length; at += 4 * 37, seen++) if (data[at] < 200) clear++;
-  return clear > seen / 20;
+  for (let at = channel; at < data.length; at += 4 * 37, seen++) if (data[at] < 200) clear++;
+  return clear > seen / share;
 }
 
 /** Hundredths of a pixel are plenty, and keep a channel's templates small enough to save. */
-const round = (value: number) => Math.round(value * 100) / 100;
+const round = (value: number) => Math.round(value * 100) / 100 || 0;
 
 function boxAround(xs: number[], ys: number[]): Box {
   const x = Math.min(...xs);

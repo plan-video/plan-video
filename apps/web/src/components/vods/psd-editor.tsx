@@ -15,11 +15,12 @@ import Undo2 from "lucide-solid/icons/undo-2";
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
+import { Icon } from "@/components/dashboard/dashboard-icon";
 import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "@/lib/background-removal";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { ownFonts, pickOwnFont } from "@/lib/own-fonts";
-import { extentOf, fontLabel, fontsWanted, isShown, shifted, shiftsOf, slotsOf, unshifted, type Box, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet } from "@/lib/psd-template";
+import { extentOf, fontLabel, fontsWanted, isReplaceable, isShown, keepsMask, shifted, shiftsOf, slotsOf, unshifted, type Box, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet } from "@/lib/psd-template";
 import { uploadPicture } from "@/lib/vod-studio";
 import { cutOutPhoto, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
 
@@ -42,7 +43,9 @@ const CORNERS = ["nw", "ne", "sw", "se"] as const;
  */
 export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: JSX.Element; footer: JSX.Element; onChange(design: PsdDesign): void }) {
   const slots = createMemo(() => slotsOf(props.design.template));
-  const [busy, setBusy] = createSignal<string | null>(null);
+  /** The layer whose new picture is on its way, and how far along it is. */
+  const [replacing, setReplacing] = createSignal<{ path: string; message: string; progress: number | null } | null>(null);
+  const busy = () => !!replacing();
   const [view, setView] = createSignal<"edit" | "youtube">("edit");
   const [everything, setEverything] = createSignal(false);
   const [target, setTarget] = createSignal<PsdLayer | null>(null);
@@ -94,20 +97,26 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     change({ pictures });
   };
   const replace = async (layer: PsdLayer, file: File) => {
-    setBusy(t("Getting your picture ready…"));
+    if (replacing()) return;
+    const status = (message: string, progress: number | null = null) => setReplacing({ path: layer.path, message, progress });
+    status(t("Getting your picture ready…"));
     try {
       const blob = layer.cutout
         ? await cutOutPhoto(file, async (image) => {
-            setBusy(t("Removing the background…"));
-            return (await removeImageBackground(image)).blob;
+            status(t("Removing the background…"));
+            return (await removeImageBackground(image, { onProgress: (step) => status(t(step.message), step.progress) })).blob;
           })
         : await smaller(file);
+      status(t("Getting your picture ready…"));
       const id = await uploadPicture(blob);
+      // Loaded before it's swapped in, so the old picture doesn't vanish while the new one downloads.
+      const url = await props.input.sources.picture(id).catch(() => null);
+      if (url) await imageFrom(url);
       change({ pictures: { ...props.design.pictures, [layer.path]: id }, shown: { ...props.design.shown, [layer.path]: true } });
     } catch (error) {
       if (!isCancelled(error)) toast.error(t("That picture couldn't be added"), { description: cutoutError(error) });
     } finally {
-      setBusy(null);
+      setReplacing(null);
     }
   };
 
@@ -156,29 +165,38 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const replaced = !!props.design.pictures[layer.path];
     const box = replaced ? layer.place : layer.piece;
     if (!box || at.x < box.x || at.y < box.y || at.x >= box.x + box.w || at.y >= box.y + box.h) return false;
-    const piece = replaced || (layer.text && props.design.words[layer.path] !== undefined) ? null : layer.piece;
-    const sheet = piece && sheets.get(props.design.template.sheets[piece.sheet]?.id ?? "");
-    if (!piece || !sheet || !probe) return true;
-    probe.clearRect(0, 0, 1, 1);
-    probe.drawImage(sheet, piece.sx + Math.floor(at.x - piece.x), piece.sy + Math.floor(at.y - piece.y), 1, 1, 0, 0, 1, 1);
-    try {
-      return probe.getImageData(0, 0, 1, 1).data[3] > 24;
-    } catch {
-      return true;
+    /** `channel` of the sheet pixel `from` has at the pointer: 3 for a layer's alpha, 0 for a mask's grey. */
+    const level = (from: PsdPiece, channel: number) => {
+      const sheet = sheets.get(props.design.template.sheets[from.sheet]?.id ?? "");
+      if (!sheet || !probe) return 255;
+      probe.clearRect(0, 0, 1, 1);
+      probe.drawImage(sheet, from.sx + Math.floor(at.x - from.x), from.sy + Math.floor(at.y - from.y), 1, 1, 0, 0, 1, 1);
+      try {
+        return probe.getImageData(0, 0, 1, 1).data[channel];
+      } catch {
+        return 255;
+      }
+    };
+    const mask = keepsMask(props.design, layer) ? layer.mask : undefined;
+    if (mask) {
+      const inside = at.x >= mask.x && at.y >= mask.y && at.x < mask.x + mask.w && at.y < mask.y + mask.h;
+      if ((inside ? level(mask, 0) : mask.outside) <= 24) return false;
     }
+    const piece = replaced || (layer.text && props.design.words[layer.path] !== undefined) ? null : layer.piece;
+    return !piece || level(piece, 3) > 24;
   };
   const pointOf = (event: MouseEvent) => {
     const rect = stage.getBoundingClientRect();
     return { x: ((event.clientX - rect.left) / rect.width) * props.design.template.width, y: ((event.clientY - rect.top) / rect.height) * props.design.template.height };
   };
-  /** The topmost shown layer drawn under the pointer; `pictures` keeps to placed pictures, which a dropped picture replaces. */
+  /** The topmost shown layer drawn under the pointer; `pictures` keeps to pictures, which a dropped picture replaces. */
   const layerAt = (event: MouseEvent, pictures = false): PsdLayer | null => {
     const { x, y } = pointOf(event);
     let found: PsdLayer | null = null;
     const visit = (list: readonly PsdLayer[]) => {
       for (const layer of list) {
         if (!isShown(props.design, layer)) continue;
-        const grabbable = pictures ? layer.kind === "picture" : layer.kind === "picture" || layer.kind === "pixels" || layer.kind === "text";
+        const grabbable = pictures ? isReplaceable(layer) : layer.kind === "picture" || layer.kind === "pixels" || layer.kind === "text";
         // Layers blended into what's under them, like a texture, and clipped ones are part of another; the click goes through.
         if (grabbable && !layer.clip && layer.blend === "source-over" && covers(layer, x, y)) found = layer;
         if (layer.children) visit(layer.children);
@@ -245,7 +263,13 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const key = `move${++drags}`;
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
+    // The built-in thumbnail's lines, at this file's size.
+    const { width, height } = props.design.template;
+    const linesX = SNAP_X.map((at) => (at / SNAP_X.at(-1)!) * width);
+    const linesY = SNAP_Y.map((at) => (at / SNAP_Y.at(-1)!) * height);
     const onMove = (next: PointerEvent) => {
+      // A click that wobbles a pixel or two picks the layer without moving it.
+      if (!dragging() && Math.hypot(next.clientX - from.x, next.clientY - from.y) < 4) return;
       setDragging(true);
       let dx = (next.clientX - from.x) * scale;
       let dy = (next.clientY - from.y) * scale;
@@ -254,8 +278,8 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
         const bottom = corner.startsWith("s");
         return setMove(path, resized(path, start, box, (box.w + (right ? dx : -dx)) / box.w, [right ? 0 : 1, bottom ? 0 : 1]), key);
       }
-      const across = next.altKey ? null : snapOf(box.x + dx, box.w, SNAP_X, 8 * scale);
-      const down = next.altKey ? null : snapOf(box.y + dy, box.h, SNAP_Y, 8 * scale);
+      const across = next.altKey ? null : snapOf(box.x + dx, box.w, linesX, 8 * scale);
+      const down = next.altKey ? null : snapOf(box.y + dy, box.h, linesY, 8 * scale);
       dx += across?.by ?? 0;
       dy += down?.by ?? 0;
       setGuides({ x: across?.at ?? null, y: down?.at ?? null });
@@ -293,6 +317,13 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const outer = outerScale(path);
     setMove(path, [move[0] + by[0] / outer, move[1] + by[1] / outer, move[2]], `nudge-${path}`);
   };
+  /** The middle of a layer on the thumbnail, kept clear of its edges. */
+  const middleOf = (path: string) => {
+    const { width, height } = props.design.template;
+    const box = boxOf(path) ?? { x: 0, y: 0, w: width, h: height };
+    const clamp = (value: number, size: number, edge: number) => Math.min(size * (1 - edge), Math.max(size * edge, value));
+    return { left: percent(clamp(box.x + box.w / 2, width, 0.22), width), top: percent(clamp(box.y + box.h / 2, height, 0.12), height) };
+  };
   const along = (box: Box) => ({
     left: percent(box.x, props.design.template.width),
     top: percent(box.y, props.design.template.height),
@@ -315,7 +346,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
             <div
               ref={stage}
               tabindex="0"
-              class={cx("relative w-full touch-none select-none overflow-hidden rounded-xl outline-none focus-ring", hovered() && "cursor-move")}
+              class={cx("relative w-full touch-none select-none overflow-hidden outline-none focus-ring", hovered() && "cursor-move")}
               onPointerDown={grab}
               onPointerMove={(event) => !dragging() && setHovered(layerAt(event)?.path ?? null)}
               onPointerLeave={() => setHovered(null)}
@@ -336,6 +367,14 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
               }}
             >
               <ThumbnailPreview design={props.design} input={props.input} class="block rounded-none" />
+              <Show when={replacing()}>
+                {(now) => (
+                  <>
+                    <Show when={boxOf(now().path)}>{(box) => <div class="pointer-events-none absolute animate-pulse bg-black/40 outline-2 outline-(--plane-accent-primary) motion-reduce:animate-none" style={along(box())} />}</Show>
+                    <Replacing message={now().message} progress={now().progress} style={middleOf(now().path)} />
+                  </>
+                )}
+              </Show>
               <Show when={guides().x !== null}>
                 <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, props.design.template.width) }} />
               </Show>
@@ -353,7 +392,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                   <Show when={selected().box}>
                     {(box) => (
                       <>
-                        <div class="absolute cursor-move outline-[1.5px] outline-white" style={along(box())} onPointerDown={(event) => drag(event, selected().path, null)}>
+                        <div class="absolute cursor-move outline-[1.5px] outline-white" style={along(box())} onPointerDown={(event) => drag(event, layerAt(event)?.path ?? selected().path, null)}>
                           <span class="absolute -top-5 -left-px max-w-48 truncate rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">{layers().get(selected().path)?.layer.name}</span>
                           <For each={CORNERS}>
                             {(corner) => (
@@ -382,6 +421,23 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                               <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" onClick={() => setMove(selected().path, null)}>
                                 {t("Reset")}
                               </button>
+                            </Show>
+                            <Show when={layers().get(selected().path)?.layer}>
+                              {(layer) => (
+                                <Show when={isReplaceable(layer())}>
+                                  <span class="mx-0.5 h-4 w-px bg-white/15" />
+                                  <label class={cx("flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 whitespace-nowrap outline-none hover:bg-white/10 focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")}>
+                                    <ImageUp class="size-3.5" />
+                                    {t("Replace picture")}
+                                    <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
+                                  </label>
+                                  <Show when={props.design.pictures[layer().path]}>
+                                    <button type="button" class="h-6 rounded-md px-2 whitespace-nowrap outline-none hover:bg-white/10 focus-ring" onClick={() => putBack(layer())}>
+                                      {t("Put back")}
+                                    </button>
+                                  </Show>
+                                </Show>
+                              )}
                             </Show>
                           </div>
                         </Show>
@@ -475,12 +531,13 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                     <div class="flex items-center gap-3">
                       <div class={cx(CELL, "size-16 shrink-0")}>
                         <LayerPicture design={props.design} layer={set.items[0]} input={props.input} />
+                        <TileSpinner when={replacing()?.path === set.items[0].path} />
                       </div>
                       <div class="flex min-w-0 flex-wrap gap-1.5">
                         <label class={cx(BUTTON, busy() && "pointer-events-none opacity-50")}>
                           <ImageUp class="size-4" />
                           {t("Replace picture")}
-                          <FileInput accept={CUTOUT_ACCEPT} disabled={!!busy()} onFile={(file) => void replace(set.items[0], file)} />
+                          <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(set.items[0], file)} />
                         </label>
                         <Show when={props.design.pictures[set.items[0].path]}>
                           <button type="button" class={BUTTON} onClick={() => putBack(set.items[0])}>
@@ -506,6 +563,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                           >
                             <LayerPicture design={props.design} layer={layer} input={props.input} />
                             <span class={TILE_LABEL}>{layer.name}</span>
+                            <TileSpinner when={replacing()?.path === layer.path} />
                             <Show when={isShown(props.design, layer)}>
                               <span class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-(--plane-accent-primary) text-white">
                                 <Check class="size-3" stroke-width={3} />
@@ -516,7 +574,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                             <label class="grid size-6 cursor-pointer place-items-center rounded-md bg-black/70 text-white outline-none focus-within:ring-2 focus-within:ring-(--plane-accent-primary)" title={t("Replace picture")}>
                               <ImageUp class="size-3.5" />
                               <span class="sr-only">{t("Replace picture")}</span>
-                              <FileInput accept={CUTOUT_ACCEPT} disabled={!!busy()} onFile={(file) => void replace(layer, file)} />
+                              <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer, file)} />
                             </label>
                             <Show when={props.design.pictures[layer.path]}>
                               <button type="button" class="grid size-6 place-items-center rounded-md bg-black/70 text-white outline-none focus-ring" title={t("Put back")} aria-label={t("Put back")} onClick={() => putBack(layer)}>
@@ -543,11 +601,6 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
             </Show>
           </div>
 
-          <Show when={busy()}>
-            <p class="px-6 pb-5 text-[13px] text-muted-foreground max-lg:px-4" role="status">
-              {busy()}
-            </p>
-          </Show>
         </div>
         <div class="flex items-center justify-end gap-2 border-t border-(--plane-border-subtle) px-6 py-4 max-lg:px-4">{props.footer}</div>
       </aside>
@@ -602,6 +655,29 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
   );
 }
 
+/** Where a new picture has got to, on the thumbnail it's going into. */
+function Replacing(props: { message: string; progress: number | null; style: JSX.CSSProperties }): JSX.Element {
+  return (
+    <div class="pointer-events-none absolute z-10 flex h-9 max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-neutral-950/85 pr-4 pl-3 text-sm text-white backdrop-blur" style={props.style} role="status">
+      <Icon name="spinner-loader" class="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+      <span class="min-w-0 truncate">{props.message}</span>
+      <Show when={props.progress !== null}>
+        <span class="text-white/55 tabular-nums">{Math.round((props.progress ?? 0) * 100)}%</span>
+      </Show>
+    </div>
+  );
+}
+
+function TileSpinner(props: { when: boolean }): JSX.Element {
+  return (
+    <Show when={props.when}>
+      <span class="absolute inset-0 grid place-items-center bg-black/55 text-white">
+        <Icon name="spinner-loader" class="size-5 animate-spin motion-reduce:animate-none" />
+      </span>
+    </Show>
+  );
+}
+
 /** A layer's picture in its tile: the replacement when there is one, else its piece of the template. */
 function LayerPicture(props: { design: PsdDesign; layer: PsdLayer; input: ThumbInput }): JSX.Element {
   let canvas!: HTMLCanvasElement;
@@ -609,26 +685,39 @@ function LayerPicture(props: { design: PsdDesign; layer: PsdLayer; input: ThumbI
   const drawn = createMemo(() => {
     const replaced = props.design.pictures[props.layer.path];
     const piece = replaced ? null : (props.layer.piece ?? null);
-    const id = replaced ?? (piece ? (props.design.template.sheets[piece.sheet]?.id ?? null) : null);
-    return JSON.stringify({ id, piece, fill: props.layer.fill ?? null });
+    const sheetOf = (one: PsdPiece) => props.design.template.sheets[one.sheet]?.id ?? null;
+    const id = replaced ?? (piece ? sheetOf(piece) : null);
+    const mask = piece && props.layer.mask ? { ...props.layer.mask, id: sheetOf(props.layer.mask) } : null;
+    return JSON.stringify({ id, piece, mask, fill: props.layer.fill ?? null });
   });
   createEffect(
     on([drawn, () => props.input.sources] as const, ([drawn, sources]) => {
-      const { id, piece, fill } = JSON.parse(drawn) as { id: string | null; piece: PsdPiece | null; fill: PsdLayer["fill"] | null };
+      type Mask = NonNullable<PsdLayer["mask"]> & { id: string | null };
+      const { id, piece, mask, fill } = JSON.parse(drawn) as { id: string | null; piece: PsdPiece | null; mask: Mask | null; fill: PsdLayer["fill"] | null };
       const context = canvas.getContext("2d");
       if (!context) return;
       if (!id) return context.clearRect(0, 0, canvas.width, canvas.height);
       let live = true;
       onCleanup(() => (live = false));
-      void sources
-        .picture(id)
-        .catch(() => null)
-        .then((url) => (url ? imageFrom(url) : null))
-        .then((image) => {
-          if (!live) return;
-          context.clearRect(0, 0, canvas.width, canvas.height);
-          if (image) drawTile(context, image, piece, fill ?? undefined);
-        });
+      const load = (one: string | null) =>
+        one
+          ? sources
+              .picture(one)
+              .catch(() => null)
+              .then((url) => (url ? imageFrom(url) : null))
+          : Promise.resolve(null);
+      void Promise.all([load(id), load(mask?.id ?? null)]).then(([image, grey]) => {
+        if (!live) return;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        if (!image) return;
+        let cut: HTMLCanvasElement | null = null;
+        try {
+          cut = piece && mask && grey ? masked(image, piece, grey, mask) : null;
+        } catch {
+          // A sheet served without CORS can't be read back; the tile goes without its mask.
+        }
+        drawTile(context, cut ?? image, cut ? null : piece, fill ?? undefined);
+      });
     }),
   );
   return <canvas ref={canvas} width={160} height={160} class="pointer-events-none size-full" />;
@@ -651,9 +740,27 @@ function imageFrom(url: string): Promise<HTMLImageElement | null> {
   return found;
 }
 
+/** `piece` of `sheet` with its mask's grey levels, from `greys`, as its see-through. */
+function masked(sheet: HTMLImageElement, piece: PsdPiece, greys: HTMLImageElement, mask: NonNullable<PsdLayer["mask"]>): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [piece.w, piece.h];
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.fillStyle = `rgb(${mask.outside} ${mask.outside} ${mask.outside})`;
+  context.fillRect(0, 0, piece.w, piece.h);
+  context.clearRect(mask.x - piece.x, mask.y - piece.y, mask.w, mask.h);
+  context.drawImage(greys, mask.sx, mask.sy, mask.w, mask.h, mask.x - piece.x, mask.y - piece.y, mask.w, mask.h);
+  const grey = context.getImageData(0, 0, piece.w, piece.h);
+  context.clearRect(0, 0, piece.w, piece.h);
+  context.drawImage(sheet, piece.sx, piece.sy, piece.w, piece.h, 0, 0, piece.w, piece.h);
+  const pixels = context.getImageData(0, 0, piece.w, piece.h);
+  for (let at = 0; at < pixels.data.length; at += 4) pixels.data[at + 3] = (pixels.data[at + 3] * grey.data[at]) / 255;
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
 /** Tall pictures, such as people, fill the tile from the top so their face shows; others fit whole. */
-function drawTile(context: CanvasRenderingContext2D, image: HTMLImageElement, piece: PsdPiece | null, fill?: PsdLayer["fill"]) {
-  const source = piece ?? { sx: 0, sy: 0, w: image.naturalWidth, h: image.naturalHeight };
+function drawTile(context: CanvasRenderingContext2D, image: HTMLImageElement | HTMLCanvasElement, piece: PsdPiece | null, fill?: PsdLayer["fill"]) {
+  const source = piece ?? { sx: 0, sy: 0, w: image.width, h: image.height };
   const side = context.canvas.width;
   const tall = source.h > source.w * 1.2;
   const scale = tall ? side / source.w : Math.min(side / source.w, side / source.h) * 0.84;

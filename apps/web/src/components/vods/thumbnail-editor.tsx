@@ -132,11 +132,15 @@ export function snapOf(start: number, size: number, lines: number[], reach: numb
 export const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
 /** Where a selected piece's buttons sit: above it, or under it when it's at the top. */
-export const barOf = (box: Box) => ({
-  left: percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
-  top: box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
-  transform: "translateX(-100%)",
-});
+export const barOf = (box: Box) => {
+  // Above the box, else under it, else inside its top when it fills the thumbnail, as a background does.
+  const inside = box.y <= 80 && box.y + box.h > THUMB_H - 80;
+  return {
+    left: inside ? `calc(${percent(Math.min(THUMB_W, box.x + box.w), THUMB_W)} - 8px)` : percent(Math.min(THUMB_W, box.x + box.w), THUMB_W),
+    top: inside ? `calc(${percent(Math.max(0, box.y), THUMB_H)} + 8px)` : box.y > 80 ? `calc(${percent(box.y, THUMB_H)} - 40px)` : `calc(${percent(Math.min(THUMB_H, box.y + box.h), THUMB_H)} + 8px)`,
+    transform: "translateX(-100%)",
+  };
+};
 /** How many of the stream's frames the background strip shows; fewer when each has to be fetched. */
 const STRIP_FRAMES = 14;
 const FETCHED_FRAMES = 6;
@@ -586,7 +590,7 @@ export function ThumbnailEditor(props: {
         <div
           ref={stage}
           tabindex="0"
-          class={cx("relative w-full touch-none select-none overflow-hidden rounded-xl outline-none focus-ring", movable() && "cursor-grab active:cursor-grabbing")}
+          class={cx("relative w-full touch-none select-none overflow-hidden outline-none focus-ring", movable() && "cursor-grab active:cursor-grabbing")}
           onPointerDown={pan}
           onKeyDown={onKey}
         >
@@ -1104,36 +1108,43 @@ export function OnYouTube(props: { design: VodThumb; input: ThumbInput }): JSX.E
     return clockOf(span ? span.end - span.start : 3 * 3600 + 14 * 60 + 5);
   };
   const title = () => props.input.facts.title || t("Your stream's title");
-  const badge = () => <span class="absolute right-1 bottom-1 rounded-[4px] bg-black/75 px-1 text-[12px] leading-[18px] font-medium text-white tabular-nums">{length()}</span>;
+  const badge = () => (
+    <span class="absolute right-[calc(var(--u)*4)] bottom-[calc(var(--u)*4)] rounded-[calc(var(--u)*4)] bg-black/75 px-[calc(var(--u)*4)] text-[calc(var(--u)*11.3)] leading-[1.5] font-medium text-white tabular-nums">{length()}</span>
+  );
+  // Sized in --u, a thousandth of the panel's width, so the page grows with the screen; on a phone it stays as YouTube's.
   return (
-    <div class="flex aspect-video w-full flex-wrap content-center items-start justify-center gap-x-10 gap-y-8 overflow-hidden rounded-xl bg-(--plane-layer-1) p-6 max-lg:aspect-auto">
-      <figure class="flex w-[360px] max-w-full flex-col gap-3">
-        <figcaption class="text-[12px] text-muted-foreground">{t("Home")}</figcaption>
-        <div class="relative">
-          <ThumbnailPreview design={props.design} input={props.input} class="block rounded-xl" />
-          {badge()}
-        </div>
-        <div class="flex gap-3">
-          <span class="size-9 shrink-0 rounded-full bg-(--plane-layer-3)" />
-          <div class="flex min-w-0 flex-col gap-1">
-            <p class="line-clamp-2 text-[16px] leading-[22px] font-medium text-foreground">{title()}</p>
-            <p class="truncate text-[14px] text-muted-foreground">{props.input.facts.channel}</p>
-          </div>
-        </div>
-      </figure>
-      <figure class="flex w-[402px] max-w-full flex-col gap-3">
-        <figcaption class="text-[12px] text-muted-foreground">{t("Up next")}</figcaption>
-        <div class="flex gap-2">
-          <div class="relative w-[168px] shrink-0">
-            <ThumbnailPreview design={props.design} input={props.input} class="block rounded-lg" />
+    <div class="@container w-full overflow-hidden rounded-xl bg-(--plane-layer-1)">
+      <div class="flex aspect-video w-full flex-wrap content-center items-start justify-center gap-x-[calc(var(--u)*38)] gap-y-8 p-6 [--u:calc(100cqw/1000)] max-lg:aspect-auto max-lg:[--u:1.06px]">
+        <figure class="flex w-[calc(var(--u)*340)] max-w-full flex-col gap-[calc(var(--u)*11.3)]">
+          <figcaption class="text-[calc(var(--u)*11.3)] text-muted-foreground">{t("Home")}</figcaption>
+          <div class="relative">
+            <ThumbnailPreview design={props.design} input={props.input} class="block rounded-[calc(var(--u)*11.3)]" />
             {badge()}
           </div>
-          <div class="flex min-w-0 flex-col gap-1">
-            <p class="line-clamp-2 text-[14px] leading-5 font-medium text-foreground">{title()}</p>
-            <p class="truncate text-[12px] text-muted-foreground">{props.input.facts.channel}</p>
+          <div class="flex gap-[calc(var(--u)*11.3)]">
+            <Show when={props.input.picture} fallback={<span class="size-[calc(var(--u)*34)] shrink-0 rounded-full bg-(--plane-layer-3)" />}>
+              {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-[calc(var(--u)*34)] shrink-0 rounded-full object-cover" />}
+            </Show>
+            <div class="flex min-w-0 flex-col gap-[calc(var(--u)*4)]">
+              <p class="line-clamp-2 text-[calc(var(--u)*15)] leading-[1.375] font-medium text-foreground">{title()}</p>
+              <p class="truncate text-[calc(var(--u)*13.2)] text-muted-foreground">{props.input.facts.channel}</p>
+            </div>
           </div>
-        </div>
-      </figure>
+        </figure>
+        <figure class="flex w-[calc(var(--u)*380)] max-w-full flex-col gap-[calc(var(--u)*11.3)]">
+          <figcaption class="text-[calc(var(--u)*11.3)] text-muted-foreground">{t("Up next")}</figcaption>
+          <div class="flex gap-[calc(var(--u)*7.5)]">
+            <div class="relative w-[calc(var(--u)*158)] shrink-0">
+              <ThumbnailPreview design={props.design} input={props.input} class="block rounded-[calc(var(--u)*7.5)]" />
+              {badge()}
+            </div>
+            <div class="flex min-w-0 flex-col gap-[calc(var(--u)*4)]">
+              <p class="line-clamp-2 text-[calc(var(--u)*13.2)] leading-[1.43] font-medium text-foreground">{title()}</p>
+              <p class="truncate text-[calc(var(--u)*11.3)] text-muted-foreground">{props.input.facts.channel}</p>
+            </div>
+          </div>
+        </figure>
+      </div>
     </div>
   );
 }

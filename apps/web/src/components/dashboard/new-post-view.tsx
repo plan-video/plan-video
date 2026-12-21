@@ -780,6 +780,7 @@ const vodInput = (draft: VodDraft): ThumbInput => ({
   sources: sourcesOf(draft.part.vod, draft.part.start_s, draft.part.end_s),
   photos: photosOf(draft.channel.settings.pictures).map((one) => one.id),
   turn: draft.turn,
+  picture: draft.channel.twitch_picture,
 });
 
 /** Draws the part's thumbnail for its card, unless it changed again while drawing. */

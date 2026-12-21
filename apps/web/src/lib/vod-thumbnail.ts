@@ -133,6 +133,8 @@ export type ThumbInput = {
   photos: readonly string[];
   /** Which turn this video is. */
   turn: number;
+  /** The channel's picture, beside its name where the thumbnail is shown as YouTube would. */
+  picture?: string | null;
   peek?: ThumbPeek | null;
   /** The same for the left of a split background. */
   peekSplit?: ThumbPeek | null;

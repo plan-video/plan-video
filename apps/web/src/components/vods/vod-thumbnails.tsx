@@ -10,6 +10,7 @@ import { toast } from "somoto";
 
 import { CARD_GRID } from "@/components/clips/channels";
 import { DashboardCardButton, DashboardCardPreview, DashboardTitledSection } from "@/components/dashboard/shared";
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -61,8 +62,17 @@ function Designs(): JSX.Element {
       setReading(false);
     }
   };
-  const remove = (id: string, name: string) => {
-    if (confirm(t("Remove the template “{name}”? Videos already sent keep their thumbnails.", { name }))) void save(dropTemplate(settings(), id));
+  // Kept once the dialog closes, so it still shows the template as it fades out.
+  const [removing, setRemoving] = createSignal<{ id: string; design: VodThumb } | null>(null);
+  const [asked, setAsked] = createSignal<{ id: string; design: VodThumb } | null>(null);
+  const remove = (id: string, design: VodThumb) => {
+    setAsked({ id, design });
+    setRemoving({ id, design });
+  };
+  const confirmRemove = () => {
+    const one = removing();
+    setRemoving(null);
+    if (one) void save(dropTemplate(settings(), one.id));
   };
 
   return (
@@ -74,7 +84,7 @@ function Designs(): JSX.Element {
               {(entry) => (
                 <DashboardCardButton
                   onClick={() => vods.go({ tab: "thumbnails", design: entry.id })}
-                  onDelete={entry.id === BUILTIN ? undefined : () => remove(entry.id, designName(entry.design))}
+                  onDelete={entry.id === BUILTIN ? undefined : () => remove(entry.id, entry.design)}
                 >
                   <DashboardCardPreview>
                     <ThumbnailPreview design={entry.design} input={sample().input} class="absolute inset-0 size-full rounded-none" />
@@ -86,7 +96,7 @@ function Designs(): JSX.Element {
                         title={t("Remove")}
                         onClick={(event) => {
                           event.stopPropagation();
-                          remove(entry.id, designName(entry.design));
+                          remove(entry.id, entry.design);
                         }}
                       >
                         <X class="size-3.5" />
@@ -114,8 +124,33 @@ function Designs(): JSX.Element {
             </label>
           </div>
         </DashboardTitledSection>
-
       </div>
+
+      <AlertDialog open={!!removing()} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent class="sm:max-w-md">
+          <Show when={asked()}>
+            {(one) => (
+              <>
+                <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-(--plane-layer-3)">
+                  <ThumbnailPreview design={one().design} input={sample().input} class="absolute inset-0 size-full rounded-none" />
+                </div>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t("Remove this template?")}</AlertDialogTitle>
+                  <AlertDialogDescription>{t("“{name}” goes from this channel. Videos already sent keep their thumbnails.", { name: designName(one().design) })}</AlertDialogDescription>
+                </AlertDialogHeader>
+              </>
+            )}
+          </Show>
+          <AlertDialogFooter>
+            <Button variant="secondary" onClick={() => setRemoving(null)}>
+              {t("Cancel")}
+            </Button>
+            <Button variant="destructive" onClick={confirmRemove}>
+              {t("Remove")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

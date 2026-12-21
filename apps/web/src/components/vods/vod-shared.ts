@@ -98,8 +98,8 @@ export const latestOf = (channel: VodChannel | null, parts: readonly VodPart[]):
 export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[]): { input: ThumbInput; suggest: string } {
   const latest = latestOf(channel, parts);
   const photos = photosOf(settingsOf(channel).pictures).map((one) => one.id);
-  if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0 }, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
-  return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0 }, suggest: "" };
+  if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0, picture: channel?.twitch_picture }, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+  return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: "" };
 }
 
 /** A moment opens in the cutting view under this `cut`, until it's saved as a part. */
