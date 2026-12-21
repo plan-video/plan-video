@@ -25,6 +25,7 @@ import ScissorsLucide from "lucide-solid/icons/scissors";
 import TvMinimalPlayLucide from "lucide-solid/icons/tv-minimal-play";
 import RocketLucide from "lucide-solid/icons/rocket";
 import SettingsLucide from "lucide-solid/icons/settings";
+import SmileLucide from "lucide-solid/icons/face-slightly-smiling";
 import SparklesLucide from "lucide-solid/icons/sparkles";
 import SunLucide from "lucide-solid/icons/sun";
 import FolderLucide from "lucide-solid/icons/folder";
@@ -85,6 +86,7 @@ const LUCIDE_ICONS = {
   clips: ScissorsLucide,
   vods: TvMinimalPlayLucide,
   agent: SparklesLucide,
+  emote: SmileLucide,
   "log-out": LogOutLucide,
   mail: MailLucide,
   help: CircleHelpLucide,

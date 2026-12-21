@@ -28,6 +28,7 @@ These are the tools plan.video gives your agent. You don't need to call them you
 - **Edit videos.** Editing with an agent isn't available yet.
 - **Give each network its own caption.** A post has one caption, so ask for one post per network instead.
 - **Use Auto-schedule.** Agents always give a day and time.
+- **Make emotes.** The [Emote Maker](/docs/emote-maker) works on a video in your browser, so it's only in the dashboard.
 - **Draw a VOD Studio thumbnail template.** A part an agent sends gets a picture from your media library, or YouTube's.
 - **Filter by failed posts.** `list_posts` shows draft, scheduled and posted, and says whether each send worked.
 

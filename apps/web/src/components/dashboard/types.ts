@@ -9,6 +9,7 @@ export type DashboardView =
   | "projects"
   | "clips"
   | "vods"
+  | "emotes"
   | "vod-settings"
   | "twitch-bot"
   | "trash"

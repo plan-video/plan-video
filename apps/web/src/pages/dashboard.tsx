@@ -13,6 +13,7 @@ const DashboardCalendarView = lazy(() => import("@/components/calendar/calendar-
 const DashboardConnectionsView = lazy(() => import("@/components/dashboard/connections-view").then((module) => ({ default: module.DashboardConnectionsView })));
 const DashboardAnalyticsView = lazy(() => import("@/components/dashboard/analytics-view").then((module) => ({ default: module.DashboardAnalyticsView })));
 const DashboardClipsView = lazy(() => import("@/components/clips/clips-view").then((module) => ({ default: module.DashboardClipsView })));
+const DashboardEmotesView = lazy(() => import("@/components/emotes/emote-maker").then((module) => ({ default: module.DashboardEmotesView })));
 const DashboardVodsView = lazy(() => import("@/components/vods/vods-view").then((module) => ({ default: module.DashboardVodsView })));
 const WhyNoClip = lazy(() => import("@/components/clips/why-no-clip").then((module) => ({ default: module.WhyNoClip })));
 const DashboardVaultView = lazy(() => import("@/components/dashboard/vault-view").then((module) => ({ default: module.DashboardVaultView })));
@@ -108,6 +109,7 @@ const DASHBOARD_VIEWS: readonly DashboardView[] = [
   "projects",
   "clips",
   "vods",
+  "emotes",
   "vod-settings",
   "twitch-bot",
   "trash",
@@ -237,6 +239,7 @@ const PAGES: Partial<Record<DashboardView, { label: string; icon: PlaneIconName 
   projects: { label: msg("All projects"), icon: "project" },
   clips: { label: "Clip Studio", icon: "clips" },
   vods: { label: "VOD Studio", icon: "vods" },
+  emotes: { label: msg("Emote Maker"), icon: "emote" },
   trash: { label: msg("Trash"), icon: "trash" },
   media: { label: msg("Media"), icon: "video-file" },
   templates: { label: msg("Templates"), icon: "template" },
@@ -297,6 +300,7 @@ const OWN_HEADER = new Set<DashboardView>([
   "projects",
   "clips",
   "vods",
+  "emotes",
   "vod-settings",
   "trash",
   "media",
@@ -330,7 +334,7 @@ function ProjectMark(props: { name: string; dir: string; cover: Blob | null }) {
 }
 
 function railFor(view: DashboardView): DashboardRail {
-  if (view === "home") return "home";
+  if (view === "home" || view === "emotes") return "home";
   if (isSettingsView(view)) return "settings";
   if (view === "agent") return "agent";
   if (view === "projects" || view === "trash") return "projects";
@@ -994,6 +998,9 @@ export function DashboardPage() {
                       </Match>
                       <Match when={view() === "vods"}>
                         <DashboardVodsView />
+                      </Match>
+                      <Match when={view() === "emotes"}>
+                        <DashboardEmotesView />
                       </Match>
                       <Match when={view() === "billing"}>
                         <DashboardBillingView />

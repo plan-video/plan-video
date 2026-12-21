@@ -123,14 +123,15 @@ export const TOOLS: Tool[] = [
     ),
   },
   {
-    title: msg("Templates"),
-    line: msg("Start a post from a saved one"),
+    title: msg("Emote Maker"),
+    line: msg("Twitch emotes from your clips"),
     hue: 350,
-    open: "templates",
+    open: "emotes",
     icon: () => (
       <>
-        <rect class="s" x="4" y="4" width="24" height="24" rx="3.5" />
-        <path class="i" d="M4 12h24M13 12v16" />
+        <circle class="s" cx="16" cy="16" r="12.5" />
+        <path class="i" d="M10.5 18.5c1.25 2.25 3.1 3.5 5.5 3.5s4.25-1.25 5.5-3.5" />
+        <path class="i thick" d="M12 12.5v1.5M20 12.5v1.5" />
       </>
     ),
   },
