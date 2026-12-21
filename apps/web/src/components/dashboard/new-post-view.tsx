@@ -124,6 +124,7 @@ import {
   youtubePostSettings,
   formatDuration,
   hashtagCount,
+  captionShown,
   listNames,
   picturesOut,
   platformTitle,
@@ -317,6 +318,7 @@ const availablePlatforms = (): PlatformId[] =>
 const captionFor = (id: PlatformId) => post.overrides[id] ?? post.caption;
 const signatureText = () => (post.signature && post.kind !== "story" ? vaultSignature()?.body : undefined);
 const finalCaption = (id: PlatformId) => appendSignature(captionFor(id), signatureText());
+const sentCaption = (id: PlatformId) => captionShown(id, finalCaption(id), post.platforms, post.settings.youtube.title);
 const ownCaptions = () =>
   Object.fromEntries(post.platforms.filter((id) => id !== "youtube").map((id) => [id, finalCaption(id)]));
 
@@ -1142,7 +1144,7 @@ export function DashboardNewPostView() {
   const [xUsage] = createResource(() => (post.platforms.includes("x") && !activeScope() && auth.user()?.id) || undefined, () => publisherUsage().catch(() => null));
   const xLinkIssues = createMemo((): PostIssue[] => {
     const usage = xUsage.latest;
-    if (!usage || !post.platforms.includes("x") || !hasLink(finalCaption("x"))) return [];
+    if (!usage || !post.platforms.includes("x") || !hasLink(sentCaption("x"))) return [];
     minute();
     const at = post.when === "schedule" ? scheduledAt()?.getTime() : post.when === "queue" ? queuedAt()?.getTime() : Date.now();
     if (at === undefined) return [];
@@ -3838,7 +3840,7 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
           media={mediaFor(platform())}
           story={post.kind === "story"}
           format={post.vod ? "video" : undefined}
-          caption={post.kind === "story" ? "" : finalCaption(platform())}
+          caption={post.kind === "story" ? "" : sentCaption(platform())}
           thread={
             post.kind !== "story" && THREAD_PLATFORMS.includes(platform())
               ? keptReplies().map((reply) => ({ text: reply.text, media: REPLY_MEDIA_PLATFORMS.includes(platform()) ? reply.media : [] }))

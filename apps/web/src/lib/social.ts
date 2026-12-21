@@ -549,6 +549,11 @@ export function xCommunityId(raw: string): string | null {
   return text.match(/^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:twitter|x)\.com\/i\/communities\/(\d{5,19})\/?(?:[?#]\S*)?$/i)?.[1] ?? null;
 }
 
+/** As the publisher sends it: with no caption, a post that also goes to YouTube says its YouTube title. */
+export function captionShown(id: PlatformId, caption: string, platforms: readonly PlatformId[], youtubeTitle: string): string {
+  return id !== "youtube" && !caption.trim() && platforms.includes("youtube") ? youtubeTitle.trim() : caption;
+}
+
 export function platformTitle(settings: PlatformSettings, id: PlatformId): string {
   if (id === "youtube") return settings.youtube.title;
   if (id === "pinterest") return settings.pinterest.title;

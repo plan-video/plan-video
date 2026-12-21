@@ -85,6 +85,7 @@ import {
   youtubeFormat,
   platformsFor,
   SHORT_VIDEO_PLATFORMS,
+  captionShown,
   socialPlatform,
   sortPlatforms,
   type PlatformId,
@@ -1954,7 +1955,7 @@ function PostPanel(props: { index: number; issues: Issue[]; problem?: Issue }) {
               account={account()}
               media={[post().media]}
               story={post().story}
-              caption={finalCaption(post(), platform())}
+              caption={post().story ? "" : captionShown(platform(), finalCaption(post(), platform()), post().platforms, titleFor(post(), props.index))}
               title={titleFor(post(), props.index)}
             />
           </div>
