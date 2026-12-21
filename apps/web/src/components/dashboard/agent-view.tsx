@@ -91,7 +91,7 @@ const STARTERS: readonly { label: string; prompt: string }[] = [
   { label: msg("Plan a week of posts"), prompt: msg("Write a week of posts about our launch, one a day at 18:00") },
   { label: msg("Schedule a video"), prompt: msg("Post this to TikTok on my best days over the next two weeks") },
   { label: msg("Find my best times"), prompt: msg("Which days and times do my posts do best?") },
-  { label: msg("Cross-post to YouTube"), prompt: msg("Post my last TikTok to YouTube tomorrow at 9:00") },
+  { label: msg("VOD to YouTube"), prompt: msg("Find the best moments in my last Twitch stream and send them to YouTube") },
 ];
 
 function Title(props: { compact?: boolean }) {
