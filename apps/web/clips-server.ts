@@ -83,6 +83,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           ffprobe: envFile.FFPROBE?.trim() || "ffprobe",
           ytdlp: envFile.YTDLP?.trim() || "yt-dlp",
           ytdlpCookies: envFile.YTDLP_COOKIES?.trim() || "",
+          twitchLogins: envFile.TWITCH_LOGINS?.trim() || "",
           bucket: vods?.bucket ?? folderBucket(DEV_VODS),
           ...(vods && { vodWork: vods.work }),
         };
@@ -119,6 +120,7 @@ async function startDevHearing(server: ViteDevServer, envDir: string, mode: stri
     supabaseAnonKey: envFile.VITE_SUPABASE_ANON_KEY?.trim() ?? "",
     scanKey,
     ffmpeg: envFile.FFMPEG?.trim() || "ffmpeg",
+    twitchLogins: envFile.TWITCH_LOGINS?.trim() || "",
   };
   const db = jobs.vodDatabase(env);
   let hearing: Hearing | null = null;
