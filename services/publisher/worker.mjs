@@ -519,12 +519,13 @@ export function createWorker({
   async function failed(row, error, about = {}) {
     const message = error instanceof PublishError ? error.message : "Something went wrong on plan.video's side. Trying again soon.";
     const retry = !(error instanceof PublishError) || error.retry;
+    const upload = error.afresh ? { publish_id: null } : {};
     if (!(error instanceof PublishError)) log.error("[publisher] send failed", row.id, error);
     if (retry && row.attempts < MAX_ATTEMPTS) {
-      await settle(row, { state: "queued", error: message, next_at: iso(now() + BACKOFF_MS[row.attempts - 1]) });
+      await settle(row, { ...upload, state: "queued", error: message, next_at: iso(now() + BACKOFF_MS[row.attempts - 1]) });
     } else {
       const final = finalWords(message);
-      await settle(row, { state: "failed", error: final, next_at: iso(now()) });
+      await settle(row, { ...upload, state: "failed", error: final, next_at: iso(now()) });
       await notices?.failed(row, { ...about, message: final });
     }
   }
@@ -759,6 +760,11 @@ export function createWorker({
       }
       if (error instanceof PublishError && error.until && !error.retry) {
         await keep({ id: row.id, state: claimed ? "sending" : "processing" }, () => ({ state: "processing", error: error.message, next_at: iso(Math.max(error.until, now() + CHECK_EVERY_MS)), updated_at: iso(now()) }));
+        return;
+      }
+      // Looking again can't bring dropped files back, so it's a send's try that failed, with the ones left still to come.
+      if (error instanceof PublishError && error.afresh) {
+        await failed(row, error, { post, zone });
         return;
       }
       // Nothing was made: publish says to try again only when the network turned the post down.

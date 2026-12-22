@@ -140,10 +140,26 @@ test("Instagram: a Story goes without a caption, and a post with no files isn't 
 
 test("Instagram: a file it can't use fails the post with why, and the day's limit waits instead of failing", async (t) => {
   fakeGraph(t, { statuses: { c1: "ERROR" } });
-  await assert.rejects(instagram.check({ session: IG, delivery: delivery("one:c1") }), /couldn't use one of the post's files: 2207026/);
+  await assert.rejects(instagram.check({ session: IG, delivery: delivery("one:c1") }), (error) => /couldn't use one of the post's files: 2207026/.test(error.message) && !error.retry && !error.afresh);
   t.mock.restoreAll();
   fakeGraph(t, { published: () => new Response(JSON.stringify({ error: { message: "limit", code: 9, error_subcode: 2207042 } }), { status: 400 }) });
   await assert.rejects(instagram.publish({ post: {}, session: IG, delivery: delivery("one:c1") }), (error) => error.until > Date.now() && error.retry === true);
+});
+
+test("Instagram and Threads: files turned down without a reason are sent again from the start", async (t) => {
+  const again = (error) => error.retry === true && error.afresh === true && /didn't say why/.test(error.message) && !/ERROR|format/.test(error.message);
+  for (const status of ["ERROR", "", undefined]) {
+    const asked = fakeGraph(t, { extra: [["fields=status_code", { status_code: "ERROR", status }]] });
+    await assert.rejects(instagram.send({ post: {}, session: IG, files: [video("v1")], delivery: delivery() }), again);
+    await assert.rejects(instagram.check({ session: IG, delivery: delivery("one:c1") }), again);
+    assert.ok(!asked.some((call) => call.url.includes("media_publish")));
+    t.mock.restoreAll();
+  }
+  for (const error_message of ["UNKNOWN", undefined]) {
+    fakeGraph(t, { extra: [["fields=status", { status: "ERROR", error_message }]] });
+    await assert.rejects(threads.check({ session: TH, delivery: delivery("one:c1") }), again);
+    t.mock.restoreAll();
+  }
 });
 
 test("Instagram: when publishing gets no answer, the post isn't made again on its own", async (t) => {

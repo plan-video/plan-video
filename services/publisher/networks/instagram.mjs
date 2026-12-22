@@ -26,10 +26,11 @@ const flow = containers({
   statusOf(data) {
     const code = data?.status_code;
     if (code === "FINISHED" || code === "PUBLISHED") return { state: "ready" };
-    if (code === "ERROR") return { state: "failed", why: typeof data.status === "string" ? data.status : "" };
+    if (code === "ERROR") return { state: "failed", why: typeof data.status === "string" && data.status !== "ERROR" ? data.status : "" };
     if (code === "EXPIRED") return { state: "expired" };
     return { state: "working" };
   },
+  unexplained: () => new PublishError("Instagram couldn't process the post's files and didn't say why.", { retry: true, afresh: true }),
   limitError: (error) => (error?.code === 9 || OVER_LIMIT.has(error?.subcode) ? Date.now() + 60 * 60_000 : null),
   refused: (error, fields) =>
     fields.trial_params && error?.subcode === NO_TRIAL_REELS

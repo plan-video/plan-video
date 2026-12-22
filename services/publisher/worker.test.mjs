@@ -685,6 +685,61 @@ test("a network blip on a status check, before anything is claimed, looks again 
   assert.equal(published.length, 1);
 });
 
+test("a post whose files the network gives up on is sent from the start after a send's waits, then goes out once", async () => {
+  let broken = true;
+  const { db, worker, calls, published, advance } = setup({
+    posts: [onLinkedIn()],
+    ...uploaded,
+    check: () => {
+      if (broken) throw new PublishError("The network gave up on the files.", { retry: true, afresh: true });
+      return { state: "ready" };
+    },
+  });
+  await worker.tick();
+  advance(60_000);
+  await worker.tick();
+  const [row] = db.tables.post_deliveries;
+  assert.equal(row.state, "queued");
+  assert.equal(row.attempts, 1);
+  assert.equal(row.publish_id, null);
+  assert.equal(Date.parse(row.next_at), T0 + 3 * 60_000);
+  advance(60_000);
+  await worker.tick();
+  assert.equal(calls.length, 1);
+
+  broken = false;
+  advance(60_000);
+  await worker.tick();
+  assert.equal(calls.length, 2);
+  advance(60_000);
+  await worker.tick();
+  assert.equal(db.tables.post_deliveries[0].state, "sent");
+  assert.equal(published.length, 1);
+  advance(60 * 60_000);
+  await worker.tick();
+  assert.equal(calls.length, 2);
+  assert.equal(published.length, 1);
+});
+
+test("a post whose files the network gives up on every time fails after a send's tries", async () => {
+  const { db, worker, calls, published, advance } = setup({
+    posts: [onLinkedIn()],
+    ...uploaded,
+    check: () => {
+      throw new PublishError("The network gave up on the files.", { retry: true, afresh: true });
+    },
+  });
+  for (let minute = 0; minute < 90; minute++) {
+    await worker.tick();
+    advance(60_000);
+  }
+  const [row] = db.tables.post_deliveries;
+  assert.equal(row.state, "failed");
+  assert.equal(row.error, "The network gave up on the files.");
+  assert.equal(calls.length, 4);
+  assert.equal(published.length, 0);
+});
+
 test("a status check that keeps failing gives up at the limit, without saying it'll try again", async () => {
   const { db, worker, advance } = setup({
     posts: [{ ...scheduled({ platforms: ["linkedin"] }), connections: [{ id: "li1", platform: "linkedin" }] }],

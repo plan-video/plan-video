@@ -15,7 +15,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * `statusOf(data)` gives "ready" | "working" | "failed" | "expired"; `limitError(error)` a time to wait when the account
- * posted its most for the day; `refused(error, fields)`, if given, a clearer error for a container the network turned down.
+ * posted its most for the day; `unexplained()` the error for files that failed with no reason given; `refused(error, fields)`,
+ * if given, a clearer error for a container the network turned down.
  */
 export function containers(config) {
   const name = META_NAMES[config.network];
@@ -37,7 +38,8 @@ export function containers(config) {
     let working = false;
     for (const id of ids) {
       const { state, why } = await stateOf(session, id);
-      if (state === "failed") throw new PublishError(`${name} couldn't use one of the post's files${why ? `: ${why}` : "."} Check its format and length, then post it again.`);
+      if (state === "failed" && !why) throw config.unexplained();
+      if (state === "failed") throw new PublishError(`${name} couldn't use one of the post's files: ${why} Check its format and length, then post it again.`);
       if (state === "expired") throw new PublishError(`${name} let the post's files expire before it went out. Post it again.`);
       if (state === "working") working = true;
     }

@@ -16,10 +16,11 @@ const flow = containers({
   statusOf(data) {
     const status = data?.status;
     if (status === "FINISHED" || status === "PUBLISHED") return { state: "ready" };
-    if (status === "ERROR") return { state: "failed", why: typeof data.error_message === "string" ? data.error_message.toLowerCase().replaceAll("_", " ") : "" };
+    if (status === "ERROR") return { state: "failed", why: typeof data.error_message === "string" && data.error_message !== "UNKNOWN" ? data.error_message.toLowerCase().replaceAll("_", " ") : "" };
     if (status === "EXPIRED") return { state: "expired" };
     return { state: "working" };
   },
+  unexplained: () => new PublishError("Threads couldn't process the post's files and didn't say why.", { retry: true, afresh: true }),
   // Threads takes 250 posts a day from an account.
   limitError: (error) => (error?.code === 9 || /limit/i.test(error?.message ?? "") ? Date.now() + 60 * 60_000 : null),
 });
