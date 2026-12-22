@@ -42,7 +42,7 @@ export const toldByAssistant = (vod: string) => void toldElsewhere.add(vod);
 const time = (at: string | null) => (at ? Date.parse(at) : NaN);
 
 /**
- * What finished after `since`, oldest first; `seen` is the newest finish as the server wrote it (comparing a
+ * What finished after `since`, oldest first, a stream whose rest couldn't be heard being ready with an `error`; `seen` is the newest finish as the server wrote it (comparing a
  * rounded copy would bring the same row back), and `busy` whether anything is still under way.
  */
 export function newsOf(streams: readonly NewsStream[], parts: readonly NewsPart[], since: string) {
@@ -50,7 +50,7 @@ export function newsOf(streams: readonly NewsStream[], parts: readonly NewsPart[
   const events: VodEvent[] = [
     ...streams
       .filter((row) => (row.state === "ready" || row.state === "failed") && after(row) && !toldElsewhere.has(row.vod))
-      .map((row) => ({ kind: row.state === "ready" ? ("heard" as const) : ("unheard" as const), row, title: row.stream?.title?.trim() ?? "" })),
+      .map((row) => ({ kind: row.state === "ready" && !row.error ? ("heard" as const) : ("unheard" as const), row, title: row.stream?.title?.trim() ?? "" })),
     ...parts
       .filter((row) => (row.state === "done" || row.state === "failed") && after(row))
       .map((row) => ({ kind: row.state === "done" ? ("cut" as const) : ("uncut" as const), row, title: row.post?.title?.trim() || row.label.trim() || (row.stream?.title?.trim() ?? "") })),

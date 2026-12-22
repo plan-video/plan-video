@@ -51,7 +51,7 @@ import {
 import { designName, designsOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
-import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine } from "./vod-parts";
+import { PILL_MUTED, PILL_PRIMARY, PILL_QUIET, VodPartCard, streamLine, StretchFrame } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, agoOf, momentOfCut, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
 import { StreamFound } from "./vod-moments";
@@ -128,7 +128,7 @@ export function createVods() {
     setAllowance(month.allowance);
     setEver(month.ever);
     setStreams(heard);
-    setMoments(await loadMoments(heard.filter((one) => one.state === "ready" || one.state === "finding").map((one) => one.id)));
+    setMoments(await loadMoments(heard.map((one) => one.id)));
   };
 
   createEffect(
@@ -654,7 +654,12 @@ function VodInbox() {
                       onClick={() => setPicked(vod)}
                     >
                       <span class="relative aspect-video w-[clamp(96px,38%,144px)] shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)">
-                        <Show when={facts().thumb}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
+                        <Show
+                          when={facts().thumb}
+                          fallback={<Show when={partsOf(vod)[0]}>{(part) => <StretchFrame vod={vod} start={part().start_s} end={part().end_s} fallback={null} />}</Show>}
+                        >
+                          {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}
+                        </Show>
                         <Show when={facts().seconds}>
                           {(seconds) => <span class="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-medium text-white tabular-nums">{lengthOf(seconds())}</span>}
                         </Show>
@@ -821,7 +826,7 @@ function VodStreams() {
                         accent={stream.live || (!sent && (note() ? note()!.strong : left !== null && left <= 3))}
                         corners={{ topLeft: clockOf(stream.seconds), bottomLeft: typeof stream.views === "number" ? viewCount(stream.views) : undefined, bottomRight: agoOf(stream.createdAt) }}
                         detail={[(stream.game || stream.games?.length) && <Categories stream={stream} />]}
-                        onClick={() => (stream.live ? toast(t("This stream is still live. It can be sent once it ends.")) : vods.go({ stream: stream.id }))}
+                        onClick={() => vods.go({ stream: stream.id })}
                       />
                     );
                   }}

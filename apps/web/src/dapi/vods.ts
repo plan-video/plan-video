@@ -12,7 +12,7 @@ import { isDateKey } from "@/components/calendar/utils";
 import { inEnglish } from "@/lib/i18n";
 import { clock, scheduleProblem } from "@/lib/post-rules";
 import { momentOf } from "@/lib/time-zone";
-import { fillTemplate, FIND_GAMES, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
+import { factsOfBroadcast, fillTemplate, FIND_GAMES, LONGEST_PART, secondsOf, UNVERIFIED_LONGEST, WORTH_HEARING_ON, YOUTUBE_VERIFY_URL, youtubeTitle, type LongUploads, type TitleFacts } from "@/lib/vod-rules";
 
 import type { HeardWord, QueuedPost, SaidAt, StreamFacts, TwitchBroadcast, VodChannel, VodMoment, VodPart, VodPrivacy, VodSettings, VodStream } from "@/lib/vod-studio";
 
@@ -116,19 +116,11 @@ const momentView = (vod: string) => (moment: VodMoment) => ({
   result: moment.kind === "game" ? (moment.result ?? null) : null,
 });
 
+const STILL_LIVE = "It's still live, so it's heard as far as it has got. The rest can be heard later, at no extra cost.";
 const hearingOf = (row: VodStream | undefined) => (!row ? "not heard" : row.state === "ready" ? "ready" : row.state === "failed" ? "failed" : "listening");
 
 const streamsLeft = (studio: VodStudio, also?: string) =>
   Math.max(0, studio.allowance - studio.counted.length - (also && !studio.counted.includes(also) ? 1 : 0));
-
-const factsOfBroadcast = (stream: TwitchBroadcast): StreamFacts => ({
-  title: stream.title,
-  createdAt: stream.createdAt,
-  expiresAt: stream.expiresAt,
-  seconds: stream.seconds,
-  game: stream.game,
-  thumb: stream.thumb,
-});
 
 function noChannels(studio: VodStudio) {
   if (!studio.channels.length) throw new DapiError("not-found", "No Twitch channel is set up in VOD Studio yet. Ask the user to add one in plan.video's VOD Studio.");
@@ -146,14 +138,11 @@ async function locate(backend: VodBackend, studio: VodStudio, vod: string) {
       (list) => list.find((stream) => stream.id === id),
       () => undefined,
     );
-    if (broadcast) {
-      if (broadcast.live) throw new DapiError("unsupported", "That stream is still live. Its parts can be made once it ends.");
-      return { channel, vod: id, facts: factsOfBroadcast(broadcast), seconds: broadcast.seconds };
-    }
+    if (broadcast) return { channel, vod: id, facts: factsOfBroadcast(broadcast), seconds: broadcast.seconds, live: broadcast.live };
     if (savedChannel && saved) {
       const facts = "stream" in saved ? saved.stream : {};
       const seconds = "seconds" in saved && typeof saved.seconds === "number" ? saved.seconds : (facts.seconds ?? 0);
-      return { channel, vod: id, facts, seconds };
+      return { channel, vod: id, facts, seconds, live: false };
     }
   }
   throw new DapiError("not-found", "That stream isn't among the latest streams of the channels in VOD Studio. List them with vod_streams.");
@@ -190,7 +179,6 @@ export function createVodTools(backend: VodBackend) {
               youtube: channel.settings.account ?? null,
               ...(note ? { note } : {}),
               streams: broadcasts
-                .filter((stream) => !stream.live)
                 .slice(0, limit)
                 .map((stream) => ({
                   id: stream.id,
@@ -198,6 +186,7 @@ export function createVodTools(backend: VodBackend) {
                   game: stream.game,
                   date: stream.createdAt,
                   length: hms(stream.seconds),
+                  live: stream.live,
                   views: typeof stream.views === "number" ? stream.views : null,
                   counted: studio.counted.includes(stream.id),
                   moments: hearingOf(studio.streams.find((row) => row.channel_id === channel.id && row.vod === stream.id)),
@@ -214,7 +203,7 @@ export function createVodTools(backend: VodBackend) {
 
     async moments(args: ToolArgs<"vod_moments">): Promise<ToolResult<"vod_moments">> {
       const studio = await backend.studio();
-      const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
+      const { channel, vod, facts, seconds, live } = await locate(backend, studio, args.stream);
       const stream = {
         id: vod,
         title: facts.title ?? "",
@@ -234,7 +223,7 @@ export function createVodTools(backend: VodBackend) {
             : `It uses one of this month's streams: ${streamsLeft(studio)} of ${studio.allowance} are left.`;
         if (!args.listen) {
           const said = row ? `Hearing it failed${row.error ? `: ${row.error}` : ""}. Pass listen true to try again.` : "It hasn't been heard yet. Pass listen true to hear it.";
-          return { stream, status: hearingOf(row), talkStarts: null, moments: [], note: `${said} ${cost}` };
+          return { stream, status: hearingOf(row), talkStarts: null, moments: [], note: `${said} ${cost}${live ? ` ${STILL_LIVE}` : ""}` };
         }
         if (!seconds) throw new DapiError("not-found", "Twitch didn't say how long that stream is, so it can't be heard. Try again in a minute.");
         await backend.hear(channel.id, vod, facts, seconds);
@@ -245,31 +234,54 @@ export function createVodTools(backend: VodBackend) {
           heard: `0:00:00 of ${hms(seconds)}`,
           talkStarts: null,
           moments: [],
-          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted." : studio.ever ? "That used Free's one stream to try." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}`,
+          note: `Hearing it takes about ${minutes} minutes. Call vod_moments again then.${askLater} ${studio.counted.includes(vod) ? "It was already counted." : studio.ever ? "That used Free's one stream to try." : `That used one of this month's streams: ${streamsLeft(studio, vod)} are left.`}${live ? ` ${STILL_LIVE}` : ""}`,
         };
       }
 
+      const found = studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed && (FIND_GAMES || moment.kind !== "game"));
+      const views = (moments: VodMoment[]) => [...moments].sort((a, b) => a.start_s - b.start_s).map(momentView(vod));
+      const talkStarts = row.starts_s === null ? null : hms(row.starts_s);
       if (row.state !== "ready") {
         const left = row.state === "finding" ? FINDING_SECONDS : (row.seconds - row.heard_s) * HEARING_PACE + FINDING_SECONDS;
         return {
           stream,
           status: "listening",
           heard: `${hms(row.heard_s)} of ${hms(row.seconds)}`,
-          talkStarts: null,
-          moments: [],
+          talkStarts,
+          moments: views(found),
           note: `About ${Math.max(1, Math.round(left / 60))} minutes left. Call vod_moments again then.${askLater}`,
         };
       }
 
+      const goesOn = seconds - row.seconds >= WORTH_HEARING_ON;
+      // Refused when it was heard a moment ago: what's found so far still comes back, with why.
+      const refused = goesOn && args.listen ? await backend.hear(channel.id, vod, facts, seconds).then(() => "", (error) => (error instanceof Error ? error.message : String(error))) : "";
+      if (goesOn && args.listen && !refused) {
+        const minutes = Math.max(1, Math.round(((seconds - row.seconds) * HEARING_PACE + FINDING_SECONDS) / 60));
+        return {
+          stream,
+          status: "listening",
+          heard: `${hms(row.seconds)} of ${hms(seconds)}`,
+          talkStarts,
+          moments: views(found),
+          note: `Hearing the rest takes about ${minutes} minutes and costs nothing more. Call vod_moments again then, without listen.${askLater}`,
+        };
+      }
+
       const asked = question ? await backend.ask(row.id, question) : [];
-      const kept = new Map(studio.moments.filter((moment) => moment.stream_id === row.id && !moment.dismissed && (FIND_GAMES || moment.kind !== "game")).map((moment) => [moment.id, moment]));
+      const kept = new Map(found.map((moment) => [moment.id, moment]));
+      const notes = [
+        question && !asked.length && "Nothing like that came up in this stream.",
+        row.error && `The rest of the stream couldn't be heard: ${row.error}`,
+        goesOn && `It's heard up to ${hms(row.seconds)} of ${hms(seconds)}${live ? " so far" : ""}. ${refused || "Pass listen true to hear the rest, which costs nothing more."}`,
+      ].filter(Boolean);
       for (const moment of asked) kept.set(moment.id, moment);
       return {
         stream,
         status: "ready",
-        talkStarts: row.starts_s === null ? null : hms(row.starts_s),
-        moments: [...kept.values()].sort((a, b) => a.start_s - b.start_s).map(momentView(vod)),
-        ...(question && !asked.length ? { note: "Nothing like that came up in this stream." } : {}),
+        talkStarts,
+        moments: views([...kept.values()]),
+        ...(notes.length ? { note: notes.join(" ") } : {}),
       };
     },
 
@@ -306,7 +318,7 @@ export function createVodTools(backend: VodBackend) {
 
     async savePart(args: ToolArgs<"save_vod_part">): Promise<ToolResult<"save_vod_part">> {
       const studio = await backend.studio();
-      const { channel, vod, facts, seconds } = await locate(backend, studio, args.stream);
+      const { channel, vod, facts, seconds, live } = await locate(backend, studio, args.stream);
       const moment = args.moment ? studio.moments.find((found) => found.id === args.moment) : undefined;
       if (args.moment && (!moment || !studio.streams.some((row) => row.id === moment.stream_id && row.vod === vod))) {
         throw new DapiError("not-found", "That moment isn't in this stream. List its moments with vod_moments.");
@@ -320,7 +332,7 @@ export function createVodTools(backend: VodBackend) {
       const end = secondsIn(args.end, "end", Math.ceil) ?? moment?.end_s ?? existing?.end_s;
       if (start === undefined || end === undefined) throw new DapiError("invalid-input", "Pass a moment, or a start and an end.");
       if (end <= start) throw new DapiError("invalid-input", "The end has to come after the start.");
-      if (seconds && end > Math.round(seconds)) throw new DapiError("invalid-input", `The stream is ${hms(seconds)} long, so a part ends by then.`);
+      if (seconds && end > Math.round(seconds)) throw new DapiError("invalid-input", live ? `The stream is live and ${hms(seconds)} in so far, so a part ends by then.` : `The stream is ${hms(seconds)} long, so a part ends by then.`);
       if (end - start > LONGEST_PART) throw new DapiError("invalid-input", "YouTube takes videos up to 12 hours long. Make it shorter, or two parts.");
       const label = (args.label ?? moment?.title ?? existing?.label ?? "").trim().slice(0, 100);
       const id = await backend.savePart(channel.id, vod, facts, { id: existing?.id, start, end, label });

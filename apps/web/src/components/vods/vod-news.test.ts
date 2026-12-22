@@ -24,6 +24,10 @@ describe("newsOf", () => {
     expect(busy).toBe(false);
   });
 
+  it("tells when the rest of a stream couldn't be heard, though its first moments are kept", () => {
+    expect(newsOf([stream({ error: "Twitch didn't answer." })], [], SINCE).events).toMatchObject([{ kind: "unheard", error: "Twitch didn't answer." }]);
+  });
+
   it("is busy while a stream is heard or a part is cut, and says nothing of them yet", () => {
     for (const [streams, parts] of [
       [[stream({ state: "finding", finished_at: null })], []],

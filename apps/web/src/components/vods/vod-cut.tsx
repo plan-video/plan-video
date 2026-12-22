@@ -24,6 +24,7 @@ import { chatPageAt, nextChatAt, type ReplayMessage } from "@/lib/vod-chat";
 import { CHAT_BACKDROPS, CHAT_SIZES, badgeUrlsOf, chatBox, chatFont, chatPlaceAt, chatShown, drawChat, emoteUrl, layOut, type ChatLook, type LaidOut, type VideoMessage } from "@/lib/vod-chat-draw";
 import { LONGEST_PART, clockOf, edgeWords, endOn, findWords, lengthOf, nudgeEdge, playlistOf, playsStreams, startOn, wordsIn, type HeardWord, type SaidAt } from "@/lib/vod-studio";
 
+import { LiveLine } from "./vod-parts";
 
 export type CutRange = { id: string | null; start: number; end: number; label: string; chat: boolean };
 
@@ -67,12 +68,19 @@ export function VodCut(props: {
   onPublish?(): void;
   /** The heard stream (vod_streams) whose words a part can start and end on; null until it's heard. */
   heard: string | null;
+  /** How far it's heard: a live stream goes on past it. */
+  heardTo: number;
+  /** While the stream is still live: reads how far it has got, which plays it afresh up to there. */
+  onLatest?(): Promise<void>;
 }) {
   let video: HTMLVideoElement | undefined;
   /** The chat's look while it's being dragged, saved once it's let go. */
   const [placing, setPlacing] = createSignal<ChatLook | null>(null);
   const plays = playsStreams();
-  const [playlist] = createResource(() => (plays ? props.vod : null), playlistOf);
+  const [playlist] = createResource(
+    () => plays && { vod: props.vod, live: props.onLatest ? props.seconds : null },
+    ({ vod }) => playlistOf(vod),
+  );
   // Read only once ready: a pending read suspends the whole app (the page blinks), a failed one throws.
   const url = () => (playlist.state === "ready" ? playlist() : undefined);
   const [badges] = createResource(() => props.vod, (vod) => badgeUrlsOf(vod).catch(() => new Map<string, string>()));
@@ -176,6 +184,7 @@ export function VodCut(props: {
     <div class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
       <section class="flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
         <div class="flex w-full flex-col gap-4 px-8 pt-6 pb-10 max-lg:px-4 max-lg:pt-4 lg:min-h-0 lg:flex-1">
+          <Show when={props.onLatest}>{(latest) => <LiveLine says={t("{length} so far", { length: lengthOf(props.seconds) })} onLatest={latest()} />}</Show>
           {/* 16:9 across the page, shrinking to fit the window's height so the timeline under it stays in view. */}
           <div class="flex justify-center lg:aspect-video lg:min-h-64 lg:[container-type:size]">
             <div ref={player} class="group/player relative aspect-video w-full overflow-hidden rounded-xl bg-black lg:w-[min(100cqw,calc(100cqh*16/9))] [&:fullscreen]:rounded-none">
@@ -340,10 +349,10 @@ export function VodCut(props: {
           <Show when={props.heard}>{(stream) => <FindWords stream={stream()} onSeek={(at) => seek(at - 1)} onStart={(at) => place("start", at)} onEnd={(at) => place("end", Math.min(props.seconds, at))} />}</Show>
 
           <div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
-            <EdgeCard edge="start" stream={props.heard} at={props.range.start} onPlace={(at) => place("start", Math.max(0, at))}>
+            <EdgeCard edge="start" stream={props.range.start < props.heardTo ? props.heard : null} at={props.range.start} onPlace={(at) => place("start", Math.max(0, at))}>
               <EdgeField edge="start" value={props.range.start} tenths={false} onChange={(start) => place("start", Math.round(Math.max(0, start)))} onPlayhead={startHere} />
             </EdgeCard>
-            <EdgeCard edge="end" stream={props.heard} at={props.range.end} onPlace={(at) => place("end", Math.min(props.seconds, at))}>
+            <EdgeCard edge="end" stream={props.range.end <= props.heardTo ? props.heard : null} at={props.range.end} onPlace={(at) => place("end", Math.min(props.seconds, at))}>
               <EdgeField edge="end" value={props.range.end} tenths={false} onChange={(end) => place("end", Math.round(Math.min(props.seconds, end)))} onPlayhead={endHere} />
             </EdgeCard>
           </div>

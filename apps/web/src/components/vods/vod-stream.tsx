@@ -29,17 +29,17 @@ import {
   type VodMoment,
   type BroadcastDetail,
   type Chapter,
-  type StreamFacts,
   type VodRange,
   type VodSplit,
   splitByLengths,
   splitStream,
 } from "@/lib/vod-studio";
 import { chatLookOf } from "@/lib/vod-chat-draw";
+import { factsOfBroadcast, LEAST_HEARD_ON, WORTH_HEARING_ON } from "@/lib/vod-rules";
 
 import { VodCut, type CutRange } from "./vod-cut";
 import { HearingStatus, StreamFound, cutOfMoment } from "./vod-moments";
-import { FIELD_LABEL, LengthBadge, PILL_MUTED, PILL_PRIMARY, SMALL_PRIMARY, StretchFrame, VideoFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
+import { FIELD_LABEL, LengthBadge, LiveLine, PILL_MUTED, PILL_PRIMARY, SMALL_PRIMARY, StretchFrame, VideoFrame, VodPartCard, streamLine, stretchOf } from "./vod-parts";
 import { momentOfCut, publishRoute, settingsOf, useVods } from "./vod-shared";
 
 const SPLITS = [
@@ -86,18 +86,17 @@ const WAITING = [
 /** Shorter than this, a waiting screen isn't worth cutting. */
 const LEAST_WAITING = 60;
 
-const factsOfStream = (detail: BroadcastDetail): StreamFacts => ({
-  title: detail.stream.title,
-  createdAt: detail.stream.createdAt,
-  expiresAt: detail.stream.expiresAt,
-  seconds: detail.stream.seconds,
-  game: detail.stream.game,
-  thumb: detail.stream.thumb,
-});
+/** A new part of a stream that's still live starts as its last minutes: what just happened is what's wanted. */
+const LIVE_PART = 600;
 
 export function VodStreamView(props: { vod: string }) {
   const vods = useVods();
-  const [detail] = createResource(() => props.vod, broadcastDetail);
+  const [detail, { mutate }] = createResource(() => props.vod, broadcastDetail);
+  const latest = async () => {
+    const vod = props.vod;
+    const found = await broadcastDetail(vod);
+    if (props.vod === vod) mutate(found);
+  };
 
   return (
     <Switch>
@@ -114,13 +113,13 @@ export function VodStreamView(props: { vod: string }) {
           </button>
         </div>
       </Match>
-      <Match when={detail()}>{(found) => <StreamPage detail={found()} />}</Match>
+      <Match when={detail()}>{(found) => <StreamPage detail={found()} onLatest={latest} />}</Match>
     </Switch>
   );
 }
 
 /** A stream as Clip Studio's editor lays out a clip: the stream and its videos in the middle, how it's split in the pane beside them. */
-function StreamPage(props: { detail: BroadcastDetail }) {
+function StreamPage(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   const vods = useVods();
   const stream = () => props.detail.stream;
   const seconds = () => stream().seconds;
@@ -173,7 +172,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       if (!channel || from === null) return;
       const [was, now] = waiting === "cut" ? [0, from] : [from, 0];
       for (const part of saved()) {
-        if (part.state === "suggested" && part.start_s === was && part.end_s - now >= 60) await savePart(channel.id, stream().id, factsOfStream(props.detail), { id: part.id, start: now, end: part.end_s, label: part.label });
+        if (part.state === "suggested" && part.start_s === was && part.end_s - now >= 60) await savePart(channel.id, stream().id, factsOfBroadcast(stream()), { id: part.id, start: now, end: part.end_s, label: part.label });
       }
     });
   /** Saved parts once there are any; until then, the split being looked at. */
@@ -200,22 +199,37 @@ function StreamPage(props: { detail: BroadcastDetail }) {
       for (const part of saved()) if (part.state === "suggested" || part.state === "failed") await deletePart(part.id);
       for (const range of drafts()) {
         if (kept.some((part) => part.start_s < range.end && part.end_s > range.start)) continue;
-        await savePart(channel.id, stream().id, factsOfStream(props.detail), range);
+        await savePart(channel.id, stream().id, factsOfBroadcast(stream()), range);
       }
     });
 
   const hear = () =>
     act(async () => {
       const channel = vods.channel();
-      if (channel) await hearStream(channel.id, stream().id, factsOfStream(props.detail), seconds());
+      if (!channel) return;
+      if (stream().live) await props.onLatest();
+      const before = heard();
+      if (before?.state === "ready" && seconds() - before.seconds < LEAST_HEARD_ON) return void toast(t("Nothing new to listen to yet."));
+      await hearStream(channel.id, stream().id, factsOfBroadcast(stream()), seconds());
     });
+  /** The heard stream, when it goes on past where its moments were found. */
+  const goesOn = () => {
+    const one = heard();
+    return one?.state === "ready" && (stream().live || seconds() - one.seconds >= WORTH_HEARING_ON) ? one : undefined;
+  };
+  const liveSays = () => {
+    const length = lengthOf(seconds());
+    if (listening()) return t("{length} so far", { length });
+    const more = goesOn();
+    return more ? t("{length} so far. Moments found up to {at}.", { length, at: clockOf(more.seconds) }) : t("{length} so far. Cut it, publish it and find its moments now.", { length });
+  };
 
   const navigate = useNavigate();
   const saveRange = (range: CutRange, publish = false) =>
     act(async () => {
       const channel = vods.channel();
       if (!channel) return;
-      const id = await savePart(channel.id, stream().id, factsOfStream(props.detail), {
+      const id = await savePart(channel.id, stream().id, factsOfBroadcast(stream()), {
         id: range.id ?? undefined,
         start: range.start,
         end: range.end,
@@ -231,7 +245,7 @@ function StreamPage(props: { detail: BroadcastDetail }) {
     act(async () => {
       const channel = vods.channel();
       if (!channel || saved().length) return;
-      for (const draft of drafts()) await savePart(channel.id, stream().id, factsOfStream(props.detail), draft);
+      for (const draft of drafts()) await savePart(channel.id, stream().id, factsOfBroadcast(stream()), draft);
     });
 
   /** Opening or publishing one of the split's videos keeps the split, as Use these parts does, so it has a part to open. */
@@ -256,13 +270,16 @@ function StreamPage(props: { detail: BroadcastDetail }) {
   // A moment opened from a link may arrive after the page does. A memo, so saving the channel's settings (which
   // rebuilds `moments`) doesn't open the part afresh and lose what's being changed.
   const momentArrived = createMemo(() => moments().some((one) => one.id === momentOfCut(params.cut)));
-  // The part being cut is in the address, so Back closes it; a new one starts as the stream's first ten minutes.
+  // The part being cut is in the address, so Back closes it.
   createEffect(
     on(
       [() => params.cut, momentArrived] as const,
-      ([cut]) => {
-        if (!cut || stream().live) return setEditing(null);
+      ([cut, arrived], before) => {
+        if (!cut) return setEditing(null);
+        // Its moment gave way to a longer one while it was being cut: what's being changed stays.
+        if (before?.[0] === cut && !arrived) return;
         if (cut === "new") {
+          if (stream().live) return setEditing({ id: null, start: Math.max(0, Math.floor(seconds()) - LIVE_PART), end: Math.floor(seconds()), label: "", chat: false });
           const { start, end } = nextPart(seconds(), props.detail.chapters, saved().map((part) => part.end_s), cutsWaiting() ? waitingEnds() : null);
           return setEditing({ id: null, start, end, label: "", chat: false });
         }
@@ -286,289 +303,287 @@ function StreamPage(props: { detail: BroadcastDetail }) {
                   <h2 class={cx(SCAN_TITLE, "line-clamp-2 break-words")} title={stream().title}>
                     {stream().title || t("Stream")}
                   </h2>
-                  <p class={SCAN_SAYS}>{streamLine({ stream: factsOfStream(props.detail) })}</p>
+                  <p class={SCAN_SAYS}>{streamLine({ stream: stream() })}</p>
                 </div>
-                <Show when={!stream().live}>
-                  <div class="flex shrink-0 items-center gap-2">
-                    <button type="button" class={PILL_MUTED} disabled={busy()} onClick={() => vods.go({ cut: "new" })}>
-                      {t("Add a part")}
-                    </button>
-                    <Show when={!heard()}>
-                      <Tooltip placement="bottom-end">
-                        <TooltipTrigger as="button" type="button" class={cx(PILL_PRIMARY, "gap-1.5")} disabled={busy()} onClick={() => void hear()}>
-                          <Sparkles class="size-4" aria-hidden="true" />
-                          {playsGames(props.detail.chapters) ? t("Find moments and games") : t("Find every moment")}
-                        </TooltipTrigger>
-                        <TooltipPortal>
-                          <TooltipContent class="block max-w-72 py-1.5 text-wrap">
-                            {playsGames(props.detail.chapters)
-                              ? t("Every match and the big moments in between. Takes a few minutes, and counts as one of this month's streams.")
-                              : t("The stories and big moments worth a video of their own. Takes a few minutes, and counts as one of this month's streams.")}
-                          </TooltipContent>
-                        </TooltipPortal>
-                      </Tooltip>
-                    </Show>
-                  </div>
-                </Show>
+                <div class="flex shrink-0 items-center gap-2">
+                  <button type="button" class={PILL_MUTED} disabled={busy()} onClick={() => vods.go({ cut: "new" })}>
+                    {t("Add a part")}
+                  </button>
+                  <Show when={!heard() || goesOn()}>
+                    <Tooltip placement="bottom-end">
+                      <TooltipTrigger as="button" type="button" class={cx(PILL_PRIMARY, "gap-1.5")} disabled={busy()} onClick={() => void hear()}>
+                        <Sparkles class="size-4" aria-hidden="true" />
+                        {goesOn() ? t("Find new moments") : playsGames(props.detail.chapters) ? t("Find moments and games") : t("Find every moment")}
+                      </TooltipTrigger>
+                      <TooltipPortal>
+                        <TooltipContent class="block max-w-72 py-1.5 text-wrap">
+                          {goesOn()
+                            ? t("Listens on from {at}, where it stopped. Doesn't count as another stream.", { at: clockOf(goesOn()!.seconds) })
+                            : stream().live
+                            ? t("The stories and big moments so far. Takes a few minutes, and counts as one of this month's streams. Finding more later doesn't count again.")
+                            : playsGames(props.detail.chapters)
+                            ? t("Every match and the big moments in between. Takes a few minutes, and counts as one of this month's streams.")
+                            : t("The stories and big moments worth a video of their own. Takes a few minutes, and counts as one of this month's streams.")}
+                        </TooltipContent>
+                      </TooltipPortal>
+                    </Tooltip>
+                  </Show>
+                </div>
               </div>
 
-              <Show
-                when={!stream().live}
-                fallback={<p class="rounded-xl bg-(--plane-layer-1) px-4 py-3 text-sm text-muted-foreground inset-ring inset-ring-(--plane-border-subtle)">{t("This stream is still live. Its parts can be picked once it's over.")}</p>}
-              >
-                <div class="flex flex-col gap-3">
-                  <Timeline
-                    seconds={seconds()}
-                    chapters={props.detail.chapters}
-                    ranges={ranges()}
-                    moments={highlights()}
-                    games={games()}
-                    waitingEnds={cutsWaiting() ? waitingEnds() : null}
-                    heardTo={listening()?.state === "finding" ? seconds() : listening()?.state === "hearing" ? listening()!.heard_s : null}
-                    hovered={hoveredChapter()}
-                    onHover={setHoveredChapter}
-                    onOpen={(moment) => vods.go({ cut: cutOfMoment(moment, saved()) })}
-                  />
-                  <Show when={listening()}>{(heard) => <HearingStatus vod={stream().id} seconds={seconds()} heard={heard()} />}</Show>
-                </div>
+              <Show when={stream().live}>
+                <LiveLine says={liveSays()} onLatest={props.onLatest} />
+              </Show>
+              <div class="flex flex-col gap-3">
+                <Timeline
+                  seconds={seconds()}
+                  chapters={props.detail.chapters}
+                  ranges={ranges()}
+                  moments={highlights()}
+                  games={games()}
+                  waitingEnds={cutsWaiting() ? waitingEnds() : null}
+                  heardTo={listening()?.state === "finding" ? listening()!.seconds : listening()?.state === "hearing" ? listening()!.heard_s : null}
+                  hovered={hoveredChapter()}
+                  onHover={setHoveredChapter}
+                  onOpen={(moment) => vods.go({ cut: cutOfMoment(moment, saved()) })}
+                />
+                <Show when={listening()}>{(heard) => <HearingStatus vod={stream().id} heard={heard()} whole={!stream().live && seconds() - heard().seconds < LEAST_HEARD_ON} />}</Show>
+              </div>
 
-                <section class="flex flex-col gap-4">
-                  <h3 class={SECTION}>
-                    {t("Videos")}
-                    <span class="font-normal text-muted-foreground tabular-nums">{ranges().length}</span>
-                  </h3>
-                  <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-4 gap-y-6">
-                    <Show
-                      when={saved().length}
-                      fallback={
-                        <For each={drafts()}>
-                          {(range, index) => (
-                            <article class="flex min-w-0 flex-col gap-3">
-                              <VideoFrame onOpen={busy() ? undefined : () => openDraft(index())}>
-                                <StretchFrame vod={stream().id} start={range.start} end={range.end} fallback={stream().thumb ?? null} />
-                                <LengthBadge start={range.start} end={range.end} />
-                              </VideoFrame>
-                              <div class="flex min-w-0 items-start gap-3 px-0.5">
-                                <div class="min-w-0 flex-1">
-                                  <p class="truncate text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
-                                  <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{stretchOf(range.start, range.end)}</p>
-                                </div>
-                                <button type="button" class={SMALL_PRIMARY} disabled={busy()} onClick={() => openDraft(index(), true)}>
-                                  {t("Publish")}
-                                </button>
+              <section class="flex flex-col gap-4">
+                <h3 class={SECTION}>
+                  {t("Videos")}
+                  <span class="font-normal text-muted-foreground tabular-nums">{ranges().length}</span>
+                </h3>
+                <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-4 gap-y-6">
+                  <Show
+                    when={saved().length}
+                    fallback={
+                      <For each={drafts()}>
+                        {(range, index) => (
+                          <article class="flex min-w-0 flex-col gap-3">
+                            <VideoFrame onOpen={busy() ? undefined : () => openDraft(index())}>
+                              <StretchFrame vod={stream().id} start={range.start} end={range.end} fallback={stream().thumb ?? null} />
+                              <LengthBadge start={range.start} end={range.end} />
+                            </VideoFrame>
+                            <div class="flex min-w-0 items-start gap-3 px-0.5">
+                              <div class="min-w-0 flex-1">
+                                <p class="truncate text-sm font-medium text-foreground">{[drafts().length > 1 ? t("Part {n}", { n: index() + 1 }) : stream().live ? t("Whole stream so far") : t("Whole stream"), range.label].filter(Boolean).join(" · ")}</p>
+                                <p class="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">{stretchOf(range.start, range.end)}</p>
                               </div>
-                            </article>
-                          )}
-                        </For>
-                      }
-                    >
-                      <For each={saved()}>{(part) => <VodPartCard part={part} onEdit={() => vods.go({ cut: part.id })} />}</For>
-                    </Show>
-                  </div>
-                </section>
+                              <button type="button" class={SMALL_PRIMARY} disabled={busy()} onClick={() => openDraft(index(), true)}>
+                                {t("Publish")}
+                              </button>
+                            </div>
+                          </article>
+                        )}
+                      </For>
+                    }
+                  >
+                    <For each={saved()}>{(part) => <VodPartCard part={part} onEdit={() => vods.go({ cut: part.id })} />}</For>
+                  </Show>
+                </div>
+              </section>
 
-                <Show when={heard() && !listening()}>
-                  <section ref={found} class="flex scroll-mt-6 flex-col gap-4">
-                    <StreamFound
-                      heading={
-                        <h3 class={SECTION}>
-                          {t("Found in this stream")}
-                          <Show when={left().length}>
-                            <span class="font-normal text-muted-foreground tabular-nums">{left().length}</span>
-                          </Show>
-                        </h3>
-                      }
-                      vod={stream().id}
-                      seconds={seconds()}
-                      facts={factsOfStream(props.detail)}
-                      heard={heard()}
-                      found={moments()}
-                      left={left()}
-                      saved={saved()}
-                      playsGames={playsGames(props.detail.chapters)}
-                    />
-                  </section>
-                </Show>
+              <Show when={heard() && (!listening() || moments().length)}>
+                <section ref={found} class="flex scroll-mt-6 flex-col gap-4">
+                  <StreamFound
+                    heading={
+                      <h3 class={SECTION}>
+                        {t("Found in this stream")}
+                        <Show when={left().length}>
+                          <span class="font-normal text-muted-foreground tabular-nums">{left().length}</span>
+                        </Show>
+                      </h3>
+                    }
+                    vod={stream().id}
+                    seconds={seconds()}
+                    facts={factsOfBroadcast(stream())}
+                    heard={heard()}
+                    found={moments()}
+                    left={left()}
+                    saved={saved()}
+                    playsGames={playsGames(props.detail.chapters)}
+                  />
+                </section>
               </Show>
             </div>
           </section>
 
-          <Show when={!stream().live}>
-            <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
-              <div class="flex items-center gap-3 border-b border-(--plane-border-subtle) px-6 py-5 max-lg:px-4">
-                <div class="min-w-0 flex-1">
-                  <p class="text-[18px] leading-6 font-medium text-foreground">{t("Split this stream")}</p>
-                  <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">{t("{count, plural, one {# video} other {# videos}}", { count: ranges().length })}</p>
-                </div>
-                <Show
-                  when={saved().length}
-                  fallback={
-                    <button type="button" class={PILL_PRIMARY} disabled={busy() || !drafts().length} onClick={() => void keepDrafts()}>
-                      {t("Use these parts")}
-                    </button>
-                  }
-                >
-                  <button type="button" class={PILL_MUTED} disabled={busy()} onClick={() => void resplit()}>
-                    {t("Split again")}
-                  </button>
-                </Show>
+          <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
+            <div class="flex items-center gap-3 border-b border-(--plane-border-subtle) px-6 py-5 max-lg:px-4">
+              <div class="min-w-0 flex-1">
+                <p class="text-[18px] leading-6 font-medium text-foreground">{t("Split this stream")}</p>
+                <p class="mt-0.5 text-[13px] text-muted-foreground tabular-nums">{t("{count, plural, one {# video} other {# videos}}", { count: ranges().length })}</p>
               </div>
-              <div class="flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 lg:overflow-y-auto max-lg:px-4">
-                <section class={PANE_SECTION}>
-                  <div role="radiogroup" aria-label={t("Split this stream")} class="flex flex-col gap-2">
-                    <For each={SPLITS}>
-                      {(option) => {
-                        const picked = () => split() === option.value;
-                        const cuts = () => draftsFor(option.value);
-                        return (
-                          <div class={cx("rounded-xl border transition-colors", picked() ? "border-primary bg-primary/8" : "border-transparent bg-(--plane-layer-1) hover:bg-(--plane-layer-2)")}>
-                            <button type="button" role="radio" aria-checked={picked()} class="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left outline-none focus-ring" onClick={() => setSplit(option.value)}>
-                              <span class={cx("size-4 shrink-0 rounded-full", picked() ? "border-[5px] border-primary" : "border-[1.5px] border-(--plane-text-placeholder)")} />
-                              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span class="truncate text-sm font-medium text-foreground">{t(option.label)}</span>
-                                <span class="truncate text-[12.5px] text-muted-foreground tabular-nums">{t("{count, plural, one {# video} other {# videos}}", { count: cuts().length })}</span>
-                              </span>
-                              <SplitBar seconds={seconds()} ranges={cuts()} picked={picked()} />
-                            </button>
-                            <Show when={option.value === "hours" && picked()}>
-                              <div class="px-3 pb-3">
-                                <Select<number>
-                                  options={HOURS}
-                                  value={custom() ? 0 : hours()}
-                                  onChange={(count) => {
-                                    if (count === null || count === undefined) return;
-                                    setCustom(count === 0);
-                                    if (count) setHours(count);
-                                  }}
-                                  gutter={4}
-                                  itemComponent={(item) => <SelectItem item={item.item}>{everyHours(item.item.rawValue)}</SelectItem>}
-                                >
-                                  <SelectTrigger aria-label={t("Hours a video")} class="h-8 border border-(--border-input) text-[13px]">
-                                    <SelectValue<number>>{(state) => everyHours(state.selectedOption())}</SelectValue>
-                                  </SelectTrigger>
-                                  <SelectPortal>
-                                    <SelectContent />
-                                  </SelectPortal>
-                                </Select>
-                              </div>
-                  <Show when={split() === "hours" && custom()}>
-                    <div class="flex flex-col gap-2 px-3 pb-3">
-                      <ol class="flex flex-col gap-2">
-                        <Index each={lengths()}>
-                          {(each, index) => {
-                            const range = () => drafts()[index];
-                            const step = (by: number) => {
-                              const at = LENGTHS.findIndex((one) => one >= each());
-                              const next = LENGTHS[Math.max(0, Math.min(LENGTHS.length - 1, (at < 0 ? LENGTHS.length - 1 : at) + by))]!;
-                              setLengths(lengths().map((one, place) => (place === index ? next : one)));
-                            };
-                            return (
-                              <li class={cx(SPLIT_CARD, "border-transparent bg-(--plane-layer-1)", !range() && "opacity-50")}>
-                                <SplitFrame vod={stream().id} range={range()} fallback={stream().thumb ?? null} />
-                                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                                  <span class="truncate text-[13px] font-medium text-foreground">{t("Part {n}", { n: index + 1 })}</span>
-                                  <span class="truncate text-xs text-muted-foreground tabular-nums">{range() ? stretchOf(range()!.start, range()!.end) : "–"}</span>
-                                </span>
-                                <span role="group" aria-label={t("Part {n}", { n: index + 1 })} class="flex h-8 shrink-0 items-center rounded-lg border border-(--border-input)">
-                                  <button type="button" class={STEP} aria-label={t("Shorter")} disabled={each() <= LENGTHS[0]!} onClick={() => step(-1)}>
-                                    −
-                                  </button>
-                                  <span class="min-w-10 text-center text-[13px] font-medium text-foreground tabular-nums">{lengthOf(each())}</span>
-                                  <button type="button" class={STEP} aria-label={t("Longer")} disabled={each() >= LENGTHS.at(-1)!} onClick={() => step(1)}>
-                                    +
-                                  </button>
-                                </span>
-                                <button
-                                  type="button"
-                                  class="grid h-7 w-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:invisible"
-                                  aria-label={t("Remove {name}", { name: t("Part {n}", { n: index + 1 }) })}
-                                  disabled={lengths().length === 1}
-                                  onClick={() => setLengths(lengths().filter((_, place) => place !== index))}
-                                >
-                                  <Icon name="close-remove-small" class="size-4" />
-                                </button>
-                              </li>
-                            );
-                          }}
-                        </Index>
-                        <For each={drafts().slice(lengths().length)}>
-                          {(rest) => (
-                            <li class={cx(SPLIT_CARD, "border-dashed border-(--plane-border-strong)")}>
-                              <SplitFrame vod={stream().id} range={rest} fallback={stream().thumb ?? null} dim />
-                              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span class="truncate text-[13px] font-medium text-(--plane-text-secondary)">{t("The rest of the stream")}</span>
-                                <span class="truncate text-xs text-muted-foreground tabular-nums">{stretchOf(rest.start, rest.end)}</span>
-                              </span>
-                              <span class="shrink-0 pr-2 text-[13px] text-muted-foreground tabular-nums">{lengthOf(rest.end - rest.start)}</span>
-                            </li>
-                          )}
-                        </For>
-                      </ol>
-                      <button
-                        type="button"
-                        class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-(--plane-border-strong) text-[13px] font-medium text-(--plane-text-secondary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50"
-                        disabled={drafts().length <= lengths().length || lengths().length >= MOST_LENGTHS}
-                        onClick={() => setLengths([...lengths(), 3600])}
-                      >
-                        <Icon name="plus-add-small" class="size-4" />
-                        {t("Add a part")}
-                      </button>
-                    </div>
-                  </Show>
-                            </Show>
-                          </div>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </section>
-
-                <Show when={waitingEnds()}>
-                  {(from) => (
-                    <section class={PANE_SECTION}>
-                      <Tooltip placement="top-start">
-                        <TooltipTrigger as="span" tabIndex={0} class={cx(FIELD_LABEL, "self-start cursor-help border-b border-dotted border-(--plane-text-placeholder) pb-px outline-none focus-ring")}>
-                          {t("Waiting screen")}
-                        </TooltipTrigger>
-                        <TooltipPortal>
-                          <TooltipContent class="block max-w-64 py-1.5 text-wrap">
-                            {cutsWaiting() ? t("You start talking at {at}, so the first video starts there.", { at: clockOf(from()) }) : t("The first video starts at 0:00, with the waiting screen.")}
-                          </TooltipContent>
-                        </TooltipPortal>
-                      </Tooltip>
-                      <PageToggle label={t("Waiting screen")} options={WAITING} value={cutsWaiting() ? "cut" : "keep"} onChange={(waiting) => void setWaiting(waiting)} even />
-                    </section>
-                  )}
-                </Show>
-
-                <Show when={props.detail.chapters.length}>
-                  <section class={PANE_SECTION}>
-                    <span class={FIELD_LABEL}>{t("Chapters")}</span>
-                    <ul class="-mx-1.5 -mt-1 flex flex-col gap-0.5">
-                      <For each={props.detail.chapters}>
-                        {(chapter, index) => (
-                          <li
-                            class={cx("flex min-w-0 items-center gap-3 rounded-lg p-1.5 transition-colors", hoveredChapter() === index() && "bg-(--plane-layer-2)")}
-                            onPointerEnter={() => setHoveredChapter(index())}
-                            onPointerLeave={() => setHoveredChapter(null)}
-                          >
-                            <BoxArt src={chapter.art} class="h-12" />
+              <Show
+                when={saved().length}
+                fallback={
+                  <button type="button" class={PILL_PRIMARY} disabled={busy() || !drafts().length} onClick={() => void keepDrafts()}>
+                    {t("Use these parts")}
+                  </button>
+                }
+              >
+                <button type="button" class={PILL_MUTED} disabled={busy()} onClick={() => void resplit()}>
+                  {t("Split again")}
+                </button>
+              </Show>
+            </div>
+            <div class="flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 lg:overflow-y-auto max-lg:px-4">
+              <section class={PANE_SECTION}>
+                <div role="radiogroup" aria-label={t("Split this stream")} class="flex flex-col gap-2">
+                  <For each={SPLITS}>
+                    {(option) => {
+                      const picked = () => split() === option.value;
+                      const cuts = () => draftsFor(option.value);
+                      return (
+                        <div class={cx("rounded-xl border transition-colors", picked() ? "border-primary bg-primary/8" : "border-transparent bg-(--plane-layer-1) hover:bg-(--plane-layer-2)")}>
+                          <button type="button" role="radio" aria-checked={picked()} class="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left outline-none focus-ring" onClick={() => setSplit(option.value)}>
+                            <span class={cx("size-4 shrink-0 rounded-full", picked() ? "border-[5px] border-primary" : "border-[1.5px] border-(--plane-text-placeholder)")} />
                             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <span class="truncate text-sm font-medium text-foreground">{chapter.game || t("Stream")}</span>
-                              <span class="truncate text-[12.5px] text-muted-foreground tabular-nums">
-                                {clockOf(chapter.start)} – {clockOf(chapter.end)}
-                              </span>
+                              <span class="truncate text-sm font-medium text-foreground">{t(option.label)}</span>
+                              <span class="truncate text-[12.5px] text-muted-foreground tabular-nums">{t("{count, plural, one {# video} other {# videos}}", { count: cuts().length })}</span>
                             </span>
-                            <span class="shrink-0 pr-1 text-[13px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
+                            <SplitBar seconds={seconds()} ranges={cuts()} picked={picked()} />
+                          </button>
+                          <Show when={option.value === "hours" && picked()}>
+                            <div class="px-3 pb-3">
+                              <Select<number>
+                                options={HOURS}
+                                value={custom() ? 0 : hours()}
+                                onChange={(count) => {
+                                  if (count === null || count === undefined) return;
+                                  setCustom(count === 0);
+                                  if (count) setHours(count);
+                                }}
+                                gutter={4}
+                                itemComponent={(item) => <SelectItem item={item.item}>{everyHours(item.item.rawValue)}</SelectItem>}
+                              >
+                                <SelectTrigger aria-label={t("Hours a video")} class="h-8 border border-(--border-input) text-[13px]">
+                                  <SelectValue<number>>{(state) => everyHours(state.selectedOption())}</SelectValue>
+                                </SelectTrigger>
+                                <SelectPortal>
+                                  <SelectContent />
+                                </SelectPortal>
+                              </Select>
+                            </div>
+                <Show when={split() === "hours" && custom()}>
+                  <div class="flex flex-col gap-2 px-3 pb-3">
+                    <ol class="flex flex-col gap-2">
+                      <Index each={lengths()}>
+                        {(each, index) => {
+                          const range = () => drafts()[index];
+                          const step = (by: number) => {
+                            const at = LENGTHS.findIndex((one) => one >= each());
+                            const next = LENGTHS[Math.max(0, Math.min(LENGTHS.length - 1, (at < 0 ? LENGTHS.length - 1 : at) + by))]!;
+                            setLengths(lengths().map((one, place) => (place === index ? next : one)));
+                          };
+                          return (
+                            <li class={cx(SPLIT_CARD, "border-transparent bg-(--plane-layer-1)", !range() && "opacity-50")}>
+                              <SplitFrame vod={stream().id} range={range()} fallback={stream().thumb ?? null} />
+                              <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span class="truncate text-[13px] font-medium text-foreground">{t("Part {n}", { n: index + 1 })}</span>
+                                <span class="truncate text-xs text-muted-foreground tabular-nums">{range() ? stretchOf(range()!.start, range()!.end) : "–"}</span>
+                              </span>
+                              <span role="group" aria-label={t("Part {n}", { n: index + 1 })} class="flex h-8 shrink-0 items-center rounded-lg border border-(--border-input)">
+                                <button type="button" class={STEP} aria-label={t("Shorter")} disabled={each() <= LENGTHS[0]!} onClick={() => step(-1)}>
+                                  −
+                                </button>
+                                <span class="min-w-10 text-center text-[13px] font-medium text-foreground tabular-nums">{lengthOf(each())}</span>
+                                <button type="button" class={STEP} aria-label={t("Longer")} disabled={each() >= LENGTHS.at(-1)!} onClick={() => step(1)}>
+                                  +
+                                </button>
+                              </span>
+                              <button
+                                type="button"
+                                class="grid h-7 w-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:invisible"
+                                aria-label={t("Remove {name}", { name: t("Part {n}", { n: index + 1 }) })}
+                                disabled={lengths().length === 1}
+                                onClick={() => setLengths(lengths().filter((_, place) => place !== index))}
+                              >
+                                <Icon name="close-remove-small" class="size-4" />
+                              </button>
+                            </li>
+                          );
+                        }}
+                      </Index>
+                      <For each={drafts().slice(lengths().length)}>
+                        {(rest) => (
+                          <li class={cx(SPLIT_CARD, "border-dashed border-(--plane-border-strong)")}>
+                            <SplitFrame vod={stream().id} range={rest} fallback={stream().thumb ?? null} dim />
+                            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                              <span class="truncate text-[13px] font-medium text-(--plane-text-secondary)">{t("The rest of the stream")}</span>
+                              <span class="truncate text-xs text-muted-foreground tabular-nums">{stretchOf(rest.start, rest.end)}</span>
+                            </span>
+                            <span class="shrink-0 pr-2 text-[13px] text-muted-foreground tabular-nums">{lengthOf(rest.end - rest.start)}</span>
                           </li>
                         )}
                       </For>
-                    </ul>
-                  </section>
+                    </ol>
+                    <button
+                      type="button"
+                      class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-(--plane-border-strong) text-[13px] font-medium text-(--plane-text-secondary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-50"
+                      disabled={drafts().length <= lengths().length || lengths().length >= MOST_LENGTHS}
+                      onClick={() => setLengths([...lengths(), 3600])}
+                    >
+                      <Icon name="plus-add-small" class="size-4" />
+                      {t("Add a part")}
+                    </button>
+                  </div>
                 </Show>
-              </div>
-            </aside>
-          </Show>
+                          </Show>
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              </section>
+
+              <Show when={waitingEnds()}>
+                {(from) => (
+                  <section class={PANE_SECTION}>
+                    <Tooltip placement="top-start">
+                      <TooltipTrigger as="span" tabIndex={0} class={cx(FIELD_LABEL, "self-start cursor-help border-b border-dotted border-(--plane-text-placeholder) pb-px outline-none focus-ring")}>
+                        {t("Waiting screen")}
+                      </TooltipTrigger>
+                      <TooltipPortal>
+                        <TooltipContent class="block max-w-64 py-1.5 text-wrap">
+                          {cutsWaiting() ? t("You start talking at {at}, so the first video starts there.", { at: clockOf(from()) }) : t("The first video starts at 0:00, with the waiting screen.")}
+                        </TooltipContent>
+                      </TooltipPortal>
+                    </Tooltip>
+                    <PageToggle label={t("Waiting screen")} options={WAITING} value={cutsWaiting() ? "cut" : "keep"} onChange={(waiting) => void setWaiting(waiting)} even />
+                  </section>
+                )}
+              </Show>
+
+              <Show when={props.detail.chapters.length}>
+                <section class={PANE_SECTION}>
+                  <span class={FIELD_LABEL}>{t("Chapters")}</span>
+                  <ul class="-mx-1.5 -mt-1 flex flex-col gap-0.5">
+                    <For each={props.detail.chapters}>
+                      {(chapter, index) => (
+                        <li
+                          class={cx("flex min-w-0 items-center gap-3 rounded-lg p-1.5 transition-colors", hoveredChapter() === index() && "bg-(--plane-layer-2)")}
+                          onPointerEnter={() => setHoveredChapter(index())}
+                          onPointerLeave={() => setHoveredChapter(null)}
+                        >
+                          <BoxArt src={chapter.art} class="h-12" />
+                          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span class="truncate text-sm font-medium text-foreground">{chapter.game || t("Stream")}</span>
+                            <span class="truncate text-[12.5px] text-muted-foreground tabular-nums">
+                              {clockOf(chapter.start)} – {clockOf(chapter.end)}
+                            </span>
+                          </span>
+                          <span class="shrink-0 pr-1 text-[13px] text-muted-foreground tabular-nums">{lengthOf(chapter.end - chapter.start)}</span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </section>
+              </Show>
+            </div>
+          </aside>
         </div>
       }
     >
@@ -587,6 +602,8 @@ function StreamPage(props: { detail: BroadcastDetail }) {
           onSave={() => void saveRange(range())}
           onPublish={publishable() ? () => void saveRange(range(), true) : undefined}
           heard={heard()?.state === "ready" ? heard()!.id : null}
+          heardTo={stream().live || goesOn() ? (heard()?.seconds ?? 0) : seconds()}
+          onLatest={stream().live ? props.onLatest : undefined}
         />
       )}
     </Show>
