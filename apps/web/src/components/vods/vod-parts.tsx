@@ -55,7 +55,8 @@ function whenOf(part: VodPart): string {
   return moment ? WHEN.format(moment) : `${at.day} ${at.start}`;
 }
 
-const titleOf = (part: VodPart, facts: { part: string }) => part.post?.title || [facts.part, part.label].filter(Boolean).join(" · ") || t("Whole stream");
+/** The stream's length isn't kept for a part made while it was live, when no part is the whole of it. */
+const titleOf = (part: VodPart, facts: { part: string }) => part.post?.title || [facts.part, part.label].filter(Boolean).join(" · ") || (part.stream.seconds ? t("Whole stream") : t("Part of the stream"));
 
 /** The post a cut part became, while it's still on the calendar. */
 const postOf = (part: VodPart): StoredEvent | undefined => (part.state === "done" && part.post_id ? allPosts().find((post) => post.id === part.post_id) : undefined);
@@ -70,6 +71,30 @@ function statusOf(part: VodPart): { text: string; failed: boolean } {
   }
   const text = [stateOf(part), (part.state === "waiting" || (part.state === "done" && !part.cleared_at)) && part.post ? whenOf(part) : ""].filter(Boolean).join(" · ");
   return { text, failed: part.state === "failed" };
+}
+
+/** Over a stream that's still live: how far it has got, and reading on from there. Asked for by hand, as what's open would change under the person. */
+export function LiveLine(props: { says: string; onLatest(): Promise<void> }) {
+  const [busy, setBusy] = createSignal(false);
+  const latest = async () => {
+    setBusy(true);
+    try {
+      await props.onLatest();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="flex items-center gap-3 rounded-xl bg-(--plane-layer-1) py-2 pr-2 pl-3 inset-ring inset-ring-(--plane-border-subtle)">
+      <span class="shrink-0 rounded-md bg-destructive px-1.5 py-0.5 text-xs font-medium text-white">{t("Live")}</span>
+      <p class="min-w-0 flex-1 text-sm text-muted-foreground tabular-nums">{props.says}</p>
+      <button type="button" class={cx(SMALL_MUTED, "shrink-0")} disabled={busy()} onClick={() => void latest()}>
+        {t("Get the latest")}
+      </button>
+    </div>
+  );
 }
 
 /** A frame from the middle of a stretch of the broadcast, or the stream's own picture if Twitch has none. */

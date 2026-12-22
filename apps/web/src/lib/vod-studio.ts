@@ -209,6 +209,9 @@ function failed(error: { message?: string; hint?: string; details?: string } | n
         : t("This stream has sent its 24 hours of video, the most one stream can send."),
     );
   }
+  if (error?.hint === "vod_heard_lately") {
+    throw new VodError(t("This stream was listened to a few minutes ago. The rest can be heard in {count, plural, one {# minute} other {# minutes}}.", { count: Math.max(1, Math.ceil(Number(error.details) / 60) || 1) }));
+  }
   if (error?.hint === "vod_part_long") throw new VodError(t("YouTube takes videos up to 12 hours long. Make it shorter, or two parts."));
   throw new VodError(error?.message || t("VOD Studio couldn't save that. Try again."));
 }
@@ -218,12 +221,15 @@ export async function twitchChannelInfo(login: string): Promise<{ channel: Twitc
 }
 
 const details = new Map<string, Promise<BroadcastDetail>>();
-/** Kept for the session: the breadcrumb, the stream page and its thumbnails all read it. */
+/** Kept for the session, unless it's still live and growing: the breadcrumb, the stream page and its thumbnails all read it. */
 export function broadcastDetail(vod: string): Promise<BroadcastDetail> {
   let found = details.get(vod);
   if (!found) {
     found = clips(`stream?${new URLSearchParams({ vod })}`).then((response) => response.json() as Promise<BroadcastDetail>);
-    found.catch(() => details.delete(vod));
+    found.then(
+      (detail) => detail.stream.live && details.delete(vod),
+      () => details.delete(vod),
+    );
     details.set(vod, found);
   }
   return found;
@@ -232,7 +238,7 @@ export function broadcastDetail(vod: string): Promise<BroadcastDetail> {
 /** Whether this browser plays a stream's HLS playlist itself: Chrome and Safari do, Firefox doesn't. */
 export const playsStreams = () => typeof document !== "undefined" && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
 
-/** The broadcast's 1080p playlist on Twitch (or the nearest below), for a <video> to play straight from there. */
+/** The broadcast's 1080p playlist on Twitch (or the nearest below), for a <video> to play straight from there. One still live plays through services/clips, as far as it's got. */
 export async function playlistOf(vod: string): Promise<string> {
   return ((await (await clips(`play?${new URLSearchParams({ vod })}`)).json()) as { url: string }).url;
 }

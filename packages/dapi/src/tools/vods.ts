@@ -44,7 +44,7 @@ export const vodStreams = defineTool({
   name: "vod_streams",
   title: "VOD Studio streams",
   description:
-    "List the Twitch channels set up in plan.video's VOD Studio, their latest streams, and the parts made from each. VOD Studio sends a past stream to YouTube, whole or in parts. Call this first, and use the stream ids it returns. It also says how many streams are left this month: each stream counts once, whether it's heard for its moments or any part of it is published.",
+    "List the Twitch channels set up in plan.video's VOD Studio, their latest streams, and the parts made from each. VOD Studio sends a stream to YouTube, whole or in parts, also while it's still live: as far as it has got. Call this first, and use the stream ids it returns. It also says how many streams are left this month: each stream counts once, whether it's heard for its moments or any part of it is published.",
   input: z.object({
     channel: z.string().optional().describe("Only this Twitch channel, by login. Omit for every channel."),
     limit: z.int().min(1).max(30).optional().describe("How many of each channel's latest streams (default 10)."),
@@ -68,7 +68,8 @@ export const vodStreams = defineTool({
             title: z.string(),
             game: z.string(),
             date: z.string().nullable().describe("When it was streamed, as an ISO time."),
-            length: z.string().describe("h:mm:ss."),
+            length: z.string().describe("h:mm:ss. For a live stream, how far it has got."),
+            live: z.boolean().describe("Still live: parts can be made of it now, up to its length so far. Its moments so far can be found too."),
             views: z.int().nullable(),
             counted: z.boolean().describe("Already counted this month, so hearing it or publishing it costs nothing more."),
             moments: Hearing,
@@ -84,11 +85,11 @@ export const vodMoments = defineTool({
   name: "vod_moments",
   title: "Find moments in a stream",
   description:
-    "The moments of a Twitch stream in VOD Studio worth a video of their own: stories, topics, matches, each with its stretch of the stream and a title. A stream has to be heard first: pass listen true to start, which uses one of this month's streams unless it's already counted (vod_streams says). Hearing takes a few minutes for every hour of stream; call again to see how it's going. Pass ask to find something in particular once it's heard, such as \"when he talks about the referees\": up to three stretches come back, 20 asks a day for each stream.",
+    "The moments of a Twitch stream in VOD Studio worth a video of their own: stories, topics, matches, each with its stretch of the stream and a title. A stream has to be heard first: pass listen true to start, which uses one of this month's streams unless it's already counted (vod_streams says). A stream that's still live is heard as far as it has got; once it has gone on, listen true hears the rest at no extra cost, once every 15 minutes at most, keeping the moments found before. Hearing takes a few minutes for every hour of stream; call again to see how it's going. Pass ask to find something in particular once it's heard, such as \"when he talks about the referees\": up to three stretches come back, 20 asks a day for each stream.",
   input: z.object({
     stream: z.string().min(1).describe("A stream id from vod_streams."),
     ask: z.string().max(200).optional().describe("What to find, in a few words."),
-    listen: z.boolean().optional().describe("Start hearing the stream when it hasn't been. Uses one of this month's streams unless it's already counted."),
+    listen: z.boolean().optional().describe("Start hearing the stream when it hasn't been, or the rest of one heard while it was live. Uses one of this month's streams unless it's already counted."),
   }),
   output: z.object({
     stream: z.object({
@@ -147,7 +148,7 @@ export const saveVodPart = defineTool({
   name: "save_vod_part",
   title: "Cut a part",
   description:
-    "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+    "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
   input: z.object({
     stream: z.string().min(1).describe("A stream id from vod_streams."),
     moment: z.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),

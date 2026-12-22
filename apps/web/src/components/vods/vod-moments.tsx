@@ -15,6 +15,7 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import {
   askMoment,
+  clockOf,
   dismissMoment,
   findGames,
   hearStream,
@@ -175,6 +176,7 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
     void askFor(asked);
   });
 
+  const ready = () => props.heard?.state === "ready";
   const games = () => props.found.filter((moment) => moment.kind === "game");
   const kinds = () => KINDS.filter((one) => one.value === "all" || props.left.some((moment) => isKind(one.value, moment)));
   const current = () => (kinds().some((one) => one.value === kind()) ? kind() : "all");
@@ -208,7 +210,7 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
           </button>
         </div>
       </Match>
-      <Match when={props.heard?.state === "ready" && props.heard}>
+      <Match when={props.heard}>
         {(heard) => (
           <div class="flex flex-col gap-4">
             <div class="flex min-h-7 items-center justify-between gap-4">
@@ -217,10 +219,19 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
                 <PageToggle label={t("Show")} options={kinds()} value={current()} onChange={setKind} />
               </Show>
             </div>
-            <AskBar class="w-full" value={question()} busy={asking()} onInput={setQuestion} onSubmit={submit} />
+            <Show when={ready() && heard().error}>
+              {(error) => (
+                <p class={FIELD_HINT} role="alert">
+                  {t("The rest of the stream couldn't be heard.")} {error()}
+                </p>
+              )}
+            </Show>
+            <Show when={ready()}>
+              <AskBar class="w-full" value={question()} busy={asking()} onInput={setQuestion} onSubmit={submit} />
+            </Show>
 
             <Show
-              when={shown().length}
+              when={shown().length || !ready()}
               fallback={<p class={FIELD_HINT}>{props.found.length && !props.left.length ? t("Everything found is in Videos. Ask for more above.") : t("No part stood out on its own. Ask for one above.")}</p>}
             >
               <div class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-4 gap-y-6">
@@ -229,6 +240,7 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
             </Show>
 
             <Switch>
+              <Match when={!ready()}>{null}</Match>
               <Match when={looking().has(heard().id)}>
                 <p class={cx(FIELD_HINT, "flex items-center gap-2")} role="status">
                   <span class="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
@@ -267,7 +279,7 @@ export function StreamFound(props: { heading: JSX.Element; vod: string; seconds:
 }
 
 /** How far listening has got, shown under the stream's timeline while its moments are being found. */
-export function HearingStatus(props: { vod: string; seconds: number; heard: VodStream }) {
+export function HearingStatus(props: { vod: string; heard: VodStream; whole: boolean }) {
   const vods = useVods();
   const [busy, setBusy] = createSignal(false);
   const waiting = createMemo(() => readWaiting(props.vod));
@@ -304,10 +316,12 @@ export function HearingStatus(props: { vod: string; seconds: number; heard: VodS
           <span class={FIELD_LABEL}>{props.heard.state === "finding" ? t("Picking the moments") : t("Listening to the stream")}</span>
           {" · "}
           {props.heard.state === "finding"
-            ? t("Whole stream heard")
+            ? props.whole
+              ? t("Whole stream heard")
+              : t("Heard up to {at}", { at: clockOf(props.heard.seconds) })
             : props.heard.state === "waiting"
               ? t("Next in line")
-              : t("{heard} of {length} heard", { heard: lengthOf(props.heard.heard_s), length: lengthOf(props.seconds) })}
+              : t("{heard} of {length} heard", { heard: lengthOf(props.heard.heard_s), length: lengthOf(props.heard.seconds) })}
         </p>
         <div class="flex shrink-0 items-center gap-3">
           <Show when={left()}>{(minutes) => <span class="text-[13px] text-muted-foreground tabular-nums max-sm:hidden">{t("About {count, plural, one {# minute} other {# minutes}} left", { count: minutes() })}</span>}</Show>

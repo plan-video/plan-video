@@ -128,7 +128,7 @@ function fake(studio: Partial<VodStudio> = {}, { yes = true, asked = [] as VodMo
     now: () => NOW,
     site: "https://plan.video",
   };
-  return { done, tools: createVodTools(backend) };
+  return { backend, done, tools: createVodTools(backend) };
 }
 
 describe("publish_vod_part", () => {
@@ -244,10 +244,29 @@ describe("vod_moments", () => {
     expect((await counted.tools.moments({ stream: "111" })).note).toContain("costs nothing more");
   });
 
-  test("a live stream isn't heard", async () => {
-    const { done, tools } = fake();
-    await expect(tools.moments({ stream: "333", listen: true })).rejects.toThrow("still live");
-    expect(done.heard).toEqual([]);
+  test("a live stream is heard as far as it's got, and on from there only once there's enough more", async () => {
+    const first = fake();
+    expect(await first.tools.moments({ stream: "333", listen: true })).toMatchObject({ status: "listening", heard: "0:00:00 of 0:30:00", note: expect.stringContaining("still live") });
+    expect(first.done.heard).toEqual(["333"]);
+
+    const upTo = (seconds: number, over: Partial<VodStream> = {}) => fake({ streams: [heard({ vod: "333", seconds, heard_s: seconds, ...over })], moments: [moment()], counted: ["333"] });
+    const behind = upTo(1200);
+    expect(await behind.tools.moments({ stream: "333" })).toMatchObject({ status: "ready", moments: [{ id: "m1" }], note: expect.stringContaining("up to 0:20:00 of 0:30:00 so far") });
+    expect(behind.done.heard).toEqual([]);
+    expect(await behind.tools.moments({ stream: "333", listen: true })).toMatchObject({ status: "listening", heard: "0:20:00 of 0:30:00", moments: [{ id: "m1" }], note: expect.stringContaining("costs nothing more") });
+    expect(behind.done.heard).toEqual(["333"]);
+
+    // An agent that keeps passing listen still gets its answer.
+    const nearly = upTo(1700);
+    expect((await nearly.tools.moments({ stream: "333", listen: true })).status).toBe("ready");
+    expect(nearly.done.heard).toEqual([]);
+
+    const soon = upTo(1200);
+    const again = createVodTools({ ...soon.backend, hear: () => Promise.reject(new Error("The rest can be heard in 9 min.")) });
+    expect(await again.moments({ stream: "333", listen: true })).toMatchObject({ status: "ready", moments: [{ id: "m1" }], note: expect.stringContaining("in 9 min") });
+
+    const going = upTo(1800, { state: "hearing", heard_s: 1200 });
+    expect(await going.tools.moments({ stream: "333" })).toMatchObject({ status: "listening", heard: "0:20:00 of 0:30:00", moments: [{ id: "m1" }] });
   });
 
   test("asks a heard stream, keeping the moments found before", async () => {
@@ -307,6 +326,18 @@ describe("save_vod_part", () => {
     await expect(tools.savePart({ stream: "111", start: "2:00:00", end: "3:00:01" })).rejects.toThrow("3:00:00 long");
     await expect(tools.savePart({ stream: "111", start: 600, end: 300 })).rejects.toThrow("after the start");
     expect(done.saved).toHaveLength(1);
+  });
+
+  test("makes a part of a live stream up to where it's got, keeping no length or picture that would go stale", async () => {
+    const kept: object[] = [];
+    const { backend, done } = fake();
+    const tools = createVodTools({ ...backend, savePart: (channel, vod, stream, saved) => (kept.push(stream), backend.savePart(channel, vod, stream, saved)) });
+    expect((await tools.streams({})).channels[0]!.streams.map((one) => [one.id, one.live, one.length])).toContainEqual(["333", true, "0:30:00"]);
+
+    await tools.savePart({ stream: "333", start: "0:20:00", end: "0:30:00" });
+    expect(done.saved).toEqual([{ vod: "333", id: undefined, start: 1200, end: 1800, label: "" }]);
+    expect(Object.keys(kept[0]!).sort()).toEqual(["createdAt", "expiresAt", "game", "title"]);
+    await expect(tools.savePart({ stream: "333", start: "0:20:00", end: "0:30:01" })).rejects.toThrow("0:30:00 in so far");
   });
 
   test("a part on its way can't be moved", async () => {

@@ -115,7 +115,11 @@ function storyboardOf(vod: string): Promise<Storyboard | null> {
   let found = boards.get(vod);
   if (!found) {
     found = broadcastDetail(vod).then(
-      (detail) => detail.stream.storyboard ?? null,
+      (detail) => {
+        // Twitch makes one only once a stream is over.
+        if (!detail.stream.storyboard) boards.delete(vod);
+        return detail.stream.storyboard ?? null;
+      },
       () => (boards.delete(vod), null),
     );
     boards.set(vod, found);

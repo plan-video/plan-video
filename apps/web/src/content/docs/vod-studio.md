@@ -42,9 +42,20 @@ Streams are heard and parts are cut on plan.video's side, so you can leave VOD S
 - **Add a part** opens the same view for one of your own, for a moment or a stretch you want on its own.
 - Once the stream is heard (**Find moments and games**), **Start** and **End** show the words said there, with the first word the video starts on and the last it ends on marked. The arrows beside them move it a word at a time, and pressing any word shown starts or ends it there. Type into **Find words in this stream** to see every place something is said, then press **Start here** or **End here** on one, or its words to play it. The video ends just after its last word. It starts on the nearest frame a video can begin on, up to 3 seconds before its first word.
 - Turn **Chat on the video** on, above the chat, to put the stream's chat on the video as it went, looking as it does on Twitch, with each message for up to 30 seconds. Under it, **Settings** opens how it looks: **Badges** shows or hides the little pictures before people's names, **Size** makes the chat smaller or larger, **Background** puts it on Twitch's dark panel or a see-through one, or straight on the video with an outline around the words (**None**, the default), and **Fade** fades the oldest messages out toward the top. Drag the chat on the video to put it anywhere: it settles at the edges and the middle as you go, and the arrow keys move it too once it's selected. These are the same for every video with chat from that channel. You see it on the video as it plays, and the part goes to YouTube with it. A part with chat takes about as long to make as it lasts, as its video is made afresh, so a 3-hour part is ready about 3 hours after you publish it.
-- Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by.
+- Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by, once the stream is over.
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
+
+### Cut a stream while it's live
+
+You don't have to wait for the stream to end. A stream that's on now shows **Live** in **Streams**: open it and split it, cut it and publish it like any other, as far as it has got.
+
+- **Get the latest** reads how far the stream has got since you opened it. It's above the videos, and above the player when you're cutting a part. What you've already picked stays as it is.
+- **Add a part** starts with the last ten minutes, for something that just happened.
+- **Find every moment** listens to the stream as far as it has got. The button then says **Find new moments**: press it later, while the stream is still live or once it's over, to listen on from where it stopped. What it found before stays, and it doesn't count as another stream. You can do this every 15 minutes. With **Automatic replays** on, the rest is heard by itself once the stream ends.
+- The frames under the video and over the bar come once it's over too, as Twitch makes them then.
+- The preview plays at up to 720p while the stream is live. The video that goes to YouTube is cut at full quality.
+- It counts as one of your streams, once, whether you publish from it or find its moments while it's live, after, or both.
 
 ### Videos over 15 minutes
 
@@ -54,7 +65,7 @@ A stream can send up to 24 hours of video in all, enough for the whole stream an
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, they sit under its parts. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top.
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, they sit under its parts. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top, also [while it's still live](#cut-a-stream-while-its-live).
 
 Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Moments** and **You asked** pick which show:
 
@@ -130,4 +141,4 @@ Free sends 1 stream to try, once. Paid plans send a number of streams a month: C
 
 - The stream has to be a past broadcast on Twitch that anyone can watch. Broadcasts for subscribers only can't be read.
 - A Twitch channel's past broadcasts are only there if the streamer keeps them on Twitch, and only until Twitch deletes them, after 7 to 60 days depending on the channel.
-- A stream that's still live can't be split until it's over.
+- A stream that's still live is read as far as it has got: see [Cut a stream while it's live](#cut-a-stream-while-its-live).

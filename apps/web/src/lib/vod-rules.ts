@@ -4,8 +4,15 @@
 
 // VOD Studio's rules with nothing of the browser's in them, so services/mcp's bundle can use them too.
 
+import type { StreamFacts, TwitchBroadcast } from "./vod-studio";
+
 /** Games found in the picture are neither looked for nor shown until finding them is reliable; services/clips/vod-hear.mjs has the same. */
 export const FIND_GAMES = false;
+
+/** Seconds a stream has gone on past where it was heard before the rest is worth hearing. */
+export const WORTH_HEARING_ON = 5 * 60;
+/** The fewest seconds more the queue takes a heard stream again for (vod_hear_on.sql). */
+export const LEAST_HEARD_ON = 60;
 
 /** YouTube takes videos up to 12 hours long; services/clips/vods.mjs splits at the same. */
 export const LONGEST_PART = 12 * 3600 - 60;
@@ -15,6 +22,15 @@ export const UNVERIFIED_LONGEST = 15 * 60;
 export const YOUTUBE_VERIFY_URL = "https://www.youtube.com/verify";
 /** "unknown" when YouTube doesn't say, which never stops a part: the publisher asks again before uploading. */
 export type LongUploads = "allowed" | "eligible" | "disallowed" | "unknown";
+
+/** What a stream's parts keep of it. One still live has no length or picture yet: both are only as of now, and its parts outlive them. */
+export const factsOfBroadcast = (stream: TwitchBroadcast): StreamFacts => ({
+  title: stream.title,
+  createdAt: stream.createdAt,
+  expiresAt: stream.expiresAt,
+  game: stream.game,
+  ...(stream.live ? {} : { seconds: stream.seconds, thumb: stream.thumb }),
+});
 
 /** "1:02:03" or "12:03". */
 export function clockOf(seconds: number): string {
