@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extentOf, fontsWanted, freshPsd, isReplaceable, keepsMask, layersOf, ownFontFor, psdDesignOf, savedPsd, shifted, shiftsOf, slotsOf, withCutout, type PsdLayer, type PsdTemplate } from "./psd-template";
+import { boxUnder, extentOf, fillOf, fontsWanted, freshPsd, isReplaceable, keepsMask, keptInside, layersOf, ownFontFor, psdDesignOf, restacked, savedPsd, shifted, shiftsOf, slotsOf, unstacked, withCutout, withoutAdded, wordColors, type PsdDesign, type PsdLayer, type PsdTemplate } from "./psd-template";
 
 const layer = (path: string, kind: PsdLayer["kind"], more: Partial<PsdLayer> = {}): PsdLayer => ({ path, name: path.split(" / ").at(-1)!, kind, hidden: false, opacity: 1, blend: "source-over", clip: false, ...more });
 const text = (path: string, value: string, more: Partial<PsdLayer> = {}) =>
@@ -129,6 +129,110 @@ describe("moving layers", () => {
   });
 });
 
+describe("rearranging layers", () => {
+  const piece = (x: number, y: number, w: number, h: number) => ({ sheet: 0, sx: 0, sy: 0, x, y, w, h });
+  const react: PsdTemplate = {
+    ...template,
+    layers: [
+      layer("Back", "pixels", { piece: piece(0, 0, 1280, 720) }),
+      layer("React", "group", { children: [layer("React / Box", "pixels", { piece: piece(40, 200, 800, 480) }), layer("React / Shade", "pixels", { clip: true, piece: piece(40, 200, 800, 480) }), text("React / Title", "TITLE")] }),
+      layer("Photos", "group", { children: [layer("Photos / Me", "picture", { piece: piece(700, 0, 580, 720) })] }),
+    ],
+  };
+  const start: PsdDesign = { ...freshPsd(react), pictures: { "+a": "p1" }, added: [{ path: "+a", name: "challenge", place: { x: 100, y: 100, w: 640, h: 360 } }] };
+  /** The stack as `group[bottom … top]`. */
+  const stack = (design: PsdDesign) => {
+    const words = (layers: readonly PsdLayer[]): string => layers.map((one) => (one.children ? `${one.name}[${words(one.children)}]` : one.name)).join(" ");
+    return words(layersOf(design));
+  };
+  const drawnAt = (design: PsdDesign) => {
+    const shifts = shiftsOf(design);
+    const boxes: Record<string, number[]> = {};
+    const visit = (layers: readonly PsdLayer[]) =>
+      layers.forEach((one) => {
+        const box = !one.children && extentOf(design, one);
+        if (box) boxes[one.path] = Object.values(shifted(shifts.get(one.path)!, box)).map((side) => Math.round(side * 100) / 100);
+        if (one.children) visit(one.children);
+      });
+    visit(layersOf(design));
+    return boxes;
+  };
+
+  it("puts a layer behind others, in a group or out of it, and saves it so", () => {
+    expect(stack(start)).toBe("Back React[Box Shade Title] Photos[Me] challenge");
+    const behind = restacked(start, "+a", { group: "", under: "React" });
+    expect(stack(behind)).toBe("Back React[Box Shade Title] challenge Photos[Me]");
+    const inGroup = restacked(behind, "+a", { group: "React", under: "React / Title" });
+    expect(stack(inGroup)).toBe("Back React[Box Shade Title challenge] Photos[Me]");
+    expect(stack(psdDesignOf(JSON.parse(JSON.stringify(savedPsd(inGroup))), [react])!)).toBe(stack(inGroup));
+    expect(stack(restacked(start, "React", { group: "", under: null }))).toBe("React[Box Shade Title] Back Photos[Me] challenge");
+  });
+
+  it("never comes between a layer and what's clipped to it, which goes along with it", () => {
+    expect(stack(restacked(start, "+a", { group: "React", under: "React / Box" }))).toBe("Back React[Box Shade challenge Title] Photos[Me]");
+    expect(stack(restacked(start, "React / Box", { group: "Photos", under: "Photos / Me" }))).toBe("Back React[Title] Photos[Me Box Shade] challenge");
+    expect(restacked(start, "React / Shade", { group: "", under: null })).toBe(start);
+  });
+
+  it("leaves the design alone when a layer is dropped where it is, or a group into itself", () => {
+    expect(restacked(start, "React", { group: "", under: "Back" })).toBe(start);
+    expect(restacked(start, "React", { group: "React", under: null })).toBe(start);
+    const nested = restacked(start, "Photos", { group: "React", under: null });
+    expect(stack(nested)).toBe("Back React[Photos[Me] Box Shade Title] challenge");
+    expect(restacked(nested, "React", { group: "Photos", under: null })).toBe(nested);
+  });
+
+  it("keeps every layer where it's drawn when it changes groups, even resized ones", () => {
+    const moved: PsdDesign = { ...start, moves: { React: [30, -20, 1.5], "React / Box": [5, 5, 0.8], Photos: [0, 10, 0.5], "+a": [12, 0, 2] } };
+    const before = drawnAt(moved);
+    for (const [path, spot] of [["+a", { group: "React", under: "React / Shade" }], ["React / Box", { group: "Photos", under: null }], ["Photos", { group: "React", under: null }], ["React / Title", { group: "", under: null }]] as const) {
+      const after = restacked(moved, path, spot);
+      expect(after).not.toBe(moved);
+      expect(drawnAt(after)).toEqual(before);
+      expect(drawnAt(unstacked(after))).toEqual(before);
+    }
+  });
+
+  it("goes back to the file's order, and forgets an order that is the file's", () => {
+    const behind = restacked(start, "+a", { group: "", under: "Back" });
+    expect(unstacked(behind)).toMatchObject({ order: {} });
+    expect(restacked(behind, "+a", { group: "", under: "Photos" }).order).toEqual({});
+    expect(withoutAdded(behind, "+a")).toMatchObject({ order: {}, added: [], pictures: {} });
+  });
+
+  it("draws the file's order when a saved one would lose layers, and new layers on top", () => {
+    expect(stack({ ...start, order: { React: ["Photos"], Photos: ["React"] } })).toBe(stack(start));
+    expect(stack({ ...start, order: { "": ["Photos", "Gone", "Back", "Photos"] } })).toBe("Photos[Me] Back React[Box Shade Title] challenge");
+  });
+
+  it("keeps a picture inside the box under it, filling it, until it's taken out", () => {
+    expect(boxUnder(start, "+a")).toBeNull();
+    const over = restacked(start, "+a", { group: "React", under: "React / Box" });
+    expect(boxUnder(over, "+a")?.path).toBe("React / Box");
+    const inside = keptInside(over, "+a");
+    expect(layersOf(inside)[1].children![2]).toMatchObject({ path: "+a", clip: true, inside: true });
+    const [x, y, w, h] = drawnAt(inside)["+a"];
+    expect([x <= 40, y <= 200, x + w >= 840, y + h >= 680, w / h]).toEqual([true, true, true, true, expect.closeTo(640 / 360, 2)]);
+    const boxMoved = { ...inside, moves: { ...inside.moves, "React / Box": [50, 0, 1] as [number, number, number] } };
+    expect(drawnAt(boxMoved)["+a"][0]).toBeCloseTo(x + 50, 1);
+    const out = restacked(boxMoved, "+a", { group: "React", under: "React / Box" });
+    expect(layersOf(out)[1].children![2]).toMatchObject({ path: "+a", clip: false });
+    expect(drawnAt(out)).toEqual(drawnAt(boxMoved));
+    expect(boxUnder(restacked(start, "+a", { group: "", under: "Back" }), "+a")).toBeNull();
+  });
+
+  it("tells a box's fill from its border, and leaves anything that isn't a flat box whole", () => {
+    const [W, H] = [40, 24];
+    const box = (paint: (x: number, y: number) => number[]) => Uint8ClampedArray.from(Array.from({ length: W * H }, (_, at) => paint(at % W, Math.floor(at / W))).flat());
+    const edge = (x: number, y: number) => Math.min(x, y, W - 1 - x, H - 1 - y);
+    const fill = fillOf(box((x, y) => (edge(x, y) === 0 ? [255, 255, 255, 255] : edge(x, y) === 1 ? [160, 160, 160, 255] : [65, 65, 65, 255])), W, H)!;
+    expect([fill[0], fill[W * 12 + 20]]).toEqual([0, 255]);
+    expect(fill[W + 1]).toBeCloseTo(128, -1);
+    expect(fillOf(box(() => [65, 65, 65, 255]), W, H)).toBeNull();
+    expect(fillOf(box((x, y) => [x * 6, y * 10, 90, 255]), W, H)).toBeNull();
+  });
+});
+
 describe("slotsOf", () => {
   it("lists shown words top first, and placed pictures by group, one-of-a-kind where the file shows just one", () => {
     const { words, sets } = slotsOf(template);
@@ -148,6 +252,13 @@ describe("slotsOf's names", () => {
       const lone: PsdTemplate = { ...template, layers: [layer("Logo", "group", { children: [layer(`Logo / ${name}`, "picture")] })] };
       expect(slotsOf(lone).sets[0].name).toBe("Logo");
     }
+  });
+});
+
+describe("wordColors", () => {
+  it("spreads the designer's colours over more words or fewer, the last keeping its own", () => {
+    expect([1, 2, 3, 4].map((count) => wordColors(["w", "y"], count).join(""))).toEqual(["w", "wy", "wyy", "wwyy"]);
+    expect(wordColors(["w", "w", "y"], 2).join("")).toBe("wy");
   });
 });
 

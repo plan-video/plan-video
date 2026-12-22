@@ -4,10 +4,13 @@
 
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import Check from "lucide-solid/icons/check";
+import CornerLeftDown from "lucide-solid/icons/corner-left-down";
+import Crop from "lucide-solid/icons/crop";
 import Download from "lucide-solid/icons/download";
 import Eraser from "lucide-solid/icons/eraser";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
+import GripVertical from "lucide-solid/icons/grip-vertical";
 import ImagePlus from "lucide-solid/icons/image-plus";
 import ImageUp from "lucide-solid/icons/image-up";
 import Info from "lucide-solid/icons/info";
@@ -25,10 +28,10 @@ import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { ownFonts, pickOwnFont } from "@/lib/own-fonts";
-import { STILL, extentOf, fontLabel, fontsWanted, isAdded, isReplaceable, isShown, isSlanted, keepsMask, layersOf, shifted, shiftsOf, slotsOf, unshifted, withCutout, type Box, type PsdAddedText, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet, type Shift } from "@/lib/psd-template";
+import { STILL, boxUnder, extentOf, fontLabel, fontsWanted, isAdded, isReplaceable, isShown, isSlanted, keepsMask, keptInside, layersOf, restacked, shifted, shiftsOf, slotsOf, unshifted, unstacked, withCutout, withoutAdded, type Box, type PsdAddedText, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet, type Shift, type Spot } from "@/lib/psd-template";
 import { CORNERS, SNAP, anchorOf, pulled, snapOf, type Corner } from "@/lib/thumb-drag";
 import { uploadPicture } from "@/lib/vod-studio";
-import { SWATCHES, cutOutPhoto, setAddedText, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
+import { SWATCHES, cutOutPhoto, setAddedText, thumbFontFor, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
 
 import { ThumbFontSelect } from "./thumb-font-select";
 import { ACTION, LABEL, OptionGrid, SECTION, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
@@ -206,8 +209,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     else void cutOut(path);
   };
   const remove = (path: string) => {
-    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== path));
-    change({ pictures: without(props.design.pictures), shown: without(props.design.shown), moves: without(props.design.moves), added: props.design.added.filter((one) => one.path !== path) });
+    change(withoutAdded(props.design, path));
     setPicked(null);
   };
 
@@ -245,8 +247,15 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
   const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const shifts = createMemo(() => shiftsOf(props.design));
   const layers = createMemo(() => {
-    const found = new Map<string, { layer: PsdLayer; parent: PsdLayer | null }>();
-    const visit = (list: readonly PsdLayer[], parent: PsdLayer | null) => list.forEach((layer) => (found.set(layer.path, { layer, parent }), layer.children && visit(layer.children, layer)));
+    const found = new Map<string, { layer: PsdLayer; parent: PsdLayer | null; /** What it goes along with: the layer it's clipped to, or its group. */ outer: PsdLayer | null }>();
+    const visit = (list: readonly PsdLayer[], parent: PsdLayer | null) => {
+      let base = parent;
+      for (const layer of list) {
+        found.set(layer.path, { layer, parent, outer: layer.clip ? base : parent });
+        if (!layer.clip) base = layer;
+        if (layer.children) visit(layer.children, layer);
+      }
+    };
     visit(layersOf(props.design), null);
     return found;
   });
@@ -290,7 +299,8 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
         if (!isShown(props.design, layer)) continue;
         const grabbable = pictures ? isReplaceable(layer) : layer.kind === "picture" || layer.kind === "pixels" || layer.kind === "text";
         // Layers blended into what's under them, like a texture, and clipped ones are part of another; the click goes through.
-        if (grabbable && !layer.clip && layer.blend === "source-over" && covers(layer, x, y)) found = layer;
+        const box = layer.inside ? layers().get(layer.path)?.outer : null;
+        if (grabbable && (!layer.clip || (box && isShown(props.design, box) && covers(box, x, y))) && layer.blend === "source-over" && covers(layer, x, y)) found = layer;
         if (layer.children) visit(layer.children);
       }
     };
@@ -334,10 +344,17 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     else delete moves[path];
     change({ moves }, key);
   };
-  /** How much bigger the groups around `path` make it, so a move on the thumbnail is the same move inside them. */
+  /** How much bigger what's around `path` makes it, so a move on the thumbnail is the same move inside it. */
   const outerScale = (path: string) => {
-    const parent = layers().get(path)?.parent;
-    return parent ? (shifts().get(parent.path)?.s ?? 1) : 1;
+    const outer = layers().get(path)?.outer;
+    return outer ? (shifts().get(outer.path)?.s ?? 1) : 1;
+  };
+  const under = createMemo(() => (picked() ? boxUnder(props.design, picked()!) : null));
+  /** Keeps the picture at `path` inside the box under it, or lets it out, still right over the box. */
+  const toggleInside = (path: string) => {
+    const layer = layers().get(path);
+    if (!layer?.layer.inside) change(keptInside(props.design, path));
+    else if (layer.outer) change(restacked(props.design, path, { group: layer.parent?.path ?? "", under: layer.outer.path }));
   };
   /** `path` made `by` times bigger, staying put at `anchor` (0 to 1 across and down its box): the middle unless a corner's held. */
   const resized = (path: string, from: PsdMove, box: Box, by: number, anchor: [number, number]): PsdMove => {
@@ -450,7 +467,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     height: percent(box.h, props.design.template.height),
   });
 
-  const wanted = createMemo(() => fontsWanted(props.design, ownFonts()));
+  const wanted = createMemo(() => fontsWanted(props.design, ownFonts()).filter((font) => !thumbFontFor(font)));
   const addFont = () => void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message }));
   const missing = () => props.design.template.missing;
 
@@ -704,6 +721,14 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                 <span class="truncate">{originalOf(path()) ? t("Restore background") : t("Remove background")}</span>
               </button>
             </Show>
+            <Show when={layer().inside ? layers().get(path())?.outer : under()}>
+              {(box) => (
+                <button type="button" class={ACTION} onClick={() => toggleInside(path())}>
+                  <Crop class="size-4 shrink-0" />
+                  <span class="truncate">{layer().inside ? t("Take out of {name}", { name: box().name }) : t("Keep inside {name}", { name: box().name })}</span>
+                </button>
+              )}
+            </Show>
             <Show when={own() && !added()}>
               <button type="button" class={ACTION} onClick={() => putBack(layer())}>
                 <RotateCcw class="size-4 shrink-0" />
@@ -774,8 +799,15 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       right={
         <>
           <div class={SECTION}>
-            <span class={LABEL}>{t("Layers")}</span>
-            <LayerList design={props.design} picked={picked()} onShow={(layer, shown) => show(layer, shown)} onPick={(layer) => pick(layer.path)} />
+            <div class="flex items-center justify-between gap-3">
+              <span class={LABEL}>{t("Layers")}</span>
+              <Show when={Object.keys(props.design.order).length}>
+                <button type="button" class={cx(TOOL, "-my-1.5 -mr-2")} aria-label={t("Original order")} title={t("Original order")} onClick={() => change(unstacked(props.design))}>
+                  <RotateCcw class="size-4" />
+                </button>
+              </Show>
+            </div>
+            <LayerList design={props.design} picked={picked()} onShow={(layer, shown) => show(layer, shown)} onPick={(layer) => pick(layer.path)} onMove={(path, to) => change(restacked(props.design, path, to))} />
           </div>
           <Show when={missing().length}>
             <p class="flex gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
@@ -867,52 +899,197 @@ function sameWords(name: string, value: string): boolean {
   return whole.startsWith(short);
 }
 
-/** Every layer top first, as Photoshop lists them: its eye shows or hides it, its name picks it on the thumbnail. */
-function LayerList(props: { design: PsdDesign; picked: string | null; onShow(layer: PsdLayer, shown: boolean): void; onPick(layer: PsdLayer): void }): JSX.Element {
+type Row = { layer: PsdLayer; depth: number; group: string; /** The layer right under it in its group. */ below: string | null };
+
+/**
+ * Every layer top first, as Photoshop lists them: its eye shows or hides it, its name picks it on the thumbnail, and
+ * dragging it up or down puts it in front of the others or behind them.
+ */
+function LayerList(props: { design: PsdDesign; picked: string | null; onShow(layer: PsdLayer, shown: boolean): void; onPick(layer: PsdLayer): void; onMove(path: string, to: Spot): void }): JSX.Element {
   const rows = createMemo(() => {
-    const list: { layer: PsdLayer; depth: number }[] = [];
-    const visit = (layers: readonly PsdLayer[], depth: number) => {
-      for (const layer of [...layers].reverse()) {
-        list.push({ layer, depth });
-        if (layer.children) visit(layer.children, depth + 1);
+    const list: Row[] = [];
+    const visit = (layers: readonly PsdLayer[], depth: number, group: string) => {
+      for (let at = layers.length - 1; at >= 0; at--) {
+        const layer = layers[at];
+        list.push({ layer, depth, group, below: layers[at - 1]?.path ?? null });
+        if (layer.children) visit(layer.children, depth + 1, layer.path);
       }
     };
-    visit(layersOf(props.design), 0);
+    visit(layersOf(props.design), 0, "");
     return list;
   });
   let rowsBox!: HTMLUListElement;
   createEffect(on(() => props.picked, (path) => path && rowsBox.querySelector("[data-picked]")?.scrollIntoView({ block: "nearest" }), { defer: true }));
+
+  // Clipped and adjustment layers go where others go, so there's nothing of theirs to change.
+  const pickable = (layer: PsdLayer) => (!layer.clip || !!layer.inside) && layer.kind !== "lookup" && !!extentOf(props.design, layer);
+  const movable = (layer: PsdLayer) => !layer.clip || !!layer.inside;
+  const [drag, setDrag] = createSignal<{ path: string; to: Spot | null } | null>(null);
+  const over = (row: Row): Spot => ({ group: row.group, under: row.layer.path });
+  const beneath = (row: Row): Spot => (row.layer.children ? { group: row.layer.path, under: row.layer.children.at(-1)?.path ?? null } : { group: row.group, under: row.below });
+  const BOTTOM: Spot = { group: "", under: null };
+  const goes = (path: string, to: Spot) => restacked(props.design, path, to) !== props.design;
+  /** The rows that go along with the one at `path`, first and last: what's clipped to it, and what's in it. */
+  const blockOf = (path: string): [number, number] => {
+    const at = rows().findIndex((row) => row.layer.path === path);
+    let [first, last] = [at, at];
+    if (!rows()[at]?.layer.clip) while (rows()[first - 1]?.layer.clip && rows()[first - 1].group === rows()[at].group) first--;
+    while (rows()[last + 1]?.depth > rows()[at]?.depth) last++;
+    return [first, last];
+  };
+  const spotAt = (y: number): Spot => {
+    for (const [at, row] of rows().entries()) {
+      const { top, bottom } = rowsBox.children[at].getBoundingClientRect();
+      if (y < (top + bottom) / 2) return over(row);
+      if (y < bottom) return beneath(row);
+    }
+    return BOTTOM;
+  };
+  /** Where the line for a drop at `to` goes: over the row that ends up right under it, or after its group's last. */
+  const line = createMemo(() => {
+    const to = drag()?.to;
+    if (!to) return null;
+    const at = to.under === null ? (to.group ? blockOf(to.group)[1] : rows().length - 1) : blockOf(to.under)[0];
+    const row = rowsBox.children[at] as HTMLElement;
+    const group = rows().find((one) => one.layer.path === to.group);
+    return { top: row.offsetTop + (to.under === null ? row.offsetHeight : 0), left: (group ? group.depth + 1 : 0) * 16 + 8 };
+  });
+  const press = (event: PointerEvent, layer: PsdLayer) => {
+    const pressed = event.target as Element;
+    // A finger scrolls the list, so it drags by the handle.
+    if (event.button !== 0 || !movable(layer) || pressed.closest("[data-eye]") || (event.pointerType === "touch" && !pressed.closest("[data-grip]"))) return;
+    const from = event.clientY;
+    let y = from;
+    let frame = 0;
+    const aim = () => {
+      const to = spotAt(y);
+      setDrag({ path: layer.path, to: goes(layer.path, to) ? to : null });
+    };
+    let scroller: HTMLElement | null = rowsBox;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+    /** Scrolls the list on while the pointer is held at its top or bottom edge. */
+    const scroll = () => {
+      frame = 0;
+      if (!scroller || !drag()) return;
+      const { top, bottom } = scroller.getBoundingClientRect();
+      const by = y < top + 28 ? -6 : y > bottom - 28 ? 6 : 0;
+      const was = scroller.scrollTop;
+      if (by) scroller.scrollTop += by;
+      if (scroller.scrollTop === was) return;
+      aim();
+      frame = requestAnimationFrame(scroll);
+    };
+    const onMove = (next: PointerEvent) => {
+      if (next.pointerId !== event.pointerId) return;
+      y = next.clientY;
+      if (!drag() && Math.abs(y - from) < 4) return;
+      aim();
+      frame ||= requestAnimationFrame(scroll);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("keydown", onEscape, true);
+      setDrag(null);
+    };
+    const onUp = (last: PointerEvent) => {
+      if (last.pointerId !== event.pointerId) return;
+      const held = drag();
+      stop();
+      if (!held) return;
+      // The press ends in a click, on whichever row it began.
+      const swallow = (click: MouseEvent) => (click.stopPropagation(), click.preventDefault());
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, true));
+      if (!held.to) return;
+      props.onMove(held.path, held.to);
+      if (pickable(layer)) props.onPick(layer);
+    };
+    const onEscape = (key: KeyboardEvent) => {
+      if (key.key !== "Escape" || !drag()) return;
+      key.stopPropagation();
+      stop();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("keydown", onEscape, true);
+    stopDrag = stop;
+  };
+  let stopDrag: (() => void) | undefined;
+  onCleanup(() => stopDrag?.());
+  /** One place up or down the list, into and out of groups on the way. */
+  const step = (event: KeyboardEvent, path: string) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const [first, last] = blockOf(path);
+    const spots = event.key === "ArrowUp" ? rows().slice(0, first).reverse().flatMap((row) => [beneath(row), over(row)]) : [...rows().slice(last + 1).flatMap((row) => [over(row), beneath(row)]), BOTTOM];
+    const to = spots.find((spot) => goes(path, spot));
+    if (!to) return;
+    props.onMove(path, to);
+    queueMicrotask(() => rowsBox.querySelector<HTMLElement>(`[data-grip="${CSS.escape(path)}"]`)?.focus());
+  };
+  const isHeld = (at: number) => {
+    const held = drag();
+    if (!held) return false;
+    const [first, last] = blockOf(held.path);
+    return at >= first && at <= last;
+  };
   return (
-    <ul ref={rowsBox} class="-mx-2 flex flex-col @max-[800px]/work:max-h-72 @max-[800px]/work:overflow-y-auto">
-      <For each={rows()}>
-        {(row) => {
-          const shown = () => isShown(props.design, row.layer);
-          // Clipped and adjustment layers go where others go, so there's nothing of theirs to change.
-          const pickable = () => !row.layer.clip && row.layer.kind !== "lookup" && !!extentOf(props.design, row.layer);
-          return (
-            <li data-picked={props.picked === row.layer.path ? "" : undefined} class={cx("flex h-8 shrink-0 items-center rounded-lg", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-selected)" : "hover:bg-(--plane-layer-transparent-hover)")} style={{ "padding-left": `${row.depth * 16}px` }}>
-              <button
-                type="button"
-                class="grid size-8 shrink-0 place-items-center rounded-md outline-none focus-ring"
-                aria-pressed={shown()}
-                aria-label={shown() ? t("Hide {name}", { name: row.layer.name }) : t("Show {name}", { name: row.layer.name })}
-                onClick={() => props.onShow(row.layer, !shown())}
+    <div class="relative -mx-2">
+      <ul ref={rowsBox} class={cx("relative flex flex-col select-none @max-[800px]/work:max-h-72 @max-[800px]/work:overflow-y-auto", drag() && "cursor-grabbing [&_*]:cursor-grabbing")}>
+        <For each={rows()}>
+          {(row, at) => {
+            const shown = () => isShown(props.design, row.layer);
+            return (
+              <li
+                data-picked={props.picked === row.layer.path ? "" : undefined}
+                class={cx("group/row flex h-8 shrink-0 items-center rounded-lg", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-selected)" : !drag() && "hover:bg-(--plane-layer-transparent-hover)", isHeld(at()) && "opacity-40")}
+                style={{ "padding-left": `${row.depth * 16}px` }}
+                onPointerDown={(event) => press(event, row.layer)}
               >
-                {shown() ? <Eye class="size-4 text-muted-foreground" /> : <EyeOff class="size-4 text-(--plane-text-placeholder)" />}
-              </button>
-              <button
-                type="button"
-                disabled={!pickable()}
-                class="flex h-full min-w-0 flex-1 items-center rounded-md pr-2 text-left text-[13px] outline-none focus-ring cursor-pointer disabled:cursor-default"
-                onClick={() => props.onPick(row.layer)}
-              >
-                <span class={cx("truncate", shown() ? "text-foreground" : "text-(--plane-text-placeholder)", row.layer.children && "font-medium")}>{row.layer.name}</span>
-              </button>
-            </li>
-          );
-        }}
-      </For>
-    </ul>
+                <button
+                  type="button"
+                  data-eye
+                  class="grid size-8 shrink-0 place-items-center rounded-md outline-none focus-ring"
+                  aria-pressed={shown()}
+                  aria-label={shown() ? t("Hide {name}", { name: row.layer.name }) : t("Show {name}", { name: row.layer.name })}
+                  onClick={() => props.onShow(row.layer, !shown())}
+                >
+                  {shown() ? <Eye class="size-4 text-muted-foreground" /> : <EyeOff class="size-4 text-(--plane-text-placeholder)" />}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={!pickable(row.layer)}
+                  class={cx("flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-[13px] outline-none focus-ring", pickable(row.layer) ? "cursor-pointer" : "cursor-default")}
+                  onClick={() => pickable(row.layer) && props.onPick(row.layer)}
+                >
+                  <Show when={row.layer.clip}>
+                    <CornerLeftDown class="size-3.5 shrink-0 text-(--plane-text-placeholder)" />
+                  </Show>
+                  <span class={cx("truncate", shown() ? "text-foreground" : "text-(--plane-text-placeholder)", row.layer.children && "font-medium")}>{row.layer.name}</span>
+                </button>
+                <Show when={movable(row.layer)} fallback={<span class="w-2 shrink-0" />}>
+                  <button
+                    type="button"
+                    data-grip={row.layer.path}
+                    class="grid h-8 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-(--plane-text-placeholder) opacity-0 outline-none group-hover/row:opacity-100 focus-visible:opacity-100 focus-ring pointer-coarse:opacity-100"
+                    aria-label={t("Move {name}", { name: row.layer.name })}
+                    title={t("Drag to move")}
+                    onKeyDown={(event) => step(event, row.layer.path)}
+                  >
+                    <GripVertical class="size-4" />
+                  </button>
+                </Show>
+              </li>
+            );
+          }}
+        </For>
+      </ul>
+      <Show when={line()}>{(at) => <span class="pointer-events-none absolute right-2 z-10 h-0.5 -translate-y-1/2 rounded-full bg-(--plane-accent-primary)" style={{ top: `${at().top - rowsBox.scrollTop}px`, left: `${at().left}px` }} />}</Show>
+    </div>
   );
 }
 

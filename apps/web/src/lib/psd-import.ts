@@ -6,10 +6,11 @@
 // packed onto a few sheets: a designer's file is mostly the full-size originals inside its smart objects, which a
 // thumbnail never needs, so those are skipped unread.
 
-import type { BlendMode, Color, EffectSolidGradient, Layer, LayerEffectGradientOverlay, Psd, UnitsValue } from "ag-psd";
+import type { AdjustmentLayer, BlendMode, Color, EffectSolidGradient, Layer, LayerEffectBevel, LayerEffectGradientOverlay, LayerTextData, Psd, UnitsValue } from "ag-psd";
 
+import type { Adjustment } from "@/lib/adjustments";
 import { msg, t } from "@/lib/i18n";
-import { overlapOf, type Box, type PsdGradient, type PsdKind, type PsdLayer, type PsdPiece, type PsdShadow, type PsdTemplate } from "@/lib/psd-template";
+import { overlapOf, type Box, type PsdGradient, type PsdKind, type PsdLayer, type PsdPiece, type PsdRim, type PsdShadow, type PsdTemplate } from "@/lib/psd-template";
 
 const SHEET = 2048;
 /** What the picture route takes. */
@@ -41,9 +42,7 @@ const BLENDS: Partial<Record<BlendMode, GlobalCompositeOperation>> = {
 const EFFECTS: Record<string, string> = {
   innerShadow: msg("Inner shadow"),
   innerGlow: msg("Inner glow"),
-  bevel: msg("Bevel"),
   satin: msg("Satin"),
-  stroke: msg("Stroke"),
   patternOverlay: msg("Pattern overlay"),
 };
 
@@ -105,6 +104,27 @@ function shadowOf(scale: number, size: UnitsValue | undefined, spread: UnitsValu
   return shadow;
 }
 
+/** The light of an inner bevel; null for a bevel with more to it. */
+function rimOf(bevel: LayerEffectBevel, scale: number, globalAngle = 120): PsdRim | null {
+  const color = cssOf(bevel.highlightColor);
+  if (!color || (bevel.style ?? "inner bevel") !== "inner bevel" || bevel.direction === "down" || bevel.shadowOpacity || bevel.useTexture || bevel.useShape) return null;
+  const angle = ((bevel.useGlobalLight ? globalAngle : (bevel.angle ?? 120)) * Math.PI) / 180;
+  return { color, opacity: bevel.highlightOpacity ?? 1, blend: BLENDS[bevel.highlightBlendMode ?? "screen"] ?? "screen", x: round(-Math.cos(angle)), y: round(Math.sin(angle)), size: round((bevel.size?.value ?? 0) * scale) };
+}
+
+/** An adjustment layer as we draw it, or null when we don't yet. */
+function adjustmentOf(layer: AdjustmentLayer): Adjustment | null {
+  if (layer.type === "curves" && layer.channels?.some((points) => points?.length)) {
+    return { type: "curves", curves: layer.channels.slice(0, 4).map((points) => (points?.length ? points.map(({ input, output }) => [input, output] as [number, number]) : null)) };
+  }
+  if (layer.type === "hue/saturation" && !layer.colorize) {
+    const { master = { hue: 0, saturation: 0, lightness: 0 }, reds, yellows, greens, cyans, blues, magentas } = layer;
+    if ([reds, yellows, greens, cyans, blues, magentas].some((range) => range && (range.hue || range.saturation || range.lightness))) return null;
+    return { type: "hue", hue: master.hue, saturation: master.saturation, lightness: master.lightness };
+  }
+  return null;
+}
+
 type Pending = { source: HTMLCanvasElement; sx: number; sy: number; sw: number; sh: number; piece: PsdPiece };
 
 /** Reads `file` and puts its layers up with `upload`, which returns each sheet's picture id. */
@@ -164,22 +184,29 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
     }
     const solid = fills?.solidFill?.find((one) => one.enabled);
     const fillColor = solid ? cssOf(solid.color) : null;
-    const sized = scale * (fills?.scale ?? 1);
     const shadows: PsdShadow[] = [];
     for (const one of fills?.dropShadow ?? []) {
       if (!one.enabled) continue;
       const angle = (((one.useGlobalLight ? psd.imageResources?.globalAngle : one.angle) ?? 120) * Math.PI) / 180;
       const distance = one.distance?.value ?? 0;
-      const shadow = shadowOf(sized, one.size, one.choke, one.color, one.opacity, one.blendMode, -distance * Math.cos(angle), distance * Math.sin(angle));
+      const shadow = shadowOf(scale, one.size, one.choke, one.color, one.opacity, one.blendMode, -distance * Math.cos(angle), distance * Math.sin(angle));
       if (shadow) shadows.push(shadow);
       else miss(msg("Drop shadow"), name);
     }
     const glow = fills?.outerGlow;
     if (glow?.enabled) {
-      const shadow = shadowOf(sized, glow.size, glow.choke, glow.color, glow.opacity, glow.blendMode, 0, 0, glow.range);
+      const shadow = shadowOf(scale, glow.size, glow.choke, glow.color, glow.opacity, glow.blendMode, 0, 0, glow.range);
       if (shadow) shadows.push(shadow);
       else miss(msg("Outer glow"), name);
     }
+    for (const one of fills?.stroke ?? []) {
+      if (!one.enabled) continue;
+      const color = (one.position ?? "outside") === "outside" && (one.fillType ?? "color") === "color" ? cssOf(one.color) : null;
+      if (color) shadows.push({ color, opacity: one.opacity ?? 1, blend: BLENDS[one.blendMode ?? "normal"] ?? "source-over", x: 0, y: 0, blur: 0, spread: round((one.size?.value ?? 0) * scale) });
+      else miss(msg("Stroke"), name);
+    }
+    const rim = fills?.bevel?.enabled ? rimOf(fills.bevel, scale, psd.imageResources?.globalAngle) : undefined;
+    if (rim === null) miss(msg("Bevel"), name);
     const bounds = { x: left + (layer.left ?? 0) * scale, y: top + (layer.top ?? 0) * scale, w: ((layer.right ?? 0) - (layer.left ?? 0)) * scale, h: ((layer.bottom ?? 0) - (layer.top ?? 0)) * scale };
     const gradients: PsdGradient[] = [];
     for (const one of fills?.gradientOverlay ?? []) {
@@ -191,12 +218,14 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
     }
     let kind: PsdKind = layer.children ? "group" : layer.text ? "text" : layer.placedLayer ? "picture" : "pixels";
     const lookup = layer.adjustment?.type === "color lookup" && layer.adjustment.profile ? layer.adjustment.profile : null;
+    const adjust = layer.adjustment && !lookup ? adjustmentOf(layer.adjustment) : null;
     if (layer.adjustment) {
-      if (!lookup) {
+      if (!lookup && !adjust) {
         miss(layer.adjustment.type, name);
         return null;
       }
       kind = "lookup";
+      if (blend && blend !== "source-over") miss(layer.blendMode ?? "", name);
     }
     const out: PsdLayer = {
       path,
@@ -208,6 +237,9 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
       clip: !!layer.clipping,
     };
     if (lookup) out.lookup = btoa(Array.from(lookup, (byte) => String.fromCharCode(byte)).join(""));
+    if (adjust) out.adjust = adjust;
+    if (rim) out.rim = rim;
+    if (layer.vectorStroke?.strokeEnabled) out.framed = true;
     if (fillColor && solid) out.fill = { color: fillColor, opacity: solid.opacity ?? 1 };
     if (shadows.length) out.shadows = shadows;
     if (gradients.length) out.gradients = gradients;
@@ -233,13 +265,15 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
       if ((layer.canvas && seeThrough(layer.canvas)) || (mask?.canvas && out.mask && seeThrough(mask.canvas, 0, 4))) out.cutout = true;
     }
     const text = layer.text;
-    const style = text?.style;
+    const style = text && { ...text.style, ...text.styleRuns?.[0]?.style };
     const matrix = text?.transform;
     if (text && style && matrix?.length === 6) {
-      const [a, b, c, d, e, f] = matrix;
+      const [wide, tall] = [style.horizontalScale || 1, style.verticalScale || 1];
+      const [a, b, c, d, e, f] = matrix.map((value, index) => value * (index < 2 ? wide : index < 4 ? tall : 1));
       const size = style.fontSize ?? 12;
       const justified = text.paragraphStyle?.justification ?? "left";
       const ownScale = Math.hypot(a, b) || 1;
+      const colors = colorsOf(text);
       out.text = {
         value: text.text,
         font: style.font?.name ?? "",
@@ -247,8 +281,9 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
         matrix: [a * scale, b * scale, c * scale, d * scale, left + e * scale, top + f * scale].map((value) => Math.round(value * 10_000) / 10_000) as [number, number, number, number, number, number],
         align: justified.endsWith("center") ? "center" : justified.endsWith("right") ? "right" : "left",
         color: cssOf(style.fillColor) ?? "#ffffff",
+        ...(colors && { colors }),
         capitals: style.fontCaps === 2,
-        lineHeight: style.autoLeading === false && style.leading ? style.leading : size * 1.2,
+        lineHeight: (style.autoLeading === false && style.leading ? style.leading : size * 1.2) / tall,
         width: round(((layer.right ?? 0) - (layer.left ?? 0)) / ownScale),
       };
     }
@@ -257,6 +292,17 @@ export function templateOf(psd: Psd, fileName: string, width = 1280, height = 72
 
   const layers = (psd.children ?? []).map((layer) => layerOf(layer, "")).filter((layer): layer is PsdLayer => !!layer);
   return { name: fileName.replace(/\.(psd|psb)$/i, "").trim().slice(0, 60) || t("Template"), width, height, layers, pending, missing: [...missing.values()] };
+}
+
+/** Each word's colour, by its first letter; undefined when they're all the same. */
+function colorsOf(text: LayerTextData): string[] | undefined {
+  const ends: number[] = [];
+  for (const run of text.styleRuns ?? []) ends.push((ends.at(-1) ?? 0) + run.length);
+  const colors = [...text.text.matchAll(/\S+/g)].map((word) => {
+    const run = ends.findIndex((end) => word.index < end);
+    return cssOf(text.styleRuns?.[run]?.style.fillColor ?? text.style?.fillColor) ?? "#ffffff";
+  });
+  return new Set(colors).size > 1 ? colors : undefined;
 }
 
 /** Whether one part in `share` of `canvas` is see-through, as a cut-out's background is; `channel` 0 reads a mask's grey. */

@@ -6,6 +6,7 @@
 // ("sheets"), redrawn the way Photoshop composites them. Per video, words change, placed pictures are replaced, and
 // layers are shown or hidden; everything else stays as the designer made it.
 
+import { adjusterOf, type Adjustment } from "@/lib/adjustments";
 import { deviceLink, lookUp, lookupTable } from "@/lib/icc-link";
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -20,6 +21,8 @@ export type PsdText = {
   matrix: [number, number, number, number, number, number];
   align: "left" | "center" | "right";
   color: string;
+  /** Each word's colour, when the designer's words aren't all one colour. */
+  colors?: string[];
   capitals: boolean;
   lineHeight: number;
   /** How wide the designer's widest line came out, in the text's own space. */
@@ -28,7 +31,7 @@ export type PsdText = {
 export type PsdKind = "group" | "pixels" | "picture" | "text" | "lookup";
 /** Photoshop's Gradient Overlay: `stops` from 0 at `from` to 1 at `to`; a reflected one runs out both ways from the middle. */
 export type PsdGradient = { from: [number, number]; to: [number, number]; reflected: boolean; stops: [number, string][]; opacity: number; blend: GlobalCompositeOperation };
-/** A drop shadow or outer glow (one that isn't moved), in thumbnail pixels. */
+/** A drop shadow, an outer glow (one that isn't moved) or an outline (one that isn't blurred either), in thumbnail pixels. */
 export type PsdShadow = {
   color: string;
   opacity: number;
@@ -44,6 +47,8 @@ export type PsdShadow = {
   /** Made bigger along with its layer. */
   grows?: boolean;
 };
+/** A bevel's light along the edges that face it: `x`, `y` point from the light, `size` in thumbnail pixels. */
+export type PsdRim = { color: string; opacity: number; blend: GlobalCompositeOperation; x: number; y: number; size: number };
 export type PsdLayer = {
   /** Unique in its template: the names of its groups and itself. */
   path: string;
@@ -54,6 +59,10 @@ export type PsdLayer = {
   blend: GlobalCompositeOperation;
   /** Drawn only where the layer under it is. */
   clip: boolean;
+  /** Clipped to the fill of the box under it only, so the box's border still shows. */
+  inside?: boolean;
+  /** A shape with a border of its own, which shows over what's clipped to the shape. */
+  framed?: boolean;
   piece?: PsdPiece;
   /** Grey levels of the mask; `outside` is the level beyond it, 0 to 255. */
   mask?: PsdPiece & { outside: number };
@@ -63,6 +72,7 @@ export type PsdLayer = {
   gradients?: PsdGradient[];
   /** Drawn under the layer, bottom first. */
   shadows?: PsdShadow[];
+  rim?: PsdRim;
   /** Where a picture is seen: a replacement is fitted into it. */
   place?: Box;
   /** The picture is a cut-out, so a replacement has its background removed too, and brings its own edges. */
@@ -70,6 +80,8 @@ export type PsdLayer = {
   text?: PsdText;
   /** A Color Lookup's ICC device link, base64. */
   lookup?: string;
+  /** What another adjustment layer does; it's a "lookup" too. */
+  adjust?: Adjustment;
   children?: PsdLayer[];
 };
 export type PsdTemplate = {
@@ -88,7 +100,7 @@ export type PsdMove = [dx: number, dy: number, scale: number];
 /** Words the person added, and their look; `outline` is its colour. */
 export type PsdAddedText = PsdText & { outline: string | null; shadow: boolean };
 /** What the person put over the file's own layers: words, or a picture, whose id is in `pictures` under `path` like a replaced one's. */
-export type PsdAdded = { path: string; name: string; place: Box; text?: PsdAddedText };
+export type PsdAdded = { path: string; name: string; place: Box; text?: PsdAddedText; /** Kept inside the box under it. */ inside?: boolean };
 /** A video's thumbnail from a template: the changes it makes, by layer path. */
 export type PsdDesign = {
   version: "psd";
@@ -98,13 +110,15 @@ export type PsdDesign = {
   pictures: Record<string, string>;
   words: Record<string, string>;
   moves: Record<string, PsdMove>;
-  /** Bottom first, over the whole file. */
+  /** Bottom first, over the whole file until `order` has them elsewhere. */
   added: PsdAdded[];
+  /** The groups whose layers were rearranged, by path ("" for the thumbnail itself): the paths of what's in each now, bottom first. */
+  order: Record<string, string[]>;
   /** The picture each cut-out was made from, by the cut-out's id, so its background can come back. */
   originals: Record<string, string>;
 };
 /** A design as a channel keeps it: its template by id, since the channel keeps its templates once. */
-export type PsdSaved = Omit<PsdDesign, "template" | "added" | "originals"> & { template: string; added?: PsdAdded[]; originals?: Record<string, string> };
+export type PsdSaved = Omit<PsdDesign, "template" | "added" | "order" | "originals"> & { template: string; added?: PsdAdded[]; order?: Record<string, string[]>; originals?: Record<string, string> };
 
 /** Whether a picture of the person's own can stand in for `layer`: a placed picture, or a layer of plain pixels. */
 export const isReplaceable = (layer: PsdLayer) => layer.kind === "picture" || (layer.kind === "pixels" && !!layer.place);
@@ -168,6 +182,7 @@ export function psdDesignOf(saved: unknown, templates: readonly PsdTemplate[] = 
     words: record(saved.words, (one): one is string => typeof one === "string"),
     moves: record(saved.moves, (one): one is PsdMove => Array.isArray(one) && one.length === 3 && one.every(Number.isFinite) && one[2] > 0),
     added,
+    order: record(saved.order, (one): one is string[] => Array.isArray(one) && one.every((path) => typeof path === "string")),
     originals: record(saved.originals, isId),
   };
 }
@@ -188,14 +203,44 @@ export function freshPsd(template: PsdTemplate, from?: PsdDesign | null): PsdDes
   eachLayer(template.layers, (layer) => kinds.set(layer.path, layer.kind));
   const keep = <T>(changes: Record<string, T> | undefined, only?: PsdKind[]) =>
     Object.fromEntries(Object.entries(changes ?? {}).filter(([path]) => kinds.has(path) && (!only || only.includes(kinds.get(path)!))));
-  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, ["picture", "pixels"]), words: keep(from?.words, ["text"]), moves: {}, added: [], originals: from?.originals ?? {} };
+  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, ["picture", "pixels"]), words: keep(from?.words, ["text"]), moves: {}, added: [], order: {}, originals: from?.originals ?? {} };
 }
 
 /** The file's layers with what the person added on top, as layers of their own. */
-export const layersOf = (design: PsdDesign): PsdLayer[] => (design.added.length ? [...design.template.layers, ...design.added.map(layerFor)] : design.template.layers);
+const unarranged = (design: PsdDesign): PsdLayer[] => (design.added.length ? [...design.template.layers, ...design.added.map(layerFor)] : design.template.layers);
 
-function layerFor({ path, name, place, text }: PsdAdded): PsdLayer {
-  const layer: PsdLayer = { path, name, kind: "picture", hidden: false, opacity: 1, blend: "source-over", clip: false, place };
+/** What's in each group, by path, and on the thumbnail itself (""), bottom first. */
+function listsOf(layers: readonly PsdLayer[]): Map<string, string[]> {
+  const lists = new Map([["", layers.map((layer) => layer.path)]]);
+  eachLayer(layers, (layer) => layer.children && lists.set(layer.path, layer.children.map((child) => child.path)));
+  return lists;
+}
+
+/** Every layer, the file's and the added ones, in the order they're drawn: bottom first. */
+export function layersOf(design: PsdDesign): PsdLayer[] {
+  const layers = unarranged(design);
+  if (!Object.keys(design.order).length) return layers;
+  const all = new Map<string, PsdLayer>();
+  eachLayer(layers, (layer) => all.set(layer.path, layer));
+  const homes = listsOf(layers);
+  const placed = new Set<string>();
+  const lists = new Map(
+    Object.entries(design.order).flatMap(([group, paths]) => (homes.has(group) ? [[group, paths.filter((path) => all.has(path) && !placed.has(path) && placed.add(path))] as const] : [])),
+  );
+  let found = 0;
+  const build = (group: string): PsdLayer[] =>
+    [...(lists.get(group) ?? []), ...homes.get(group)!.filter((path) => !placed.has(path))].map((path) => {
+      found++;
+      const layer = all.get(path)!;
+      return layer.children ? { ...layer, children: build(path) } : layer;
+    });
+  const arranged = build("");
+  // Groups saved inside each other would take their layers out of the picture.
+  return found === all.size ? arranged : layers;
+}
+
+function layerFor({ path, name, place, text, inside }: PsdAdded): PsdLayer {
+  const layer: PsdLayer = { path, name, kind: "picture", hidden: false, opacity: 1, blend: "source-over", clip: !!inside, place, ...(inside && { inside }) };
   if (!text) return layer;
   const look = { opacity: 1, blend: "source-over" as const, grows: true };
   const thick = text.outline ? text.size * 0.07 : 0;
@@ -304,6 +349,137 @@ export function shiftsOf(design: PsdDesign): Map<string, Shift> {
   };
   visit(layersOf(design), STILL);
   return shifts;
+}
+
+/** `design` with its moves made over so each layer is drawn where `where` has it, whatever it's in now. */
+function settled(design: PsdDesign, where: ReadonlyMap<string, Shift>): PsdDesign {
+  const next = { ...design, moves: { ...design.moves } };
+  const same = (a: Shift, b: Shift) => Math.abs(a.s - b.s) < 1e-6 && Math.abs(a.x - b.x) < 1e-3 && Math.abs(a.y - b.y) < 1e-3;
+  const visit = (layers: readonly PsdLayer[], outer: Shift) => {
+    let base = outer;
+    for (const layer of layers) {
+      const at = where.get(layer.path) ?? outer;
+      const from = layer.clip ? base : outer;
+      if (!layer.clip) base = at;
+      // A group grows about the middle of what's in it, so what's in it settles first.
+      if (layer.children) visit(layer.children, at);
+      const own = { s: at.s / from.s, ...unshifted(from, at.x, at.y) };
+      if (layer.kind === "lookup" || same(ownShift(next, layer), own)) continue;
+      const box = extentOf(next, layer);
+      const [cx, cy] = box ? [box.x + box.w / 2, box.y + box.h / 2] : [0, 0];
+      if (same(own, STILL)) delete next.moves[layer.path];
+      else next.moves[layer.path] = [own.x - cx * (1 - own.s), own.y - cy * (1 - own.s), own.s];
+    }
+  };
+  visit(layersOf(next), STILL);
+  return next;
+}
+
+/** `design` with its groups holding `lists`, keeping only those that differ from the file's. */
+function arrangedAs(design: PsdDesign, lists: ReadonlyMap<string, string[]>): PsdDesign {
+  const homes = listsOf(unarranged(design));
+  return { ...design, order: Object.fromEntries([...lists].filter(([group, paths]) => paths.join("\n") !== homes.get(group)?.join("\n"))) };
+}
+
+/** A place in the stack: in `group` ("" for the thumbnail itself), right over `under`, or at the group's bottom. */
+export type Spot = { group: string; under: string | null };
+
+/**
+ * `design` with the layer at `path` put at `to`, along with what's clipped to it, still drawn where it was; `design`
+ * itself when it can't go there or is there already. A picture kept inside a box comes out of it.
+ */
+export function restacked(design: PsdDesign, path: string, to: Spot): PsdDesign {
+  const layers = layersOf(design);
+  const lists = listsOf(layers);
+  const clips = new Set<string>();
+  let within = false;
+  eachLayer(layers, (layer) => {
+    if (layer.clip) clips.add(layer.path);
+    if (layer.path === path) within = to.group === path || (!!layer.children && listsOf(layer.children).has(to.group) && to.group !== "");
+  });
+  const from = [...lists].find(([, paths]) => paths.includes(path))?.[0];
+  const inside = !!design.added.find((one) => one.path === path)?.inside;
+  if (from === undefined || !lists.has(to.group) || within || (clips.has(path) && !inside)) return design;
+  /** Where the layers clipped to the one at `at`, or along with it, end. */
+  const endOf = (list: readonly string[], at: number) => {
+    let end = at + 1;
+    while (clips.has(list[end])) end++;
+    return end;
+  };
+  const was = lists.get(from)!;
+  const at = was.indexOf(path);
+  const going = inside ? [path] : was.slice(at, endOf(was, at));
+  if (to.under !== null && going.includes(to.under)) return design;
+  lists.set(from, was.filter((one) => !going.includes(one)));
+  const list = lists.get(to.group)!;
+  const under = to.under === null ? -1 : list.indexOf(to.under);
+  if (to.under !== null && under < 0) return design;
+  const index = under < 0 ? 0 : endOf(list, under);
+  lists.set(to.group, [...list.slice(0, index), ...going, ...list.slice(index)]);
+  if (!inside && from === to.group && lists.get(from)!.every((one, n) => one === was[n])) return design;
+  return settled(arrangedAs({ ...design, added: takenOut(design.added, path) }, lists), shiftsOf(design));
+}
+
+const takenOut = (added: readonly PsdAdded[], path?: string) => added.map(({ inside, ...one }) => (inside && path !== undefined && one.path !== path ? { ...one, inside } : one));
+
+/** `design` with its layers in the file's own order again, and what was added on top. */
+export const unstacked = (design: PsdDesign): PsdDesign => settled({ ...design, added: takenOut(design.added), order: {} }, shiftsOf(design));
+
+/** `design` without the added layer at `path`. */
+export function withoutAdded(design: PsdDesign, path: string): PsdDesign {
+  const without = <T>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== path));
+  const next = { ...design, pictures: without(design.pictures), shown: without(design.shown), moves: without(design.moves), added: design.added.filter((one) => one.path !== path) };
+  return arrangedAs(next, listsOf(layersOf(next)));
+}
+
+/** The box right under the added picture at `path`, which it can be kept inside: a layer of the file's, smaller than the thumbnail. */
+export function boxUnder(design: PsdDesign, path: string): PsdLayer | null {
+  if (!design.added.some((one) => one.path === path && !one.text)) return null;
+  let siblings: readonly PsdLayer[] = layersOf(design);
+  eachLayer(siblings, (layer) => layer.children?.some((child) => child.path === path) && (siblings = layer.children));
+  const base = siblings.slice(0, siblings.findIndex((one) => one.path === path)).findLast((one) => !one.clip);
+  if (!base?.piece || (base.kind !== "pixels" && base.kind !== "picture") || !isShown(design, base)) return null;
+  const box = shifted(shiftsOf(design).get(base.path)!, extentOf(design, base)!);
+  return box.w * box.h < design.template.width * design.template.height * 0.9 ? base : null;
+}
+
+/** `design` with the added picture at `path` kept inside the box under it, made to fill it if it didn't. */
+export function keptInside(design: PsdDesign, path: string): PsdDesign {
+  const base = boxUnder(design, path);
+  const one = design.added.find((other) => other.path === path);
+  if (!base || !one) return design;
+  const where = shiftsOf(design);
+  const box = shifted(where.get(base.path)!, extentOf(design, base)!);
+  const now = shifted(where.get(path)!, one.place);
+  if (now.x > box.x || now.y > box.y || now.x + now.w < box.x + box.w || now.y + now.h < box.y + box.h) {
+    const s = Math.max(box.w / one.place.w, box.h / one.place.h);
+    where.set(path, { s, x: box.x + box.w / 2 - s * (one.place.x + one.place.w / 2), y: box.y + box.h / 2 - s * (one.place.y + one.place.h / 2) });
+  }
+  return settled({ ...design, added: design.added.map((other) => (other === one ? { ...one, inside: true } : other)) }, where);
+}
+
+/** How much of each pixel of a flat box is its fill rather than its border, 0 to 255; null when it isn't flat, or has no border. */
+export function fillOf(pixels: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray | null {
+  const middle = (Math.floor(h / 2) * w + Math.floor(w / 2)) * 4;
+  if (pixels[middle + 3] < 250) return null;
+  const off = (at: number) => [0, 1, 2].map((n) => pixels[at + n] - pixels[middle + n]);
+  let [solid, flat, furthest] = [0, 0, 0];
+  let border = [0, 0, 0];
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (pixels[at + 3] < 250) continue;
+    solid++;
+    const by = off(at);
+    const far = Math.hypot(...by);
+    if (far < 12) flat++;
+    if (far > furthest) [furthest, border] = [far, by];
+  }
+  if (furthest < 32 || flat < solid * 0.6) return null;
+  const fill = new Uint8ClampedArray(w * h);
+  for (let at = 0; at < pixels.length; at += 4) {
+    const by = off(at);
+    fill[at / 4] = pixels[at + 3] ? 255 * (1 - (by[0] * border[0] + by[1] * border[1] + by[2] * border[2]) / furthest ** 2) : 0;
+  }
+  return fill;
 }
 
 /** Placed pictures side by side in one group, which a video shows some of; `one` when the file shows just one. */
@@ -426,7 +602,20 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
   };
   const replaced = (layer: PsdLayer) => (isReplaceable(layer) && design.pictures[layer.path] ? (pictures.get(design.pictures[layer.path]) ?? null) : null);
 
-  const words = (target: CanvasRenderingContext2D, text: PsdText, value: string, draw = (line: string, y: number) => target.fillText(line, 0, y)) => {
+  const words = (target: CanvasRenderingContext2D, text: PsdText, value: string, draw?: (line: string, y: number) => void) => {
+    const colors = text.colors && wordColors(text.colors, value.split(/\s+/).filter(Boolean).length);
+    /** A line whose words have their own colours, set word by word where the whole line would put them. */
+    const colored = (line: string, y: number) => {
+      const wide = target.measureText(line).width;
+      const left = text.align === "center" ? -wide / 2 : text.align === "right" ? -wide : 0;
+      target.textAlign = "left";
+      for (const word of line.matchAll(/\S+/g)) {
+        target.fillStyle = colors!.shift() ?? text.color;
+        target.fillText(word[0], left + target.measureText(line.slice(0, word.index)).width, y);
+      }
+      target.textAlign = text.align;
+    };
+    draw ??= colors ? colored : (line, y) => target.fillText(line, 0, y);
     const own = tools.font(text.font);
     const family = own ?? tools.standIn;
     const shown = linesOf(text.capitals ? value.toUpperCase() : value);
@@ -443,7 +632,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
       if (/italic|oblique/i.test(text.font)) target.transform(1, 0, -0.21, 1, 0, 0);
     }
     target.font = `${size}px "${family}"`;
-    shown.forEach((line, index) => draw(line, index * text.lineHeight * (size / text.size)));
+    shown.forEach((line, index) => draw!(line, index * text.lineHeight * (size / text.size)));
     target.restore();
   };
 
@@ -525,11 +714,70 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
     return found;
   };
 
+  /** The fill of the box `layer` as a mask over its piece, when it has a border of another colour. */
+  const fillMaskOf = (layer: PsdLayer): HTMLCanvasElement | null => {
+    const sheet = layer.piece && !replaced(layer) ? sheets[layer.piece.sheet] : null;
+    if (!sheet || !layer.piece) return null;
+    const { sx, sy, w, h } = layer.piece;
+    const key = [sheet.src, sx, sy, w, h].join();
+    let mask = fills.get(key);
+    if (mask === undefined) {
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [w, h];
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
+      const pixels = context.getImageData(0, 0, w, h);
+      const fill = fillOf(pixels.data, w, h);
+      fill?.forEach((level, at) => (pixels.data[at * 4 + 3] = level));
+      context.putImageData(pixels, 0, 0);
+      fills.set(key, (mask = fill && canvas));
+    }
+    return mask;
+  };
+
+  /** Puts what's on `target` through the adjustment layer `layer`, within `cut`, in pixels. */
+  const adjust = (target: CanvasRenderingContext2D, layer: PsdLayer, cut: Box = { x: 0, y: 0, w, h }) => {
+    const table = lookupOf(layer);
+    if (!table) return;
+    const pixels = target.getImageData(cut.x, cut.y, cut.w, cut.h);
+    const mask = layer.mask && maskOf(layer.mask, shiftOf(layer)).getContext("2d")!.getImageData(cut.x, cut.y, cut.w, cut.h);
+    lookUp(pixels.data, table, layer.opacity, mask?.data);
+    target.putImageData(pixels, cut.x, cut.y);
+  };
+
+  /** Where `layer` goes on past what's drawn of it, in pixels: at the thumbnail's edges, where its picture was cut, and at the surface's. */
+  const cutOff = (layer: PsdLayer): Partial<Record<Side, number>> => {
+    const extent = extentOf(design, layer);
+    if (!extent) return {};
+    const box = shifted(shiftOf(layer), extent);
+    const piece = replaced(layer) ? null : layer.piece;
+    const at = { top: box.y * scale - top, left: box.x * scale - left, bottom: (box.y + box.h) * scale - top, right: (box.x + box.w) * scale - left };
+    return {
+      ...((at.top < 0 || piece?.y === 0) && { top: Math.max(0, at.top) }),
+      ...((at.left < 0 || piece?.x === 0) && { left: Math.max(0, at.left) }),
+      ...((at.bottom > h || (piece && piece.y + piece.h === template.height)) && { bottom: Math.min(h, at.bottom) }),
+      ...((at.right > w || (piece && piece.x + piece.w === template.width)) && { right: Math.min(w, at.right) }),
+    };
+  };
+
   /** `layer` with `clipped` clipped to it, bottom first: its shadows, then itself. */
   const partsOf = (layer: PsdLayer, clipped: readonly PsdLayer[], fill?: (target: CanvasRenderingContext2D) => void): PsdPart[] => {
     const base = alone(layer, fill);
+    if (layer.rim) lightRim(base, layer.rim, scale * shiftOf(layer).s, cutOff(layer));
     for (const over of clipped) {
+      if (over.kind === "lookup") {
+        adjust(base.context, over);
+        continue;
+      }
       const top = alone(over);
+      const fill = over.inside || layer.framed ? fillMaskOf(layer) : null;
+      if (fill) {
+        top.context.save();
+        moveTo(top.context, layer);
+        top.context.globalCompositeOperation = "destination-in";
+        top.context.drawImage(fill, layer.piece!.x, layer.piece!.y);
+        top.context.restore();
+      }
       const mixed = surface();
       mixed.context.setTransform(1, 0, 0, 1, 0, 0);
       mixed.context.drawImage(base.canvas, 0, 0);
@@ -585,11 +833,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
     layers.forEach((layer, index) => {
       if (layer.clip || !isShown(design, layer)) return;
       if (layer.kind === "lookup") {
-        const table = lookupOf(layer);
-        if (!table) return;
-        const pixels = target.getImageData(0, 0, w, h);
-        lookUp(pixels.data, table, layer.opacity);
-        target.putImageData(pixels, 0, 0);
+        adjust(target, layer);
         return;
       }
       const clipped: PsdLayer[] = [];
@@ -597,7 +841,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
       target.save();
       target.globalAlpha = layer.opacity;
       target.globalCompositeOperation = layer.blend;
-      if (!layer.children && !layer.fill && !layer.gradients && !layer.shadows && !layer.mask && !clipped.length && !replaced(layer) && !isSet(design, layer)) {
+      if (!layer.children && !layer.fill && !layer.gradients && !layer.shadows && !layer.rim && !layer.mask && !clipped.length && !replaced(layer) && !isSet(design, layer)) {
         moveTo(target, layer);
         if (layer.piece) put(target, layer.piece);
         target.restore();
@@ -613,7 +857,7 @@ export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictu
     });
   }
 
-  return { surface, stack, partsOf, inkOf: drawnBox };
+  return { surface, stack, partsOf, adjust, inkOf: drawnBox };
 }
 
 /** A canvas blur per pixel of Photoshop's, which falls off faster: measured against Photoshop's own render. */
@@ -680,6 +924,42 @@ function cast(shape: HTMLCanvasElement, shadow: PsdShadow, scale: number): { can
   return { canvas: out, x, y };
 }
 
+type Side = "top" | "left" | "bottom" | "right";
+/** Lights the edges of a shape that face `rim`'s light, but not the sides in `open`, where the shape goes on unseen. */
+function lightRim({ canvas, context }: Surface, rim: PsdRim, scale: number, open: Partial<Record<Side, number>>): void {
+  const made = () => {
+    const one = document.createElement("canvas");
+    [one.width, one.height] = [canvas.width, canvas.height];
+    return { canvas: one, context: one.getContext("2d")! };
+  };
+  const size = rim.size * scale;
+  const light = made();
+  light.context.fillStyle = rim.color;
+  light.context.fillRect(0, 0, canvas.width, canvas.height);
+  light.context.globalCompositeOperation = "destination-out";
+  const [dx, dy] = [rim.x * size, rim.y * size];
+  light.context.drawImage(canvas, dx, dy);
+  const [w, h] = [canvas.width, canvas.height];
+  const [down, along] = [Math.ceil(Math.abs(dy)), Math.ceil(Math.abs(dx))];
+  if (dy > 0.5 && open.top !== undefined) light.context.drawImage(canvas, 0, Math.ceil(open.top), w, 1, 0, open.top, w, down);
+  if (dy < -0.5 && open.bottom !== undefined) light.context.drawImage(canvas, 0, Math.floor(open.bottom) - 1, w, 1, 0, open.bottom - down, w, down);
+  if (dx > 0.5 && open.left !== undefined) light.context.drawImage(canvas, Math.ceil(open.left), 0, 1, h, open.left, 0, along, h);
+  if (dx < -0.5 && open.right !== undefined) light.context.drawImage(canvas, Math.floor(open.right) - 1, 0, 1, h, open.right - along, 0, along, h);
+  light.context.globalCompositeOperation = "destination-in";
+  light.context.drawImage(canvas, 0, 0);
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  const shape = made();
+  shape.context.drawImage(canvas, 0, 0);
+  context.globalAlpha = rim.opacity;
+  context.globalCompositeOperation = rim.blend;
+  context.drawImage(light.canvas, 0, 0);
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = "destination-in";
+  context.drawImage(shape.canvas, 0, 0);
+  context.restore();
+}
+
 function paintOf(context: CanvasRenderingContext2D, gradient: PsdGradient): CanvasGradient {
   const paint = context.createLinearGradient(...gradient.from, ...gradient.to);
   if (!gradient.reflected) for (const [at, color] of gradient.stops) paint.addColorStop(at, color);
@@ -690,16 +970,22 @@ function paintOf(context: CanvasRenderingContext2D, gradient: PsdGradient): Canv
   return paint;
 }
 
+const fills = new Map<string, HTMLCanvasElement | null>();
+
 // Sampling a look takes longer than using it, and a drag redraws the same template many times over.
 const tables = new Map<string, Float32Array | null>();
 export function lookupOf(layer: PsdLayer): Float32Array | null {
-  if (!layer.lookup) return null;
-  let table = tables.get(layer.lookup);
+  const key = layer.lookup ?? (layer.adjust && JSON.stringify(layer.adjust));
+  if (!key) return null;
+  let table = tables.get(key);
   if (table === undefined) {
-    const link = deviceLink(Uint8Array.from(atob(layer.lookup), (one) => one.charCodeAt(0)));
-    tables.set(layer.lookup, (table = link && lookupTable(link)));
+    const link = layer.adjust ? adjusterOf(layer.adjust) : deviceLink(Uint8Array.from(atob(key), (one) => one.charCodeAt(0)));
+    tables.set(key, (table = link && lookupTable(link)));
   }
   return table;
 }
+
+/** The designer's word colours spread over `count` words, the first and last word keeping theirs. */
+export const wordColors = (colors: readonly string[], count: number): string[] => Array.from({ length: count }, (_, at) => colors[count > 1 ? Math.round((at * (colors.length - 1)) / (count - 1)) : 0]);
 
 const linesOf = (value: string) => value.split(/\r\n|\r|\n/);

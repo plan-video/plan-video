@@ -128,12 +128,14 @@ for (let value = 0; value < 256; value++) {
   SHARE[value] = spot - CELL[value];
 }
 
-/** Turns RGBA pixels through a lookupTable in place, mixed in by `opacity`. */
-export function lookUp(pixels: Uint8ClampedArray, table: Float32Array, opacity: number): void {
+/** Turns RGBA pixels through a lookupTable in place, mixed in by `opacity`, and by a mask's see-through when there's one. */
+export function lookUp(pixels: Uint8ClampedArray, table: Float32Array, opacity: number, mask?: Uint8ClampedArray): void {
   const dr = SIDE * SIDE * 3;
   const dg = SIDE * 3;
   const db = 3;
   for (let at = 0; at < pixels.length; at += 4) {
+    const share = mask ? (opacity * mask[at + 3]) / 255 : opacity;
+    if (!share) continue;
     const r = pixels[at];
     const g = pixels[at + 1];
     const b = pixels[at + 2];
@@ -146,7 +148,7 @@ export function lookUp(pixels: Uint8ClampedArray, table: Float32Array, opacity: 
       const near = (table[c] * (1 - tb) + table[c + db] * tb) * (1 - tg) + (table[c + dg] * (1 - tb) + table[c + dg + db] * tb) * tg;
       const far = (table[c + dr] * (1 - tb) + table[c + dr + db] * tb) * (1 - tg) + (table[c + dr + dg] * (1 - tb) + table[c + dr + dg + db] * tb) * tg;
       const out = near * (1 - tr) + far * tr;
-      pixels[at + channel] += (out * 255 - pixels[at + channel]) * opacity;
+      pixels[at + channel] += (out * 255 - pixels[at + channel]) * share;
     }
   }
 }

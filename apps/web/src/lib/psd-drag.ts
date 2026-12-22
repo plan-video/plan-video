@@ -6,7 +6,6 @@
 // what's under the dragged layer, what's over it and the layer itself are drawn once, and each frame only stacks
 // them again where the layer was and went.
 
-import { lookUp } from "@/lib/icc-link";
 import { lookUpOnCard } from "@/lib/lookup-gl";
 import { STILL, around, isShown, keepsMask, layersOf, lookupOf, overlapOf, painterOf, picturesOf, shifted, shiftsOf, within, type Box, type PsdDesign, type PsdLayer, type PsdPart, type PsdTools, type Shift } from "@/lib/psd-template";
 
@@ -39,7 +38,7 @@ export function chainOf(layers: readonly PsdLayer[], path: string): PsdLayer[] |
 export async function dragPsd(design: PsdDesign, path: string, tools: PsdTools, scale = 1): Promise<DragFrame | null> {
   const layers = layersOf(design);
   const chain = chainOf(layers, path);
-  if (!chain || chain.some((layer) => layer.clip || !isShown(design, layer))) return null;
+  if (!chain || chain.some((layer) => (layer.clip && !layer.inside) || !isShown(design, layer))) return null;
   const pictures = await picturesOf(design, tools);
   const whole: Box = { x: 0, y: 0, w: Math.round(design.template.width * scale), h: Math.round(design.template.height * scale) };
   const shifts = shiftsOf(design);
@@ -85,15 +84,13 @@ export async function dragPsd(design: PsdDesign, path: string, tools: PsdTools, 
     const table = lookupOf(layer);
     if (!table) return null;
     return (target, _, cut) => {
-      const seen = lookUpOnCard(target.canvas, table, layer.opacity);
+      const seen = layer.mask ? null : lookUpOnCard(target.canvas, table, layer.opacity);
       if (seen) {
         target.clearRect(cut.x, cut.y, cut.w, cut.h);
         target.drawImage(seen, 0, 0);
         return;
       }
-      const pixels = target.getImageData(cut.x, cut.y, cut.w, cut.h);
-      lookUp(pixels.data, table, layer.opacity);
-      target.putImageData(pixels, cut.x, cut.y);
+      still.adjust(target, layer, cut);
     };
   };
 
@@ -152,10 +149,22 @@ export async function dragPsd(design: PsdDesign, path: string, tools: PsdTools, 
     };
   };
 
+  /** The box the dragged picture is kept inside, with everything in it. */
+  const boxed = (base: PsdLayer, clipped: readonly PsdLayer[]): Level => {
+    const path = chain.at(-1)!.path;
+    const box = still.inkOf(base);
+    const region = box && overlapOf(outward({ x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale }), whole);
+    if (!region || !isShown(design, base)) return () => {};
+    return (target, by) => {
+      const painter = painterOf(design, pictures, tools, scale, region, new Map([...shifts, [path, within(by, shifts.get(path)!)]]), false);
+      put(target, painter.partsOf(base, clipped).map((part) => ({ ...part, x: part.x + region.x, y: part.y + region.y })));
+    };
+  };
+
   /** Whether a group goes on as it is, so a change in one part of it shows in that part only. */
   let spreads = false;
   const group = (layer: PsdLayer, clipped: readonly PsdLayer[], inner: Level): Level => {
-    if (layer.fill || layer.gradients || layer.shadows || clipped.length || keepsMask(design, layer)) {
+    if (layer.fill || layer.gradients || layer.shadows || layer.rim || clipped.length || keepsMask(design, layer)) {
       spreads = true;
       return (target, by) => put(target, live.partsOf(layer, clipped, (own) => inner(own, by, whole)));
     }
@@ -169,10 +178,11 @@ export async function dragPsd(design: PsdDesign, path: string, tools: PsdTools, 
 
   const level = (list: readonly PsdLayer[], depth: number): Level => {
     const layer = chain[depth];
-    const at = list.indexOf(layer);
+    let at = list.indexOf(layer);
+    while (at > 0 && list[at].clip) at--;
     const { end, clipped } = clippedTo(list, at);
     const under = flat(list.slice(0, at));
-    const steps = [depth === chain.length - 1 ? dragged(layer, clipped) : group(layer, clipped, level(layer.children!, depth + 1)), ...over(list.slice(end))];
+    const steps = [layer.clip ? boxed(list[at], clipped) : depth === chain.length - 1 ? dragged(layer, clipped) : group(layer, clipped, level(layer.children!, depth + 1)), ...over(list.slice(end))];
     return (target, by, cut) => {
       target.save();
       target.setTransform(1, 0, 0, 1, 0, 0);

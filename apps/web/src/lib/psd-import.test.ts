@@ -125,4 +125,39 @@ describe("templateOf's effects", () => {
     ]);
     expect(template.missing).toEqual([]);
   });
+
+  const px = (value: number) => ({ value, units: "Pixels" as const });
+  const black = { r: 0, g: 0, b: 0 };
+  const stroke = { enabled: true, position: "outside" as const, fillType: "color" as const, size: px(9), color: black };
+
+  it("keeps effects the size Photoshop shows them, whatever the file's resolution, with an outline over the shadow", () => {
+    const psd = { width: 1920, height: 1080, children: [{ name: "Title", effects: { scale: 300 / 72, dropShadow: [{ enabled: true, angle: 90, distance: px(21), size: px(0), choke: px(0), color: black }], stroke: [stroke] } }] } as Psd;
+    const { layers, missing } = templateOf(psd, "Thumbnail.psd");
+    expect(layers[0].shadows).toMatchObject([{ x: 0, y: 14, blur: 0 }, { x: 0, y: 0, blur: 0, spread: 6 }]);
+    expect(missing).toEqual([]);
+  });
+
+  it("reads Curves and Hue/Saturation layers, and says which adjustments and outlines aren't drawn", () => {
+    const none = { a: 0, b: 0, c: 0, d: 0, hue: 0, saturation: 0, lightness: 0 };
+    const psd = {
+      width: 1920,
+      height: 1080,
+      children: [
+        { name: "Curves", adjustment: { type: "curves", channels: [[{ input: 0, output: 0 }, { input: 255, output: 223 }]] } },
+        { name: "Grey", adjustment: { type: "hue/saturation", master: { hue: 0, saturation: -100, lightness: 0 }, reds: none } },
+        { name: "Reds", adjustment: { type: "hue/saturation", master: { hue: 0, saturation: 0, lightness: 0 }, reds: { ...none, saturation: 40 } } },
+        { name: "Inner", effects: { stroke: [{ ...stroke, position: "inside" }] } },
+      ],
+    } as Psd;
+    const { layers, missing } = templateOf(psd, "Thumbnail.psd");
+    expect(layers.map((one) => one.adjust)).toEqual([{ type: "curves", curves: [[[0, 0], [255, 223]]] }, { type: "hue", hue: 0, saturation: -100, lightness: 0 }, undefined]);
+    expect(missing).toEqual([{ what: "hue/saturation", layer: "Reds" }, { what: "Stroke", layer: "Inner" }]);
+  });
+
+  it("reads each word's colour and the letters' own height, so new words look like the designer's", () => {
+    const run = (length: number, r: number, g: number, b: number) => ({ length, style: { fillColor: { r, g, b } } });
+    const text = { text: "Lorem Ipsum", transform: [2, 0, 0, 2, 960, 540], style: { fontSize: 100, verticalScale: 0.9 }, styleRuns: [run(6, 255, 255, 255), run(5, 255, 248, 58)] };
+    const psd = { width: 1920, height: 1080, children: [{ name: "Title", left: 0, top: 0, right: 600, bottom: 100, text }] } as unknown as Psd;
+    expect(templateOf(psd, "Thumbnail.psd").layers[0].text).toMatchObject({ colors: ["#ffffff", "#fff83a"], matrix: [1.3333, 0, 0, 1.2, 640, 360] });
+  });
 });

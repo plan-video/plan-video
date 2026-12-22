@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -236,5 +236,11 @@ describe("standOutColor", () => {
     expect(standOutColor([20, 60, 200])).toMatch(/#f97316|#facc15/);
     expect(standOutColor([200, 40, 40])).toMatch(/#06b6d4|#22c55e|#3b82f6/);
     expect(standOutColor([90, 90, 92])).toBe("#facc15");
+  });
+});
+
+describe("thumbFontFor", () => {
+  it("finds our own copy of a Photoshop file's font, in that weight only", () => {
+    expect(["Anton-Regular", "BebasNeue-Regular", "Montserrat-Black", "Montserrat-Light", "Mongoose-BoldItalic"].map(thumbFontFor)).toEqual(["Anton", "Bebas Neue", "Montserrat", null, null]);
   });
 });

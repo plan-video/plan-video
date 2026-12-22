@@ -10,7 +10,7 @@ import { isFamilyName } from "@plan.video/runtime";
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
 import { dragPsd, type DragFrame } from "@/lib/psd-drag";
-import { drawPsd, freshPsd, isPsd, laidOut, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdAddedText, type PsdDesign, type PsdTemplate, type PsdTools } from "@/lib/psd-template";
+import { drawPsd, fontsWanted, freshPsd, isPsd, laidOut, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdAddedText, type PsdDesign, type PsdTemplate, type PsdTools } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
@@ -952,12 +952,20 @@ export async function setAddedText(text: PsdAddedText, slanted: boolean, middle:
   return laidOut(text, slanted, addedFamily(text.font), middle);
 }
 
+const WEIGHTS: Record<number, string> = { 400: "Regular", 700: "Bold", 800: "ExtraBold", 900: "Black" };
+/** The one of THUMB_FONTS that is a Photoshop file's `font`, such as "Anton-Regular". */
+export const thumbFontFor = (font: string): string | null => Object.entries(THUMB_FONTS).find(([name, { weight }]) => ownFontFor(font, [`${name} ${WEIGHTS[weight]}`]))?.[0] ?? null;
+
 async function psdTools(design: PsdDesign, input: ThumbInput): Promise<PsdTools> {
   const added = new Set(design.added.flatMap((one) => (one.text && one.text.font in THUMB_FONTS ? [one.text.font] : [])));
-  await Promise.all([thumbFontsReady([STAND_IN, ...added]), loadOwnFonts().catch(() => {})]);
+  const ours = fontsWanted(design, []).flatMap((font) => thumbFontFor(font) ?? []);
+  await Promise.all([thumbFontsReady([STAND_IN, ...added, ...ours]), loadOwnFonts().catch(() => {})]);
   return {
     image: (id) => input.sources.picture(id).catch(() => null).then((url) => (url ? imageOf(url) : null)),
-    font: (font) => (added.has(font) ? faceName(font) : ownFontFor(font, ownFonts())),
+    font: (font) => {
+      const ours = added.has(font) ? font : thumbFontFor(font);
+      return (added.has(font) ? null : ownFontFor(font, ownFonts())) ?? (ours && faceName(ours));
+    },
     standIn: faceName(STAND_IN),
   };
 }
