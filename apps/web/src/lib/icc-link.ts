@@ -108,7 +108,7 @@ function trilinear(size: readonly number[], values: Float32Array, rgb: readonly 
   return out;
 }
 
-const SIDE = 33;
+export const SIDE = 33;
 
 /** `link` sampled on a 33-point grid, for lookUp. */
 export function lookupTable(link: (rgb: readonly number[]) => number[]): Float32Array {

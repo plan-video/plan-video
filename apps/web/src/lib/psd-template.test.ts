@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extentOf, fontsWanted, freshPsd, isReplaceable, keepsMask, movedArea, ownFontFor, psdDesignOf, shifted, shiftsOf, slotsOf, type PsdLayer, type PsdTemplate } from "./psd-template";
+import { extentOf, fontsWanted, freshPsd, isReplaceable, keepsMask, layersOf, ownFontFor, psdDesignOf, savedPsd, shifted, shiftsOf, slotsOf, withCutout, type PsdLayer, type PsdTemplate } from "./psd-template";
 
 const layer = (path: string, kind: PsdLayer["kind"], more: Partial<PsdLayer> = {}): PsdLayer => ({ path, name: path.split(" / ").at(-1)!, kind, hidden: false, opacity: 1, blend: "source-over", clip: false, ...more });
 const text = (path: string, value: string, more: Partial<PsdLayer> = {}) =>
@@ -43,6 +43,35 @@ describe("psdDesignOf", () => {
     });
     expect(design).toMatchObject({ shown: { "EQUIPE / Riip": true }, pictures: { "Logo Adversaire / Calque 7": "p1" }, words: { "Fond / VS": "VS" }, moves: { "EQUIPE / Hiro": [10, -4, 1.5] } });
     expect(Object.keys(design!.moves)).toEqual(["EQUIPE / Hiro"]);
+  });
+
+  it("keeps added pictures that have a picture and a place", () => {
+    const place = { x: 10, y: 20, w: 300, h: 200 };
+    const design = psdDesignOf({
+      version: "psd",
+      template,
+      pictures: { "+a": "p1", "+c": "p3" },
+      added: [{ path: "+a", name: "me", place }, { path: "+b", name: "gone", place }, { path: "+c", name: "flat", place: { ...place, h: 0 } }, "no"],
+    });
+    expect(design!.added).toEqual([{ path: "+a", name: "me", place }]);
+    expect(psdDesignOf({ version: "psd", template })!.added).toEqual([]);
+  });
+
+  it("keeps added words with a whole look, and no picture", () => {
+    const place = { x: 10, y: 20, w: 300, h: 60 };
+    const words = { value: "GG", font: "Anton", size: 90, matrix: [1, 0, 0, 1, 160, 80], align: "center", color: "#fff", capitals: false, lineHeight: 95, width: 300, outline: null, shadow: true };
+    const design = psdDesignOf({ version: "psd", template, added: [{ path: "+a", name: "Text", place, text: words }, { path: "+b", name: "Text", place, text: { ...words, matrix: [1, 0] } }, { path: "+c", name: "Text", place, text: { ...words, size: 0 } }] })!;
+    expect(design.added).toEqual([{ path: "+a", name: "Text", place, text: words }]);
+    expect(layersOf(design).at(-1)).toMatchObject({ kind: "text", name: "GG", text: { font: "Anton" } });
+    expect(extentOf(design, layersOf(design).at(-1)!)).toEqual(place);
+  });
+
+  it("remembers what a cut-out was made from once saved, and forgets cut-outs that are gone", () => {
+    const design = { ...freshPsd(template), pictures: { "+a": "photo", "EQUIPE / Hiro": "hiro" }, originals: { gone: "old" } };
+    const saved = psdDesignOf(JSON.parse(JSON.stringify(savedPsd(withCutout(design, "+a", "cut")))), [template])!;
+    expect(saved.pictures).toEqual({ "+a": "cut", "EQUIPE / Hiro": "hiro" });
+    expect(saved.originals).toEqual({ cut: "photo" });
+    expect(psdDesignOf({ version: "psd", template })!.originals).toEqual({});
   });
 });
 
@@ -93,15 +122,10 @@ describe("moving layers", () => {
     expect(at({ Logo: [0, 0, 0.5], "Logo / Mark": [100, 0, 1] }, "Logo / Mark")).toEqual({ x: 237.5, y: 175, w: 50, h: 50 });
   });
 
-  it("redraws just where a moved layer was and went, and all of it when more than where things sit changed", () => {
-    const set = (moves: Record<string, [number, number, number]>, more: Partial<ReturnType<typeof freshPsd>> = {}) => ({ ...freshPsd(logo), moves, ...more });
-    expect(movedArea(set({}), set({ "Logo / Mark": [50, 0, 1] }))).toEqual({ x: 150, y: 150, w: 150, h: 100 });
-    expect(movedArea(set({ "Logo / Mark": [50, 0, 1] }), set({ "Logo / Mark": [60, 0, 1] }))).toEqual({ x: 200, y: 150, w: 110, h: 100 });
-    expect(movedArea(set({}), set({ Logo: [20, 30, 1] }))).toEqual({ x: 100, y: 100, w: 220, h: 230 });
-    expect(movedArea(set({}), set({ Logo: [20, 30, 1] }, { shown: { "Logo / Tile": false } }))).toBeNull();
-    const words: PsdTemplate = { ...logo, layers: [layer("Logo", "group", { children: [text("Logo / Name", "ZYB", { piece: piece(100, 100, 200, 50) })] })] };
-    const named = { ...freshPsd(words), words: { "Logo / Name": "A LONGER NAME" } };
-    expect(movedArea(named, { ...named, moves: { Logo: [10, 0, 1] } })).toBeNull();
+  it("moves an added picture over the file", () => {
+    const added = { ...freshPsd(logo), pictures: { "+me": "p1" }, added: [{ path: "+me", name: "me", place: { x: 500, y: 300, w: 100, h: 50 } }] };
+    const moved = { ...added, moves: { "+me": [20, 10, 2] as [number, number, number] } };
+    expect(shifted(shiftsOf(moved).get("+me")!, extentOf(added, layersOf(added).at(-1)!)!)).toEqual({ x: 470, y: 285, w: 200, h: 100 });
   });
 });
 

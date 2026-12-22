@@ -41,6 +41,8 @@ export type PsdShadow = {
   spread?: number;
   /** An outer glow's range: below 1, the glow stays solid further out and fades over that share of its size. */
   range?: number;
+  /** Made bigger along with its layer. */
+  grows?: boolean;
 };
 export type PsdLayer = {
   /** Unique in its template: the names of its groups and itself. */
@@ -83,6 +85,10 @@ export type PsdTemplate = {
 };
 /** How far a layer was moved, in thumbnail pixels, and how many times bigger it was made, about its middle. */
 export type PsdMove = [dx: number, dy: number, scale: number];
+/** Words the person added, and their look; `outline` is its colour. */
+export type PsdAddedText = PsdText & { outline: string | null; shadow: boolean };
+/** What the person put over the file's own layers: words, or a picture, whose id is in `pictures` under `path` like a replaced one's. */
+export type PsdAdded = { path: string; name: string; place: Box; text?: PsdAddedText };
 /** A video's thumbnail from a template: the changes it makes, by layer path. */
 export type PsdDesign = {
   version: "psd";
@@ -92,15 +98,39 @@ export type PsdDesign = {
   pictures: Record<string, string>;
   words: Record<string, string>;
   moves: Record<string, PsdMove>;
+  /** Bottom first, over the whole file. */
+  added: PsdAdded[];
+  /** The picture each cut-out was made from, by the cut-out's id, so its background can come back. */
+  originals: Record<string, string>;
 };
 /** A design as a channel keeps it: its template by id, since the channel keeps its templates once. */
-export type PsdSaved = Omit<PsdDesign, "template"> & { template: string };
+export type PsdSaved = Omit<PsdDesign, "template" | "added" | "originals"> & { template: string; added?: PsdAdded[]; originals?: Record<string, string> };
 
 /** Whether a picture of the person's own can stand in for `layer`: a placed picture, or a layer of plain pixels. */
 export const isReplaceable = (layer: PsdLayer) => layer.kind === "picture" || (layer.kind === "pixels" && !!layer.place);
 
 /** Whether `layer` is drawn with its mask: a cut-out pixel layer's mask is the old picture's edge, and a new one brings its own. */
 export const keepsMask = (design: PsdDesign, layer: PsdLayer) => !!layer.mask && !(layer.kind === "pixels" && layer.cutout && design.pictures[layer.path]);
+
+const isBox = (box: unknown): box is Box => {
+  const one = box as Partial<Box> | null;
+  return !!one && typeof one === "object" && [one.x, one.y, one.w, one.h].every(Number.isFinite) && one.w! > 0 && one.h! > 0;
+};
+
+const isAddedText = (text: unknown): text is PsdAddedText => {
+  const one = text as Partial<PsdAddedText> | null | undefined;
+  return (
+    !!one &&
+    typeof one === "object" &&
+    [one.value, one.font, one.color].every((part) => typeof part === "string") &&
+    ["left", "center", "right"].includes(one.align!) &&
+    Array.isArray(one.matrix) &&
+    one.matrix.length === 6 &&
+    [...one.matrix, one.size, one.lineHeight, one.width].every(Number.isFinite) &&
+    one.size! > 0 &&
+    (one.outline === null || typeof one.outline === "string")
+  );
+};
 
 export const isPsd = (design: unknown): design is PsdDesign | PsdSaved => !!design && typeof design === "object" && (design as { version?: unknown }).version === "psd";
 
@@ -124,13 +154,21 @@ export function psdDesignOf(saved: unknown, templates: readonly PsdTemplate[] = 
   if (!isPsd(saved)) return null;
   const template = typeof saved.template === "string" ? (templates.find((one) => one.id === saved.template) ?? null) : templateOf(saved.template);
   if (!template) return null;
+  const isId = (one: unknown): one is string => typeof one === "string" && !!one;
+  const pictures = record(saved.pictures, isId);
+  const added = (Array.isArray(saved.added) ? (saved.added as unknown[]) : []).filter((entry): entry is PsdAdded => {
+    const one = entry as Partial<PsdAdded> | null;
+    return !!one && typeof one === "object" && typeof one.path === "string" && (one.text ? isAddedText(one.text) : !!pictures[one.path]) && typeof one.name === "string" && isBox(one.place);
+  });
   return {
     version: "psd",
     template,
     shown: record(saved.shown, (one): one is boolean => typeof one === "boolean"),
-    pictures: record(saved.pictures, (one): one is string => typeof one === "string" && !!one),
+    pictures,
     words: record(saved.words, (one): one is string => typeof one === "string"),
     moves: record(saved.moves, (one): one is PsdMove => Array.isArray(one) && one.length === 3 && one.every(Number.isFinite) && one[2] > 0),
+    added,
+    originals: record(saved.originals, isId),
   };
 }
 
@@ -150,15 +188,64 @@ export function freshPsd(template: PsdTemplate, from?: PsdDesign | null): PsdDes
   eachLayer(template.layers, (layer) => kinds.set(layer.path, layer.kind));
   const keep = <T>(changes: Record<string, T> | undefined, only?: PsdKind[]) =>
     Object.fromEntries(Object.entries(changes ?? {}).filter(([path]) => kinds.has(path) && (!only || only.includes(kinds.get(path)!))));
-  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, ["picture", "pixels"]), words: keep(from?.words, ["text"]), moves: {} };
+  return { version: "psd", template, shown: keep(from?.shown), pictures: keep(from?.pictures, ["picture", "pixels"]), words: keep(from?.words, ["text"]), moves: {}, added: [], originals: from?.originals ?? {} };
 }
+
+/** The file's layers with what the person added on top, as layers of their own. */
+export const layersOf = (design: PsdDesign): PsdLayer[] => (design.added.length ? [...design.template.layers, ...design.added.map(layerFor)] : design.template.layers);
+
+function layerFor({ path, name, place, text }: PsdAdded): PsdLayer {
+  const layer: PsdLayer = { path, name, kind: "picture", hidden: false, opacity: 1, blend: "source-over", clip: false, place };
+  if (!text) return layer;
+  const look = { opacity: 1, blend: "source-over" as const, grows: true };
+  const thick = text.outline ? text.size * 0.07 : 0;
+  const shadows: PsdShadow[] = [
+    ...(text.shadow ? [{ ...look, color: "#000000", opacity: 0.65, x: text.size * 0.03, y: text.size * 0.05, blur: text.size * 0.12, spread: thick }] : []),
+    ...(text.outline ? [{ ...look, color: text.outline, x: 0, y: 0, blur: 0, spread: thick }] : []),
+  ];
+  return { ...layer, name: text.value.trim().replace(/\s+/g, " ") || name, kind: "text", text, ...(shadows.length && { shadows }) };
+}
+
+const SLANT = -0.21;
+let ruler: CanvasRenderingContext2D | null = null;
+/** `text`, slanted or not, set in the page's `family` with its ink middled on `x`, `y`, and the box that ink fills; null when it has none. */
+export function laidOut<T extends PsdText>(text: T, slanted: boolean, family: string, { x, y }: { x: number; y: number }): { text: T; place: Box } | null {
+  ruler ??= document.createElement("canvas").getContext("2d")!;
+  ruler.font = `${text.size}px "${family}"`;
+  ruler.textAlign = text.align;
+  const slant = slanted ? SLANT : 0;
+  const boxes = linesOf(text.capitals ? text.value.toUpperCase() : text.value).flatMap((line, index): Box[] => {
+    if (!line.trim()) return [];
+    const ink = ruler!.measureText(line);
+    const [top, bottom] = [index * text.lineHeight - ink.actualBoundingBoxAscent, index * text.lineHeight + ink.actualBoundingBoxDescent];
+    const left = -ink.actualBoundingBoxLeft + slant * bottom;
+    return [{ x: left, y: top, w: ink.actualBoundingBoxRight + slant * top - left, h: bottom - top }];
+  });
+  const box = around(boxes);
+  if (!box) return null;
+  const place = { x: x - box.w / 2, y: y - box.h / 2, w: box.w, h: box.h };
+  return { text: { ...text, matrix: [1, 0, slant, 1, place.x - box.x, place.y - box.y], width: box.w }, place };
+}
+export const isSlanted = (text: PsdText) => text.matrix[2] !== 0;
+
+/** Whether `layer`'s words are set here, as added or changed ones are, rather than drawn as the file has them. */
+const isSet = (design: PsdDesign, layer: PsdLayer) => !!layer.text && ((!layer.piece && !!layer.place) || (design.words[layer.path] !== undefined && design.words[layer.path] !== layer.text.value));
+
+/** `design` with the picture at `path` swapped for its cut-out, `cut`, remembering the picture it was made from. */
+export function withCutout(design: PsdDesign, path: string, cut: string): PsdDesign {
+  const pictures = { ...design.pictures, [path]: cut };
+  const used = new Set(Object.values(pictures));
+  return { ...design, pictures, originals: Object.fromEntries(Object.entries({ ...design.originals, [cut]: design.pictures[path] }).filter(([id]) => used.has(id))) };
+}
+
+export const isAdded = (design: PsdDesign, path: string) => design.added.some((one) => one.path === path);
 
 export const isShown = (design: PsdDesign, layer: PsdLayer) => design.shown[layer.path] ?? !layer.hidden;
 
 /** Where a layer is drawn from where the file has it: `s` times bigger, then moved by `x`, `y`. Layers never turn. */
 export type Shift = { s: number; x: number; y: number };
-const STILL: Shift = { s: 1, x: 0, y: 0 };
-const within = (outer: Shift, inner: Shift): Shift => ({ s: outer.s * inner.s, x: outer.s * inner.x + outer.x, y: outer.s * inner.y + outer.y });
+export const STILL: Shift = { s: 1, x: 0, y: 0 };
+export const within = (outer: Shift, inner: Shift): Shift => ({ s: outer.s * inner.s, x: outer.s * inner.x + outer.x, y: outer.s * inner.y + outer.y });
 export const shifted = (shift: Shift, box: Box): Box => ({ x: box.x * shift.s + shift.x, y: box.y * shift.s + shift.y, w: box.w * shift.s, h: box.h * shift.s });
 export const unshifted = (shift: Shift, x: number, y: number) => ({ x: (x - shift.x) / shift.s, y: (y - shift.y) / shift.s });
 
@@ -169,15 +256,20 @@ export function extentOf(design: PsdDesign, layer: PsdLayer): Box | null {
       const box = child.clip ? null : extentOf(design, child);
       return box ? [shifted(ownShift(design, child), box)] : [];
     });
-    if (!boxes.length) return null;
-    const x = Math.min(...boxes.map((box) => box.x));
-    const y = Math.min(...boxes.map((box) => box.y));
-    return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+    return around(boxes);
   }
   if (isReplaceable(layer) && design.pictures[layer.path] && layer.place) return layer.place;
-  if (!layer.piece) return null;
+  if (!layer.piece) return layer.text ? (layer.place ?? null) : null;
   const box = { x: layer.piece.x, y: layer.piece.y, w: layer.piece.w, h: layer.piece.h };
   return layer.mask && !layer.mask.outside && keepsMask(design, layer) ? (overlapOf(box, layer.mask) ?? box) : box;
+}
+
+/** The one box that holds all of `boxes`. */
+export function around(boxes: readonly Box[]): Box | null {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
 }
 
 export function overlapOf(a: Box, b: Box): Box | null {
@@ -210,35 +302,8 @@ export function shiftsOf(design: PsdDesign): Map<string, Shift> {
       if (layer.children) visit(layer.children, shift);
     }
   };
-  visit(design.template.layers, STILL);
+  visit(layersOf(design), STILL);
   return shifts;
-}
-
-/**
- * The part of the thumbnail that can look different between two set-ups of one template that differ only in where
- * things sit; null when the whole of it has to be drawn again. Re-set words can run past where the file had them.
- */
-export function movedArea(before: PsdDesign, after: PsdDesign): Box | null {
-  if (before.template.id !== after.template.id || JSON.stringify([before.shown, before.pictures, before.words]) !== JSON.stringify([after.shown, after.pictures, after.words])) return null;
-  const paths = [...new Set([...Object.keys(before.moves), ...Object.keys(after.moves)])].filter((path) => JSON.stringify(before.moves[path]) !== JSON.stringify(after.moves[path]));
-  const found = new Map<string, PsdLayer>();
-  eachLayer(after.template.layers, (layer) => found.set(layer.path, layer));
-  const boxes: Box[] = [];
-  for (const path of paths) {
-    const layer = found.get(path);
-    if (!layer || layer.clip) return null;
-    let plain = true;
-    eachLayer([layer], (one) => (plain &&= one.kind !== "lookup" && !one.shadows && !(one.text && after.words[one.path] !== undefined && after.words[one.path] !== one.text.value)));
-    if (!plain) return null;
-    for (const design of [before, after]) {
-      const box = extentOf(design, layer);
-      if (box) boxes.push(shifted(shiftsOf(design).get(path) ?? STILL, box));
-    }
-  }
-  if (!boxes.length) return null;
-  const x = Math.min(...boxes.map((box) => box.x));
-  const y = Math.min(...boxes.map((box) => box.y));
-  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
 }
 
 /** Placed pictures side by side in one group, which a video shows some of; `one` when the file shows just one. */
@@ -303,35 +368,44 @@ export type PsdTools = {
   standIn: string;
 };
 
-type Surface = { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D };
+export type Surface = { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D };
+export type PsdPictures = { sheets: (HTMLImageElement | null)[]; own: Map<string, HTMLImageElement | null> };
+/** One canvas of a layer, itself or a shadow of it, and how it goes onto what's under it. */
+export type PsdPart = { canvas: HTMLCanvasElement; x: number; y: number; alpha: number; blend: GlobalCompositeOperation };
 
-/** Draws `design` onto `canvas` at the template's size times `scale`; with `area` (see movedArea), only that part of what's on it already. */
-export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tools: PsdTools, scale = 1, area: Box | null = null): Promise<void> {
-  const { template } = design;
-  const width = Math.round(template.width * scale);
-  const height = Math.round(template.height * scale);
-  // Whole pixels, one over on each side for the edges smoothing reaches.
-  const left = area ? Math.max(0, Math.floor(area.x * scale) - 1) : 0;
-  const top = area ? Math.max(0, Math.floor(area.y * scale) - 1) : 0;
-  const right = area ? Math.min(width, Math.ceil((area.x + area.w) * scale) + 1) : width;
-  const bottom = area ? Math.min(height, Math.ceil((area.y + area.h) * scale) + 1) : height;
-  const [w, h] = [right - left, bottom - top];
-  if (w <= 0 || h <= 0) return;
+/** Every picture `design` is drawn from. */
+export async function picturesOf(design: PsdDesign, tools: PsdTools): Promise<PsdPictures> {
   const wanted = new Set<string>();
-  eachLayer(template.layers, (layer) => {
+  eachLayer(layersOf(design), (layer) => {
     if (isReplaceable(layer) && design.pictures[layer.path]) wanted.add(design.pictures[layer.path]);
   });
-  const [sheets, pictures] = await Promise.all([
-    Promise.all(template.sheets.map((sheet) => tools.image(sheet.id))),
+  const [sheets, own] = await Promise.all([
+    Promise.all(design.template.sheets.map((sheet) => tools.image(sheet.id))),
     Promise.all([...wanted].map(async (id) => [id, await tools.image(id)] as const)).then((list) => new Map(list)),
   ]);
-  if (!area) {
-    canvas.width = width;
-    canvas.height = height;
-  }
+  return { sheets, own };
+}
+
+/** Draws `design` onto `canvas` at the template's size times `scale`. */
+export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tools: PsdTools, scale = 1): Promise<void> {
+  const pictures = await picturesOf(design, tools);
+  canvas.width = Math.round(design.template.width * scale);
+  canvas.height = Math.round(design.template.height * scale);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return;
-  const shifts = shiftsOf(design);
+  const { surface, stack } = painterOf(design, pictures, tools, scale, { x: 0, y: 0, w: canvas.width, h: canvas.height });
+  const whole = surface();
+  stack(whole.context, layersOf(design));
+  context.drawImage(whole.canvas, 0, 0);
+}
+
+/**
+ * Draws layers of `design` onto surfaces that hold `region` of the thumbnail, in pixels at `scale`. `shifts` can put
+ * layers elsewhere than the design does; surfaces that are never read back are quicker without `readable`.
+ */
+export function painterOf(design: PsdDesign, { sheets, own: pictures }: PsdPictures, tools: PsdTools, scale: number, region: Box, shifts = shiftsOf(design), readable = true) {
+  const { template } = design;
+  const { x: left, y: top, w, h } = region;
   const shiftOf = (layer: PsdLayer) => shifts.get(layer.path) ?? STILL;
   const moveTo = (target: CanvasRenderingContext2D, layer: PsdLayer) => {
     const { s, x, y } = shiftOf(layer);
@@ -342,7 +416,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
-    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const context = canvas.getContext("2d", { willReadFrequently: readable })!;
     context.setTransform(scale, 0, 0, scale, -left, -top);
     return { canvas, context };
   };
@@ -350,10 +424,9 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     const sheet = sheets[piece.sheet];
     if (sheet) target.drawImage(sheet, piece.sx, piece.sy, piece.w, piece.h, piece.x, piece.y, piece.w, piece.h);
   };
-  const changedText = (layer: PsdLayer) => !!layer.text && design.words[layer.path] !== undefined && design.words[layer.path] !== layer.text.value;
   const replaced = (layer: PsdLayer) => (isReplaceable(layer) && design.pictures[layer.path] ? (pictures.get(design.pictures[layer.path]) ?? null) : null);
 
-  const words = (target: CanvasRenderingContext2D, text: PsdText, value: string) => {
+  const words = (target: CanvasRenderingContext2D, text: PsdText, value: string, draw = (line: string, y: number) => target.fillText(line, 0, y)) => {
     const own = tools.font(text.font);
     const family = own ?? tools.standIn;
     const shown = linesOf(text.capitals ? value.toUpperCase() : value);
@@ -370,7 +443,7 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       if (/italic|oblique/i.test(text.font)) target.transform(1, 0, -0.21, 1, 0, 0);
     }
     target.font = `${size}px "${family}"`;
-    shown.forEach((line, index) => target.fillText(line, 0, index * text.lineHeight * (size / text.size)));
+    shown.forEach((line, index) => draw(line, index * text.lineHeight * (size / text.size)));
     target.restore();
   };
 
@@ -382,15 +455,15 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     if (picture && layer.place) {
       const box = fitted(layer.place, picture.naturalWidth, picture.naturalHeight);
       target.drawImage(picture, box.x, box.y, box.w, box.h);
-    } else if (layer.text && changedText(layer)) words(target, layer.text, design.words[layer.path]);
+    } else if (layer.text && isSet(design, layer)) words(target, layer.text, design.words[layer.path] ?? layer.text.value);
     else if (layer.piece) put(target, layer.piece);
     target.restore();
   };
 
   /** The layer alone, with its overlay and mask, on a surface of its own. */
-  const alone = (layer: PsdLayer): Surface => {
+  const alone = (layer: PsdLayer, fill = (target: CanvasRenderingContext2D) => content(layer, target)): Surface => {
     const own = surface();
-    content(layer, own.context);
+    fill(own.context);
     for (const gradient of layer.gradients ?? []) {
       const shape = gradient.blend === "source-over" ? null : surface();
       shape?.context.setTransform(1, 0, 0, 1, 0, 0);
@@ -414,7 +487,8 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       own.context.globalCompositeOperation = "source-atop";
       own.context.globalAlpha = layer.fill.opacity;
       own.context.fillStyle = layer.fill.color;
-      own.context.fillRect(0, 0, template.width, template.height);
+      own.context.setTransform(1, 0, 0, 1, 0, 0);
+      own.context.fillRect(0, 0, w, h);
       own.context.restore();
     }
     if (layer.mask && keepsMask(design, layer)) {
@@ -435,7 +509,10 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     if (!found) {
       const { canvas, context } = surface();
       context.fillStyle = `rgb(${mask.outside} ${mask.outside} ${mask.outside})`;
-      context.fillRect(0, 0, template.width, template.height);
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.fillRect(0, 0, w, h);
+      context.restore();
       context.transform(shift.s, 0, 0, shift.s, shift.x, shift.y);
       context.clearRect(mask.x, mask.y, mask.w, mask.h);
       put(context, mask);
@@ -447,6 +524,62 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
     }
     return found;
   };
+
+  /** `layer` with `clipped` clipped to it, bottom first: its shadows, then itself. */
+  const partsOf = (layer: PsdLayer, clipped: readonly PsdLayer[], fill?: (target: CanvasRenderingContext2D) => void): PsdPart[] => {
+    const base = alone(layer, fill);
+    for (const over of clipped) {
+      const top = alone(over);
+      const mixed = surface();
+      mixed.context.setTransform(1, 0, 0, 1, 0, 0);
+      mixed.context.drawImage(base.canvas, 0, 0);
+      mixed.context.globalAlpha = over.opacity;
+      mixed.context.globalCompositeOperation = over.blend === "source-over" ? "source-atop" : over.blend;
+      mixed.context.drawImage(top.canvas, 0, 0);
+      mixed.context.globalAlpha = 1;
+      mixed.context.globalCompositeOperation = "destination-in";
+      mixed.context.drawImage(base.canvas, 0, 0);
+      base.context.save();
+      base.context.setTransform(1, 0, 0, 1, 0, 0);
+      base.context.clearRect(0, 0, w, h);
+      base.context.drawImage(mixed.canvas, 0, 0);
+      base.context.restore();
+    }
+    const shadows = (layer.shadows ?? []).flatMap((shadow): PsdPart[] => {
+      const size = shadow.grows ? scale * shiftOf(layer).s : scale;
+      const cut = cast(base.canvas, shadow, size);
+      return cut ? [{ canvas: cut.canvas, x: cut.x + shadow.x * size, y: cut.y + shadow.y * size, alpha: layer.opacity * shadow.opacity, blend: shadow.blend }] : [];
+    });
+    return [...shadows, { canvas: base.canvas, x: 0, y: 0, alpha: layer.opacity, blend: layer.blend }];
+  };
+
+  /** Where `layer` leaves any ink on the thumbnail, in thumbnail pixels: re-set words as they come out, and shadows too. */
+  function drawnBox(layer: PsdLayer): Box | null {
+    let box: Box | null = null;
+    if (layer.children) box = around(layer.children.flatMap((child) => (child.clip || !isShown(design, child) ? [] : (drawnBox(child) ?? []))));
+    else if (layer.text && isSet(design, layer)) {
+      const { context } = surface();
+      const boxes: Box[] = [];
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      moveTo(context, layer);
+      words(context, layer.text, design.words[layer.path] ?? layer.text.value, (line, y) => {
+        const ink = context.measureText(line);
+        const matrix = context.getTransform();
+        const corners = [-ink.actualBoundingBoxLeft, ink.actualBoundingBoxRight].flatMap((x) => [y - ink.actualBoundingBoxAscent, y + ink.actualBoundingBoxDescent].map((down) => matrix.transformPoint({ x, y: down })));
+        const [x0, y0] = [Math.min(...corners.map((one) => one.x)), Math.min(...corners.map((one) => one.y))];
+        boxes.push({ x: x0, y: y0, w: Math.max(...corners.map((one) => one.x)) - x0, h: Math.max(...corners.map((one) => one.y)) - y0 });
+      });
+      box = around(boxes);
+    } else {
+      const extent = extentOf(design, layer);
+      box = extent && shifted(shiftOf(layer), extent);
+    }
+    const reach = Math.max(0, ...(layer.shadows ?? []).map((one) => {
+        const size = one.grows ? shiftOf(layer).s : 1;
+        return reachOf(one, size) + Math.max(Math.abs(one.x), Math.abs(one.y)) * size;
+      }));
+    return box && { x: box.x - reach, y: box.y - reach, w: box.w + reach * 2, h: box.h + reach * 2 };
+  }
 
   function stack(target: CanvasRenderingContext2D, layers: readonly PsdLayer[]) {
     layers.forEach((layer, index) => {
@@ -464,48 +597,23 @@ export async function drawPsd(canvas: HTMLCanvasElement, design: PsdDesign, tool
       target.save();
       target.globalAlpha = layer.opacity;
       target.globalCompositeOperation = layer.blend;
-      if (!layer.children && !layer.fill && !layer.gradients && !layer.shadows && !layer.mask && !clipped.length && !replaced(layer) && !changedText(layer)) {
+      if (!layer.children && !layer.fill && !layer.gradients && !layer.shadows && !layer.mask && !clipped.length && !replaced(layer) && !isSet(design, layer)) {
         moveTo(target, layer);
         if (layer.piece) put(target, layer.piece);
         target.restore();
         return;
       }
-      const base = alone(layer);
-      for (const over of clipped) {
-        const top = alone(over);
-        const mixed = surface();
-        mixed.context.setTransform(1, 0, 0, 1, 0, 0);
-        mixed.context.drawImage(base.canvas, 0, 0);
-        mixed.context.globalAlpha = over.opacity;
-        mixed.context.globalCompositeOperation = over.blend === "source-over" ? "source-atop" : over.blend;
-        mixed.context.drawImage(top.canvas, 0, 0);
-        mixed.context.globalAlpha = 1;
-        mixed.context.globalCompositeOperation = "destination-in";
-        mixed.context.drawImage(base.canvas, 0, 0);
-        base.context.save();
-        base.context.setTransform(1, 0, 0, 1, 0, 0);
-        base.context.clearRect(0, 0, w, h);
-        base.context.drawImage(mixed.canvas, 0, 0);
-        base.context.restore();
-      }
       target.setTransform(1, 0, 0, 1, 0, 0);
-      for (const shadow of layer.shadows ?? []) {
-        target.save();
-        target.globalAlpha = layer.opacity * shadow.opacity;
-        target.globalCompositeOperation = shadow.blend;
-        const cut = cast(base.canvas, shadow, scale);
-        if (cut) target.drawImage(cut.canvas, cut.x + shadow.x * scale, cut.y + shadow.y * scale);
-        target.restore();
+      for (const part of partsOf(layer, clipped)) {
+        target.globalAlpha = part.alpha;
+        target.globalCompositeOperation = part.blend;
+        target.drawImage(part.canvas, part.x, part.y);
       }
-      target.drawImage(base.canvas, 0, 0);
       target.restore();
     });
   }
 
-  const whole = surface();
-  stack(whole.context, template.layers);
-  context.clearRect(left, top, w, h);
-  context.drawImage(whole.canvas, left, top);
+  return { surface, stack, partsOf, inkOf: drawnBox };
 }
 
 /** A canvas blur per pixel of Photoshop's, which falls off faster: measured against Photoshop's own render. */
@@ -526,14 +634,16 @@ function inkOf(shape: HTMLCanvasElement): Box | null {
   return x1 < 0 ? null : { x: (x0 - 1) * by, y: (y0 - 1) * by, w: (x1 - x0 + 3) * by, h: (y1 - y0 + 3) * by };
 }
 
+/** How far `shadow` runs past its shape: a canvas blur fades out within about one and a half times its size. */
+const reachOf = (shadow: PsdShadow, scale: number) => Math.ceil(((shadow.spread ?? 0) + shadow.blur * BLUR * 1.5) * scale + 2);
+
 /** `shape`'s shadow or glow, thickened by its spread, blurred and coloured, cut to where it lands, and where that is. */
 function cast(shape: HTMLCanvasElement, shadow: PsdShadow, scale: number): { canvas: HTMLCanvasElement; x: number; y: number } | null {
   const ink = inkOf(shape);
   if (!ink) return null;
   const spread = (shadow.spread ?? 0) * scale;
   const blur = shadow.blur * scale * BLUR;
-  // A canvas blur fades out within about one and a half times its size.
-  const reach = Math.ceil(spread + blur * 1.5 + 2);
+  const reach = reachOf(shadow, scale);
   const x = Math.max(0, ink.x - reach);
   const y = Math.max(0, ink.y - reach);
   const w = Math.min(shape.width, ink.x + ink.w + reach) - x;
@@ -582,7 +692,7 @@ function paintOf(context: CanvasRenderingContext2D, gradient: PsdGradient): Canv
 
 // Sampling a look takes longer than using it, and a drag redraws the same template many times over.
 const tables = new Map<string, Float32Array | null>();
-function lookupOf(layer: PsdLayer): Float32Array | null {
+export function lookupOf(layer: PsdLayer): Float32Array | null {
   if (!layer.lookup) return null;
   let table = tables.get(layer.lookup);
   if (table === undefined) {

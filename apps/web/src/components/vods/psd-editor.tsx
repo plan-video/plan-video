@@ -2,52 +2,65 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import ArrowLeft from "lucide-solid/icons/arrow-left";
 import Check from "lucide-solid/icons/check";
-import ChevronDown from "lucide-solid/icons/chevron-down";
 import Download from "lucide-solid/icons/download";
+import Eraser from "lucide-solid/icons/eraser";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
+import ImagePlus from "lucide-solid/icons/image-plus";
 import ImageUp from "lucide-solid/icons/image-up";
 import Info from "lucide-solid/icons/info";
 import Redo2 from "lucide-solid/icons/redo-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Trash from "lucide-solid/icons/trash";
+import Type from "lucide-solid/icons/type";
 import Undo2 from "lucide-solid/icons/undo-2";
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { SliderRow } from "@/components/ui/slider-row";
 import { CUTOUT_ACCEPT, cutoutError, isCancelled, removeImageBackground } from "@/lib/background-removal";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { ownFonts, pickOwnFont } from "@/lib/own-fonts";
-import { extentOf, fontLabel, fontsWanted, isReplaceable, isShown, keepsMask, shifted, shiftsOf, slotsOf, unshifted, type Box, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet } from "@/lib/psd-template";
+import { STILL, extentOf, fontLabel, fontsWanted, isAdded, isReplaceable, isShown, isSlanted, keepsMask, layersOf, shifted, shiftsOf, slotsOf, unshifted, withCutout, type Box, type PsdAddedText, type PsdDesign, type PsdLayer, type PsdMove, type PsdPiece, type PsdSet, type Shift } from "@/lib/psd-template";
+import { CORNERS, SNAP, anchorOf, pulled, snapOf, type Corner } from "@/lib/thumb-drag";
 import { uploadPicture } from "@/lib/vod-studio";
-import { cutOutPhoto, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
+import { SWATCHES, cutOutPhoto, setAddedText, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
 
-import { CELL, FIELD, FileInput, LABEL, OnYouTube, PICKED, SECTION, SNAP_X, SNAP_Y, Segmented, TILE_LABEL, TOOL, ThumbnailPreview, barOf, mod, percent, snapOf } from "./thumbnail-editor";
+import { ThumbFontSelect } from "./thumb-font-select";
+import { ACTION, LABEL, OptionGrid, SECTION, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
+import { CELL, CornerHandle, FIELD, FileInput, MARGIN, OnYouTube, PICKED, TILE_LABEL, ThumbnailPreview, percent } from "./thumbnail-editor";
 
-const VIEWS: { value: "edit" | "youtube"; label: string }[] = [
-  { value: "edit", label: msg("Edit") },
-  { value: "youtube", label: msg("On YouTube") },
+const COLORS = ["#ffffff", "#111214", ...SWATCHES];
+type Outline = "none" | "white" | "black";
+const OUTLINES: { value: Outline; label: string }[] = [
+  { value: "none", label: msg("None") },
+  { value: "white", label: msg("White") },
+  { value: "black", label: msg("Black") },
 ];
-const BUTTON = "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-(--plane-layer-3) px-3 text-[13px] text-foreground outline-none transition-colors hover:bg-(--plane-layer-3-hover) focus-ring";
+const OUTLINE_COLORS: Record<Outline, string | null> = { none: null, white: "#ffffff", black: "#111214" };
+/** How added words start out. */
+const NEW_TEXT: Omit<PsdAddedText, "value"> = { font: "Montserrat", size: 90, matrix: [1, 0, 0, 1, 0, 0], align: "center", color: "#ffffff", capitals: false, lineHeight: 96, width: 0, outline: null, shadow: true };
 /** Pictures a replacement is kept to, so a phone photo doesn't go up at full size. */
 const MOST_SIDE = 1600;
 /** The smallest a layer is made, in thumbnail pixels across. */
 const LEAST_SIDE = 16;
-const CORNERS = ["nw", "ne", "sw", "se"] as const;
 
 /**
- * A template from the person's own Photoshop file, filled in for one video: its words, its placed pictures by the
- * file's own groups, and every layer to show or hide. Drop a picture on the thumbnail to replace the one under it.
+ * A template from the person's own Photoshop file, filled in for one video: its words and pictures on the left, or the
+ * picked layer's own controls, the thumbnail in the middle, and every layer on the right. Drop a picture on the
+ * thumbnail to replace the one under it.
  */
 export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: JSX.Element; footer: JSX.Element; onChange(design: PsdDesign): void }) {
-  const slots = createMemo(() => slotsOf(props.design.template));
+  const template = createMemo(() => props.design.template);
+  const slots = createMemo(() => slotsOf(template()));
   /** The layer whose new picture is on its way, and how far along it is. */
   const [replacing, setReplacing] = createSignal<{ path: string; message: string; progress: number | null } | null>(null);
   const busy = () => !!replacing();
-  const [view, setView] = createSignal<"edit" | "youtube">("edit");
-  const [everything, setEverything] = createSignal(false);
+  const [view, setView] = createSignal<ThumbView>("edit");
   const [target, setTarget] = createSignal<PsdLayer | null>(null);
 
   // Undo keeps whole designs; a run of typing in one field undoes together.
@@ -90,7 +103,16 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     if (set?.one && shown) for (const other of set.items) if (other !== layer) next[other.path] = false;
     change({ shown: next });
   };
-  const setWords = (layer: PsdLayer, value: string) => change({ words: { ...props.design.words, [layer.path]: value } }, `words-${layer.path}`);
+  const addedText = (path: string) => props.design.added.find((one) => one.path === path)?.text ?? null;
+  const setText = async (path: string, patch: Partial<PsdAddedText>, slanted?: boolean, key?: string) => {
+    const before = props.design.added.find((one) => one.path === path);
+    if (!before?.text) return;
+    const { x, y, w, h } = before.place;
+    const laid = await setAddedText({ ...before.text, ...patch }, slanted ?? isSlanted(before.text), { x: x + w / 2, y: y + h / 2 });
+    // Without a letter left there's nothing to measure: the words keep their place for the next one.
+    change({ added: props.design.added.map((one) => (one.path === path && one.text ? { ...one, ...(laid ?? { text: { ...one.text, ...patch } }) } : one)) }, key);
+  };
+  const setWords = (layer: PsdLayer, value: string) => (addedText(layer.path) ? void setText(layer.path, { value }, undefined, `words-${layer.path}`) : change({ words: { ...props.design.words, [layer.path]: value } }, `words-${layer.path}`));
   const putBack = (layer: PsdLayer) => {
     const pictures = { ...props.design.pictures };
     delete pictures[layer.path];
@@ -118,6 +140,75 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     } finally {
       setReplacing(null);
     }
+  };
+
+  /** Puts `file` over the whole file, middled on `at` or the thumbnail's middle, and picks it to move. */
+  const add = async (file: File, at?: { x: number; y: number }) => {
+    if (replacing()) return;
+    const path = `+${crypto.randomUUID().slice(0, 8)}`;
+    setReplacing({ path, message: t("Getting your picture ready…"), progress: null });
+    try {
+      const id = await uploadPicture(await smaller(file));
+      const url = await props.input.sources.picture(id).catch(() => null);
+      const image = url ? await imageFrom(url) : null;
+      if (!image) throw new Error(t("That picture couldn't be read."));
+      const { width, height } = props.design.template;
+      const scale = Math.min(1, (width * 0.5) / image.naturalWidth, (height * 0.6) / image.naturalHeight);
+      const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale];
+      const middle = at ?? { x: width / 2, y: height / 2 };
+      const place = { x: Math.min(width - w, Math.max(0, middle.x - w / 2)), y: Math.min(height - h, Math.max(0, middle.y - h / 2)), w, h };
+      const name = file.name.replace(/\.[^.]+$/, "") || t("Picture");
+      change({ pictures: { ...props.design.pictures, [path]: id }, added: [...props.design.added, { path, name, place }] });
+      setPicked(path);
+    } catch (error) {
+      toast.error(t("That picture couldn't be added"), { description: error instanceof Error ? error.message : undefined });
+    } finally {
+      setReplacing(null);
+    }
+  };
+  /** Puts words over the whole file, ready to be typed over. */
+  const addText = async () => {
+    const { width, height } = props.design.template;
+    const laid = await setAddedText({ ...NEW_TEXT, value: t("Your text") }, false, { x: width / 2, y: height / 2 });
+    if (!laid) return;
+    const path = `+${crypto.randomUUID().slice(0, 8)}`;
+    change({ added: [...props.design.added, { path, name: t("Text"), ...laid }] });
+    setPicked(path);
+    editWords();
+  };
+  /** Takes the background off the person's own picture at `path`. */
+  const cutOut = async (path: string) => {
+    const from = props.design.pictures[path];
+    if (replacing() || !from) return;
+    const status = (message: string, progress: number | null = null) => setReplacing({ path, message, progress });
+    status(t("Removing the background…"));
+    try {
+      const url = await props.input.sources.picture(from);
+      if (!url) throw new Error("no picture");
+      const { blob } = await removeImageBackground(await (await fetch(url)).blob(), { onProgress: (step) => status(t(step.message), step.progress) });
+      const id = await uploadPicture(blob);
+      const cut = await props.input.sources.picture(id).catch(() => null);
+      if (cut) await imageFrom(cut);
+      // Removed, replaced or undone while it was being cut out.
+      if (props.design.pictures[path] !== from) return;
+      change(withCutout(props.design, path, id));
+    } catch (error) {
+      if (!isCancelled(error)) toast.error(t("Couldn't remove the background"), { description: cutoutError(error) });
+    } finally {
+      setReplacing(null);
+    }
+  };
+  /** The picture `path`'s cut-out was made from, when it's one. */
+  const originalOf = (path: string): string | undefined => props.design.originals[props.design.pictures[path] ?? ""];
+  const toggleBackground = (path: string) => {
+    const original = originalOf(path);
+    if (original) change({ pictures: { ...props.design.pictures, [path]: original } });
+    else void cutOut(path);
+  };
+  const remove = (path: string) => {
+    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== path));
+    change({ pictures: without(props.design.pictures), shown: without(props.design.shown), moves: without(props.design.moves), added: props.design.added.filter((one) => one.path !== path) });
+    setPicked(null);
   };
 
   const [saving, setSaving] = createSignal(false);
@@ -156,14 +247,14 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
   const layers = createMemo(() => {
     const found = new Map<string, { layer: PsdLayer; parent: PsdLayer | null }>();
     const visit = (list: readonly PsdLayer[], parent: PsdLayer | null) => list.forEach((layer) => (found.set(layer.path, { layer, parent }), layer.children && visit(layer.children, layer)));
-    visit(props.design.template.layers, null);
+    visit(layersOf(props.design), null);
     return found;
   });
   /** Whether `layer` draws at the thumbnail's `x`, `y`: inside its box, and, for its own pixels, not where they're clear. */
   const covers = (layer: PsdLayer, x: number, y: number) => {
     const at = unshifted(shifts().get(layer.path) ?? { s: 1, x: 0, y: 0 }, x, y);
     const replaced = !!props.design.pictures[layer.path];
-    const box = replaced ? layer.place : layer.piece;
+    const box = replaced || (layer.text && !layer.piece) ? layer.place : layer.piece;
     if (!box || at.x < box.x || at.y < box.y || at.x >= box.x + box.w || at.y >= box.y + box.h) return false;
     /** `channel` of the sheet pixel `from` has at the pointer: 3 for a layer's alpha, 0 for a mask's grey. */
     const level = (from: PsdPiece, channel: number) => {
@@ -182,7 +273,8 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       const inside = at.x >= mask.x && at.y >= mask.y && at.x < mask.x + mask.w && at.y < mask.y + mask.h;
       if ((inside ? level(mask, 0) : mask.outside) <= 24) return false;
     }
-    const piece = replaced || (layer.text && props.design.words[layer.path] !== undefined) ? null : layer.piece;
+    // Words are caught between their letters too.
+    const piece = replaced || layer.text ? null : layer.piece;
     return !piece || level(piece, 3) > 24;
   };
   const pointOf = (event: MouseEvent) => {
@@ -202,30 +294,38 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
         if (layer.children) visit(layer.children);
       }
     };
-    visit(props.design.template.layers);
+    visit(layersOf(props.design));
     return found;
+  };
+  /** The file's own picture a dropped one replaces; over anything else, it's added. */
+  const fileLayerAt = (event: MouseEvent) => {
+    const layer = layerAt(event, true);
+    return layer && !isAdded(props.design, layer.path) ? layer : null;
   };
   /** Where `path` is drawn on the thumbnail. */
   const boxOf = (path: string): Box | null => {
     const layer = layers().get(path)?.layer;
     const box = layer && extentOf(props.design, layer);
-    return box ? shifted(shifts().get(path) ?? { s: 1, x: 0, y: 0 }, box) : null;
+    const there = box ? shifted(shifts().get(path) ?? STILL, box) : null;
+    const on = moving();
+    return there && on?.path === path ? shifted(on.by, there) : there;
   };
 
   const [picked, setPicked] = createSignal<string | null>(null);
+  const pick = (path: string) => (setPicked(path), stage?.focus({ preventScroll: true }));
+  const pickedLayer = createMemo(() => layers().get(picked() ?? "")?.layer ?? null);
+  const pickedShown = () => !!pickedLayer() && isShown(props.design, pickedLayer()!);
+  let wordsField: HTMLInputElement | HTMLTextAreaElement | undefined;
+  /** Into the picked words' field, all of them selected. */
+  const editWords = () => pickedLayer()?.text && wordsField?.select();
   const [hovered, setHovered] = createSignal<string | null>(null);
   const [guides, setGuides] = createSignal<{ x: number | null; y: number | null }>({ x: null, y: null });
-  const [dragging, setDragging] = createSignal(false);
+  /** The layer a drag has hold of, and how far it's come: the design hears of it once, when the drag ends. */
+  const [moving, setMoving] = createSignal<{ path: string; by: Shift } | null>(null);
+  const dragging = () => !!moving() && moving()!.by !== STILL;
   createEffect(() => {
     const path = picked();
     if (path && (!layers().has(path) || !boxOf(path))) setPicked(null);
-  });
-  createEffect(() => {
-    if (!picked()) return;
-    // Capturing, so a press that stops its own event still lets go; a layer's name in the list picks it again on click.
-    const away = (event: PointerEvent) => !stage?.contains(event.target as Node) && setPicked(null);
-    document.addEventListener("pointerdown", away, true);
-    onCleanup(() => document.removeEventListener("pointerdown", away, true));
   });
   const moveOf = (path: string): PsdMove => props.design.moves[path] ?? [0, 0, 1];
   const setMove = (path: string, move: PsdMove | null, key?: string) => {
@@ -247,9 +347,11 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const dy = (box.h * (factor - 1) * (0.5 - anchor[1])) / outer;
     return [from[0] + dx, from[1] + dy, from[2] * factor];
   };
-  let drags = 0;
-  /** Drags `path` on the thumbnail, snapping to the middle and the edges unless Alt is held; a corner resizes from the opposite one. */
-  const drag = (event: PointerEvent, path: string, corner: (typeof CORNERS)[number] | null) => {
+  /**
+   * Drags `path` on the thumbnail, snapping to the middle and the edges unless Alt is held; a corner resizes from
+   * the opposite one. A press that goes nowhere picks `clicked`.
+   */
+  const drag = (event: PointerEvent, path: string, corner: Corner | null, clicked = path) => {
     const box = boxOf(path);
     if (!box || event.button !== 0) return;
     event.preventDefault();
@@ -260,33 +362,40 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const start = moveOf(path);
     const scale = props.design.template.width / stage.getBoundingClientRect().width;
     const outer = outerScale(path);
-    const key = `move${++drags}`;
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
-    // The built-in thumbnail's lines, at this file's size.
     const { width, height } = props.design.template;
-    const linesX = SNAP_X.map((at) => (at / SNAP_X.at(-1)!) * width);
-    const linesY = SNAP_Y.map((at) => (at / SNAP_Y.at(-1)!) * height);
+    let end: PsdMove | null = null;
+    // Drawn from now, so the picture is ready to go by the time the pointer has.
+    setMoving({ path, by: STILL });
     const onMove = (next: PointerEvent) => {
       // A click that wobbles a pixel or two picks the layer without moving it.
       if (!dragging() && Math.hypot(next.clientX - from.x, next.clientY - from.y) < 4) return;
-      setDragging(true);
       let dx = (next.clientX - from.x) * scale;
       let dy = (next.clientY - from.y) * scale;
       if (corner) {
-        const right = corner.endsWith("e");
-        const bottom = corner.startsWith("s");
-        return setMove(path, resized(path, start, box, (box.w + (right ? dx : -dx)) / box.w, [right ? 0 : 1, bottom ? 0 : 1]), key);
+        const anchor = anchorOf(corner);
+        end = resized(path, start, box, pulled(box, corner, dx, dy), anchor);
+        const s = end[2] / start[2];
+        return setMoving({ path, by: { s, x: (box.x + box.w * anchor[0]) * (1 - s), y: (box.y + box.h * anchor[1]) * (1 - s) } });
       }
-      const across = next.altKey ? null : snapOf(box.x + dx, box.w, linesX, 8 * scale);
-      const down = next.altKey ? null : snapOf(box.y + dy, box.h, linesY, 8 * scale);
-      dx += across?.by ?? 0;
-      dy += down?.by ?? 0;
-      setGuides({ x: across?.at ?? null, y: down?.at ?? null });
-      setMove(path, [start[0] + dx / outer, start[1] + dy / outer, start[2]], key);
+      const across = next.altKey ? null : snapOf(box.x + dx, box.w, width, MARGIN * width, SNAP * scale);
+      const down = next.altKey ? null : snapOf(box.y + dy, box.h, height, MARGIN * width, SNAP * scale);
+      // Whole pixels, so what's moved stays as sharp as it was.
+      dx = Math.round(dx + (across?.by ?? 0));
+      dy = Math.round(dy + (down?.by ?? 0));
+      end = [start[0] + dx / outer, start[1] + dy / outer, start[2]];
+      batch(() => {
+        setGuides({ x: across?.at ?? null, y: down?.at ?? null });
+        setMoving({ path, by: { s: 1, x: dx, y: dy } });
+      });
     };
     const onUp = () => {
-      setDragging(false);
+      batch(() => {
+        setMoving(null);
+        if (end) setMove(path, end);
+        else setPicked(clicked);
+      });
       setGuides({ x: null, y: null });
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);
@@ -301,14 +410,24 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     if (!layer) return setPicked(null);
     drag(event, layer.path, null);
   };
-  const zoom = (path: string, by: number) => {
+  /** A press on the picked layer's box: a picked group goes as one, but anything else on top is grabbed itself. */
+  const grabAgain = (event: PointerEvent, path: string) => {
+    const under = layerAt(event)?.path ?? path;
+    let at: string | undefined = under;
+    while (at && at !== path) at = layers().get(at)?.parent?.path;
+    drag(event, at ?? under, null, under);
+  };
+  const setSize = (path: string, size: number) => {
     const box = boxOf(path);
-    if (box) setMove(path, resized(path, moveOf(path), box, by, [0.5, 0.5]));
+    const move = moveOf(path);
+    if (box) setMove(path, resized(path, move, box, size / move[2], [0.5, 0.5]), `size-${path}`);
   };
   const onKey = (event: KeyboardEvent) => {
     const path = picked();
     if (!path) return;
     if (event.key === "Escape") return setPicked(null);
+    if ((event.key === "Delete" || event.key === "Backspace") && isAdded(props.design, path)) return remove(path);
+    if (!pickedShown()) return;
     const step = event.shiftKey ? 10 : 1;
     const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
     if (!by) return;
@@ -335,169 +454,37 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
   const addFont = () => void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message }));
   const missing = () => props.design.template.missing;
 
-  return (
-    <div class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
-      <section class="flex min-w-0 flex-1 flex-col justify-center px-8 py-6 max-lg:px-4 max-lg:py-5">
-        <div class="mx-auto flex w-full flex-col gap-4" style={{ "max-width": "calc((100dvh - 268px) * 16 / 9)" }}>
-          <div class="flex min-h-8 items-center gap-3">
-            <Segmented class="ml-auto shrink-0" label={t("View")} options={VIEWS} value={view()} onChange={setView} />
-          </div>
-          <Show when={view() === "edit"} fallback={<OnYouTube design={props.design} input={props.input} />}>
-            <div
-              ref={stage}
-              tabindex="0"
-              class={cx("relative w-full touch-none select-none overflow-hidden outline-none focus-ring", hovered() && "cursor-move")}
-              onPointerDown={grab}
-              onPointerMove={(event) => !dragging() && setHovered(layerAt(event)?.path ?? null)}
-              onPointerLeave={() => setHovered(null)}
-              onKeyDown={onKey}
-              onDragOver={(event) => {
-                const layer = layerAt(event, true);
-                setTarget(layer);
-                if (layer) event.preventDefault();
-              }}
-              onDragLeave={() => setTarget(null)}
-              onDrop={(event) => {
-                const layer = layerAt(event, true);
-                const file = event.dataTransfer?.files[0];
-                setTarget(null);
-                if (!layer || !file) return;
-                event.preventDefault();
-                void replace(layer, file);
-              }}
-            >
-              <ThumbnailPreview design={props.design} input={props.input} class="block rounded-none" />
-              <Show when={replacing()}>
-                {(now) => (
-                  <>
-                    <Show when={boxOf(now().path)}>{(box) => <div class="pointer-events-none absolute animate-pulse bg-black/40 outline-2 outline-(--plane-accent-primary) motion-reduce:animate-none" style={along(box())} />}</Show>
-                    <Replacing message={now().message} progress={now().progress} style={middleOf(now().path)} />
-                  </>
-                )}
-              </Show>
-              <Show when={guides().x !== null}>
-                <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, props.design.template.width) }} />
-              </Show>
-              <Show when={guides().y !== null}>
-                <span class="pointer-events-none absolute inset-x-0 h-px -translate-y-1/2 bg-(--plane-accent-primary)" style={{ top: percent(guides().y ?? 0, props.design.template.height) }} />
-              </Show>
-              <Show when={!picked() && hovered() && hovered() !== target()?.path ? boxOf(hovered()!) : null}>
-                {(box) => <div class="pointer-events-none absolute outline outline-white/50" style={along(box())} />}
-              </Show>
-              <Show when={target() ? boxOf(target()!.path) : null}>
-                {(box) => <div class="pointer-events-none absolute rounded-sm outline-2 outline-(--plane-accent-primary)" style={along(box())} />}
-              </Show>
-              <Show when={picked() && !target() ? { path: picked()!, box: boxOf(picked()!) } : null}>
-                {(selected) => (
-                  <Show when={selected().box}>
-                    {(box) => (
-                      <>
-                        <div class="absolute cursor-move outline-[1.5px] outline-white" style={along(box())} onPointerDown={(event) => drag(event, layerAt(event)?.path ?? selected().path, null)}>
-                          <span class="absolute -top-5 -left-px max-w-48 truncate rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">{layers().get(selected().path)?.layer.name}</span>
-                          <For each={CORNERS}>
-                            {(corner) => (
-                              <span
-                                class={cx(
-                                  "absolute size-2.5 rounded-[2px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.3)]",
-                                  corner === "nw" && "-top-[5px] -left-[5px] cursor-nwse-resize",
-                                  corner === "ne" && "-top-[5px] -right-[5px] cursor-nesw-resize",
-                                  corner === "sw" && "-bottom-[5px] -left-[5px] cursor-nesw-resize",
-                                  corner === "se" && "-right-[5px] -bottom-[5px] cursor-nwse-resize",
-                                )}
-                                onPointerDown={(event) => drag(event, selected().path, corner)}
-                              />
-                            )}
-                          </For>
-                        </div>
-                        <Show when={!dragging()}>
-                          <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={barOf(box())} onPointerDown={(event) => event.stopPropagation()}>
-                            <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Smaller")} title={t("Smaller")} onClick={() => zoom(selected().path, 1 / 1.1)}>
-                              −
-                            </button>
-                            <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Bigger")} title={t("Bigger")} onClick={() => zoom(selected().path, 1.1)}>
-                              +
-                            </button>
-                            <Show when={props.design.moves[selected().path]}>
-                              <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" onClick={() => setMove(selected().path, null)}>
-                                {t("Reset")}
-                              </button>
-                            </Show>
-                            <Show when={layers().get(selected().path)?.layer}>
-                              {(layer) => (
-                                <Show when={isReplaceable(layer())}>
-                                  <span class="mx-0.5 h-4 w-px bg-white/15" />
-                                  <label class={cx("flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 whitespace-nowrap outline-none hover:bg-white/10 focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")}>
-                                    <ImageUp class="size-3.5" />
-                                    {t("Replace picture")}
-                                    <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
-                                  </label>
-                                  <Show when={props.design.pictures[layer().path]}>
-                                    <button type="button" class="h-6 rounded-md px-2 whitespace-nowrap outline-none hover:bg-white/10 focus-ring" onClick={() => putBack(layer())}>
-                                      {t("Put back")}
-                                    </button>
-                                  </Show>
-                                </Show>
-                              )}
-                            </Show>
-                          </div>
-                        </Show>
-                      </>
-                    )}
-                  </Show>
-                )}
-              </Show>
-            </div>
+  const words = (layer: () => PsdLayer, ref?: (field: HTMLInputElement | HTMLTextAreaElement) => void) => (
+    <Show
+      when={isAdded(props.design, layer().path)}
+      fallback={
+        <label class="relative block">
+          <input
+            ref={ref}
+            class={cx(FIELD, !sameWords(layer().name, layer().text?.value ?? "") && "pr-28")}
+            value={props.design.words[layer().path] ?? layer().text?.value ?? ""}
+            maxlength={200}
+            aria-label={layer().name}
+            onInput={(event) => setWords(layer(), event.currentTarget.value)}
+          />
+          <Show when={!sameWords(layer().name, layer().text?.value ?? "")}>
+            <span class="pointer-events-none absolute top-1/2 right-3 max-w-24 -translate-y-1/2 truncate text-[12px] text-(--plane-text-placeholder)">{layer().name}</span>
           </Show>
-        </div>
-      </section>
-
-      <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
-        <div class="flex items-center justify-between gap-3 px-6 pt-7 pb-2 max-lg:px-4 max-lg:pt-5">
-          <h2 class="text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-foreground max-lg:text-[24px]">{t("Thumbnail")}</h2>
-          <div class="flex items-center gap-0.5">
-            <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
-              <Undo2 class="size-4" />
-            </button>
-            <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
-              <Redo2 class="size-4" />
-            </button>
-            <button type="button" class={TOOL} disabled={saving()} aria-label={t("Download")} title={t("Download")} onClick={() => void download()}>
-              <Download class="size-4" />
-            </button>
-          </div>
-        </div>
-        <div class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
-          {props.top}
-          <Show when={missing().length}>
-            <p class="-mt-3 flex gap-1.5 px-6 pb-4 text-[12px] leading-[1.45] text-muted-foreground max-lg:px-4">
-              <Info class="mt-px size-3.5 shrink-0" />
-              <span>
-                {t("Not drawn yet: {list}.", {
-                  list: [...missing().slice(0, 3).map((one) => `${t(one.what)} (${one.layer})`), ...(missing().length > 3 ? [t("{count} more", { count: missing().length - 3 })] : [])].join(", "),
-                })}
-              </span>
-            </p>
-          </Show>
-
-          <Show when={slots().words.length}>
-            <div class={SECTION}>
-              <span class={LABEL}>{t("Words")}</span>
-              <For each={slots().words}>
-                {(layer) => (
-                  <label class="relative block">
-                    <input
-                      class={cx(FIELD, layer.name !== layer.text!.value && "pr-28")}
-                      value={props.design.words[layer.path] ?? layer.text!.value}
-                      maxlength={200}
-                      aria-label={layer.name}
-                      onInput={(event) => setWords(layer, event.currentTarget.value)}
-                    />
-                    <Show when={layer.name !== layer.text!.value}>
-                      <span class="pointer-events-none absolute top-1/2 right-3 max-w-24 -translate-y-1/2 truncate text-[12px] text-(--plane-text-placeholder)">{layer.name}</span>
-                    </Show>
-                  </label>
-                )}
-              </For>
+        </label>
+      }
+    >
+      <textarea
+        ref={ref}
+        class={cx(FIELD, "h-auto resize-none py-[7px] leading-5")}
+        rows={(layer().text?.value ?? "").split("\n").length}
+        value={layer().text?.value ?? ""}
+        maxlength={200}
+        aria-label={t("Text")}
+        onInput={(event) => setWords(layer(), event.currentTarget.value)}
+      />
+    </Show>
+  );
+  const fontNotes = () => (
               <For each={wanted()}>
                 {(font) => (
                   <p class="flex gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
@@ -511,101 +498,373 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
                   </p>
                 )}
               </For>
-            </div>
-          </Show>
+  );
+  /** The pictures that have a row of their own and its name, topmost first: the added ones, then each the file has just one of. */
+  const singles = createMemo(
+    () =>
+      new Map([
+        ...[...props.design.added].reverse().flatMap((one) => (one.text ? [] : [[one.path, one.name] as const])),
+        ...slots().sets.filter((set) => set.items.length === 1).map((set) => [set.items[0].path, set.name] as const),
+      ]),
+  );
+  /** Every layer of words, the added ones first. */
+  const texts = createMemo(() => [...[...props.design.added].reverse().filter((one) => one.text), ...slots().words].map((one) => one.path));
+  const groups = createMemo(() => slots().sets.filter((set) => set.items.length > 1));
 
-          <For each={slots().sets}>
-            {(set) => (
-              <div class={SECTION}>
-                <div class="flex items-center justify-between gap-3">
-                  <span class={cx(LABEL, "truncate")}>{set.name}</span>
-                  <Show when={set.items.length > 1}>
-                    <span class="shrink-0 text-[12px] text-muted-foreground">
-                      {set.one ? t("Pick one") : t("{shown} of {count} shown", { shown: set.items.filter((one) => isShown(props.design, one)).length, count: set.items.length })}
-                    </span>
-                  </Show>
-                </div>
-                <Show
-                  when={set.items.length > 1}
-                  fallback={
-                    <div class="flex items-center gap-3">
-                      <div class={cx(CELL, "size-16 shrink-0")}>
-                        <LayerPicture design={props.design} layer={set.items[0]} input={props.input} />
-                        <TileSpinner when={replacing()?.path === set.items[0].path} />
-                      </div>
-                      <div class="flex min-w-0 flex-wrap gap-1.5">
-                        <label class={cx(BUTTON, busy() && "pointer-events-none opacity-50")}>
-                          <ImageUp class="size-4" />
-                          {t("Replace picture")}
-                          <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(set.items[0], file)} />
-                        </label>
-                        <Show when={props.design.pictures[set.items[0].path]}>
-                          <button type="button" class={BUTTON} onClick={() => putBack(set.items[0])}>
-                            <RotateCcw class="size-4" />
-                            {t("Put back")}
-                          </button>
-                        </Show>
-                      </div>
+  const everything = () => (
+    <>
+      <Show when={texts().length}>
+        <div class={SECTION}>
+          <span class={LABEL}>{t("Words")}</span>
+          <For each={texts()}>{(path) => <Show when={layers().get(path)?.layer}>{(layer) => words(layer)}</Show>}</For>
+          {fontNotes()}
+        </div>
+      </Show>
+      <Show when={singles().size}>
+        <div class={SECTION}>
+          <span class={LABEL}>{t("Pictures")}</span>
+          <div class="flex flex-col gap-1.5">
+            <For each={[...singles().keys()]}>
+              {(path) => (
+                <Show when={layers().get(path)?.layer}>
+                  {(layer) => (
+                    <div class="flex items-center rounded-lg pr-1 inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-layer-transparent-hover)">
+                      <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1.5 text-left outline-none focus-ring" onClick={() => pick(path)}>
+                        <span class={cx("relative size-11 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)", !isShown(props.design, layer()) && "[&_canvas]:opacity-40")}>
+                          <LayerPicture design={props.design} layer={layer()} input={props.input} />
+                          <TileSpinner when={replacing()?.path === path} />
+                        </span>
+                        <span class="truncate text-[13px] text-foreground">{singles().get(path)}</span>
+                      </button>
+                      <Show
+                        when={isAdded(props.design, path)}
+                        fallback={
+                          <label class={cx(TOOL, "focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-40")} title={t("Replace picture")}>
+                            <ImageUp class="size-4" />
+                            <span class="sr-only">{t("Replace picture")}</span>
+                            <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
+                          </label>
+                        }
+                      >
+                        <button type="button" class={TOOL} aria-label={t("Remove {name}", { name: singles().get(path) ?? "" })} title={t("Remove")} onClick={() => remove(path)}>
+                          <Trash class="size-4" />
+                        </button>
+                      </Show>
                     </div>
-                  }
-                >
-                  <div class={cx("grid gap-1.5", set.items.length > 4 && set.items.length % 4 !== 0 ? "grid-cols-5" : "grid-cols-4")}>
-                    <For each={set.items}>
-                      {(layer) => (
-                        <div class="group relative">
-                          <button
-                            type="button"
-                            title={layer.name}
-                            aria-label={layer.name}
-                            aria-pressed={isShown(props.design, layer)}
-                            class={cx(CELL, "aspect-square w-full", isShown(props.design, layer) ? PICKED : "[&_canvas]:opacity-40")}
-                            onClick={() => (set.one ? !isShown(props.design, layer) && show(layer, true, set) : show(layer, !isShown(props.design, layer), set))}
-                          >
-                            <LayerPicture design={props.design} layer={layer} input={props.input} />
-                            <span class={TILE_LABEL}>{layer.name}</span>
-                            <TileSpinner when={replacing()?.path === layer.path} />
-                            <Show when={isShown(props.design, layer)}>
-                              <span class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-(--plane-accent-primary) text-white">
-                                <Check class="size-3" stroke-width={3} />
-                              </span>
-                            </Show>
-                          </button>
-                          <div class="absolute top-1 left-1 flex gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-                            <label class="grid size-6 cursor-pointer place-items-center rounded-md bg-black/70 text-white outline-none focus-within:ring-2 focus-within:ring-(--plane-accent-primary)" title={t("Replace picture")}>
-                              <ImageUp class="size-3.5" />
-                              <span class="sr-only">{t("Replace picture")}</span>
-                              <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer, file)} />
-                            </label>
-                            <Show when={props.design.pictures[layer.path]}>
-                              <button type="button" class="grid size-6 place-items-center rounded-md bg-black/70 text-white outline-none focus-ring" title={t("Put back")} aria-label={t("Put back")} onClick={() => putBack(layer)}>
-                                <RotateCcw class="size-3.5" />
-                              </button>
-                            </Show>
-                          </div>
-                        </div>
-                      )}
-                    </For>
-                  </div>
+                  )}
                 </Show>
-              </div>
-            )}
-          </For>
-
+              )}
+            </For>
+          </div>
+        </div>
+      </Show>
+      <For each={groups()}>
+        {(set) => (
           <div class={SECTION}>
-            <button type="button" class="flex items-center justify-between gap-3 rounded-md text-left outline-none focus-ring" aria-expanded={everything()} onClick={() => setEverything(!everything())}>
-              <span class={LABEL}>{t("All layers")}</span>
-              <ChevronDown class={cx("size-4 text-muted-foreground transition-transform", everything() && "rotate-180")} />
+            <div class="flex items-center justify-between gap-3">
+              <span class={cx(LABEL, "truncate")}>{set.name}</span>
+              <span class="shrink-0 text-[12px] text-muted-foreground">
+                {set.one ? t("Pick one") : t("{shown} of {count} shown", { shown: set.items.filter((one) => isShown(props.design, one)).length, count: set.items.length })}
+              </span>
+            </div>
+            <div class={cx("grid gap-1.5", set.items.length > 4 && set.items.length % 4 !== 0 ? "grid-cols-5" : "grid-cols-4")}>
+              <For each={set.items}>
+                {(layer) => (
+                  <div class="group relative">
+                    <button
+                      type="button"
+                      title={layer.name}
+                      aria-label={layer.name}
+                      aria-pressed={isShown(props.design, layer)}
+                      class={cx(CELL, "aspect-square w-full", isShown(props.design, layer) ? PICKED : "[&_canvas]:opacity-40")}
+                      onClick={() => (set.one ? !isShown(props.design, layer) && show(layer, true, set) : show(layer, !isShown(props.design, layer), set))}
+                    >
+                      <LayerPicture design={props.design} layer={layer} input={props.input} />
+                      <span class={TILE_LABEL}>{layer.name}</span>
+                      <TileSpinner when={replacing()?.path === layer.path} />
+                      <Show when={isShown(props.design, layer)}>
+                        <span class="absolute top-1 right-1 grid size-4 place-items-center rounded-full bg-(--plane-accent-primary) text-white">
+                          <Check class="size-3" stroke-width={3} />
+                        </span>
+                      </Show>
+                    </button>
+                    <div class="absolute top-1 left-1 flex gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                      <label class="grid size-6 cursor-pointer place-items-center rounded-md bg-black/70 text-white outline-none focus-within:ring-2 focus-within:ring-(--plane-accent-primary)" title={t("Replace picture")}>
+                        <ImageUp class="size-3.5" />
+                        <span class="sr-only">{t("Replace picture")}</span>
+                        <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer, file)} />
+                      </label>
+                      <Show when={props.design.pictures[layer.path]}>
+                        <button type="button" class="grid size-6 place-items-center rounded-md bg-black/70 text-white outline-none focus-ring" title={t("Put back")} aria-label={t("Put back")} onClick={() => putBack(layer)}>
+                          <RotateCcw class="size-3.5" />
+                        </button>
+                      </Show>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        )}
+      </For>
+    </>
+  );
+
+  /** How the added words at `path` look. */
+  const textLook = (path: () => string, text: () => PsdAddedText) => {
+    const custom = () => !COLORS.includes(text().color);
+    const outline = (): Outline => OUTLINES.find((one) => OUTLINE_COLORS[one.value] === text().outline)?.value ?? "none";
+    return (
+      <>
+        <div class={SECTION}>
+          <span class={LABEL}>{t("Font")}</span>
+          <ThumbFontSelect label={t("Font")} value={text().font} onChange={(font) => void setText(path(), { font })} />
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" aria-pressed={isSlanted(text())} class={optionClass(isSlanted(text()))} onClick={() => void setText(path(), {}, !isSlanted(text()))}>
+              {t("Slanted")}
             </button>
-            <Show when={everything()}>
-              <LayerList design={props.design} picked={picked()} onShow={(layer, shown) => show(layer, shown)} onPick={(layer) => (setPicked(layer.path), stage?.focus({ preventScroll: true }))} />
+            <button type="button" aria-pressed={text().shadow} class={optionClass(text().shadow)} onClick={() => void setText(path(), { shadow: !text().shadow })}>
+              {t("Shadow")}
+            </button>
+          </div>
+        </div>
+        <div class={SECTION}>
+          <span class={LABEL}>{t("Colour")}</span>
+          <div class="grid grid-cols-6 gap-1.5">
+            <For each={COLORS}>
+              {(color) => (
+                <button type="button" aria-label={color} aria-pressed={text().color === color} class={cx(CELL, "h-8 inset-ring inset-ring-(--border-input)", text().color === color && PICKED)} style={{ background: color }} onClick={() => void setText(path(), { color })} />
+              )}
+            </For>
+            <label class={cx(CELL, "h-8 cursor-pointer", custom() && PICKED)} title={t("Pick a colour")} style={{ background: custom() ? text().color : "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
+              <input type="color" class="absolute inset-0 cursor-pointer opacity-0" value={text().color} aria-label={t("Pick a colour")} onInput={(event) => void setText(path(), { color: event.currentTarget.value }, undefined, `color-${path()}`)} />
+            </label>
+          </div>
+        </div>
+        <div class={SECTION}>
+          <span class={LABEL}>{t("Outline")}</span>
+          <OptionGrid label={t("Outline")} options={OUTLINES} value={outline()} onChange={(value) => void setText(path(), { outline: OUTLINE_COLORS[value] })} />
+        </div>
+      </>
+    );
+  };
+
+  /** The picked layer's own controls, in place of everything else's. */
+  const inspected = (layer: () => PsdLayer) => {
+    const path = () => layer().path;
+    const added = () => isAdded(props.design, path());
+    const picture = () => layer().kind === "picture" || layer().kind === "pixels";
+    const own = () => !!props.design.pictures[path()];
+    return (
+      <>
+        <div class="-mx-2 -my-1.5 flex items-center gap-1">
+          <button type="button" class={TOOL} aria-label={t("Back")} title={t("Back")} onClick={() => setPicked(null)}>
+            <ArrowLeft class="size-4" />
+          </button>
+          <span class="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground" title={layer().name}>
+            {layer().name}
+          </span>
+          <button type="button" class={TOOL} aria-label={pickedShown() ? t("Hide") : t("Show")} title={pickedShown() ? t("Hide") : t("Show")} onClick={() => show(layer(), !pickedShown())}>
+            {pickedShown() ? <Eye class="size-4" /> : <EyeOff class="size-4" />}
+          </button>
+          <Show when={added()}>
+            <button type="button" class={TOOL} aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(path())}>
+              <Trash class="size-4" />
+            </button>
+          </Show>
+        </div>
+
+        <Show when={layer().text}>
+          <div class={SECTION}>
+            <span class={LABEL}>{t("Words")}</span>
+            {words(layer, (field) => (wordsField = field))}
+            <Show when={!added()}>{fontNotes()}</Show>
+          </div>
+        </Show>
+        <Show when={addedText(path())}>{(text) => textLook(path, text)}</Show>
+
+        <Show when={picture()}>
+          <div class={SECTION}>
+            <div class="relative grid h-40 place-items-center overflow-hidden rounded-lg bg-(--plane-layer-3)">
+              <div class="size-40">
+                <LayerPicture design={props.design} layer={layer()} input={props.input} />
+              </div>
+              <TileSpinner when={replacing()?.path === path()} />
+            </div>
+            <Show when={isReplaceable(layer()) && !added()}>
+              <label class={cx(ACTION, "focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")}>
+                <ImageUp class="size-4 shrink-0" />
+                <span class="truncate">{t("Replace picture")}</span>
+                <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
+              </label>
+            </Show>
+            <Show when={own() && !layer().cutout}>
+              <button type="button" class={ACTION} disabled={busy()} onClick={() => toggleBackground(path())}>
+                {originalOf(path()) ? <RotateCcw class="size-4 shrink-0" /> : <Eraser class="size-4 shrink-0" />}
+                <span class="truncate">{originalOf(path()) ? t("Restore background") : t("Remove background")}</span>
+              </button>
+            </Show>
+            <Show when={own() && !added()}>
+              <button type="button" class={ACTION} onClick={() => putBack(layer())}>
+                <RotateCcw class="size-4 shrink-0" />
+                <span class="truncate">{t("Put back")}</span>
+              </button>
             </Show>
           </div>
+        </Show>
 
+        <div class={SECTION}>
+          <SliderRow
+            label={t("Size")}
+            value={Math.round(moveOf(path())[2] * 100)}
+            min={10}
+            max={300}
+            values={<span class="text-xs text-foreground tabular-nums">{Math.round(moveOf(path())[2] * 100)}%</span>}
+            onChange={(size) => setSize(path(), size / 100)}
+          />
+          <Show when={props.design.moves[path()]}>
+            <button type="button" class={ACTION} onClick={() => setMove(path(), null)}>
+              {t("Reset")}
+            </button>
+          </Show>
         </div>
-        <div class="flex items-center justify-end gap-2 border-t border-(--plane-border-subtle) px-6 py-4 max-lg:px-4">{props.footer}</div>
-      </aside>
-    </div>
+      </>
+    );
+  };
+
+  return (
+    <Workspace
+      view={view()}
+      onView={(next) => (setPicked(null), setView(next))}
+      onAway={() => setPicked(null)}
+      tools={
+        <>
+          <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
+            <Undo2 class="size-4" />
+          </button>
+          <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
+            <Redo2 class="size-4" />
+          </button>
+          <span class="h-4 w-px bg-(--plane-border-subtle)" />
+          <label class={cx("flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] whitespace-nowrap text-foreground transition-colors hover:bg-(--plane-layer-transparent-hover) focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")} title={t("Add picture")}>
+            <ImagePlus class="size-4" />
+            <span class="@max-[620px]/work:sr-only">{t("Add picture")}</span>
+            <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void add(file)} />
+          </label>
+          <button type="button" class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] whitespace-nowrap text-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring" title={t("Add text")} onClick={() => void addText()}>
+            <Type class="size-4" />
+            <span class="@max-[620px]/work:sr-only">{t("Add text")}</span>
+          </button>
+        </>
+      }
+      youtube={<OnYouTube design={props.design} input={props.input} />}
+      left={
+        <Show
+          when={pickedLayer()}
+          fallback={
+            <>
+              {props.top}
+              {everything()}
+            </>
+          }
+        >
+          {inspected}
+        </Show>
+      }
+      right={
+        <>
+          <div class={SECTION}>
+            <span class={LABEL}>{t("Layers")}</span>
+            <LayerList design={props.design} picked={picked()} onShow={(layer, shown) => show(layer, shown)} onPick={(layer) => pick(layer.path)} />
+          </div>
+          <Show when={missing().length}>
+            <p class="flex gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
+              <Info class="mt-px size-3.5 shrink-0" />
+              <span>
+                {t("Not drawn yet: {list}.", {
+                  list: [...missing().slice(0, 3).map((one) => `${t(one.what)} (${one.layer})`), ...(missing().length > 3 ? [t("{count} more", { count: missing().length - 3 })] : [])].join(", "),
+                })}
+              </span>
+            </p>
+          </Show>
+        </>
+      }
+      actions={
+        <>
+          <button type="button" class={ACTION} disabled={saving()} onClick={() => void download()}>
+            <Download class="size-4" />
+            {t("Download")}
+          </button>
+          {props.footer}
+        </>
+      }
+    >
+      <div
+        ref={stage}
+        tabindex="0"
+        class={cx("relative w-full touch-none select-none outline-none focus-ring", hovered() && "cursor-move")}
+        onPointerDown={grab}
+        onPointerMove={(event) => !dragging() && setHovered(layerAt(event)?.path ?? null)}
+        onPointerLeave={() => setHovered(null)}
+        onKeyDown={onKey}
+        onDblClick={editWords}
+        onDragOver={(event) => {
+          if (!event.dataTransfer?.types.includes("Files")) return;
+          event.preventDefault();
+          setTarget(fileLayerAt(event));
+        }}
+        onDragLeave={() => setTarget(null)}
+        onDrop={(event) => {
+          const layer = fileLayerAt(event);
+          const file = event.dataTransfer?.files[0];
+          setTarget(null);
+          if (!file) return;
+          event.preventDefault();
+          void (layer ? replace(layer, file) : add(file, pointOf(event)));
+        }}
+      >
+        <ThumbnailPreview design={props.design} input={props.input} moving={moving()} class="block rounded-none" />
+        <Show when={replacing()}>
+          {(now) => (
+            <>
+              <Show when={boxOf(now().path)}>{(box) => <div class="pointer-events-none absolute animate-pulse bg-black/40 outline-2 outline-(--plane-accent-primary) motion-reduce:animate-none" style={along(box())} />}</Show>
+              <Replacing message={now().message} progress={now().progress} style={middleOf(now().path)} />
+            </>
+          )}
+        </Show>
+        <Show when={guides().x !== null}>
+          <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, props.design.template.width) }} />
+        </Show>
+        <Show when={guides().y !== null}>
+          <span class="pointer-events-none absolute inset-x-0 h-px -translate-y-1/2 bg-(--plane-accent-primary)" style={{ top: percent(guides().y ?? 0, props.design.template.height) }} />
+        </Show>
+        <Show when={!picked() && hovered() && hovered() !== target()?.path ? boxOf(hovered()!) : null}>
+          {(box) => <div class="pointer-events-none absolute outline outline-white/50" style={along(box())} />}
+        </Show>
+        <Show when={target() ? boxOf(target()!.path) : null}>
+          {(box) => <div class="pointer-events-none absolute rounded-sm outline-2 outline-(--plane-accent-primary)" style={along(box())} />}
+        </Show>
+        <Show when={pickedShown() && !target() ? { path: picked()!, box: boxOf(picked()!) } : null}>
+          {(selected) => (
+            <Show when={selected().box}>
+              {(box) => (
+                <div class="absolute cursor-move outline-[1.5px] outline-white" style={along(box())} onPointerDown={(event) => grabAgain(event, selected().path)}>
+                  <span class="absolute -top-5 -left-px max-w-48 truncate rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">{layers().get(selected().path)?.layer.name}</span>
+                  <For each={CORNERS}>{(corner) => <CornerHandle corner={corner} onPointerDown={(event) => drag(event, selected().path, corner)} />}</For>
+                </div>
+              )}
+            </Show>
+          )}
+        </Show>
+      </div>
+    </Workspace>
   );
+}
+
+/** Whether a layer's name is only its words again, as Photoshop names it: cut short, or spaced its own way. */
+function sameWords(name: string, value: string): boolean {
+  const [short, whole] = [name.replace(/[.…]+$/, ""), value].map((one) => one.replace(/\s+/g, "").toLowerCase());
+  return whole.startsWith(short);
 }
 
 /** Every layer top first, as Photoshop lists them: its eye shows or hides it, its name picks it on the thumbnail. */
@@ -618,18 +877,20 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
         if (layer.children) visit(layer.children, depth + 1);
       }
     };
-    visit(props.design.template.layers, 0);
+    visit(layersOf(props.design), 0);
     return list;
   });
+  let rowsBox!: HTMLUListElement;
+  createEffect(on(() => props.picked, (path) => path && rowsBox.querySelector("[data-picked]")?.scrollIntoView({ block: "nearest" }), { defer: true }));
   return (
-    <ul class="-mx-2 flex flex-col">
+    <ul ref={rowsBox} class="-mx-2 flex flex-col @max-[800px]/work:max-h-72 @max-[800px]/work:overflow-y-auto">
       <For each={rows()}>
         {(row) => {
           const shown = () => isShown(props.design, row.layer);
-          // Clipped and adjustment layers go where others go, so there's nothing of theirs to move.
-          const movable = () => shown() && !row.layer.clip && row.layer.kind !== "lookup" && !!extentOf(props.design, row.layer);
+          // Clipped and adjustment layers go where others go, so there's nothing of theirs to change.
+          const pickable = () => !row.layer.clip && row.layer.kind !== "lookup" && !!extentOf(props.design, row.layer);
           return (
-            <li class={cx("flex h-8 items-center rounded-md", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-active)" : "hover:bg-(--plane-layer-transparent-hover)")} style={{ "padding-left": `${row.depth * 16}px` }}>
+            <li data-picked={props.picked === row.layer.path ? "" : undefined} class={cx("flex h-8 shrink-0 items-center rounded-lg", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-selected)" : "hover:bg-(--plane-layer-transparent-hover)")} style={{ "padding-left": `${row.depth * 16}px` }}>
               <button
                 type="button"
                 class="grid size-8 shrink-0 place-items-center rounded-md outline-none focus-ring"
@@ -641,8 +902,8 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
               </button>
               <button
                 type="button"
-                disabled={!movable()}
-                class="flex h-full min-w-0 flex-1 items-center rounded-md pr-2 text-left text-[13px] outline-none focus-ring disabled:cursor-default"
+                disabled={!pickable()}
+                class="flex h-full min-w-0 flex-1 items-center rounded-md pr-2 text-left text-[13px] outline-none focus-ring cursor-pointer disabled:cursor-default"
                 onClick={() => props.onPick(row.layer)}
               >
                 <span class={cx("truncate", shown() ? "text-foreground" : "text-(--plane-text-placeholder)", row.layer.children && "font-medium")}>{row.layer.name}</span>

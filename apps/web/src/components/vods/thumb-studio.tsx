@@ -12,7 +12,8 @@ import { uploadPicture } from "@/lib/vod-studio";
 import { designIdOf, designName, type ThumbDesign, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
 
 import { PsdEditor } from "./psd-editor";
-import { CELL, LABEL, PICKED, SECTION, ThumbnailEditor, ThumbnailPreview } from "./thumbnail-editor";
+import { LABEL, SECTION } from "./thumb-workspace";
+import { CELL, PICKED, ThumbnailEditor, ThumbnailPreview } from "./thumbnail-editor";
 
 /** Photoshop's own limit for a .psd is 2 GB; a .psb can be bigger than a browser can hold. */
 const MOST_PSD_BYTES = 2 * 1024 ** 3;
@@ -52,7 +53,7 @@ export function ThumbEditor(props: EditorProps): JSX.Element {
   );
 }
 
-/** One video's thumbnail editor, with the channel's designs (see designsOf) to switch between at the top of its pane. */
+/** One video's thumbnail editor, with the channel's designs (see designsOf) to switch between at the top of its left panel. */
 export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: string; design: VodThumb }[] }): JSX.Element {
   const current = () => designIdOf(props.design);
   return (
@@ -62,7 +63,7 @@ export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: s
         <Show when={props.designs.length > 1}>
           <div class={SECTION}>
             <span class={LABEL}>{t("Template")}</span>
-            <div class="grid grid-cols-3 gap-x-2 gap-y-2.5">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-x-2.5 gap-y-3">
               <For each={props.designs}>
                 {(entry) => (
                   <div class="flex min-w-0 flex-col gap-1">

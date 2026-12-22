@@ -6,13 +6,12 @@ import Ban from "lucide-solid/icons/ban";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Download from "lucide-solid/icons/download";
-import Info from "lucide-solid/icons/info";
 import Plus from "lucide-solid/icons/plus";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Search from "lucide-solid/icons/search";
 import Shuffle from "lucide-solid/icons/shuffle";
 import Undo2 from "lucide-solid/icons/undo-2";
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -22,6 +21,9 @@ import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import type { Storyboard } from "@/lib/stream-clips";
 import { ownFonts } from "@/lib/own-fonts";
+import { STILL, type Shift } from "@/lib/psd-template";
+import type { DragFrame } from "@/lib/psd-drag";
+import { CORNERS, SNAP, anchorOf, pulled, snapOf, type Corner } from "@/lib/thumb-drag";
 import { clockOf, fillTemplate, uploadPicture } from "@/lib/vod-studio";
 import {
   BORDER_WIDTHS,
@@ -38,15 +40,16 @@ import {
   THUMB_W,
   charactersIn,
   cutOutPhoto,
+  dragVodThumb,
   drawVodThumb,
   gameOf,
   keptOn,
   leftsOf,
   loadCharacters,
-  movedAreaOf,
   peekOf,
   photosOf,
   thumbnailJpeg,
+  type Backdrops,
   type Box,
   type Character,
   type Drawn,
@@ -65,13 +68,12 @@ import {
 } from "@/lib/vod-thumbnail";
 
 import { ThumbFontSelect } from "./thumb-font-select";
+import { ACTION, LABEL, OptionGrid, SECTION, Segmented, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
 
-export const LABEL = "text-[13px] font-medium text-(--plane-text-primary)";
 export const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
 export const CELL = "relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg bg-(--plane-layer-3) text-[10px] leading-none text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
 export const PICKED = "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)";
 export const ADD = "cursor-pointer border border-(--plane-border-subtle) bg-transparent";
-export const SECTION = "flex flex-col gap-2.5 border-t border-(--plane-border-subtle) px-6 py-5 first:border-t-0 max-lg:px-4";
 const CHARACTER_NAMES: Record<Game, string> = { lol: msg("Champion"), valorant: msg({ message: "Agent", context: "A Valorant character" }), deadlock: msg({ message: "Hero", context: "A Deadlock character" }) };
 const GAME_NAMES: Record<Game, string> = { lol: "League", valorant: "Valorant", deadlock: "Deadlock" };
 const PIECE_NAMES: Record<Exclude<ThumbPiece, "character">, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words"), badge: msg("Badge") };
@@ -109,25 +111,12 @@ const SHADES: { value: ThumbBackdrop["shade"]; label: string }[] = [
   { value: "dim", label: msg({ message: "Dim", context: "How dark the thumbnail's background is" }) },
   { value: "dark", label: msg({ message: "Dark", context: "How dark the thumbnail's background is" }) },
 ];
-const VIEWS: { value: "edit" | "youtube"; label: string }[] = [
-  { value: "edit", label: msg("Edit") },
-  { value: "youtube", label: msg("On YouTube") },
-];
 /** Where YouTube puts a video's length on a home-page card, in thumbnail pixels: words there get covered. */
 const LENGTH_BADGE: Box = { x: 1050, y: 620, w: 230, h: 100 };
 /** Below this the big word's capitals turn into a smudge at YouTube's smaller sizes. */
 const SMALL_CAPITALS = 64;
-/** Lines a dragged piece snaps to, in thumbnail pixels: the edges, a margin inside them and the middle. */
-export const SNAP_X = [0, 48, THUMB_W / 2, THUMB_W - 48, THUMB_W];
-export const SNAP_Y = [0, 48, THUMB_H / 2, THUMB_H - 48, THUMB_H];
-
-/** How far to shift a piece at `start`, `size` long, so its nearest edge or middle lands on a line within `reach`. */
-export function snapOf(start: number, size: number, lines: number[], reach: number) {
-  let best: { by: number; at: number } | null = null;
-  for (const at of lines)
-    for (const edge of [start, start + size / 2, start + size]) if (Math.abs(at - edge) <= reach && (!best || Math.abs(at - edge) < Math.abs(best.by))) best = { by: at - edge, at };
-  return best;
-}
+/** The margin a dragged piece snaps to, as a share of the thumbnail's width. */
+export const MARGIN = 48 / THUMB_W;
 
 export const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
@@ -145,52 +134,104 @@ export const barOf = (box: Box) => {
 const STRIP_FRAMES = 14;
 const FETCHED_FRAMES = 6;
 
-/** The design drawn for one video, redrawn when anything in it changes; `onPlaced` hears where each piece landed. */
+/** A selected piece's corner, to pull it bigger or smaller by: easier to hit than it looks. */
+export function CornerHandle(props: { corner: Corner; onPointerDown(event: PointerEvent): void }): JSX.Element {
+  return (
+    <span
+      class={cx(
+        "absolute size-2.5 rounded-[2px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.3)] before:absolute before:-inset-2 before:content-['']",
+        props.corner === "nw" && "-top-[5px] -left-[5px] cursor-nwse-resize",
+        props.corner === "ne" && "-top-[5px] -right-[5px] cursor-nesw-resize",
+        props.corner === "sw" && "-bottom-[5px] -left-[5px] cursor-nesw-resize",
+        props.corner === "se" && "-right-[5px] -bottom-[5px] cursor-nwse-resize",
+      )}
+      onPointerDown={(event) => props.onPointerDown(event)}
+    />
+  );
+}
+
+/**
+ * The design drawn for one video, redrawn when anything in it changes; `onPlaced` hears where each piece landed.
+ * `moving` shows a Photoshop template's layer on its way `by` from where the design has it, without a full redraw.
+ */
 export function ThumbnailPreview(props: {
   design: VodThumb;
   input: ThumbInput;
+  moving?: { path: string; by: Shift } | null;
   class?: string;
   onPlaced?(drawn: Drawn, drew: string): void;
 }) {
   let canvas!: HTMLCanvasElement;
   // While one drawing is under way, only the latest change waits for it, so a drag never queues up drawings.
   let drawing = false;
-  let next: { drew: string; rest: readonly unknown[]; input: ThumbInput } | null = null;
-  // What the canvas shows, so a change that only moves things redraws just where they were and went.
-  let shown: { design: VodThumb; rest: readonly unknown[] } | null = null;
+  type Wanted = { drew: string; input: ThumbInput };
+  let next: Wanted | null = null;
+  /** The layer being dragged has the canvas, and `missed` is a drawing that finished meanwhile. */
+  let held = false;
+  let missed: Wanted | null = null;
+  const backdrops: Backdrops = {};
   const pump = async () => {
     drawing = true;
     while (next) {
-      const { drew, rest, input } = next;
+      const wanted: Wanted = next;
       next = null;
-      const design = JSON.parse(drew) as VodThumb;
-      const area = shown && rest.every((one, index) => one === shown!.rest[index]) ? movedAreaOf(shown.design, design) : null;
-      if (area) {
-        const drawn = await drawVodThumb(canvas, design, input, 1, area).then(
-          () => true,
-          () => false,
-        );
-        shown = drawn ? { design, rest } : null;
-        continue;
-      }
       const scratch = document.createElement("canvas");
       let failed = false;
-      const result = await drawVodThumb(scratch, design, input).catch(() => ((failed = true), null));
-      if (next || failed) continue;
+      const result = await drawVodThumb(scratch, JSON.parse(wanted.drew) as VodThumb, wanted.input, 1, backdrops).catch(() => ((failed = true), null));
+      if (failed) continue;
+      if (held) {
+        missed = wanted;
+        continue;
+      }
       canvas.width = THUMB_W;
       canvas.height = THUMB_H;
       canvas.getContext("2d")?.drawImage(scratch, 0, 0);
-      shown = { design, rest };
-      if (result) props.onPlaced?.(result, drew);
+      if (result) props.onPlaced?.(result, wanted.drew);
     }
     drawing = false;
+  };
+  const draw = (wanted: Wanted) => {
+    next = wanted;
+    if (!drawing) void pump();
   };
   createEffect(
     on(
       () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join()] as const,
-      ([drew, ...rest]) => {
-        next = { drew, rest, input: props.input };
-        if (!drawing) void pump();
+      ([drew]) => draw({ drew, input: props.input }),
+    ),
+  );
+  const movingPath = createMemo(() => props.moving?.path ?? null);
+  createEffect(
+    on(
+      movingPath,
+      (path) => {
+        if (!path) return;
+        let frame: DragFrame | null = null;
+        let asked = 0;
+        let by: Shift = STILL;
+        let live = true;
+        held = true;
+        const paint = () => {
+          asked = 0;
+          const context = canvas.getContext("2d");
+          if (frame && context) frame(context, by);
+        };
+        const ask = () => {
+          if (frame && by !== STILL) asked ||= requestAnimationFrame(paint);
+        };
+        void dragVodThumb(JSON.parse(JSON.stringify(props.design)) as VodThumb, path, props.input).then(
+          (ready) => live && ((frame = ready), ask()),
+          () => {},
+        );
+        createEffect(on(() => props.moving?.by, (now) => now && ((by = now), ask())));
+        onCleanup(() => {
+          // Let go between two frames: where it was let go still shows.
+          if (asked) paint();
+          cancelAnimationFrame(asked);
+          live = held = false;
+          if (missed && !next) draw(missed);
+          missed = null;
+        });
       },
     ),
   );
@@ -198,9 +239,9 @@ export function ThumbnailPreview(props: {
 }
 
 /**
- * The thumbnail across the page as Find clips lays out a scan: the picture with the stream's frames under it on
- * the left, everything to choose in the pane on the right, and `footer` at the pane's foot. Drag your photo, the
- * left side, the character or the words on the picture, and pull a corner to resize.
+ * The built-in design: its words and look on the left, the thumbnail with the stream's frames under it in the middle,
+ * and what's in the picture on the right. Drag your photo, the left side, the character or the words on the
+ * picture, and pull a corner to resize.
  */
 export function ThumbnailEditor(props: {
   design: ThumbDesign;
@@ -210,7 +251,7 @@ export function ThumbnailEditor(props: {
   suggest?: string;
   onChange(design: ThumbDesign): void;
   onPictures(pictures: ThumbPicture[]): void;
-  /** The pane's first section, such as the templates to pick from. */
+  /** The left panel's first section, such as the templates to pick from. */
   top?: JSX.Element;
   footer: JSX.Element;
 }) {
@@ -225,7 +266,12 @@ export function ThumbnailEditor(props: {
   let lastKey: string | null = null;
   let changedAt = 0;
   let drags = 0;
+  /** What a drag on the thumbnail has changed so far: the design hears of it once, when the drag ends. */
+  const [held, setHeld] = createSignal<Partial<ThumbDesign> | null>(null);
+  const [dragging, setDragging] = createSignal(false);
+  const design = createMemo((): ThumbDesign => (held() ? { ...props.design, ...held() } : props.design));
   const change = (patch: Partial<ThumbDesign>, key?: string) => {
+    if (dragging()) return void setHeld((before) => ({ ...before, ...patch }));
     const now = performance.now();
     const joins = key !== undefined && key === lastKey && (key.startsWith("drag") || now - changedAt < 1500);
     if (!joins) setPast((list) => [...list.slice(-99), JSON.stringify(props.design)]);
@@ -241,6 +287,14 @@ export function ThumbnailEditor(props: {
     setFrom(list.slice(0, -1));
     lastKey = null;
     props.onChange(JSON.parse(list.at(-1)!) as ThumbDesign);
+  };
+  const letGo = () => {
+    const patch = held();
+    batch(() => {
+      setDragging(false);
+      setHeld(null);
+      if (patch) change(patch);
+    });
   };
   const undo = () => travel(past, setPast, setFuture);
   const redo = () => travel(future, setFuture, setPast);
@@ -297,7 +351,6 @@ export function ThumbnailEditor(props: {
   /** Guides shown while a piece sits on a line it snapped to. */
   const [guides, setGuides] = createSignal<{ x: number | null; y: number | null }>({ x: null, y: null });
 
-  const [dragging, setDragging] = createSignal(false);
   // A piece left off the thumbnail by an older version is brought back, so it can be grabbed.
   const [auto, setAuto] = createSignal<string | null>(null);
   const [bigCap, setBigCap] = createSignal(0);
@@ -323,7 +376,7 @@ export function ThumbnailEditor(props: {
   };
 
   /** Pointer moves on the stage, in template pixels; corners resize from the opposite one, keeping the shape. */
-  const drag = (event: PointerEvent, piece: ThumbPiece, corner: "nw" | "ne" | "sw" | "se" | null) => {
+  const drag = (event: PointerEvent, piece: ThumbPiece, corner: Corner | null) => {
     const drawn = placed()[piece];
     if (!drawn || event.button !== 0) return;
     event.preventDefault();
@@ -336,25 +389,24 @@ export function ThumbnailEditor(props: {
     const target = event.currentTarget as HTMLElement;
     target.setPointerCapture(event.pointerId);
     setDragging(true);
-    const key = `drag${++drags}`;
     const onMove = (next: PointerEvent) => {
+      // A click that wobbles a pixel or two picks the piece without moving it.
+      if (!held() && Math.hypot(next.clientX - from.x, next.clientY - from.y) < 4) return;
       let dx = (next.clientX - from.x) * scale;
       let dy = (next.clientY - from.y) * scale;
       if (!corner) {
         // Alt lets a piece go anywhere.
-        const across = next.altKey ? null : snapOf(drawn.x + dx, drawn.w, SNAP_X, 8 * scale);
-        const down = next.altKey ? null : snapOf(drawn.y + dy, drawn.h, SNAP_Y, 8 * scale);
+        const across = next.altKey ? null : snapOf(drawn.x + dx, drawn.w, THUMB_W, MARGIN * THUMB_W, SNAP * scale);
+        const down = next.altKey ? null : snapOf(drawn.y + dy, drawn.h, THUMB_H, MARGIN * THUMB_W, SNAP * scale);
         dx += across?.by ?? 0;
         dy += down?.by ?? 0;
         setGuides({ x: across?.at ?? null, y: down?.at ?? null });
-        return move(piece, drawn, box, dx, dy, key);
+        return move(piece, drawn, box, dx, dy);
       }
-      const right = corner.endsWith("e");
-      const bottom = corner.startsWith("s");
-      resize(piece, drawn, box, (drawn.w + (right ? dx : -dx)) / drawn.w, [right ? 0 : 1, bottom ? 0 : 1], key);
+      resize(piece, drawn, box, pulled(drawn, corner, dx, dy), anchorOf(corner));
     };
     const onUp = () => {
-      setDragging(false);
+      letGo();
       setGuides({ x: null, y: null });
       target.removeEventListener("pointermove", onMove);
       target.removeEventListener("pointerup", onUp);
@@ -376,7 +428,7 @@ export function ThumbnailEditor(props: {
    */
   const shareOf = () => ({ w: (props.design.split ? SPLIT_SHARE : 1) / props.design.backdrop.zoom, h: 1 / props.design.backdrop.zoom });
   const aimOf = (one: Side) => (one === "split" && props.design.split ? props.design.split : props.design.backdrop);
-  const aim = (one: Side, x: number, y: number, key: string) =>
+  const aim = (one: Side, x: number, y: number, key?: string) =>
     one === "split" && props.design.split ? change({ split: { ...props.design.split, x, y } }, key) : setBackdrop({ x, y }, key);
   const movable = () => !!props.design.split || props.design.backdrop.zoom > 1;
 
@@ -390,17 +442,17 @@ export function ThumbnailEditor(props: {
     const point = { x: (event.clientX - bounds.left) * scale, y: (event.clientY - bounds.top) * scale };
     const one: Side = props.design.split && point.x < THUMB_W / 2 + SPLIT_LEAN - (2 * SPLIT_LEAN * point.y) / THUMB_H ? "split" : "main";
     const from = { x: event.clientX, y: event.clientY, aim: { ...aimOf(one) }, share: shareOf() };
-    const key = `drag${++drags}`;
     const within = (value: number, size: number) => Math.min(1 - size / 2, Math.max(size / 2, value));
     stage.setPointerCapture(event.pointerId);
+    setDragging(true);
     const onMove = (next: PointerEvent) =>
       aim(
         one,
         within(from.aim.x - (((next.clientX - from.x) * scale) / THUMB_W) * from.share.h, from.share.w),
         within(from.aim.y - (((next.clientY - from.y) * scale) / THUMB_H) * from.share.h, from.share.h),
-        key,
       );
     const onUp = () => {
+      letGo();
       stage.removeEventListener("pointermove", onMove);
       stage.removeEventListener("pointerup", onUp);
       stage.removeEventListener("pointercancel", onUp);
@@ -426,7 +478,7 @@ export function ThumbnailEditor(props: {
       setSaving(false);
     }
   };
-  const [view, setView] = createSignal<"edit" | "youtube">("edit");
+  const [view, setView] = createSignal<ThumbView>("edit");
 
   const onKey = (event: KeyboardEvent) => {
     const piece = picked();
@@ -566,97 +618,26 @@ export function ThumbnailEditor(props: {
     );
   };
 
-  // The bar sits over the piece's right end, clear of its name tag, or under it near the top.
-
-
   return (
-    <div class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
-      <section class="flex min-w-0 flex-1 flex-col justify-center px-8 py-6 max-lg:px-4 max-lg:py-5">
-        <div class="mx-auto flex w-full flex-col gap-4" style={{ "max-width": "calc((100dvh - 378px) * 16 / 9)" }}>
-        <div class="flex min-h-8 items-center gap-3">
-          <Show when={view() === "edit" && hint()}>
-            {(text) => (
-              <p class="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground" role="status">
-                <Info class="size-4 shrink-0" />
-                <span class="truncate" title={text()}>
-                  {text()}
-                </span>
-              </p>
-            )}
-          </Show>
-          <Segmented class="ml-auto shrink-0" label={t("View")} options={VIEWS} value={view()} onChange={(next) => (setPicked(null), setView(next))} />
-        </div>
-        <Show when={view() === "edit"} fallback={<OnYouTube design={props.design} input={props.input} />}>
-        <div
-          ref={stage}
-          tabindex="0"
-          class={cx("relative w-full touch-none select-none overflow-hidden outline-none focus-ring", movable() && "cursor-grab active:cursor-grabbing")}
-          onPointerDown={pan}
-          onKeyDown={onKey}
-        >
-          <ThumbnailPreview design={props.design} input={shown()} onPlaced={onPlaced} class="block rounded-none" />
-          <Show when={guides().x !== null}>
-            <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, THUMB_W) }} />
-          </Show>
-          <Show when={guides().y !== null}>
-            <span class="pointer-events-none absolute inset-x-0 h-px -translate-y-1/2 bg-(--plane-accent-primary)" style={{ top: percent(guides().y ?? 0, THUMB_H) }} />
-          </Show>
-          <For each={PIECES}>
-            {(piece) => (
-              <Show when={placed()[piece]}>
-                {(box) => (
-                  <div
-                    class={cx("absolute cursor-move", picked() === piece ? "outline-[1.5px] outline-white" : "hover:outline hover:outline-white/50")}
-                    style={{ left: percent(box().x, THUMB_W), top: percent(box().y, THUMB_H), width: percent(box().w, THUMB_W), height: percent(box().h, THUMB_H) }}
-                    onPointerDown={(event) => drag(event, piece, null)}
-                  >
-                    <Show when={picked() === piece}>
-                      <span class="absolute -top-5 -left-px rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">
-                        {t(piece === "character" ? CHARACTER_NAMES[props.design.character?.game ?? game()] : PIECE_NAMES[piece])}
-                      </span>
-                      <For each={["nw", "ne", "sw", "se"] as const}>
-                        {(corner) => (
-                          <span
-                            class={cx(
-                              "absolute size-2.5 rounded-[2px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.3)]",
-                              corner === "nw" && "-top-[5px] -left-[5px] cursor-nwse-resize",
-                              corner === "ne" && "-top-[5px] -right-[5px] cursor-nesw-resize",
-                              corner === "sw" && "-bottom-[5px] -left-[5px] cursor-nesw-resize",
-                              corner === "se" && "-right-[5px] -bottom-[5px] cursor-nwse-resize",
-                            )}
-                            onPointerDown={(event) => drag(event, piece, corner)}
-                          />
-                        )}
-                      </For>
-                    </Show>
-                  </div>
-                )}
-              </Show>
-            )}
-          </For>
-          <Show when={picked() && placed()[picked()!] ? { piece: picked()!, box: placed()[picked()!]! } : null}>
-            {(selected) => (
-              <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={barOf(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
-                <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Smaller")} title={t("Smaller")} onClick={() => zoom(selected().piece, 1 / 1.1)}>
-                  −
-                </button>
-                <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Bigger")} title={t("Bigger")} onClick={() => zoom(selected().piece, 1.1)}>
-                  +
-                </button>
-                <Show when={selected().piece !== "words" && selected().piece !== "badge"}>
-                  <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" aria-pressed={props.design.flipped.includes(selected().piece)} onClick={() => flip(selected().piece)}>
-                    {t("Flip")}
-                  </button>
-                </Show>
-                <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" onClick={() => place(selected().piece, null)}>
-                  {t("Reset")}
-                </button>
-              </div>
-            )}
-          </Show>
-        </div>
-        </Show>
-          <Show when={view() === "edit" && span()}>
+    <Workspace
+      view={view()}
+      onView={(next) => (setPicked(null), setView(next))}
+      onAway={() => setPicked(null)}
+      note={hint()}
+      tools={
+        <>
+          <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
+            <Undo2 class="size-4" />
+          </button>
+          <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
+            <Redo2 class="size-4" />
+          </button>
+        </>
+      }
+      youtube={<OnYouTube design={props.design} input={props.input} />}
+      dock={
+        span() && (
+          <Show when={span()}>
             {(stretch) => (
               <FrameStrip
                 label={props.design.split ? (editing() === "split" ? t("Left, from the stream") : t("Right, from the stream")) : t("Background from the stream")}
@@ -670,25 +651,10 @@ export function ThumbnailEditor(props: {
               />
             )}
           </Show>
-        </div>
-      </section>
-
-      <aside class="flex w-[clamp(380px,calc(14vw+116px),456px)] shrink-0 flex-col border-l border-(--plane-border-subtle) bg-(--plane-surface-1) max-lg:w-full max-lg:border-t max-lg:border-l-0">
-        <div class="flex items-center justify-between gap-3 px-6 pt-7 pb-2 max-lg:px-4 max-lg:pt-5">
-          <h2 class="text-[28px] leading-[1.15] font-normal tracking-[-0.02em] text-foreground max-lg:text-[24px]">{t("Thumbnail")}</h2>
-          <div class="flex items-center gap-0.5">
-            <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
-              <Undo2 class="size-4" />
-            </button>
-            <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
-              <Redo2 class="size-4" />
-            </button>
-            <button type="button" class={TOOL} disabled={saving()} aria-label={t("Download")} title={t("Download")} onClick={() => void download()}>
-              <Download class="size-4" />
-            </button>
-          </div>
-        </div>
-        <div class="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
+        )
+      }
+      left={
+        <>
           {props.top}
           <div class={SECTION}>
             <span class={LABEL}>{t("Words")}</span>
@@ -698,15 +664,16 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t("Badge")}</span>
-            <Segmented
+            <OptionGrid
               label={t("Badge")}
+              columns={3}
               options={BADGES}
               value={props.design.badge.trim() ? (BADGES.find((one) => one.value !== "none" && t(one.label).toLowerCase() === props.design.badge.trim().toLowerCase())?.value ?? "") : "none"}
               onChange={(value) => change({ badge: value === "none" ? "" : t(BADGES.find((one) => one.value === value)!.label) })}
             />
             <WordsField label={t("Your own")} value={props.design.badge} most={24} onInput={(badge) => change({ badge }, "badge")} />
             <Show when={props.design.badge.trim()}>
-              <Segmented label={t("Badge colour")} options={BADGE_COLORS} value={props.design.badgeColor} onChange={(badgeColor) => change({ badgeColor })} />
+              <OptionGrid label={t("Badge colour")} options={BADGE_COLORS} value={props.design.badgeColor} onChange={(badgeColor) => change({ badgeColor })} />
             </Show>
           </div>
 
@@ -724,15 +691,11 @@ export function ThumbnailEditor(props: {
                   <button
                     type="button"
                     aria-pressed={props.design.text[one.key]}
-                    class={cx(
-                      CELL,
-                      "h-8 text-[12px]",
-                      props.design.text[one.key] ? "bg-(--plane-layer-transparent-active) text-foreground" : "border border-(--plane-border-subtle) bg-transparent",
-                    )}
+                    class={optionClass(props.design.text[one.key])}
                     title={t(one.hint)}
                     onClick={() => setText({ [one.key]: !props.design.text[one.key] })}
                   >
-                    {t(one.label)}
+                    <span class="truncate">{t(one.label)}</span>
                   </button>
                 )}
               </For>
@@ -775,7 +738,7 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t("Outline")}</span>
-            <Segmented label={t("Outline")} options={OUTLINES} value={props.design.outline} onChange={(outline) => change({ outline })} />
+            <OptionGrid label={t("Outline")} options={OUTLINES} value={props.design.outline} onChange={(outline) => change({ outline })} />
           </div>
 
           <div class={SECTION}>
@@ -795,7 +758,7 @@ export function ThumbnailEditor(props: {
                     type="button"
                     aria-label={swatch}
                     aria-pressed={props.design.border?.color === swatch}
-                    class={cx(CELL, "h-8", props.design.border?.color === swatch && PICKED)}
+                    class={cx(CELL, "h-8 inset-ring inset-ring-(--border-input)", props.design.border?.color === swatch && PICKED)}
                     style={{ background: swatch }}
                     onClick={() => setBorder({ color: swatch })}
                   />
@@ -839,10 +802,13 @@ export function ThumbnailEditor(props: {
               )}
             </Show>
           </div>
-
+        </>
+      }
+      right={
+        <>
           <div class={SECTION}>
             <span class={LABEL}>{t("Your photo")}</span>
-            <div class="grid grid-cols-6 gap-1.5">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(48px,1fr))] gap-1.5">
               <button type="button" class={cx(CELL, "aspect-square", props.design.photo === NO_PHOTO && cx(PICKED, "text-foreground"))} aria-pressed={props.design.photo === NO_PHOTO} onClick={() => change({ photo: NO_PHOTO })}>
                 <Ban class="size-4" />
                 {t("None")}
@@ -860,7 +826,7 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t("Left side")}</span>
-            <div class="grid grid-cols-6 gap-1.5">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(48px,1fr))] gap-1.5">
               <button type="button" class={cx(CELL, "aspect-square", !props.design.left && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.left} onClick={() => change({ left: null })}>
                 <Ban class="size-4" />
                 {t("None")}
@@ -874,14 +840,14 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t(CHARACTER_NAMES[game()])}</span>
-            <div role="group" aria-label={t("Game")} class="grid h-8 grid-cols-3 gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]">
+            <div role="group" aria-label={t("Game")} class="grid h-8 grid-cols-3 gap-0.5 rounded-lg bg-(--plane-layer-3) p-[3px]">
               <For each={GAMES}>
                 {(one) => (
                   <button
                     type="button"
                     aria-pressed={game() === one}
                     class={cx(
-                      "rounded-sm text-[13px] font-medium outline-none focus-ring",
+                      "rounded-[5px] text-[13px] font-medium outline-none focus-ring",
                       game() === one ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)" : "text-(--plane-text-secondary) hover:text-(--plane-text-primary)",
                     )}
                     onClick={() => (setGame(one), setQuery(""))}
@@ -896,14 +862,14 @@ export function ThumbnailEditor(props: {
               <input class={cx(FIELD, "pl-8")} value={query()} placeholder={t("Search")} aria-label={t("Search")} onInput={(event) => setQuery(event.currentTarget.value)} />
             </label>
             <div class="-m-1 max-h-[14.5rem] overflow-y-auto p-1">
-              <div class="grid grid-cols-6 gap-1.5">
+              <div class="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5">
                 <Show when={!query()}>
                   <button type="button" class={cx(CELL, "aspect-square", !props.design.character && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.character} title={t("None")} aria-label={t("None")} onClick={() => pick(null)}>
                     <Ban class="size-4" />
                   </button>
                 </Show>
-                <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 17 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
-                  <For each={listed()} fallback={<p class="col-span-6 py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
+                <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 14 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
+                  <For each={listed()} fallback={<p class="col-span-full py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
                     {(one) => (
                       <button type="button" title={one.name} aria-label={one.name} aria-pressed={isPicked(one)} class={cx(CELL, "aspect-square", isPicked(one) && PICKED)} onClick={() => pick(one)}>
                         <img src={one.icon} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
@@ -926,17 +892,10 @@ export function ThumbnailEditor(props: {
               <span class="text-[12px] text-muted-foreground">{t("Right")}</span>
               {sources("main")}
             </Show>
-            <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
-              <Segmented label={t("Background")} options={SHADES} value={props.design.backdrop.shade} onChange={(shade) => setBackdrop({ shade })} />
-              <button
-                type="button"
-                aria-pressed={props.design.backdrop.blur}
-                class={cx(CELL, "h-8 px-4 text-[13px]", props.design.backdrop.blur ? "bg-(--plane-layer-transparent-active) text-foreground" : "border border-(--plane-border-subtle) bg-transparent")}
-                onClick={() => setBackdrop({ blur: !props.design.backdrop.blur })}
-              >
-                {t("Blur")}
-              </button>
-            </div>
+            <OptionGrid label={t("Background")} options={SHADES} value={props.design.backdrop.shade} onChange={(shade) => setBackdrop({ shade })} />
+            <button type="button" aria-pressed={props.design.backdrop.blur} class={optionClass(props.design.backdrop.blur)} onClick={() => setBackdrop({ blur: !props.design.backdrop.blur })}>
+              {t("Blur")}
+            </button>
             <SliderRow
               label={t("Zoom")}
               value={Math.round(props.design.backdrop.zoom * 100)}
@@ -949,14 +908,78 @@ export function ThumbnailEditor(props: {
           </div>
 
           <Show when={busy()}>
-            <p class="px-6 pb-5 text-[13px] text-muted-foreground max-lg:px-4" role="status">
+            <p class="text-[13px] text-muted-foreground" role="status">
               {busy()}
             </p>
           </Show>
-        </div>
-        <div class="flex items-center justify-end gap-2 border-t border-(--plane-border-subtle) px-6 py-4 max-lg:px-4">{props.footer}</div>
-      </aside>
-    </div>
+        </>
+      }
+      actions={
+        <>
+          <button type="button" class={ACTION} disabled={saving()} onClick={() => void download()}>
+            <Download class="size-4" />
+            {t("Download")}
+          </button>
+          {props.footer}
+        </>
+      }
+    >
+      <div
+        ref={stage}
+        tabindex="0"
+        class={cx("relative w-full touch-none select-none outline-none focus-ring", movable() && "cursor-grab active:cursor-grabbing")}
+        onPointerDown={pan}
+        onKeyDown={onKey}
+      >
+        <ThumbnailPreview design={design()} input={shown()} onPlaced={onPlaced} class="block rounded-none" />
+        <Show when={guides().x !== null}>
+          <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-accent-primary)" style={{ left: percent(guides().x ?? 0, THUMB_W) }} />
+        </Show>
+        <Show when={guides().y !== null}>
+          <span class="pointer-events-none absolute inset-x-0 h-px -translate-y-1/2 bg-(--plane-accent-primary)" style={{ top: percent(guides().y ?? 0, THUMB_H) }} />
+        </Show>
+        <For each={PIECES}>
+          {(piece) => (
+            <Show when={placed()[piece]}>
+              {(box) => (
+                <div
+                  class={cx("absolute cursor-move", picked() === piece ? "outline-[1.5px] outline-white" : "hover:outline hover:outline-white/50")}
+                  style={{ left: percent(box().x, THUMB_W), top: percent(box().y, THUMB_H), width: percent(box().w, THUMB_W), height: percent(box().h, THUMB_H) }}
+                  onPointerDown={(event) => drag(event, piece, null)}
+                >
+                  <Show when={picked() === piece}>
+                    <span class="absolute -top-5 -left-px rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">
+                      {t(piece === "character" ? CHARACTER_NAMES[props.design.character?.game ?? game()] : PIECE_NAMES[piece])}
+                    </span>
+                    <For each={CORNERS}>{(corner) => <CornerHandle corner={corner} onPointerDown={(event) => drag(event, piece, corner)} />}</For>
+                  </Show>
+                </div>
+              )}
+            </Show>
+          )}
+        </For>
+        <Show when={!dragging() && picked() && placed()[picked()!] ? { piece: picked()!, box: placed()[picked()!]! } : null}>
+          {(selected) => (
+            <div class="absolute flex items-center gap-0.5 rounded-lg bg-neutral-950/85 p-[3px] text-[12px] text-neutral-200 backdrop-blur" style={barOf(selected().box)} onPointerDown={(event) => event.stopPropagation()}>
+              <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Smaller")} title={t("Smaller")} onClick={() => zoom(selected().piece, 1 / 1.1)}>
+                −
+              </button>
+              <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Bigger")} title={t("Bigger")} onClick={() => zoom(selected().piece, 1.1)}>
+                +
+              </button>
+              <Show when={selected().piece !== "words" && selected().piece !== "badge"}>
+                <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" aria-pressed={props.design.flipped.includes(selected().piece)} onClick={() => flip(selected().piece)}>
+                  {t("Flip")}
+                </button>
+              </Show>
+              <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" onClick={() => place(selected().piece, null)}>
+                {t("Reset")}
+              </button>
+            </div>
+          )}
+        </Show>
+      </div>
+    </Workspace>
   );
 }
 
@@ -1035,28 +1058,6 @@ export function FileInput(props: { accept: string; disabled?: boolean; onFile(fi
         if (file) props.onFile(file);
       }}
     />
-  );
-}
-
-export const TOOL = "grid size-8 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
-export const mod = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform) ? "⌘" : "Ctrl+";
-
-export function Segmented<T extends string>(props: { label: string; options: { value: T; label: string }[]; value: T; class?: string; onChange(value: T): void }): JSX.Element {
-  return (
-    <div role="group" aria-label={props.label} class={cx("grid h-8 gap-0.5 rounded-md bg-(--plane-layer-3) p-[3px]", props.class)} style={{ "grid-template-columns": `repeat(${props.options.length}, minmax(0, 1fr))` }}>
-      <For each={props.options}>
-        {(one) => (
-          <button
-            type="button"
-            aria-pressed={props.value === one.value}
-            class={cx("rounded-sm px-2.5 text-[13px] font-medium whitespace-nowrap outline-none focus-ring", props.value === one.value ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)" : "text-(--plane-text-secondary) hover:text-(--plane-text-primary)")}
-            onClick={() => props.onChange(one.value)}
-          >
-            {t(one.label)}
-          </button>
-        )}
-      </For>
-    </div>
   );
 }
 

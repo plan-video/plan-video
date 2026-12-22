@@ -9,7 +9,8 @@ import { isFamilyName } from "@plan.video/runtime";
 
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
-import { drawPsd, freshPsd, isPsd, movedArea, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdDesign, type PsdTemplate } from "@/lib/psd-template";
+import { dragPsd, type DragFrame } from "@/lib/psd-drag";
+import { drawPsd, freshPsd, isPsd, laidOut, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdAddedText, type PsdDesign, type PsdTemplate, type PsdTools } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
 import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
 
@@ -648,31 +649,13 @@ function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource,
   context.restore();
 }
 
-/**
- * Draws `design` for one video onto `canvas` at 1280 × 720 and says where each piece landed, for the editor to
- * put its handles on.
- */
-export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput): Promise<Drawn> {
-  const photo = photoFor(design, input);
-  const peek = input.peek ?? null;
-  const peekSplit = input.peekSplit ?? null;
-  const pictureOf = (source: ThumbSource, peeked: ThumbPeek | null) =>
-    peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? input.sources.picture(source.picture) : input.sources.frame(source.at)).catch(() => null).then((url) => (url ? imageOf(url) : null));
-  const [background, beside, character, left, face] = await Promise.all([
-    pictureOf(design.background, peek),
-    design.split ? pictureOf(design.split.source, peekSplit) : null,
-    design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
-    design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
-    photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
-    thumbFontsReady(design.badge.trim() ? [design.text.bigFont, design.text.lineFont, BADGE_FONT] : [design.text.bigFont, design.text.lineFont]),
-  ]);
+/** The background alone, before it's shaded: one picture across, or two either side of a leaning seam. */
+function drawBackdrop(design: ThumbDesign, background: HTMLImageElement | null, beside: HTMLImageElement | null, peek: ThumbPeek | null, peekSplit: ThumbPeek | null): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const context = canvas.getContext("2d");
-  if (!context) return { placed: {}, color: design.color ?? "#facc15", bigCap: 0 };
-  const placed: Partial<Record<ThumbPiece, Box>> = {};
-  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
-
+  if (!context) return canvas;
   context.fillStyle = "#15161a";
   context.fillRect(0, 0, THUMB_W, THUMB_H);
   const cropOf = (image: HTMLImageElement, peeked: ThumbPeek | null): Box =>
@@ -705,8 +688,46 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
     context.lineTo(foot, THUMB_H + 4);
     context.stroke();
   }
-  // A storyboard can't be read back, so while peeking Auto keeps the colour it had.
-  const color = design.color ?? (peek && input.auto ? input.auto : standOutColor(averageOf(canvas)));
+  return canvas;
+}
+
+/** The last background drawn, for the next drawing to start from while only what's on it changes. */
+export type Backdrops = { last?: { of: readonly unknown[]; canvas: HTMLCanvasElement; average: number[] } };
+
+/**
+ * Draws `design` for one video onto `canvas` at 1280 × 720 and says where each piece landed, for the editor to
+ * put its handles on.
+ */
+export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput, backdrops: Backdrops = {}): Promise<Drawn> {
+  const photo = photoFor(design, input);
+  const peek = input.peek ?? null;
+  const peekSplit = input.peekSplit ?? null;
+  const pictureOf = (source: ThumbSource, peeked: ThumbPeek | null) =>
+    peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? input.sources.picture(source.picture) : input.sources.frame(source.at)).catch(() => null).then((url) => (url ? imageOf(url) : null));
+  const [background, beside, character, left, face] = await Promise.all([
+    pictureOf(design.background, peek),
+    design.split ? pictureOf(design.split.source, peekSplit) : null,
+    design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
+    design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
+    photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
+    thumbFontsReady(design.badge.trim() ? [design.text.bigFont, design.text.lineFont, BADGE_FONT] : [design.text.bigFont, design.text.lineFont]),
+  ]);
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const context = canvas.getContext("2d");
+  if (!context) return { placed: {}, color: design.color ?? "#facc15", bigCap: 0 };
+  const placed: Partial<Record<ThumbPiece, Box>> = {};
+  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
+
+  const of = [background, beside, JSON.stringify([design.backdrop, design.split, peek, peekSplit])];
+  let backdrop = backdrops.last;
+  if (!backdrop || !of.every((one, index) => one === backdrop!.of[index])) {
+    const drawn = drawBackdrop(design, background, beside, peek, peekSplit);
+    backdrops.last = backdrop = { of, canvas: drawn, average: averageOf(drawn) };
+  }
+  context.drawImage(backdrop.canvas, 0, 0);
+  // While peeking Auto keeps the colour it had.
+  const color = design.color ?? (peek && input.auto ? input.auto : standOutColor(backdrop.average));
   context.fillStyle = `rgb(8 10 16 / ${SHADES[design.backdrop.shade]})`;
   context.fillRect(0, 0, THUMB_W, THUMB_H);
   const edge = design.outline === "none" ? null : design.outline === "white" ? "#ffffff" : color;
@@ -922,29 +943,34 @@ function drawBorder(context: CanvasRenderingContext2D, border: ThumbBorder): voi
 /** Words in a template whose font the person hasn't added are set in this. */
 const STAND_IN = "Saira Extra Condensed";
 
-/** Where `to` can look different from `from` when it only moves things on the same Photoshop template (see movedArea). */
-export function movedAreaOf(from: VodThumb, to: VodThumb): Box | null {
-  const full = (design: VodThumb): design is PsdDesign => isPsd(design) && typeof design.template === "object";
-  return full(from) && full(to) ? movedArea(from, to) : null;
+/** The page's family for added words in `font`: one of THUMB_FONTS or of the person's own. */
+const addedFamily = (font: string) => faceName(font in THUMB_FONTS ? font : (ownFontFor(font, ownFonts()) ?? STAND_IN));
+
+/** `text` laid out around `middle` (see laidOut), once its font is here to be measured. */
+export async function setAddedText(text: PsdAddedText, slanted: boolean, middle: { x: number; y: number }) {
+  await thumbFontsReady([STAND_IN, text.font]);
+  return laidOut(text, slanted, addedFamily(text.font), middle);
 }
 
-/** Draws either kind of thumbnail; only this design says where its pieces landed. */
-export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, input: ThumbInput, scale = 1, area: Box | null = null): Promise<Drawn | null> {
-  if (!isPsd(design)) return drawThumbnail(canvas, design, input);
-  await Promise.all([thumbFontsReady([STAND_IN]), loadOwnFonts().catch(() => {})]);
-  await drawPsd(
-    canvas,
-    design,
-    {
-      image: (id) => input.sources.picture(id).catch(() => null).then((url) => (url ? imageOf(url) : null)),
-      font: (font) => ownFontFor(font, ownFonts()),
-      standIn: faceName(STAND_IN),
-    },
-    scale,
-    area,
-  );
+async function psdTools(design: PsdDesign, input: ThumbInput): Promise<PsdTools> {
+  const added = new Set(design.added.flatMap((one) => (one.text && one.text.font in THUMB_FONTS ? [one.text.font] : [])));
+  await Promise.all([thumbFontsReady([STAND_IN, ...added]), loadOwnFonts().catch(() => {})]);
+  return {
+    image: (id) => input.sources.picture(id).catch(() => null).then((url) => (url ? imageOf(url) : null)),
+    font: (font) => (added.has(font) ? faceName(font) : ownFontFor(font, ownFonts())),
+    standIn: faceName(STAND_IN),
+  };
+}
+
+/** Draws either kind of thumbnail; only this design says where its pieces landed. `backdrops` saves drawing the same background again. */
+export async function drawVodThumb(canvas: HTMLCanvasElement, design: VodThumb, input: ThumbInput, scale = 1, backdrops?: Backdrops): Promise<Drawn | null> {
+  if (!isPsd(design)) return drawThumbnail(canvas, design, input, backdrops);
+  await drawPsd(canvas, design, await psdTools(design, input), scale);
   return null;
 }
+
+/** Ready to drag the layer at `path` of a Photoshop template (see dragPsd); null when there's nothing to drag. */
+export const dragVodThumb = async (design: VodThumb, path: string, input: ThumbInput): Promise<DragFrame | null> => (isPsd(design) ? dragPsd(design, path, await psdTools(design, input)) : null);
 
 /** The thumbnail as a JPEG under YouTube's 2 MB. */
 export async function thumbnailJpeg(design: VodThumb, input: ThumbInput): Promise<Blob> {
