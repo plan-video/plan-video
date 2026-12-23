@@ -15,6 +15,7 @@ import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PageToggle } from "@/components/dashboard/page-toggle";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { SliderRow } from "@/components/ui/slider-row";
 import { fieldControlBase } from "@/components/publish/controls";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
@@ -27,6 +28,16 @@ import { LONGEST_PART, clockOf, edgeWords, endOn, findWords, lengthOf, nudgeEdge
 import { LiveLine } from "./vod-parts";
 
 export type CutRange = { id: string | null; start: number; end: number; label: string; chat: boolean };
+
+/** The player's loudness, kept from video to video. */
+const [volume, setVolume] = createSignal(1);
+const [muted, setMuted] = createSignal(false);
+const silent = () => muted() || volume() === 0;
+const flipSound = () => {
+  const on = silent();
+  if (on && volume() === 0) setVolume(1);
+  setMuted(!on);
+};
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 /** Seconds the skip buttons, and J and L, jump. */
@@ -115,12 +126,18 @@ export function VodCut(props: {
   /** A frame shown over the video while an end is dragged: the stream is only asked for once it's let go. */
   const [peek, setPeek] = createSignal<number | null>(null);
   const [chat, setChat] = createSignal<Shown[]>([]);
-  const [muted, setMuted] = createSignal(false);
   const [hover, setHover] = createSignal<number | null>(null);
   const [speed, setSpeed] = createSignal(1);
   const [speedMenu, setSpeedMenu] = createSignal(false);
   const [chatSettings, setChatSettings] = createSignal(false);
-  createEffect(() => video && (video.playbackRate = speed()));
+  const tune = () => {
+    // Read before the check: the effect first runs with no video yet, and has to follow both all the same.
+    const [rate, loudness] = [speed(), volume()];
+    if (!video) return;
+    video.playbackRate = rate;
+    video.volume = loudness;
+  };
+  createEffect(tune);
   const nudgeSpeed = (step: number) => setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed()) + step))]!);
   const speedText = (rate: number) => `${rate.toLocaleString(intlLocale())}×`;
 
@@ -142,7 +159,7 @@ export function VodCut(props: {
       else if (event.key === "j" || event.key === "J") seek(now() - SKIP);
       else if (event.key === "l" || event.key === "L") seek(now() + SKIP);
       else if (event.key === "k" || event.key === "K") toggle();
-      else if (event.key === "m" || event.key === "M") setMuted(!muted());
+      else if (event.key === "m" || event.key === "M") flipSound();
       else if ((event.key === "f" || event.key === "F") && canFill) fill();
       else if (event.key === "<") nudgeSpeed(-1);
       else if (event.key === ">") nudgeSpeed(1);
@@ -204,12 +221,12 @@ export function VodCut(props: {
                       src={src()}
                       playsinline
                       preload="metadata"
-                      muted={muted()}
+                      muted={silent()}
                       class="absolute inset-0 size-full"
                       onLoadedMetadata={() => {
                         if (!video) return;
                         video.currentTime = now();
-                        video.playbackRate = speed();
+                        tune();
                       }}
                       onSeeked={() => video && setNow(video.currentTime)}
                       onPlay={() => setPlaying(true)}
@@ -323,9 +340,28 @@ export function VodCut(props: {
                     </DropdownMenuContent>
                   </DropdownMenuPortal>
                 </DropdownMenu>
-                <button type="button" class={overlayButton} aria-label={muted() ? t("Turn sound on") : t("Turn sound off")} title={(muted() ? t("Turn sound on") : t("Turn sound off")) + " (M)"} aria-pressed={!muted()} onClick={() => setMuted(!muted())}>
-                  <Icon name={muted() ? "volume-off" : "volume"} class="size-5" />
-                </button>
+                <span class="group/sound pointer-events-auto flex items-center">
+                  <button type="button" class={overlayButton} aria-label={silent() ? t("Turn sound on") : t("Turn sound off")} title={(silent() ? t("Turn sound on") : t("Turn sound off")) + " (M)"} aria-pressed={!silent()} onClick={flipSound}>
+                    <Icon name={silent() ? "volume-off" : "volume"} class="size-5" />
+                  </button>
+                  <div class="w-0 overflow-hidden transition-[width] duration-150 group-focus-within/sound:w-20 group-hover/sound:w-20 pointer-coarse:hidden">
+                    <div class="w-20 pr-2 pl-1 [--foreground:white]">
+                      <SliderRow
+                        label={t("Volume")}
+                        hideLabel
+                        value={muted() ? 0 : volume()}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        trackClass="bg-white/25"
+                        onChange={(value) => {
+                          setVolume(value);
+                          setMuted(false);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </span>
                 <Show when={canFill}>
                   <button type="button" class={overlayButton} aria-label={filling() ? t("Leave full screen") : t("Full screen")} title={(filling() ? t("Leave full screen") : t("Full screen")) + " (F)"} onClick={fill}>
                     {filling() ? <MinimizeIcon class="size-4" stroke-width={2.25} /> : <MaximizeIcon class="size-4" stroke-width={2.25} />}
