@@ -3,11 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import CheckLucide from "lucide-solid/icons/check";
-import LightbulbLucide from "lucide-solid/icons/lightbulb";
-import MessageCircleQuestionLucide from "lucide-solid/icons/message-circle-question-mark";
-import TriangleAlertLucide from "lucide-solid/icons/triangle-exclamation-point";
-import { For, Show, createSignal, type JSX } from "solid-js";
+import { Show, createSignal, type JSX } from "solid-js";
 
+import { PageToggle } from "@/components/dashboard/page-toggle";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
@@ -20,10 +18,10 @@ import { supabase } from "@/lib/supabase";
 
 type Kind = "bug" | "feature" | "other";
 
-const KINDS: { id: Kind; label: string; hint: string; icon: (props: { class?: string; "stroke-width"?: number }) => JSX.Element }[] = [
-  { id: "bug", label: msg("Bug"), hint: msg("What were you doing, what did you expect, and what happened instead?"), icon: TriangleAlertLucide },
-  { id: "feature", label: msg("Idea"), hint: msg("What are you trying to do, and where does plan.video get in the way?"), icon: LightbulbLucide },
-  { id: "other", label: msg("Question"), hint: msg("What can we help with?"), icon: MessageCircleQuestionLucide },
+const KINDS: { value: Kind; label: string; hint: string }[] = [
+  { value: "bug", label: msg("Bug"), hint: msg("What were you doing, what did you expect, and what happened instead?") },
+  { value: "feature", label: msg("Idea"), hint: msg("What are you trying to do, and where does plan.video get in the way?") },
+  { value: "other", label: msg("Question"), hint: msg("What can we help with?") },
 ];
 
 /** The publisher's limits (services/publisher/support.mjs). */
@@ -55,12 +53,12 @@ export function createSupportDraft() {
 
 export type SupportDraft = ReturnType<typeof createSupportDraft>;
 
-export function DashboardSupportForm(props: { draft: SupportDraft; class?: string }) {
+export function DashboardSupportForm(props: { draft: SupportDraft; class?: string; links?: JSX.Element }) {
   const auth = useAuth();
   const draft = props.draft;
   const accountEmail = () => auth.user()?.email ?? "";
   const replyTo = () => (accountEmail() || draft.email()).trim();
-  const hint = () => t(KINDS.find((item) => item.id === draft.kind())!.hint);
+  const hint = () => t(KINDS.find((item) => item.value === draft.kind())!.hint);
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -118,23 +116,7 @@ export function DashboardSupportForm(props: { draft: SupportDraft; class?: strin
       }
     >
       <form class={`flex flex-col gap-3 ${props.class ?? ""}`} onSubmit={(event) => void submit(event)} novalidate>
-        <div role="radiogroup" aria-label={t("What's it about?")} class="grid grid-cols-3 gap-1">
-          <For each={KINDS}>
-            {(item) => (
-              <label
-                class="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1.5 text-xs font-medium ring-1 ring-(--plane-border-subtle-1) transition-colors has-focus-visible:ring-(--plane-border-strong)"
-                classList={{
-                  "bg-(--plane-layer-3) text-(--plane-text-primary)": draft.kind() === item.id,
-                  "text-(--plane-text-tertiary) hover:text-(--plane-text-primary)": draft.kind() !== item.id,
-                }}
-              >
-                <input type="radio" name="support-kind" value={item.id} class="sr-only" checked={draft.kind() === item.id} onChange={() => draft.setKind(item.id)} />
-                <item.icon class="size-[15px] shrink-0" stroke-width={1.75} />
-                <span class="truncate">{t(item.label)}</span>
-              </label>
-            )}
-          </For>
-        </div>
+        <PageToggle even label={t("What's it about?")} options={KINDS} value={draft.kind()} onChange={draft.setKind} />
         <Show when={!accountEmail() && !auth.isGuest()}>
           <input
             type="email"
@@ -159,13 +141,14 @@ export function DashboardSupportForm(props: { draft: SupportDraft; class?: strin
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) event.currentTarget.form?.requestSubmit();
           }}
-          class="min-h-24 w-full resize-y rounded-md bg-(--plane-layer-1) px-2.5 py-2 text-[13px] leading-5 text-(--plane-text-primary) ring-1 ring-(--plane-border-subtle-1) outline-none placeholder:text-(--plane-text-placeholder) focus:ring-(--plane-border-strong)"
+          class="field-sizing-content max-h-72 min-h-28 w-full resize-y rounded-md bg-(--plane-layer-1) px-2.5 py-2 text-[13px] leading-5 text-(--plane-text-primary) border border-(--plane-border-subtle-1) outline-none placeholder:text-(--plane-text-placeholder) focus:border-(--plane-border-strong-1) supports-[field-sizing:content]:resize-none"
         />
         <Show when={draft.error()}>
           <p role="alert" class="text-xs leading-5 text-(--plane-danger-text)">{draft.error()}</p>
         </Show>
-        <div class="flex justify-end">
-          <Button type="submit" disabled={draft.sending()}>
+        <div class="flex items-center gap-3.5 text-xs text-(--plane-text-tertiary)">
+          {props.links}
+          <Button type="submit" class="ml-auto px-3" disabled={draft.sending()}>
             {draft.sending() ? t("Sending…") : t("Send")}
           </Button>
         </div>
@@ -205,17 +188,28 @@ export function DashboardSupportButton() {
         {t("Support")}
       </PopoverTrigger>
       <PopoverPortal>
-        <PopoverContent class="w-80 rounded-xl border-(--plane-border-strong) p-0">
-          <div class="px-3.5 pt-3">
-            <p class="text-sm font-medium text-(--plane-text-primary)">{t("How can we help?")}</p>
-          </div>
-          <DashboardSupportForm draft={draft} class="p-3.5" />
-          <div class="flex items-center gap-4 border-t border-(--plane-border-subtle) px-3.5 py-2.5 text-xs text-(--plane-text-tertiary)">
-            <Show when={site}>
-              <FooterLink href={DOCS_URL}>{t("Docs")}</FooterLink>
-            </Show>
-            <FooterLink href={COMMUNITY_URL}>{t("Discord community")}</FooterLink>
-          </div>
+        <PopoverContent
+          class="w-80 rounded-xl border-(--plane-border-strong) p-0"
+          onOpenAutoFocus={(event) => {
+            const message = (event.currentTarget as HTMLElement | null)?.querySelector("textarea");
+            if (!message) return;
+            event.preventDefault();
+            message.focus();
+          }}
+        >
+          <p class="px-3.5 pt-3.5 text-sm font-medium text-(--plane-text-primary)">{t("How can we help?")}</p>
+          <DashboardSupportForm
+            draft={draft}
+            class="p-3.5 pt-3"
+            links={
+              <>
+                <Show when={site}>
+                  <FooterLink href={DOCS_URL}>{t("Docs")}</FooterLink>
+                </Show>
+                <FooterLink href={COMMUNITY_URL}>Discord</FooterLink>
+              </>
+            }
+          />
         </PopoverContent>
       </PopoverPortal>
     </Popover>
