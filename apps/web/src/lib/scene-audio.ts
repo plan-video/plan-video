@@ -7,6 +7,8 @@ import {
   Hidden, isPaintEntity, Muted, Paint, PaintType, readSpeedCurve, timelineOffsetAtSource,
 } from "@plan.video/runtime";
 
+import { assetName } from "@plan.video/assets";
+
 import { mergeRanges, type TimeRange } from "@/lib/caption-edit";
 import { audioTrackNames, extractSpeechEnvelope } from "@/lib/clip-audio";
 import { soundRanges } from "@/lib/speech-timing";
@@ -18,6 +20,8 @@ export interface SpeechClip extends ClipTiming {
   file: File;
   /** The asset it plays. */
   asset: string;
+  /** What its file is called, which often says the game: "VALORANT 2026.12.23 - 14.02.11.mp4". */
+  name: string;
 }
 
 /** The origin is the scene time of media time 0, where the picture seeks the same moment. */
@@ -70,6 +74,7 @@ async function sceneClips(world: World, scene: Entity, want: "heard" | "seen"): 
       source: `${asset.id}:${JSON.stringify(curve.keys)}`,
       file: await getAssetFile(asset),
       asset: asset.id,
+      name: assetName(asset),
       origin: originFrames / fps,
       rate: computed?.playbackRate || 1,
       trimStart: source.in / fps,

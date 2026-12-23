@@ -18,6 +18,21 @@ afterEach(() => {
   closeCaptionsOut();
 });
 
+test("sends what a clip says it is, for its game's words, and nothing when it says nothing", async () => {
+  const sent: Record<string, string>[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    sent.push(init.headers as Record<string, string>);
+    return Response.json([]);
+  });
+  const audio = new Blob([], { type: "audio/wav" });
+  await transcribeAudio(audio, { about: ["", "Çok iyi 😀 VALORANT.mp4", ...Array.from({ length: 300 }, (_, i) => `${i}`.padStart(300, "ş"))] });
+  await transcribeAudio(audio, { about: ["", ""] });
+  const about = sent[0]!["X-Caption-About"]!;
+  expect(JSON.parse(decodeURIComponent(about))[0]).toBe("Çok iyi 😀 VALORANT.mp4");
+  expect(about.length).toBeLessThan(8_000);
+  expect(sent[1]).not.toHaveProperty("X-Caption-About");
+});
+
 describe("a refusal for being out of caption hours", () => {
   test("opens the dialog with what the server counted, instead of a failure", async () => {
     answer({ error: "This clip is 20 minutes long…", code: "captions_short", trial: false, allowance: 900, clip: 1200, left: 300 });

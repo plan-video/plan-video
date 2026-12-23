@@ -54,6 +54,12 @@ Double-click the captions on the canvas to type over the words showing there, or
 
 Words that might have been misheard are underlined in **Words**, and **to check** beside the title takes you to each in turn. When you correct a word there, plan.video remembers it on this device and listens for it the next time it writes captions in the same workspace.
 
+## Game words
+
+Playing Valorant, League of Legends or another big game? Auto-captions listen for its names and slang, so you get "Raze", "Miss Fortune" and "ganked" instead of words that sound like them. There's nothing to turn on: Clip Studio knows the game from the stream's category or title, and the editor from your video's file name, which most recorders put the game in. If yours doesn't, rename the file in your project to include it, such as "Valorant ace", before you make captions.
+
+It knows Valorant, League of Legends, Dota 2, Deadlock, Counter-Strike, Overwatch, Marvel Rivals, Apex Legends, Fortnite, Call of Duty, Rainbow Six and Rocket League.
+
 ## Voices
 
 When more than one person speaks, or your game talks too, select the captions and open **Voices** in the inspector. Each voice shows how it starts, and clicking one shows its words on the timeline.

@@ -434,7 +434,8 @@ export async function fetchStretch(
     } catch (error) {
       throw unreachable(error);
     }
-    const name = `${video.login || "twitch"}-${Math.round(start)}.mp4`;
+    // The game stays in its name for captions made of it later in the editor.
+    const name = `${[video.login || "twitch", video.game].join(" ").trim().replace(/[^\p{L}\p{N}_]+/gu, "-")}-${Math.round(start)}.mp4`;
     return { file: new File(parts, name, { type: "video/mp4" }), offset };
   } finally {
     clearTimeout(timer);

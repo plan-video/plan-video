@@ -73,11 +73,16 @@ function busyWait(response: Response, payload: unknown, attempt: number): number
   return Math.min(30_000, after * 1000 * 2 ** Math.min(attempt, 3)) * (0.5 + Math.random());
 }
 
-/** The server holds the ElevenLabs key; it never reaches the browser. */
-/** `language` is the one spoken, when known; the server checks it. */
-export async function transcribeAudio(audio: Blob, { language }: { language?: string | null } = {}): Promise<Transcript> {
+/**
+ * The server holds the ElevenLabs key; it never reaches the browser. `language` is the one spoken, when known; the
+ * server checks it. `about` is what tells it the game, the surest first, such as a stream's category and title or a
+ * file's name: it listens for that game's words.
+ */
+export async function transcribeAudio(audio: Blob, { language, about = [] }: { language?: string | null; about?: string[] } = {}): Promise<Transcript> {
   const started = Date.now();
   const learned = learnedCaptionWords();
+  // Headers have little room, and a scene can hold hundreds of files.
+  const names = [...new Set(about.filter(Boolean).map((name) => name.slice(0, 200)))].slice(0, 5);
   let response: Response;
   let payload: Transcript | { error?: string; retryAfter?: number } | null;
   for (let attempt = 0; ; attempt++) {
@@ -97,6 +102,7 @@ export async function transcribeAudio(audio: Blob, { language }: { language?: st
           Authorization: `Bearer ${session.access_token}`,
           ...(learned.length > 0 ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(learned)) } : {}),
           ...(language && /^[\w-]{2,16}$/.test(language) ? { "X-Caption-Language": language } : {}),
+          ...(names.length > 0 ? { "X-Caption-About": encodeURIComponent(JSON.stringify(names)) } : {}),
         },
         body: audio,
       });

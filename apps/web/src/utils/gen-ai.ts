@@ -304,7 +304,7 @@ export class EditorGenAi extends GenAi {
           if (!extracted) return [];
           // Each clip is heard on its own, and its voices are numbered from the first again.
           const voice = (speaker: string) => `${index}:${speaker}`;
-          const heard = await hearSpeech(extracted);
+          const heard = await hearSpeech(extracted, [clip.name]);
           for (const [speaker, level] of voiceLevels(heard, extracted.envelope)) levels.set(voice(speaker), level);
           return placeClipWords(heard, clip, extracted.mediaStart)
             .map((word) => (word.speaker ? { ...word, speaker: voice(word.speaker) } : word));
@@ -410,7 +410,8 @@ export class EditorGenAi extends GenAi {
     const audioFile = new File([result.data], `${crypto.randomUUID()}.wav`, { type: "audio/wav" });
     // 16-bit mono at 16 kHz: two bytes a sample.
     const speech = await extractSpeechWav(audioFile, 0, audioFile.size / (16000 * 2)).catch(() => null);
-    return speech ? hearSpeech(speech) : transcribeAudio(audioFile);
+    const about = (await speechClips(world, scene)).map((clip) => clip.name);
+    return speech ? hearSpeech(speech, about) : transcribeAudio(audioFile, { about });
   }
 
   /** Counts the takes still in flight. */
@@ -689,7 +690,7 @@ async function hearTrack(clips: Awaited<ReturnType<typeof speechClips>>, track: 
         const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd, track);
         if (!extracted) return [];
         const voice = (speaker: string) => `${index}:${trackVoice(track, speaker)}`;
-        const heard = await hearSpeech(extracted);
+        const heard = await hearSpeech(extracted, [clip.name]);
         for (const [speaker, level] of voiceLevels(heard, extracted.envelope)) levels.set(voice(speaker), level);
         return placeClipWords(heard, clip, extracted.mediaStart).map((word) => (word.speaker ? { ...word, speaker: voice(word.speaker) } : word));
       } catch (error) {
@@ -702,8 +703,8 @@ async function hearTrack(clips: Awaited<ReturnType<typeof speechClips>>, track: 
   return { words, quiet: quietVoices(levels) };
 }
 
-async function hearSpeech(speech: SpeechWav): Promise<Transcript> {
-  return snapToSpeech(await transcribeAudio(speech.wav), speech.envelope);
+async function hearSpeech(speech: SpeechWav, about: string[]): Promise<Transcript> {
+  return snapToSpeech(await transcribeAudio(speech.wav, { about }), speech.envelope);
 }
 
 function sceneHasAudio(world: World, scene: Entity): boolean {

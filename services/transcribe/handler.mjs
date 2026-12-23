@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+import { gameWords } from "./games.mjs";
+
 const SCRIBE = "https://api.elevenlabs.io/v1/speech-to-text";
 /** Hears clips once the month's ElevenLabs credits are spent. */
 const WHISPER = "https://api.deepinfra.com/v1/openai/audio/transcriptions";
@@ -30,9 +32,11 @@ const SLOWEST_BYTES_PER_SECOND = 8 * 1024;
 const PAUSE_SECONDS = 0.45;
 /** Below this, Scribe gave the word under a 60% chance: the editor marks it to check. */
 const UNSURE_LOGPROB = Math.log(0.6);
-/** ElevenLabs bills keyterms once per request, whatever their number; it allows 1,000 of up to 50 characters. */
-const MAX_KEYTERMS = 100;
+/** ElevenLabs takes 1,000. It charges about a fifth more for any, however many, and bills at least 20 seconds past 100. */
+const MAX_KEYTERMS = 500;
 const MAX_KEYTERM_CHARS = 50;
+/** ElevenLabs refuses the whole clip over a keyterm with one of these, or with more than five words. */
+const NOT_A_KEYTERM = /[<>{}[\]\\]|(?:\S+ ){5}/;
 /** ISO 639-1 codes both Whisper and Scribe hear. Told nothing, Whisper can take an English gamer for Russian and write Russian. */
 const LANGUAGES = new Set(
   "af am ar as az be bg bn bs ca cs cy da de el en es et fa fi fr gl gu ha he hi hr hu hy id is it ja ka kk km kn ko lb ln lo lt lv mi mk ml mn mr ms mt my ne nl no oc pa pl ps pt ro ru sd si sk sl sn so sq sr sv sw ta te tg th tl tr uk ur uz vi zh".split(" "),
@@ -525,15 +529,14 @@ async function askScribe(env, audio, hints) {
   return { status: scribe.status, error: errorOf(payload) || `The transcription service refused the audio (${scribe.status}).` };
 }
 
-async function askWhisper(env, audio, { keyterms = [], language = null } = {}) {
+/** Takes no keyterms: DeepInfra's Whisper has only a prompt, and even three names in it make it write them over and over in place of the talk. */
+async function askWhisper(env, audio, { language = null } = {}) {
   const form = new FormData();
   form.set("model", WHISPER_MODEL);
   if (language) form.set("language", language);
   form.set("response_format", "verbose_json");
   form.append("timestamp_granularities[]", "word");
   form.append("timestamp_granularities[]", "segment");
-  // Whisper has no keyterms; words in its prompt are heard more readily.
-  if (keyterms.length) form.set("prompt", keyterms.join(", ").slice(0, 800));
   form.set("file", audio, "audio.wav");
   let answer;
   try {
@@ -544,7 +547,7 @@ async function askWhisper(env, audio, { keyterms = [], language = null } = {}) {
   const payload = await answer.json().catch(() => null);
   if (answer.ok && payload) return { segments: whisperTranscript(payload), whisper: true };
   console.error(`transcribe: DeepInfra answered ${answer.status}: ${errorOf(payload) ?? "no detail"}`);
-  if (refusedLanguage(language, answer.status)) return askWhisper(env, audio, { keyterms });
+  if (refusedLanguage(language, answer.status)) return askWhisper(env, audio);
   return { status: 502, error: "Captions aren't available right now. Try again in a moment." };
 }
 
@@ -717,29 +720,35 @@ export function toTranscript(payload) {
   return segments;
 }
 
-/** Words the person fixed before, sent as a URI-encoded JSON list. Anything malformed is no words. */
 /** The spoken language a stream says it's in, such as Twitch's "en" or YouTube's "en-US", as a code both models know; null otherwise. */
 function languageOf(header) {
   const code = typeof header === "string" ? header.trim().toLowerCase().split(/[-_]/)[0] : "";
   return LANGUAGES.has(code) ? code : null;
 }
 
-const hintsOf = (req) => ({ keyterms: keytermsOf(req.headers["x-caption-words"]), language: languageOf(req.headers["x-caption-language"]) });
+const hintsOf = (req) => ({ keyterms: keytermsOf(req.headers["x-caption-words"], req.headers["x-caption-about"]), language: languageOf(req.headers["x-caption-language"]) });
 
-export function keytermsOf(header) {
+/** A header holding a URI-encoded JSON list; anything malformed is an empty one. */
+function listOf(header) {
   if (typeof header !== "string" || header.length === 0 || header.length > 16_384) return [];
-  let list;
   try {
-    list = JSON.parse(decodeURIComponent(header));
+    const list = JSON.parse(decodeURIComponent(header));
+    return Array.isArray(list) ? list : [];
   } catch {
     return [];
   }
-  if (!Array.isArray(list)) return [];
+}
+
+/**
+ * What to listen for: `words` the person fixed before, then those of the game the video is of. `about` is what says
+ * which, the surest first: its category, its title, its file's name.
+ */
+export function keytermsOf(words, about) {
   const seen = new Set();
   const terms = [];
-  for (const item of list) {
+  for (const item of [...listOf(words), ...gameWords(listOf(about))]) {
     const term = typeof item === "string" ? item.replace(/\s+/g, " ").trim() : "";
-    if (!term || term.length > MAX_KEYTERM_CHARS || seen.has(term.toLowerCase())) continue;
+    if (!term || term.length > MAX_KEYTERM_CHARS || NOT_A_KEYTERM.test(term) || seen.has(term.toLowerCase())) continue;
     seen.add(term.toLowerCase());
     terms.push(term);
     if (terms.length === MAX_KEYTERMS) break;

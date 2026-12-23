@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { PassThrough } from "node:stream";
 
+import { gameWords } from "./games.mjs";
 import { handleTranscribe, handleUsage, json, keytermsOf, queued, Refused, saveBody, wavSeconds, whisperTranscript } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
@@ -662,7 +663,7 @@ test("each word keeps who said it and whether Scribe was sure, and a new voice s
 test("words the person fixed before go to ElevenLabs as keyterms, and none are sent without them", async () => {
   const run = await setup({ level: 2 });
   try {
-    const fixed = encodeURIComponent(JSON.stringify(["Hookah", "hookah", "Çok güzel", "x".repeat(51), 7]));
+    const fixed = encodeURIComponent(JSON.stringify(["Hookah", "hookah", "Çok güzel", "x".repeat(51), "one two three four five six", "<3", 7]));
     assert.equal((await send(run.url, tokenFor("terms"), 2, { "X-Caption-Words": fixed })).status, 200);
     assert.equal((await send(run.url, tokenFor("terms"), 2)).status, 200);
     assert.deepEqual(run.fake.forms[0].getAll("keyterms"), ["Hookah", "Çok güzel"]);
@@ -670,6 +671,32 @@ test("words the person fixed before go to ElevenLabs as keyterms, and none are s
     assert.deepEqual(run.fake.forms[1].getAll("keyterms"), []);
   } finally {
     await run.close();
+  }
+});
+
+test("a video of a game is listened to for that game's words, after the person's own", async () => {
+  const run = await setup({ level: 2 });
+  const about = (...names) => ({ "X-Caption-About": encodeURIComponent(JSON.stringify(names)) });
+  try {
+    const heardFor = async (headers) => {
+      assert.equal((await send(run.url, tokenFor("games"), 2, headers)).status, 200);
+      return run.fake.forms.at(-1).getAll("keyterms");
+    };
+    const valorant = await heardFor({ ...about("VALORANT", "back to League of Legends soon"), "X-Caption-Words": encodeURIComponent('["Tarzaned","raze"]') });
+    assert.deepEqual(valorant.slice(0, 3), ["Tarzaned", "raze", "Jett"]);
+    assert.ok(!valorant.includes("Raze") && !valorant.includes("ganked"), "each word once, and the category decides over the title");
+    assert.ok((await heardFor(about("Just Chatting", "League of Legends with viewers"))).includes("ganked"), "a category that's no game leaves it to the title");
+    assert.deepEqual(await heardFor(about("Just Chatting", "Physics 2.mp4", 7)), [], "nothing is paid for when it names no game");
+  } finally {
+    await run.close();
+  }
+});
+
+test("every game's words are ones ElevenLabs takes: it refuses the whole clip over one that isn't", () => {
+  for (const game of ["VALORANT", "League of Legends", "Dota 2", "Deadlock", "Counter-Strike", "Overwatch", "Marvel Rivals", "Apex Legends", "Fortnite", "Call of Duty: Warzone", "Rainbow Six Siege", "Rocket League"]) {
+    const words = gameWords([game]);
+    assert.ok(words.length > 20 && words.length <= 400, game);
+    for (const word of words) assert.ok(word && word.length <= 50 && word.split(" ").length <= 5 && !/[<>{}[\]\\]/.test(word), `${game}: ${word}`);
   }
 });
 
@@ -717,7 +744,7 @@ test("a malformed or oversized keyterm list is no keyterms", () => {
   assert.deepEqual(keytermsOf("%E0%A4%A"), []);
   assert.deepEqual(keytermsOf(encodeURIComponent('{"a":1}')), []);
   assert.deepEqual(keytermsOf("x".repeat(20_000)), []);
-  assert.equal(keytermsOf(encodeURIComponent(JSON.stringify(Array.from({ length: 300 }, (_, i) => `word${i}`)))).length, 100);
+  assert.equal(keytermsOf(encodeURIComponent(JSON.stringify(Array.from({ length: 900 }, (_, i) => `word${i}`)))).length, 500);
 });
 
 test("once this month's ElevenLabs credits are spent, clips are heard by Whisper and counted the same", async () => {
@@ -733,7 +760,7 @@ test("once this month's ElevenLabs credits are spent, clips are heard by Whisper
     assert.deepEqual(body, [{ text: "Hello.", words: [{ text: "Hello.", start: 0, end: 0.5 }] }]);
     assert.equal(run.fake.heard, 0);
     assert.equal(run.fake.whisperForms[0].get("model"), "openai/whisper-large-v3-turbo");
-    assert.match(run.fake.whisperForms[0].get("prompt"), /Tarzaned/);
+    assert.equal(run.fake.whisperForms[0].get("prompt"), null, "names in Whisper's prompt make it repeat them in place of the talk");
     assert.equal(run.fake.usage.get("whisper"), 60);
   } finally {
     await run.close();
