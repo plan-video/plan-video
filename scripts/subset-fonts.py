@@ -7,7 +7,8 @@
 Each typeface is declared twice in apps/web/src/index.css: a small Latin file
 for the characters the site writes in, and the whole font for everything else,
 split by unicode-range so a page downloads the whole font only when it shows a
-character outside LATIN. Both fonts are under the SIL Open Font License without
+character outside LATIN that the font has: an emoji or a Japanese character would
+otherwise fetch 340 KB that can't draw it. Both fonts are under the SIL Open Font License without
 a Reserved Font Name, so the subsets keep their names.
 
 It also cuts Inter's Latin file down to single weights, 400 and 500, keeping the
@@ -58,15 +59,15 @@ def css_range(ranges):
     return ", ".join(f"U+{a:04X}" if a == b else f"U+{a:04X}-{b:04X}" for a, b in ranges)
 
 
-def rest(ranges, top=0x10FFFF):
-    """Every code point LATIN leaves out, for the whole font's unicode-range."""
-    out, start = [], 0
-    for a, b in sorted(ranges):
-        if a > start:
-            out.append((start, a - 1))
-        start = b + 1
-    if start <= top:
-        out.append((start, top))
+def rest(ranges, font):
+    """The characters of `font` that LATIN leaves out, for the whole font's unicode-range. Gaps of up to 8 it can't draw are kept in, for a shorter list."""
+    latin = {code for a, b in ranges for code in range(a, b + 1)}
+    out = []
+    for code in sorted(set(font.getBestCmap()) - latin):
+        if out and code - out[-1][1] <= 9 and not latin & set(range(out[-1][1], code)):
+            out[-1][1] = code
+        else:
+            out.append([code, code])
     return out
 
 
@@ -107,7 +108,8 @@ def main():
         font.save(out)
         print(f"{out.name}: {out.stat().st_size // 1024} KB")
     print(f"\nLatin files:  unicode-range: {css_range(LATIN)};")
-    print(f"Whole fonts:  unicode-range: {css_range(rest(LATIN))};")
+    for source, _, _ in JOBS:
+        print(f"{source}:  unicode-range: {css_range(rest(LATIN, TTFont(FONTS / source)))};")
 
 
 if __name__ == "__main__":
