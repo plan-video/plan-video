@@ -554,6 +554,11 @@ export function captionShown(id: PlatformId, caption: string, platforms: readonl
   return id !== "youtube" && !caption.trim() && platforms.includes("youtube") ? youtubeTitle.trim() : caption;
 }
 
+/** With YouTube picked the name goes in its title, which the other networks say while the caption is empty. */
+export function nameFillsCaption(platforms: readonly PlatformId[]): boolean {
+  return !platforms.length || (!platforms.includes("youtube") && platforms.some((id) => !socialPlatform(id).title));
+}
+
 export function platformTitle(settings: PlatformSettings, id: PlatformId): string {
   if (id === "youtube") return settings.youtube.title;
   if (id === "pinterest") return settings.pinterest.title;

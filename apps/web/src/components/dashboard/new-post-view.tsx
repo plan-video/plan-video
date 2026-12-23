@@ -126,6 +126,7 @@ import {
   hashtagCount,
   captionShown,
   listNames,
+  nameFillsCaption,
   picturesOut,
   platformTitle,
   platformsFor,
@@ -317,8 +318,13 @@ const availablePlatforms = (): PlatformId[] =>
 
 const captionFor = (id: PlatformId) => post.overrides[id] ?? post.caption;
 const signatureText = () => (post.signature && post.kind !== "story" ? vaultSignature()?.body : undefined);
-const finalCaption = (id: PlatformId) => appendSignature(captionFor(id), signatureText());
-const sentCaption = (id: PlatformId) => captionShown(id, finalCaption(id), post.platforms, post.settings.youtube.title);
+const orTitle = (id: PlatformId, caption: string) => captionShown(id, caption, post.platforms, post.settings.youtube.title);
+/** A signature would hide the empty caption from the publisher, so the title goes in ahead of it here. */
+const finalCaption = (id: PlatformId) => {
+  const signature = signatureText();
+  return signature ? appendSignature(orTitle(id, captionFor(id)), signature) : captionFor(id);
+};
+const sentCaption = (id: PlatformId) => orTitle(id, finalCaption(id));
 const ownCaptions = () =>
   Object.fromEntries(post.platforms.filter((id) => id !== "youtube").map((id) => [id, finalCaption(id)]));
 
@@ -427,8 +433,7 @@ function dropProjectVideo() {
 /** The media whose file name fills the caption, while that caption is left as it was filled. */
 let named: { file: File; name: string } | null = null;
 
-/** YouTube and Pinterest get the name as a title, so their caption stays empty. */
-const captionWantsName = () => !post.platforms.length || post.platforms.some((id) => !socialPlatform(id).title);
+const captionWantsName = () => nameFillsCaption(post.platforms);
 
 /** The file's name goes in the titles and caption, never over words the person wrote. */
 function nameAfterMedia(before: PostMedia | undefined, after: PostMedia | undefined) {
