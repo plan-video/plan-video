@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { clipPlatforms, xLength } from "./social";
+import { captionShown, clipPlatforms, nameFillsCaption, xLength, type PlatformId } from "./social";
 import { fileTitle, postableExport } from "./social-media";
 
 describe("postableExport", () => {
@@ -73,5 +73,22 @@ describe("clipPlatforms", () => {
   it("keeps every connected network when none of them is a short-video one", () => {
     expect(clipPlatforms(["x", "facebook"])).toEqual(["x", "facebook"]);
     expect(clipPlatforms([])).toEqual([]);
+  });
+});
+
+describe("a file's name on a new post", () => {
+  /** What the network says once the video's name is filled in and only the YouTube title is rewritten. */
+  const said = (id: PlatformId, platforms: PlatformId[]) => captionShown(id, nameFillsCaption(platforms) ? "NIS 1812" : "", platforms, "Notre clan");
+
+  it("never stands in for the YouTube title on the other networks", () => {
+    expect(said("tiktok", ["tiktok", "youtube"])).toBe("Notre clan");
+    expect(said("instagram", ["youtube", "instagram", "pinterest"])).toBe("Notre clan");
+  });
+
+  it("fills the caption when no YouTube title can", () => {
+    expect(said("tiktok", ["tiktok"])).toBe("NIS 1812");
+    expect(said("tiktok", ["tiktok", "pinterest"])).toBe("NIS 1812");
+    expect(nameFillsCaption([])).toBe(true);
+    expect(nameFillsCaption(["pinterest"])).toBe(false);
   });
 });
