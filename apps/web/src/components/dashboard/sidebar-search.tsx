@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
@@ -17,6 +17,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Command as CommandPrimitive, defaultFilter } from "cmdk-solid";
+import { cx } from "@/lib/cva";
 import { isInputTarget } from "@/utils";
 
 import { rankMatches } from "./search-rank";
@@ -76,7 +77,8 @@ function searchValue(page: SearchPage) {
   const also = page.also ?? "";
   const english = `${page.name} ${page.section} ${also}`;
   const shown = `${t(page.name)} ${t(page.section)} ${also && t(also)}`;
-  return shown === english ? english : `${shown} ${english}`;
+  // Trimmed, as cmdk-solid trims the picked value it's compared with.
+  return (shown === english ? english : `${shown} ${english}`).trim();
 }
 
 type DashboardSidebarSearchProps = {
@@ -86,7 +88,11 @@ type DashboardSidebarSearchProps = {
 
 export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
   const [open, setOpen] = createSignal(false);
+  const [built, setBuilt] = createSignal(false);
   const [query, setQuery] = createSignal("");
+  const [picked, setPicked] = createSignal("");
+  let input: HTMLInputElement | undefined;
+  let list: HTMLDivElement | undefined;
 
   const sections = () => {
     const groups: { label: string; items: SearchPage[] }[] = [];
@@ -98,6 +104,12 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
     return groups;
   };
 
+  const show = () => {
+    // On its own first, so the box is there to focus.
+    setBuilt(true);
+    setOpen(true);
+  };
+
   const choose = (view: DashboardView) => {
     setOpen(false);
     props.onNavigate(view);
@@ -107,7 +119,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setOpen(true);
+        show();
         return;
       }
       // "/" belongs to the page: it jumps to the page's own search box, when it has one.
@@ -120,14 +132,30 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+
+    // Built while the page is idle and hidden between uses: building the rows on the press delays opening.
+    const build = () => setBuilt(true);
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(build, { timeout: 4000 });
+      onCleanup(() => window.cancelIdleCallback(idle));
+    } else {
+      const timer = window.setTimeout(build, 1500);
+      onCleanup(() => window.clearTimeout(timer));
+    }
   });
 
-  createEffect(() => {
-    if (!open()) return setQuery("");
-    queueMicrotask(() => {
-      document.querySelector<HTMLInputElement>("[data-slot=command-input]")?.focus();
-    });
-  });
+  createEffect(
+    on(open, (now, before) => {
+      if (now) {
+        setPicked(searchValue(OPEN_PAGES[0]!));
+        input?.focus();
+      } else if (before) {
+        input?.blur();
+        setQuery("");
+        if (list) list.scrollTop = 0;
+      }
+    }),
+  );
 
   return (
     <>
@@ -136,7 +164,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
         aria-label={t("Search")}
         aria-keyshortcuts="Meta+K"
         class="flex h-7 w-[364px] max-w-[36vw] items-center rounded-md border border-(--plane-border-subtle-1) bg-(--plane-layer-2) p-2 text-left outline-none transition-colors duration-200 hover:bg-(--plane-layer-2-hover) focus-ring max-md:size-9 max-md:justify-center max-md:border-0 max-md:bg-transparent"
-        onClick={() => setOpen(true)}
+        onClick={show}
       >
         <PlaneIcon name="search" class="mr-2 size-3.5 text-(--plane-text-placeholder) max-md:mr-0 max-md:size-5 max-md:text-(--plane-text-secondary)" />
         <span class="min-w-0 flex-1 truncate text-sm text-(--plane-text-placeholder) max-md:hidden">{props.placeholder ?? t("Search")}</span>
@@ -149,19 +177,22 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
         </Kbd>
       </button>
 
-      <Show when={open()}>
+      <Show when={built()}>
         <Portal>
           <button
             type="button"
             aria-label={t("Close search")}
-            class="fixed inset-0 z-[200] cursor-default"
+            class={cx("fixed inset-0 z-[200] cursor-default", !open() && "invisible")}
             onClick={() => setOpen(false)}
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t("Search")}
-            class="fixed top-1 left-1/2 z-[201] flex w-[min(100%-2rem,574px)] -translate-x-1/2 flex-col overflow-hidden no-depth rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-surface-1) text-(--plane-text-primary) outline-none animate-in fade-in-0 zoom-in-[0.98]"
+            class={cx(
+              "fixed top-1 left-1/2 z-[201] flex w-[min(100%-2rem,574px)] -translate-x-1/2 flex-col overflow-hidden no-depth rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-surface-1) text-(--plane-text-primary) outline-none",
+              !open() && "invisible",
+            )}
             onKeyDown={(event) => {
               if (event.key === "Escape") setOpen(false);
             }}
@@ -169,11 +200,14 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
             <Command
               shouldFilter={false}
               loop
+              value={picked()}
+              onValueChange={setPicked}
               class="flex max-h-[min(80vh,30rem)] flex-col overflow-hidden rounded-none bg-transparent"
             >
               <div class="flex h-10 shrink-0 items-center gap-2 border-b border-(--plane-border-subtle) px-3">
                 <PlaneIcon name="search" class="size-3.5 text-(--plane-text-placeholder)" />
                 <CommandPrimitive.Input
+                  ref={input}
                   data-slot="command-input"
                   value={query()}
                   onValueChange={setQuery}
@@ -182,7 +216,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
                 />
                 <Kbd class="h-5 bg-(--plane-layer-3) px-1.5 text-xxs text-(--plane-text-tertiary)">esc</Kbd>
               </div>
-              <CommandList class="max-h-none flex-1 scroll-py-2 px-2 pt-1 pb-3">
+              <CommandList ref={list} class="max-h-none flex-1 scroll-py-2 px-2 pt-1 pb-3">
                 <CommandEmpty class="py-8 text-sm text-(--plane-text-placeholder)">{t("No pages found")}</CommandEmpty>
                 <For each={sections()}>
                   {(group) => (
