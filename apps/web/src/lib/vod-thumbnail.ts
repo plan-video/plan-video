@@ -20,16 +20,20 @@ export const THUMB_H = 720;
 const MOST_BYTES = 2 * 1024 ** 2;
 
 export type Box = { x: number; y: number; w: number; h: number };
-export type ThumbPiece = "character" | "left" | "photo" | "words" | "badge";
+export type CharacterPiece = "character" | "character2" | "character3" | "character4" | "character5";
+export const CHARACTER_PIECES: readonly CharacterPiece[] = ["character", "character2", "character3", "character4", "character5"];
+export type ThumbPiece = CharacterPiece | "left" | "photo" | "words" | "badge";
 /** Bottom to top, as they're drawn and picked on the canvas. */
-export const PIECES: readonly ThumbPiece[] = ["character", "left", "photo", "words", "badge"];
+export const PIECES: readonly ThumbPiece[] = [...CHARACTER_PIECES, "left", "photo", "words", "badge"];
 /** Pieces that are pictures, which can be flipped and outlined. */
-const PICTURES: readonly ThumbPiece[] = ["character", "left", "photo"];
+const PICTURES: readonly ThumbPiece[] = [...CHARACTER_PIECES, "left", "photo"];
 
 export type Game = "lol" | "valorant" | "deadlock";
 export const GAMES: readonly Game[] = ["lol", "valorant", "deadlock"];
 /** A game's character as a design keeps it: `art` is the picture drawn. */
 export type ThumbCharacter = { game: Game; id: string; art: string };
+/** Each keeps its piece while others come and go, so nobody jumps to another's place. */
+export type ThumbCharacters = Partial<Record<CharacterPiece, ThumbCharacter>>;
 
 export type ThumbDesign = {
   version: 2;
@@ -42,8 +46,8 @@ export type ThumbDesign = {
   /** A photo's picture id, NO_PHOTO for none, or null to take the channel's photos in turn. */
   photo: string | null;
   left: string | null;
-  /** A League champion, a Valorant agent or a Deadlock hero. */
-  character: ThumbCharacter | null;
+  /** League champions, Valorant agents and Deadlock heroes. */
+  characters: ThumbCharacters;
   background: ThumbSource;
   /** A second picture on the left, the background then only filling the right; null for one picture across. */
   split: ThumbSplit | null;
@@ -158,6 +162,10 @@ export const SWATCHES = ["#ec4899", "#ef4444", "#f97316", "#facc15", "#22c55e", 
 /** Where the design puts each piece until it's moved. */
 export const PLACES: Record<ThumbPiece, Box> = {
   character: { x: 0, y: 0, w: 400, h: 728 },
+  character2: { x: 440, y: 0, w: 400, h: 728 },
+  character3: { x: 220, y: 0, w: 400, h: 728 },
+  character4: { x: 880, y: 0, w: 400, h: 728 },
+  character5: { x: 660, y: 0, w: 400, h: 728 },
   left: { x: 110, y: 120, w: 520, h: 600 },
   photo: { x: 620, y: 30, w: 680, h: 690 },
   words: { x: 64, y: 380, w: 860, h: 300 },
@@ -178,7 +186,7 @@ export function keptOn(box: Box, drawn: Box): Box {
 }
 
 export function defaultDesign(): ThumbDesign {
-  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, character: null, background: { at: 0.5 }, boxes: {}, text: { ...DEFAULT_TEXT }, outline: "none", flipped: [], backdrop: { ...DEFAULT_BACKDROP }, split: null, badge: "", badgeColor: "red", border: null };
+  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, characters: {}, background: { at: 0.5 }, boxes: {}, text: { ...DEFAULT_TEXT }, outline: "none", flipped: [], backdrop: { ...DEFAULT_BACKDROP }, split: null, badge: "", badgeColor: "red", border: null };
 }
 
 const share = (value: unknown, least: number, most: number, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, value)) : fallback);
@@ -231,19 +239,48 @@ function textOf(saved: unknown): ThumbText {
   };
 }
 
+function charactersOf(saved: unknown): ThumbCharacters {
+  const found = saved && typeof saved === "object" ? (saved as Partial<Record<CharacterPiece, Partial<ThumbCharacter> | null>>) : {};
+  return Object.fromEntries(
+    CHARACTER_PIECES.flatMap((piece) => {
+      const one = found[piece];
+      return one && typeof one.id === "string" && typeof one.art === "string" && GAMES.includes(one.game as Game) ? [[piece, { game: one.game, id: one.id, art: one.art }]] : [];
+    }),
+  );
+}
+
+/** The piece `one` is on, if it's on the thumbnail. */
+export const pieceOf = (characters: ThumbCharacters, one: Pick<ThumbCharacter, "game" | "id">): CharacterPiece | undefined =>
+  CHARACTER_PIECES.find((piece) => characters[piece]?.game === one.game && characters[piece]?.id === one.id);
+
+/** The first piece without a character, or undefined when there's no room for another. */
+export const freePiece = (characters: ThumbCharacters): CharacterPiece | undefined => CHARACTER_PIECES.find((piece) => !characters[piece]);
+
+/** What takes `piece` off the thumbnail; where it stood is kept for what's put there next. */
+export function withoutPiece(design: ThumbDesign, piece: ThumbPiece): Partial<ThumbDesign> {
+  if (piece === "photo") return { photo: NO_PHOTO };
+  if (piece === "left") return { left: null };
+  if (piece === "words") return { big: "", line: "" };
+  if (piece === "badge") return { badge: "" };
+  const characters = { ...design.characters };
+  delete characters[piece];
+  return { characters };
+}
+
 /** A channel's saved thumbnail as this design; anything saved before it starts again from the default. */
 export function designOf(saved: unknown): ThumbDesign {
-  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign> & { champion?: string | null; boxes?: { champion?: Box } }) : {};
-  const { champion, ...design } = found;
+  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign> & { champion?: string | null; character?: ThumbCharacter | null; boxes?: { champion?: Box } }) : {};
+  const { champion, character, ...design } = found;
   const boxes: Partial<Record<ThumbPiece | "champion", Box>> = { ...(found.boxes ?? {}) };
   // Saved before other games: a League champion's id, and its box under "champion".
   if (boxes.champion) boxes.character ??= boxes.champion;
   delete boxes.champion;
-  const character = design.character ?? (champion ? { game: "lol" as const, id: champion, art: championArt(champion) } : null);
+  // Saved before there could be several: the one character, or the League champion's id.
+  const only = character ?? (champion ? { game: "lol" as const, id: champion, art: championArt(champion) } : null);
   return {
     ...defaultDesign(),
     ...design,
-    character,
+    characters: charactersOf(design.characters ?? { character: only }),
     boxes,
     text: textOf(design.text),
     outline: design.outline === "white" || design.outline === "color" ? design.outline : "none",
@@ -704,10 +741,16 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   const peekSplit = input.peekSplit ?? null;
   const pictureOf = (source: ThumbSource, peeked: ThumbPeek | null) =>
     peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? input.sources.picture(source.picture) : input.sources.frame(source.at)).catch(() => null).then((url) => (url ? imageOf(url) : null));
-  const [background, beside, character, left, face] = await Promise.all([
+  const [background, beside, characters, left, face] = await Promise.all([
     pictureOf(design.background, peek),
     design.split ? pictureOf(design.split.source, peekSplit) : null,
-    design.character ? imageOf(design.character.art).then((image) => (image && design.character?.game !== "lol" ? trimmed(image) : image)) : null,
+    Promise.all(
+      CHARACTER_PIECES.map(async (piece) => {
+        const one = design.characters[piece];
+        const image = one ? await imageOf(one.art) : null;
+        return one && image && { piece, painting: one.game === "lol", image: one.game === "lol" ? image : trimmed(image) };
+      }),
+    ),
     design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
     thumbFontsReady(design.badge.trim() ? [design.text.bigFont, design.text.lineFont, BADGE_FONT] : [design.text.bigFont, design.text.lineFont]),
@@ -744,19 +787,21 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
     context.fillRect(0, 0, THUMB_W, THUMB_H);
   }
 
-  if (character && design.character?.game !== "lol") {
-    const at = standing(character, boxOf("character"));
-    drawCutout(context, character, at, flipped("character"), edge);
-    placed.character = at;
-  } else if (character) {
+  for (const character of characters) {
+    if (!character) continue;
+    const at = standing(character.image, boxOf(character.piece));
+    placed[character.piece] = at;
+    if (!character.painting) {
+      drawCutout(context, character.image, at, flipped(character.piece), edge);
+      continue;
+    }
     // League's loading art is a painting, not a cut-out: fade its sides into the background.
-    const at = standing(character, boxOf("character"));
     const art = document.createElement("canvas");
     art.width = Math.max(1, Math.round(at.w));
     art.height = Math.max(1, Math.round(at.h));
     const paint = art.getContext("2d");
     if (paint) {
-      paint.drawImage(character, 0, 0, art.width, art.height);
+      paint.drawImage(character.image, 0, 0, art.width, art.height);
       paint.globalCompositeOperation = "destination-in";
       const across = paint.createLinearGradient(0, 0, art.width, 0);
       across.addColorStop(0, "rgb(0 0 0 / 0.35)");
@@ -765,9 +810,8 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
       across.addColorStop(1, "rgb(0 0 0 / 0)");
       paint.fillStyle = across;
       paint.fillRect(0, 0, art.width, art.height);
-      drawCutout(context, art, at, flipped("character"), null);
+      drawCutout(context, art, at, flipped(character.piece), null);
     }
-    placed.character = at;
   }
   if (left) {
     const at = standing(left, boxOf("left"));

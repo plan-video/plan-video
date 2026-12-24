@@ -10,6 +10,7 @@ import Plus from "lucide-solid/icons/plus";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Search from "lucide-solid/icons/search";
 import Shuffle from "lucide-solid/icons/shuffle";
+import Trash from "lucide-solid/icons/trash";
 import Undo2 from "lucide-solid/icons/undo-2";
 import { For, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
@@ -27,6 +28,7 @@ import { CORNERS, SNAP, anchorOf, pulled, snapOf, type Corner } from "@/lib/thum
 import { clockOf, fillTemplate, uploadPicture } from "@/lib/vod-studio";
 import {
   BORDER_WIDTHS,
+  CHARACTER_PIECES,
   DEFAULT_BORDER,
   GAMES,
   MOST_ZOOM,
@@ -42,16 +44,20 @@ import {
   cutOutPhoto,
   dragVodThumb,
   drawVodThumb,
+  freePiece,
   gameOf,
   keptOn,
   leftsOf,
   loadCharacters,
   peekOf,
   photosOf,
+  pieceOf,
   thumbnailJpeg,
+  withoutPiece,
   type Backdrops,
   type Box,
   type Character,
+  type CharacterPiece,
   type Drawn,
   type Game,
   type ThumbBackdrop,
@@ -76,7 +82,7 @@ export const PICKED = "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-o
 export const ADD = "cursor-pointer border border-(--plane-border-subtle) bg-transparent";
 const CHARACTER_NAMES: Record<Game, string> = { lol: msg("Champion"), valorant: msg({ message: "Agent", context: "A Valorant character" }), deadlock: msg({ message: "Hero", context: "A Deadlock character" }) };
 const GAME_NAMES: Record<Game, string> = { lol: "League", valorant: "Valorant", deadlock: "Deadlock" };
-const PIECE_NAMES: Record<Exclude<ThumbPiece, "character">, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words"), badge: msg("Badge") };
+const PIECE_NAMES: Record<Exclude<ThumbPiece, CharacterPiece>, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words"), badge: msg("Badge") };
 const BADGES: { value: string; label: string }[] = [
   { value: "react", label: msg({ message: "React", context: "A label on a thumbnail: a video reacting to something" }) },
   { value: "news", label: msg({ message: "News", context: "A label on a thumbnail" }) },
@@ -298,7 +304,18 @@ export function ThumbnailEditor(props: {
   };
   const undo = () => travel(past, setPast, setFuture);
   const redo = () => travel(future, setFuture, setPast);
+  const remove = (piece: ThumbPiece) => {
+    setPicked(null);
+    change(withoutPiece(props.design, piece));
+  };
   const onShortcut = (event: KeyboardEvent) => {
+    if (event.key === "Delete" || event.key === "Backspace") {
+      const piece = picked();
+      const target = event.target as HTMLElement | null;
+      if (!piece || !placed()[piece] || dragging() || event.defaultPrevented || target?.isContentEditable || target?.closest?.("input, textarea")) return;
+      event.preventDefault();
+      return remove(piece);
+    }
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
     if ((event.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable='true']")) return;
     const key = event.key.toLowerCase();
@@ -527,19 +544,29 @@ export function ThumbnailEditor(props: {
     if (props.design.left === id) change({ left: null });
   };
 
-  const [game, setGame] = createSignal<Game>(props.design.character?.game ?? gameOf(props.input.facts.game) ?? "lol");
+  const [game, setGame] = createSignal<Game>(CHARACTER_PIECES.map((piece) => props.design.characters[piece]?.game).find(Boolean) ?? gameOf(props.input.facts.game) ?? "lol");
   const characters = settled(game, (one) => loadCharacters(one).catch(() => null), true);
   const [query, setQuery] = createSignal("");
-  const isPicked = (one: Character) => props.design.character?.game === one.game && props.design.character.id === one.id;
-  const pick = (one: Character | null) => change({ character: one && { game: one.game, id: one.id, art: one.art } });
-  // The one picked, then those named in the title, then everyone else.
+  const isPicked = (one: Character) => !!pieceOf(props.design.characters, one);
+  const full = () => !freePiece(props.design.characters);
+  const toggle = (one: Character) => {
+    const on = pieceOf(props.design.characters, one);
+    if (on) return change(withoutPiece(props.design, on));
+    const piece = freePiece(props.design.characters);
+    if (!piece) return;
+    change({ characters: { ...props.design.characters, [piece]: { game: one.game, id: one.id, art: one.art } } });
+    setPicked(piece);
+  };
+  // Those named in the title, then everyone else. Picking one never moves it, so the next is where it was.
   const listed = createMemo(() => {
     const list = characters() ?? [];
-    const first = [...list.filter(isPicked), ...charactersIn(props.suggest ?? "", list)];
-    const ordered = [...new Set([...first, ...list])];
+    const ordered = [...new Set([...charactersIn(props.suggest ?? "", list), ...list])];
     const words = query().trim().toLowerCase();
     return words ? ordered.filter((one) => one.name.toLowerCase().includes(words)) : ordered;
   });
+
+  const isCharacter = (piece: ThumbPiece): piece is CharacterPiece => (CHARACTER_PIECES as readonly ThumbPiece[]).includes(piece);
+  const nameOf = (piece: ThumbPiece) => (isCharacter(piece) ? CHARACTER_NAMES[props.design.characters[piece]?.game ?? game()] : PIECE_NAMES[piece]);
 
   // The background: a moment of the stream, peeked at from its storyboard while the strip is dragged.
   const board = settled(
@@ -864,14 +891,22 @@ export function ThumbnailEditor(props: {
             <div class="-m-1 max-h-[14.5rem] overflow-y-auto p-1">
               <div class="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5">
                 <Show when={!query()}>
-                  <button type="button" class={cx(CELL, "aspect-square", !props.design.character && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.character} title={t("None")} aria-label={t("None")} onClick={() => pick(null)}>
+                  <button type="button" class={cx(CELL, "aspect-square", !Object.keys(props.design.characters).length && cx(PICKED, "text-foreground"))} aria-pressed={!Object.keys(props.design.characters).length} title={t("None")} aria-label={t("None")} onClick={() => change({ characters: {} })}>
                     <Ban class="size-4" />
                   </button>
                 </Show>
                 <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 14 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
                   <For each={listed()} fallback={<p class="col-span-full py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
                     {(one) => (
-                      <button type="button" title={one.name} aria-label={one.name} aria-pressed={isPicked(one)} class={cx(CELL, "aspect-square", isPicked(one) && PICKED)} onClick={() => pick(one)}>
+                      <button
+                        type="button"
+                        title={full() && !isPicked(one) ? t("Up to {count} at a time", { count: CHARACTER_PIECES.length }) : one.name}
+                        aria-label={one.name}
+                        aria-pressed={isPicked(one)}
+                        disabled={full() && !isPicked(one)}
+                        class={cx(CELL, "aspect-square disabled:opacity-40", isPicked(one) && PICKED)}
+                        onClick={() => toggle(one)}
+                      >
                         <img src={one.icon} alt="" loading="lazy" class="size-full object-cover" draggable={false} />
                       </button>
                     )}
@@ -949,7 +984,7 @@ export function ThumbnailEditor(props: {
                 >
                   <Show when={picked() === piece}>
                     <span class="absolute -top-5 -left-px rounded bg-white px-1.5 text-[10px] leading-4 font-medium text-neutral-900">
-                      {t(piece === "character" ? CHARACTER_NAMES[props.design.character?.game ?? game()] : PIECE_NAMES[piece])}
+                      {t(nameOf(piece))}
                     </span>
                     <For each={CORNERS}>{(corner) => <CornerHandle corner={corner} onPointerDown={(event) => drag(event, piece, corner)} />}</For>
                   </Show>
@@ -974,6 +1009,9 @@ export function ThumbnailEditor(props: {
               </Show>
               <button type="button" class="h-6 rounded-md px-2 outline-none hover:bg-white/10 focus-ring" onClick={() => place(selected().piece, null)}>
                 {t("Reset")}
+              </button>
+              <button type="button" class="grid size-6 place-items-center rounded-md outline-none hover:bg-white/10 focus-ring" aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(selected().piece)}>
+                <Trash class="size-3.5" />
               </button>
             </div>
           )}

@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, gameOf, isLight, keptOn, peekOf, photoFor, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, freePiece, gameOf, isLight, keptOn, peekOf, photoFor, pieceOf, withoutPiece, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -16,13 +16,21 @@ describe("designOf", () => {
   });
 
   it("keeps what a saved design chose and fills in what it lacks", () => {
-    const design = designOf({ version: 2, big: "WIN", character: { game: "valorant", id: "a", art: "https://x/a.png" }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
-    expect(design).toMatchObject({ big: "WIN", character: { game: "valorant", id: "a" }, line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    const design = designOf({ version: 2, big: "WIN", characters: { character2: { game: "valorant", id: "a", art: "https://x/a.png" }, character3: { game: "chess", id: "b", art: "b" } }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    expect(design).toMatchObject({ big: "WIN", line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    expect(design.characters).toEqual({ character2: { game: "valorant", id: "a", art: "https://x/a.png" } });
+  });
+
+  it("keeps the one character of a design saved before there could be several", () => {
+    const jett = { game: "valorant", id: "jett", art: "https://x/jett.png" };
+    const design = designOf({ version: 2, character: jett, boxes: { character: { x: 5, y: 6, w: 7, h: 8 } }, flipped: ["character"] });
+    expect(design).toMatchObject({ characters: { character: jett }, boxes: { character: { x: 5, y: 6, w: 7, h: 8 } }, flipped: ["character"] });
+    expect(design).not.toHaveProperty("character");
   });
 
   it("keeps a League champion saved before other games, with where it was moved", () => {
     const design = designOf({ version: 2, champion: "Jhin", boxes: { champion: { x: 5, y: 6, w: 7, h: 8 } } });
-    expect(design.character).toMatchObject({ game: "lol", id: "Jhin", art: expect.stringContaining("/Jhin_0.jpg") });
+    expect(design.characters.character).toMatchObject({ game: "lol", id: "Jhin", art: expect.stringContaining("/Jhin_0.jpg") });
     expect(design.boxes).toEqual({ character: { x: 5, y: 6, w: 7, h: 8 } });
     expect(design).not.toHaveProperty("champion");
   });
@@ -35,6 +43,23 @@ describe("designOf", () => {
   it("never lets a saved font name reach a canvas's font as anything but a name", () => {
     const text = designOf({ version: 2, text: { bigFont: '"; 900 40px serif', lineFont: 12, slant: "no" } }).text;
     expect(text).toEqual(DEFAULT_TEXT);
+  });
+});
+
+describe("withoutPiece", () => {
+  const one = (id: string) => ({ game: "valorant" as const, id, art: id });
+  const design = { ...defaultDesign(), photo: "p1", left: "l1", badge: "REACT", characters: { character: one("a"), character2: one("b"), character3: one("c") } };
+
+  it("takes one character off and leaves the others where they stand, its place free for the next", () => {
+    const { characters } = withoutPiece(design, "character2");
+    expect(characters).toEqual({ character: one("a"), character3: one("c") });
+    expect(freePiece(characters!)).toBe("character2");
+    expect(pieceOf(characters!, one("c"))).toBe("character3");
+    expect(pieceOf(characters!, one("b"))).toBeUndefined();
+  });
+
+  it("takes a photo off for good, rather than going back to taking the channel's in turn", () => {
+    expect(photoFor({ ...design, ...withoutPiece(design, "photo") }, { photos: ["p1", "p2"], turn: 0 })).toBeNull();
   });
 });
 
