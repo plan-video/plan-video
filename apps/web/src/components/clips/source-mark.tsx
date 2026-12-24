@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { Show } from "solid-js";
+import { YouTubeBare } from "@/components/brand/youtube-icon";
 import { cx } from "@/lib/cva";
 
 export type Platform = "twitch" | "kick" | "youtube";
@@ -31,8 +33,15 @@ const GLYPH_INK: Record<Platform, string> = { twitch: "#9146FF", kick: "#53FC18"
 /** Just the platform's mark, in its brand colour. */
 export function SourceGlyph(props: { id: Platform; class?: string; plain?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" class={cx("shrink-0", props.class)} fill={props.plain ? "currentColor" : GLYPH_INK[props.id]} aria-hidden="true">
-      <path d={MARKS[props.id].path} />
-    </svg>
+    <Show
+      when={props.id === "youtube" && !props.plain}
+      fallback={
+        <svg viewBox="0 0 24 24" class={cx("shrink-0", props.class)} fill={props.plain ? "currentColor" : GLYPH_INK[props.id]} aria-hidden="true">
+          <path d={MARKS[props.id].path} />
+        </svg>
+      }
+    >
+      <YouTubeBare class={props.class} />
+    </Show>
   );
 }
