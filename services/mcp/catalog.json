@@ -983,7 +983,7 @@
     {
       "name": "save_vod_part",
       "title": "Cut a part",
-      "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+      "description": "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio until publish_vod_part sends it. A part is at most 12 hours long.",
       "inputSchema": {
         "type": "object",
         "properties": {

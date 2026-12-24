@@ -21,6 +21,8 @@ type DashboardPageHeaderProps = {
   nav?: JSX.Element;
   /** Gives the crumb's room to the page's controls on phones. */
   noPhoneCrumbs?: boolean;
+  /** Over a page of separate panels: no bar of its own, and type as small as theirs. */
+  bare?: boolean;
   children?: JSX.Element;
 };
 
@@ -29,8 +31,8 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
   const crumbs = () => props.crumbs ?? fromShell();
 
   return (
-    <header class="relative z-[18] flex h-11 w-full shrink-0 items-center gap-3 border-b border-(--plane-border-subtle) bg-(--plane-surface-1) pr-5 pl-[14px] max-md:gap-2 max-md:px-3">
-      <nav aria-label={t("Breadcrumb")} class={cx("flex min-w-0 shrink-0 items-center gap-0.5 max-md:shrink", props.noPhoneCrumbs && "max-md:hidden")}>
+    <header class={cx("relative z-[18] flex w-full shrink-0 items-center gap-3 max-md:gap-2 max-md:px-3", props.bare ? "h-9 bg-(--plane-canvas) px-1" : "h-11 border-b border-(--plane-border-subtle) bg-(--plane-surface-1) pr-5 pl-[14px]")}>
+      <nav aria-label={t("Breadcrumb")} class={cx("flex min-w-0 items-center gap-0.5 max-md:shrink", !props.bare && "shrink-0", props.noPhoneCrumbs && "max-md:hidden")}>
         <For each={crumbs()}>
           {(crumb, index) => (
             <>
@@ -39,7 +41,7 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
                   <PlaneIcon name="chevron-right" class="size-3.5" />
                 </span>
               </Show>
-              <DashboardCrumbItem crumb={crumb} last={index() === crumbs().length - 1} />
+              <DashboardCrumbItem crumb={crumb} last={index() === crumbs().length - 1} small={props.bare} />
             </>
           )}
         </For>
@@ -50,29 +52,29 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
   );
 }
 
-function DashboardCrumbItem(props: { crumb: DashboardCrumb; last: boolean }) {
+function DashboardCrumbItem(props: { crumb: DashboardCrumb; last: boolean; small?: boolean }) {
   const content = () => (
     <>
       <Show when={props.crumb.icon}>
-        {(icon) => <PlaneIcon name={icon()} class={cx("size-4", props.last ? "text-(--plane-text-secondary)" : "text-(--plane-text-tertiary)")} />}
+        {(icon) => <PlaneIcon name={icon()} class={cx(props.small ? "size-3.5" : "size-4", props.last ? "text-(--plane-text-secondary)" : "text-(--plane-text-tertiary)")} />}
       </Show>
-      <span class={cx("cap-centered max-w-[180px] truncate", props.last ? "text-(--plane-text-primary)" : "text-(--plane-text-secondary)")}>{props.crumb.label}</span>
+      <span class={cx("cap-centered truncate", props.small ? "max-w-[480px]" : "max-w-[180px]", props.last ? "text-(--plane-text-primary)" : "text-(--plane-text-secondary)")}>{props.crumb.label}</span>
     </>
   );
-  const base = "flex h-7 items-center gap-2 rounded-md px-1.5 text-sm leading-5 font-medium";
+  const base = () => cx("flex items-center rounded-md px-1.5 leading-5 font-medium", props.small ? cx("h-6 gap-1.5 text-[11px]", props.last ? "min-w-0" : "shrink-0") : "h-7 gap-2 text-sm");
 
   return (
     <Show
       when={props.crumb.onClick && !props.last}
       fallback={
-        <span aria-current={props.last ? "page" : undefined} class={base}>
+        <span aria-current={props.last ? "page" : undefined} class={base()}>
           {content()}
         </span>
       }
     >
       <button
         type="button"
-        class={cx(base, "outline-none press hover:bg-(--plane-layer-transparent-hover) focus-ring [&:hover_span]:text-(--plane-text-primary)")}
+        class={cx(base(), "outline-none press hover:bg-(--plane-layer-transparent-hover) focus-ring [&:hover_span]:text-(--plane-text-primary)")}
         onClick={() => props.crumb.onClick?.()}
       >
         {content()}

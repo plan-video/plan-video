@@ -629,6 +629,15 @@ export function DashboardCardPreview(props: DashboardCardPreviewProps) {
   );
 }
 
+/** Over a card's picture while it's pointed at: what pressing the card does. */
+export function CardAction(props: { label: string; small?: boolean }) {
+  return (
+    <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none pointer-coarse:hidden" aria-hidden="true">
+      <span class={cx("flex items-center rounded-md bg-white font-semibold whitespace-nowrap text-black", props.small ? "h-6 px-2 text-[10px]" : "h-8 px-3.5 text-xs")}>{props.label}</span>
+    </span>
+  );
+}
+
 type DashboardCardMetaProps = {
   title: string;
   subtitle?: string;

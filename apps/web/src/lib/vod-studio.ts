@@ -239,8 +239,11 @@ export function broadcastDetail(vod: string): Promise<BroadcastDetail> {
 export const playsStreams = () => typeof document !== "undefined" && document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "";
 
 /** The broadcast's 1080p playlist on Twitch (or the nearest below), for a <video> to play straight from there. One still live plays through services/clips, as far as it's got. */
-export async function playlistOf(vod: string): Promise<string> {
-  return ((await (await clips(`play?${new URLSearchParams({ vod })}`)).json()) as { url: string }).url;
+export const playlistOf = (vod: string): Promise<string> => playlistAt(vod, 1080);
+
+/** The broadcast's playlist up to `lines` tall, or the nearest Twitch has. */
+export async function playlistAt(vod: string, lines: number): Promise<string> {
+  return ((await (await clips(`play?${new URLSearchParams({ vod, lines: String(lines) })}`)).json()) as { url: string }).url;
 }
 
 const frames = new Map<string, Promise<string>>();

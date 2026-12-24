@@ -10,50 +10,51 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
     Type your Twitch channel's name or paste its link, pick the YouTube channel under **Sent to**, and press the arrow. You can add up to 10 Twitch channels, each with its own settings: switch between them at the top right, and **+** adds another.
   </Step>
   <Step title="Pick how streams are split">
-    In **Settings → VOD Studio** (or the settings button at VOD Studio's top right), choose how each stream is split, and the title, description, visibility and thumbnail each video starts with. Turn on **Automatic replays** to have each new stream wait in **To publish** once it ends.
+    In **Settings → VOD Studio** (or the settings button at VOD Studio's top right), choose how each stream is split, and the title, description, visibility and thumbnail each video starts with. Turn on **Automatic replays** to have each new stream split and waiting for you once it ends.
   </Step>
 </Steps>
 
 ## Publish a stream
 
-**To publish** lists what's waiting to go out, grouped by stream: its parts. Once a stream has been heard, its [moments](#moments) not yet made into a video sit under its parts, under **Found in this stream**, with the bar to ask for another. Press a part's picture to change where it starts and ends (see [Cut a stream yourself](#cut-a-stream-yourself)), or press **Publish** on it and it opens in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
+**Streams** lists the channel's past broadcasts on Twitch. Each card says what's waiting in it, such as **2 to publish**, and warns you when Twitch is about to delete the stream. Press one to open it: the stream plays in the middle with its timeline under it, the channel's other streams are on the left, and its **Videos**, **Moments** and **Chat** are on the right.
+
+A stream that hasn't been split yet starts with **Split this stream** (see [Split and cut a stream](#split-and-cut-a-stream)). Once it has videos, point at one to play it, or press it to open it. **Publish** opens it in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
 - **Auto-schedule** gives it the next free time in your posting times. Parts already on their way keep their times.
 - **Schedule** puts it up at a day and time you pick.
 - **Post now** sends it as soon as it's cut from the stream, usually within half an hour.
 
-A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. While it uploads, its post on the [calendar](/docs/calendar) shows how much of it YouTube has so far. Press **×** to dismiss a part you don't want, and **Dismiss all** to clear a stream. **Dismissed** shows them again, and **Bring back** returns one.
+A video is cut from Twitch straight away and uploaded to YouTube as private a few hours before its time, so even a long stream is ready when it goes public. While it uploads, its post on the [calendar](/docs/calendar) shows how much of it YouTube has so far. The crossed-out eye beside **Publish** dismisses a video you don't want, and **⋯ → Dismiss all**, at the bottom, clears the stream. **Dismissed**, under the videos, shows them again, and **Bring back** returns one.
 
-While a part waits to be cut, **Stop** takes it back. Once it's cut, it leaves To publish and becomes a post on your [calendar](/docs/calendar) like any other. It stays on its stream's page, where its card says whether it's scheduled or posted, and **Open post** shows the post right there, to remove it or share it, and **Download** under **…** saves the cut video until shortly after it goes out.
+While a part waits to be cut, **Stop** takes it back. Once it's cut, it becomes a post on your [calendar](/docs/calendar) like any other. It stays in its stream's **Videos**, where its card says when it goes out or that it has. Press it for **Open post**, which shows the post right there, to remove it or share it, and **Download**, which saves the cut video until shortly after it goes out.
 
 ### Knowing when it's done
 
 Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
 
 - **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
-- **A new stream to review**, once a channel with **Automatic replays** has a new stream heard and its parts wait in **To publish**: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+- **A new stream to review**, once a channel with **Automatic replays** has a new stream heard and its videos are ready to publish: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
 
-## Cut a stream yourself
+## Split and cut a stream
 
-**Streams** lists your channel's past broadcasts on Twitch, and warns you when Twitch is about to delete one. Click one to open it. The bar across the top shows the stream's categories, from Twitch's chapters, with its parts above them.
-
-- Under **Split this stream** beside the videos, **Whole**, **By category** and **Every few hours** each show how the stream would be split, with the chapters underneath. Pick **Custom** at the bottom of the hours list to choose each video's length yourself, say an hour, then 30 minutes, then two hours: whatever is left of the stream becomes the last video. **Use these parts** keeps them, and **Split again** splits it afresh, keeping parts already on their way or sent.
-- Press a video's picture to open it, to change where it starts and ends or put the chat on it. Before you've picked **Use these parts**, opening one, or pressing **Publish** under it, keeps the split you're looking at. **Publish** there or under a video opens it in New post. The stream plays there with its chat beside it, as it went, up to where the video is. Drag the blue handles on the frames under the video, drag the part by its middle to move it, or type a time beside **Start** and **End**. The arrow beside each sets that end to where the video is, and **[** and **]** do the same. The bar under the video spans the whole stream: hover it to see a frame, click it to jump there. Beside it are buttons to jump 10 seconds back or forward (**J** and **L**), change the speed from half to double (**<** and **>**), turn the sound off (**M**), or hover it to turn it down, and fill the screen (**F**).
-- **Add a part** opens the same view for one of your own, for a moment or a stretch you want on its own.
-- Once the stream is heard (**Find moments and games**), **Start** and **End** show the words said there, with the first word the video starts on and the last it ends on marked. The arrows beside them move it a word at a time, and pressing any word shown starts or ends it there. Type into **Find words in this stream** to see every place something is said, then press **Start here** or **End here** on one, or its words to play it. The video ends just after its last word. It starts on the nearest frame a video can begin on, up to 3 seconds before its first word.
-- Turn **Chat on the video** on, above the chat, to put the stream's chat on the video as it went, looking as it does on Twitch, with each message for up to 30 seconds. Under it, **Settings** opens how it looks: **Badges** shows or hides the little pictures before people's names, **Size** makes the chat smaller or larger, **Background** puts it on Twitch's dark panel or a see-through one, or straight on the video with an outline around the words (**None**, the default), and **Fade** fades the oldest messages out toward the top. Drag the chat on the video to put it anywhere: it settles at the edges and the middle as you go, and the arrow keys move it too once it's selected. These are the same for every video with chat from that channel. You see it on the video as it plays, and the part goes to YouTube with it. A part with chat takes about as long to make as it lasts, as its video is made afresh, so a 3-hour part is ready about 3 hours after you publish it.
-- Playing the stream there needs Chrome or Safari. In Firefox you still see the stream's frames to cut by, once the stream is over.
+- Under **Split this stream**, **Whole**, **By category** and **Every few hours** each show how many videos they'd make, and the timeline shows where each would start. Under **Every few hours**, pick a **Length**, or **Custom** to choose each video's length yourself, say an hour, then 30 minutes, then two hours: whatever is left of the stream becomes the last video. **Make 3 videos** makes them. **Split again**, at the bottom of **Videos**, splits it afresh, keeping videos already on their way or sent.
+- The strip over the timeline is the whole stream, with its videos in blue and its moments as short lines under it: hover it to see a frame, click it to go there. Under it is a closer look, which **−** and **+** zoom, as does scrolling with **Ctrl** (**⌘** on a Mac).
+- To change a video, press it and drag the handles at its ends on the timeline, or type a time beside **Start** and **End**. The arrows in each move it a second at a time, and the last button sets it to where the stream is playing, as **[** and **]** do. **Name** is what the video is called here. Changes are saved as you make them, and **⌘Z** (**Ctrl+Z**) takes back a move.
+- For a video of your own, press **Start** and **End** beside **New video** where you want them (**I** and **O**), then **New video** (**C**). Without them, it takes the next stretch no video covers.
+- **Space** plays and pauses, the left and right arrows jump 5 seconds, **J** and **L** jump 10, the up and down arrows go through the list on the right, **M** turns the sound off, hovering its button lets you turn it down, and **F** fills the screen. The speed and the preview's quality are under the picture.
+- Once the stream is heard (**Find moments**), **Start** and **End** show the words said there, and their arrows move them a word at a time. Type into **Search what was said** to see every place something is said, press one to play it, or press **Start** or **End** on it to start or end the open video there. The video ends just after its last word. It starts on the nearest frame a video can begin on, up to 3 seconds before its first word.
+- Turn **Chat on video** on to put the stream's chat on the video as it went, looking as it does on Twitch, with each message for up to 30 seconds. The button beside the switch opens how it looks: **Badges** shows or hides the little pictures before people's names, **Size** makes the chat smaller or larger, **Background** puts it on Twitch's dark panel or a see-through one, or straight on the video with an outline around the words (**None**, the default), and **Fade** fades the oldest messages out toward the top. Drag the chat on the video to put it anywhere: it settles at the edges and the middle as you go, and the arrow keys move it too once it's selected. These are the same for every video with chat from that channel. You see it on the video as it plays, and the part goes to YouTube with it. A part with chat takes about as long to make as it lasts, as its video is made afresh, so a 3-hour part is ready about 3 hours after you publish it.
 
 YouTube takes videos up to 12 hours long, so a longer stream always goes up in parts.
 
 ### Cut a stream while it's live
 
-You don't have to wait for the stream to end. A stream that's on now shows **Live** in **Streams**: open it and split it, cut it and publish it like any other, as far as it has got.
+You don't have to wait for the stream to end. A stream that's on now shows **Live** in the list: open it and split it, cut it and publish it like any other, as far as it has got.
 
-- **Get the latest** reads how far the stream has got since you opened it. It's above the videos, and above the player when you're cutting a part. What you've already picked stays as it is.
-- **Add a part** starts with the last ten minutes, for something that just happened.
-- **Find every moment** listens to the stream as far as it has got. The button then says **Find new moments**: press it later, while the stream is still live or once it's over, to listen on from where it stopped. What it found before stays, and it doesn't count as another stream. You can do this every 15 minutes. With **Automatic replays** on, the rest is heard by itself once the stream ends.
-- The frames under the video and over the bar come once it's over too, as Twitch makes them then.
+- **Get the latest** reads how far the stream has got since you opened it. It's above the videos. What you've already picked stays as it is.
+- **New video** takes the last ten minutes when you haven't marked a start or end, for something that just happened.
+- **Find moments** listens to the stream as far as it has got. The button then says **Find new moments**: press it later, while the stream is still live or once it's over, to listen on from where it stopped. What it found before stays, and it doesn't count as another stream. You can do this every 15 minutes. With **Automatic replays** on, the rest is heard by itself once the stream ends.
+- The frames on the timeline come once it's over, as Twitch makes them then.
 - The preview plays at up to 720p while the stream is live. The video that goes to YouTube is cut at full quality.
 - It counts as one of your streams, once, whether you publish from it or find its moments while it's live, after, or both.
 
@@ -65,31 +66,28 @@ A stream can send up to 24 hours of video in all, enough for the whole stream an
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. On the stream's page, **Found in this stream** sits beside its videos, with its moments in the order they happened. In **Streams**, its card says how many moments it has, and in **To publish**, they sit under its parts. Streams with **Automatic replays** are heard as soon as they end. For any other stream, open it and press **Find every moment** at the top, also [while it's still live](#cut-a-stream-while-its-live).
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. They're under **Moments** beside the stream, in the order they happened, and named under its timeline. Streams with **Automatic replays** are heard as soon as they end. For any other stream, turn on **Find moments too** as you split it, or press **Find moments** under **Moments**, also [while it's still live](#cut-a-stream-while-its-live).
 
-Hearing a stream takes a few minutes, about five for a 10-hour stream: the page shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Then each moment shows with its stretch of the stream and a title for YouTube, and a mark on the bar above the stream. When there's more than one kind, **All**, **Moments** and **You asked** pick which show:
+Hearing a stream takes a few minutes, about five for a 10-hour stream: **Moments** shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Point at a moment to play it, or press it to open it:
 
-- Press its picture or title to watch it, with the stream's chat beside it. Drag its ends, or type a start and end, to cut it shorter or make it longer, then press **Add to videos** or **Publish**.
-- Or, without watching:
-  - **Publish** opens it in New post, like any part.
-  - **Add to videos** moves it up to the stream's videos, to publish later, and to **To publish**.
-  - **⋯ → Dismiss** hides it.
-
+- **Add to videos** makes it one of the stream's videos, where you can move its start and end and publish it later.
+- **Publish** does that and opens it in New post.
+- The crossed-out eye dismisses it.
 
 Type in **Ask for a moment** to find something in particular, such as "when I talk about the referees". You get up to three stretches about it, marked **You asked**, or a note that nothing like it came up. You can ask about a stream 20 times a day.
 
 ### Waiting screen
 
-Once a stream is heard, VOD Studio knows when you start talking. With **Waiting screen** set to **Cut it**, the stream's first video starts there instead of at 0:00, and the bar shows the waiting screen hatched. **Keep it** starts at 0:00. Set it for each stream on its page, or for every new stream in **Settings → VOD Studio**.
+Once a stream is heard, VOD Studio knows when you start talking. With **Cut the waiting screen** on, under **Split this stream**, the stream's first video starts there instead of at 0:00. It's the channel's setting, also in **Settings → VOD Studio**, so new streams follow it too.
 
 ## Thumbnails
 
-Each video can get its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see them under **Templates**: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look.
+Each video can get its own thumbnail as you publish it, made from one of the channel's templates. Open **Thumbnails** at the top of VOD Studio to see the templates: **Built-in**, made here as below, and any made from a Photoshop file (see [Photoshop templates](#photoshop-templates)). Press one to set it up as it should usually look. **Template**, at the top left, switches to another one.
 
 The built-in design has:
 
-- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description. A long big word goes onto two lines when that makes it bigger.
-- **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. **None** takes it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
+- **Big word** and **Line above** are the words on it. `{title}`, `{game}`, `{date}`, `{part}` and `{channel}` are filled in for each video, as they are in the title and description, and show as their names, such as **Game**, once typed. A long big word goes onto two lines when that makes it bigger.
+- **Badge** puts a label on it, leaning forward with a white rim: **React**, **News**, **Debate** or **Live**, or your own words in the field under them. Press the label again, or empty the field, to take it off. Under them, make it **Red**, **Black** or the big word's **Colour**; on a light colour its words turn dark.
 - **Font** sets each line in one of the thumbnail fonts or one of your own: **Add a font…** adds one from a .ttf, .otf, .woff or .woff2 file, saved to your account. **Capitals**, **Slanted** and **Gradient** turn capital letters, the big word's lean and its fade to a lighter colour on or off.
 - **Colour** paints the big word. **Auto** picks a colour that stands out from the background.
 - **Outline** draws a white line, or one in the big word's colour, around your photo, the left side and the character, so they stand out from a busy background.
@@ -107,7 +105,7 @@ When you publish a part, **Thumbnail** under **Media** starts on **YouTube's**, 
 
 ### Photoshop templates
 
-If your thumbnails are made in Photoshop, press **Import a PSD** under **Templates** in **Thumbnails** and pick the .psd file. It's read in your browser and drawn as Photoshop draws it. Set it up as it should usually look, and each video can then change:
+If your thumbnails are made in Photoshop, press **Import a PSD** in **Thumbnails** and pick the .psd file. It's read in your browser and drawn as Photoshop draws it. Set it up as it should usually look, and each video can then change:
 
 - **Words**: every text layer that shows, such as the title or the match. The new words take the layer's font, size and colours: where the designer gave some words a colour of their own, yours are coloured the same way. If the font is neither one of ours, such as Anton, nor one of yours yet, a note says so and they use a stand-in until you **Add font** with the same font file.
 - **Pictures**: each placed picture (a Smart Object), grouped as in the file. **Replace picture** swaps one for a picture of your own, and **Put back** returns the original. Any other picture in the file can be swapped too: click it on the thumbnail, or its name under **Layers**, and press **Replace picture** on the left. You can also drop a picture on the thumbnail, over the one it replaces. A picture that was cut out in the file, such as a player, has the background of its new one removed. For a group of players, press each one to show or hide it; where the file shows only one of a group at a time, **Pick one** does the same.

@@ -8,8 +8,8 @@ import X from "lucide-solid/icons/x";
 import { For, Show, createMemo, createSignal, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
-import { CARD_GRID } from "@/components/clips/channels";
-import { DashboardCardButton, DashboardCardPreview, DashboardTitledSection } from "@/components/dashboard/shared";
+import { CARD_GRID, CardAction } from "@/components/clips/channels";
+import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
@@ -17,7 +17,8 @@ import { t } from "@/lib/i18n";
 import { fitsSettings, type VodSettings } from "@/lib/vod-studio";
 import { BUILTIN, designIdOf, designName, designsOf, dropTemplate, keepDesign, type VodThumb } from "@/lib/vod-thumbnail";
 
-import { ThumbEditor, importTemplate } from "./thumb-studio";
+import { ThumbStudio, importTemplate } from "./thumb-studio";
+import { DONE } from "./thumb-workspace";
 import { FileInput, ThumbnailPreview } from "./thumbnail-editor";
 import { sampleOf, settingsOf, useVods } from "./vod-shared";
 
@@ -27,8 +28,8 @@ export function VodThumbnails(): JSX.Element {
   const [params] = useSearchParams<{ design?: string }>();
   const open = () => designsOf(settingsOf(vods.channel())).find((one) => one.id === params.design)?.id;
   return (
-    <Show when={open()} fallback={<Designs />}>
-      {(id) => <DesignEditor id={id()} />}
+    <Show when={open()} keyed fallback={<Designs />}>
+      {(id) => <DesignEditor id={id} />}
     </Show>
   );
 }
@@ -76,54 +77,51 @@ function Designs(): JSX.Element {
   };
 
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-6 pb-16 max-md:px-3">
-      <div class="flex flex-col gap-8">
-        <DashboardTitledSection title={t("Templates")}>
-          <div class={CARD_GRID}>
-            <For each={designsOf(settings())}>
-              {(entry) => (
-                <DashboardCardButton
-                  onClick={() => vods.go({ tab: "thumbnails", design: entry.id })}
-                  onDelete={entry.id === BUILTIN ? undefined : () => remove(entry.id, entry.design)}
-                >
-                  <DashboardCardPreview>
-                    <ThumbnailPreview design={entry.design} input={sample().input} class="absolute inset-0 size-full rounded-none" />
-                    <Show when={entry.id !== BUILTIN}>
-                      <button
-                        type="button"
-                        class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white opacity-0 outline-none transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-ring"
-                        aria-label={t("Remove the template “{name}”", { name: designName(entry.design) })}
-                        title={t("Remove")}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          remove(entry.id, entry.design);
-                        }}
-                      >
-                        <X class="size-3.5" />
-                      </button>
-                    </Show>
-                  </DashboardCardPreview>
-                  <div class="flex min-w-0 flex-col gap-0.5 px-2">
-                    <p class="truncate text-sm font-medium text-foreground">{designName(entry.design)}</p>
-                    <p class="truncate text-xs text-muted-foreground">{entry.id === BUILTIN ? t("Made here") : t("From Photoshop")}</p>
-                  </div>
-                </DashboardCardButton>
-              )}
-            </For>
-            <label class={cx("group flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl px-2 pt-2 pb-3 outline-none has-focus-visible:ring-2 has-focus-visible:ring-ring", reading() && "pointer-events-none")}>
-              <span class="grid aspect-video w-full place-items-center rounded-md border border-dashed border-(--border-input) text-muted-foreground transition-colors group-hover:text-foreground">
-                <span class="flex flex-col items-center gap-1.5 text-sm">
-                  <Show when={!reading()} fallback={t("Reading…")}>
-                    <Plus class="size-5" />
-                    {t("Import a PSD")}
-                  </Show>
-                </span>
-              </span>
-              <span class="px-2 text-xs text-muted-foreground">{t("Make a template from a Photoshop file. Its words and placed pictures change per video.")}</span>
-              <FileInput accept=".psd,.psb" disabled={reading()} onFile={(file) => void add(file)} />
-            </label>
-          </div>
-        </DashboardTitledSection>
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 max-md:px-2">
+      <div class={CARD_GRID}>
+        <For each={designsOf(settings())}>
+          {(entry) => (
+            <DashboardCardButton
+              onClick={() => vods.go({ tab: "thumbnails", design: entry.id })}
+              onDelete={entry.id === BUILTIN ? undefined : () => remove(entry.id, entry.design)}
+            >
+              <DashboardCardPreview>
+                <ThumbnailPreview design={entry.design} input={sample().input} class="absolute inset-0 size-full rounded-none" />
+                <CardAction label={t("Edit")} />
+                <Show when={entry.id !== BUILTIN}>
+                  <button
+                    type="button"
+                    class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white opacity-0 outline-none transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-ring"
+                    aria-label={t("Remove the template “{name}”", { name: designName(entry.design) })}
+                    title={t("Remove")}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      remove(entry.id, entry.design);
+                    }}
+                  >
+                    <X class="size-3.5" />
+                  </button>
+                </Show>
+              </DashboardCardPreview>
+              <div class="flex min-w-0 flex-col gap-0.5 px-2">
+                <p class="truncate text-sm font-medium text-foreground">{designName(entry.design)}</p>
+                <p class="truncate text-xs text-muted-foreground">{entry.id === BUILTIN ? t("Made here") : t("From Photoshop")}</p>
+              </div>
+            </DashboardCardButton>
+          )}
+        </For>
+        <label class={cx("group flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl px-2 pt-2 pb-3 outline-none has-focus-visible:ring-2 has-focus-visible:ring-ring", reading() && "pointer-events-none")}>
+          <span class="grid aspect-video w-full place-items-center rounded-md border border-dashed border-(--border-input) text-muted-foreground transition-colors group-hover:text-foreground">
+            <span class="flex flex-col items-center gap-1.5 text-sm">
+              <Show when={!reading()} fallback={t("Reading…")}>
+                <Plus class="size-5" />
+                {t("Import a PSD")}
+              </Show>
+            </span>
+          </span>
+          <span class="px-2 text-xs text-muted-foreground">{t("Make a template from a Photoshop file. Its words and placed pictures change per video.")}</span>
+          <FileInput accept=".psd,.psb" disabled={reading()} onFile={(file) => void add(file)} />
+        </label>
       </div>
 
       <AlertDialog open={!!removing()} onOpenChange={(open) => !open && setRemoving(null)}>
@@ -188,7 +186,9 @@ function DesignEditor(props: { id: string }): JSX.Element {
   return (
     <Show when={design()}>
       {(current) => (
-        <ThumbEditor
+        <ThumbStudio
+          designs={designsOf(settings())}
+          onSwitch={(id) => vods.go({ tab: "thumbnails", design: id })}
           design={current()}
           input={sample().input}
           suggest={sample().suggest}
@@ -196,7 +196,7 @@ function DesignEditor(props: { id: string }): JSX.Element {
           onChange={change}
           onPictures={(pictures) => void save({ pictures })}
           footer={
-            <Button class="h-9 px-3.5 text-[14px]" onClick={() => (flush(), vods.go({ tab: "thumbnails" }))}>
+            <Button class={DONE} onClick={() => (flush(), vods.go({ tab: "thumbnails" }))}>
               {t("Done")}
             </Button>
           }

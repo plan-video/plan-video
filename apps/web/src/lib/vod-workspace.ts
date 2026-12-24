@@ -1,0 +1,68 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// What VOD Studio shows of a channel's streams and of the videos in one, apart from how it's drawn.
+
+import { LONGEST_PART } from "@/lib/vod-rules";
+import type { StreamFacts, TwitchBroadcast, VodPart, VodStream } from "@/lib/vod-studio";
+
+/** YouTube aside, a video shorter than this can't be saved. */
+export const LEAST_PART = 60;
+
+/** How much of a stream the timeline's close-up can show, in seconds: its videos run for hours. */
+export const VOD_SPANS = [120, 300, 600, 1200, 1800, 3600, 7200, 14400, 28800, 43200] as const;
+
+/** A stream as VOD Studio lists it: one of Twitch's, or one gone from there with something still kept here. */
+export type StreamRow = { vod: string; facts: StreamFacts; live: boolean; listed: TwitchBroadcast | null };
+
+export function streamRows(listed: readonly TwitchBroadcast[], parts: readonly VodPart[], heard: readonly VodStream[]): StreamRow[] {
+  const rows = new Map<string, StreamRow>(listed.map((stream) => [stream.id, { vod: stream.id, facts: { ...stream }, live: stream.live, listed: stream }]));
+  for (const kept of [...parts.filter((part) => part.state !== "dismissed"), ...heard]) {
+    if (!rows.has(kept.vod)) rows.set(kept.vod, { vod: kept.vod, facts: kept.stream, live: false, listed: null });
+  }
+  // Twitch numbers its broadcasts in order, which holds for the ones it gave no date.
+  return [...rows.values()].sort((a, b) => Number(BigInt(b.vod) - BigInt(a.vod)));
+}
+
+/** A stream's videos: ready to send (`ready`), cut or waiting for it (`going`), and with a post (`sent`). */
+export function countParts(vod: string, parts: readonly Pick<VodPart, "vod" | "state">[]): { ready: number; going: number; sent: number } {
+  const count = { ready: 0, going: 0, sent: 0 };
+  for (const part of parts) {
+    if (part.vod !== vod) continue;
+    if (part.state === "suggested" || part.state === "failed") count.ready += 1;
+    else if (part.state === "waiting" || part.state === "cutting") count.going += 1;
+    else if (part.state === "done") count.sent += 1;
+  }
+  return count;
+}
+
+/** A video with one end put at `at`: put past the other end, that one comes along and the video keeps its length. */
+export function placedEdge(range: { start: number; end: number }, edge: "start" | "end", at: number, total: number): { start: number; end: number } {
+  const length = Math.max(LEAST_PART, range.end - range.start);
+  const last = Math.floor(total);
+  if (edge === "start") {
+    const start = Math.max(0, Math.min(Math.round(at), last - LEAST_PART));
+    const end = start > range.end - LEAST_PART ? start + length : range.end;
+    return { start, end: Math.min(last, end, start + LONGEST_PART) };
+  }
+  const end = Math.min(last, Math.max(Math.round(at), LEAST_PART));
+  const start = end < range.start + LEAST_PART ? end - length : range.start;
+  return { start: Math.max(0, start, end - LONGEST_PART), end };
+}
+
+/**
+ * Moments as labels under the timeline, each from where it starts, on the first line with room for it. `room` is the
+ * seconds a label is wide; those with no line left are only marks over the whole stream.
+ */
+export function labelLines<M extends { start: number }>(moments: readonly M[], room: number, lines: number): (M & { line: number })[] {
+  const ends: number[] = Array.from({ length: lines }, () => -Infinity);
+  return [...moments]
+    .sort((a, b) => a.start - b.start)
+    .flatMap((moment) => {
+      const line = ends.findIndex((end) => moment.start >= end);
+      if (line < 0) return [];
+      ends[line] = moment.start + room;
+      return [{ ...moment, line }];
+    });
+}

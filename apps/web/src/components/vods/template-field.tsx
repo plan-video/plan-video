@@ -59,8 +59,8 @@ function read(node: Node): string {
   return node.tagName === "DIV" && node.previousSibling ? `\n${inner}` : inner;
 }
 
-/** A title or description template whose {title}, {game}… show as named pills, with buttons to add them. */
-export function TemplateField(props: { label: string; value: string; maxLength: number; multiline?: boolean; insert?: boolean; placeholder?: string; onChange(value: string): void }) {
+/** A title or description template whose {title}, {game}… show as named pills, with buttons to add them. `bare`: the field alone, beside a name of its own, heard from as it's typed in. */
+export function TemplateField(props: { label: string; bare?: boolean; value: string; maxLength: number; multiline?: boolean; insert?: boolean; placeholder?: string; onChange(value: string): void }) {
   let box!: HTMLDivElement;
   const text = () => {
     const value = Array.from(box.childNodes, read).join("").replace(/\u00a0/g, " ").replace(/\u200b/g, "");
@@ -100,8 +100,10 @@ export function TemplateField(props: { label: string; value: string; maxLength: 
   };
 
   return (
-    <div class="flex flex-col gap-1.5">
-      <span class="text-xs font-medium text-(--plane-text-secondary)">{props.label}</span>
+    <div class={props.bare ? "min-w-0 flex-1" : "flex flex-col gap-1.5"}>
+      <Show when={!props.bare}>
+        <span class="text-xs font-medium text-(--plane-text-secondary)">{props.label}</span>
+      </Show>
       <div
         ref={box}
         role="textbox"
@@ -111,7 +113,7 @@ export function TemplateField(props: { label: string; value: string; maxLength: 
         data-placeholder={props.placeholder ?? ""}
         class={cx(
           "w-full rounded-md px-2 py-1 text-xs leading-5 break-words whitespace-pre-wrap text-foreground outline-none focus-ring empty:before:text-(--plane-text-placeholder) empty:before:content-[attr(data-placeholder)]",
-          props.multiline ? "min-h-20 border border-input py-1.5 dark:bg-input/30" : "min-h-7 bg-input",
+          props.multiline ? "min-h-20 border border-input py-1.5 dark:bg-input/30" : props.bare ? "min-h-7 bg-foreground/6 transition-colors hover:bg-foreground/8 pointer-coarse:min-h-9 pointer-coarse:py-2" : "min-h-7 bg-input",
         )}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -122,6 +124,7 @@ export function TemplateField(props: { label: string; value: string; maxLength: 
           const pasted = event.clipboardData?.getData("text/plain") ?? "";
           document.execCommand("insertText", false, props.multiline ? pasted : pasted.replace(/\s*\n\s*/g, " "));
         }}
+        onInput={() => props.bare && save()}
         onBlur={commit}
       />
       <Show when={props.insert}>

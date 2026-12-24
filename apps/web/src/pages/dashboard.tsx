@@ -530,6 +530,9 @@ export function DashboardPage() {
     const raw = typeof params.view === "string" ? params.view : undefined;
     return isPhone() || (isCalendarView(raw) ? raw : defaultCalendarView()) === "list" ? statusFilter() : undefined;
   };
+  const skeletonKind = () => skeletonFor(view(), typeof params.view === "string" ? params.view : undefined, typeof params.stream === "string" ? params.stream : undefined, params.tab === "thumbnails" && typeof params.design === "string" ? params.design : undefined);
+  /** The page is separate panels on the canvas, so no frame goes around them. */
+  const inPanels = () => skeletonKind() === "vod-stream" || skeletonKind() === "vod-thumbnail" || (view() === "new-post" && params.thumbnail === "edit");
   const onCalendarHome = () => onCalendar() && (listTab() ?? "all") === "all";
 
   const crumbs = (): DashboardCrumb[] => {
@@ -727,7 +730,7 @@ export function DashboardPage() {
         </nav>
 
         <div class="relative min-h-0 min-w-0 flex-grow overflow-hidden pr-2 pb-2 max-md:p-0">
-          <div class="depth-frame relative flex size-full overflow-hidden rounded-lg border border-(--plane-border-subtle) max-md:rounded-none max-md:border-0">
+          <div class={cx("relative flex size-full overflow-hidden", !inPanels() && "depth-frame rounded-lg border border-(--plane-border-subtle) max-md:rounded-none max-md:border-0")}>
             <Show when={drawerOpen()}>
               <button type="button" aria-label={t("Close")} class="absolute inset-0 z-30 bg-black/50 md:hidden" onClick={() => setDrawerOpen(false)} />
             </Show>
@@ -938,9 +941,9 @@ export function DashboardPage() {
                     fallback={
                       <>
                         <Show when={OWN_HEADER.has(view()) && view() !== "home"}>
-                          <DashboardPageHeader />
+                          <DashboardPageHeader bare={inPanels()} />
                         </Show>
-                        <PageSkeleton kind={skeletonFor(view(), typeof params.view === "string" ? params.view : undefined)} />
+                        <PageSkeleton kind={skeletonKind()} />
                       </>
                     }
                   >

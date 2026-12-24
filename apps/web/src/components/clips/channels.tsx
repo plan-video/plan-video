@@ -13,7 +13,7 @@ import { PageToggle } from "@/components/dashboard/page-toggle";
 import { PlaneButton } from "@/components/dashboard/plane-button";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { CLIPS_SHOWN_KEY } from "@/components/dashboard/page-skeleton";
-import { DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
+import { CardAction, DashboardCardButton, DashboardCardPreview } from "@/components/dashboard/shared";
 import { Field, FieldGroup, Segmented, fieldControl } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
@@ -309,10 +309,14 @@ function ChannelPicture(props: { channel: StreamChannel }) {
   );
 }
 
+export { CardAction };
+
 /** `accent`: the badge is news (a clip not opened yet), in the brand colour. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
 export function ChannelCard(props: {
   item: ChannelStream;
   detail: JSX.Element[];
+  /** What pressing the card does, named over its picture while it's pointed at. */
+  action?: string;
   badge?: string;
   accent?: boolean;
   live?: boolean;
@@ -345,6 +349,7 @@ export function ChannelCard(props: {
         <DashboardCardButton active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
           <DashboardCardPreview>
             {thumb()}
+            <Show when={props.action}>{(label) => <CardAction label={label()} />}</Show>
             <Show when={props.corners?.topLeft}>
               <span class={cx(CORNER, "top-2 left-2 tabular-nums")}>{props.corners!.topLeft}</span>
             </Show>

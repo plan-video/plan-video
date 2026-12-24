@@ -34,8 +34,9 @@ import { uploadPicture } from "@/lib/vod-studio";
 import { SWATCHES, cutOutPhoto, setAddedText, thumbFontFor, thumbnailJpeg, type ThumbInput } from "@/lib/vod-thumbnail";
 
 import { ThumbFontSelect } from "./thumb-font-select";
-import { ACTION, LABEL, OptionGrid, SECTION, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
-import { CELL, CornerHandle, FIELD, FileInput, MARGIN, OnYouTube, PICKED, TILE_LABEL, ThumbnailPreview, percent } from "./thumbnail-editor";
+import { ACTION, LABEL, NAMED_TOOL, NOTE, OptionGrid, SECTION, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
+import { FIELD, Row as FieldRow } from "./vod-card";
+import { CELL, CornerHandle, FileInput, MARGIN, OnYouTube, PICKED, SWATCH, TILE_LABEL, ThumbnailPreview, percent } from "./thumbnail-editor";
 
 const COLORS = ["#ffffff", "#111214", ...SWATCHES];
 type Outline = "none" | "white" | "black";
@@ -471,28 +472,30 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
   const addFont = () => void pickOwnFont((message) => toast.error(t("That font couldn't be added"), { description: message }));
   const missing = () => props.design.template.missing;
 
-  const words = (layer: () => PsdLayer, ref?: (field: HTMLInputElement | HTMLTextAreaElement) => void) => (
+  const words = (layer: () => PsdLayer, ref?: (field: HTMLInputElement | HTMLTextAreaElement) => void) => {
+    const named = () => !sameWords(layer().name, layer().text?.value ?? "");
+    const field = () => (
+      <input
+        ref={ref}
+        class={cx(FIELD, "px-2 pointer-coarse:h-9", !named() && "w-full flex-none")}
+        value={props.design.words[layer().path] ?? layer().text?.value ?? ""}
+        maxlength={200}
+        aria-label={layer().name}
+        onInput={(event) => setWords(layer(), event.currentTarget.value)}
+      />
+    );
+    return (
     <Show
       when={isAdded(props.design, layer().path)}
       fallback={
-        <label class="relative block">
-          <input
-            ref={ref}
-            class={cx(FIELD, !sameWords(layer().name, layer().text?.value ?? "") && "pr-28")}
-            value={props.design.words[layer().path] ?? layer().text?.value ?? ""}
-            maxlength={200}
-            aria-label={layer().name}
-            onInput={(event) => setWords(layer(), event.currentTarget.value)}
-          />
-          <Show when={!sameWords(layer().name, layer().text?.value ?? "")}>
-            <span class="pointer-events-none absolute top-1/2 right-3 max-w-24 -translate-y-1/2 truncate text-[12px] text-(--plane-text-placeholder)">{layer().name}</span>
-          </Show>
-        </label>
+        <Show when={named()} fallback={field()}>
+          <FieldRow label={layer().name}>{field()}</FieldRow>
+        </Show>
       }
     >
       <textarea
         ref={ref}
-        class={cx(FIELD, "h-auto resize-none py-[7px] leading-5")}
+        class={cx(FIELD, "h-auto w-full flex-none resize-none px-2 py-1.5 leading-4")}
         rows={(layer().text?.value ?? "").split("\n").length}
         value={layer().text?.value ?? ""}
         maxlength={200}
@@ -500,11 +503,12 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
         onInput={(event) => setWords(layer(), event.currentTarget.value)}
       />
     </Show>
-  );
+    );
+  };
   const fontNotes = () => (
               <For each={wanted()}>
                 {(font) => (
-                  <p class="flex gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
+                  <p class={cx(NOTE, "flex gap-1.5")}>
                     <Info class="mt-px size-3.5 shrink-0" />
                     <span>
                       {t("{font} isn't added yet, so the new words use a stand-in.", { font: fontLabel(font) })}{" "}
@@ -540,31 +544,31 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       <Show when={singles().size}>
         <div class={SECTION}>
           <span class={LABEL}>{t("Pictures")}</span>
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-0.5">
             <For each={[...singles().keys()]}>
               {(path) => (
                 <Show when={layers().get(path)?.layer}>
                   {(layer) => (
-                    <div class="flex items-center rounded-lg pr-1 inset-ring inset-ring-(--plane-border-subtle) transition-colors hover:bg-(--plane-layer-transparent-hover)">
-                      <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1.5 text-left outline-none focus-ring" onClick={() => pick(path)}>
-                        <span class={cx("relative size-11 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)", !isShown(props.design, layer()) && "[&_canvas]:opacity-40")}>
+                    <div class="-mx-1 flex items-center rounded-md pr-1 transition-colors hover:bg-accent/60">
+                      <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md p-1 text-left outline-none focus-ring" onClick={() => pick(path)}>
+                        <span class={cx("relative size-9 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3)", !isShown(props.design, layer()) && "[&_canvas]:opacity-40")}>
                           <LayerPicture design={props.design} layer={layer()} input={props.input} />
                           <TileSpinner when={replacing()?.path === path} />
                         </span>
-                        <span class="truncate text-[13px] text-foreground">{singles().get(path)}</span>
+                        <span class="truncate text-[11px] text-foreground">{singles().get(path)}</span>
                       </button>
                       <Show
                         when={isAdded(props.design, path)}
                         fallback={
                           <label class={cx(TOOL, "focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-40")} title={t("Replace picture")}>
-                            <ImageUp class="size-4" />
+                            <ImageUp class="size-3.5" />
                             <span class="sr-only">{t("Replace picture")}</span>
                             <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
                           </label>
                         }
                       >
                         <button type="button" class={TOOL} aria-label={t("Remove {name}", { name: singles().get(path) ?? "" })} title={t("Remove")} onClick={() => remove(path)}>
-                          <Trash class="size-4" />
+                          <Trash class="size-3.5" />
                         </button>
                       </Show>
                     </div>
@@ -580,7 +584,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
           <div class={SECTION}>
             <div class="flex items-center justify-between gap-3">
               <span class={cx(LABEL, "truncate")}>{set.name}</span>
-              <span class="shrink-0 text-[12px] text-muted-foreground">
+              <span class={cx(NOTE, "shrink-0")}>
                 {set.one ? t("Pick one") : t("{shown} of {count} shown", { shown: set.items.filter((one) => isShown(props.design, one)).length, count: set.items.length })}
               </span>
             </div>
@@ -650,10 +654,10 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
           <div class="grid grid-cols-6 gap-1.5">
             <For each={COLORS}>
               {(color) => (
-                <button type="button" aria-label={color} aria-pressed={text().color === color} class={cx(CELL, "h-8 inset-ring inset-ring-(--border-input)", text().color === color && PICKED)} style={{ background: color }} onClick={() => void setText(path(), { color })} />
+                <button type="button" aria-label={color} aria-pressed={text().color === color} class={cx(CELL, SWATCH, text().color === color && PICKED)} style={{ background: color }} onClick={() => void setText(path(), { color })} />
               )}
             </For>
-            <label class={cx(CELL, "h-8 cursor-pointer", custom() && PICKED)} title={t("Pick a colour")} style={{ background: custom() ? text().color : "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
+            <label class={cx(CELL, SWATCH, "cursor-pointer", custom() && PICKED)} title={t("Pick a colour")} style={{ background: custom() ? text().color : "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
               <input type="color" class="absolute inset-0 cursor-pointer opacity-0" value={text().color} aria-label={t("Pick a colour")} onInput={(event) => void setText(path(), { color: event.currentTarget.value }, undefined, `color-${path()}`)} />
             </label>
           </div>
@@ -674,19 +678,19 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
     const own = () => !!props.design.pictures[path()];
     return (
       <>
-        <div class="-mx-2 -my-1.5 flex items-center gap-1">
+        <div class="-mx-1.5 -my-1.5 flex items-center gap-0.5">
           <button type="button" class={TOOL} aria-label={t("Back")} title={t("Back")} onClick={() => setPicked(null)}>
-            <ArrowLeft class="size-4" />
+            <ArrowLeft class="size-3.5" />
           </button>
-          <span class="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground" title={layer().name}>
+          <span class="min-w-0 flex-1 truncate text-[11px] font-semibold text-foreground" title={layer().name}>
             {layer().name}
           </span>
           <button type="button" class={TOOL} aria-label={pickedShown() ? t("Hide") : t("Show")} title={pickedShown() ? t("Hide") : t("Show")} onClick={() => show(layer(), !pickedShown())}>
-            {pickedShown() ? <Eye class="size-4" /> : <EyeOff class="size-4" />}
+            {pickedShown() ? <Eye class="size-3.5" /> : <EyeOff class="size-3.5" />}
           </button>
           <Show when={added()}>
             <button type="button" class={TOOL} aria-label={t("Remove")} title={t("Remove")} onClick={() => remove(path())}>
-              <Trash class="size-4" />
+              <Trash class="size-3.5" />
             </button>
           </Show>
         </div>
@@ -702,36 +706,36 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
 
         <Show when={picture()}>
           <div class={SECTION}>
-            <div class="relative grid h-40 place-items-center overflow-hidden rounded-lg bg-(--plane-layer-3)">
-              <div class="size-40">
+            <div class="relative grid h-32 place-items-center overflow-hidden rounded-md bg-foreground/6">
+              <div class="size-32">
                 <LayerPicture design={props.design} layer={layer()} input={props.input} />
               </div>
               <TileSpinner when={replacing()?.path === path()} />
             </div>
             <Show when={isReplaceable(layer()) && !added()}>
               <label class={cx(ACTION, "focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")}>
-                <ImageUp class="size-4 shrink-0" />
+                <ImageUp class="size-3.5 shrink-0" />
                 <span class="truncate">{t("Replace picture")}</span>
                 <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void replace(layer(), file)} />
               </label>
             </Show>
             <Show when={own() && !layer().cutout}>
               <button type="button" class={ACTION} disabled={busy()} onClick={() => toggleBackground(path())}>
-                {originalOf(path()) ? <RotateCcw class="size-4 shrink-0" /> : <Eraser class="size-4 shrink-0" />}
+                {originalOf(path()) ? <RotateCcw class="size-3.5 shrink-0" /> : <Eraser class="size-3.5 shrink-0" />}
                 <span class="truncate">{originalOf(path()) ? t("Restore background") : t("Remove background")}</span>
               </button>
             </Show>
             <Show when={layer().inside ? layers().get(path())?.outer : under()}>
               {(box) => (
                 <button type="button" class={ACTION} onClick={() => toggleInside(path())}>
-                  <Crop class="size-4 shrink-0" />
+                  <Crop class="size-3.5 shrink-0" />
                   <span class="truncate">{layer().inside ? t("Take out of {name}", { name: box().name }) : t("Keep inside {name}", { name: box().name })}</span>
                 </button>
               )}
             </Show>
             <Show when={own() && !added()}>
               <button type="button" class={ACTION} onClick={() => putBack(layer())}>
-                <RotateCcw class="size-4 shrink-0" />
+                <RotateCcw class="size-3.5 shrink-0" />
                 <span class="truncate">{t("Put back")}</span>
               </button>
             </Show>
@@ -744,7 +748,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
             value={Math.round(moveOf(path())[2] * 100)}
             min={10}
             max={300}
-            values={<span class="text-xs text-foreground tabular-nums">{Math.round(moveOf(path())[2] * 100)}%</span>}
+            values={<span class="text-[11px] text-foreground tabular-nums">{Math.round(moveOf(path())[2] * 100)}%</span>}
             onChange={(size) => setSize(path(), size / 100)}
           />
           <Show when={props.design.moves[path()]}>
@@ -765,19 +769,19 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       tools={
         <>
           <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
-            <Undo2 class="size-4" />
+            <Undo2 class="size-3.5" />
           </button>
           <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
-            <Redo2 class="size-4" />
+            <Redo2 class="size-3.5" />
           </button>
-          <span class="h-4 w-px bg-(--plane-border-subtle)" />
-          <label class={cx("flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] whitespace-nowrap text-foreground transition-colors hover:bg-(--plane-layer-transparent-hover) focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")} title={t("Add picture")}>
-            <ImagePlus class="size-4" />
+          <span class="mx-1 h-4 w-px shrink-0 bg-(--plane-border-subtle)" />
+          <label class={cx(NAMED_TOOL, "focus-within:ring-2 focus-within:ring-(--plane-accent-primary)", busy() && "pointer-events-none opacity-50")} title={t("Add picture")}>
+            <ImagePlus class="size-3.5" />
             <span class="@max-[620px]/work:sr-only">{t("Add picture")}</span>
             <FileInput accept={CUTOUT_ACCEPT} disabled={busy()} onFile={(file) => void add(file)} />
           </label>
-          <button type="button" class="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] whitespace-nowrap text-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring" title={t("Add text")} onClick={() => void addText()}>
-            <Type class="size-4" />
+          <button type="button" class={NAMED_TOOL} title={t("Add text")} onClick={() => void addText()}>
+            <Type class="size-3.5" />
             <span class="@max-[620px]/work:sr-only">{t("Add text")}</span>
           </button>
         </>
@@ -803,14 +807,14 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
               <span class={LABEL}>{t("Layers")}</span>
               <Show when={Object.keys(props.design.order).length}>
                 <button type="button" class={cx(TOOL, "-my-1.5 -mr-2")} aria-label={t("Original order")} title={t("Original order")} onClick={() => change(unstacked(props.design))}>
-                  <RotateCcw class="size-4" />
+                  <RotateCcw class="size-3.5" />
                 </button>
               </Show>
             </div>
             <LayerList design={props.design} picked={picked()} onShow={(layer, shown) => show(layer, shown)} onPick={(layer) => pick(layer.path)} onMove={(path, to) => change(restacked(props.design, path, to))} />
           </div>
           <Show when={missing().length}>
-            <p class="flex gap-1.5 text-[12px] leading-[1.45] text-muted-foreground">
+            <p class={cx(NOTE, "flex gap-1.5")}>
               <Info class="mt-px size-3.5 shrink-0" />
               <span>
                 {t("Not drawn yet: {list}.", {
@@ -824,7 +828,7 @@ export function PsdEditor(props: { design: PsdDesign; input: ThumbInput; top?: J
       actions={
         <>
           <button type="button" class={ACTION} disabled={saving()} onClick={() => void download()}>
-            <Download class="size-4" />
+            <Download class="size-3.5" />
             {t("Download")}
           </button>
           {props.footer}
@@ -1046,24 +1050,24 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
             return (
               <li
                 data-picked={props.picked === row.layer.path ? "" : undefined}
-                class={cx("group/row flex h-8 shrink-0 items-center rounded-lg", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-selected)" : !drag() && "hover:bg-(--plane-layer-transparent-hover)", isHeld(at()) && "opacity-40")}
+                class={cx("group/row flex h-7 shrink-0 items-center rounded-md pointer-coarse:h-9", props.picked === row.layer.path ? "bg-(--plane-layer-transparent-selected)" : !drag() && "hover:bg-(--plane-layer-transparent-hover)", isHeld(at()) && "opacity-40")}
                 style={{ "padding-left": `${row.depth * 16}px` }}
                 onPointerDown={(event) => press(event, row.layer)}
               >
                 <button
                   type="button"
                   data-eye
-                  class="grid size-8 shrink-0 place-items-center rounded-md outline-none focus-ring"
+                  class="grid h-full w-7 shrink-0 place-items-center rounded-md outline-none focus-ring"
                   aria-pressed={shown()}
                   aria-label={shown() ? t("Hide {name}", { name: row.layer.name }) : t("Show {name}", { name: row.layer.name })}
                   onClick={() => props.onShow(row.layer, !shown())}
                 >
-                  {shown() ? <Eye class="size-4 text-muted-foreground" /> : <EyeOff class="size-4 text-(--plane-text-placeholder)" />}
+                  {shown() ? <Eye class="size-3.5 text-muted-foreground" /> : <EyeOff class="size-3.5 text-(--plane-text-placeholder)" />}
                 </button>
                 <button
                   type="button"
                   aria-disabled={!pickable(row.layer)}
-                  class={cx("flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-[13px] outline-none focus-ring", pickable(row.layer) ? "cursor-pointer" : "cursor-default")}
+                  class={cx("flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-[11px] outline-none focus-ring", pickable(row.layer) ? "cursor-pointer" : "cursor-default")}
                   onClick={() => pickable(row.layer) && props.onPick(row.layer)}
                 >
                   <Show when={row.layer.clip}>
@@ -1075,12 +1079,12 @@ function LayerList(props: { design: PsdDesign; picked: string | null; onShow(lay
                   <button
                     type="button"
                     data-grip={row.layer.path}
-                    class="grid h-8 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-(--plane-text-placeholder) opacity-0 outline-none group-hover/row:opacity-100 focus-visible:opacity-100 focus-ring pointer-coarse:opacity-100"
+                    class="grid h-full w-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-(--plane-text-placeholder) opacity-0 outline-none group-hover/row:opacity-100 focus-visible:opacity-100 focus-ring pointer-coarse:opacity-100"
                     aria-label={t("Move {name}", { name: row.layer.name })}
                     title={t("Drag to move")}
                     onKeyDown={(event) => step(event, row.layer.path)}
                   >
-                    <GripVertical class="size-4" />
+                    <GripVertical class="size-3.5" />
                   </button>
                 </Show>
               </li>

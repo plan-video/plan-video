@@ -30,6 +30,7 @@ import SparklesLucide from "lucide-solid/icons/sparkles";
 import SunLucide from "lucide-solid/icons/sun";
 import FolderLucide from "lucide-solid/icons/folder";
 import EllipsisLucide from "lucide-solid/icons/ellipsis";
+import LayoutGridLucide from "lucide-solid/icons/layout-grid";
 import GaugeLucide from "lucide-solid/icons/gauge";
 
 import { cx } from "@/lib/cva";
@@ -96,6 +97,7 @@ const LUCIDE_ICONS = {
   community: MessagesSquareLucide,
   folder: FolderLucide,
   more: EllipsisLucide,
+  grid: LayoutGridLucide,
 };
 
 export type PlaneIconName = keyof typeof PLANE_ICONS | keyof typeof LUCIDE_ICONS;

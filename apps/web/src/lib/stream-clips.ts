@@ -27,6 +27,8 @@ export type StreamVideo = {
   /** What the platform says is spoken, such as "en", for the captions to listen for. */
   language?: string | null;
   createdAt?: string | null;
+  /** Still live when it was looked up, so `seconds` is only as far as it had got. */
+  recording?: boolean;
   storyboard?: Storyboard | null;
   /** A large still of the broadcast, where the platform has one. */
   poster?: string | null;
@@ -77,6 +79,14 @@ export function streamPicture(url: string | null | undefined, width: number): st
   if (!/^https:\/\/static-cdn\.jtvnw\.net\//.test(url)) return url;
   return url.replace(/-\d+x\d+\.jpg$/, `-${width}x${Math.round((width * 9) / 16)}.jpg`);
 }
+
+/** A title without the emoji and chat commands streamers pack into it, which shout in a wall of them. */
+export const quietTitle = (title: string) =>
+  title
+    .replace(/\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u{FE0F}|\u{200D}/gu, " ")
+    .replace(/(^|\s)![\p{L}\p{N}_]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s|·•-]+|[\s|·•-]+$/g, "") || title;
 
 /** YouTube's 1280-wide picture, which older videos lack: YouTube then sends a 120-wide grey one in its place. */
 const YOUTUBE_PICTURE = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]+\/)mqdefault\.jpg$/;
@@ -356,7 +366,7 @@ async function readyCut(key: string, signal?: AbortSignal): Promise<Ready | null
 
 /**
  * [start, end) of the broadcast as an MP4, and where in it `start` falls: the file is cut on the platform's pieces.
- * A `preview` is at most 720 lines tall, to watch the stream by. `onPlay` gets an address a player can read the
+ * A `preview` is to watch the stream by, at most 720 lines tall or as many as it says. `onPlay` gets an address a player can read the
  * cut from by range as soon as it's cut, minutes before a big one has all arrived. A stretch made ready ahead
  * comes from that cut.
  */
@@ -369,7 +379,7 @@ export async function fetchStretch(
     preview = false,
     onProgress,
     onPlay,
-  }: { signal?: AbortSignal; preview?: boolean; onProgress?(received: number, total: number): void; onPlay?(url: string, offset: number): void } = {},
+  }: { signal?: AbortSignal; preview?: boolean | number; onProgress?(received: number, total: number): void; onPlay?(url: string, offset: number): void } = {},
 ): Promise<{ file: File; offset: number }> {
   // A connection that stops sending never ends by itself: without this the clip would load until a reload.
   const stalled = new AbortController();
@@ -403,7 +413,7 @@ export async function fetchStretch(
       }
     }
     if (!response) {
-      const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: "720" } : {}), ...(onPlay ? { play: "1" } : {}) });
+      const query = new URLSearchParams({ vod: video.id, start: String(start), end: String(end), ...(preview ? { lines: String(preview === true ? 720 : preview) } : {}), ...(onPlay ? { play: "1" } : {}) });
       try {
         response = await fetch(`/api/clips/video?${query}`, { headers: { Authorization: `Bearer ${await token()}` }, signal: either });
       } catch (error) {

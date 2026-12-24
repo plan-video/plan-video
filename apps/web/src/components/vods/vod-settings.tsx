@@ -136,7 +136,7 @@ function ChannelSettings() {
               <Toggle checked={vods.channel()!.automatic} onChange={(on) => void vods.setAutomatic(on).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))} class="flex items-center gap-4">
                 <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
                   <span class="block text-foreground">{t("Automatic replays")}</span>
-                  <span class="mt-1 block text-muted-foreground">{t("After each stream, its videos wait in To publish. Nothing goes out until you publish it.")}</span>
+                  <span class="mt-1 block text-muted-foreground">{t("After each stream, its videos wait in VOD Studio. Nothing goes out until you publish it.")}</span>
                 </SwitchLabel>
                 <SwitchInput aria-label={t("Automatic replays")} />
                 <SwitchControl variant="compact">

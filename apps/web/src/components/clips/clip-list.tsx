@@ -40,6 +40,10 @@ export function StoryboardThumb(props: { board: Storyboard | null | undefined; s
   return <span class={cx("block aspect-video shrink-0 overflow-hidden rounded-md bg-(--plane-layer-2) bg-no-repeat", props.class)} style={style()} aria-hidden="true" />;
 }
 
+/** Menus beside the stream, in its small type. */
+export const SMALL_MENU =
+  "w-max min-w-32 gap-0! rounded-lg! [&_[role=menuitem]]:h-6 [&_[role=menuitem]]:min-h-6 [&_[role=menuitem]]:text-[11px]! pointer-coarse:[&_[role=menuitem]]:h-9";
+
 export type ClipOrder = "best" | "time";
 
 type ClipTab = "found" | "viewers";

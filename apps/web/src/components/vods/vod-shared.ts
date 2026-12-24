@@ -11,7 +11,7 @@ import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, t
 import type { Storyboard } from "@/lib/stream-clips";
 import { photosOf, type ThumbInput, type ThumbSources } from "@/lib/vod-thumbnail";
 
-export type VodTab = "publish" | "streams" | "thumbnails";
+export type VodTab = "streams" | "thumbnails";
 
 export type VodContext = {
   userId(): string | undefined;
@@ -30,8 +30,8 @@ export type VodContext = {
   /** On Free: the allowance is one stream ever, not a month's. */
   ever(): boolean;
   /**
-   * `cut`: a part's id, or "new", open in the cutting view; `design`: a thumbnail design's id (see designsOf), open in
-   * its editor. Both close whenever anything else changes. `at: "found"` scrolls a stream's page to what was found in it, once.
+   * `cut`: a part's id, a moment (see momentOfCut) or "new", picked in its stream once that's open; `design`: a thumbnail
+   * design's id (see designsOf), open in its editor. Both go whenever anything else changes. `at: "found"` opens a stream's moments.
    */
   go(params: { tab?: VodTab; stream?: string | null; channel?: string | null; cut?: string | null; design?: string | null; at?: "found" | null }): void;
 };
@@ -69,6 +69,24 @@ export function agoOf(iso: string | null | undefined, now = Date.now()): string 
   return months > -12 ? format.format(months, "month") : format.format(Math.round(days / 365.25), "year");
 }
 
+/** "today", "yesterday", "3 days ago": for a date that may only be right to the day, as YouTube's lists are. */
+export function daysAgo(iso: string | null | undefined, now = Date.now()): string {
+  const at = Date.parse(iso ?? "");
+  if (!Number.isFinite(at)) return "";
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(Math.min(0, days), "day");
+}
+
+/** "Today", "Yesterday", "Monday", then "18 Dec": the shortest that says which stream it was. */
+export function dayName(iso: string | null | undefined, now = Date.now()): string {
+  const at = Date.parse(iso ?? "");
+  if (!Number.isFinite(at)) return "";
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days >= -1) return new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" }).format(Math.min(0, days), "day");
+  if (days > -7) return new Intl.DateTimeFormat(intlLocale(), { weekday: "long" }).format(at);
+  return new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: new Date(at).getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" }).format(at);
+}
+
 export function dayOf(iso: string | null | undefined): string {
   const at = Date.parse(iso ?? "");
   return Number.isFinite(at) ? new Intl.DateTimeFormat(intlLocale(), { day: "numeric", month: "short", year: "numeric" }).format(at) : "";
@@ -102,7 +120,7 @@ export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[]):
   return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: "" };
 }
 
-/** A moment opens in the cutting view under this `cut`, until it's saved as a part. */
+/** A moment is picked by this `cut`, until it's saved as a part. */
 export const momentCut = (moment: Pick<VodMoment, "id">) => `moment-${moment.id}`;
 export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment-") ? cut.slice("moment-".length) : null);
 

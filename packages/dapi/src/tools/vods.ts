@@ -11,7 +11,7 @@ const Clock = z.union([z.string(), z.number()]);
 
 const PartState = z
   .enum(["suggested", "dismissed", "waiting", "cutting", "done", "failed"])
-  .describe("suggested: waiting in To publish. waiting and cutting: on its way, being cut from the stream. done: a post on the calendar. failed: couldn't be cut, and can be published again. dismissed: hidden from To publish.");
+  .describe("suggested: ready to publish, waiting in VOD Studio. waiting and cutting: on its way, being cut from the stream. done: a post on the calendar. failed: couldn't be cut, and can be published again. dismissed: hidden there.");
 
 const Part = z.object({
   id: z.string(),
@@ -59,7 +59,7 @@ export const vodStreams = defineTool({
         id: z.string(),
         twitch: z.string().describe("The Twitch login."),
         name: z.string(),
-        automatic: z.boolean().describe("Automatic replays: each new stream waits in To publish once it ends, and is heard for its moments."),
+        automatic: z.boolean().describe("Automatic replays: each new stream waits in VOD Studio once it ends, and is heard for its moments."),
         youtube: z.string().nullable().describe("The YouTube account id its videos go to by default."),
         note: z.string().optional().describe("Why its streams couldn't be listed."),
         streams: z.array(
@@ -148,7 +148,7 @@ export const saveVodPart = defineTool({
   name: "save_vod_part",
   title: "Cut a part",
   description:
-    "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+    "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio until publish_vod_part sends it. A part is at most 12 hours long.",
   input: z.object({
     stream: z.string().min(1).describe("A stream id from vod_streams."),
     moment: z.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),

@@ -53,8 +53,8 @@ export function ThumbEditor(props: EditorProps): JSX.Element {
   );
 }
 
-/** One video's thumbnail editor, with the channel's designs (see designsOf) to switch between at the top of its left panel. */
-export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: string; design: VodThumb }[] }): JSX.Element {
+/** A thumbnail editor with the channel's designs (see designsOf) to switch between at the top of its left panel: `onSwitch` opens another one, or without it this thumbnail takes it on. */
+export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: string; design: VodThumb }[]; onSwitch?(id: string): void }): JSX.Element {
   const current = () => designIdOf(props.design);
   return (
     <ThumbEditor
@@ -63,19 +63,19 @@ export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: s
         <Show when={props.designs.length > 1}>
           <div class={SECTION}>
             <span class={LABEL}>{t("Template")}</span>
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-x-2.5 gap-y-3">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-x-2 gap-y-2.5">
               <For each={props.designs}>
                 {(entry) => (
-                  <div class="flex min-w-0 flex-col gap-1">
+                  <div class="flex min-w-0 flex-col gap-1.5">
                     <button
                       type="button"
                       aria-pressed={current() === entry.id}
                       class={cx(CELL, "aspect-video w-full", current() === entry.id && PICKED)}
-                      onClick={() => current() !== entry.id && props.onChange(entry.design)}
+                      onClick={() => current() !== entry.id && (props.onSwitch ? props.onSwitch(entry.id) : props.onChange(entry.design))}
                     >
                       <ThumbnailPreview design={entry.design} input={props.input} class="pointer-events-none block size-full rounded-none" />
                     </button>
-                    <span class="truncate text-center text-[11px] leading-4 text-muted-foreground">{designName(entry.design)}</span>
+                    <span class="truncate text-center text-[10px] leading-4 text-muted-foreground">{designName(entry.design)}</span>
                   </div>
                 )}
               </For>

@@ -1974,7 +1974,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
 
   return (
     <main class="flex min-w-0 flex-1 flex-col">
-      <DashboardPageHeader crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
+      <DashboardPageHeader bare crumbs={[{ label: t("New post"), onClick: props.onBack }, { label: t("Thumbnail") }]} />
       <Show when={props.draft.template}>
         {(design) => (
           <ThumbStudio
@@ -1986,7 +1986,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
             onChange={change}
             onPictures={keepPictures}
             footer={
-              <Button class="h-9 px-3.5 text-[14px]" onClick={() => props.onBack()}>
+              <Button class="h-7 min-w-0 px-2 text-[11px]! pointer-coarse:h-9" onClick={() => props.onBack()}>
                 {t("Done")}
               </Button>
             }

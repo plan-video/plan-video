@@ -8,445 +8,257 @@ import Sparkles from "lucide-solid/icons/sparkles";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
-import { PageToggle } from "@/components/dashboard/page-toggle";
-import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/dashboard/dashboard-icon";
+import { MediaNotice } from "@/components/sidebar-left/media-tile";
+import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
-import { msg, t } from "@/lib/i18n";
-import {
-  askMoment,
-  clockOf,
-  dismissMoment,
-  findGames,
-  hearStream,
-  hearingLeft,
-  learnHearingPace,
-  lengthOf,
-  loadHearingPace,
-  partOfMoment,
-  savePart,
-  stopHearing,
-  watchHearing,
-  vodsOutShown,
-  type StreamFacts,
-  type VodMoment,
-  type VodPart,
-  type VodStream,
-} from "@/lib/vod-studio";
+import { t } from "@/lib/i18n";
+import { LEAST_HEARD_ON } from "@/lib/vod-rules";
+import { askMoment, clockOf, findGames, hearingLeft, learnHearingPace, lengthOf, loadHearingPace, playsGames, stopHearing, watchHearing, type VodMoment, type VodStream } from "@/lib/vod-studio";
 
-import { FIELD_HINT, FIELD_LABEL, LengthBadge, MoreMenu, PILL_PRIMARY, SMALL_MUTED, SMALL_PRIMARY, StretchFrame, VideoFrame, stretchOf } from "./vod-parts";
-import { momentCut, publishRoute, useVods } from "./vod-shared";
-
-type Kind = "all" | "games" | "moments" | "asked";
-const KINDS = [
-  { value: "all" as const, label: msg("All") },
-  { value: "games" as const, label: msg("Games") },
-  { value: "moments" as const, label: msg("Moments") },
-  { value: "asked" as const, label: msg("You asked") },
-];
-const isKind = (kind: Kind, moment: VodMoment) =>
-  kind === "all" || (kind === "games" ? moment.kind === "game" : kind === "asked" ? !!moment.asked : moment.kind !== "game" && !moment.asked);
+import { VodCard } from "./vod-card";
+import { said, type Desk } from "./vod-desk";
+import { publishRoute, useVods } from "./vod-shared";
+import { WIDE } from "./vod-videos";
 
 /** Streams being looked through for games: kept while VOD Studio is open, so leaving the page doesn't lose it. */
 const [looking, setLooking] = createSignal<ReadonlySet<string>>(new Set());
 
-const CARD = "flex flex-col gap-3 rounded-xl px-5 py-4 inset-ring inset-ring-(--plane-border-subtle)";
-const SEND = buttonVariants({ size: "icon-square", class: "size-8" });
-/** A question asked before the stream was heard waits on this device, and is asked once it is. */
-const waitingKey = (vod: string) => `plan.vod-studio.ask.${vod}`;
+const HINT = "text-[11px] leading-4 text-pretty text-muted-foreground";
 
-function readWaiting(vod: string): string {
-  try {
-    return localStorage.getItem(waitingKey(vod)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function keepWaiting(vod: string, question: string) {
-  try {
-    if (question) localStorage.setItem(waitingKey(vod), question);
-    else localStorage.removeItem(waitingKey(vod));
-  } catch {
-    // Without storage the question is still asked while this page stays open.
-  }
-}
-
-function AskBar(props: { value: string; busy: boolean; class?: string; ref?: (input: HTMLInputElement) => void; onInput(value: string): void; onSubmit(event: SubmitEvent): void }) {
-  return (
-    <form
-      class={cx("flex h-11 items-center gap-2.5 rounded-xl bg-(--plane-layer-1) pr-1.5 pl-3.5 inset-ring inset-ring-(--plane-border-subtle) focus-within:inset-ring-(--plane-border-strong)", props.class)}
-      onSubmit={(event) => props.onSubmit(event)}
-    >
-      <Sparkles class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <input
-        ref={props.ref}
-        class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
-        value={props.value}
-        maxlength={200}
-        disabled={props.busy}
-        placeholder={t("Ask for a moment, like “when I talk about the referees”")}
-        aria-label={t("Ask for a moment")}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-      />
-      <button type="submit" class={SEND} disabled={props.busy || !props.value.trim()} aria-label={t("Ask")} title={t("Ask")}>
-        <Show when={!props.busy} fallback={<span class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}>
-          <ArrowUp class="size-4" />
-        </Show>
-      </button>
-    </form>
-  );
-}
-
-/** A moment's mark: hollow when Claude found it, filled when it was asked for. */
-export function MomentMark(props: { asked: boolean; class?: string }) {
-  return <span aria-hidden="true" class={cx("block size-2 shrink-0 rotate-45 rounded-[1px] border-[1.5px]", props.asked ? "border-primary bg-primary" : "border-current", props.class)} />;
-}
-
-/** What was found in a stream, games and moments in stream order, each one click from a video of its own. `left` is the part of `found` not made into a video yet. */
-export function StreamFound(props: { heading: JSX.Element; vod: string; seconds: number; facts: StreamFacts; heard: VodStream | undefined; found: VodMoment[]; left: VodMoment[]; saved: VodPart[]; playsGames: boolean }) {
+/** What was found in a stream, each a press from being one of its videos, with a field to ask for more. */
+export function MomentList(props: { desk: Desk; onPress(id: string): void; onPeek(id: string): void; onAdded(id: string): void }) {
+  const desk = props.desk;
   const vods = useVods();
-  const [busy, setBusy] = createSignal(false);
+  const navigate = useNavigate();
   const [question, setQuestion] = createSignal("");
   const [asking, setAsking] = createSignal(false);
-  const [kind, setKind] = createSignal<Kind>("all");
-  const [waiting, setWaiting] = createSignal(readWaiting(props.vod));
-  createEffect(on(() => props.vod, (vod) => setWaiting(readWaiting(vod)), { defer: true }));
+  const ids = createMemo(() => desk.moments().map((moment) => moment.id), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
+  const ready = () => desk.heard()?.state === "ready";
 
-  const hear = async (): Promise<boolean> => {
-    const channel = vods.channel();
-    if (!channel) return false;
-    setBusy(true);
-    try {
-      await hearStream(channel.id, props.vod, props.facts, props.seconds);
-      await vods.refresh();
-      return true;
-    } catch (error) {
-      if (!vodsOutShown(error)) toast.error(error instanceof Error ? error.message : String(error));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const wait = (asked: string) => {
-    keepWaiting(props.vod, asked);
-    setWaiting(asked);
-  };
-
-  /** Listening starts either way; a question goes with it, to be asked once the stream is heard. */
-  const start = async (asked = "") => {
-    if (asked) wait(asked);
-    if (await hear()) setQuestion("");
-    else if (asked) wait("");
-  };
-
-  const submit = (event: SubmitEvent) => {
+  const ask = async (event: SubmitEvent) => {
     event.preventDefault();
+    const heard = desk.heard();
     const asked = question().trim();
-    if (!asked) return;
-    if (props.heard) void askFor(asked);
-    else void start(asked);
-  };
-
-  const askFor = async (asked: string) => {
-    const heard = props.heard;
     if (!heard || !asked || asking()) return;
     setAsking(true);
     try {
       const found = await askMoment(heard.id, asked);
       if (!found.length) toast(t("Nothing like that came up in this stream."));
-      else {
-        setQuestion("");
-        setKind("all");
-      }
+      else setQuestion("");
       await vods.refresh();
+      if (found[0]) props.onPress(found[0].id);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      said(error);
     } finally {
       setAsking(false);
     }
   };
 
-  createEffect(() => {
-    const asked = waiting();
-    if (!asked || props.heard?.state !== "ready" || asking()) return;
-    wait("");
-    setQuestion(asked);
-    void askFor(asked);
-  });
-
-  const ready = () => props.heard?.state === "ready";
-  const games = () => props.found.filter((moment) => moment.kind === "game");
-  const kinds = () => KINDS.filter((one) => one.value === "all" || props.left.some((moment) => isKind(one.value, moment)));
-  const current = () => (kinds().some((one) => one.value === kind()) ? kind() : "all");
-  const shown = () => props.left.filter((moment) => isKind(current(), moment));
-  const gameNumber = (moment: VodMoment) => (moment.kind === "game" ? games().indexOf(moment) + 1 : 0);
-
   const look = async () => {
-    const heard = props.heard;
+    const heard = desk.heard();
     if (!heard || looking().has(heard.id)) return;
     setLooking((set) => new Set(set).add(heard.id));
     try {
       const found = await findGames(heard.id);
       if (!found.length) toast(t("No games were found in this stream."));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      said(error);
     } finally {
       await vods.refresh().catch(() => {});
       setLooking((set) => new Set([...set].filter((id) => id !== heard.id)));
     }
   };
 
+  const rangeOf = (moment: VodMoment) => ({ start: moment.start_s, end: moment.end_s, label: moment.title });
+  const add = async (moment: VodMoment) => {
+    const part = await desk.add(rangeOf(moment));
+    if (part) props.onAdded(part.id);
+  };
+  const publish = async (moment: VodMoment) => {
+    const part = await desk.add(rangeOf(moment));
+    if (part) navigate(publishRoute(part));
+  };
+
   return (
     <Switch>
-      <Match when={props.heard?.state === "failed"}>
-        {props.heading}
-        <div class={cx(CARD, "max-w-[720px]")}>
-          <span class={FIELD_LABEL}>{t("This stream couldn't be heard")}</span>
-          <p class={cx(FIELD_HINT, "text-destructive")}>{props.heard?.error || t("Try again in a moment.")}</p>
-          <button type="button" class={cx(PILL_PRIMARY, "self-start")} disabled={busy()} onClick={() => void hear()}>
-            {t("Try again")}
-          </button>
-        </div>
+      <Match when={!desk.heard()}>
+        <Notice text={t("Listens to the stream for the parts worth a video of their own. Counts as one of this month's streams.")} title={t("No moments yet")}>
+          <Button class="h-8 px-3.5 text-[11px]!" disabled={desk.busy()} onClick={() => void desk.hear()}>
+            {playsGames(desk.chapters()) ? t("Find moments and games") : t("Find moments")}
+          </Button>
+        </Notice>
       </Match>
-      <Match when={props.heard}>
-        {(heard) => (
-          <div class="flex flex-col gap-4">
-            <div class="flex min-h-7 items-center justify-between gap-4">
-              {props.heading}
-              <Show when={kinds().length > 2}>
-                <PageToggle label={t("Show")} options={kinds()} value={current()} onChange={setKind} />
+      <Match when={desk.heard()?.state === "failed"}>
+        <Notice title={t("This stream couldn't be heard")} text={desk.heard()?.error || t("Try again in a moment.")} alert>
+          <Button class="h-8 px-3.5 text-[11px]!" disabled={desk.busy()} onClick={() => void desk.hear()}>
+            {t("Try again")}
+          </Button>
+        </Notice>
+      </Match>
+      <Match when={true}>
+        <Show when={desk.listening()}>{(heard) => <Listening heard={heard()} whole={!desk.stream().live && desk.seconds() - heard().seconds < LEAST_HEARD_ON} />}</Show>
+        <Show when={ready()}>
+          <form class="mx-2 mb-2 flex h-8 shrink-0 items-center gap-2 rounded-md bg-foreground/6 pr-1 pl-2.5 transition-colors focus-within:inset-ring-1 focus-within:inset-ring-ring hover:bg-foreground/8" onSubmit={(event) => void ask(event)}>
+            <Sparkles class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <input
+              class="h-full min-w-0 flex-1 bg-transparent text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+              value={question()}
+              maxlength={200}
+              disabled={asking()}
+              placeholder={t("Ask for a moment")}
+              title={t("Ask for a moment, like “when I talk about the referees”")}
+              aria-label={t("Ask for a moment")}
+              onInput={(event) => setQuestion(event.currentTarget.value)}
+              onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
+            />
+            <button type="submit" class="grid size-6 shrink-0 place-items-center rounded text-foreground outline-none hover:bg-accent focus-ring disabled:text-muted-foreground disabled:hover:bg-transparent" disabled={asking() || !question().trim()} aria-label={t("Ask")} title={t("Ask")}>
+              <Show when={!asking()} fallback={<Icon name="spinner-loader" class="size-3.5 animate-spin" />}>
+                <ArrowUp class="size-3.5" />
               </Show>
-            </div>
-            <Show when={ready() && heard().error}>
-              {(error) => (
-                <p class={FIELD_HINT} role="alert">
-                  {t("The rest of the stream couldn't be heard.")} {error()}
-                </p>
+            </button>
+          </form>
+          <Show when={desk.heard()?.error}>
+            {(error) => (
+              <p class={cx(HINT, "px-3 pb-2")} role="alert">
+                {t("The rest of the stream couldn't be heard.")} {error()}
+              </p>
+            )}
+          </Show>
+          <Show when={!ids().length}>
+            <p class={cx(HINT, "px-3 py-4 text-center")}>{desk.found().length ? t("Everything found is in Videos. Ask for more above.") : t("No part stood out on its own. Ask for one above.")}</p>
+          </Show>
+        </Show>
+        <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5">
+          <For each={ids()}>
+            {(id) => {
+              const moment = createMemo((last?: VodMoment) => desk.moments().find((one) => one.id === id) ?? last!);
+              return (
+                <VodCard
+                  vod={desk.vod}
+                  board={desk.stream().storyboard}
+                  still={desk.stream().thumb}
+                  title={moment().title}
+                  start={moment().start_s}
+                  end={moment().end_s}
+                  facts={
+                    <span class="truncate">
+                      {clockOf(moment().start_s)}
+                      <Show when={moment().result}>{(result) => <> · {result() === "won" ? t("Win") : t("Loss")}</>}</Show>
+                      <Show when={moment().asked}> · {t("You asked")}</Show>
+                    </span>
+                  }
+                  active={desk.picked()?.id === id}
+                  onPress={() => props.onPress(id)}
+                  onPeek={() => props.onPeek(id)}
+                >
+                  <Show when={moment().asked}>{(asked) => <p class={HINT}>{t("You asked: {question}", { question: asked() })}</p>}</Show>
+                  <Show when={moment().reason}>
+                    <p class="text-[11px] leading-4 text-pretty text-(--plane-text-secondary)">{moment().reason}</p>
+                  </Show>
+                  <div class="flex flex-wrap gap-1.5">
+                    <Button variant="secondary" class="size-7 shrink-0 p-0 pointer-coarse:size-9" aria-label={t("Dismiss")} title={t("Dismiss")} disabled={desk.busy()} onClick={() => void desk.dismissMoment(moment())}>
+                      <Icon name="eye-off" class="size-3.5" />
+                    </Button>
+                    <Button variant="secondary" class={`${WIDE} basis-auto shrink-0`} disabled={desk.busy()} onClick={() => void publish(moment())}>
+                      {t("Publish")}
+                    </Button>
+                    <Button class={`${WIDE} basis-auto shrink-0`} disabled={desk.busy()} onClick={() => void add(moment())}>
+                      {t("Add to videos")}
+                    </Button>
+                  </div>
+                </VodCard>
+              );
+            }}
+          </For>
+        </ul>
+        <Show when={ready() && (desk.goesOn() || playsGames(desk.chapters()))}>
+          <div class="flex shrink-0 flex-col gap-1.5 border-t border-(--plane-border-subtle) p-2">
+            <Show when={desk.goesOn()}>
+              {(heard) => (
+                <Button variant="secondary" class="h-7 px-2 text-[11px]! pointer-coarse:h-9" title={t("Listens on from {at}, where it stopped. Doesn't count as another stream.", { at: clockOf(heard().seconds) })} disabled={desk.busy()} onClick={() => void desk.hear()}>
+                  {t("Find new moments")}
+                </Button>
               )}
             </Show>
-            <Show when={ready()}>
-              <AskBar class="w-full" value={question()} busy={asking()} onInput={setQuestion} onSubmit={submit} />
+            <Show when={playsGames(desk.chapters())}>
+              <Button variant="secondary" class="h-7 px-2 text-[11px]! pointer-coarse:h-9" disabled={looking().has(desk.heard()!.id)} onClick={() => void look()}>
+                {looking().has(desk.heard()!.id) ? t("Looking for games…") : t("Look for games")}
+              </Button>
             </Show>
-
-            <Show
-              when={shown().length || !ready()}
-              fallback={<p class={FIELD_HINT}>{props.found.length && !props.left.length ? t("Everything found is in Videos. Ask for more above.") : t("No part stood out on its own. Ask for one above.")}</p>}
-            >
-              <div class="mt-2 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-x-4 gap-y-6">
-                <For each={shown()}>{(moment) => <FoundCard moment={moment} game={gameNumber(moment)} vod={props.vod} facts={props.facts} saved={props.saved} />}</For>
-              </div>
-            </Show>
-
-            <Switch>
-              <Match when={!ready()}>{null}</Match>
-              <Match when={looking().has(heard().id)}>
-                <p class={cx(FIELD_HINT, "flex items-center gap-2")} role="status">
-                  <span class="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden="true" />
-                  {t("Looking for games…")} {t("About a minute left")}
-                </p>
-              </Match>
-              <Match when={games().length}>
-                <Show when={current() === "games"}>
-                  <button type="button" class={cx(SMALL_MUTED, "self-start")} onClick={() => void look()}>
-                    {t("Look again")}
-                  </button>
-                </Show>
-              </Match>
-              <Match when={props.playsGames && heard().games_at}>
-                <p class={FIELD_HINT}>
-                  {t("No games were found in this stream.")}{" "}
-                  <button type="button" class="rounded-sm text-primary outline-none hover:underline focus-ring" onClick={() => void look()}>
-                    {t("Look again")}
-                  </button>
-                </p>
-              </Match>
-              <Match when={props.playsGames}>
-                <p class={FIELD_HINT}>
-                  {t("This stream was heard before games were looked for.")}{" "}
-                  <button type="button" class="rounded-sm text-primary outline-none hover:underline focus-ring" onClick={() => void look()}>
-                    {t("Look for games")}
-                  </button>
-                </p>
-              </Match>
-            </Switch>
           </div>
-        )}
+        </Show>
       </Match>
     </Switch>
   );
 }
 
-/** How far listening has got, shown under the stream's timeline while its moments are being found. */
-export function HearingStatus(props: { vod: string; heard: VodStream; whole: boolean }) {
-  const vods = useVods();
-  const [busy, setBusy] = createSignal(false);
-  const waiting = createMemo(() => readWaiting(props.vod));
-
-  const stop = async () => {
-    setBusy(true);
-    try {
-      await stopHearing(props.heard.id);
-      keepWaiting(props.vod, "");
-      await vods.refresh();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const savedPace = loadHearingPace();
-  const watching = createMemo(() => (props.vod, watchHearing()));
-  const seenPace = createMemo<number | null>((seen) => (props.heard.state === "hearing" ? (watching()(props.heard.heard_s) ?? seen) : seen), null);
-  createEffect(on(() => props.heard.state === "finding", (finding) => finding && seenPace() && learnHearingPace(seenPace()!)));
-  // In whole minutes, and not ticking back up by one while the guess settles.
-  const left = createMemo<number | null>((shown) => {
-    const guess = hearingLeft(props.heard, seenPace() ?? savedPace, vods.streams());
-    if (guess === null) return null;
-    const minutes = Math.max(1, Math.round(guess / 60));
-    return shown == null || minutes < shown || minutes > shown + 1 ? minutes : shown;
-  }, null);
-
+function Notice(props: { title: string; text: string; alert?: boolean; children: JSX.Element }) {
   return (
-    <div class="flex flex-col gap-1" role="status">
-      <div class="flex min-h-7 items-center justify-between gap-3">
-        <p class="min-w-0 truncate text-[13px] text-muted-foreground">
-          <span class={FIELD_LABEL}>{props.heard.state === "finding" ? t("Picking the moments") : t("Listening to the stream")}</span>
-          {" · "}
-          {props.heard.state === "finding"
-            ? props.whole
-              ? t("Whole stream heard")
-              : t("Heard up to {at}", { at: clockOf(props.heard.seconds) })
-            : props.heard.state === "waiting"
-              ? t("Next in line")
-              : t("{heard} of {length} heard", { heard: lengthOf(props.heard.heard_s), length: lengthOf(props.heard.seconds) })}
-        </p>
-        <div class="flex shrink-0 items-center gap-3">
-          <Show when={left()}>{(minutes) => <span class="text-[13px] text-muted-foreground tabular-nums max-sm:hidden">{t("About {count, plural, one {# minute} other {# minutes}} left", { count: minutes() })}</span>}</Show>
-          <button type="button" class={SMALL_MUTED} disabled={busy()} onClick={() => void stop()}>
-            {t("Stop")}
-          </button>
-        </div>
-      </div>
-      <Show when={waiting()}>{(asked) => <p class={FIELD_HINT}>{t("Your question comes next: “{question}”.", { question: asked() })}</p>}</Show>
+    <div class="min-h-0 flex-1 overflow-y-auto [&_p]:text-[11px]">
+      <MediaNotice icon={Sparkles} title={props.title} text={props.text} alert={props.alert}>
+        {props.children}
+      </MediaNotice>
     </div>
   );
 }
 
-/** What opens to watch and cut a find: its own part while that can still change, otherwise the moment itself. */
-export function cutOfMoment(moment: VodMoment, saved: VodPart[]): string {
-  const own = partOfMoment(moment, saved);
-  return own?.state === "suggested" ? own.id : momentCut(moment);
+/** Minutes left until a stream's moments are found, not ticking back up by one while the guess settles. */
+export function createHearingLeft(heard: () => VodStream | undefined): () => number | null {
+  const vods = useVods();
+  const savedPace = loadHearingPace();
+  const watching = createMemo(() => (heard()?.vod, watchHearing()));
+  const seenPace = createMemo<number | null>((seen) => (heard()?.state === "hearing" ? (watching()(heard()!.heard_s) ?? seen) : seen), null);
+  createEffect(on(() => heard()?.state === "finding", (finding) => finding && seenPace() && learnHearingPace(seenPace()!)));
+  return createMemo<number | null>((shown) => {
+    const now = heard();
+    const guess = now && now.state !== "ready" && now.state !== "failed" ? hearingLeft(now, seenPace() ?? savedPace, vods.streams()) : null;
+    if (guess === null) return null;
+    const minutes = Math.max(1, Math.round(guess / 60));
+    return shown == null || minutes < shown || minutes > shown + 1 ? minutes : shown;
+  }, null);
 }
 
-/** What can be done with a moment or a game: watch and cut it, publish it, keep it with the videos, or dismiss it. */
-export function useMomentActions(props: { moment: VodMoment; vod: string; facts: StreamFacts; saved: VodPart[] }) {
-  const vods = useVods();
-  const navigate = useNavigate();
-  const [busy, setBusy] = createSignal(false);
-  const part = () => partOfMoment(props.moment, props.saved);
-  const open = () => vods.go({ stream: props.vod, cut: cutOfMoment(props.moment, props.saved) });
+/** How far a stream is through being heard, 0 to 1. */
+export const heardShare = (heard: VodStream) => (heard.state === "finding" ? 1 : heard.heard_s / Math.max(1, heard.seconds));
 
-  const act = async (work: () => Promise<void>) => {
+/** How far listening has got, over the moments it has found so far. */
+function Listening(props: { heard: VodStream; whole: boolean }) {
+  const vods = useVods();
+  const [busy, setBusy] = createSignal(false);
+  const left = createHearingLeft(() => props.heard);
+  const stop = async () => {
     setBusy(true);
     try {
-      await work();
+      await stopHearing(props.heard.id);
+      await vods.refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      said(error);
     } finally {
       setBusy(false);
     }
   };
-  const save = async () => {
-    const channel = vods.channel();
-    if (!channel) throw new Error(t("Pick a channel first."));
-    return savePart(channel.id, props.vod, props.facts, { start: props.moment.start_s, end: props.moment.end_s, label: props.moment.title });
+  const detail = () => {
+    if (props.heard.state === "waiting") return t("Next in line");
+    if (props.heard.state === "finding") return props.whole ? t("Whole stream heard") : t("Heard up to {at}", { at: clockOf(props.heard.seconds) });
+    return t("{heard} of {length} heard", { heard: lengthOf(props.heard.heard_s), length: lengthOf(props.heard.seconds) });
   };
-  return {
-    busy,
-    part,
-    open,
-    publish: () =>
-      act(async () => {
-        const id = part()?.id ?? (await save());
-        navigate(publishRoute({ id }));
-      }),
-    add: () =>
-      act(async () => {
-        await save();
-        await vods.refresh();
-      }),
-    dismiss: () =>
-      act(async () => {
-        await dismissMoment(props.moment.id);
-        await vods.refresh();
-      }),
-  };
-}
-
-/** The quieter button, readable on any frame. */
-const ON_PICTURE = cx(SMALL_MUTED, "bg-black/60 text-white shadow-none hover:bg-black/75 active:bg-black/80");
-
-/** One game or moment as a card, like a video: its frame opens it to watch and cut. */
-function FoundCard(props: { moment: VodMoment; game: number; vod: string; facts: StreamFacts; saved: VodPart[] }) {
-  const actions = useMomentActions(props);
   return (
-    <article class="flex h-full min-w-0 flex-col gap-3">
-      <VideoFrame
-        onOpen={() => actions.open()}
-        actions={() => (
-          <>
-            <button type="button" class={SMALL_PRIMARY} disabled={actions.busy()} onClick={() => void actions.publish()}>
-              {t("Publish")}
-            </button>
-            <button type="button" class={ON_PICTURE} disabled={actions.busy()} onClick={() => void actions.add()}>
-              {t("Add to videos")}
-            </button>
-          </>
-        )}
-      >
-        <StretchFrame vod={props.vod} start={props.moment.start_s} end={props.moment.end_s} fallback={props.facts.thumb ?? null} />
-        <LengthBadge start={props.moment.start_s} end={props.moment.end_s} />
-      </VideoFrame>
-      <div class="flex min-w-0 items-start gap-2 px-0.5">
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-            <Show when={props.game}>
-              <span class="shrink-0 font-medium text-foreground">{t("Game {number}", { number: props.game })}</span>
-              <span class="shrink-0">·</span>
-            </Show>
-            <Show when={props.moment.asked}>
-              {(asked) => (
-                <>
-                  <MomentMark asked class="size-1.5" />
-                  <span class="truncate text-primary">{t("You asked: {question}", { question: asked() })}</span>
-                  <span class="shrink-0">·</span>
-                </>
-              )}
-            </Show>
-            <span class="shrink-0">{stretchOf(props.moment.start_s, props.moment.end_s)}</span>
-            <Show when={props.moment.result}>
-              {(result) => (
-                <span class={cx("shrink-0 rounded-full px-1.5 text-[11px] leading-[18px] font-medium", result() === "won" ? "bg-success-accent text-success-accent-foreground" : "bg-destructive-accent text-destructive-accent-foreground")}>
-                  {result() === "won" ? t("Win") : t("Loss")}
-                </span>
-              )}
-            </Show>
-          </span>
-          <button type="button" class="line-clamp-2 rounded-sm text-left text-sm font-medium text-foreground outline-none hover:underline focus-ring" title={props.moment.reason || undefined} onClick={() => actions.open()}>
-            {props.moment.title}
-          </button>
-        </div>
-        <span class="-mt-1.5 -mr-1.5 shrink-0">
-          <MoreMenu>
-            <DropdownMenuItem tone="neutral" disabled={actions.busy()} onSelect={() => void actions.dismiss()}>
-              {t("Dismiss")}
-            </DropdownMenuItem>
-          </MoreMenu>
-        </span>
+    <section class="shrink-0 px-3 pb-3" role="status">
+      <div class="flex items-center gap-1">
+        <h2 class="min-w-0 flex-1 truncate text-[11px] font-semibold text-foreground">{props.heard.state === "finding" ? t("Picking the moments") : t("Listening to the stream")}</h2>
+        <Button variant="ghost" class="-mr-1.5 h-6 px-2 text-[11px]!" disabled={busy()} onClick={() => void stop()}>
+          {t("Stop")}
+        </Button>
       </div>
-    </article>
+      <span class="mt-1.5 block h-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+        <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${heardShare(props.heard) * 100}%` }} />
+      </span>
+      <p class="mt-1.5 flex justify-between gap-2 text-[10px] leading-4 text-muted-foreground tabular-nums">
+        <span class="truncate">{detail()}</span>
+        <Show when={left()}>{(minutes) => <span class="shrink-0">{t("{count} min left", { count: minutes() })}</span>}</Show>
+      </p>
+      <p class="mt-2 text-[10px] leading-4 text-muted-foreground">{t("You can leave, we’ll let you know")}</p>
+    </section>
   );
 }

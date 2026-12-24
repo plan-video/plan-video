@@ -1,0 +1,65 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+import { describe, expect, it } from "vitest";
+
+import { LONGEST_PART } from "./vod-rules";
+import type { TwitchBroadcast, VodPart, VodStream } from "./vod-studio";
+import { countParts, labelLines, placedEdge, streamRows } from "./vod-workspace";
+
+const listed = (id: string, live = false) => ({ id, title: `Stream ${id}`, seconds: 3600, createdAt: null, live }) as TwitchBroadcast;
+const part = (vod: string, state: VodPart["state"] = "suggested") => ({ id: `${vod}-${state}`, vod, state, stream: { title: `Kept ${vod}` } }) as VodPart;
+const heard = (vod: string) => ({ id: `h-${vod}`, vod, stream: { title: `Heard ${vod}` } }) as VodStream;
+
+describe("streamRows", () => {
+  it("keeps a stream that's gone from Twitch while it has videos or moments, newest first", () => {
+    const rows = streamRows([listed("300", true), listed("100")], [part("200"), part("200", "done"), part("100")], [heard("50")]);
+    expect(rows.map((row) => [row.vod, row.facts.title, row.live])).toEqual([
+      ["300", "Stream 300", true],
+      ["200", "Kept 200", false],
+      ["100", "Stream 100", false],
+      ["50", "Heard 50", false],
+    ]);
+  });
+
+  it("drops a gone stream whose videos were all dismissed", () => {
+    expect(streamRows([], [part("200", "dismissed")], [])).toEqual([]);
+  });
+
+  it("orders ids too long for a number", () => {
+    expect(streamRows([listed("9007199254740993"), listed("9007199254740994")], [], []).map((row) => row.vod)).toEqual(["9007199254740994", "9007199254740993"]);
+  });
+});
+
+it("counts a video that failed as one still to publish", () => {
+  const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2")];
+  expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1 });
+});
+
+describe("placedEdge", () => {
+  const range = { start: 1000, end: 2000 };
+  it("moves one end and leaves the other", () => {
+    expect(placedEdge(range, "start", 1200, 9000)).toEqual({ start: 1200, end: 2000 });
+    expect(placedEdge(range, "end", 1500, 9000)).toEqual({ start: 1000, end: 1500 });
+  });
+  it("takes the other end along when put past it", () => {
+    expect(placedEdge(range, "start", 5000, 9000)).toEqual({ start: 5000, end: 6000 });
+    expect(placedEdge(range, "end", 500, 9000)).toEqual({ start: 0, end: 500 });
+  });
+  it("stays inside the stream, never under a minute", () => {
+    expect(placedEdge(range, "start", 99_999, 9000)).toEqual({ start: 8940, end: 9000 });
+    expect(placedEdge(range, "end", 0, 9000)).toEqual({ start: 0, end: 60 });
+    expect(placedEdge(range, "end", 99_999, 9000.7)).toEqual({ start: 1000, end: 9000 });
+  });
+  it("stays within the longest video YouTube takes", () => {
+    const long = 20 * 3600;
+    expect(placedEdge({ start: 40_000, end: 60_000 }, "start", 0, long)).toEqual({ start: 0, end: LONGEST_PART });
+    expect(placedEdge({ start: 0, end: 20_000 }, "end", long, long)).toEqual({ start: long - LONGEST_PART, end: long });
+  });
+});
+
+it("puts labels that would run into each other on lines of their own, and leaves out what doesn't fit", () => {
+  const moments = [{ id: "c", start: 30 }, { id: "a", start: 0 }, { id: "b", start: 10 }, { id: "d", start: 100 }];
+  expect(labelLines(moments, 50, 2).map(({ id, line }) => [id, line])).toEqual([["a", 0], ["b", 1], ["d", 0]]);
+});

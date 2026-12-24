@@ -74,21 +74,24 @@ import {
 } from "@/lib/vod-thumbnail";
 
 import { ThumbFontSelect } from "./thumb-font-select";
-import { ACTION, LABEL, OptionGrid, SECTION, Segmented, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
+import { ACTION, LABEL, NOTE, OptionGrid, SECTION, Segmented, TOOL, Workspace, mod, optionClass, type ThumbView } from "./thumb-workspace";
+import { TemplateField } from "./template-field";
+import { FIELD, Row, SwitchRow } from "./vod-card";
 
-export const FIELD = "h-9 w-full rounded-lg border border-(--border-input) bg-transparent px-3 text-[13px] text-foreground outline-none placeholder:text-(--plane-text-placeholder) focus-ring";
-export const CELL = "relative flex flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg bg-(--plane-layer-3) text-[10px] leading-none text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
+export const CELL = "relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-md bg-foreground/6 text-[10px] leading-none text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring";
 export const PICKED = "ring-2 ring-(--plane-accent-primary) ring-offset-2 ring-offset-(--plane-surface-1)";
-export const ADD = "cursor-pointer border border-(--plane-border-subtle) bg-transparent";
+export const ADD = "cursor-pointer border border-dashed border-(--border-input) bg-transparent hover:border-(--plane-border-strong)";
+/** A colour to pick. */
+export const SWATCH = "h-6 inset-ring inset-ring-foreground/10 pointer-coarse:h-9";
 const CHARACTER_NAMES: Record<Game, string> = { lol: msg("Champion"), valorant: msg({ message: "Agent", context: "A Valorant character" }), deadlock: msg({ message: "Hero", context: "A Deadlock character" }) };
 const GAME_NAMES: Record<Game, string> = { lol: "League", valorant: "Valorant", deadlock: "Deadlock" };
+const GAME_OPTIONS = GAMES.map((value) => ({ value, label: GAME_NAMES[value] }));
 const PIECE_NAMES: Record<Exclude<ThumbPiece, CharacterPiece>, string> = { left: msg("Left side"), photo: msg("Your photo"), words: msg("Words"), badge: msg("Badge") };
-const BADGES: { value: string; label: string }[] = [
-  { value: "react", label: msg({ message: "React", context: "A label on a thumbnail: a video reacting to something" }) },
-  { value: "news", label: msg({ message: "News", context: "A label on a thumbnail" }) },
-  { value: "debate", label: msg({ message: "Debate", context: "A label on a thumbnail" }) },
-  { value: "live", label: msg({ message: "Live", context: "A label on a thumbnail" }) },
-  { value: "none", label: msg("None") },
+const BADGES = [
+  msg({ message: "React", context: "A label on a thumbnail: a video reacting to something" }),
+  msg({ message: "News", context: "A label on a thumbnail" }),
+  msg({ message: "Debate", context: "A label on a thumbnail" }),
+  msg({ message: "Live", context: "A label on a thumbnail" }),
 ];
 const BADGE_COLORS: { value: ThumbBadgeColor; label: string }[] = [
   { value: "red", label: msg("Red") },
@@ -342,6 +345,7 @@ export function ThumbnailEditor(props: {
     if (key === null) props.onChange({ ...props.design, boxes });
     else change({ boxes }, key);
   };
+  const badge = () => props.design.badge.trim().toLowerCase();
   const flip = (piece: ThumbPiece) => change({ flipped: props.design.flipped.includes(piece) ? props.design.flipped.filter((one) => one !== piece) : [...props.design.flipped, piece] });
 
   // A copy: in New post the design is a store, whose boxes change under a drag that started from them.
@@ -654,10 +658,10 @@ export function ThumbnailEditor(props: {
       tools={
         <>
           <button type="button" class={TOOL} disabled={!past().length} aria-label={t("Undo")} title={`${t("Undo")} (${mod}Z)`} onClick={undo}>
-            <Undo2 class="size-4" />
+            <Undo2 class="size-3.5" />
           </button>
           <button type="button" class={TOOL} disabled={!future().length} aria-label={t("Redo")} title={`${t("Redo")} (${mod}⇧Z)`} onClick={redo}>
-            <Redo2 class="size-4" />
+            <Redo2 class="size-3.5" />
           </button>
         </>
       }
@@ -685,20 +689,28 @@ export function ThumbnailEditor(props: {
           {props.top}
           <div class={SECTION}>
             <span class={LABEL}>{t("Words")}</span>
-            <WordsField label={t("Big word")} value={props.design.big} most={60} onInput={(big) => change({ big }, "big")} />
-            <WordsField label={t("Line above")} value={props.design.line} most={80} onInput={(line) => change({ line }, "line")} />
+            <Row label={t("Big word")}>
+              <TemplateField bare label={t("Big word")} value={props.design.big} maxLength={60} onChange={(big) => change({ big }, "big")} />
+            </Row>
+            <Row label={t("Line above")}>
+              <TemplateField bare label={t("Line above")} value={props.design.line} maxLength={80} onChange={(line) => change({ line }, "line")} />
+            </Row>
           </div>
 
           <div class={SECTION}>
             <span class={LABEL}>{t("Badge")}</span>
-            <OptionGrid
-              label={t("Badge")}
-              columns={3}
-              options={BADGES}
-              value={props.design.badge.trim() ? (BADGES.find((one) => one.value !== "none" && t(one.label).toLowerCase() === props.design.badge.trim().toLowerCase())?.value ?? "") : "none"}
-              onChange={(value) => change({ badge: value === "none" ? "" : t(BADGES.find((one) => one.value === value)!.label) })}
-            />
-            <WordsField label={t("Your own")} value={props.design.badge} most={24} onInput={(badge) => change({ badge }, "badge")} />
+            <div role="group" aria-label={t("Badge")} class="grid grid-cols-4 gap-1.5">
+              <For each={BADGES}>
+                {(label) => (
+                  <button type="button" aria-pressed={badge() === t(label).toLowerCase()} title={t(label)} class={optionClass(badge() === t(label).toLowerCase())} onClick={() => change({ badge: badge() === t(label).toLowerCase() ? "" : t(label) })}>
+                    <span class="truncate">{t(label)}</span>
+                  </button>
+                )}
+              </For>
+            </div>
+            <Row label={t("Your own")}>
+              <input class={cx(FIELD, "px-2 pointer-coarse:h-9")} value={props.design.badge} maxlength={24} placeholder={t("None")} aria-label={t("Badge")} onInput={(event) => change({ badge: event.currentTarget.value }, "badge")} />
+            </Row>
             <Show when={props.design.badge.trim()}>
               <OptionGrid label={t("Badge colour")} options={BADGE_COLORS} value={props.design.badgeColor} onChange={(badgeColor) => change({ badgeColor })} />
             </Show>
@@ -706,12 +718,12 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t("Font")}</span>
-            <div class="grid grid-cols-2 gap-x-1.5 gap-y-1">
-              <span class="text-[12px] text-muted-foreground">{t("Big word")}</span>
-              <span class="text-[12px] text-muted-foreground">{t("Line above")}</span>
+            <Row label={t("Big word")}>
               <ThumbFontSelect label={t("Big word's font")} value={props.design.text.bigFont} onChange={(bigFont) => setText({ bigFont })} />
+            </Row>
+            <Row label={t("Line above")}>
               <ThumbFontSelect label={t("Line's font")} value={props.design.text.lineFont} onChange={(lineFont) => setText({ lineFont })} />
-            </div>
+            </Row>
             <div class="grid grid-cols-3 gap-1.5">
               <For each={TEXT_TOGGLES}>
                 {(one) => (
@@ -735,7 +747,7 @@ export function ThumbnailEditor(props: {
               <button
                 type="button"
                 aria-pressed={!props.design.color}
-                class={cx(CELL, "h-8 text-[12px]", !props.design.color && cx(PICKED, "text-foreground"))}
+                class={cx(CELL, SWATCH, "text-[11px]", !props.design.color && cx(PICKED, "text-foreground"))}
                 title={t("A colour that stands out from the background")}
                 onClick={() => change({ color: null })}
               >
@@ -747,14 +759,14 @@ export function ThumbnailEditor(props: {
                     type="button"
                     aria-label={swatch}
                     aria-pressed={props.design.color === swatch}
-                    class={cx(CELL, "h-8", props.design.color === swatch && PICKED)}
+                    class={cx(CELL, SWATCH, props.design.color === swatch && PICKED)}
                     style={{ background: swatch }}
                     onClick={() => change({ color: swatch })}
                   />
                 )}
               </For>
               <label
-                class={cx(CELL, "h-8 cursor-pointer", props.design.color && !SWATCHES.includes(props.design.color) && PICKED)}
+                class={cx(CELL, SWATCH, "cursor-pointer", props.design.color && !SWATCHES.includes(props.design.color) && PICKED)}
                 title={t("Pick a colour")}
                 style={{ background: props.design.color && !SWATCHES.includes(props.design.color) ? props.design.color : "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
               >
@@ -774,7 +786,7 @@ export function ThumbnailEditor(props: {
               <button
                 type="button"
                 aria-pressed={!props.design.border}
-                class={cx(CELL, "h-8 text-[12px]", !props.design.border && cx(PICKED, "text-foreground"))}
+                class={cx(CELL, SWATCH, "text-[11px]", !props.design.border && cx(PICKED, "text-foreground"))}
                 onClick={() => change({ border: null })}
               >
                 {t("None")}
@@ -785,14 +797,14 @@ export function ThumbnailEditor(props: {
                     type="button"
                     aria-label={swatch}
                     aria-pressed={props.design.border?.color === swatch}
-                    class={cx(CELL, "h-8 inset-ring inset-ring-(--border-input)", props.design.border?.color === swatch && PICKED)}
+                    class={cx(CELL, SWATCH, props.design.border?.color === swatch && PICKED)}
                     style={{ background: swatch }}
                     onClick={() => setBorder({ color: swatch })}
                   />
                 )}
               </For>
               <label
-                class={cx(CELL, "h-8 cursor-pointer", customBorder() && PICKED)}
+                class={cx(CELL, SWATCH, "cursor-pointer", customBorder() && PICKED)}
                 title={t("Pick a colour")}
                 style={{ background: customBorder() ?? "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}
               >
@@ -807,13 +819,13 @@ export function ThumbnailEditor(props: {
             </div>
             <Show when={props.design.border}>
               {(border) => (
-                <div class="grid grid-cols-2 gap-x-6">
+                <div class="grid grid-cols-2 gap-x-4">
                   <SliderRow
                     label={t("Thickness")}
                     value={border().width}
                     min={BORDER_WIDTHS.least}
                     max={BORDER_WIDTHS.most}
-                    values={<span class="text-xs text-foreground tabular-nums">{border().width}</span>}
+                    values={<span class="text-[11px] text-foreground tabular-nums">{border().width}</span>}
                     onChange={(width) => setBorder({ width: Math.round(width) }, "border-width")}
                   />
                   <SliderRow
@@ -822,7 +834,7 @@ export function ThumbnailEditor(props: {
                     min={0}
                     max={100}
                     step={5}
-                    values={<span class="text-xs text-foreground tabular-nums">{Math.round(border().glow * 100)}%</span>}
+                    values={<span class="text-[11px] text-foreground tabular-nums">{Math.round(border().glow * 100)}%</span>}
                     onChange={(glow) => setBorder({ glow: glow / 100 }, "border-glow")}
                   />
                 </div>
@@ -867,26 +879,10 @@ export function ThumbnailEditor(props: {
 
           <div class={SECTION}>
             <span class={LABEL}>{t(CHARACTER_NAMES[game()])}</span>
-            <div role="group" aria-label={t("Game")} class="grid h-8 grid-cols-3 gap-0.5 rounded-lg bg-(--plane-layer-3) p-[3px]">
-              <For each={GAMES}>
-                {(one) => (
-                  <button
-                    type="button"
-                    aria-pressed={game() === one}
-                    class={cx(
-                      "rounded-[5px] text-[13px] font-medium outline-none focus-ring",
-                      game() === one ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)" : "text-(--plane-text-secondary) hover:text-(--plane-text-primary)",
-                    )}
-                    onClick={() => (setGame(one), setQuery(""))}
-                  >
-                    {GAME_NAMES[one]}
-                  </button>
-                )}
-              </For>
-            </div>
+            <Segmented label={t("Game")} options={GAME_OPTIONS} value={game()} onChange={(one) => (setGame(one), setQuery(""))} />
             <label class="relative block">
-              <Search class="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input class={cx(FIELD, "pl-8")} value={query()} placeholder={t("Search")} aria-label={t("Search")} onInput={(event) => setQuery(event.currentTarget.value)} />
+              <Search class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input class={cx(FIELD, "w-full pr-2 pl-7 pointer-coarse:h-9")} value={query()} placeholder={t("Search")} aria-label={t("Search")} onInput={(event) => setQuery(event.currentTarget.value)} />
             </label>
             <div class="-m-1 max-h-[14.5rem] overflow-y-auto p-1">
               <div class="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5">
@@ -896,7 +892,7 @@ export function ThumbnailEditor(props: {
                   </button>
                 </Show>
                 <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 14 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
-                  <For each={listed()} fallback={<p class="col-span-full py-3 text-center text-[12px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
+                  <For each={listed()} fallback={<p class="col-span-full py-3 text-center text-[11px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
                     {(one) => (
                       <button
                         type="button"
@@ -922,28 +918,26 @@ export function ThumbnailEditor(props: {
               <Segmented label={t("Background")} options={LAYOUTS} value={props.design.split ? "split" : "whole"} onChange={setLayout} />
             </div>
             <Show when={props.design.split} fallback={sources("main")}>
-              <span class="text-[12px] text-muted-foreground">{t("Left")}</span>
+              <span class={NOTE}>{t("Left")}</span>
               {sources("split")}
-              <span class="text-[12px] text-muted-foreground">{t("Right")}</span>
+              <span class={NOTE}>{t("Right")}</span>
               {sources("main")}
             </Show>
             <OptionGrid label={t("Background")} options={SHADES} value={props.design.backdrop.shade} onChange={(shade) => setBackdrop({ shade })} />
-            <button type="button" aria-pressed={props.design.backdrop.blur} class={optionClass(props.design.backdrop.blur)} onClick={() => setBackdrop({ blur: !props.design.backdrop.blur })}>
-              {t("Blur")}
-            </button>
+            <SwitchRow label={t("Blur")} checked={props.design.backdrop.blur} onChange={(blur) => setBackdrop({ blur })} />
             <SliderRow
               label={t("Zoom")}
               value={Math.round(props.design.backdrop.zoom * 100)}
               min={100}
               max={MOST_ZOOM * 100}
               step={5}
-              values={<span class="text-xs text-foreground tabular-nums">{Math.round(props.design.backdrop.zoom * 100)}%</span>}
+              values={<span class="text-[11px] text-foreground tabular-nums">{Math.round(props.design.backdrop.zoom * 100)}%</span>}
               onChange={(value) => setBackdrop({ zoom: value / 100 }, "zoom")}
             />
           </div>
 
           <Show when={busy()}>
-            <p class="text-[13px] text-muted-foreground" role="status">
+            <p class={NOTE} role="status">
               {busy()}
             </p>
           </Show>
@@ -952,7 +946,7 @@ export function ThumbnailEditor(props: {
       actions={
         <>
           <button type="button" class={ACTION} disabled={saving()} onClick={() => void download()}>
-            <Download class="size-4" />
+            <Download class="size-3.5" />
             {t("Download")}
           </button>
           {props.footer}
@@ -1018,15 +1012,6 @@ export function ThumbnailEditor(props: {
         </Show>
       </div>
     </Workspace>
-  );
-}
-
-function WordsField(props: { label: string; value: string; most: number; onInput(value: string): void }): JSX.Element {
-  return (
-    <label class="relative block">
-      <input class={cx(FIELD, "pr-24")} value={props.value} maxlength={props.most} aria-label={props.label} onInput={(event) => props.onInput(event.currentTarget.value)} />
-      <span class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[12px] text-(--plane-text-placeholder)">{props.label}</span>
-    </label>
   );
 }
 
@@ -1123,7 +1108,7 @@ function Framer(props: { share: { w: number; h: number }; aim: { x: number; y: n
     target.addEventListener("pointercancel", onUp);
   };
   return (
-    <div ref={area} class="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+    <div ref={area} class="pointer-events-none absolute inset-0 overflow-hidden rounded-md">
       <div
         class="pointer-events-auto absolute cursor-move touch-none rounded-[3px] shadow-[0_0_0_999px_rgb(0_0_0/0.5)] outline-[1.5px] outline-white"
         style={{
@@ -1139,7 +1124,6 @@ function Framer(props: { share: { w: number; h: number }; aim: { x: number; y: n
   );
 }
 
-/** The thumbnail where people will meet it: a home-page card and a row of Up next, at YouTube's sizes, with the video's length on it. */
 /** The thumbnail where YouTube shows it: a home-page card and an Up next row, with the video's length on it. */
 export function OnYouTube(props: { design: VodThumb; input: ThumbInput }): JSX.Element {
   const length = () => {
@@ -1152,7 +1136,7 @@ export function OnYouTube(props: { design: VodThumb; input: ThumbInput }): JSX.E
   );
   // Sized in --u, a thousandth of the panel's width, so the page grows with the screen; on a phone it stays as YouTube's.
   return (
-    <div class="@container w-full overflow-hidden rounded-xl bg-(--plane-layer-1)">
+    <div class="@container w-full overflow-hidden">
       <div class="flex aspect-video w-full flex-wrap content-center items-start justify-center gap-x-[calc(var(--u)*38)] gap-y-8 p-6 [--u:calc(100cqw/1000)] max-lg:aspect-auto max-lg:[--u:1.06px]">
         <figure class="flex w-[calc(var(--u)*340)] max-w-full flex-col gap-[calc(var(--u)*11.3)]">
           <figcaption class="text-[calc(var(--u)*11.3)] text-muted-foreground">{t("Home")}</figcaption>
@@ -1188,7 +1172,7 @@ export function OnYouTube(props: { design: VodThumb; input: ThumbInput }): JSX.E
   );
 }
 
-export const TILE_LABEL = "absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/75 to-transparent px-1.5 pt-3 pb-1 text-left text-[11px] leading-none text-white tabular-nums";
+export const TILE_LABEL = "absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/75 to-transparent px-1.5 pt-3 pb-1 text-left text-[10px] leading-none text-white tabular-nums";
 
 function StreamTile(props: { url: () => Promise<string | null>; label: string; active: boolean; onClick(): void }): JSX.Element {
   const url = useUrl(props.url);
@@ -1210,7 +1194,7 @@ function BackgroundTile(props: { url: (() => Promise<string | null>) | null; act
         fallback={
           <>
             <Plus class="size-4" />
-            <span class="text-[11px]">{t("Your picture")}</span>
+            <span>{t("Your picture")}</span>
           </>
         }
       >
@@ -1297,18 +1281,17 @@ function FrameStrip(props: {
   };
   const count = () => (props.board ? STRIP_FRAMES : FETCHED_FRAMES);
   const middles = () => Array.from({ length: count() }, (_, index) => (index + 0.5) / count());
-  const STEP = "grid size-7 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring";
   return (
-    <div class="flex flex-col gap-2">
+    <div class="flex flex-col gap-1">
       <div class="flex items-center justify-between gap-3">
         <span class={LABEL}>{props.label}</span>
-        <div class="flex items-center gap-1">
-          <button type="button" class={STEP} aria-label={t("A second earlier")} title={t("A second earlier")} onClick={() => nudge(-1)}>
-            <ChevronLeft class="size-4" />
+        <div class="-mr-1.5 flex items-center">
+          <button type="button" class={TOOL} aria-label={t("A second earlier")} title={t("A second earlier")} onClick={() => nudge(-1)}>
+            <ChevronLeft class="size-3.5" />
           </button>
-          <span class="min-w-14 text-center text-[13px] text-foreground tabular-nums">{props.at === null ? "–" : clockOf(props.start + props.at * props.length)}</span>
-          <button type="button" class={STEP} aria-label={t("A second later")} title={t("A second later")} onClick={() => nudge(1)}>
-            <ChevronRight class="size-4" />
+          <span class="min-w-13 text-center text-[11px] font-semibold text-foreground tabular-nums">{props.at === null ? "–" : clockOf(props.start + props.at * props.length)}</span>
+          <button type="button" class={TOOL} aria-label={t("A second later")} title={t("A second later")} onClick={() => nudge(1)}>
+            <ChevronRight class="size-3.5" />
           </button>
         </div>
       </div>
@@ -1321,13 +1304,13 @@ function FrameStrip(props: {
         aria-valuemax={100}
         aria-valuenow={Math.round((props.at ?? 0) * 100)}
         aria-valuetext={props.at === null ? undefined : clockOf(props.start + props.at * props.length)}
-        class="relative flex h-14 cursor-pointer touch-none overflow-hidden rounded-lg outline-none select-none focus-ring"
+        class="relative flex h-14 cursor-pointer touch-none overflow-hidden rounded-md outline-none select-none focus-ring"
         onPointerDown={onDown}
         onKeyDown={onKey}
       >
         <For each={middles()}>{(share) => (props.board ? <SheetFrame board={props.board} seconds={props.start + share * props.length} /> : <FetchedFrame url={() => props.frame(share)} />)}</For>
         <Show when={props.at !== null}>
-          <span class="pointer-events-none absolute inset-y-0 w-1 -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.35),0_0_8px_rgb(0_0_0/0.5)]" style={{ left: `${(props.at ?? 0) * 100}%` }} />
+          <span class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.45)]" style={{ left: `${(props.at ?? 0) * 100}%` }} />
         </Show>
       </div>
     </div>

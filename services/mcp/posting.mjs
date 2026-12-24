@@ -248,7 +248,7 @@ var publishPost = defineTool({
 // packages/dapi/src/tools/vods.ts
 import { z as z2 } from "zod";
 var Clock = z2.union([z2.string(), z2.number()]);
-var PartState = z2.enum(["suggested", "dismissed", "waiting", "cutting", "done", "failed"]).describe("suggested: waiting in To publish. waiting and cutting: on its way, being cut from the stream. done: a post on the calendar. failed: couldn't be cut, and can be published again. dismissed: hidden from To publish.");
+var PartState = z2.enum(["suggested", "dismissed", "waiting", "cutting", "done", "failed"]).describe("suggested: ready to publish, waiting in VOD Studio. waiting and cutting: on its way, being cut from the stream. done: a post on the calendar. failed: couldn't be cut, and can be published again. dismissed: hidden there.");
 var Part = z2.object({
   id: z2.string(),
   stream: z2.string().describe("The Twitch stream it's cut from."),
@@ -289,7 +289,7 @@ var vodStreams = defineTool({
         id: z2.string(),
         twitch: z2.string().describe("The Twitch login."),
         name: z2.string(),
-        automatic: z2.boolean().describe("Automatic replays: each new stream waits in To publish once it ends, and is heard for its moments."),
+        automatic: z2.boolean().describe("Automatic replays: each new stream waits in VOD Studio once it ends, and is heard for its moments."),
         youtube: z2.string().nullable().describe("The YouTube account id its videos go to by default."),
         note: z2.string().optional().describe("Why its streams couldn't be listed."),
         streams: z2.array(
@@ -366,7 +366,7 @@ var vodWords = defineTool({
 var saveVodPart = defineTool({
   name: "save_vod_part",
   title: "Cut a part",
-  description: "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio's To publish until publish_vod_part sends it. A part is at most 12 hours long.",
+  description: "Make a part of a Twitch stream to publish as its own YouTube video, or move one that hasn't gone out yet. Pass a moment from vod_moments, or a start and end. It works on a stream that's still live, up to where it has got (vod_streams' length). It waits in VOD Studio until publish_vod_part sends it. A part is at most 12 hours long.",
   input: z2.object({
     stream: z2.string().min(1).describe("A stream id from vod_streams."),
     moment: z2.string().optional().describe("A moment id from vod_moments: the part takes its stretch and title."),
