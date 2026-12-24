@@ -443,7 +443,7 @@ function VodSetup(props: { streams: number; ever: boolean; onAdded(channel: VodC
         <LogoMark class="size-10 text-foreground max-md:size-8" />
         <h2 class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">{t("Send your streams to YouTube")}</h2>
         <p class="mt-3 max-w-md text-center text-sm text-balance text-muted-foreground">
-          {t("Each stream goes up whole or in parts, with its title and thumbnail, at the times you pick.")}
+          {t("Post full streams or just the best moments. Add the chat, make thumbnails and schedule it all here.")}
         </p>
 
         <div class="mt-8 w-full max-w-[600px] max-md:mt-6">
