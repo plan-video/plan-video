@@ -11,7 +11,7 @@ import { site } from "@/lib/site";
 
 /** One style for both buttons, so neither is easier to pick. */
 const choice =
-  "h-9 cursor-pointer rounded-lg border border-white/10 bg-white/[0.03] text-[13px] font-450 text-white transition-colors hover:bg-white/[0.08]";
+  "h-9 cursor-pointer rounded-lg border border-white/10 bg-white/[0.06] text-[13px] font-450 text-white transition-colors hover:bg-white/[0.1]";
 
 export function AnalyticsConsent() {
   return (
@@ -19,7 +19,7 @@ export function AnalyticsConsent() {
       <div
         role="region"
         aria-label={t("Analytics cookies")}
-        class="fixed right-4 bottom-4 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-white/10 bg-(--site-popover) p-4 text-white shadow-[0_16px_40px_rgba(0,0,0,0.45)] max-sm:left-4 max-sm:w-auto"
+        class="fixed right-4 bottom-4 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-white/10 bg-[#1c1d1f] in-[.site-light]:bg-[#fff] p-4 text-white shadow-[0_16px_40px_rgba(0,0,0,0.45)] max-sm:left-4 max-sm:w-auto"
       >
         <p class="text-[13px] leading-5 text-white/60">
           {rich(
