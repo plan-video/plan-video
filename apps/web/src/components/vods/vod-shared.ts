@@ -10,6 +10,7 @@ import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, t
 
 import type { Storyboard } from "@/lib/stream-clips";
 import { photosOf, type ThumbInput, type ThumbSources } from "@/lib/vod-thumbnail";
+import type { StreamRow } from "@/lib/vod-workspace";
 
 export type VodTab = "streams" | "thumbnails";
 
@@ -112,11 +113,16 @@ export function factsOf(part: Pick<VodPart, "id" | "vod" | "channel_id" | "label
 export const latestOf = (channel: VodChannel | null, parts: readonly VodPart[]): VodPart | undefined =>
   parts.filter((part) => part.channel_id === channel?.id).sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
 
-/** The latest stream stands in for {title}, {game} and the frames while a thumbnail is set up. */
-export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[]): { input: ThumbInput; suggest: string } {
+/** The latest stream stands in for {title}, {game} and the frames while a thumbnail is set up: `rows` is asked when nothing's been cut yet. */
+export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[], rows: readonly StreamRow[]): { input: ThumbInput; suggest: string } {
   const latest = latestOf(channel, parts);
   const photos = photosOf(settingsOf(channel).pictures).map((one) => one.id);
   if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0, picture: channel?.twitch_picture }, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+  const row = rows.find((one) => one.listed && !one.live && one.facts.seconds);
+  if (row) {
+    const facts = { title: row.facts.title?.trim() || t("Stream"), game: row.facts.game || t("Just Chatting"), date: dayOf(row.facts.createdAt), part: t("Part 1"), channel: channel?.twitch_name || channel?.twitch_login || "" };
+    return { input: { facts, sources: sourcesOf(row.vod, 0, row.facts.seconds ?? 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: row.facts.title ?? "" };
+  }
   return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: "" };
 }
 
@@ -125,7 +131,7 @@ export const momentCut = (moment: Pick<VodMoment, "id">) => `moment-${moment.id}
 export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment-") ? cut.slice("moment-".length) : null);
 
 /** New post, set to send this part to YouTube. */
-export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&vod=${encodeURIComponent(part.id)}`;
+export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&part=${encodeURIComponent(part.id)}`;
 
 /** Frames come from the part's own stretch of the broadcast. */
 const boards = new Map<string, Promise<Storyboard | null>>();

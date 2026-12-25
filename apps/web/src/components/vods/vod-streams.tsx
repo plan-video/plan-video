@@ -3,14 +3,14 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createMemo, untrack, type JSX, type Resource } from "solid-js";
+import { For, Match, Show, Switch, createMemo, mapArray, untrack, type JSX, type Resource } from "solid-js";
 import Film from "lucide-solid/icons/film";
 
 import { CARD_GRID, ChannelCard, viewCount } from "@/components/clips/channels";
 import { StreamCardsSkeleton } from "@/components/dashboard/page-skeleton";
-import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { MediaNotice } from "@/components/sidebar-left/media-tile";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuContent, DropdownMenuGroup, DropdownMenuGroupLabel, DropdownMenuItem, DropdownMenuPortal } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -33,6 +33,9 @@ export function createStreamRows(listing: Listing) {
   // Read only once ready: a pending read suspends the whole app, and a failed one throws.
   return createMemo(() => streamRows(listing.state === "ready" || listing.state === "refreshing" ? (listing.latest?.streams ?? []) : [], here(vods.parts()), here(vods.streams())));
 }
+
+/** By id, so a refresh doesn't make every row again. */
+const createStreamIds = (rows: () => StreamRow[]) => createMemo(() => rows().map((row) => row.vod), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
 
 /** Where a stream is up to, in a few words: `strong` when it wants something of the person. */
 function createNote(vod: string) {
@@ -64,67 +67,90 @@ function createNote(vod: string) {
   return { listening, note };
 }
 
-const ROW = "flex w-full min-w-0 items-center gap-2 rounded-md p-1.5 text-left outline-none focus-ring";
-
-/** The channel's streams beside the open one, each with where it's up to. */
-export function StreamsPanel(props: { rows: StreamRow[]; open: string; class?: string }) {
-  const vods = useVods();
-  // By id, so a refresh doesn't make every row again.
-  const ids = createMemo(() => props.rows.map((row) => row.vod), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
+/** What an open stream's name opens: the channel's other streams, the ones with something to do first. */
+export function StreamsMenu(props: { rows: StreamRow[]; open: string }) {
   return (
-    <aside class={props.class}>
-      <div class="flex h-10 shrink-0 items-center pr-1.5 pl-3 text-[11px] font-semibold text-foreground">
-        {t("Streams")}
-        <button type="button" aria-label={t("All streams")} title={t("All streams")} class="ml-auto grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring" onClick={() => vods.go({ tab: "streams", stream: null })}>
-          <PlaneIcon name="grid" class="size-3.5" />
-        </button>
-      </div>
-      <div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 pt-0">
-        <For each={ids()}>
-          {(id) => {
-            const row = createMemo((last?: StreamRow) => props.rows.find((one) => one.vod === id) ?? last!);
-            const { listening, note } = createNote(id);
-            const open = () => props.open === id;
-            return (
-              <button type="button" aria-current={open() ? "true" : undefined} title={row().facts.title} class={cx(ROW, open() ? "bg-accent" : "hover:bg-accent/60")} onClick={() => vods.go({ stream: id })}>
-                <span class="relative block aspect-video w-16 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-2)">
-                  <Show when={streamPicture(row().facts.thumb, 320)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
-                  <Show when={row().live}>
-                    <span class="absolute top-0.5 left-0.5 rounded-xs bg-destructive px-1 text-[9px] leading-3.5 font-semibold text-white">{t("Live")}</span>
-                  </Show>
-                  <Show
-                    when={listening()}
-                    fallback={<Show when={row().facts.seconds}>{(seconds) => <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/70 px-1 text-[9px] leading-3.5 font-medium text-white tabular-nums">{clockOf(seconds())}</span>}</Show>}
-                  >
-                    {(heard) => (
-                      <span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <span class="block h-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${heardShare(heard()) * 100}%` }} />
-                      </span>
-                    )}
-                  </Show>
+    <DropdownMenuPortal>
+      <DropdownMenuContent class="max-h-[min(640px,var(--kb-popper-content-available-height))] w-[min(460px,calc(100vw-24px))] gap-0! overflow-hidden p-0!">
+        <StreamsMenuList rows={props.rows} open={props.open} />
+      </DropdownMenuContent>
+    </DropdownMenuPortal>
+  );
+}
+
+function StreamsMenuList(props: { rows: StreamRow[]; open: string }) {
+  const vods = useVods();
+  const ids = createStreamIds(() => props.rows);
+  const entries = mapArray(ids, (id) => {
+    const row = createMemo((last?: StreamRow) => props.rows.find((one) => one.vod === id) ?? last!);
+    const { listening, note } = createNote(id);
+    return { id, row, listening, note: createMemo(() => note(row())) };
+  });
+  const waiting = createMemo(() => entries().filter((entry) => entry.note()?.strong));
+  const rest = createMemo(() => entries().filter((entry) => !entry.note()?.strong));
+  const list = (of: () => ReturnType<typeof entries>) => (
+    <For each={of()}>
+      {(entry) => (
+        <DropdownMenuItem
+          tone="neutral"
+          aria-current={props.open === entry.id ? "true" : undefined}
+          textValue={quietTitle(entry.row().facts.title || t("Stream"))}
+          title={entry.row().facts.title}
+          class={cx("h-auto shrink-0 gap-2.5 p-1.5", props.open === entry.id && "bg-accent!")}
+          onSelect={() => vods.go({ stream: entry.id })}
+        >
+          <span class="relative block aspect-video w-18 shrink-0 overflow-hidden rounded-md bg-(--plane-layer-2)">
+            <Show when={streamPicture(entry.row().facts.thumb, 320)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-cover" />}</Show>
+            <Show when={entry.row().live}>
+              <span class="absolute top-0.5 left-0.5 rounded-xs bg-destructive px-1 text-[9px] leading-3.5 font-semibold text-white">{t("Live")}</span>
+            </Show>
+            <Show
+              when={entry.listening()}
+              fallback={<Show when={entry.row().facts.seconds}>{(seconds) => <span class="absolute right-0.5 bottom-0.5 rounded-xs bg-black/70 px-1 text-[9px] leading-3.5 font-medium text-white tabular-nums">{clockOf(seconds())}</span>}</Show>}
+            >
+              {(heard) => (
+                <span class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                  <span class="block h-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${heardShare(heard()) * 100}%` }} />
                 </span>
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-[11px] leading-4 font-semibold text-foreground">{quietTitle(row().facts.title || t("Stream"))}</span>
-                  <span class="block truncate text-[10px] leading-4 text-muted-foreground tabular-nums first-letter:uppercase">
-                    <Show when={!listening()} fallback={note(row())?.text}>
-                      {dayName(row().facts.createdAt)}
-                      <Show when={note(row())}>
-                        {(says) => (
-                          <>
-                            {dayName(row().facts.createdAt) && " · "}
-                            <span class={cx(says().strong && "font-medium text-foreground")}>{says().text}</span>
-                          </>
-                        )}
-                      </Show>
-                    </Show>
-                  </span>
-                </span>
-              </button>
-            );
-          }}
-        </For>
+              )}
+            </Show>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[11px] leading-4 font-semibold text-foreground">{quietTitle(entry.row().facts.title || t("Stream"))}</span>
+            <span class="block truncate text-[10px] leading-4 text-muted-foreground tabular-nums first-letter:uppercase">{[dayName(entry.row().facts.createdAt), entry.row().facts.game].filter(Boolean).join(" · ")}</span>
+          </span>
+          <Show when={entry.note()}>
+            {(says) => <span class={cx("shrink-0 pr-1 text-[10px] tabular-nums", says().strong ? "font-medium text-foreground" : "text-muted-foreground")}>{says().text}</span>}
+          </Show>
+        </DropdownMenuItem>
+      )}
+    </For>
+  );
+  const label = "my-0 px-1.5 pt-2.5 pb-1 text-[10px]";
+  return (
+    <>
+      {/* The menu only scrolls its own box after the arrow keys, not one inside it. */}
+      <div class="min-h-0 flex-1 overflow-y-auto p-1.5" onFocusIn={(event) => event.target.matches(":focus-visible") && event.target.scrollIntoView({ block: "nearest" })}>
+        <Show when={waiting().length} fallback={list(rest)}>
+          <DropdownMenuGroup>
+            <DropdownMenuGroupLabel class={cx(label, "pt-1")}>{t("Needs you")}</DropdownMenuGroupLabel>
+            {list(waiting)}
+          </DropdownMenuGroup>
+          <Show when={rest().length}>
+            <DropdownMenuGroup>
+              <DropdownMenuGroupLabel class={label}>{t("Everything else")}</DropdownMenuGroupLabel>
+              {list(rest)}
+            </DropdownMenuGroup>
+          </Show>
+        </Show>
       </div>
-    </aside>
+      <div class="shrink-0 border-t border-(--plane-border-subtle) p-1.5">
+        <DropdownMenuItem tone="neutral" class="text-[11px]! font-medium" onSelect={() => vods.go({ tab: "streams", stream: null })}>
+          {t("All streams")}
+          <span class="ml-auto font-normal text-muted-foreground tabular-nums">{ids().length}</span>
+        </DropdownMenuItem>
+      </div>
+    </>
   );
 }
 
@@ -184,7 +210,7 @@ function StreamCard(props: { row: StreamRow }) {
 export function VodStreams(props: { rows: StreamRow[]; listing: Listing; onRetry(): void }) {
   const vods = useVods();
   const [, setParams] = useSearchParams();
-  const ids = createMemo(() => props.rows.map((row) => row.vod), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
+  const ids = createStreamIds(() => props.rows);
   const says = (): string => (props.listing.error instanceof Error ? props.listing.error.message : t("Twitch didn't answer. Try again in a moment."));
   const notice = (children: JSX.Element) => <div class="flex min-h-[60vh] items-center justify-center">{children}</div>;
   return (

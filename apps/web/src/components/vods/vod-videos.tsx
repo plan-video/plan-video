@@ -73,7 +73,7 @@ export function VideoList(props: { desk: Desk; position(): number; onPress(id: s
 
   return (
     <>
-      <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5">
+      <ul class="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-2 overflow-y-auto p-2 pt-0.5 @min-[500px]:grid-cols-2 [&>:only-child]:col-span-full">
         <For each={ids()}>
           {(id) => {
             const part = createMemo((last?: VodPart) => vods.parts().find((one) => one.id === id) ?? last!);

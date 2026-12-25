@@ -2,20 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// A stream in VOD Studio, laid out as Clip Studio lays one out: the channel's streams on the left, the broadcast with
-// its timeline and search in the middle, and its videos, moments and chat on the right.
+// A stream in VOD Studio, the broadcast with its timeline and search, and its videos, moments and chat on the
+// right. The channel's other streams are behind its name in the header (`StreamsMenu`).
 
 import { useSearchParams } from "@solidjs/router";
 import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
-import Maximize from "lucide-solid/icons/maximize";
+import Plus from "lucide-solid/icons/plus";
 import Scissors from "lucide-solid/icons/scissors";
 import SkipBack from "lucide-solid/icons/skip-back";
 import SkipForward from "lucide-solid/icons/skip-forward";
 import X from "lucide-solid/icons/x";
+import { toast } from "somoto";
 
 import { StoryboardThumb } from "@/components/clips/clip-list";
 import { PlayMenu, QUALITIES, SPEEDS, StreamScreen, createStreamPlayer, quality, setQuality } from "@/components/clips/stream-player";
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { VOD_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { cx } from "@/lib/cva";
@@ -25,7 +27,7 @@ import { markedStretch, type Marked } from "@/lib/stream-timeline";
 import { chatLookOf, type ChatLook } from "@/lib/vod-chat-draw";
 import { LONGEST_PART } from "@/lib/vod-rules";
 import { broadcastDetail, clockOf, lengthOf, partOfMoment, type BroadcastDetail } from "@/lib/vod-studio";
-import { LEAST_PART, placedEdge, type StreamRow } from "@/lib/vod-workspace";
+import { LEAST_PART, placedEdge, splitsAt, videoAt, type StreamRow } from "@/lib/vod-workspace";
 import { isInputTarget } from "@/utils";
 
 import { ChatLayer, ChatPane, createChatReplay } from "./vod-chat";
@@ -35,12 +37,11 @@ import { nameOf } from "./vod-parts";
 import { VodSearch } from "./vod-search";
 import { momentOfCut, useVods } from "./vod-shared";
 import { SplitForm } from "./vod-split";
-import { StreamsPanel } from "./vod-streams";
 import { VodTimeline, type TimelineVideo } from "./vod-timeline";
 import { VideoList } from "./vod-videos";
 
 const PANEL = "rounded-lg bg-(--plane-surface-1) max-lg:rounded-none";
-const SIDE = cx(PANEL, "flex w-[clamp(264px,16vw,384px)] shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible");
+const SIDE = cx(PANEL, VOD_SIDE_WIDTH, "@container flex shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible");
 /** A new video from the playhead with nothing else to go by. */
 const NEW_LENGTH = 3600;
 
@@ -54,8 +55,7 @@ export function VodWorkspace(props: { vod: string; rows: StreamRow[]; onTitle(ti
   const vods = useVods();
   const key = () => `${vods.channel()?.id}|${props.vod}`;
   return (
-    <div class="flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas) max-lg:flex-col max-lg:overflow-y-auto">
-      <StreamsPanel rows={props.rows} open={props.vod} class={cx(PANEL, "flex w-56 shrink-0 flex-col max-xl:hidden")} />
+    <div class="flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas) lg:[container-type:size] max-lg:flex-col max-lg:overflow-y-auto">
       <Show when={key()} keyed>
         {(_) => <Opened vod={untrack(() => props.vod)} poster={props.rows.find((row) => row.vod === props.vod)?.facts.thumb} onTitle={props.onTitle} />}
       </Show>
@@ -64,8 +64,8 @@ export function VodWorkspace(props: { vod: string; rows: StreamRow[]; onTitle(ti
 }
 
 /** As wide as the page allows, giving up height to the timeline; on a small screen it stays on top while the videos scroll. */
-const Screen = (props: { ref?(element: HTMLDivElement): void; children: JSX.Element }) => (
-  <div ref={props.ref} class="relative aspect-video min-h-0 w-full overflow-hidden rounded-lg bg-black max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none [&:fullscreen]:rounded-none">
+const Screen = (props: { children: JSX.Element }) => (
+  <div class="relative aspect-video min-h-0 w-full overflow-hidden rounded-lg bg-black max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none">
     {props.children}
   </div>
 );
@@ -141,6 +141,8 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   };
   const [large, setLarge] = createSignal<{ start: number; end: number } | undefined>(untrack(() => rangeOf(desk.picked())));
   const [peek, setPeek] = createSignal<Peek>();
+  /** Back to what a video pointed at took the player from. */
+  let back: (() => void) | undefined;
   const isSame = (one: Picked, other: Picked) => one?.id === other?.id && one?.kind === other?.kind;
   /** Where the timeline is: it waits while a video is only pointed at. */
   const position = createMemo<number>((last) => (peek() ? last : player.position()), untrack(player.position));
@@ -187,10 +189,21 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
     // The one picked, with the timeline on it: its playhead runs along.
     const picked = isSame(next, desk.picked()) && at >= range.start - 0.5 && at <= range.end + 0.5;
     if (isSame(next, peek()?.of ?? (picked ? desk.picked() : null)) && player.playing()) return;
+    if (!peek()) back = desk.picked() || player.playing() ? player.hold() : undefined;
     batch(() => {
       setPeek(picked ? undefined : { of: next, start: range.start, end: range.end });
       // The open one goes on from the playhead: hours long, its start is rarely what's being looked at.
       player.play(picked && at < range.end - 1 ? at : range.start, range.end);
+    });
+  };
+  const endPeek = () => {
+    const now = peek();
+    if (!now || !back) return;
+    const paused = !player.playing() && player.position() < now.end - 0.5;
+    batch(() => {
+      setPeek(undefined);
+      back!();
+      if (paused) player.pause();
     });
   };
 
@@ -213,10 +226,32 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   };
   const add = async () => {
     if (desk.busy()) return;
-    const part = await desk.add({ ...(anyMarked() ? stretch() : desk.nextRange()), label: "" });
+    const range = anyMarked() ? stretch() : desk.nextRange(position());
+    // The same stretch can't be two videos: the server would give back the one there is.
+    const same = desk.saved().find((part) => desk.edits.of(part).start === range.start && desk.edits.of(part).end === range.end);
+    if (same) {
+      toast(t("There's already a video of exactly this part."));
+      return pick({ kind: "video", id: same.id }, false);
+    }
+    const part = await desk.add({ ...range, label: "" });
     if (!part) return;
     setMarked({});
     pick({ kind: "video", id: part.id }, false);
+  };
+
+  /** The video under the playhead, if it can still be changed. */
+  const splittable = () => {
+    if (desk.splitting()) return undefined;
+    const videos = desk.saved().filter(isReady).map((part) => ({ id: part.id, part, ...desk.edits.of(part) }));
+    return videoAt(videos, desk.video()?.id, position());
+  };
+  const split = async () => {
+    const video = splittable();
+    if (!video || desk.busy()) return;
+    const at = Math.round(position());
+    if (!splitsAt(video, at)) return void toast(t("Go to where you want to split first, at least a minute from the video's start and end."));
+    setPeek(undefined);
+    await desk.split(video.part, at);
   };
 
   const editable = () => {
@@ -248,7 +283,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
         const made = arrived && partOfMoment(arrived, desk.saved());
         if (arrived && !made) pick({ kind: "moment", id: arrived.id }, false);
         else if (cut === "new") {
-          const range = desk.nextRange();
+          const range = desk.nextRange(player.position());
           setMarked(range);
           setLarge(range);
           player.seek(range.start);
@@ -307,9 +342,6 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
 
   /** Where a dragged end is, shown from the storyboard: jumping the video for every pixel would never catch up. */
   const [dragged, setDragged] = createSignal<number | null>(null);
-  let screen: HTMLDivElement | undefined;
-  const canFill = document.fullscreenEnabled;
-  const fill = () => (document.fullscreenElement ? void document.exitFullscreen() : void screen?.requestFullscreen().catch(() => {}));
 
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -318,10 +350,12 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
       if (target.closest('[role="menu"], [role="dialog"], [role="listbox"]')) return;
       if (event.metaKey || event.ctrlKey) {
         if (event.key.toLowerCase() !== "z" || event.shiftKey) return;
-        const id = desk.edits.undo();
-        if (!id) return;
+        const undone = desk.edits.undo();
+        if (!undone) return;
         event.preventDefault();
-        pick({ kind: "video", id }, false);
+        // A split joined again leaves the playhead and the zoom at the cut, to make it elsewhere.
+        if (undone.joined) desk.setPicked({ kind: "video", id: undone.id });
+        else pick({ kind: "video", id: undone.id }, false);
         return;
       }
       // Space and the arrows still work whatever the keyboard has reached.
@@ -335,12 +369,12 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
       else if (key === "j") seek(player.position() - 10);
       else if (key === "l") seek(player.position() + 10);
       else if (key === "m") flipSound();
-      else if (key === "f" && canFill) !event.repeat && fill();
       else if (key === "i") mark("start");
       else if (key === "o") mark("end");
       else if (key === "[") place("start", Math.floor(position()));
       else if (key === "]") place("end", Math.ceil(position()));
       else if (key === "c") !event.repeat && void add();
+      else if (key === "s") !event.repeat && void split();
       else if (key === "Escape" && anyMarked()) setMarked({});
       else if (key === "Escape" && desk.picked()) deselect();
       else return;
@@ -402,7 +436,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   return (
     <>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-        <Screen ref={(element) => (screen = element)}>
+        <Screen>
           <StreamScreen video={video()} player={player} class="size-full" />
           <Show when={dragged() !== null}>
             <StoryboardThumb board={stream().storyboard} seconds={dragged()!} class="pointer-events-none absolute inset-0 size-full rounded-none" />
@@ -455,11 +489,6 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
               </span>
               <PlayMenu label={t("Speed")} options={SPEEDS} value={player.speed()} name={(speed) => `${speed}×`} onChange={player.setSpeed} />
               <PlayMenu label={t("Preview quality")} options={QUALITIES} value={quality()} name={(lines) => `${lines}p`} onChange={setQuality} />
-              <Show when={canFill}>
-                <button type="button" class={icon} aria-label={t("Full screen")} title={`${t("Full screen")} (F)`} onClick={fill}>
-                  <Maximize class="size-3.5" aria-hidden="true" />
-                </button>
-              </Show>
             </div>
             <div class="order-first flex items-center gap-1 text-[11px] tabular-nums @min-[800px]:order-none">
               {/* As wide as each other, so Play doesn't move as the time grows. */}
@@ -476,6 +505,10 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
               <span class="text-muted-foreground @min-[640px]:min-w-13">{clockOf(desk.seconds())}</span>
             </div>
             <div class="flex w-full items-center justify-between gap-1.5 @min-[640px]:ml-auto @min-[640px]:w-auto @min-[640px]:justify-end">
+              <Button variant="secondary" class="gap-1.5 px-2.5 text-[11px]!" title={`${t("Split at playhead")} (S)`} disabled={desk.busy() || !splittable()} onClick={() => void split()}>
+                <Scissors class="size-3.5" aria-hidden="true" />
+                {t({ message: "Split", context: "cut a clip in two" })}
+              </Button>
               <div role="group" aria-label={t("Mark a new video")} class="flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--plane-layer-1) p-[3px]">
                 {markButton("start", t("Start"), `${t("Start a new video here")} (I)`)}
                 {markButton("end", t("End"), `${t("End the new video here")} (O)`)}
@@ -487,7 +520,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
               </div>
               {/* Blue once a stretch is marked: until then Publish is the page's next step. */}
               <Button variant={anyMarked() ? "default" : "secondary"} class="gap-1.5 px-2.5 text-[11px]! tabular-nums" title={`${t("New video")} (C)`} disabled={desk.busy()} onClick={() => void add()}>
-                <Scissors class="size-3.5" aria-hidden="true" />
+                <Plus class="size-3.5" aria-hidden="true" />
                 {t("New video")}
                 <Show when={anyMarked()}>
                   <span class="font-normal opacity-80">{lengthOf(stretch().end - stretch().start)}</span>
@@ -526,7 +559,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
         </div>
       </div>
 
-      <aside class={SIDE}>
+      <aside class={SIDE} onPointerLeave={endPeek}>
         <Show when={stream().live}>
           <LiveLine seconds={desk.seconds()} busy={desk.busy()} onLatest={() => void desk.act(() => props.onLatest())} />
         </Show>

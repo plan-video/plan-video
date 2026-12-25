@@ -129,7 +129,7 @@ export function MomentList(props: { desk: Desk; onPress(id: string): void; onPee
             <p class={cx(HINT, "px-3 py-4 text-center")}>{desk.found().length ? t("Everything found is in Videos. Ask for more above.") : t("No part stood out on its own. Ask for one above.")}</p>
           </Show>
         </Show>
-        <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5">
+        <ul class="grid min-h-0 flex-1 grid-cols-1 content-start items-start gap-2 overflow-y-auto p-2 pt-0.5 @min-[500px]:grid-cols-2 [&>:only-child]:col-span-full">
           <For each={ids()}>
             {(id) => {
               const moment = createMemo((last?: VodMoment) => desk.moments().find((one) => one.id === id) ?? last!);

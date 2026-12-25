@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, createEffect, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { LogoMark } from "@/components/brand/logo";
@@ -46,7 +46,7 @@ import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 import { PILL_MUTED, PILL_QUIET } from "./vod-parts";
 import { ChannelPicture, YouTubeSelect } from "./vod-bits";
 import { DEFAULT_SETTINGS, VodCtx, settingsOf, useVods, type VodContext, type VodTab } from "./vod-shared";
-import { VodStreams, createStreamRows } from "./vod-streams";
+import { StreamsMenu, VodStreams, createStreamRows } from "./vod-streams";
 import { VodThumbnails } from "./vod-thumbnails";
 import { wakeVodNews } from "./vod-news";
 import { VodWorkspace } from "./vod-workspace";
@@ -248,29 +248,32 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
   const tab = (): VodTab => (params.tab === "thumbnails" ? "thumbnails" : "streams");
   const design = () => (tab() === "thumbnails" && params.design ? (designsOf(settingsOf(channel())).find((one) => one.id === params.design) ?? null) : null);
 
-  // Kept while a stream is open: the list beside it is the same one.
+  // Kept while a stream is open: the menu on its name lists the same ones.
   const [listing, { refetch }] = createResource(
     () => channel()?.twitch_login,
     (login) => twitchChannelInfo(login),
   );
   const rows = createStreamRows(listing);
   const [title, setTitle] = createSignal<{ vod: string; title: string }>();
-  const openTitle = () => {
-    const found = title()?.vod === params.stream ? title()!.title : rows().find((row) => row.vod === params.stream)?.facts.title;
+  // Memos, as a crumb made again would close the menu open on it.
+  const openTitle = createMemo(() => {
+    const loaded = title();
+    const found = loaded && loaded.vod === params.stream ? loaded.title : rows().find((row) => row.vod === params.stream)?.facts.title;
     return quietTitle(found || t("Stream"));
-  };
+  });
+  const streamsMenu = () => <StreamsMenu rows={rows()} open={params.stream ?? ""} />;
 
   /** A stream open fills the page with its own panels, as one does in Clip Studio. */
-  const onStream = () => !!params.stream && !props.adding && (!props.loaded || (channels().length > 0 && !props.failure && !isSharedId(workspace())));
+  const onStream = createMemo(() => !!params.stream && !props.adding && (!props.loaded || (channels().length > 0 && !props.failure && !isSharedId(workspace()))));
   /** A thumbnail open does too. */
   const inPanels = () => onStream() || (!!params.design && tab() === "thumbnails" && !props.adding && (!props.loaded || !!design()));
   const onTabs = () => channels().length > 0 && !props.adding && !params.stream && !design();
-  const crumbs = () => {
+  const crumbs = createMemo(() => {
     const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ tab: "streams", stream: null }) }];
     const open = design();
     if (open) return [...list, { label: t("Thumbnails"), onClick: () => go({ tab: "thumbnails" }) }, { label: designName(open.design) }];
-    return params.stream && !props.adding ? [...list, { label: openTitle() }] : list;
-  };
+    return params.stream && !props.adding ? [...list, { label: openTitle(), menu: onStream() ? streamsMenu : undefined }] : list;
+  });
 
   return (
     <div class="flex h-full min-h-0 flex-col">
@@ -308,7 +311,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Switch>
           <Match when={!props.loaded}>
-            <PageSkeleton kind={onStream() ? "vod-stream" : inPanels() ? "vod-thumbnail" : "vods"} />
+            <PageSkeleton kind={onStream() ? "vod-stream" : inPanels() ? "vod-thumbnail" : tab() === "thumbnails" && !props.adding ? "vod-thumbnails" : "vods"} />
           </Match>
           <Match when={props.failure}>
             <Centered>
@@ -335,7 +338,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
           </Match>
           <Match when={params.stream}>{(vod) => <VodWorkspace vod={vod()} rows={rows()} onTitle={(title) => setTitle({ vod: vod(), title })} />}</Match>
           <Match when={tab() === "thumbnails"}>
-            <VodThumbnails />
+            <VodThumbnails rows={rows()} listing={listing} />
           </Match>
           <Match when={true}>
             <VodStreams rows={rows()} listing={listing} onRetry={() => void refetch()} />
@@ -478,7 +481,7 @@ function VodSetup(props: { streams: number; ever: boolean; onAdded(channel: VodC
             />
             <Button
               type="submit"
-              class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)"
+              class="size-8 shrink-0 rounded-full p-0 disabled:bg-transparent disabled:bg-none disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none disabled:ring-1 disabled:ring-(--plane-border-strong)"
               disabled={!loginOf(login()) || !account() || busy()}
               aria-busy={busy()}
               aria-label={t("Add channel")}
