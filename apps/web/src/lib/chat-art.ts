@@ -598,17 +598,23 @@ const PALETTES: Record<"youtube" | "tiktok" | "instagram" | "x", Record<ChatThem
   },
 };
 
-const VERIFIED = {
-  youtube: (palette: Palette) => icon(YT.check, palette.text, "0 0 12 12"),
-  tiktok: () => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="${TT.verifiedDisc}" fill="#20D5EC"/><path d="${TT.verifiedTick}" fill="#FFFFFF" fill-rule="evenodd"/></svg>`),
-  instagram: () => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path fill="#0095F6" fill-rule="evenodd" d="${IG_VERIFIED}"/></svg>`),
-  x: () => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1D9BF0" fill-rule="evenodd" d="${X_ICONS.verified}"/></svg>`),
-};
+function verifiedIcon(look: "youtube" | "tiktok" | "instagram" | "x", palette: Palette): string {
+  switch (look) {
+    case "youtube":
+      return icon(YT.check, palette.text, "0 0 12 12");
+    case "tiktok":
+      return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="${TT.verifiedDisc}" fill="#20D5EC"/><path d="${TT.verifiedTick}" fill="#FFFFFF" fill-rule="evenodd"/></svg>`);
+    case "instagram":
+      return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path fill="#0095F6" fill-rule="evenodd" d="${IG_VERIFIED}"/></svg>`);
+    case "x":
+      return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#1D9BF0" fill-rule="evenodd" d="${X_ICONS.verified}"/></svg>`);
+  }
+}
 
 /** Every picture a comment look draws, so they can all load before the first frame. */
 function commentIcons(look: "youtube" | "tiktok" | "instagram" | "x", palette: Palette) {
   return {
-    verified: VERIFIED[look](palette),
+    verified: verifiedIcon(look, palette),
     like: icon(YT.like, palette.text, "0 0 18 18"),
     dislike: icon(YT.dislike, palette.text, "0 0 18 18"),
     pillCheck: icon(YT.verified, palette.pillText ?? palette.text),
