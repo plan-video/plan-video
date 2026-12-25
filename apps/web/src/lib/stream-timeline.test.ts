@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { barHeights, flight, following, heightsIn, markedStretch, movedEdge, rulerStep, viewAt, viewOf, zoomed, type View } from "./stream-timeline";
+import { barHeights, busiestOf, flight, following, heightsIn, lineAt, livelyLine, markedStretch, movedEdge, rulerStep, viewAt, viewOf, zoomed, type View } from "./stream-timeline";
 
 const HOURS = 7 * 3600;
 
@@ -81,6 +81,35 @@ describe("the sound's bars", () => {
     const bytes = new Uint8Array(16).fill(200);
     expect(heightsIn(bytes, barHeights(bytes), 0, 1)).toEqual([1, 1]);
     expect(heightsIn(bytes, barHeights(bytes), 100, 101)).toEqual([0, 0]);
+  });
+});
+
+describe("the stream's line", () => {
+  const chat = { every: 15, counts: Array.from({ length: 40 }, (_, i) => (i === 20 ? 90 : 3)) };
+  const quiet = { bytes: new Uint8Array(600 * 8), heights: new Float32Array(256) };
+  const line = (from: number, sound: typeof quiet | null, pace?: typeof chat) => livelyLine({ from, span: 120 }, 5, sound, pace, busiestOf(pace?.counts ?? []));
+  const top = (points: { at: number; tall: number }[]) => points.reduce((best, point) => (point.tall > best.tall ? point : best));
+
+  it("peaks where chat did, with or without the stream's sound", () => {
+    for (const sound of [null, quiet]) expect(Math.abs(top(line(250, sound, chat)).at - 307.5)).toBeLessThanOrEqual(5);
+    expect(top(line(250, null, chat)).tall).toBeGreaterThan(top(line(250, quiet, chat)).tall);
+    expect(line(250, null)).toEqual([]);
+  });
+
+  it("reads the drawn line between its points, without a jump", () => {
+    const points = [0, 0, 1, 0, 0].map((tall, index) => ({ at: index * 10, tall }));
+    expect(lineAt(points, 20)).toBeCloseTo(0.75);
+    expect(lineAt(points, 15)).toBeCloseTo(0.5);
+    expect(lineAt(points, 14.999)).toBeCloseTo(lineAt(points, 15.001), 2);
+    expect(lineAt(points, 0)).toBe(0);
+  });
+
+  it("keeps its points at the same seconds as the view moves, and covers the view", () => {
+    const [here, moved] = [line(250, null, chat), line(253, null, chat)];
+    const same = new Map(here.map((point) => [point.at, point.tall]));
+    expect(moved.filter((point) => same.get(point.at) === point.tall).length).toBeGreaterThan(20);
+    expect(here[0]!.at).toBeLessThan(250);
+    expect(here.at(-1)!.at).toBeGreaterThan(370);
   });
 });
 

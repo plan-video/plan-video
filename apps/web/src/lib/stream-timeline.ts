@@ -125,6 +125,61 @@ export function heightsIn(bytes: Uint8Array, heights: Float32Array, from: number
   return [(topPeak + sumPeak / count) / 2, sumLevel / count];
 }
 
+/** Chat messages in each `every` seconds of a stream. */
+type Pace = { every: number; counts: readonly number[] };
+
+/** What chat counts as busy: nearly its most, so one flood of messages doesn't flatten the rest. */
+export function busiestOf(counts: readonly number[]): number {
+  const sorted = [...counts].sort((a, b) => b - a);
+  return Math.max(1, sorted[Math.floor(sorted.length * 0.002)] ?? 1);
+}
+
+/** How busy chat was around `at`, 0 to 1, passing evenly from one count to the next. */
+export function chatAt(chat: Pace, busiest: number, at: number): number {
+  const place = at / chat.every - 0.5;
+  const first = Math.floor(place);
+  const count = (index: number) => chat.counts[Math.min(chat.counts.length - 1, Math.max(0, index))] ?? 0;
+  return Math.min(1, (count(first) * (1 - place + first) + count(first + 1) * (place - first)) / busiest);
+}
+
+type Sound = { bytes: Uint8Array; heights: Float32Array };
+
+/** How loud the stream was over the `each` seconds from `from`, 0 to 1. */
+export function loudAt(sound: Sound, from: number, each: number): number {
+  const [peak, level] = heightsIn(sound.bytes, sound.heights, from + 0.001, from + each - 0.001);
+  return peak * 0.45 + level * 0.55;
+}
+
+/** How much chat counts in a stream's line, beside its sound. */
+const CHAT_SHARE = 0.45;
+
+/**
+ * How lively the stream was over `view`, as one even line: a height from 0 to 1 every `each` seconds, from its sound and
+ * its chat, or the one there is. The points stay at the same seconds, so the line doesn't shimmer as the view moves.
+ */
+export function livelyLine(view: View, each: number, sound: Sound | null, chat: Pace | undefined, busiest: number): { at: number; tall: number }[] {
+  if (!sound && !chat) return [];
+  const first = Math.floor(view.from / each) - 2;
+  const raw = Array.from({ length: Math.ceil(view.span / each) + 6 }, (_, index) => {
+    const from = (first + index) * each;
+    const at = from + each / 2;
+    const loud = sound ? loudAt(sound, from, each) : 0;
+    const busy = chat ? chatAt(chat, busiest, at) : 0;
+    return { at, tall: !sound ? busy : !chat ? loud : loud * (1 - CHAT_SHARE) + busy * CHAT_SHARE };
+  });
+  return raw.slice(1, -1).map((point, index) => ({ at: point.at, tall: ((raw[index]!.tall + point.tall * 2 + raw[index + 2]!.tall) / 4) ** 0.8 }));
+}
+
+/** How tall the line is drawn at `at`: it's rounded off between its points, which are evenly apart. */
+export function lineAt(points: readonly { at: number; tall: number }[], at: number): number {
+  if (points.length < 3) return 0;
+  const each = points[1]!.at - points[0]!.at;
+  const index = Math.min(points.length - 2, Math.max(1, Math.round((at - points[0]!.at) / each)));
+  const [before, here, after] = [points[index - 1]!, points[index]!, points[index + 1]!];
+  const share = Math.min(1, Math.max(0, (at - here.at) / each + 0.5));
+  return ((1 - share) ** 2 * (before.tall + here.tall)) / 2 + 2 * share * (1 - share) * here.tall + (share ** 2 * (here.tall + after.tall)) / 2;
+}
+
 /** [start, end] with one edge dragged to `at`: the other stays, and it's never too short, too long or past the stream. */
 export function movedEdge(clip: { start: number; end: number }, edge: "start" | "end", at: number, total: number, limits: { least: number; most: number }): { start: number; end: number } {
   if (edge === "start") return { start: Math.max(0, clip.end - limits.most, Math.min(at, clip.end - limits.least)), end: clip.end };
