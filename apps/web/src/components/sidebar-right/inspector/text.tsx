@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { cx } from '@/lib/cva';
+import { FONT_WEIGHT_LABELS } from '@/lib/font-weights';
 import { msg, t } from '@/lib/i18n';
 import { settled } from '@/utils/signal';
 import { toast } from 'somoto';
@@ -333,6 +334,7 @@ export function TextPanel(props: TextPanelProps) {
             {(preset) => (
               <Button
                 size="small"
+                class="text-xs"
                 variant={motionPreset() === preset.name && !mixed('animations') ? 'on' : 'secondary'}
                 onClick={() => applyMotion(preset.name)}
               >
@@ -596,7 +598,7 @@ export function GrowingTextArea(props: GrowingTextAreaProps) {
       onFocus={props.onFocus}
       onBlur={props.onBlur}
       rows={1}
-      class="bg-input h-7 rounded-md px-2 py-1 text-xxs text-foreground placeholder:text-muted-foreground outline-none resize-none w-full focus-ring overflow-y-auto"
+      class="bg-input h-7 rounded-md px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground outline-none resize-none w-full focus-ring overflow-y-auto"
       style={{ 'line-height': `${lineHeight}px` }}
     />
   );
@@ -641,19 +643,6 @@ function LazyFontItem(props: LazyFontItemProps) {
     </DropdownMenuCheckboxItem>
   );
 }
-
-/** The runtime's names for the weights (FONT_WEIGHTS), marked for translating. */
-const FONT_WEIGHT_LABELS: Record<string, string> = {
-  '100': msg({ message: 'Thin', context: 'font weight' }),
-  '200': msg({ message: 'Extra Light', context: 'font weight' }),
-  '300': msg({ message: 'Light', context: 'font weight' }),
-  '400': msg({ message: 'Normal', context: 'font weight' }),
-  '500': msg({ message: 'Medium', context: 'font weight' }),
-  '600': msg({ message: 'Semi Bold', context: 'font weight' }),
-  '700': msg({ message: 'Bold', context: 'font weight' }),
-  '800': msg({ message: 'Extra Bold', context: 'font weight' }),
-  '900': msg({ message: 'Black', context: 'font weight' }),
-};
 
 const ALL_FONT_WEIGHTS = Object.entries(FONT_WEIGHTS).map(([value, label]) => ({ value, label: FONT_WEIGHT_LABELS[value] ?? label }));
 

@@ -41,7 +41,7 @@ import {
 } from "@plan.video/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { t } from "@/lib/i18n";
-import { ANIMATION_GROUPS, DEFAULT_ANIMATION, LOOP_ANIMATIONS, POP_MOTION_DURATION, animationOption } from "./animation-types";
+import { ANIMATION_GROUPS, DEFAULT_ANIMATION, LOOP_ANIMATIONS, TEXT_MOTION_PRESETS, animationOption } from "./animation-types";
 import { MixedTag, useMixed } from "./word-mix";
 
 import type { AnimationGroup, AnimationOption } from "./animation-types";
@@ -50,6 +50,9 @@ import type { Entity } from "koota";
 /** `<animation>`'s defaults; a control left at one of these unsets its prop. */
 const DEFAULT_DURATION = 1;
 const DEFAULT_DELAY = 0;
+
+const ownDuration = (option: AnimationOption): number =>
+  TEXT_MOTION_PRESETS.find((preset) => preset.name === option.name)?.duration ?? DEFAULT_DURATION;
 
 // Stable identity, so a node without animations does not resample every tick.
 const NO_ANIMATIONS: Entity[] = [];
@@ -233,10 +236,9 @@ function AnimationInspector(props: AnimationInspectorProps) {
 
   const handleTypeChange = (next: AnimationOption | null) => {
     if (next === null || next.name === option().name) return;
+    const was = ownDuration(option());
     editor.editProperty(props.animation, "type", next.name);
-    if ((next.name === "pop" || next.name === "bounce") && duration() === DEFAULT_DURATION) {
-      editor.editProperty(props.animation, "duration", POP_MOTION_DURATION);
-    }
+    if (duration() === was) handleDurationChange(ownDuration(next));
     if (LOOP_ANIMATIONS.has(next.name) && phase() !== "loop") handlePhaseChange("loop");
   };
 

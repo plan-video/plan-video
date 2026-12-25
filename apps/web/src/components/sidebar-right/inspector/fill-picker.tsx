@@ -30,10 +30,10 @@ import {
   SolidPaint,
   VideoPaint,
 } from "@plan.video/reconciler";
-import { BlendMode, BlendModeType, Cache, Paint, PaintType, Rotation, ScaleMode, ScaleModeType, isText } from "@plan.video/runtime";
+import { BlendModeType, Cache, Paint, PaintType, Rotation, ScaleMode, ScaleModeType, isText } from "@plan.video/runtime";
 import { useEditor } from "@/engine/hooks";
 import { msg, t } from "@/lib/i18n";
-import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, blendModeName, displayBlendMode } from "./blend-modes";
+import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, displayBlendMode, useBlendMode } from "./blend-modes";
 import { readStopProps } from "./gradient-stops";
 import { SolidFillPicker } from "./solid-picker";
 import { GradientFillPicker } from "./gradient-picker";
@@ -278,39 +278,11 @@ type BlendModeMenuProps = {
   fill: Entity;
 };
 
-// Hovering previews by writing the trait alone, so the authored value is kept here and put back
-// when the menu closes without a choice.
 function BlendModeMenu(props: BlendModeMenuProps) {
-  const editor = useEditor();
-
-  const blendMode = useTrait(() => props.fill, BlendMode);
-  const authored = () => blendMode()?.value ?? BlendModeType.SOURCE_OVER;
-  const [selected, setSelected] = createSignal(authored());
-
-  const preview = (mode: BlendModeType) => {
-    if (mode === BlendModeType.SOURCE_OVER) {
-      props.fill.remove(BlendMode);
-      return;
-    }
-    props.fill.add(BlendMode);
-    props.fill.set(BlendMode, { value: mode });
-  };
-
-  const handleSelect = (mode: BlendModeType) => {
-    setSelected(mode);
-    editor.editProperty(
-      props.fill,
-      "blendMode",
-      mode === BlendModeType.SOURCE_OVER ? false : blendModeName(mode),
-    );
-  };
-
-  const handleOpenChange = (open: boolean) => {
-    if (!open && selected() !== authored()) preview(selected());
-  };
+  const blend = useBlendMode(() => props.fill);
 
   return (
-    <DropdownMenu placement="bottom-end" onOpenChange={handleOpenChange}>
+    <DropdownMenu placement="bottom-end" onOpenChange={blend.setOpen}>
       <Tooltip>
         <TooltipTrigger<typeof DropdownMenuTrigger>
           as={(triggerProps: object) => (
@@ -324,7 +296,7 @@ function BlendModeMenu(props: BlendModeMenuProps) {
                   class="text-muted-foreground"
                 >
                   <Icon
-                    name={selected() === BlendModeType.SOURCE_OVER ? "blending-mode-default" : "blending-mode-set"}
+                    name={blend.chosen() === BlendModeType.SOURCE_OVER ? "blending-mode-default" : "blending-mode-set"}
                     class="size-6"
                   />
                 </Button>
@@ -343,10 +315,10 @@ function BlendModeMenu(props: BlendModeMenuProps) {
                   <DropdownMenuSeparator />
                 </Show>
                 <DropdownMenuItem
-                  onSelect={() => handleSelect(mode)}
-                  onPointerEnter={() => preview(mode)}
+                  onSelect={() => blend.choose(mode)}
+                  onPointerEnter={() => blend.preview(mode)}
                 >
-                  <Show when={selected() === mode} fallback={<div class="size-6" />}>
+                  <Show when={blend.chosen() === mode} fallback={<div class="size-6" />}>
                     <Icon name="confirm-check" class="size-6 text-primary-foreground" />
                   </Show>
                   <span class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">

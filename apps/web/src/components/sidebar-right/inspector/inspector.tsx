@@ -4,9 +4,14 @@
 
 import { ControlScrollArea } from "@/components/ui/control-scrollarea";
 import { PanelSearchContext, foldSearch } from "@/components/ui/panel-section";
+import { MediaNotice } from "@/components/sidebar-left/media-tile";
+import MousePointerIcon from "lucide-solid/icons/mouse-pointer-2";
 import { Show, createEffect, createMemo, createSignal, on } from "solid-js";
 import {
+  Background,
   Caption,
+  DEFAULT_BACKGROUND,
+  Root,
   isAdjustmentLayer,
   isAudio,
   isCaption,
@@ -18,6 +23,7 @@ import {
   isText,
   subtleStyleOf,
 } from "@plan.video/runtime";
+import { clearWantedSetting, wantedSetting } from "@/components/editor/editor-view";
 import { useAssetSelection, useDerived, useSelection } from "@/engine/hooks";
 import { captionWordSelection } from "@/engine/timeline/caption-word-selection";
 import { InspectorHeader } from "./inspector-header";
@@ -35,10 +41,12 @@ import { CaptionVoices } from "./caption-voices";
 import { CaptionAudioTrack } from "./caption-audio-track";
 import { CaptionWords } from "./caption-words";
 import { CaptionTools } from "./caption-tools";
+import { PictureWords } from "./caption-word-fields";
 import { CaptionWordStyle } from "./caption-word-style";
 import { TextPanel } from "./text";
 import { FillsSettings } from "./fills";
 import { SourceSettings } from "./source";
+import { FramingSettings } from "./source-actions";
 import { StrokesSettings } from "./strokes";
 import { ShadowsSettings } from "./shadows";
 import { EffectsSettings } from "./effects";
@@ -51,9 +59,11 @@ import { MasksSettings } from "./masks";
 import { AudioSettings } from "./audio";
 import { InterpolationSettings } from "./interpolation";
 import { LayoutPreviewPanel } from "./layout-preview";
-import { layoutTarget } from "@/engine/stream-layout";
+import { cropsBeside, layoutTarget } from "@/engine/stream-layout";
+import { hasSeveralScenes } from "@/engine/scene-list";
 import { getClipFallbackName } from "@/engine/timeline/style";
 import { t } from "@/lib/i18n";
+import { useInspectEntries } from "@/engine/inspect";
 import { useWorld } from "@plan.video/koota-solid";
 
 import type { Entity } from "koota";
@@ -74,7 +84,7 @@ export type SelectionTarget =
   | "several"
   | "stage";
 
-function classifyNode(entity: Entity): SelectionTarget {
+export function classifyNode(entity: Entity): SelectionTarget {
   if (isScene(entity)) return "scene";
   if (isMask(entity)) return "mask";
   if (isSequence(entity)) return "sequence";
@@ -141,7 +151,7 @@ export function Inspector() {
     if (target === "words") return t("Caption words");
     if (selection().length > 1) return t("{count, plural, one {# layer} other {# layers}}", { count: selection().length });
     const entity = primary();
-    if (target === "stage" || !entity) return t("Canvas");
+    if (target === "stage" || !entity || (isScene(entity) && !hasSeveralScenes(world))) return t("Canvas");
     return getClipFallbackName(world, entity);
   });
 
@@ -149,11 +159,18 @@ export function Inspector() {
     return targets.includes(selectionTarget());
   };
 
+  const variables = useInspectEntries(world);
+  // It only colours the preview around the video, so it's here just for a project that has it changed.
+  const tinted = useDerived(() => (world.get(Root)?.get(Background)?.value ?? DEFAULT_BACKGROUND) !== DEFAULT_BACKGROUND);
+  const nothingToShow = () => !layoutTarget() && includesTarget("stage") && !tinted() && variables().length === 0;
+
   const [query, setQuery] = createSignal("");
   const [matches, setMatches] = createSignal(0);
   const search = {
     query: createMemo(() => foldSearch(query())),
     count: (change: number) => setMatches((total) => total + change),
+    wanted: wantedSetting,
+    found: clearWantedSetting,
   };
   // These panels are one block each, not sections.
   const searchable = () => !layoutTarget() && !includesTarget("several", "asset");
@@ -162,14 +179,22 @@ export function Inspector() {
 
   return (
     <div class="h-full min-h-0 flex flex-col" data-right-sidebar data-tour="inspector">
-      <InspectorHeader title={title()} query={query()} onQuery={searchable() ? setQuery : undefined} />
-      <Show when={layoutTarget()}>
+      <Show when={!nothingToShow()} fallback={
+          // The padding lines its icon up with the empty Music tab's beside it.
+          <div class="min-h-0 flex-1 overflow-y-auto pb-3">
+            <MediaNotice icon={MousePointerIcon} title={t("Nothing selected")} text={t("Select something in the video or on the timeline to change it here.")} />
+          </div>
+        }
+      >
+        <InspectorHeader title={title()} query={query()} onQuery={searchable() ? setQuery : undefined} />
+      </Show>
+      <Show when={layoutTarget() && !cropsBeside()}>
         <ControlScrollArea class={SCROLL_AREA} scrollKey="stream-layout">
           <LayoutPreviewPanel />
         </ControlScrollArea>
       </Show>
       <PanelSearchContext.Provider value={search}>
-        <Show when={!layoutTarget() && selectionHash()} keyed>
+        <Show when={!layoutTarget() && !nothingToShow() && selectionHash()} keyed>
           <ControlScrollArea class={SCROLL_AREA} scrollKey={selectionHash()}>
             <Show when={includesTarget("several")}>
               <Alignment />
@@ -179,16 +204,25 @@ export function Inspector() {
               {(picked) => <CaptionWordStyle entity={picked.entity} indices={picked.indices} />}
             </Show>
 
-            <Show when={includesTarget("stage")}>
+            <Show when={includesTarget("stage") && tinted()}>
               <BackgroundSettings />
             </Show>
 
             <Show when={includesTarget("stage")}>
               <VariablesSettings />
+              <Show when={!search.query()}>
+                <p class="border-t border-border px-6 py-8 text-center text-xs text-balance text-muted-foreground">
+                  {t("Select something in the video or on the timeline to change it here.")}
+                </p>
+              </Show>
             </Show>
 
             <Show when={includesTarget("adjustment")}>
               <AdjustmentIntro selection={selection()} />
+            </Show>
+
+            <Show when={includesTarget("shape")}>
+              <PictureWords selection={selection()} />
             </Show>
 
             <Show when={includesTarget("shape", "group", "adjustment")}>
@@ -206,6 +240,10 @@ export function Inspector() {
 
             <Show when={includesTarget("shape", "text", "scene", "mask")}>
               <LayoutPanel selection={selection()} />
+            </Show>
+
+            <Show when={includesTarget("shape", "scene", "group", "sequence")}>
+              <FramingSettings selection={selection()} />
             </Show>
 
             <Show when={includesTarget("shape", "text", "scene", "caption", "group", "mask")}>

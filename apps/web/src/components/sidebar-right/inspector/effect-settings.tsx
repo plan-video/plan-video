@@ -11,7 +11,7 @@ import { runAutoZoom } from "@/components/sidebar-left/auto-zoom-panel";
 import { EFFECTS, effectFailed } from "@/components/sidebar-left/effects-panel";
 import { siblingBefore } from "@/engine/auto-zoom";
 import { SLOW_SPEEDS, effectOf, removeEffect, updateEffect, type EffectKind, type EffectOptions, type FoundEffect } from "@/engine/effects";
-import { useDerived } from "@/engine/hooks";
+import { useSettled } from "@/engine/hooks";
 import { msg, t } from "@/lib/i18n";
 
 import type { Entity } from "koota";
@@ -38,7 +38,7 @@ const sameFound = (a: FoundEffect | null, b: FoundEffect | null) =>
 
 export function EffectSettings(props: { selection: Entity[] }) {
   const world = useWorld();
-  const found = useDerived(() => (props.selection.length === 1 ? effectOf(world, props.selection[0]) : null), sameFound);
+  const found = useSettled(() => (props.selection.length === 1 ? effectOf(world, props.selection[0]) : null), sameFound);
   const [busy, setBusy] = createSignal(false);
 
   const label = (kind: EffectKind) => EFFECTS.find((effect) => effect.kind === kind)?.label ?? "";

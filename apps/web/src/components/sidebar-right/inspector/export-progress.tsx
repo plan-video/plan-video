@@ -140,7 +140,7 @@ export function ExportSaved(props: ExportSavedProps) {
       </Show>
       <Show when={props.postable && !url()}>
         <div class="mt-3 flex items-center gap-2">
-          <PlatformLogos ids={POST_TO} class="gap-1.5" logoClass="size-5" bare />
+          <PlatformLogos ids={POST_TO} class="gap-1.5" logoClass="size-5" />
           <p class="text-xs leading-4 text-muted-foreground">{t("Post it now, or schedule it for later.")}</p>
         </div>
       </Show>

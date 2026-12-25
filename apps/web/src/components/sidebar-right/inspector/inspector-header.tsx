@@ -17,8 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { ExportButton } from "@/components/editor/export-button";
-import { SchedulePostButton } from "@/components/editor/schedule-post-button";
 import { t } from "@/lib/i18n";
 import { useWorld } from "@plan.video/koota-solid";
 import {
@@ -41,12 +39,12 @@ export function InspectorHeader(props: { title: string; query: string; onQuery?:
   };
 
   return (
-    <div class="flex h-11 shrink-0 items-center gap-1.5 border-b border-border px-4">
+    <div class="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-4">
       <Show
         when={searching()}
         fallback={
           <>
-            <h2 class="mr-auto min-w-0 truncate text-[13px] font-medium text-foreground">{props.title}</h2>
+            <h2 class="mr-auto min-w-0 truncate text-xs font-450 text-foreground">{props.title}</h2>
             <Show when={props.onQuery}>
               <Tooltip>
                 <TooltipTrigger
@@ -96,8 +94,6 @@ export function InspectorHeader(props: { title: string; query: string; onQuery?:
           </Button>
         </div>
       </Show>
-      <ExportButton />
-      <SchedulePostButton />
     </div>
   );
 }

@@ -35,6 +35,7 @@ import { Computed, FrameRate, Source } from "@plan.video/runtime";
 import { useDerived } from "@/engine/hooks";
 import { useProjectConfig } from "@/engine/project-config";
 import { useExport } from "@/context/export";
+import { useProject } from "@/context/project";
 import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { NOT_POSTABLE, postableExport } from "@/lib/social-media";
 import { dashboardRoute } from "@/hooks/use-project-route";
@@ -44,11 +45,12 @@ import { allowedExport, canExportAt, exportCapped } from "@/lib/paid-tools";
 import {
   DEFAULT_EXPORT_TEMPLATE_ID,
   TEMPLATE_BY_ID,
+  clipExportSettings,
+  codecsFor,
+  fitCodecs,
   RESOLUTION_OPTIONS,
-  VIDEO_CODEC_OPTIONS,
   VIDEO_FORMAT_OPTIONS,
   FRAME_RATE_OPTIONS,
-  AUDIO_CODEC_OPTIONS,
   SAMPLE_RATE_OPTIONS,
 } from "./export-templates";
 
@@ -104,7 +106,13 @@ function useSceneExport(entity: () => Entity) {
     source();
     return config()?.exportOf(entity()) ?? undefined;
   });
-  const effective = createMemo(() => allowedExport(settings() ?? defaultExportSettings()) ?? defaultExportSettings());
+  const project = useProject();
+  const usual = () => {
+    const standard = defaultExportSettings();
+    const clip = clipExportSettings(project.clip()?.project?.fps);
+    return clip ? { ...standard, video: clip.video } : standard;
+  };
+  const effective = createMemo(() => fitCodecs(allowedExport(settings() ?? usual()) ?? usual()));
   const frameRate = useTrait(world, FrameRate);
   const duration = useDerived(() => entity().get(Computed)?.duration ?? 0);
   const durationInSeconds = createMemo(() => duration() / (frameRate()?.value ?? 30));
@@ -167,13 +175,14 @@ function useSceneExport(entity: () => Entity) {
 
   const patchSettings = (patch: ExportConfig) => {
     const current = effective();
-    if (!current) return;
-    write({
+    // Back from a WebM, a file for everyone takes the codecs everyone can play.
+    const codecs = patch.format && codecsFor(patch.format) !== codecsFor(current.format) ? { codec: undefined } : {};
+    write(fitCodecs({
       ...current,
       ...patch,
-      video: patch.video ? { ...current.video, ...patch.video } : current.video,
-      audio: patch.audio ? { ...current.audio, ...patch.audio } : current.audio,
-    });
+      video: { ...current.video, ...codecs, ...patch.video },
+      audio: { ...current.audio, ...codecs, ...patch.audio },
+    }));
   };
 
   // `template` is the panel's own label, no part of how the file is made.
@@ -312,7 +321,7 @@ function ExportInspector(props: ExportInspectorProps) {
   const footer = children(() => props.footer);
 
   return (
-    <FloatingInspector open anchorRef={props.anchorRef} width={288}>
+    <FloatingInspector open below anchorRef={props.anchorRef} width={288}>
       <FloatingInspectorHeader class="items-center justify-between px-2">
         <Select
           value={templateId()}
@@ -448,7 +457,7 @@ function ExportInspector(props: ExportInspectorProps) {
             <ControlRow labelClass="w-20" label={t("Codec")}>
               <Select
                 value={config().video?.codec ?? "avc"}
-                options={[...VIDEO_CODEC_OPTIONS]}
+                options={codecsFor(config().format).video}
                 onChange={(value) => value && write({ video: { codec: value } })}
                 itemComponent={(itemProps) => (
                   <SelectItem item={itemProps.item}>{itemProps.item.rawValue.toUpperCase()}</SelectItem>
@@ -523,7 +532,7 @@ function ExportInspector(props: ExportInspectorProps) {
             <ControlRow labelClass="w-20" label={t("Codec")}>
               <Select
                 value={config().audio?.codec ?? "aac"}
-                options={[...AUDIO_CODEC_OPTIONS]}
+                options={codecsFor(config().format).audio}
                 onChange={(value) => value && write({ audio: { codec: value } })}
                 itemComponent={(itemProps) => (
                   <SelectItem item={itemProps.item}>{itemProps.item.rawValue.toUpperCase()}</SelectItem>

@@ -11,7 +11,9 @@ import { Icon } from "@/components/ui/icon";
 import { alignSelection, distributeSelection } from "@/engine/align";
 import { msg, t } from "@/lib/i18n";
 
-const ALIGNMENT_ACTIONS = [
+import type { World } from "koota";
+
+export const ALIGNMENT_ACTIONS = [
   {
     id: "align-left",
     icon: "horizontal-align-left",
@@ -56,22 +58,14 @@ const ALIGNMENT_ACTIONS = [
 
 export type AlignmentAction = (typeof ALIGNMENT_ACTIONS)[number]["id"];
 
+export function runAlignment(world: World, action: AlignmentAction): void {
+  if (action === "distribute-horizontal") distributeSelection(world, "x");
+  else if (action === "distribute-vertical") distributeSelection(world, "y");
+  else alignSelection(world, action);
+}
+
 export function Alignment() {
   const world = useWorld();
-
-  const handleAction = (action: AlignmentAction) => {
-    if (action === "distribute-horizontal") {
-      distributeSelection(world, "x");
-      return;
-    }
-
-    if (action === "distribute-vertical") {
-      distributeSelection(world, "y");
-      return;
-    }
-
-    alignSelection(world, action);
-  };
 
   return (
     <div
@@ -87,7 +81,7 @@ export function Alignment() {
               size="icon"
               variant="ghost"
               class="text-foreground w-5.5 h-7"
-              onClick={() => handleAction(item.id)}
+              onClick={() => runAlignment(world, item.id)}
             >
               <Icon name={item.icon} />
             </TooltipTrigger>

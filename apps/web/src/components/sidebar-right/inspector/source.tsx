@@ -26,6 +26,7 @@ import { useLibrary } from "@/engine/library";
 import { msg, t } from "@/lib/i18n";
 import { FitMenu } from "./fill-picker";
 import { AssetFillPicker } from "./asset-picker";
+import { SourceActions, useSourceActions } from "./source-actions";
 import { useMixed } from "./word-mix";
 
 import type { Asset } from "@plan.video/assets";
@@ -65,6 +66,7 @@ export function SourceSettings(props: SourceSettingsProps) {
   );
 
   const hasFill = useHas(() => entity(), Color);
+  const actions = useSourceActions();
 
   const assetId = useTrait(() => entity(), AssetId);
   const asset = createMemo(() => library()?.get(assetId()?.value ?? ""));
@@ -80,7 +82,7 @@ export function SourceSettings(props: SourceSettingsProps) {
   };
 
   return (
-    <Show when={intrinsic() !== undefined || hasFill()}>
+    <Show when={intrinsic() !== undefined || hasFill() || actions.any()}>
       <PanelSection title={t("Source")} ref={anchorRef}>
         <Show
           when={isMedia()}
@@ -118,7 +120,7 @@ export function SourceSettings(props: SourceSettingsProps) {
                     />
                   </Show>
                 </span>
-                <span class="min-w-0 flex-1 truncate text-xxs">
+                <span class="min-w-0 flex-1 truncate text-xs">
                   {asset() ? assetName(asset()!) : t("No media")}
                 </span>
               </button>
@@ -147,6 +149,7 @@ export function SourceSettings(props: SourceSettingsProps) {
             onPickingChange={(open) => setPicking(open ? "solid" : undefined)}
           />
         </Show>
+        <SourceActions actions={actions} />
       </PanelSection>
 
       <Show when={picking() === "media"}>
@@ -265,7 +268,7 @@ function SolidFillRow(props: SolidFillRowProps) {
           <input
             type="text"
             value={draft()}
-            class="w-[7ch] bg-transparent text-xxs outline-none"
+            class="w-[7ch] bg-transparent text-xs outline-none"
             onInput={(event) => setDraft(event.currentTarget.value)}
             onKeyDown={handleKeyDown}
             onBlur={handleBlur}

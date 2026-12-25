@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { ControlRow } from "@/components/ui/control-group";
 import { Icon } from "@/components/ui/icon";
 import { ControlledTextField } from "@/components/ui/text-field";
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/context-menu";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
 import { Keyframe } from "@/components/ui/keyframe";
-import { useWorld } from "@plan.video/koota-solid";
+import { useHas, useWorld } from "@plan.video/koota-solid";
 import { Computed, Scale, UniformScale } from "@plan.video/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { removeKeyframeTrack, syncKeyframe } from "@/engine/keyframes";
@@ -51,9 +51,9 @@ export function ScaleRow(props: ScaleRowProps) {
   const scaleX = useDerived(() => props.node.get(Computed)?.scaleX ?? 1);
   const scaleY = useDerived(() => props.node.get(Computed)?.scaleY ?? 1);
 
-  const [scaleMode, setScaleMode] = createSignal<ScaleMode>(
-    !props.node.has(UniformScale) && props.node.has(Scale) ? 'separate' : 'uniform'
-  );
+  const uniform = useHas(() => props.node, UniformScale);
+  const separate = useHas(() => props.node, Scale);
+  const scaleMode = (): ScaleMode => (!uniform() && separate() ? 'separate' : 'uniform');
 
   const isDefault = createMemo(() => scaleX() === 1 && scaleY() === 1);
 
@@ -66,8 +66,6 @@ export function ScaleRow(props: ScaleRowProps) {
     }
     editor.editProperty(props.node, 'scale', value === 1 ? false : value);
     syncKeyframe(world, editor, props.node, 'scale', value);
-
-    setScaleMode('uniform');
   };
 
   const handleSeparateScaleChange = (axis: 'scaleX' | 'scaleY', value: number) => {
@@ -85,7 +83,6 @@ export function ScaleRow(props: ScaleRowProps) {
     // Read before the uniform scale goes, which resets both axes to 1.
     const x = scaleX();
     const y = scaleY();
-    setScaleMode('separate');
     removeKeyframeTrack(world, editor, props.node, 'scale');
     if (props.node.has(UniformScale)) {
       editor.editProperty(props.node, 'scale', false);

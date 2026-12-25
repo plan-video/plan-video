@@ -19,7 +19,8 @@ import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
 import { TransitionPreview } from "@/components/editor/transition-preview";
 import { useTrait, useWorld } from "@plan.video/koota-solid";
 import { FrameRate, framesToSeconds } from "@plan.video/runtime";
-import { useDerived } from "@/engine/hooks";
+import { clipsInStep } from "@/engine/clips-in-step";
+import { useSettled } from "@/engine/hooks";
 import { clearTransition, requestTransitionEnd, spotAt, spotTransition, transitionEndRequest, writeTransition } from "@/engine/transitions";
 import { t } from "@/lib/i18n";
 import { TransitionControls } from "./transition-controls";
@@ -70,8 +71,14 @@ export function TransitionSettings(props: TransitionSettingsProps) {
     return { spot, type: current?.type, frames: current?.duration ?? 0 };
   };
   const ends = {
-    in: useDerived(() => readEnd("in"), sameEnd),
-    out: useDerived(() => readEnd("out"), sameEnd),
+    in: useSettled(() => readEnd("in"), sameEnd),
+    out: useSettled(() => readEnd("out"), sameEnd),
+  };
+
+  /** With a facecam and its gameplay both selected, a cut in them is one cut. */
+  const together = (spot: Spot, edge: ClipEdge): Spot[] => {
+    const others = clipsInStep(world, entity()).filter((clip) => clip !== entity() && props.selection.includes(clip));
+    return [spot, ...others.map((clip) => spotAt(world, clip, edge))];
   };
 
   const [adding, setAdding] = createSignal(false);
@@ -87,12 +94,15 @@ export function TransitionSettings(props: TransitionSettingsProps) {
   const handleTypeChange = (next: TransitionOption) => {
     const end = openEnd();
     if (!end || (end.type !== undefined && next.name === option().name)) return;
-    if (end.type === undefined) writeTransition(world, end.spot, next.name, DEFAULT_TRANSITION_DURATION, {});
-    else writeTransition(world, end.spot, next.name, duration());
+    const seconds = duration();
+    for (const spot of together(end.spot, open()!)) {
+      if (end.type === undefined) writeTransition(world, spot, next.name, DEFAULT_TRANSITION_DURATION, {});
+      else writeTransition(world, spot, next.name, seconds);
+    }
   };
 
   const handleRemove = (edge: ClipEdge) => {
-    clearTransition(world, ends[edge]().spot);
+    for (const spot of together(ends[edge]().spot, edge)) clearTransition(world, spot);
     if (open() === edge) setOpen(null);
   };
 
@@ -191,7 +201,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
                 </PresetGrid>
               </div>
               <Show when={end().type !== undefined}>
-                <TransitionControls spots={[end().spot]} />
+                <TransitionControls spots={together(end().spot, open()!)} />
               </Show>
             </FloatingInspectorContent>
           </FloatingInspector>

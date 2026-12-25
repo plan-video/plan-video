@@ -2,12 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { BlendModeType } from "@plan.video/runtime";
+import { createSignal } from "solid-js";
+import { useTrait } from "@plan.video/koota-solid";
+import { BlendMode as BlendModeTrait, BlendModeType } from "@plan.video/runtime";
 import { BLEND_MODES } from "@plan.video/reconciler";
 
+import { useEditor } from "@/engine/hooks";
 import { msg } from "@/lib/i18n";
 
 import type { BlendMode } from "@plan.video/jsx";
+import type { Entity } from "koota";
 
 // Ordered to match Figma's blend mode menu groupings.
 export const BLEND_MODE_ORDER: BlendModeType[] = [
@@ -68,4 +72,36 @@ const LABELS: Record<BlendModeType, string> = {
 /** In English; show it with t(). */
 export function displayBlendMode(mode: BlendModeType): string {
   return LABELS[mode];
+}
+
+/** Hovering previews by writing the trait alone, so while the menu is open the chosen mode is kept here, and put back when it closes. */
+export function useBlendMode(entity: () => Entity) {
+  const editor = useEditor();
+  const trait = useTrait(entity, BlendModeTrait);
+  const shown = () => trait()?.value ?? BlendModeType.SOURCE_OVER;
+  const [kept, setKept] = createSignal<BlendModeType | null>(null);
+  const chosen = () => kept() ?? shown();
+
+  const preview = (mode: BlendModeType) => {
+    if (mode === BlendModeType.SOURCE_OVER) {
+      entity().remove(BlendModeTrait);
+      return;
+    }
+    entity().add(BlendModeTrait);
+    entity().set(BlendModeTrait, { value: mode });
+  };
+
+  const choose = (mode: BlendModeType | null) => {
+    if (mode === null || mode === chosen()) return;
+    if (kept() !== null) setKept(mode);
+    editor.editProperty(entity(), "blendMode", mode === BlendModeType.SOURCE_OVER ? false : blendModeName(mode));
+  };
+
+  const setOpen = (open: boolean) => {
+    const mode = chosen();
+    setKept(open ? mode : null);
+    if (!open && mode !== shown()) preview(mode);
+  };
+
+  return { chosen, preview, choose, setOpen };
 }

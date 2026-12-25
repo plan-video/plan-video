@@ -339,7 +339,6 @@ export function GradientFillPicker(props: GradientPickerProps) {
             unit="°"
             autoSelect
             limitEvents
-            skipEmpty
             onNumber={handleRotationChange}
           />
           <div class="flex items-center gap-1">
@@ -609,7 +608,6 @@ function GradientStopRow(props: GradientStopRowProps) {
         step={1}
         unit="%"
         limitEvents
-        skipEmpty
         autoSelect
         onNumber={handleOffsetChange}
         inputClassName="transition-none"
@@ -636,7 +634,7 @@ function GradientStopRow(props: GradientStopRowProps) {
             data-paint-editable="true"
             type="text"
             value={colorDraft()}
-            class="w-full min-w-0 truncate bg-transparent text-xxs outline-none"
+            class="w-full min-w-0 truncate bg-transparent text-xs outline-none"
             onInput={handleColorInput}
             onKeyDown={handleColorKeyDown}
             onBlur={handleColorBlur}
@@ -660,7 +658,6 @@ function GradientStopRow(props: GradientStopRowProps) {
           step={1}
           unit="%"
           limitEvents
-          skipEmpty
           autoSelect
           onNumber={handleOpacityChange}
           inputClassName="rounded-l-none"

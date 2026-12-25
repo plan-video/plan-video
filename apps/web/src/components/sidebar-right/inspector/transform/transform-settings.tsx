@@ -50,7 +50,8 @@ type TransformSettingsProps = {
   selection: Entity[];
 };
 
-type TransformAddon = 'rotate' | 'anchor' | 'offset' | 'scale' | 'skew' | 'constraints';
+const ADDONS = ['rotate', 'anchor', 'offset', 'scale', 'skew', 'constraints'] as const;
+type TransformAddon = (typeof ADDONS)[number];
 type TransformAddons = Partial<Record<TransformAddon, boolean>>;
 
 const TRACKED: Partial<Record<TransformAddon, AnimatableProperty[]>> = {
@@ -133,11 +134,16 @@ export function TransformSettings(props: TransformSettingsProps) {
   const toggleAddon = (addon: TransformAddon, on: boolean) => {
     setToggled({ ...toggled(), [addon]: on });
   };
+  const showWanted = (row: string) => {
+    const addon = ADDONS.find((name) => name === row.toLowerCase());
+    if (addon) toggleAddon(addon, true);
+  };
 
   return (
     <PanelSection
       title={t("Transform")}
       keywords={[t("Rotate"), t("Constraints"), t("Anchor"), t("Offset"), t("Scale"), t("Skew")].join(" ")}
+      onWanted={showWanted}
       actions={
         <Show when={!showAddon('rotate') || !showAddon('anchor') || !showAddon('offset') || !showAddon('scale') || !showAddon('skew') || !showAddon('constraints')}>
           <DropdownMenu placement="bottom-end">

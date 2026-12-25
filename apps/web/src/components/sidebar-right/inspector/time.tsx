@@ -11,6 +11,7 @@ import { IncrementDecrementControl } from "@/components/ui/increment-decrement-c
 import { PanelSection } from "@/components/ui/panel-section";
 import { Keyframe } from "@/components/ui/keyframe";
 import { ControlledTextField } from "@/components/ui/text-field";
+import { readNumber } from "@/utils";
 import {
   Checkbox,
   CheckboxControl,
@@ -72,7 +73,7 @@ function parseTimeInput(value: string) {
   if (!input) return null;
 
   if (!input.includes(":")) {
-    const seconds = Number.parseFloat(input);
+    const seconds = readNumber(input);
     if (!Number.isFinite(seconds) || seconds < 0) return null;
     return seconds;
   }
@@ -81,7 +82,7 @@ function parseTimeInput(value: string) {
   if (parts.length !== 2 && parts.length !== 3) return null;
   if (parts.some((part) => part.length === 0)) return null;
 
-  const numbers = parts.map((part) => Number.parseFloat(part));
+  const numbers = parts.map(readNumber);
   if (numbers.some((part) => !Number.isFinite(part) || part < 0)) return null;
 
   if (parts.length === 2) {
@@ -163,17 +164,20 @@ export function TimeSettings(props: TimeSettingsProps) {
   const handleInChange = (event: Event & { currentTarget: HTMLInputElement }) => {
     const parsed = parseTimeInput(event.currentTarget.value);
     if (parsed === null) return;
-    trimIn(world, entity(), secondsToFrames(parsed, fps()));
+    const frame = secondsToFrames(parsed, fps());
+    if (frame < end()) trimIn(world, entity(), frame);
   };
 
   const handleOutChange = (event: Event & { currentTarget: HTMLInputElement }) => {
     const parsed = parseTimeInput(event.currentTarget.value);
     if (parsed === null) return;
-    trimOut(world, entity(), secondsToFrames(parsed, fps()));
+    const frame = secondsToFrames(parsed, fps());
+    if (frame > start()) trimOut(world, entity(), frame);
   };
 
   const handleLengthChange = (durationSec: number) => {
-    trimOut(world, entity(), start() + secondsToFrames(durationSec, fps()));
+    const frames = secondsToFrames(durationSec, fps());
+    if (frames > 0) trimOut(world, entity(), start() + frames);
   };
 
   const toggleTrim = (checked: boolean) => {
@@ -196,6 +200,7 @@ export function TimeSettings(props: TimeSettingsProps) {
   return (
     <PanelSection
       title={t("Time")}
+      onWanted={(row) => row === "In & Out" && handleAddAddon("inOut")}
       actions={
         <Show when={!addons().inOut}>
           <DropdownMenu placement="bottom-end">
@@ -254,7 +259,7 @@ export function TimeSettings(props: TimeSettingsProps) {
           <ControlledTextField
             value={playbackRatePercent()}
             min={1}
-            step={5}
+            step={1}
             unit="%"
             autoSelect
             limitEvents
@@ -329,7 +334,7 @@ export function TimeSettings(props: TimeSettingsProps) {
             </Checkbox>
           </TooltipTrigger>
           <TooltipContent class="max-w-68 text-pretty">
-            {t("Keep the scene this long. Anything past its end is cut off. When off, the scene ends where its last clip does.")}
+            {t("Keep the video this long. Anything past its end is cut off. When off, the video ends where its last clip does.")}
           </TooltipContent>
         </Tooltip>
       </Show>

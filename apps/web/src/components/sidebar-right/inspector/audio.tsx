@@ -3,6 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { createEffect, onCleanup, Show, type JSX } from "solid-js";
+import { CleanupControls, FadeControls } from "@/components/editor/sound-controls";
 import { ControlRow } from "@/components/ui/control-group";
 import { Icon } from "@/components/ui/icon";
 import { PanelSection } from "@/components/ui/panel-section";
@@ -13,6 +14,7 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { useHas, useTrait, useWorld } from "@plan.video/koota-solid";
 import { AudioBusHandle, Computed, Muted, Soloed } from "@plan.video/runtime";
+import { soundOf } from "@/engine/clip-sound";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { syncKeyframe } from "@/engine/keyframes";
 
@@ -259,6 +261,8 @@ export function AudioSettings(props: AudioSettingsProps) {
   // Spun up by the playback system once the node has audio, and set back to null when its decoders are released.
   const audioBus = useTrait(entity, AudioBusHandle);
 
+  const sounds = useDerived(() => props.selection.length === 1 && soundOf(world, entity()) !== null);
+
   const toggleMuted = () => {
     editor.editProperty(entity(), "muted", !muted());
   };
@@ -292,7 +296,7 @@ export function AudioSettings(props: AudioSettingsProps) {
       <ControlRow
         label={t("Volume")}
         class="items-start"
-        labelClass="text-xxs pt-1.5"
+        labelClass="pt-1.5"
         contentClass="h-16"
       >
         <div class="flex h-full gap-2">
@@ -360,6 +364,10 @@ export function AudioSettings(props: AudioSettingsProps) {
           <HorizontalMeter channel={0} levels={meter.levels} />
           <HorizontalMeter channel={1} levels={meter.levels} class="mt-1" />
         </ControlRow>
+      </Show>
+      <Show when={sounds()}>
+        <FadeControls clip={entity()} />
+        <CleanupControls clips={props.selection} />
       </Show>
     </PanelSection>
   );

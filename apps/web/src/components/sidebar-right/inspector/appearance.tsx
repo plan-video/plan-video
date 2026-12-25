@@ -21,25 +21,24 @@ import {
 import { SliderInput } from "@/components/ui/slider-input";
 import { ControlledTextField } from "@/components/ui/text-field";
 import { PanelSection } from "@/components/ui/panel-section";
-import { Show, createMemo, createSignal } from "solid-js";
+import { Show, createMemo } from "solid-js";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
 import { Keyframe } from "@/components/ui/keyframe";
-import { useHas, useTrait, useWorld } from "@plan.video/koota-solid";
+import { useHas, useWorld } from "@plan.video/koota-solid";
 import {
-  BlendMode,
-  BlendModeType,
   Computed,
   CornerRadius,
   Hidden,
   MixedCornerRadius,
   isAudio,
+  isMask,
   isRect,
 } from "@plan.video/runtime";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { removeKeyframeTrack, syncKeyframe } from "@/engine/keyframes";
 import { msg, t } from "@/lib/i18n";
-import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, blendModeName, displayBlendMode } from "./blend-modes";
+import { BLEND_MODE_ORDER, BLEND_MODE_SEPARATORS, displayBlendMode, useBlendMode } from "./blend-modes";
 import { useMixed } from "./word-mix";
 
 import type { Entity } from "koota";
@@ -81,8 +80,7 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
   const entity = () => props.selection[0]!;
 
   const opacity = useDerived(() => entity().get(Computed)?.opacity ?? 1);
-  const blendModeTrait = useTrait(entity, BlendMode);
-  const blendMode = () => blendModeTrait()?.value ?? BlendModeType.SOURCE_OVER;
+  const blend = useBlendMode(entity);
   const hidden = useHas(entity, Hidden);
 
   const vertexRadius = useDerived(() => entity().get(Computed)?.cornerRadius ?? 0);
@@ -91,37 +89,13 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
   const mixedBR = useDerived(() => entity().get(Computed)?.cornerRadiusBottomRight ?? 0);
   const mixedBL = useDerived(() => entity().get(Computed)?.cornerRadiusBottomLeft ?? 0);
 
-  const [selectedBlendMode, setSelectedBlendMode] = createSignal(blendMode());
-  const [radiusMode, setRadiusMode] = createSignal<RadiusMode>(entity().has(MixedCornerRadius) ? 'separate' : 'uniform');
+  const separateCorners = useHas(entity, MixedCornerRadius);
+  const radiusMode = (): RadiusMode => (separateCorners() ? 'separate' : 'uniform');
 
   const handleOpacityChange = (v: number) => {
     const value = Math.round(v) / 100;
     editor.editProperty(entity(), 'opacity', value === 1 ? false : value);
     syncKeyframe(world, editor, entity(), 'opacity', value);
-  };
-
-  const previewBlendMode = (mode: BlendModeType) => {
-    if (mode === BlendModeType.SOURCE_OVER) {
-      entity().remove(BlendMode);
-      return;
-    }
-    entity().add(BlendMode);
-    entity().set(BlendMode, { value: mode });
-  };
-
-  const handleBlendModeSelect = (mode: BlendModeType | null) => {
-    if (mode === null || mode === selectedBlendMode()) return;
-
-    setSelectedBlendMode(mode);
-    editor.editProperty(entity(), 'blendMode', mode === BlendModeType.SOURCE_OVER ? false : blendModeName(mode));
-  };
-
-  const handleBlendModeOpenChange = (isOpen: boolean) => {
-    if (isOpen) return;
-
-    if (selectedBlendMode() !== blendMode()) {
-      previewBlendMode(selectedBlendMode());
-    }
   };
 
   const handleVisibilityChange = () => {
@@ -146,8 +120,6 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
     }
     editor.editProperty(entity(), 'cornerRadius', v === 0 ? false : v);
     syncKeyframe(world, editor, entity(), 'cornerRadius', v);
-
-    setRadiusMode('uniform');
   };
 
   const handleSeparateRadiusChange = (corner: Corner, v: number) => {
@@ -157,7 +129,6 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
   };
 
   const handleRadiusModeChange = (value: RadiusMode) => {
-    setRadiusMode(value);
     if (value === 'separate') {
       // Read before the uniform radius goes, which resets it.
       const r = vertexRadius();
@@ -193,50 +164,53 @@ export function AppearanceSettings(props: AppearanceSettingsProps) {
         </Tooltip>
       }
     >
-      <ControlRow label={t("Opacity")}>
-        <div class="flex gap-2 items-center">
-          <SliderInput
-            value={Math.round(opacity() * 100)}
-            onChange={handleOpacityChange}
-            format={(v) => (mixed("opacity") ? t("Mixed") : `${v}%`)}
-            keyframe={props.words ? undefined : <Keyframe target={entity()} property="opacity" />}
-          />
-        </div>
-      </ControlRow>
+      {/* A mask only cuts: it is never drawn. */}
+      <Show when={!isMask(entity())}>
+        <ControlRow label={t("Opacity")}>
+          <div class="flex gap-2 items-center">
+            <SliderInput
+              value={Math.round(opacity() * 100)}
+              onChange={handleOpacityChange}
+              format={(v) => (mixed("opacity") ? t("Mixed") : `${v}%`)}
+              keyframe={props.words ? undefined : <Keyframe target={entity()} property="opacity" />}
+            />
+          </div>
+        </ControlRow>
 
-      <ControlRow label={t("Blending")}>
-        <div>
-          <Select
-            value={selectedBlendMode()}
-            onChange={(value) => handleBlendModeSelect(value)}
-            onOpenChange={handleBlendModeOpenChange}
-            options={BLEND_MODE_ORDER}
-            itemComponent={(itemProps) => (
-              <>
-                <Show when={BLEND_MODE_SEPARATORS.has(itemProps.item.rawValue)}>
-                  <hr class="bg-border h-px w-full border-0" />
-                </Show>
-                <SelectItem
-                  item={itemProps.item}
-                  onPointerEnter={() => previewBlendMode(itemProps.item.rawValue)}
-                >
-                  {t(displayBlendMode(itemProps.item.rawValue))}
-                </SelectItem>
-              </>
-            )}
-          >
-            <SelectIconTrigger
-              icon={<Icon name="blending-mode-default" />}
-              valueClass="text-xxs flex-1"
+        <ControlRow label={t("Blending")}>
+          <div>
+            <Select
+              value={blend.chosen()}
+              onChange={blend.choose}
+              onOpenChange={blend.setOpen}
+              options={BLEND_MODE_ORDER}
+              itemComponent={(itemProps) => (
+                <>
+                  <Show when={BLEND_MODE_SEPARATORS.has(itemProps.item.rawValue)}>
+                    <hr class="bg-border h-px w-full border-0" />
+                  </Show>
+                  <SelectItem
+                    item={itemProps.item}
+                    onPointerEnter={() => blend.preview(itemProps.item.rawValue)}
+                  >
+                    {t(displayBlendMode(itemProps.item.rawValue))}
+                  </SelectItem>
+                </>
+              )}
             >
-              {mixed("blendMode") ? t("Mixed") : t(displayBlendMode(selectedBlendMode()))}
-            </SelectIconTrigger>
-            <SelectPortal>
-              <SelectContent class="w-44 overscroll-contain" />
-            </SelectPortal>
-          </Select>
-        </div>
-      </ControlRow>
+              <SelectIconTrigger
+                icon={<Icon name="blending-mode-default" />}
+                valueClass="flex-1"
+              >
+                {mixed("blendMode") ? t("Mixed") : t(displayBlendMode(blend.chosen()))}
+              </SelectIconTrigger>
+              <SelectPortal>
+                <SelectContent class="w-44 overscroll-contain" />
+              </SelectPortal>
+            </Select>
+          </div>
+        </ControlRow>
+      </Show>
 
       <Show when={isRect(entity()) && !isAudio(entity())}>
         <ContextMenu>

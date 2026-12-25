@@ -79,7 +79,7 @@ export function MarkerPanel() {
           }}
         >
           <SelectTrigger>
-            <SelectValue class="text-xxs">
+            <SelectValue class="text-xs">
               {() => (
                 <div class="flex items-center gap-2">
                   <div
