@@ -11,6 +11,9 @@ export type PartChange = { start: number; end: number; label: string; chat: bool
 const keptOf = (part: VodPart): PartChange => ({ start: part.start_s, end: part.end_s, label: part.label, chat: part.chat ?? false });
 const isSame = (a: PartChange, b: PartChange) => a.start === b.start && a.end === b.end && a.label === b.label && a.chat === b.chat;
 
+/** A split to take back: `can` while the other half is still there to join, `join` removes it once the first covers it again. */
+type Split = { can(): boolean; join(): void };
+
 /** Changes to a stream's videos: shown at once, saved a moment after the last one, one save at a time. */
 export function createPartEdits(options: {
   part(id: string): VodPart | undefined;
@@ -22,7 +25,7 @@ export function createPartEdits(options: {
 }) {
   const [drafts, setDrafts] = createSignal<ReadonlyMap<string, PartChange>>(new Map());
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const before: { id: string; start: number; end: number }[] = [];
+  const before: { id: string; start: number; end: number; split?: Split }[] = [];
   let line: Promise<unknown> = Promise.resolve();
 
   const put = (id: string, draft: PartChange | null) =>
@@ -81,12 +84,19 @@ export function createPartEdits(options: {
       before.push({ id, start, end });
       change(id, range);
     },
-    /** Takes back the last move, and gives the id of the video it was made on. */
-    undo(): string | null {
-      const last = before.pop();
+    /** Has `undo` put a video that was split back to `range`. */
+    wasSplit(id: string, range: { start: number; end: number }, split: Split) {
+      before.push({ id, ...range, split });
+    },
+    /** Takes back the last move or split, and gives the id of the video it was made on. */
+    undo(): { id: string; joined: boolean } | null {
+      let last = before.pop();
+      while (last?.split && !last.split.can()) last = before.pop();
       if (!last) return null;
-      change(last.id, { start: last.start, end: last.end });
-      return last.id;
+      const { id, start, end, split } = last;
+      change(id, { start, end });
+      if (split) void save(id).then((done) => done && split.join());
+      return { id, joined: !!split };
     },
     /** Saves what's waiting now; false when something couldn't be. */
     async flush(): Promise<boolean> {

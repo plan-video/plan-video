@@ -81,11 +81,38 @@ it("takes moves back one at a time, leaving the name alone", async () => {
   edits.move("a", { start: 120, end: 500 });
   edits.change("a", { label: "Finals" });
   edits.move("a", { start: 120, end: 400 });
-  expect(edits.undo()).toBe("a");
+  expect(edits.undo()?.id).toBe("a");
   await edits.flush();
   expect([server.start_s, server.end_s, server.label]).toEqual([120, 500, "Finals"]);
   edits.undo();
   await edits.flush();
   expect([server.start_s, server.end_s, server.label]).toEqual([100, 500, "Finals"]);
   expect(edits.undo()).toBeNull();
+});
+
+it("joins a split again on undo, removing the other half only once the first covers it", async () => {
+  const { edits, server, range } = setup();
+  const joined: number[] = [];
+  edits.wasSplit("a", { start: 100, end: 900 }, { can: () => true, join: () => joined.push(server.end_s) });
+  expect(edits.undo()).toEqual({ id: "a", joined: true });
+  expect(joined).toEqual([]);
+  await edits.flush();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(range()).toEqual([100, 900]);
+  expect(joined).toEqual([900]);
+});
+
+it("keeps the other half when the first can't be widened, and leaves a split alone once that half is sent", async () => {
+  const { edits, failing, saved } = setup();
+  const join = vi.fn();
+  edits.wasSplit("a", { start: 100, end: 900 }, { can: () => false, join });
+  expect(edits.undo()).toBeNull();
+  expect(saved).toEqual([]);
+  failing();
+  edits.wasSplit("a", { start: 100, end: 900 }, { can: () => true, join });
+  edits.undo();
+  await edits.flush();
+  await vi.advanceTimersByTimeAsync(300);
+  expect(saved).toHaveLength(1);
+  expect(join).not.toHaveBeenCalled();
 });

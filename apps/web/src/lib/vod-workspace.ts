@@ -37,6 +37,15 @@ export function countParts(vod: string, parts: readonly Pick<VodPart, "vod" | "s
   return count;
 }
 
+/** The video a split at `at` is of: the open one when it's there, or else the shortest there. */
+export function videoAt<V extends { id: string; start: number; end: number }>(videos: readonly V[], open: string | undefined, at: number): V | undefined {
+  const there = videos.filter((video) => at >= video.start && at <= video.end);
+  return there.find((video) => video.id === open) ?? there.sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+}
+
+/** Whether both halves are long enough to be videos. */
+export const splitsAt = (range: { start: number; end: number }, at: number) => at - range.start >= LEAST_PART && range.end - at >= LEAST_PART;
+
 /** A video with one end put at `at`: put past the other end, that one comes along and the video keeps its length. */
 export function placedEdge(range: { start: number; end: number }, edge: "start" | "end", at: number, total: number): { start: number; end: number } {
   const length = Math.max(LEAST_PART, range.end - range.start);

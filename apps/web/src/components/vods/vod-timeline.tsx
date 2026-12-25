@@ -324,6 +324,9 @@ export function VodTimeline(props: {
                 );
               }}
             </For>
+            <Show when={props.marked.start !== undefined && props.marked.end !== undefined}>
+              <span class="pointer-events-none absolute inset-y-0 min-w-1 rounded-sm border-2 border-foreground bg-foreground/20" style={{ left: share(props.marked.start!), width: share(props.marked.end! - props.marked.start!) }} />
+            </Show>
             <For each={props.said}>{(at) => <span class="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: share(at) }} />}</For>
           </div>
           <span class="pointer-events-none absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: share(props.position) }} />
@@ -369,7 +372,7 @@ export function VodTimeline(props: {
         </div>
         <Show when={props.marked.start !== undefined || props.marked.end !== undefined}>
           <span
-            class="pointer-events-none absolute z-10 border-x-2 border-primary bg-primary/25"
+            class="pointer-events-none absolute z-10 rounded-sm border-2 border-foreground bg-foreground/20"
             style={{
               top: `${RULER}px`,
               height: `${FILM}px`,

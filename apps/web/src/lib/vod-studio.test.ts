@@ -85,13 +85,24 @@ describe("nextPart", () => {
   });
 
   it("starts where the parts already made end, and runs through chapters of the same game", () => {
-    expect(nextPart(hours(7), chapters, [hours(1)], 300)).toEqual({ start: hours(1), end: hours(5) });
-    expect(nextPart(hours(7), chapters, [hours(5), hours(1)], 300)).toEqual({ start: hours(5), end: hours(7) });
+    expect(nextPart(hours(7), chapters, [{ start: 300, end: hours(1) }], 300)).toEqual({ start: hours(1), end: hours(5) });
+    expect(nextPart(hours(7), chapters, [{ start: hours(1), end: hours(5) }, { start: 300, end: hours(1) }], 300)).toEqual({ start: hours(5), end: hours(7) });
   });
 
-  it("stays under YouTube's 12 hours, and starts over once the whole stream is used", () => {
+  it("fills a gap between the parts once they reach the end", () => {
+    expect(nextPart(hours(7), [], [{ start: hours(2), end: hours(7) }], null)).toEqual({ start: 0, end: hours(2) });
+    expect(nextPart(hours(7), [], [{ start: hours(4), end: hours(7) }, { start: 0, end: hours(3) }], null, hours(5))).toEqual({ start: hours(3), end: hours(4) });
+  });
+
+  it("takes the hour from the playhead when the parts cover the whole stream, never the whole again", () => {
+    const whole = [{ start: 0, end: hours(7) }];
+    expect(nextPart(hours(7), [], whole, null, hours(3))).toEqual({ start: hours(3), end: hours(4) });
+    expect(nextPart(hours(7), [], whole, null, hours(7))).toEqual({ start: hours(7) - 60, end: hours(7) });
+    expect(nextPart(hours(7), chapters, whole, null, hours(4.5))).toEqual({ start: hours(4.5), end: hours(5) });
+  });
+
+  it("stays under YouTube's 12 hours", () => {
     expect(nextPart(hours(30), [], [], null)).toEqual({ start: 0, end: LONGEST_PART });
-    expect(nextPart(hours(7), chapters, [hours(7)], null)).toEqual({ start: 0, end: hours(1) });
   });
 });
 

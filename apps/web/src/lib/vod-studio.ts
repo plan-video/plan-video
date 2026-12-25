@@ -39,6 +39,8 @@ export type VodSettings = {
   templates?: PsdTemplate[];
   /** The built-in design as it was last set up, kept while a template is used. */
   builtin?: ThumbDesign;
+  /** Designs the person made beside the built-in one, oldest first, each with its own `id` and `name`. */
+  made?: ThumbDesign[];
   /** Each template's design as it was last set up, by the template's id. */
   designs?: Record<string, PsdSaved>;
   /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
@@ -644,15 +646,27 @@ function evenly(start: number, end: number, label: string): VodRange[] {
   return Array.from({ length: count }, (_, index) => ({ start: Math.round(start + index * size), end: index === count - 1 ? end : Math.round(start + (index + 1) * size), label }));
 }
 
-/** Where a part added by hand starts out: from where the stream's parts so far end (or its waiting screen) to where the game changes. */
-export function nextPart(seconds: number, chapters: readonly Chapter[], partEnds: readonly number[], waitingEnds: number | null): { start: number; end: number } {
+/** A part made from the playhead, where the stream has nothing left over to go by. */
+const FROM_PLAYHEAD = 3600;
+
+/**
+ * Where a part added by hand starts out: after the stream's parts so far (or its waiting screen), or in the first gap
+ * between them, up to where the game changes. With no gap left, it's the hour from the playhead.
+ */
+export function nextPart(seconds: number, chapters: readonly Chapter[], taken: readonly { start: number; end: number }[], waitingEnds: number | null, playhead = 0): { start: number; end: number } {
   const length = Math.round(seconds);
   const first = Math.min(waitingEnds ?? 0, Math.max(0, length - 60));
-  const after = Math.max(first, ...partEnds);
-  const start = after <= length - 60 ? after : first;
+  const gaps: { start: number; end: number }[] = [];
+  let at = first;
+  for (const part of [...taken].sort((a, b) => a.start - b.start)) {
+    if (part.start - at >= 60) gaps.push({ start: at, end: part.start });
+    at = Math.max(at, part.end);
+  }
+  const here = Math.max(0, Math.min(Math.round(playhead), length - 60));
+  const { start, end } = length - at >= 60 || !taken.length ? { start: at, end: length } : (gaps[0] ?? { start: here, end: Math.min(length, here + FROM_PLAYHEAD) });
   const game = chapters.find((chapter) => chapter.start <= start && start < chapter.end)?.game;
   const change = chapters.find((chapter) => chapter.start >= start + 60 && chapter.game !== game)?.start ?? length;
-  return { start, end: Math.min(length, change, start + LONGEST_PART) };
+  return { start, end: Math.min(end, change, start + LONGEST_PART) };
 }
 
 /** Videos of the lengths asked for, one after another from `from`; whatever is left of the stream is the last. */

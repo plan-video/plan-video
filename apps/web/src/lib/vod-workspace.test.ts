@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { LONGEST_PART } from "./vod-rules";
 import type { TwitchBroadcast, VodPart, VodStream } from "./vod-studio";
-import { countParts, labelLines, placedEdge, streamRows } from "./vod-workspace";
+import { countParts, labelLines, placedEdge, splitsAt, streamRows, videoAt } from "./vod-workspace";
 
 const listed = (id: string, live = false) => ({ id, title: `Stream ${id}`, seconds: 3600, createdAt: null, live }) as TwitchBroadcast;
 const part = (vod: string, state: VodPart["state"] = "suggested") => ({ id: `${vod}-${state}`, vod, state, stream: { title: `Kept ${vod}` } }) as VodPart;
@@ -35,6 +35,20 @@ describe("streamRows", () => {
 it("counts a video that failed as one still to publish", () => {
   const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2")];
   expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1 });
+});
+
+describe("splitting", () => {
+  const whole = { id: "whole", start: 0, end: 9000 };
+  const best = { id: "best", start: 1000, end: 2000 };
+  it("is of the open video when the playhead is in it, or else the shortest there", () => {
+    expect(videoAt([whole, best], "whole", 1500)?.id).toBe("whole");
+    expect(videoAt([whole, best], undefined, 1500)?.id).toBe("best");
+    expect(videoAt([whole, best], "best", 3000)?.id).toBe("whole");
+    expect(videoAt([best], "best", 3000)).toBeUndefined();
+  });
+  it("leaves both halves at least a minute", () => {
+    expect([1059, 1060, 1940, 1941].map((at) => splitsAt(best, at))).toEqual([false, true, true, false]);
+  });
 });
 
 describe("placedEdge", () => {

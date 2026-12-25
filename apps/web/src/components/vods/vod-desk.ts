@@ -230,10 +230,36 @@ export function createDesk(detail: Accessor<BroadcastDetail>, onLatest: () => Pr
       return saved().find((part) => part.id === id);
     },
 
+    /** Cuts a video in two at `at`, and picks the second half. */
+    async split(part: VodPart, at: number) {
+      // First, so a change still being saved can't put its old end back.
+      if (!(await edits.flush())) return;
+      const { start, end, label, chat } = edits.of(part);
+      const known = new Set(mine().map((one) => one.id));
+      let id = "";
+      const done = await act(async () => {
+        // The new half before the old one gives it up: if either fails, nothing of the stream is left out.
+        id = await save({ start: at, end, label, chat: chat || undefined });
+        try {
+          await save({ id: part.id, start, end: at, label });
+        } catch (error) {
+          if (!known.has(id)) await deletePart(id).catch(() => {});
+          throw error;
+        }
+      });
+      if (!done) return;
+      const half = () => mine().find((one) => one.id === id);
+      edits.wasSplit(part.id, { start, end }, { can: () => !!half() && isReady(half()!), join: () => void act(() => deletePart(id)) });
+      batch(() => {
+        setPicked({ kind: "video", id });
+        setTab("videos");
+      });
+    },
+
     /** Where a new video goes when nothing is marked. */
-    nextRange(): { start: number; end: number } {
+    nextRange(playhead: number): { start: number; end: number } {
       if (stream().live) return { start: Math.max(0, Math.floor(seconds()) - LIVE_PART), end: Math.floor(seconds()) };
-      return nextPart(seconds(), chapters(), saved().map((part) => part.end_s), cutsWaiting() ? waitingEnds() : null);
+      return nextPart(seconds(), chapters(), saved().map(edits.of), cutsWaiting() ? waitingEnds() : null, playhead);
     },
 
     async dismiss(parts: VodPart[]) {
