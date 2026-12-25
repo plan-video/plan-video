@@ -331,7 +331,7 @@ export function TrendChart(props: {
                 .sort((a, b) => b.value - a.value);
             return (
               <div
-                class="pointer-events-none absolute top-3 z-10 flex w-46 flex-col gap-1.5 rounded-lg border border-(--plane-border-strong) bg-popover p-2.5 text-xs shadow-lg"
+                class={cx(CHART_TIP, "top-3 w-46")}
                 style={{ left: `${flip() ? left() - 196 : left() + 12}px` }}
               >
                 <p class="text-(--plane-text-tertiary)">{props.tooltipLabel(props.buckets[at()]!, at() === props.buckets.length - 1)}</p>
@@ -359,10 +359,12 @@ export function TrendChart(props: {
   );
 }
 
-function TipRow(props: { mark: JSX.Element; label: string; value: string; strong?: boolean }) {
+export const CHART_TIP = "pointer-events-none absolute z-10 flex flex-col gap-1.5 rounded-lg border border-(--plane-border-strong) bg-popover p-2.5 text-xs shadow-lg";
+
+export function TipRow(props: { mark?: JSX.Element; label: string; value: string; strong?: boolean }) {
   return (
     <span class="flex items-center gap-2">
-      <span class="grid w-3 shrink-0 place-items-center">{props.mark}</span>
+      <Show when={props.mark}>{(mark) => <span class="grid w-3 shrink-0 place-items-center">{mark()}</span>}</Show>
       <span class="min-w-0 flex-1 truncate text-(--plane-text-tertiary)">{props.label}</span>
       <span class={cx("tabular-nums text-(--plane-text-primary)", props.strong && "font-medium")}>{props.value}</span>
     </span>

@@ -12,7 +12,7 @@ A LinkedIn Page's views are its impressions, from its 50 newest posts, and only 
 | --- | --- |
 | Overview | Your numbers over time, your best posts and times, and what to do next |
 | Posts | Each post and how it did |
-| Platforms | Each network side by side, with its best posts |
+| Platforms | Each network side by side, with its best posts. Point at a graph to see each day's numbers |
 | Best times | The days and hours your posts do best |
 
 Pick a range, from today to all time or dates of your own, and it compares them with the period before. You can also look at one account from the list of accounts.

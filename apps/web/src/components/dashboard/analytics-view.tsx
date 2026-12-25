@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { eventsInDays, hydrateCalendar } from "@/components/calendar/store";
@@ -54,7 +54,7 @@ import {
 import { accountLabel, loadSocialConnections, socialConnections } from "@/lib/social-connections";
 import { dayKeyAt, momentOf, zonedFormat } from "@/lib/time-zone";
 
-import { TrendChart, drawsBars } from "./analytics-chart";
+import { CHART_TIP, TipRow, TrendChart, drawsBars } from "./analytics-chart";
 import { BestPostRow, BestPosts, BestTimesAhead, BestTimesPanel, NextSteps, SlotRow, ViewsByNetwork, bestSlots, tooSoon, useBestSlots, type BestPost } from "./analytics-overview";
 import { Delta, FACTS, NAME, NumberStrip, PANEL, PANELS, PanelTitle, PostThumb, WeekGrid, ago, axisLabel, hourLabel, platform, shortDate, times, tooltipLabel, usualLabel } from "./analytics-parts";
 import { AnalyticsRangePicker, compareLabel, resolveRange } from "./analytics-range";
@@ -174,7 +174,7 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
         daily: seriesOf(shownOf(item.id)),
         accounts: shownOf(item.id)
           .filter((source) => source.account)
-          .map((source) => ({ source, totals: report().totals[source.key] ?? ZERO_TOTALS, previous: report().previous[source.key] ?? ZERO_TOTALS }))
+          .map((source) => ({ source, totals: report().totals[source.key] ?? ZERO_TOTALS, previous: report().previous[source.key] ?? ZERO_TOTALS, daily: seriesOf([source]) }))
           .sort((a, b) => b.totals.views - a.totals.views),
       }))
       .sort((a, b) => b.totals.views - a.totals.views),
@@ -227,6 +227,11 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
   const timesSection = () => props.section === "times";
   const ranged = () => !opened() && sources().length > 0 && !timesSection();
   const compared = () => compareLabel(range());
+  const bucketLabel = (index: number) => {
+    const { buckets, live } = report();
+    const date = tooltipLabel(buckets[index]!, interval());
+    return live && index === buckets.length - 1 ? t("{date}, so far", { date }) : date;
+  };
 
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -318,6 +323,7 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
                       share={perPlatform().length > 1 && current().views ? row.totals.views / current().views : undefined}
                       compared={compared()}
                       live={report().live}
+                      dayLabel={bucketLabel}
                       best={mostViewed().filter((item) => item.post.platform === row.platform.id)}
                       waiting={waiting()}
                       onOpen={setOpened}
@@ -565,45 +571,80 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
 
 const ZERO_TOTALS: Totals = { views: 0, likes: 0, comments: 0 };
 
+const TIP_WIDTH = 184;
+
+/** A line without axes: pointing at it gives the day's numbers. */
 function Sparkline(props: {
+  label: string;
   values: readonly number[];
-  /** The last value is today's, still coming in: left off rather than drawn as a fall. */
+  /** The last value is today's, still coming in: dashed, so it doesn't read as a fall. */
   live?: boolean;
+  tip(index: number): JSX.Element;
 }) {
   const id = `spark-${Math.random().toString(36).slice(2)}`;
-  const valuesShown = () => (props.live && props.values.length > 2 ? props.values.slice(0, -1) : props.values);
-  const path = createMemo(() => {
-    const values = valuesShown();
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const span = max - min || 1;
-    const points = values.map((value, index) => [(index / Math.max(1, values.length - 1)) * 100, 28 - ((value - min) / span) * 24] as const);
-    const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
-    return { line, area: `${line} L100 32 L0 32 Z` };
+  const [hover, setHover] = createSignal<{ index: number; width: number } | null>(null);
+  /** A single day is drawn as a level line. */
+  const last = () => Math.max(1, props.values.length - 1);
+  const points = createMemo(() => {
+    const min = Math.min(...props.values);
+    const span = Math.max(...props.values) - min || 1;
+    return Array.from({ length: last() + 1 }, (_, index) => {
+      const value = props.values[Math.min(index, props.values.length - 1)] ?? 0;
+      return { x: (index / last()) * 100, y: 28 - ((value - min) / span) * 24 };
+    });
+  });
+  const lineOf = (list: readonly { x: number; y: number }[]) => list.map(({ x, y }, index) => `${index ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
+  const fading = () => props.live && props.values.length > 1;
+  const done = () => (fading() ? points().slice(0, -1) : points());
+  const move = (event: PointerEvent) => {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    setHover({ index: Math.max(0, Math.min(last(), Math.round(((event.clientX - rect.left) / rect.width) * last()))), width: rect.width });
+  };
+  const hovered = createMemo(() => {
+    const at = hover();
+    const point = at && points()[at.index];
+    if (!point) return null;
+    return { ...point, index: Math.min(at.index, props.values.length - 1), left: Math.max(0, Math.min(at.width - TIP_WIDTH, (point.x / 100) * at.width - TIP_WIDTH / 2)) };
   });
 
   return (
-    <Show when={valuesShown().some(Boolean)} fallback={<span class="h-14 border-b border-(--plane-border-subtle) max-md:hidden" />}>
-      <svg
-        viewBox="0 0 100 32"
-        preserveAspectRatio="none"
-        class="h-14 w-full shrink-0 overflow-visible"
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="var(--plane-accent-primary)" stop-opacity="0.16" />
-            <stop offset="100%" stop-color="var(--plane-accent-primary)" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={path().area} fill={`url(#${id})`} />
-        <path d={path().line} fill="none" stroke="var(--plane-accent-primary)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-      </svg>
+    <Show when={props.values.some(Boolean)} fallback={<span class="h-14 border-b border-(--plane-border-subtle) max-md:hidden" />}>
+      <div class="relative -my-2 touch-pan-y py-2 select-none" onPointerDown={move} onPointerMove={move} onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
+        <div class="relative h-14">
+          <svg viewBox="0 0 100 32" preserveAspectRatio="none" class="block size-full overflow-visible" role="img" aria-label={props.label}>
+            <defs>
+              <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stop-color="var(--plane-accent-primary)" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="var(--plane-accent-primary)" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={`${lineOf(done())} L${done().at(-1)!.x.toFixed(2)} 32 L0 32 Z`} fill={`url(#${id})`} />
+            <path d={lineOf(done())} fill="none" stroke="var(--plane-accent-primary)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            <Show when={fading()}>
+              <path d={lineOf(points().slice(-2))} fill="none" stroke="var(--plane-accent-primary)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.75" vector-effect="non-scaling-stroke" />
+            </Show>
+          </svg>
+          <Show when={hovered()}>
+            {(at) => (
+              <>
+                <span class="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-(--plane-border-strong-1)" style={{ left: `${at().x}%` }} />
+                <span
+                  class="pointer-events-none absolute size-2 -translate-1/2 rounded-full bg-(--plane-accent-primary) ring-2 ring-(--plane-surface-1)"
+                  style={{ left: `${at().x}%`, top: `${(at().y / 32) * 100}%` }}
+                />
+                <div class={cx(CHART_TIP, "top-full mt-2")} style={{ left: `${at().left}px`, width: `${TIP_WIDTH}px` }}>
+                  {props.tip(at().index)}
+                </div>
+              </>
+            )}
+          </Show>
+        </div>
+      </div>
     </Show>
   );
 }
 
-type AccountRow = { source: AnalyticsSource; totals: Totals; previous: Totals };
+type AccountRow = { source: AnalyticsSource; totals: Totals; previous: Totals; daily: readonly Totals[] };
 
 const COLUMN_DRAG_START_PX = 4;
 const COLUMN_GLIDE: KeyframeAnimationOptions = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)", composite: "add" };
@@ -839,6 +880,7 @@ function PlatformCard(props: {
   share: number | undefined;
   compared: string;
   live: boolean;
+  dayLabel(index: number): string;
   best: readonly BestPost[];
   waiting: boolean;
   onOpen(post: AnalyticsPost): void;
@@ -855,6 +897,22 @@ function PlatformCard(props: {
   const followers = () => {
     const known = props.row.accounts.map((account) => followersOf(account.source.key)).filter((count): count is number => count !== null);
     return known.length ? known.reduce((sum, count) => sum + count, 0) : null;
+  };
+  const tip = (index: number) => {
+    const day = () => props.row.daily[index] ?? ZERO_TOTALS;
+    return (
+      <>
+        <p class="text-(--plane-text-tertiary)">{props.dayLabel(index)}</p>
+        <TipRow label={t("Views")} value={compactNumber(day().views)} strong />
+        <TipRow label={t("Likes")} value={compactNumber(day().likes)} />
+        <TipRow label={t("Comments")} value={compactNumber(day().comments)} />
+        <Show when={accounts().length > 1 && day().views}>
+          <div class="mt-0.5 flex flex-col gap-1.5 border-t border-(--plane-border-subtle) pt-2">
+            <For each={accounts()}>{(account) => <TipRow label={accountLabel(account.source)} value={compactNumber(account.daily[index]?.views ?? 0)} />}</For>
+          </div>
+        </Show>
+      </>
+    );
   };
   const block = "border-t border-(--plane-border-subtle) p-4 max-md:p-3";
   return (
@@ -882,7 +940,7 @@ function PlatformCard(props: {
             <Delta value={change(props.row.totals.views, props.row.previous.views)} />
           </span>
         </div>
-        <Sparkline values={props.row.daily.map((day) => day.views)} live={props.live} />
+        <Sparkline label={t("Views")} values={props.row.daily.map((day) => day.views)} live={props.live} tip={tip} />
       </div>
       <div class={cx(block, "grid grid-cols-3 gap-3 py-3")}>
         <For each={stats()}>
