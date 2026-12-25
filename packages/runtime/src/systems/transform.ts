@@ -6,12 +6,14 @@ import { Not, Or } from 'koota';
 
 import { store } from '../world/store';
 import {
-	ChildOf, Geometry, Group, Hidden, IsMask, Sequential, AdjustmentLayer, AdjustsAll,
+	Active, ChildOf, Geometry, Group, Hidden, IsMask, Scene, Sequential, AdjustmentLayer, AdjustsAll,
 	Culled, Flip, Anchor, Computed, Cache, LocalTransform, WorldTransform,
 	WorldBounds, RenderSurface,
 	Root,
 } from '../traits';
 import { getParentNode } from '../queries/hierarchy';
+import { isText } from '../queries/predicates';
+import { measureText } from '../utils/text';
 import { getViewMatrix } from '../queries/camera';
 
 import {
@@ -136,7 +138,9 @@ function cullEntity(world: World, entity: Entity, parentEntity: Entity | null): 
 		if (canvas) {
 			const boundsStore = store(world, WorldBounds);
 			const eid = entity.id();
-			intersect = aabbsIntersect({
+			// The preview shows the open scene alone. An export's world holds only the scene it renders.
+			const closed = entity.has(Scene) && !entity.has(Active) && world.queryFirst(Active) !== undefined;
+			intersect = !closed && aabbsIntersect({
 				minX: boundsStore.minX[eid],
 				minY: boundsStore.minY[eid],
 				maxX: boundsStore.maxX[eid],
@@ -317,35 +321,39 @@ export function adjustTargets(siblings: readonly Entity[], slot: Entity, all: bo
 
 /** Call once per frame before the render system. */
 export function transformSystem(world: World): void {
-	const walk = (entity: Entity, parentEntity: Entity | null) => {
-		computeGroupBounds(world, entity);
-		computeLocalMatrix(world, entity);
-		computeWorldTransform(world, entity, parentEntity);
-		computeWorldBounds(world, entity);
-		cullEntity(world, entity, parentEntity);
-
+	const placed: { entity: Entity; parent: Entity | null }[] = [];
+	const collect = (entity: Entity, parent: Entity | null) => {
+		placed.push({ entity, parent });
 		for (const child of world.query(Or(Geometry, Group), ChildOf(entity))) {
-			walk(child, entity);
+			collect(child, entity);
 		}
 		for (const layer of world.query(AdjustmentLayer, ChildOf(entity))) {
-			holder(layer, entity);
+			collect(layer, entity);
 		}
 	};
-
-	// An adjustment layer draws nothing itself, but what is drawn inside it (a flash, a vignette) is placed through it.
-	const holder = (layer: Entity, parentEntity: Entity) => {
-		computeLocalMatrix(world, layer);
-		computeWorldTransform(world, layer, parentEntity);
-		for (const child of world.query(Or(Geometry, Group), ChildOf(layer))) {
-			walk(child, layer);
-		}
-		for (const inner of world.query(AdjustmentLayer, ChildOf(layer))) {
-			holder(inner, layer);
-		}
-	};
-
 	for (const entity of world.query(Or(Geometry, Group), ChildOf(world.get(Root)!))) {
-		walk(entity, null);
+		collect(entity, null);
+	}
+
+	// Children first: a group turns and scales around the box they make.
+	for (let index = placed.length - 1; index >= 0; index--) {
+		const { entity } = placed[index]!;
+		if (entity.has(Sequential)) continue;
+		if (isText(entity)) measureText(world, entity);
+		computeGroupBounds(world, entity);
+		computeLocalMatrix(world, entity);
+	}
+
+	for (const { entity, parent } of placed) {
+		if (entity.has(Sequential)) {
+			computeGroupBounds(world, entity);
+			computeLocalMatrix(world, entity);
+		}
+		computeWorldTransform(world, entity, parent);
+		// An adjustment layer draws nothing itself, but what is drawn inside it (a flash, a vignette) is placed through it.
+		if (entity.has(AdjustmentLayer)) continue;
+		computeWorldBounds(world, entity);
+		cullEntity(world, entity, parent);
 	}
 
 	adjusting.set(world, new Map());

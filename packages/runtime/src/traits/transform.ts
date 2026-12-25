@@ -45,6 +45,4 @@ export const Culled = trait();
 export const ConstraintCache = trait({
 	parentWidth: 0,
 	parentHeight: 0,
-	childWidth: 0,
-	childHeight: 0,
 });

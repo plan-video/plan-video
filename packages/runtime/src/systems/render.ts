@@ -706,7 +706,7 @@ export function renderNode(world: World, entity: Entity): void {
 	const worldTransform = store(world, WorldTransform);
 	const scale = getPreviewScale(world);
 	for (const mask of store(world, Cache).masks[eid] ?? []) {
-		if (computed.visibility[mask.id()] === 0) continue;
+		if (mask.has(Hidden) || computed.visibility[mask.id()] === 0) continue;
 		ctx.save();
 		ctx.setTransform(
 			worldTransform.a[mask.id()]! * scale,

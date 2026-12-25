@@ -17,7 +17,10 @@ import { isPointerInEntity } from '../queries/interaction';
 import type { Entity, World } from 'koota';
 import type { Point } from '../math';
 
-/** A top-level scene and a sequence pass through to their children; anything else exposes its children only once entered (see `enterEntity`). */
+/**
+ * A top-level scene, a sequence and a group of sequences, which has no box of its own to press, pass through to
+ * their children; anything else exposes its children only once entered (see `enterEntity`).
+ */
 export function syncInteractiveState(world: World): void {
 	for (const entity of world.query(Interactive)) {
 		entity.remove(Interactive);
@@ -25,7 +28,9 @@ export function syncInteractiveState(world: World): void {
 
 	const walk = (entity: Entity, isRoot: boolean): void => {
 		const children = world.query(Or(Geometry, Group, AdjustmentLayer), ChildOf(entity));
-		const passThrough = entity.has(Sequential) || (isRoot && isScene(entity) && children.length > 0);
+		const passThrough = entity.has(Sequential)
+			|| (isRoot && isScene(entity) && children.length > 0)
+			|| (entity.has(Group) && children.some((child) => child.has(Sequential)));
 
 		if (passThrough) {
 			for (const child of children) {

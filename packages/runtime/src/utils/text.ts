@@ -10,7 +10,7 @@ import {
 import {
 	Size, Hidden, Paint, Color, Blur, Offset, Opacity, BlendMode,
 	Chars, TextStyle, TextBox, TextRange, TextCache, Cache, Computed, Camera,
-	RenderSurface, Root, WordTiming, ScaleMode,
+	RenderSurface, Root, WordTiming, ScaleMode, Caption,
 } from '../traits';
 import { buildEffects } from './effects';
 import { getPreviewScale } from '../queries/camera';
@@ -526,6 +526,14 @@ function drawWord(ctx: Ctx, word: Token, pose: WordPose | null | undefined, draw
 
 /** Called once the words are laid out, before any glyph is drawn, in the text's own coordinates. */
 export type TextUnderlay = (ctx: Ctx, lines: readonly Token[][]) => void;
+
+/** A text without a box of its own is as big as its letters. One not on screen yet is measured once. */
+export function measureText(world: World, entity: Entity): void {
+	if (entity.has(Size) || entity.has(Caption) || !world.get(RenderSurface)?.ctx) return;
+	if (entity.has(TextCache) && store(world, Computed).visibility[entity.id()] === 0) return;
+	tokenizeText(world, entity);
+	shapeTokens(world, entity);
+}
 
 export function renderText(world: World, entity: Entity, underlay?: TextUnderlay) {
 	const ctx = world.get(RenderSurface)?.ctx;
