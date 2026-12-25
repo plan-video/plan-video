@@ -18,24 +18,28 @@ import { Field, FieldGroup, Segmented, fieldControl } from "@/components/publish
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { clock, type ClipStream } from "@/lib/clip-studio";
+import { clock, isUntouched, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { MOST_CHANNELS, refreshStreamChannel, removeStreamChannel, restoreStreamChannel, saveStreamChannel, streamChannelId, type StreamChannel } from "@/lib/stream-channels";
 import { ClipsRefused, fetchChannel, sharpPicture, youtubeStandIn, type ChannelClip, type ChannelListing, type ChannelStream, type StreamSource } from "@/lib/stream-clips";
 
+import { queuedScans, runningScan } from "./background-scan";
 import { PLATFORMS, SourceGlyph, SourceMark } from "./source-mark";
-import { SOURCE_NAMES } from "./sources";
+import { SOURCE_NAMES, sourceUrl } from "./sources";
+import { StreamerInput, StreamerList, createStreamerSuggestions } from "./streamer-suggest";
 
 /** A channel's listing is asked for again after this long. */
 const FRESH_MS = 5 * 60_000;
 const listings = new Map<string, { listing: ChannelListing; at: number }>();
 
-async function listingOf(channel: StreamChannel): Promise<ChannelListing> {
+export const keepListing = (id: string, listing: ChannelListing) => void listings.set(id, { listing, at: Date.now() });
+
+export async function listingOf(channel: Pick<StreamChannel, "id" | "source" | "login">, freshMs = FRESH_MS): Promise<ChannelListing> {
   const kept = listings.get(channel.id);
-  if (kept && Date.now() - kept.at < FRESH_MS) return kept.listing;
+  if (kept && Date.now() - kept.at < freshMs) return kept.listing;
   const listing = await fetchChannel(channel.source, channel.login);
-  listings.set(channel.id, { listing, at: Date.now() });
+  keepListing(channel.id, listing);
   return listing;
 }
 
@@ -71,6 +75,10 @@ function sorted<T extends ChannelStream>(list: readonly T[], order: ChannelOrder
 
 /** The same grid as Recent. */
 export const CARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1";
+/** With `CARD_GRID`, a single row of cards grows to the page's edge. For four or more: fewer would be huge. */
+export const FILLED_ROW = "grid-cols-[repeat(auto-fit,minmax(300px,1fr))]";
+/** The box a Clip Studio page starts with, under its title. */
+export const START_BOX = "flex items-center gap-2 rounded-2xl border px-3";
 
 export const tabClass = (active: boolean) =>
   cx(
@@ -126,20 +134,25 @@ export function ToolbarMenu<T extends string>(props: {
   filter?: boolean;
 }) {
   const current = () => props.options.find((option) => option.id === props.value) ?? props.options[0];
+  /** A filter that hides nothing is only its icon. */
+  const idle = () => !!props.filter && current()?.id === props.options[0]?.id;
   return (
     <DropdownMenu placement="bottom-end">
       <DropdownMenuTrigger
         as={PlaneButton}
-        variant={props.filter && current()?.id !== props.options[0]?.id ? "tertiary" : "ghost"}
+        variant={props.filter && !idle() ? "tertiary" : "ghost"}
         size="lg"
-        class="shrink-0 gap-1 pr-1.5 max-md:min-w-0 max-md:shrink"
+        title={idle() ? props.name : undefined}
+        class={cx("shrink-0 gap-1", idle() ? "min-w-7 px-1.5" : "pr-1.5 max-md:min-w-0 max-md:shrink")}
       >
         <Show when={props.filter}>
-          <PlaneIcon name="preferences" class="size-3.5 text-(--plane-text-placeholder)" />
+          <PlaneIcon name="preferences" class={cx(idle() ? "size-4" : "size-3.5", "text-(--plane-text-tertiary)")} />
         </Show>
         <span class="sr-only">{props.name}</span>
-        <span class="truncate">{current()?.label}</span>
-        <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
+        <Show when={!idle()}>
+          <span class="truncate">{current()?.label}</span>
+          <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
+        </Show>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent class="min-w-40">
@@ -261,6 +274,7 @@ export function ChannelGrid(props: {
                 item={clip}
                 list={props.view === "list"}
                 detail={[viewCount(clip.views), clock(clip.seconds), dated(clip.createdAt)]}
+                action={t("Edit")}
                 badge={found(clip.id) ? t("Opened") : undefined}
                 onClick={() => props.onOpenClip(clip)}
               />
@@ -272,13 +286,20 @@ export function ChannelGrid(props: {
         <div class={layout()}>
           <For each={pastStreams()}>
             {(stream) => {
-              const clips = () => found(stream.id)?.clips.length;
+              const clips = () => {
+                const now = found(stream.id);
+                return now && !isUntouched(now) ? now.clips.filter((clip) => !clip.hidden).length : undefined;
+              };
+              const link = sourceUrl(stream.id, stream.source);
+              const scanning = () => runningScan()?.video?.id === stream.id || [runningScan(), ...queuedScans()].some((scan) => scan?.link === link);
               return (
                 <ChannelCard
                   item={stream}
                   list={props.view === "list"}
                   detail={[dated(stream.createdAt), clock(stream.seconds)]}
+                  action={clips() === undefined && !scanning() ? t("Find clips") : t("Open")}
                   live={stream.live}
+                  done={clips() !== undefined && !scanning()}
                   badge={[stream.live ? t("Live") : "", clips() !== undefined ? t("{count, plural, one {# clip} other {# clips}}", { count: clips()! }) : ""].filter(Boolean).join(" · ") || undefined}
                   onClick={() => props.onFindStream(stream, props.channel)}
                 />
@@ -300,7 +321,7 @@ export function viewCount(count: number) {
 
 const CORNER = "absolute rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white";
 
-function ChannelPicture(props: { channel: StreamChannel }) {
+export function ChannelPicture(props: { channel: Pick<StreamChannel, "source" | "picture"> }) {
   const [broken, setBroken] = createSignal(false);
   return (
     <Show when={props.channel.picture && !broken()} fallback={<SourceMark id={props.channel.source} class="size-5 rounded-full" />}>
@@ -309,28 +330,13 @@ function ChannelPicture(props: { channel: StreamChannel }) {
   );
 }
 
-export { CardAction };
-
-/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
-export function ChannelCard(props: {
-  item: ChannelStream;
-  detail: JSX.Element[];
-  /** What pressing the card does, named over its picture while it's pointed at. */
-  action?: string;
-  badge?: string;
-  accent?: boolean;
-  live?: boolean;
-  corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
-  list: boolean;
-  active?: boolean;
-  marqueeIndex?: number;
-  onClick(event?: MouseEvent): void;
-}) {
+/** A stream's picture over its whole box, or its platform's mark when it has none. */
+export function StreamThumb(props: { item: Pick<ChannelStream, "thumb" | "source">; width: number; markClass: string }) {
   const [broken, setBroken] = createSignal(false);
   const [standIn, setStandIn] = createSignal<string | null>(null);
-  const src = () => standIn() ?? sharpPicture(props.item.thumb!, props.list ? 640 : 1920);
-  const thumb = () => (
-    <Show when={props.item.thumb && !broken()} fallback={<SourceMark id={props.item.source} class={cx("absolute top-1/2 left-1/2 -translate-1/2 rounded-lg", props.list ? "size-6" : "size-9")} />}>
+  const src = () => standIn() ?? sharpPicture(props.item.thumb!, props.width);
+  return (
+    <Show when={props.item.thumb && !broken()} fallback={<SourceMark id={props.item.source} class={cx("absolute top-1/2 left-1/2 -translate-1/2 rounded-lg", props.markClass)} />}>
       <img
         src={src()}
         alt=""
@@ -342,14 +348,39 @@ export function ChannelCard(props: {
       />
     </Show>
   );
+}
+
+export { CardAction };
+
+/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found, so it steps back behind the ones still to do. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
+export function ChannelCard(props: {
+  item: ChannelStream;
+  detail: JSX.Element[];
+  action: string;
+  badge?: string;
+  accent?: boolean;
+  live?: boolean;
+  done?: boolean;
+  corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
+  list: boolean;
+  active?: boolean;
+  marqueeIndex?: number;
+  onClick(event?: MouseEvent): void;
+}) {
+  const thumb = () => (
+    <span class={cx("absolute inset-0 transition-opacity motion-reduce:transition-none", props.done && "opacity-45 group-hover:opacity-100 group-focus-visible:opacity-100")}>
+      <StreamThumb item={props.item} width={props.list ? 640 : 1920} markClass={props.list ? "size-6" : "size-9"} />
+    </span>
+  );
+  const title = () => <p class={cx("truncate text-sm font-medium", props.done ? "text-muted-foreground group-hover:text-foreground" : "text-foreground")}>{props.item.title || t("Untitled")}</p>;
   return (
     <Show
       when={props.list}
       fallback={
         <DashboardCardButton active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
-          <DashboardCardPreview>
+          <DashboardCardPreview class={props.done ? "bg-black" : undefined}>
             {thumb()}
-            <Show when={props.action}>{(label) => <CardAction label={label()} />}</Show>
+            <CardAction label={props.action} />
             <Show when={props.corners?.topLeft}>
               <span class={cx(CORNER, "top-2 left-2 tabular-nums")}>{props.corners!.topLeft}</span>
             </Show>
@@ -362,17 +393,20 @@ export function ChannelCard(props: {
             <Show when={props.badge}>
               <span
                 class={cx(
-                  "absolute top-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+                  "absolute top-2 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
                   props.corners?.topLeft ? "right-2" : "left-2",
                   props.accent ? "bg-primary text-primary-foreground" : props.live ? "bg-destructive text-white" : "bg-black/70 text-white",
                 )}
               >
+                <Show when={props.done && !props.live}>
+                  <Icon name="confirm-check" class="size-3 text-[#b0ec9c]" />
+                </Show>
                 {props.badge}
               </span>
             </Show>
           </DashboardCardPreview>
           <div class="flex min-w-0 flex-col gap-0.5 px-2">
-            <p class="truncate text-sm font-medium text-foreground">{props.item.title || t("Untitled")}</p>
+            {title()}
             <p class="truncate text-xs text-muted-foreground">
               <For each={props.detail.filter(Boolean)}>
                 {(value, index) => (
@@ -388,12 +422,18 @@ export function ChannelCard(props: {
       }
     >
       <DashboardCardButton class="flex-row items-center gap-4 py-2" active={props.active} marqueeIndex={props.marqueeIndex} onClick={props.onClick}>
-        <DashboardCardPreview class="w-28 shrink-0">{thumb()}</DashboardCardPreview>
+        <DashboardCardPreview class={cx("w-28 shrink-0", props.done && "bg-black")}>
+          {thumb()}
+          <CardAction small label={props.action} />
+        </DashboardCardPreview>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p class="truncate text-sm font-medium text-foreground">{props.item.title || t("Untitled")}</p>
+          {title()}
           <p class="truncate text-xs text-muted-foreground">
             <Show when={props.badge && props.accent}>
               <span class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />
+            </Show>
+            <Show when={props.done && !props.live}>
+              <Icon name="confirm-check" class="mr-1 inline-block size-3 align-[-2px]" />
             </Show>
             <span class={props.live ? "text-destructive" : undefined}>{props.badge}</span>
             {props.badge && props.item.game ? " · " : ""}
@@ -423,7 +463,7 @@ export function PopoverHeading(props: { title: string; text?: string }) {
 }
 
 /** A channel by its name on the platform picked, or by its link on any. */
-export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "icon" }) {
+export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "icon" | "row" | "plus" }) {
   const [open, setOpen] = createSignal(false);
   const [source, setSource] = createSignal<StreamSource>("twitch");
   const [name, setName] = createSignal("");
@@ -431,8 +471,16 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
   const [busy, setBusy] = createSignal(false);
   let field: HTMLInputElement | undefined;
 
-  async function add(event: SubmitEvent) {
-    event.preventDefault();
+  const suggest = createStreamerSuggestions({
+    text: name,
+    source,
+    onPick: (streamer) => {
+      setName(streamer.login);
+      void add();
+    },
+  });
+
+  async function add() {
     const typed = name().trim();
     if (!typed || busy()) return;
     setBusy(true);
@@ -440,7 +488,7 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
     try {
       const listing = await fetchChannel(source(), typed);
       const id = streamChannelId(listing.channel.source, listing.channel.login);
-      listings.set(id, { listing, at: Date.now() });
+      keepListing(id, listing);
       if (!saveStreamChannel(listing.channel)) {
         setError(t("You can add up to {count} channels.", { count: MOST_CHANNELS }));
         return;
@@ -458,20 +506,22 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
   return (
     <Popover placement={props.look === "quiet" ? "bottom" : "bottom-start"} open={open()} onOpenChange={setOpen}>
       <Show
-        when={props.look === "quiet"}
+        when={props.look === "quiet" || props.look === "row"}
         fallback={
           <PopoverTrigger
             as={Button}
             variant="ghost"
-            class={cx("size-7 shrink-0 p-0 text-muted-foreground", open() && "bg-accent text-foreground")}
+            class={cx("shrink-0 p-0", props.look === "plus" ? "size-6 text-(--plane-text-placeholder)" : "size-7 text-muted-foreground", open() && "bg-accent text-foreground")}
             aria-label={t("Add channel")}
             title={t("Add channel")}
           >
-            <Icon name="plus-add" class="size-5" />
+            <Show when={props.look === "plus"} fallback={<Icon name="plus-add" class="size-5" />}>
+              <PlaneIcon name="plus" class="size-3.5" />
+            </Show>
           </PopoverTrigger>
         }
       >
-        <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1 pl-1.5 text-muted-foreground", open() && "bg-accent text-foreground")}>
+        <PopoverTrigger as={Button} variant="ghost" class={cx("gap-1 pl-1.5 text-muted-foreground", props.look === "row" && "w-full justify-start", open() && "bg-accent text-foreground")}>
           <Icon name="channel" class="size-5" />
           {t("Add your channel")}
         </PopoverTrigger>
@@ -484,22 +534,20 @@ export function AddChannel(props: { onAdded(id: string): void; look: "quiet" | "
             field?.focus();
           }}
         >
-          <form class="flex flex-col gap-4" onSubmit={(event) => void add(event)}>
+          <form class="flex flex-col gap-4" onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}>
             <PopoverHeading title={t("Add your channel")} />
             <FieldGroup label={t("Platform")}>
               <Segmented options={PLATFORMS.map((id) => ({ id, label: SOURCE_NAMES[id] }))} value={source()} onChange={setSource} />
             </FieldGroup>
-            <Field label={t("Channel")}>
-              <input
-                ref={field}
-                class={fieldControl}
-                placeholder={t("Name or link")}
-                value={name()}
-                onInput={(event) => setName(event.currentTarget.value)}
-                spellcheck={false}
-                autocomplete="off"
-              />
-            </Field>
+            <div class="relative">
+              <Field label={t("Channel")}>
+                <StreamerInput ref={(input) => (field = input)} suggest={suggest} class={fieldControl} placeholder={t("Name or link")} value={name()} onText={setName} />
+              </Field>
+              <StreamerList suggest={suggest} />
+            </div>
             <Show when={error()}>
               <p class="text-xs text-destructive" role="alert">
                 {error()}
