@@ -21,6 +21,8 @@ import { useLibrary } from "@/engine/library";
 import { retryGeneration } from "@/engine/generations";
 import { t } from "@/lib/i18n";
 
+import { TILE_PICTURE } from "./media-tile";
+
 import type { PartialAsset } from "@plan.video/assets";
 
 export type PartialAssetItemProps = {
@@ -57,7 +59,7 @@ export function PartialAssetItem(props: PartialAssetItemProps) {
     <ContextMenu>
       <ContextMenuTrigger
         as="div"
-        class="flex flex-col gap-1 text-left"
+        class="flex min-w-0 flex-col gap-2 text-left"
         data-asset-id={props.partial.id}
         onClick={props.onSelect}
         onContextMenu={props.onSelect}>
@@ -65,7 +67,7 @@ export function PartialAssetItem(props: PartialAssetItemProps) {
           <TooltipTrigger
             as="div"
             data-selected={props.selected}
-            class="relative aspect-video w-full overflow-clip rounded-md bg-muted before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-md before:inset-ring-1 before:inset-ring-foreground/8 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:opacity-0 after:ring-2 after:ring-inset after:ring-ring after:z-10 data-[selected=true]:after:opacity-100"
+            class={TILE_PICTURE}
             classList={{ "animate-pulse": !failed() }}
           >
             <div class="absolute inset-0 flex items-center justify-center text-muted-foreground">
@@ -79,7 +81,7 @@ export function PartialAssetItem(props: PartialAssetItemProps) {
           </TooltipContent>
         </Tooltip>
         <div
-          class="text-xs truncate select-none"
+          class="truncate text-xs leading-4 select-none"
           classList={{ "text-destructive": failed(), "text-muted-foreground": !failed() }}
           title={props.partial.error}
         >

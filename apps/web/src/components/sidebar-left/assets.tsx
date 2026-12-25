@@ -4,7 +4,6 @@
 
 import { basename, dirname } from "@plan.video/assets";
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { SidebarTabs } from "@/agent-chat";
 import { Button, buttonVariants } from "../ui/button";
 import { Icon } from "../ui/icon";
 import {
@@ -12,11 +11,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { toast } from "somoto";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import ImagesIcon from "lucide-solid/icons/images";
+import PlusIcon from "lucide-solid/icons/plus";
+import SearchXIcon from "lucide-solid/icons/search-x";
 import {
   Breadcrumbs,
   BreadcrumbList,
@@ -26,12 +28,12 @@ import {
   BreadcrumbsSeparator,
 } from "../ui/breadcrumbs";
 import { LazyAssetItem } from "./asset-item";
+import { FIELD, FIELD_INPUT, MEDIA_GRID, MEDIA_GRID_CLASS, MEDIA_GRID_FEW, MediaNotice } from "./media-tile";
 import { PartialAssetItem } from "./partial-asset-item";
 import { DeleteFolderDialog, FolderItem, deleteFolder, handleFolderDrop, itemsInFolder, isAssetOrFolderDrag, ASSET_DRAG_TYPE, FOLDER_DRAG_TYPE } from "./folder-item";
 import { useLibrary } from "@/engine/library";
-import { useAssetSelection } from "@/engine/hooks";
+import { useAssetSelection, useUsedAssets } from "@/engine/hooks";
 import { droppedFiles, importFiles, pickAndImport } from "@/engine/asset-actions";
-import { Icon as DashboardIcon } from "@/components/dashboard/dashboard-icon";
 import { GoogleDriveLogo } from "@/components/publish/google-drive-logo";
 import { MediaPicker } from "@/components/publish/media-picker";
 import { cx } from "@/lib/cva";
@@ -47,12 +49,20 @@ function ancestorsOf(path: string): string[] {
   return chain;
 }
 
+/** Clip Studio and the Stream clips and Twitch clips tabs keep their files in these. They're listed with the person's own instead. */
+const APP_FOLDERS = ["clips", "pictures", "sounds"];
+/** Captions and the hook's sounds (named in projects/post.ts) are changed in panels of their own, and a script isn't footage. */
+const isFootage = (entry: { type: string; path: string }) =>
+  entry.type !== "SCRIPT" && entry.type !== "TRANSCRIPT" && !/^sounds\/hook-(in|out)\b/.test(entry.path);
+const LIBRARY_LIMIT = 20;
+
 export function Assets() {
   let root: HTMLDivElement | undefined;
   let dragCounter = 0;
 
   const library = useLibrary();
   const { id: selectedAssetId, select: setSelectedAssetId } = useAssetSelection();
+  const usedAssets = useUsedAssets();
   const [query, setQuery] = createSignal("");
   const [assetFilter, setAssetFilter] = createSignal<AssetFilter>("ALL");
   const [isDragging, setIsDragging] = createSignal(false);
@@ -60,10 +70,22 @@ export function Assets() {
   const [selectedFolder, setSelectedFolder] = createSignal<string | null>(null);
   const [pendingFolderDelete, setPendingFolderDelete] = createSignal<{ path: string; count: number } | null>(null);
   const [currentFolder, setCurrentFolder] = createSignal("");
+  const [libraryAsked, setLibraryAsked] = createSignal(0);
+  let wantsLibrary = false;
 
-  const allAssets = createMemo(() => library()?.list().filter((asset) => asset.type !== "SCRIPT") ?? []);
-  const allPartials = createMemo(() => library()?.partials() ?? []);
-  const allFolders = createMemo(() => [...(library()?.folders() ?? [])].sort());
+  const allAssets = createMemo(() => library()?.list().filter(isFootage) ?? []);
+  const allPartials = createMemo(() => library()?.partials().filter(isFootage) ?? []);
+  const flatFolders = createMemo(() => {
+    const folders = [...(library()?.folders() ?? [])];
+    return APP_FOLDERS.filter((folder) => !folders.some((other) => other.startsWith(`${folder}/`)) && [...allAssets(), ...allPartials()].some((entry) => dirname(entry.path) === folder));
+  });
+  const allFolders = createMemo(() => {
+    const entries = [...(library()?.list() ?? []), ...(library()?.partials() ?? [])];
+    return [...(library()?.folders() ?? [])].filter((folder) => {
+      const inside = entries.filter((entry) => entry.path.startsWith(`${folder}/`));
+      return !flatFolders().includes(folder) && (inside.length === 0 || inside.some(isFootage));
+    }).sort();
+  });
 
   const activeFilterLabel = () => {
     const value = assetFilter();
@@ -76,7 +98,8 @@ export function Assets() {
     const selectedFilter = assetFilter();
     if (selectedFilter !== "ALL" && entry.type !== selectedFilter) return false;
     if (q) return basename(entry.path).toLowerCase().includes(q);
-    return dirname(entry.path) === currentFolder();
+    const folder = dirname(entry.path);
+    return folder === currentFolder() || (!currentFolder() && flatFolders().includes(folder));
   };
 
   const filteredAssets = createMemo(() => allAssets().filter(isShown));
@@ -87,10 +110,11 @@ export function Assets() {
     if (q) {
       return allFolders().filter((folder) => basename(folder).toLowerCase().includes(q));
     }
-    return library()?.childrenOf(currentFolder()).folders ?? [];
+    return allFolders().filter((folder) => dirname(folder) === currentFolder());
   });
 
-  const itemCount = createMemo(() => visibleFolders().length + filteredPartials().length + filteredAssets().length);
+  /** How many of videos, pictures and sounds there are. */
+  const kinds = createMemo(() => new Set(allAssets().map((asset) => asset.type)).size);
 
   const folderPath = createMemo(() => ancestorsOf(currentFolder()));
   const collapsedFolders = createMemo(() => {
@@ -148,7 +172,6 @@ export function Assets() {
       await importFiles(lib, await pickFromDrive({ accept: "video/*,image/*,audio/*" }), folder);
     });
   const importFromLibrary = (files: File[]) => withLibrary((lib) => importFiles(lib, files, currentFolder()).then(() => {}));
-  const LIBRARY_LIMIT = 20;
 
   const handleDrop = async (event: DragEvent) => {
     event.preventDefault();
@@ -279,7 +302,8 @@ export function Assets() {
       return;
     }
 
-    const columns = 2;
+    const grid = root?.querySelector("[data-asset-grid]");
+    const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
     const deltaByKey: Record<string, number> = {
       ArrowUp: -columns,
       ArrowDown: columns,
@@ -305,7 +329,8 @@ export function Assets() {
   const hasAssets = () => allAssets().length > 0;
   const hasContent = () => hasAssets() || allPartials().length > 0 || allFolders().length > 0;
   const isFiltering = () => query().trim().length > 0 || assetFilter() !== "ALL";
-  const isEmptyView = () => visibleFolders().length === 0 && filteredPartials().length === 0 && filteredAssets().length === 0;
+  const shownCount = () => visibleFolders().length + filteredPartials().length + filteredAssets().length;
+  const isEmptyView = () => shownCount() === 0;
 
   const handleCreateFolder = () => withLibrary((lib) => {
     const parent = currentFolder();
@@ -347,111 +372,99 @@ export function Assets() {
       ref={root}
       onKeyDown={handleKeyDown}
     >
-      <div class="h-10 shrink-0 flex items-center gap-1 pl-4 pr-3 border-b border-border">
-        <div class="flex-1 min-w-0 flex items-center">
-          <SidebarTabs />
-        </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <Show when={hasAssets()}>
-            <DropdownMenu placement="bottom-start">
-              <Tooltip>
-                <TooltipTrigger<typeof DropdownMenuTrigger>
-                  as={(triggerProps: object) => (
-                    <DropdownMenuTrigger<typeof Button>
-                      {...triggerProps}
-                      as={(buttonProps) => (
-                        <Button
-                          {...buttonProps}
-                          size="icon"
-                          variant="ghost"
-                          class="text-muted-foreground data-expanded:bg-accent data-expanded:text-foreground"
-                        >
-                          <Icon name="preferences-adjust" class="size-6" />
-                        </Button>
-                      )}
-                    />
-                  )}
-                />
-                <TooltipContent>{t("Filter assets")}</TooltipContent>
-              </Tooltip>
-              <DropdownMenuPortal>
-                <DropdownMenuContent class="w-32">
-                  <For each={ASSET_FILTER_OPTIONS}>
-                    {(option) => (
-                      <DropdownMenuItem
-                        tone="neutral"
-                        class="gap-1 px-0 pr-2"
-                        onSelect={() => setAssetFilter(option.value)}
-                      >
-                        <FilterIconStack
-                          icon={option.icon}
-                          selected={assetFilter() === option.value}
-                        />
-                        <span class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
-                          {t(option.label)}
-                        </span>
-                      </DropdownMenuItem>
-                    )}
-                  </For>
-                </DropdownMenuContent>
-              </DropdownMenuPortal>
-            </DropdownMenu>
-          </Show>
-          <MediaPicker
-            label={t("From library")}
-            kinds={["video", "image"]}
-            max={LIBRARY_LIMIT}
-            manage={false}
-            onPick={(files) => void importFromLibrary(files)}
-            class={cx(buttonVariants({ size: "icon", variant: "ghost" }), "text-muted-foreground")}
-          >
-            <DashboardIcon name="all-media-types" class="size-5" />
-          </MediaPicker>
-          <DropdownMenu placement="bottom-start">
-            <Tooltip>
-              <TooltipTrigger<typeof DropdownMenuTrigger>
-                as={(triggerProps: object) => (
-                  <DropdownMenuTrigger<typeof Button>
-                    {...triggerProps}
-                    as={(buttonProps) => (
-                      <Button
-                        {...buttonProps}
-                        size="icon"
-                        variant="ghost"
-                        aria-label={t("Add assets")}
-                        class="text-muted-foreground data-expanded:bg-accent data-expanded:text-foreground"
-                      >
-                        <Icon name="plus-add" class="size-6" />
-                      </Button>
-                    )}
-                  />
-                )}
-              />
-              <TooltipContent shortcut="⌘I">{t("Import assets")}</TooltipContent>
-            </Tooltip>
-            <DropdownMenuPortal>
-              <DropdownMenuContent class={driveAvailable() ? "w-56" : "w-40"}>
-                <DropdownMenuItem tone="neutral" onSelect={handleImportAssets}>
-                  {t("Import assets")}
-                  <DropdownMenuShortcut>⌘I</DropdownMenuShortcut>
-                </DropdownMenuItem>
-                <Show when={driveAvailable()}>
-                  <DropdownMenuItem tone="neutral" onSelect={() => void importFromDrive()}>
-                    {t("Import from Google Drive")}
-                  </DropdownMenuItem>
-                </Show>
-                <DropdownMenuItem tone="neutral" onSelect={handleCreateFolder}>
-                  {t("Create folder")}
-                  <DropdownMenuShortcut>⇧⌘N</DropdownMenuShortcut>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenuPortal>
-          </DropdownMenu>
-        </div>
-      </div>
-
       <Show when={hasContent() && !isDragging()}>
-        <div class="shrink-0 px-4 pt-4 pb-1 flex flex-col gap-4">
+        <div class="flex shrink-0 flex-col gap-2 px-2 pb-3">
+          <div class="flex items-center gap-1.5">
+            <div class={cx(FIELD, "flex-1")}>
+              <Icon name="search" class="shrink-0 text-muted-foreground" />
+              <input
+                type="text"
+                value={query()}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+                placeholder={t("Search your media")}
+                aria-label={t("Search your media")}
+                class={FIELD_INPUT}
+              />
+              <Show when={kinds() > 1 || assetFilter() !== "ALL"}>
+                <DropdownMenu placement="bottom-end">
+                  <DropdownMenuTrigger
+                    as="button"
+                    type="button"
+                    aria-label={t("Filter assets")}
+                    title={t("Filter assets")}
+                    class="-mr-0.5 grid size-6 shrink-0 place-items-center rounded outline-none transition-colors hover:bg-accent hover:text-foreground focus-ring data-expanded:bg-accent data-expanded:text-foreground"
+                    classList={{ "text-foreground": assetFilter() !== "ALL", "text-muted-foreground": assetFilter() === "ALL" }}
+                  >
+                    <Icon name="preferences-adjust" class="size-6" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent class="w-32">
+                      <For each={ASSET_FILTER_OPTIONS}>
+                        {(option) => (
+                          <DropdownMenuItem
+                            tone="neutral"
+                            class="gap-1 px-0 pr-2"
+                            onSelect={() => setAssetFilter(option.value)}
+                          >
+                            <FilterIconStack
+                              icon={option.icon}
+                              selected={assetFilter() === option.value}
+                            />
+                            <span class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                              {t(option.label)}
+                            </span>
+                          </DropdownMenuItem>
+                        )}
+                      </For>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenu>
+              </Show>
+            </div>
+            <div class="relative shrink-0">
+              {/* Opened from the menu; under its button only so the list has somewhere to hang. */}
+              <div class="pointer-events-none absolute inset-0 opacity-0" inert>
+                <MediaPicker kinds={["video", "image"]} max={LIBRARY_LIMIT} manage={false} asked={libraryAsked()} onPick={(files) => void importFromLibrary(files)} class="size-full">
+                  {null}
+                </MediaPicker>
+              </div>
+              <DropdownMenu placement="bottom-end">
+                <DropdownMenuTrigger<typeof Button> as={Button} variant="secondary" class="gap-1.5 pr-2.5 pl-1.5">
+                  <PlusIcon class="size-4" stroke-width={2} />
+                  {t("Import")}
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuContent
+                    class="w-52"
+                    // After the menu gives its focus back to the button, which would close the list.
+                    onCloseAutoFocus={() => {
+                      if (!wantsLibrary) return;
+                      wantsLibrary = false;
+                      setTimeout(() => setLibraryAsked((count) => count + 1));
+                    }}
+                  >
+                    <DropdownMenuItem tone="neutral" onSelect={handleImportAssets}>
+                      {t("From your computer")}
+                      <DropdownMenuShortcut>⌘I</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem tone="neutral" onSelect={() => (wantsLibrary = true)}>
+                      {t("From library")}
+                    </DropdownMenuItem>
+                    <Show when={driveAvailable()}>
+                      <DropdownMenuItem tone="neutral" onSelect={() => void importFromDrive()}>
+                        {t("Import from Google Drive")}
+                      </DropdownMenuItem>
+                    </Show>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem tone="neutral" onSelect={handleCreateFolder}>
+                      {t("Create folder")}
+                      <DropdownMenuShortcut>⇧⌘N</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenuPortal>
+              </DropdownMenu>
+            </div>
+          </div>
           <Show when={currentFolder() !== ""}>
             <Breadcrumbs separator="/">
               <BreadcrumbList class="text-xs gap-1 sm:gap-1">
@@ -497,18 +510,6 @@ export function Assets() {
               </BreadcrumbList>
             </Breadcrumbs>
           </Show>
-          <div class="relative">
-            <div class="absolute left-1 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none">
-              <Icon name="search" class="size-6" />
-            </div>
-            <input
-              type="text"
-              value={query()}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t("Search in {count, plural, one {# item} other {# items}}", { count: itemCount() })}
-              class="w-full h-7 rounded-md bg-input pl-8 pr-0 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-ring"
-            />
-          </div>
           <Show when={activeFilterLabel()} keyed>
             {(label) => (
               <div class="flex flex-wrap gap-2">
@@ -524,31 +525,19 @@ export function Assets() {
 
       <div class="relative flex-1 min-h-0 flex flex-col">
         <Show when={isDragging()}>
-          <div class="absolute inset-x-2 bottom-2 top-0 z-50 p-2 bg-background rounded-xl border border-ring">
-            <div class="absolute inset-0 bg-accent/20 rounded-xl" />
-            <div class="size-full flex items-center justify-center rounded-md border border-dashed border-border-input">
-              <Icon name="plus-add" class="size-6 text-muted-foreground" />
-              <span class="text-xxs font-450 text-muted-foreground">{t("Drop media here")}</span>
-            </div>
+          <div class="absolute inset-2 top-0 z-50 flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-ring bg-background text-xs font-450 text-foreground">
+            <ImagesIcon class="size-6" stroke-width={1.6} />
+            {t("Drop media here")}
           </div>
         </Show>
         <div
-          class="flex-1 min-h-0 overflow-y-auto p-4 pt-3"
+          class="flex-1 min-h-0 overflow-y-auto px-2 pb-4"
           onClick={handleBackgroundClick}
         >
           <Show when={isEmptyView() && !isFiltering()}>
-            <div class="h-full flex flex-col items-center justify-center gap-4 px-6 pb-[88px] pt-4">
-              <div class="flex flex-col items-center gap-1">
-                <Icon name="navigation.folder" class="size-8 text-muted-foreground" />
-                <span class="text-xs font-450 text-muted-foreground">
-                  {t("Add media")}
-                </span>
-                <p class="text-xxs text-muted-foreground text-center">
-                  {t("Drag here, or import from your computer.")}
-                </p>
-              </div>
-              <div class="flex flex-col gap-2 w-full">
-                <Button variant="default" class="w-full" onClick={handleImportAssets}>
+            <MediaNotice icon={ImagesIcon} title={t("Bring in your videos, pictures and sounds")} text={t("Drop them here, or choose them from your computer.")}>
+              <div class="flex w-full max-w-60 flex-col gap-2">
+                <Button class="w-full" onClick={handleImportAssets}>
                   {t("Import media")}
                 </Button>
                 <MediaPicker
@@ -567,15 +556,13 @@ export function Assets() {
                   </Button>
                 </Show>
               </div>
-            </div>
+            </MediaNotice>
           </Show>
           <Show when={isEmptyView() && isFiltering()}>
-            <div class="h-full flex items-center justify-center text-xs text-muted-foreground">
-              {t("No matching assets")}
-            </div>
+            <MediaNotice icon={SearchXIcon} title={t("Nothing matches.")} />
           </Show>
           <Show when={!isEmptyView()}>
-            <div class="grid grid-cols-2 gap-x-2 gap-y-4">
+            <div data-asset-grid class={MEDIA_GRID_CLASS} style={shownCount() > 4 || isFiltering() ? MEDIA_GRID : MEDIA_GRID_FEW}>
               <For each={visibleFolders()}>
                 {(folder) => (
                   <FolderItem
@@ -604,10 +591,21 @@ export function Assets() {
                   <LazyAssetItem
                     asset={asset}
                     selected={selectedAssetId() === asset.id}
+                    used={usedAssets().has(asset.id)}
                     onSelect={() => handleSelectAsset(asset.id)}
                   />
                 )}
               </For>
+              <Show when={shownCount() < 4 && !isFiltering()}>
+                <button
+                  type="button"
+                  class="flex aspect-video w-full flex-col items-center justify-center gap-1.5 self-start rounded-lg border border-dashed border-muted-foreground/30 px-3 text-xs text-muted-foreground outline-none transition-colors hover:border-muted-foreground/60 hover:text-foreground focus-ring"
+                  onClick={handleImportAssets}
+                >
+                  <PlusIcon class="size-4.5" stroke-width={1.8} />
+                  {t("Drop more here")}
+                </button>
+              </Show>
             </div>
           </Show>
         </div>

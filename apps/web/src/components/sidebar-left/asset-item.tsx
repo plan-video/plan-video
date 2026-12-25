@@ -16,22 +16,28 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from "../ui/context-menu";
-import PlusIcon from "lucide-solid/icons/plus";
 import { AssetThumbnail } from "../ui/asset-thumbnail";
-import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "../ui/tooltip";
 import { formatAssetDuration } from "@/utils";
 import { useLibrary } from "@/engine/library";
+import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { ASSET_DRAG_TYPE } from "./folder-item";
 import { openAutoZoom } from "./auto-zoom-panel";
 import { openCutout } from "./cutout-panel";
+import { TILE_NAME, TILE_PICTURE, TileAdd, TileCorner, TileUsed } from "./media-tile";
+import { VideoSkim } from "./video-skim";
 import { setDraggedAsset } from "@/engine/scene-drop";
 
-import type { Asset } from "@plan.video/assets";
+import type { Asset, VideoAsset } from "@plan.video/assets";
+
+/** What a tile shows at most, so its picture is sharp. */
+const PICTURE_SIZE = { width: 300, height: 169 };
 
 export type LazyAssetItemProps = {
   asset: Asset;
   selected: boolean;
+  /** Somewhere in the video already. */
+  used?: boolean;
   onSelect(): void;
 };
 
@@ -41,6 +47,8 @@ export function LazyAssetItem(props: LazyAssetItemProps) {
 
   const [isVisible, setIsVisible] = createSignal(false);
   const [isRenaming, setIsRenaming] = createSignal(false);
+  /** How far across its picture the pointer is. */
+  const [skim, setSkim] = createSignal<number>();
   const assetDuration = createMemo(() => formatAssetDuration(props.asset));
   const name = () => assetName(props.asset);
 
@@ -69,6 +77,13 @@ export function LazyAssetItem(props: LazyAssetItemProps) {
   const handleDragStart = (event: DragEvent) => {
     event.dataTransfer?.setData(ASSET_DRAG_TYPE, props.asset.id);
     setDraggedAsset(props.asset);
+    setSkim(undefined);
+  };
+
+  const handleSkim = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    if (event.pointerType === "touch" || event.buttons) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    setSkim(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   };
 
   const commitRename = (nextName: string) => {
@@ -109,7 +124,7 @@ export function LazyAssetItem(props: LazyAssetItemProps) {
     <ContextMenu>
       <ContextMenuTrigger
         as="div"
-        class="group/asset flex flex-col gap-1 text-left"
+        class="group/asset flex min-w-0 flex-col gap-2 text-left"
         data-asset-id={props.asset.id}
         draggable={true}
         onDragStart={handleDragStart}
@@ -119,44 +134,35 @@ export function LazyAssetItem(props: LazyAssetItemProps) {
         <div
           ref={ref}
           data-selected={props.selected}
-          class="relative aspect-video w-full overflow-clip rounded-md bg-muted before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-md before:inset-ring-1 before:inset-ring-foreground/8 after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:opacity-0 after:ring-2 after:ring-inset after:ring-ring after:z-10 data-[selected=true]:after:opacity-100"
+          class={TILE_PICTURE}
+          onPointerMove={handleSkim}
+          onPointerLeave={() => setSkim(undefined)}
         >
           <Show when={isVisible()}>
-            <AssetThumbnail asset={props.asset} class="absolute inset-0" cache={library()?.cache} />
+            <AssetThumbnail whole size={PICTURE_SIZE} asset={props.asset} class="absolute inset-0" cache={library()?.cache} />
           </Show>
-          <Show when={assetDuration()}>
-            {(duration) => (
-              <div class="absolute left-1 top-1 z-20 flex h-4 items-center justify-center rounded bg-overlay px-1">
-                <span class="text-xxs text-primary-foreground">
-                  {duration()}
-                </span>
-              </div>
-            )}
+          <Show when={skim() !== undefined && props.asset.type === "VIDEO"}>
+            <VideoSkim asset={props.asset as VideoAsset} share={skim() ?? 0} />
           </Show>
-          <Tooltip placement="top">
-            <TooltipTrigger
-              as="button"
-              type="button"
-              aria-label={t("Insert at playhead")}
-              class="press absolute bottom-1 right-1 z-20 grid size-5 place-items-center rounded-full bg-overlay text-primary-foreground opacity-0 outline-none group-hover/asset:opacity-100 hover:bg-primary focus-visible:opacity-100 focus-ring"
-              // The tile's own click selects the asset; adding it should leave the new clip selected instead.
-              onClick={(event: MouseEvent) => {
-                event.stopPropagation();
-                handleInsertToTimeline();
-              }}
-            >
-              <PlusIcon class="size-3.5" stroke-width={2.25} />
-            </TooltipTrigger>
-            <TooltipPortal>
-              <TooltipContent>{t("Insert at playhead")}</TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
+          <Show when={props.used}>
+            <TileUsed />
+          </Show>
+          <Show when={assetDuration()}>{(duration) => <TileCorner>{duration()}</TileCorner>}</Show>
+          <TileAdd
+            name={name()}
+            class="group-hover/asset:opacity-100"
+            // The tile's own click selects the asset; adding it should leave the new clip selected instead.
+            onAdd={(event) => {
+              event.stopPropagation();
+              handleInsertToTimeline();
+            }}
+          />
         </div>
         <Show
           when={isRenaming()}
           fallback={
-            <div class="text-xs text-foreground truncate select-none" title={props.asset.source}>
-              {name()}
+            <div class={cx(TILE_NAME, "line-clamp-2 wrap-anywhere select-none")} title={props.asset.source}>
+              {name().replace(/\.[a-z0-9]{2,5}$/i, "")}
             </div>
           }
         >
@@ -171,7 +177,7 @@ export function LazyAssetItem(props: LazyAssetItemProps) {
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            class="text-xs text-foreground truncate bg-transparent rounded-sm outline-none ring-1 ring-primary px-0.5"
+            class="text-xs leading-4 text-foreground truncate bg-transparent rounded-sm outline-none ring-1 ring-primary px-0.5"
           />
         </Show>
       </ContextMenuTrigger>

@@ -22,9 +22,12 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { Icon } from "../ui/icon";
+import FolderIcon from "lucide-solid/icons/folder";
 import { useLibrary } from "@/engine/library";
+import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
+
+import { TILE_NAME, TILE_PICTURE, TileCorner } from "./media-tile";
 
 import type { AssetLibrary } from "@plan.video/assets";
 
@@ -186,7 +189,7 @@ export function FolderItem(props: FolderItemProps) {
     <ContextMenu>
       <ContextMenuTrigger
         as="div"
-        class="flex flex-col gap-1 text-left"
+        class="flex min-w-0 flex-col gap-2 text-left"
         data-folder-path={props.path}
         draggable={true}
         onDragStart={handleDragStart}
@@ -200,18 +203,16 @@ export function FolderItem(props: FolderItemProps) {
         <div
           data-drop-target={isDropTarget()}
           data-selected={props.selected}
-          class="relative aspect-video w-full overflow-clip rounded-md bg-muted before:pointer-events-none before:absolute before:inset-0 before:z-10 before:rounded-md before:inset-ring-1 before:inset-ring-foreground/8 flex items-center justify-center after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:opacity-0 after:ring-2 after:ring-inset after:ring-ring after:z-10 data-[drop-target=true]:after:opacity-100 data-[selected=true]:after:opacity-100"
+          class={cx(TILE_PICTURE, "grid place-items-center bg-accent transition-colors hover:bg-secondary-hover motion-reduce:transition-none")}
         >
-          <Icon name="folder-thumbnail" class="w-8 h-6 text-muted-foreground pointer-events-none" />
+          <FolderIcon class="pointer-events-none size-8 fill-current text-muted-foreground" stroke-width={0} aria-hidden="true" />
           <Show when={childCount() > 0}>
-            <div class="absolute left-1 top-1 z-20 flex h-4 items-center justify-center rounded bg-overlay px-1">
-              <span class="text-xxs text-primary-foreground">{childCount()}</span>
-            </div>
+            <TileCorner>{childCount()}</TileCorner>
           </Show>
         </div>
         <Show
           when={props.renaming}
-          fallback={<div class="text-xs text-foreground truncate select-none">{name()}</div>}
+          fallback={<div class={cx(TILE_NAME, "truncate select-none")}>{name()}</div>}
         >
           <input
             ref={handleFocusElement}
@@ -225,7 +226,7 @@ export function FolderItem(props: FolderItemProps) {
             onDblClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            class="text-xs text-foreground truncate bg-transparent rounded-sm outline-none ring-1 ring-primary px-0.5"
+            class="text-xs leading-4 text-foreground truncate bg-transparent rounded-sm outline-none ring-1 ring-primary px-0.5"
           />
         </Show>
       </ContextMenuTrigger>
