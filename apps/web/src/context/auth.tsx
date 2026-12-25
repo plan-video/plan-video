@@ -26,6 +26,7 @@ import { guestId, noteSignedIn } from '@/lib/guest';
 import { deleteAccountEverywhere } from '@/lib/delete-account';
 import { checkAccess, INVITE_ONLY, isInvited } from '@/lib/waitlist';
 import { identify, resetIdentity, track } from '@/lib/analytics';
+import { isNewSignIn, isNewSignOut } from '@/lib/sign-in-tracking';
 import { t } from '@/lib/i18n';
 import { captchaToken } from '@/lib/turnstile';
 import { FREE_POSTS_PER_MONTH, accountLimit, setAccountsLimit, setScheduledLimit } from '@/lib/plans';
@@ -163,12 +164,12 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
-      if (event === 'SIGNED_IN' && newSession?.user) {
+      if (newSession?.user && event !== 'SIGNED_OUT') {
         const provider = newSession.user.app_metadata?.provider ?? 'unknown';
-        identify(newSession.user.id, { provider });
-        track('sign_in', { provider });
+        if (event === 'SIGNED_IN') identify(newSession.user.id, { provider });
+        if (isNewSignIn(newSession.user.id)) track('sign_in', { provider });
       } else if (event === 'SIGNED_OUT') {
-        track('sign_out');
+        if (isNewSignOut()) track('sign_out');
         resetIdentity();
       }
     });
