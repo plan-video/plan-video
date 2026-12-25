@@ -221,7 +221,12 @@ export class AssetLibrary {
 			const frames = sortFrames(await this.fs.list(record.source)).filter((entry) => entry.kind === 'file');
 			const id = await hashSequence(frames);
 			if (id === record.id) return this.attach(record);
-			return this.describeSequence(record.source, frames, { path: record.path, createdAt: record.createdAt });
+			return this.describeSequence(record.source, frames, {
+				path: record.path,
+				createdAt: record.createdAt,
+				generation: record.generation,
+				credit: record.credit,
+			});
 		}
 
 		const stat = await this.fs.stat(record.source);
@@ -720,6 +725,8 @@ export class AssetLibrary {
 			height: probe.height,
 			frameRate: DEFAULT_SEQUENCE_FPS,
 			duration: frames.length / DEFAULT_SEQUENCE_FPS,
+			...(meta.generation ? { generation: meta.generation } : {}),
+			...(meta.credit ? { credit: meta.credit } : {}),
 			handle,
 			directoryHandle: this.directoryHandle(source),
 		};

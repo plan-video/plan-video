@@ -77,6 +77,8 @@ export interface AssetStat {
 export interface AssetGeneration {
 	key: string;
 	id?: string | null;
+	/** For frames that animate in and out: the seconds between which all of it is there. */
+	landed?: { from: number; to: number };
 }
 
 interface AssetBase {
@@ -136,6 +138,8 @@ export interface TranscriptAsset extends AssetBase {
 	type: 'TRANSCRIPT';
 	/** Words of voices switched off, kept out of the file so nothing that reads the captions sees them. */
 	aside?: TranscriptWord[];
+	/** What the user calls each voice, by its words' `speaker`. */
+	voiceNames?: Record<string, string>;
 }
 
 export interface ScriptAsset extends AssetBase {
