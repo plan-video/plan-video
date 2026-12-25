@@ -2,15 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
+import { Show, createMemo, createSignal, onCleanup } from "solid-js";
 
-import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { loadPace, secondsLeft, stepShare } from "@/lib/scan-pace";
-import { clock } from "@/lib/clip-studio";
-import { queuedScans, unqueueScan, type QueuedScan, type Scan } from "./background-scan";
+import { queuedScans, runningScan, type Scan } from "./background-scan";
 
 const STEPS = [
   { id: "open", label: msg("Opening the stream"), waiting: msg("Waiting for a free spot") },
@@ -19,7 +17,7 @@ const STEPS = [
   { id: "picking", label: msg("Picking the best moments") },
 ] as const;
 
-/** A scan's steps, how far along it is and the guess at what's left, for the scan screen and the strip over Clip Studio. */
+/** A scan's steps, how far along it is and the guess at what's left, for the stream's page and the strip over Clip Studio. */
 export function scanProgress(scan: () => Scan) {
   // Highlights alone are read off the killfeed: nothing is listened to, written down or picked.
   const highlights = () => scan().find === "highlights";
@@ -78,54 +76,14 @@ const Thumb = (props: { src?: string | null }) => (
   <span class="block aspect-video w-20 shrink-0 overflow-hidden rounded-lg bg-(--plane-layer-2) bg-cover bg-center" style={props.src ? { "background-image": `url("${props.src}")` } : undefined} aria-hidden="true" />
 );
 
-/** A queued stream's channel, game and length, as the scan card says them. */
-const factsOf = (entry: QueuedScan) => [entry.shown?.channel, entry.shown?.game, entry.shown?.seconds ? clock(entry.shown.seconds) : ""].filter(Boolean).join(" · ");
-
-/** The streams waiting behind the running scan, under the scan screen and as wide as its card (`class`). */
-export function UpNext(props: { class: string }) {
-  return (
-    <Show when={queuedScans().length}>
-      <div class={cx(props.class, "text-left")}>
-        <p class="px-3 pb-1 text-[14px] font-medium text-muted-foreground max-sm:px-2">
-          {t("Up next")} <span class="ml-1 text-muted-foreground/70 tabular-nums">{queuedScans().length}</span>
-        </p>
-        <ol class="flex flex-col px-3 max-sm:px-2">
-          <For each={queuedScans()}>
-            {(entry) => (
-              <li class="group flex min-w-0 items-center gap-3 py-2.5">
-                <Thumb src={entry.shown?.poster} />
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-[15px] font-medium text-foreground">{entry.shown?.title ?? entry.link.replace(/^https?:\/\/(www\.)?/, "")}</p>
-                  <Show when={factsOf(entry)}>
-                    <p class="mt-0.5 truncate text-[13px] text-muted-foreground tabular-nums">{factsOf(entry)}</p>
-                  </Show>
-                </div>
-                <button
-                  type="button"
-                  aria-label={t("Remove from queue")}
-                  title={t("Remove from queue")}
-                  onClick={() => void unqueueScan(entry.id)}
-                  class="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-colors group-hover:opacity-100 hover:bg-(--plane-border-subtle) hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
-                >
-                  <Icon name="close-remove" class="size-5" />
-                </button>
-              </li>
-            )}
-          </For>
-        </ol>
-      </div>
-    </Show>
-  );
-}
-
 /** The running scan, over Clip Studio's start while the person looks around, with the way back to it. */
-export function ScanStrip(props: { scan: Scan; onOpen(): void }) {
+export function ScanStrip(props: { scan: Scan; wide?: boolean; onOpen(): void }) {
   const progress = scanProgress(() => props.scan);
   const title = () => props.scan.video?.title || props.scan.shown?.title || props.scan.link.replace(/^https?:\/\/(www\.)?/, "");
   const line = () => [progress.detail() || progress.leftText(), queuedScans().length ? t("{count} up next", { count: queuedScans().length }) : ""].filter(Boolean).join(" · ");
   return (
-    <div class="mx-auto mt-6 w-full max-w-[600px] px-6 max-md:px-4">
-      <div class="relative flex items-center gap-3 overflow-hidden rounded-2xl bg-(--plane-layer-2) p-2 pr-2.5 inset-ring inset-ring-(--plane-border-subtle-1)">
+    <div class={cx("w-full px-6 max-md:px-4", props.wide ? "pt-3 pb-1" : "mx-auto mt-6 max-w-[600px]")}>
+      <div class={cx("relative flex items-center gap-3 overflow-hidden bg-(--plane-layer-2) p-2 pr-2.5 inset-ring inset-ring-(--plane-border-subtle-1)", props.wide ? "rounded-lg" : "rounded-2xl")}>
         <Thumb src={(props.scan.video ?? props.scan.shown)?.poster} />
         <div class="min-w-0 flex-1">
           <p class="truncate text-[14px] font-medium text-foreground">
@@ -142,4 +100,9 @@ export function ScanStrip(props: { scan: Scan; onOpen(): void }) {
       </div>
     </div>
   );
+}
+
+/** The same strip for the Projects page, which doesn't follow scans itself. */
+export function RunningScan(props: { onOpen(): void }) {
+  return <Show when={runningScan()}>{(scan) => <ScanStrip scan={scan()} wide onOpen={props.onOpen} />}</Show>;
 }

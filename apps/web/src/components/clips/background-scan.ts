@@ -13,16 +13,16 @@ import { clipFromMoment, foundAgain, heardOf, loadStreams, mergeHeard, saveStrea
 import { applyLook, applyStylePicks, loadClipTemplates, scanSettings } from "@/lib/clip-templates";
 import { t } from "@/lib/i18n";
 import { learnPace } from "@/lib/scan-pace";
-import { ClipsRefused, readScans, removeScan, scanStream, stopScanning, type QueuedScan, type ScanFind, type ScanQueue, type ScanRange, type ScanResult, type ScanShown, type ScanStep, type ScanStyles, type ScanWriting, type StreamVideo } from "@/lib/stream-clips";
+import { ClipsRefused, readScans, removeScan, scanStream, stopScanning, type EarlyClip, type QueuedScan, type ScanFind, type ScanQueue, type ScanRange, type ScanResult, type ScanShown, type ScanStep, type ScanStyles, type ScanWriting, type StreamVideo } from "@/lib/stream-clips";
 import { templateForNewClips } from "./clip-templates";
 import { openReadyStream, setJustFoundStream, setReadyStream } from "./scan-ready";
 
 export type { QueuedScan, ScanShown };
 /**
  * `since` is when the current step began; `shown` is what the person picked, until the server names the stream.
- * `styles` and `writing` are what it was asked with.
+ * `styles` and `writing` are what it was asked with; `clips` are the ones it has found so far, in the order they came.
  */
-export type Scan = { id?: string; link: string; video: StreamVideo | null; shown: ScanShown | null; step: ScanStep | null; whole: boolean; find: ScanFind; since: number; styles?: ScanStyles; writing?: ScanWriting };
+export type Scan = { id?: string; link: string; video: StreamVideo | null; shown: ScanShown | null; step: ScanStep | null; clips: EarlyClip[]; whole: boolean; find: ScanFind; since: number; styles?: ScanStyles; writing?: ScanWriting };
 /** `writing` and `styles` are how this stream's clips are written and styled: they go with the scan, so a later choice never reaches a stream already queued. */
 export type ScanRequest = { link: string; again?: boolean; clipWords: string[]; chatCommands: string[]; find?: ScanFind; range?: ScanRange; shown?: ScanShown; writing?: ScanWriting; styles?: ScanStyles };
 
@@ -42,14 +42,14 @@ export const queuedScans = queue;
 export const seenReadyStream = () => setReadyStream(null);
 
 let abort: AbortController | null = null;
-let page: ((stream: ClipStream, open: boolean, found: boolean) => void) | null = null;
+let page: ((stream: ClipStream, found: boolean) => void) | null = null;
 let person: string | undefined;
 
 /**
- * Stream Clipper's page, while open, takes the found streams itself; `open` is false while more are queued, and
- * `found` whether the scan found clips. Returns the way to stop.
+ * Stream Clipper's page, while open, takes the found streams itself; `found` is whether the scan found clips.
+ * Returns the way to stop.
  */
-export function takeFoundStreams(take: (stream: ClipStream, open: boolean, found: boolean) => void) {
+export function takeFoundStreams(take: (stream: ClipStream, found: boolean) => void) {
   page = take;
   return () => {
     if (page === take) page = null;
@@ -59,19 +59,17 @@ export function takeFoundStreams(take: (stream: ClipStream, open: boolean, found
 /** A step, and listening's part: how long the scan has been at it is timed from when this changes. */
 const stage = (step: ScanStep | null) => (step?.step === "listening" ? `listening:${step.part ?? ""}` : (step?.step ?? ""));
 
-/** What the person last chose in Find clips, for a scan asked for now; `own` when they said whether it's their channel. */
+/** What a scan asked for now goes out with; `own` when they said whether it's their channel. A language and notes saved while Find clips asked for them are no longer sent. */
 export function scanChoices(userId: string | undefined, own?: boolean): Pick<ScanRequest, "writing" | "styles"> {
   loadClipTemplates(userId);
   const settings = scanSettings();
   return {
     writing: {
       ...(settings.streamer ? { streamer: settings.streamer } : {}),
-      ...(settings.about ? { about: settings.about } : {}),
-      ...(settings.writing ? { style: settings.writing } : {}),
-      ...(settings.language ? { language: settings.language } : {}),
       ...(own === undefined ? {} : { own }),
     },
-    styles: { captions: settings.captions, title: settings.title },
+    // A template picked for new clips brings its own styles.
+    ...(templateForNewClips() ? {} : { styles: { captions: settings.captions, title: settings.title } }),
   };
 }
 
@@ -105,10 +103,11 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       onQueued: () => toast(t("Added to your queue"), { description: request.shown?.title }),
       onAccepted: () => {
         setStarting(false);
-        setScan({ link: request.link, video: null, shown: request.shown ?? null, step: null, whole: request.clipWords.length > 0, find: request.find ?? "both", since: Date.now(), styles: request.styles, writing: request.writing });
+        setScan({ link: request.link, video: null, shown: request.shown ?? null, step: null, clips: [], whole: request.clipWords.length > 0, find: request.find ?? "both", since: Date.now(), styles: request.styles, writing: request.writing });
       },
       onScan: (id) => setScan((now) => now && { ...now, id }),
       onVideo: (video) => setScan((now) => now && { ...now, video }),
+      onClip: (clip) => setScan((now) => now && { ...now, clips: [...now.clips, clip] }),
       onStep: (step) => {
         if (step.step === "waiting") began.open = Date.now();
         else began[step.step] ??= Date.now();
@@ -176,6 +175,8 @@ async function keepFound(userId: string | undefined, request: Pick<ScanRequest, 
   const heard = result.heard && before ? mergeHeard(heardOf(before), result.heard) : result.heard;
   const listened = result.listened ?? before?.listened;
   const chatAsked = result.chatAsked ?? before?.chatAsked;
+  const chatPace = result.chatPace ?? before?.chatPace;
+  const scanned = before && !before.unscanned;
   const now = Date.now();
   const stream: ClipStream = {
     video: result.video,
@@ -183,6 +184,7 @@ async function keepFound(userId: string | undefined, request: Pick<ScanRequest, 
     ...(listened ? { listened } : {}),
     ...(chatAsked ? { chatAsked } : {}),
     ...(heard ? { heard } : {}),
+    ...(chatPace ? { chatPace } : {}),
     clips: foundAgain(
       before?.clips ?? [],
       result.moments.map((moment) => {
@@ -196,10 +198,10 @@ async function keepFound(userId: string | undefined, request: Pick<ScanRequest, 
   };
   await saveStream(userId, stream).catch(() => {});
   track("clips_found", { count: stream.clips.filter((clip) => !before?.clips.includes(clip)).length, ...(result.listened ? { said: result.listened.found } : {}), ...(result.chatAsked ? { typed: result.chatAsked } : {}) });
-  if (before && !result.moments.length) toast(t("No new clips were found"), { description: stream.video.title });
+  if (scanned && !result.moments.length) toast(t("No new clips were found"), { description: stream.video.title });
   // A scan joined after a reload no longer knows it was a rescan, but a rescanned stream was saved before.
-  if (!before && result.moments.length) setJustFoundStream(userId, stream.video.id);
-  if (page) page(stream, !queue().length, result.moments.length > 0);
+  if (!scanned && result.moments.length) setJustFoundStream(userId, stream.video.id);
+  if (page) page(stream, result.moments.length > 0);
   else if (result.moments.length) {
     setReadyStream(stream.video.id);
     toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });

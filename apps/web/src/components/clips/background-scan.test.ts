@@ -38,10 +38,12 @@ vi.mock("@/lib/stream-clips", () => ({
       asked.push(answer);
     }),
 }));
-vi.mock("somoto", () => ({ toast: Object.assign(() => {}, { error: () => {} }) }));
+const toasts: string[] = [];
+vi.mock("somoto", () => ({ toast: Object.assign((said: string) => void toasts.push(said), { error: () => {} }) }));
 vi.mock("@/lib/analytics", () => ({ track: () => {} }));
+let before: { video: { id: string }; unscanned?: true; clips: object[]; createdAt: number }[] = [];
 vi.mock("@/lib/clip-studio", () => ({
-  loadStreams: async () => [],
+  loadStreams: async () => before,
   saveStream: async (_user: string, stream: (typeof saved)[number]) => void saved.push(stream),
   clipFromMoment: (moment: unknown) => moment,
   foundAgain: (before: unknown[], found: unknown[]) => [...before, ...found],
@@ -53,17 +55,27 @@ vi.mock("@/lib/clip-templates", () => ({
   loadClipTemplates: () => {},
   applyLook: (clip: unknown) => clip,
   applyStylePicks: (clip: object, picks: unknown) => ({ ...clip, picks }),
-  scanSettings: () => ({ streamer: "", channel: "", about: "", writing: "", language: "", captions: "neon", title: "heavy" }),
+  scanSettings: () => ({ streamer: "", channel: "", about: "she/her", writing: "Hype", language: "de", captions: "neon", title: "heavy" }),
 }));
 vi.mock("@/lib/i18n", () => ({ t: (text: string) => text }));
 vi.mock("@/lib/scan-pace", () => ({ learnPace: () => {} }));
-vi.mock("./clip-templates", () => ({ templateForNewClips: () => null }));
-vi.mock("./scan-ready", () => ({ setJustFoundStream: () => {}, setReadyStream: () => {}, openReadyStream: () => {} }));
+const template = vi.fn<() => object | null>(() => null);
+vi.mock("./clip-templates", () => ({ templateForNewClips: () => template() }));
+const justFound = vi.fn();
+vi.mock("./scan-ready", () => ({ setJustFoundStream: (_user: string, id: string) => justFound(id), setReadyStream: () => {}, openReadyStream: () => {} }));
 
-const { followQueue, queuedScans, runningScan, scanFailure, scanStarting, startScan, stopScan } = await import("./background-scan");
+const { followQueue, queuedScans, runningScan, scanChoices, scanFailure, scanStarting, startScan, stopScan } = await import("./background-scan");
 
 const request = { link: "https://www.twitch.tv/videos/1", clipWords: [], chatCommands: [] };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("scanChoices", () => {
+  it("starts new clips with the styles used last, unless a template is set for them, and leaves out a voice, language and notes picked in earlier versions", () => {
+    expect(scanChoices("u1", true)).toEqual({ writing: { own: true }, styles: { captions: "neon", title: "heavy" } });
+    template.mockReturnValueOnce({ name: "Mine" });
+    expect(scanChoices("u1")).toEqual({ writing: {} });
+  });
+});
 
 describe("startScan", () => {
   it("shows a refused scan as starting, never as running", async () => {
@@ -129,6 +141,36 @@ describe("startScan", () => {
     expect(saved.map((stream) => stream.clips.map((clip) => clip.picks))).toEqual([[{ captions: "yellow", title: "comic" }]]);
     expect(server.removed).toEqual(["q1"]);
     expect(runningScan()).toBeNull();
+  });
+});
+
+describe("a stream opened before its first scan", () => {
+  const scanOf = async (moments: object[]) => {
+    asked.length = saved.length = toasts.length = 0;
+    justFound.mockClear();
+    server.scans = { scan: null, queue: [], found: [] };
+    const done = startScan("u1", request);
+    await settle();
+    asked[0].accept();
+    asked[0].finish({ video: { id: "1" }, moments });
+    await done;
+  };
+
+  it("counts as found for the first time, keeps the clips made by hand, and is a rescan only after that", async () => {
+    before = [{ video: { id: "1" }, unscanned: true, clips: [{ title: "Mine" }], createdAt: 5 }];
+    await scanOf([]);
+    expect(toasts).toEqual([]);
+    await scanOf([{ title: "No way" }]);
+    expect(justFound).toHaveBeenCalledWith("1");
+    expect(saved[0]).toMatchObject({ clips: [{ title: "Mine" }, { title: "No way" }], createdAt: 5 });
+    expect(saved[0]).not.toHaveProperty("unscanned");
+
+    before = [{ video: { id: "1" }, clips: [], createdAt: 5 }];
+    await scanOf([{ title: "No way" }]);
+    expect(justFound).not.toHaveBeenCalled();
+    await scanOf([]);
+    expect(toasts).toEqual(["No new clips were found"]);
+    before = [];
   });
 });
 
