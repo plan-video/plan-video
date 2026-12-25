@@ -23,8 +23,14 @@ export const WEEKDAY_NAMES = [msg("Monday"), msg("Tuesday"), msg("Wednesday"), m
 export const WEEKDAY_SHORT = [msg("Mon"), msg("Tue"), msg("Wed"), msg("Thu"), msg("Fri"), msg("Sat"), msg("Sun")];
 
 export const ENOUGH_POSTS = 5;
+/** Under this many views in all, which hour did best is down to chance. */
+export const ENOUGH_VIEWS = 100;
 
-function median(values: readonly number[]) {
+export function tellsTimes(posts: readonly AnalyticsPost[]) {
+  return posts.length >= ENOUGH_POSTS && totals(posts).views >= ENOUGH_VIEWS;
+}
+
+export function median(values: readonly number[]) {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = sorted.length >> 1;

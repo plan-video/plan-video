@@ -10,11 +10,11 @@ Choose when each post goes out. plan.video's servers send it at that time, so yo
 | **Date and time** | The post is sent at the time you pick. |
 | **Repeat** | The post goes out again and again, as below. |
 
-To send a post straight away, click **Post now**. On the Free plan, it counts toward your 10 posts a month like any other post.
+To send a post straight away, click the arrow beside **Schedule** and choose **Post now**. On the Free plan, it counts toward your 10 posts a month like any other post.
 
 ## Auto-schedule
 
-Auto-schedule is your posting queue. Set the days and times you usually post once, and each new post can take the next free time. Open **Auto-schedule** at the bottom of the sidebar to see your week, or switch to **List**. You can also click **Set up Auto-schedule** in a new post. Use **Add times** to add a time to several days at once, or the **+** under a day to add one there. Each time shows the next date it's open; click it to write the post that fills it. **Taken** means posts, including drafts and paused series, hold that time for the next 2 months; click it to see them in the calendar.
+Auto-schedule is your posting queue. Set the days and times you usually post once, and each new post can take the next free time. Open **Auto-schedule** under **Calendar** in the sidebar to see your week, or switch to **List**. You can also click **Set up Auto-schedule** in a new post. Use **Add times** to add a time to several days at once, click the week where you want one, or use the **+** beside a day to pick an exact time. **Next up** lists the next free times. Each time shows the next date it's open; click it to write the post that fills it. **Taken** means posts, including drafts and paused series, hold that time for the next 2 months; click it to see them in the calendar.
 
 ## Repeating posts
 
