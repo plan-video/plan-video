@@ -36,6 +36,7 @@ import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
 import { SegmentedIconTabs } from "@/components/ui/segmented-icon-tabs";
 import { SliderInput } from "@/components/ui/slider-input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { getEditHistory } from "@/engine/history";
 import { useEditor } from "@/engine/hooks";
 import { useLibrary } from "@/engine/library";
 import {
@@ -59,6 +60,13 @@ type Tab = "looks" | "adjust" | "wheels";
 // Kept, so the panel opens where it was left.
 const [lastTab, setLastTab] = createSignal<Tab>("looks");
 
+/** The tab holding a slider or wheel by this label. */
+export function openGradeTab(label: string): void {
+  if (SLIDER_GROUPS.some((group) => group.sliders.some((slider) => slider.label === label))) setLastTab("adjust");
+  else if (WHEEL_OPTIONS.some((wheel) => wheel.label === label)) setLastTab("wheels");
+  else setLastTab("looks");
+}
+
 const STILL = "/site/surf.webp";
 
 /** Whether two grades say the same, neutral values aside. */
@@ -74,9 +82,7 @@ type GradePanelProps = {
 };
 
 export function GradePanel(props: GradePanelProps) {
-  const world = useWorld();
   const editor = useEditor();
-  const library = useLibrary();
 
   const trait = useTrait(() => props.grade, Grade);
   const hidden = useHas(() => props.grade, Hidden);
@@ -85,28 +91,6 @@ export function GradePanel(props: GradePanelProps) {
   const set = (key: keyof GradeValues, value: number | string) => {
     if (values()[key] !== value) editor.editProperty(props.grade, key, value);
   };
-
-  /** What `next` leaves out goes back to neutral. */
-  const apply = (next: Partial<GradeValues>) => {
-    for (const key of GRADE_KEYS) set(key, next[key] ?? NEUTRAL_GRADE[key]);
-  };
-
-  const previewAsset = createMemo((): ThumbnailAsset | undefined => {
-    const lib = library();
-    if (!lib) return undefined;
-    for (const entity of getEntityTree(world, props.target)) {
-      const id = entity.get(AssetId)?.value;
-      const asset = id ? lib.get(id) : undefined;
-      if (asset && (asset.mimeType.startsWith("video") || asset.mimeType.startsWith("image"))) return asset;
-    }
-    return undefined;
-  });
-
-  const tabs = [
-    { value: "looks" as const, label: t("Looks") },
-    { value: "adjust" as const, label: t("Adjust") },
-    { value: "wheels" as const, label: t("Wheels") },
-  ];
 
   return (
     <FloatingInspector open anchorRef={props.anchorRef} width={296}>
@@ -136,32 +120,71 @@ export function GradePanel(props: GradePanelProps) {
         </div>
       </FloatingInspectorHeader>
       <FloatingInspectorSeparator />
-      <div class="px-4 pt-3">
-        <SegmentedIconTabs value={lastTab} onChange={setLastTab} items={tabs} />
-      </div>
+      <GradeTabs class="px-4 pt-3" />
       <FloatingInspectorContent class="flex max-h-[min(560px,70vh)] flex-col gap-4 overflow-y-auto p-4">
-        <Show when={lastTab() === "looks"}>
-          <LooksTab values={values()} asset={previewAsset()} set={set} apply={apply} />
-        </Show>
-        <Show when={lastTab() === "adjust"}>
-          <AdjustTab values={values()} set={set} />
-        </Show>
-        <Show when={lastTab() === "wheels"}>
-          <WheelsTab values={values()} set={set} />
-        </Show>
-        <div class="flex justify-end">
-          <Button
-            variant="ghost"
-            size="small"
-            class="text-muted-foreground"
-            disabled={sameGrade(values(), NEUTRAL_GRADE)}
-            onClick={() => apply(NEUTRAL_GRADE)}
-          >
-            {t("Reset")}
-          </Button>
-        </div>
+        <GradeControls values={values()} target={props.target} set={set} />
       </FloatingInspectorContent>
     </FloatingInspector>
+  );
+}
+
+export function GradeTabs(props: { class?: string }) {
+  const tabs = [
+    { value: "looks" as const, label: t("Looks") },
+    { value: "adjust" as const, label: t("Adjust") },
+    { value: "wheels" as const, label: t("Wheels") },
+  ];
+  return (
+    <div class={props.class}>
+      <SegmentedIconTabs value={lastTab} onChange={setLastTab} items={tabs} />
+    </div>
+  );
+}
+
+/** What the open one of `GradeTabs` sets, with the tiles drawn on the target's own picture. */
+export function GradeControls(props: TabProps & { target: Entity }) {
+  const world = useWorld();
+  const library = useLibrary();
+
+  /** What `next` leaves out goes back to neutral. */
+  const apply = (next: Partial<GradeValues>) => {
+    for (const key of GRADE_KEYS) props.set(key, next[key] ?? NEUTRAL_GRADE[key]);
+  };
+
+  const previewAsset = createMemo((): ThumbnailAsset | undefined => {
+    const lib = library();
+    if (!lib) return undefined;
+    for (const entity of getEntityTree(world, props.target)) {
+      const id = entity.get(AssetId)?.value;
+      const asset = id ? lib.get(id) : undefined;
+      if (asset && (asset.mimeType.startsWith("video") || asset.mimeType.startsWith("image"))) return asset;
+    }
+    return undefined;
+  });
+
+  return (
+    <>
+      <Show when={lastTab() === "looks"}>
+        <LooksTab values={props.values} asset={previewAsset()} set={props.set} apply={apply} />
+      </Show>
+      <Show when={lastTab() === "adjust"}>
+        <AdjustTab values={props.values} set={props.set} />
+      </Show>
+      <Show when={lastTab() === "wheels"}>
+        <WheelsTab values={props.values} set={props.set} />
+      </Show>
+      <div class="flex justify-end">
+        <Button
+          variant="ghost"
+          size="small"
+          class="text-xs text-muted-foreground"
+          disabled={sameGrade(props.values, NEUTRAL_GRADE)}
+          onClick={() => apply(NEUTRAL_GRADE)}
+        >
+          {t("Reset")}
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -171,7 +194,6 @@ type TabProps = {
 };
 
 function LooksTab(props: TabProps & { asset?: ThumbnailAsset; apply(next: Partial<GradeValues>): void }) {
-  const library = useLibrary();
   const [naming, setNaming] = createSignal<{ id?: string; name: string } | null>(null);
 
   const withLook = (look: string): GradeValues => ({ ...props.values, look, lookAmount: props.values.look ? props.values.lookAmount : 100 });
@@ -200,20 +222,16 @@ function LooksTab(props: TabProps & { asset?: ThumbnailAsset; apply(next: Partia
   return (
     <>
       <PresetGrid columns={3}>
-        <PresetTile label={t("No look")} aspect="4 / 3" selected={!props.values.look} onClick={() => pickLook("")}>
-          {() => <GradePreview values={withLook("")} asset={props.asset} cache={library()?.cache} />}
-        </PresetTile>
+        <GradeTile label={t("No look")} values={withLook("")} asset={props.asset} selected={!props.values.look} onClick={() => pickLook("")} />
         <For each={LOOK_OPTIONS}>
           {(option) => (
-            <PresetTile
+            <GradeTile
               label={t(option.label)}
-              title={t(option.label)}
-              aspect="4 / 3"
+              values={withLook(option.id)}
+              asset={props.asset}
               selected={props.values.look === option.id}
               onClick={() => pickLook(option.id)}
-            >
-              {() => <GradePreview values={withLook(option.id)} asset={props.asset} cache={library()?.cache} />}
-            </PresetTile>
+            />
           )}
         </For>
       </PresetGrid>
@@ -234,7 +252,7 @@ function LooksTab(props: TabProps & { asset?: ThumbnailAsset; apply(next: Partia
         <div class="flex h-7 items-center justify-between">
           <span class="text-xs font-450">{t("Saved grades")}</span>
           <Show when={canSaveGradePresets() && !naming()}>
-            <Button variant="ghost" size="small" class="text-muted-foreground" onClick={startSave}>
+            <Button variant="ghost" size="small" class="text-xs text-muted-foreground" onClick={startSave}>
               {t("Save grade")}
             </Button>
           </Show>
@@ -263,7 +281,7 @@ function LooksTab(props: TabProps & { asset?: ThumbnailAsset; apply(next: Partia
                   }
                 }}
               />
-              <Button type="submit" size="small" disabled={!current().name.trim()}>
+              <Button type="submit" size="small" class="text-xs" disabled={!current().name.trim()}>
                 {current().id ? t("Rename") : t("Save")}
               </Button>
             </form>
@@ -297,15 +315,12 @@ function SavedGradeTile(props: {
   onApply(): void;
   onRename(): void;
 }) {
-  const library = useLibrary();
   const values = createMemo((): GradeValues => ({ ...NEUTRAL_GRADE, ...props.preset.grade }));
 
   return (
     <ContextMenu>
       <ContextMenuTrigger>
-        <PresetTile label={props.preset.name} title={props.preset.name} aspect="4 / 3" selected={props.selected} onClick={props.onApply}>
-          {() => <GradePreview values={values()} asset={props.asset} cache={library()?.cache} />}
-        </PresetTile>
+        <GradeTile label={props.preset.name} values={values()} asset={props.asset} selected={props.selected} onClick={props.onApply} />
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={props.onApply}>{t("Apply")}</ContextMenuItem>
@@ -339,6 +354,7 @@ function AdjustTab(props: TabProps) {
 }
 
 function WheelsTab(props: TabProps) {
+  const history = getEditHistory(useWorld());
   const setWheel = (wheel: GradeWheel, hue: number, amount: number) => {
     props.set(`${wheel}Hue`, hue);
     props.set(`${wheel}Amount`, amount);
@@ -354,6 +370,8 @@ function WheelsTab(props: TabProps) {
             hue={props.values[`${option.wheel}Hue`]}
             amount={props.values[`${option.wheel}Amount`]}
             onChange={(hue, amount) => setWheel(option.wheel, hue, amount)}
+            onDragStart={() => history.beginGesture()}
+            onDragEnd={() => history.endGesture()}
             onReset={() => setWheel(option.wheel, 0, 0)}
           />
           <div class="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -399,6 +417,18 @@ function GradeSlider(props: {
         onChange={props.onChange}
       />
     </div>
+  );
+}
+
+function GradeTile(props: { label: string; values: GradeValues; asset?: ThumbnailAsset; selected: boolean; onClick(): void }) {
+  const library = useLibrary();
+  // Made once: PresetTile redraws on hover, and a new thumbnail is black until it loads.
+  const picture = <GradePreview values={props.values} asset={props.asset} cache={library()?.cache} />;
+
+  return (
+    <PresetTile label={props.label} title={props.label} aspect="4 / 3" selected={props.selected} onClick={() => props.onClick()}>
+      {() => picture}
+    </PresetTile>
   );
 }
 

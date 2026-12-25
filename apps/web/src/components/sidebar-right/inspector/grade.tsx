@@ -45,6 +45,12 @@ const NO_GRADES: Entity[] = [];
 
 const isMedia = (paint: PaintType | undefined) => paint === PaintType.VIDEO || paint === PaintType.IMAGE;
 
+export function isGradable(node: Entity): boolean {
+  if (isScene(node) || isGroup(node) || isAdjustmentLayer(node)) return true;
+  if (isMedia(getIntrinsicPaint(node))) return true;
+  return (node.get(Cache)?.fills ?? []).some((fill) => isMedia(fill.get(Paint)?.value));
+}
+
 export function GradeSettings(props: { selection: Entity[] }) {
   const editor = useEditor();
   const auth = useAuth();
@@ -55,12 +61,7 @@ export function GradeSettings(props: { selection: Entity[] }) {
   let anchorRef!: HTMLDivElement;
   const [open, setOpen] = createSignal(false);
 
-  const gradable = useDerived(() => {
-    const node = entity();
-    if (isScene(node) || isGroup(node) || isAdjustmentLayer(node)) return true;
-    if (isMedia(getIntrinsicPaint(node))) return true;
-    return (node.get(Cache)?.fills ?? []).some((fill) => isMedia(fill.get(Paint)?.value));
-  });
+  const gradable = useDerived(() => isGradable(entity()));
 
   // Cache is derived state, written without change events.
   const grades = useDerived(() => entity().get(Cache)?.grades ?? NO_GRADES);
