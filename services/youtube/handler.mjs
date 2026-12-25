@@ -223,26 +223,101 @@ function count(value) {
   return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
-export async function analyticsFor(accessToken, startDate, endDate, videoId) {
-  const report = (fields) => {
-    const url = new URL(REPORTS_URL);
-    url.searchParams.set("ids", "channel==MINE");
-    url.searchParams.set("startDate", startDate);
-    url.searchParams.set("endDate", endDate);
-    url.searchParams.set("metrics", "views,likes,comments");
-    for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
-    return googleGet(url, accessToken);
+function channelReport(accessToken, startDate, endDate, fields) {
+  const url = new URL(REPORTS_URL);
+  url.searchParams.set("ids", "channel==MINE");
+  url.searchParams.set("startDate", startDate);
+  url.searchParams.set("endDate", endDate);
+  url.searchParams.set("metrics", "views,likes,comments");
+  for (const [key, value] of Object.entries(fields)) url.searchParams.set(key, value);
+  return googleGet(url, accessToken);
+}
+
+const BY_VIDEO = { dimensions: "video", sort: "-views", maxResults: "200" };
+const MOST_SEARCHES = 10;
+
+const rowsOf = (found) => (found.payload?.rows ?? []).filter(Array.isArray);
+/** A report the page can do without: YouTube keeps some back while a video has few views. */
+const spare = (report) => report.then(rowsOf, () => []);
+/** Null when nobody watched. Over 1 when people watched parts again. */
+const share = (value) => (Number.isFinite(value) && value > 0 ? Math.round(value * 10) / 1000 : null);
+
+async function foundThrough(accessToken, startDate, endDate, videoId) {
+  const only = videoId ? `video==${videoId}` : "";
+  const report = (fields) => spare(channelReport(accessToken, startDate, endDate, { metrics: "views", sort: "-views", ...fields }));
+  const [sources, searches] = await Promise.all([
+    report({ dimensions: "insightTrafficSourceType", ...(only ? { filters: only } : {}) }),
+    // YouTube refuses this one without a limit of 25 or less.
+    report({ dimensions: "insightTrafficSourceDetail", filters: ["insightTrafficSourceType==YT_SEARCH", only].filter(Boolean).join(";"), maxResults: "25" }),
+  ]);
+  const named = (rows, key) => rows.filter((row) => typeof row[0] === "string" && row[0].trim() && count(row[1])).map(([name, views]) => ({ [key]: name.trim(), views: count(views) }));
+  return { sources: named(sources, "type"), searches: named(searches, "words").slice(0, MOST_SEARCHES) };
+}
+
+/** What each video drew in these days alone, whenever it was posted, and how people found them. `analyticsFor` gives a video's totals to date. */
+export async function countedFor(accessToken, startDate, endDate) {
+  const [byVideo, found] = await Promise.all([
+    channelReport(accessToken, startDate, endDate, { ...BY_VIDEO, metrics: "views,likes,comments,averageViewPercentage" }),
+    foundThrough(accessToken, startDate, endDate),
+  ]);
+  if (byVideo.error) return { error: byVideo.error };
+  return {
+    counted: rowsOf(byVideo)
+      .filter((row) => typeof row[0] === "string")
+      .map(([id, views, likes, comments, watched]) => ({ id, views: count(views), likes: count(likes), comments: count(comments), watched: share(watched) })),
+    ...found,
   };
-  const [byDay, byVideo] = await Promise.all([
-    report({ dimensions: "day", sort: "day", ...(videoId ? { filters: `video==${videoId}` } : {}) }),
-    videoId ? { payload: { rows: [] } } : report({ dimensions: "video", sort: "-views", maxResults: "200" }),
+}
+
+/** `PT1H2M3S`, as YouTube writes a video's length. */
+function secondsOf(duration) {
+  const [, days, hours, minutes, seconds] = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(duration ?? "") ?? [];
+  return Number(days ?? 0) * 86_400 + Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + Number(seconds ?? 0);
+}
+
+/** How people found one video, and how long they stayed. */
+async function audienceFor(accessToken, startDate, endDate, videoId) {
+  const filters = `video==${videoId}`;
+  const details = new URL("https://www.googleapis.com/youtube/v3/videos");
+  details.searchParams.set("part", "contentDetails");
+  details.searchParams.set("id", videoId);
+  const [found, curve, watched, length] = await Promise.all([
+    foundThrough(accessToken, startDate, endDate, videoId),
+    spare(channelReport(accessToken, startDate, endDate, { dimensions: "elapsedVideoTimeRatio", metrics: "audienceWatchRatio", filters })),
+    spare(channelReport(accessToken, startDate, endDate, { metrics: "averageViewPercentage", filters })),
+    googleGet(details, accessToken).then(
+      (answer) => secondsOf(answer.payload?.items?.[0]?.contentDetails?.duration),
+      () => 0,
+    ),
+  ]);
+  return {
+    ...found,
+    curve: curve.filter(([at, left]) => Number.isFinite(at) && Number.isFinite(left)).map(([at, left]) => ({ at, left })),
+    seconds: length,
+    watched: share(watched[0]?.[0]),
+  };
+}
+
+export async function analyticsFor(accessToken, startDate, endDate, videoId) {
+  const report = (fields) => channelReport(accessToken, startDate, endDate, fields);
+  const [byDay, byVideo, audience] = await Promise.all([
+    report({ dimensions: "day", sort: "day", ...(videoId ? { filters: `video==${videoId}` } : { metrics: "views,likes,comments,subscribersGained,subscribersLost" }) }),
+    videoId ? {} : report(BY_VIDEO),
+    videoId ? audienceFor(accessToken, startDate, endDate, videoId) : undefined,
   ]);
   if (byDay.error) return { error: byDay.error };
   if (byVideo.error) return { error: byVideo.error };
 
   const days = (byDay.payload?.rows ?? [])
     .filter((row) => Array.isArray(row) && typeof row[0] === "string")
-    .map(([date, views, likes, comments]) => ({ date, views: count(views), likes: count(likes), comments: count(comments) }));
+    .map(([date, views, likes, comments, gained, lost]) => ({
+      date,
+      views: count(views),
+      likes: count(likes),
+      comments: count(comments),
+      ...(videoId ? {} : { subscribers: count(gained) - count(lost) }),
+    }));
+  if (videoId) return { days, videos: [], audience };
 
   // The report only names videos that drew views, a day or two late, so the newest uploads are
   // added too, with the live totals YouTube shows on each video.
@@ -251,7 +326,7 @@ export async function analyticsFor(accessToken, startDate, endDate, videoId) {
       .filter((row) => Array.isArray(row) && typeof row[0] === "string")
       .map(([id, views, likes, comments]) => [id, { views: count(views), likes: count(likes), comments: count(comments) }]),
   );
-  const ids = videoId ? [] : [...new Set([...(await recentUploads(accessToken)), ...stats.keys()])];
+  const ids = [...new Set([...(await recentUploads(accessToken)), ...stats.keys()])];
   const details = new Map();
   for (let start = 0; start < ids.length; start += 50) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");

@@ -5,7 +5,7 @@
 
 import { memberFor, pageNumbers } from "../linkedin/handler.mjs";
 import { creatorFor, profileFor, videosFor } from "../tiktok/handler.mjs";
-import { analyticsFor, analyticsProblem, channelFor, longUploadsFor } from "../youtube/handler.mjs";
+import { analyticsFor, analyticsProblem, channelFor, countedFor, longUploadsFor } from "../youtube/handler.mjs";
 
 import { connectWithin } from "./accounts.mjs";
 import { PublishError, Refused } from "./errors.mjs";
@@ -510,7 +510,9 @@ export function createApi({ env, vault, worker, users, kick, bluesky, limits, pl
       const login = await vault.fresh(scope.actor, connectionId);
       if (login.platform !== "youtube") throw new Refused(400, "That isn't a YouTube channel.");
       const result = analytics
-        ? await analyticsFor(login.session.accessToken, startDate, endDate, videoId)
+        ? body.counted === true
+          ? await countedFor(login.session.accessToken, startDate, endDate)
+          : await analyticsFor(login.session.accessToken, startDate, endDate, videoId)
         : path.endsWith("/long-uploads")
           ? await longUploadsFor(login.session.accessToken)
           : await channelFor(login.session.accessToken);
