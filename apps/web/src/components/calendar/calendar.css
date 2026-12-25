@@ -3,16 +3,15 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 .cal-chip {
-  background-color: var(--plane-layer-2);
-  border-color: var(--plane-border-subtle-1);
+  background-color: var(--plane-layer-3);
+  border-color: transparent;
   transition:
     background-color 120ms ease-out,
     border-color 120ms ease-out;
 }
 
 .cal-chip:hover {
-  background-color: var(--plane-layer-2-hover);
-  border-color: var(--plane-border-strong);
+  background-color: var(--plane-layer-3-hover);
 }
 
 .cal-chip-bar {
@@ -24,7 +23,7 @@
 }
 
 .cal-chip-title {
-  font-size: 13px;
+  font-size: 12px;
   line-height: 16px;
   font-weight: var(--font-weight-medium);
   color: var(--plane-text-primary);

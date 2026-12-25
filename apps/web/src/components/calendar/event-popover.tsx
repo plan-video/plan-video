@@ -746,7 +746,7 @@ function AccountRows(props: { post: StoredEvent }) {
         const outcome = () => outcomeOf(props.post, row, run());
         const name = () => (row.account && accountLabel(row.account)) || platformName(row.platform);
         return (
-          <DetailRow leading={row.account ? <AccountAvatar account={row.account} bare class="size-5" /> : <PlatformLogo id={row.platform as PlatformId} bare class="rounded-md" />}>
+          <DetailRow leading={row.account ? <AccountAvatar account={row.account} class="size-5" /> : <PlatformLogo id={row.platform as PlatformId} class="rounded-md" />}>
             <div class="flex min-w-0 items-center justify-between gap-3">
               <p class="min-w-0 truncate text-foreground" title={row.account ? platformName(row.platform) : undefined}>
                 {name()}

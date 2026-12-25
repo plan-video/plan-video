@@ -141,10 +141,10 @@ export function MonthBoard(props: MonthBoardProps) {
   return (
     <section class="min-h-0 flex-1 overflow-auto overscroll-contain">
       <div class="grid min-h-full min-w-[46rem] select-none [grid-template-rows:auto_1fr]">
-        <div class="sticky top-0 z-20 grid grid-cols-7 border-y border-(--plane-border-subtle) bg-(--plane-layer-1)">
+        <div class="sticky top-0 z-20 grid grid-cols-7 border-b border-(--plane-border-subtle) bg-background">
           <For each={WEEKDAYS()}>
             {(weekday) => (
-              <div class="@container flex h-9 items-center border-r border-(--plane-border-subtle) px-2.5 text-xs font-medium text-(--plane-text-tertiary) last:border-r-0">
+              <div class="@container flex h-9 items-center px-2.5 text-xs font-medium text-(--plane-text-tertiary)">
                 <span class="whitespace-nowrap @[4.5rem]:hidden">{weekday.short}</span>
                 <span class="hidden whitespace-nowrap @[4.5rem]:inline">{weekday.full}</span>
               </div>
@@ -165,10 +165,8 @@ export function MonthBoard(props: MonthBoardProps) {
               return (
                 <div
                   class={cn(
-                    "group relative flex min-w-0 flex-col border-b border-r border-border-strong p-1",
+                    "group relative flex min-w-0 flex-col border-b border-r border-(--plane-border-subtle) p-1",
                     !expanded() && "overflow-hidden",
-                    isToday() && "bg-(--plane-fill-faint)",
-                    outside() && !isToday() && "bg-(--plane-fill-recessed)",
                   )}
                 >
                   <button

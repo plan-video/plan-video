@@ -110,20 +110,24 @@ function StatusFilter() {
     ...(approvalCount() || statusFilter() === "approval" ? [{ label: msg("Needs approval"), value: "approval" as const }] : []),
     ...(failedCount() || statusFilter() === "failed" ? [{ label: msg("Failed"), value: "failed" as const }] : []),
   ];
-  const label = () => (statusFilter() === "all" ? t("All posts") : t(options().find((option) => option.value === statusFilter())?.label ?? "All posts"));
+  const filtered = () => statusFilter() !== "all";
+  const label = () => (!filtered() ? t("All posts") : t(options().find((option) => option.value === statusFilter())?.label ?? "All posts"));
 
   return (
     <DropdownMenu placement="bottom-end">
       <DropdownMenuTrigger
         as={PlaneButton}
-        variant={statusFilter() === "all" ? "ghost" : "tertiary"}
+        variant={filtered() ? "tertiary" : "ghost"}
         size="lg"
         aria-label={t("Post status: {status}", { status: label() })}
-        class="gap-1 pr-1.5"
+        title={label()}
+        class="min-w-7 gap-1 px-1.5"
       >
-        <PlaneIcon name="preferences" class="size-3.5 text-(--plane-text-placeholder)" />
-        {label()}
-        <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
+        <PlaneIcon name="preferences" class={cn(filtered() ? "size-3.5" : "size-4", "text-(--plane-text-tertiary)")} />
+        <Show when={filtered()}>
+          <span class="cap-centered">{label()}</span>
+          <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
+        </Show>
       </DropdownMenuTrigger>
       <DropdownMenuPortal>
         <DropdownMenuContent class="w-40">
@@ -145,7 +149,7 @@ function AccountChip() {
     const group = groupFilter();
     if (group) return { label: group.name, mark: <GroupLogos platforms={sortPlatforms(groupSelection(group).platforms as PlatformId[])} /> };
     const one = account();
-    return one ? { label: accountLabel(one), mark: <PlatformLogo id={one.platform as PlatformId} class="size-4 rounded-sm" bare /> } : null;
+    return one ? { label: accountLabel(one), mark: <PlatformLogo id={one.platform as PlatformId} class="size-4 rounded-sm" /> } : null;
   };
   return (
     <Show when={picked()}>
@@ -173,11 +177,10 @@ function CalendarHeader(props: { nav: CalendarNavigation }) {
 
   return (
     <DashboardPageHeader
+      onlyPhoneCrumbs
       nav={
-        <div class="ml-1 flex min-w-0 items-center gap-0.5 max-md:hidden">
-          <PlaneButton variant="secondary" size="lg" class="mr-1" aria-keyshortcuts="T" onClick={() => props.nav.go(props.nav.today())}>
-            {t("Today")}
-          </PlaneButton>
+        <div class="flex min-w-0 items-center gap-0.5 max-md:hidden">
+          <MonthJump nav={props.nav} />
           <button
             type="button"
             class={arrow}
@@ -196,7 +199,9 @@ function CalendarHeader(props: { nav: CalendarNavigation }) {
           >
             <PlaneIcon name="chevron-right" class="size-4" />
           </button>
-          <MonthJump nav={props.nav} />
+          <PlaneButton variant="ghost" size="lg" aria-keyshortcuts="T" onClick={() => props.nav.go(props.nav.today())}>
+            {t("Today")}
+          </PlaneButton>
         </div>
       }
     >
@@ -226,7 +231,7 @@ function MonthJump(props: { nav: CalendarNavigation }) {
     <Popover placement="bottom-start" open={open()} onOpenChange={setOpen}>
       <PopoverTrigger
         type="button"
-        class="ml-1 flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-sm leading-5 font-medium text-(--plane-text-primary) outline-none press hover:bg-accent focus-ring data-expanded:bg-accent"
+        class="flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-sm leading-5 font-semibold text-(--plane-text-primary) outline-none press hover:bg-accent focus-ring data-expanded:bg-accent"
       >
         <span class="truncate">{formatMonth(props.nav.date())}</span>
         <PlaneIcon name="chevron-down" class="size-3.5 shrink-0 text-(--plane-text-placeholder)" />

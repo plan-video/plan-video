@@ -6,7 +6,7 @@ import { useSearchParams } from "@solidjs/router";
 import { For, Show, createEffect, createMemo, type JSX } from "solid-js";
 
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
-import { DashboardSidebarSection, dashboardNavItemClass } from "@/components/dashboard/sidebar";
+import { DashboardAllAccounts, DashboardSidebarSection, dashboardNavItemClass } from "@/components/dashboard/sidebar";
 import { AccountAvatar, namesRepeat } from "@/components/publish/account-avatar";
 import { GroupLogos } from "@/components/publish/account-group-picker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -60,45 +60,46 @@ export function CalendarAccounts() {
     <DashboardSidebarSection
       title={t("Accounts")}
       action={
-        <Tooltip>
-          <TooltipTrigger
-            as="button"
-            type="button"
-            aria-label={t("Connect an account")}
-            class="grid size-6 place-items-center rounded-md text-(--plane-text-placeholder) outline-none press hover:bg-accent hover:text-(--plane-text-primary) focus-ring"
-            onClick={openConnections}
-          >
-            <PlaneIcon name="plus" class="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent>{t("Connect an account")}</TooltipContent>
-        </Tooltip>
+        <>
+          <Show when={accountFilter() || groupFilter()}>
+            <DashboardAllAccounts onClick={() => setAccountFilter(null)} />
+          </Show>
+          <Tooltip>
+            <TooltipTrigger
+              as="button"
+              type="button"
+              aria-label={t("Connect an account")}
+              class="grid size-6 place-items-center rounded-md text-(--plane-text-placeholder) outline-none press hover:bg-accent hover:text-(--plane-text-primary) focus-ring"
+              onClick={openConnections}
+            >
+              <PlaneIcon name="plus" class="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>{t("Connect an account")}</TooltipContent>
+          </Tooltip>
+        </>
       }
     >
       <Show
         when={accounts().length}
         fallback={
           <button type="button" class={dashboardNavItemClass(false)} onClick={openConnections}>
-            <span class="flex min-w-0 items-center gap-1.5 py-px text-(--plane-text-tertiary)">
+            <span class="flex min-w-0 items-center gap-2 py-px text-(--plane-text-tertiary)">
               <PlaneIcon name="link" class="size-4" />
               <span class="truncate text-sm leading-5 font-medium">{t("Connect an account")}</span>
             </span>
           </button>
         }
       >
-        <div role="radiogroup" aria-label={t("Account")} class="flex flex-col gap-0.5">
-          <AccountRow
-            active={!accountFilter() && !groupFilter()}
-            label={t("All accounts")}
-            leading={<PlaneIcon name="calendar" class="size-4" />}
-            onClick={() => setAccountFilter(null)}
-          />
+        <div role="group" aria-label={t("Account")} class="flex flex-col gap-0.5">
           <For each={groups()}>
             {(group) => (
               <AccountRow
                 active={groupFilter()?.id === group.id}
                 label={group.name}
                 count={scheduled().get(group.id)}
-                leading={<GroupLogos stacked platforms={groupPlatforms(group)} />}
+                leading={<PlaneIcon name="layers" class="size-4 text-(--plane-text-tertiary)" />}
+                title={groupPlatforms(group).map((id) => socialPlatform(id).name).join(", ")}
+                trailing={<GroupLogos stacked platforms={groupPlatforms(group).slice(0, 3)} />}
                 onClick={() => setGroupFilter(groupFilter()?.id === group.id ? null : group.id)}
               />
             )}
@@ -110,7 +111,7 @@ export function CalendarAccounts() {
                 label={accountLabel(account)}
                 title={`${socialPlatform(account.platform as PlatformId).name}, ${accountLabel(account)}`}
                 count={scheduled().get(account.id)}
-                leading={<AccountAvatar account={account} logoOnly={byNetwork()} bare />}
+                leading={<AccountAvatar account={account} logoOnly={byNetwork()} />}
                 onClick={() => setAccountFilter(accountFilter() === account.id ? null : account.id)}
               />
             )}
@@ -121,20 +122,20 @@ export function CalendarAccounts() {
   );
 }
 
-function AccountRow(props: { active: boolean; label: string; title?: string; count?: number; leading: JSX.Element; onClick(): void }) {
+function AccountRow(props: { active: boolean; label: string; title?: string; count?: number; leading: JSX.Element; trailing?: JSX.Element; onClick(): void }) {
   return (
     <button
       type="button"
-      role="radio"
-      aria-checked={props.active}
+      aria-pressed={props.active}
       title={props.title}
       class={dashboardNavItemClass(props.active)}
       onClick={props.onClick}
     >
-      <span class="flex min-w-0 items-center gap-1.5 py-px">
+      <span class="flex min-w-0 flex-1 items-center gap-2 py-px">
         {props.leading}
         <span class="min-w-0 truncate text-sm leading-5 font-medium">{props.label}</span>
       </span>
+      {props.trailing}
       <Show when={props.count}>
         {(count) => (
           <span class="shrink-0 text-xxs font-medium tabular-nums text-(--plane-text-placeholder)" title={t("{count, plural, one {# scheduled} other {# scheduled}}", { count: count() })}>

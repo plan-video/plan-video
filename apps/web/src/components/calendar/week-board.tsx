@@ -114,6 +114,8 @@ export function WeekBoard(props: WeekBoardProps) {
     return map;
   });
 
+  const untimed = () => days().some((day) => allDayByDay().get(day)?.length);
+
   const gridTemplate = "var(--calendar-time-width) repeat(7, minmax(var(--calendar-day-width), 1fr))";
 
   const dayIndexAt = (clientX: number) => {
@@ -250,14 +252,14 @@ export function WeekBoard(props: WeekBoardProps) {
       class="min-h-0 flex-1 overflow-auto overscroll-contain [overflow-anchor:none]"
     >
       <div class="relative grid min-w-(--calendar-grid-width) select-none [--calendar-day-width:6.5rem] [--calendar-grid-width:calc(var(--calendar-time-width)+7*var(--calendar-day-width))] [--calendar-time-width:3.5rem] [grid-template-rows:auto_auto_auto]">
-        <div class="sticky top-0 z-30 col-start-1 row-start-1 grid border-y border-(--plane-border-subtle) bg-(--plane-layer-1)" style={{ "grid-template-columns": gridTemplate }}>
-          <div class="border-r border-border-strong" />
+        <div class="sticky top-0 z-30 col-start-1 row-start-1 grid border-b border-(--plane-border-subtle) bg-background" style={{ "grid-template-columns": gridTemplate }}>
+          <div class="border-r border-(--plane-border-subtle)" />
           <For each={days()}>
             {(day) => {
               const parts = () => formatDayParts(day);
               const isToday = () => day === today();
               return (
-                <div class={cn("group flex h-12 items-center gap-2 border-r border-border-strong px-2.5", isToday() && "bg-(--plane-fill-faint)")}>
+                <div class={cn("group flex h-10 items-center gap-2 border-r border-(--plane-border-subtle) px-2.5 last:border-r-0", isToday() && "bg-(--plane-fill-faint)")}>
                   <span class={cn("whitespace-nowrap text-xs", isToday() ? "text-foreground" : "text-muted-foreground")}>
                     {parts().weekdayShort}
                   </span>
@@ -283,54 +285,56 @@ export function WeekBoard(props: WeekBoardProps) {
           </For>
         </div>
 
-        <div class="sticky top-12 z-30 col-start-1 row-start-2 grid min-h-8 border-b border-border-strong bg-background" style={{ "grid-template-columns": gridTemplate }}>
-          <div class="border-r border-border-strong pr-2 pt-[11px] text-right text-xs leading-none text-muted-foreground">{t("No time")}</div>
-          <For each={days()}>
-            {(day) => {
-              const events = () => allDayByDay().get(day) ?? [];
-              const shown = () => (allDayOpen() ? events() : events().slice(0, 1));
-              const hidden = () => events().length - shown().length;
-              return (
-                <div class={cn("flex min-w-0 flex-col gap-0.5 border-r border-border-strong p-1", day === today() && "bg-(--plane-fill-faint)")}>
-                  <For each={shown()}>
-                    {(event) => (
-                      <button
-                        type="button"
-                        data-status={event.status}
-                        data-delivery={event.delivery || undefined}
-                        data-paused={event.paused || undefined}
-                        class={cn(chipClass, "relative w-full")}
-                        style={{ ...chipStyle(event.color), height: `${MIN_CHIP_HEIGHT}px` }}
-                        onPointerEnter={(pointer) => props.hover?.enter(event, pointer)}
-                        onPointerLeave={() => props.hover?.leave()}
-                        onClick={(click) => select(event, click.currentTarget)}
-                      >
-                        <PostChipBody event={event} />
+        <Show when={untimed()}>
+          <div class="sticky top-[41px] z-30 col-start-1 row-start-2 grid min-h-8 border-b border-(--plane-border-subtle) bg-background" style={{ "grid-template-columns": gridTemplate }}>
+            <div class="border-r border-(--plane-border-subtle) pr-2 pt-[11px] text-right text-xs leading-none text-muted-foreground">{t("No time")}</div>
+            <For each={days()}>
+              {(day) => {
+                const events = () => allDayByDay().get(day) ?? [];
+                const shown = () => (allDayOpen() ? events() : events().slice(0, 1));
+                const hidden = () => events().length - shown().length;
+                return (
+                  <div class={cn("flex min-w-0 flex-col gap-0.5 border-r border-(--plane-border-subtle) p-1 last:border-r-0", day === today() && "bg-(--plane-fill-faint)")}>
+                    <For each={shown()}>
+                      {(event) => (
+                        <button
+                          type="button"
+                          data-status={event.status}
+                          data-delivery={event.delivery || undefined}
+                          data-paused={event.paused || undefined}
+                          class={cn(chipClass, "relative w-full")}
+                          style={{ ...chipStyle(event.color), height: `${MIN_CHIP_HEIGHT}px` }}
+                          onPointerEnter={(pointer) => props.hover?.enter(event, pointer)}
+                          onPointerLeave={() => props.hover?.leave()}
+                          onClick={(click) => select(event, click.currentTarget)}
+                        >
+                          <PostChipBody event={event} />
+                        </button>
+                      )}
+                    </For>
+                    <Show when={hidden() > 0}>
+                      <button type="button" class={moreClass} onClick={() => setAllDayOpen(true)}>
+                        {t("{count, plural, one {+# more} other {+# more}}", { count: hidden() })}
                       </button>
-                    )}
-                  </For>
-                  <Show when={hidden() > 0}>
-                    <button type="button" class={moreClass} onClick={() => setAllDayOpen(true)}>
-                      {t("{count, plural, one {+# more} other {+# more}}", { count: hidden() })}
-                    </button>
-                  </Show>
-                  <Show when={allDayOpen() && events().length > 1}>
-                    <button type="button" class={moreClass} onClick={() => setAllDayOpen(false)}>
-                      {t("Show less")}
-                    </button>
-                  </Show>
-                </div>
-              );
-            }}
-          </For>
-        </div>
+                    </Show>
+                    <Show when={allDayOpen() && events().length > 1}>
+                      <button type="button" class={moreClass} onClick={() => setAllDayOpen(false)}>
+                        {t("Show less")}
+                      </button>
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
 
         <div ref={body} class="relative col-start-1 row-start-3 grid" style={{ "grid-template-columns": gridTemplate }}>
-          <div class="border-r border-border-strong">
+          <div class="border-r border-(--plane-border-subtle)">
             <Index each={HOURS}>
               {(hour) => (
-                <div class={cn("relative pr-2 text-right", hour() === 0 && "border-t border-border-strong")} style={{ height: `${HOUR_HEIGHT}px` }}>
-                  <span class="absolute right-2 top-1 text-xs tabular-nums text-muted-foreground">
+                <div class={cn("relative pr-2 text-right", hour() === 0 && "border-t border-(--plane-border-subtle)")} style={{ height: `${HOUR_HEIGHT}px` }}>
+                  <span class="absolute right-2 top-1 text-xxs tabular-nums text-(--plane-text-placeholder)">
                     {String(hour()).padStart(2, "0")}:00
                   </span>
                 </div>
@@ -377,7 +381,7 @@ export function WeekBoard(props: WeekBoardProps) {
               return (
                 <div
                   data-day-column
-                  class={cn("relative border-r border-border-strong", day === today() && "bg-(--plane-fill-faint)")}
+                  class={cn("relative border-r border-(--plane-border-subtle) last:border-r-0", day === today() && "bg-(--plane-fill-faint)")}
                   style={{ height: `${GRID_HEIGHT}px` }}
                   onPointerMove={(event) => {
                     const at = moveOrigin || resize() ? null : quarterAt(event);
@@ -392,7 +396,7 @@ export function WeekBoard(props: WeekBoardProps) {
                   <Index each={HOURS}>
                     {(hour) => (
                       <div
-                        class={cn("border-border", hour() !== (START_MINUTES / 60 + 23) % 24 && "border-b", hour() === 0 && "border-t border-t-border-strong")}
+                        class={cn("border-(--plane-fill-faint)", hour() !== (START_MINUTES / 60 + 23) % 24 && "border-b", hour() === 0 && "border-t border-t-(--plane-border-strong)")}
                         style={{ height: `${HOUR_HEIGHT}px` }}
                       />
                     )}
@@ -409,13 +413,6 @@ export function WeekBoard(props: WeekBoardProps) {
                       </span>
                     )}
                   </Show>
-                  <Show when={showNow() && topFor(nowMinutes()) > 0}>
-                    <div
-                      aria-hidden="true"
-                      class="pointer-events-none absolute inset-x-0 top-0 z-[1] bg-(--plane-fill-faint)"
-                      style={{ height: `${topFor(nowMinutes())}px` }}
-                    />
-                  </Show>
                   <Show when={showNow()}>
                     <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 z-20" style={{ top: `${topFor(nowMinutes())}px` }}>
                       <div class="relative h-px bg-primary/70">
@@ -425,7 +422,7 @@ export function WeekBoard(props: WeekBoardProps) {
                   </Show>
                   <span
                     aria-label={t("Next day, {date}", { date: formatDay(shiftDay(day, 1)) })}
-                    class="pointer-events-none absolute left-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-strong bg-background px-1.5 py-0.5 text-xs font-medium uppercase leading-none text-muted-foreground"
+                    class="pointer-events-none absolute left-1/2 z-[2] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap bg-background px-1.5 py-0.5 text-xxs font-medium leading-none text-(--plane-text-placeholder)"
                     style={{ top: `${MIDNIGHT_LINE}px` }}
                   >
                     {nextDay().weekdayShort} {nextDay().day}

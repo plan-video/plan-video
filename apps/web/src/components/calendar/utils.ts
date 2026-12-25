@@ -332,6 +332,29 @@ export function packDay(events: Pick<CalendarEvent, "duration" | "id" | "start">
   return placement;
 }
 
+/** Puts what starts within `length` minutes of each other side by side. `items` come in time order. */
+export function placeTimes(items: readonly { id: string; time: string }[], length: number) {
+  const places = new Map<string, { column: number; columns: number }>();
+  let group: string[] = [];
+  let ends: number[] = [];
+  const close = () => {
+    for (const id of group) places.get(id)!.columns = ends.length;
+    group = [];
+    ends = [];
+  };
+  for (const { id, time } of items) {
+    const start = timeToMinutes(time);
+    if (ends.every((end) => end <= start)) close();
+    const free = ends.findIndex((end) => end <= start);
+    const column = free === -1 ? ends.length : free;
+    ends[column] = start + length;
+    places.set(id, { column, columns: 1 });
+    group.push(id);
+  }
+  close();
+  return places;
+}
+
 export function snapMinutes(clientY: number, boundsTop: number) {
   const offset = Math.max(0, Math.min(GRID_HEIGHT, clientY - boundsTop));
   const raw = START_MINUTES + (offset / HOUR_HEIGHT) * 60;

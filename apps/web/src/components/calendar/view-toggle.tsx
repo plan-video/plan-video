@@ -17,7 +17,7 @@ const PAGES = [
 ] as const;
 
 export function CalendarViewToggle(props: { value: CalendarPage; onChange(page: CalendarPage): void }) {
-  return <PageToggle label={t("Calendar view")} options={PAGES} value={props.value} onChange={props.onChange} />;
+  return <PageToggle plain label={t("Calendar view")} options={PAGES} value={props.value} onChange={props.onChange} />;
 }
 
 /** Names no shortcut keys: in Preferences the calendar's keys do nothing. */

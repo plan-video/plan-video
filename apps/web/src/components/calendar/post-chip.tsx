@@ -17,8 +17,11 @@ export const chipClass =
 export const moreClass =
   "flex h-6 w-full items-center rounded-md pr-2 pl-3 text-xs text-(--plane-text-tertiary) outline-none transition-colors hover:bg-accent hover:text-(--plane-text-primary) focus-ring";
 
+/** Its border and the 3px around the picture, above and below. */
+const THUMB_INSET = 8;
+
 export function thumbHeight(chipHeight: number) {
-  return Math.min(Math.round(chipHeight) - 8, 72);
+  return Math.min(Math.round(chipHeight) - THUMB_INSET, 72);
 }
 
 type PostChipBodyProps = {
@@ -40,14 +43,17 @@ export function PostChipBody(props: PostChipBodyProps) {
 
   return (
     <>
-      <span aria-hidden="true" class="cal-chip-bar" />
+      {/* A picture says which post it is; one that failed keeps its red bar. */}
+      <Show when={!event().thumbnail || event().delivery === "failed"}>
+        <span aria-hidden="true" class={cn("cal-chip-bar", event().thumbnail && "@min-[7rem]:hidden")} />
+      </Show>
       <Show when={event().thumbnail}>
         {(src) => (
           <img
             src={src()}
             alt=""
             draggable={false}
-            class={cn("ml-2.5 shrink-0 rounded-[3px] object-cover @max-[7rem]:hidden", props.top ? "mt-1 self-start" : "self-center")}
+            class={cn("ml-[3px] shrink-0 rounded-[4px] object-cover @max-[7rem]:hidden", props.top ? "mt-[3px] self-start" : "self-center")}
             style={{ height: `${thumb()}px`, width: `${Math.round(thumb() * 0.75)}px` }}
           />
         )}
