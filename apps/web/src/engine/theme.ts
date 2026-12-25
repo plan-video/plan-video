@@ -12,10 +12,10 @@ import { TimelineSurface } from './timeline/surface';
 
 import type { World } from 'koota';
 
-/** Must match `--canvas` in each theme. */
+/** Must match the editor's `--background` in each theme: the preview and its panel are one surface. */
 const CANVAS_BACKGROUND: Record<EditorThemeMode, number> = {
-	dark: 0x0e0f11,
-	light: 0xf3f3f3,
+	dark: 0x1c1d1f,
+	light: 0xffffff,
 };
 
 const GENERATING_PULSE: Record<EditorThemeMode, { from: number; to: number }> = {
@@ -23,7 +23,7 @@ const GENERATING_PULSE: Record<EditorThemeMode, { from: number; to: number }> = 
 	light: { from: 0xebebeb, to: 0xdcdcdc },
 };
 
-function timelineColors(spec: ThemeSpec, mode: EditorThemeMode): TimelineColors {
+export function timelineColors(spec: ThemeSpec, mode: EditorThemeMode): TimelineColors {
 	const base = mode === 'light' ? LIGHT_COLORS : COLORS;
 	if (isDefaultTheme(spec)) return base;
 	const palette = resolvePalette(spec, mode);
@@ -39,7 +39,7 @@ function timelineColors(spec: ThemeSpec, mode: EditorThemeMode): TimelineColors 
 export function setEditorTheme(world: World, mode: EditorThemeMode, spec: ThemeSpec): void {
 	world.set(EditorTheme, { mode });
 	world.set(DefaultBackground, {
-		value: isDefaultTheme(spec) ? CANVAS_BACKGROUND[mode] : parseInt(resolvePalette(spec, mode).canvas.slice(1), 16),
+		value: isDefaultTheme(spec) ? CANVAS_BACKGROUND[mode] : parseInt(resolvePalette(spec, mode).surface.slice(1), 16),
 	});
 	world.set(GeneratingPulse, GENERATING_PULSE[mode]);
 

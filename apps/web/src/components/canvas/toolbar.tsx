@@ -7,13 +7,11 @@ import { Separator } from "@/components/ui/separator";
 import { cx } from "@/lib/cva";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PromptInput } from "../genai/prompt-input";
-import { ActionBar } from "../genai/action-bar";
 import { For, Show, createEffect, createSignal, onCleanup, type JSX } from "solid-js";
 import { Tool, ToolType } from "@plan.video/runtime";
 import { useWorld } from "@plan.video/koota-solid";
 import { getEditHistory, useTool } from "@/engine";
 import { splitAtPlayhead } from "@/engine/split";
-import { setSidebarTab } from "@/agent-chat";
 import { usePromptInput } from "@/context/prompt-input";
 import { TOOLBAR_SLOTS, useLayout } from "@/context/layout";
 import { TOOLBAR_SLOT_ANCHOR, TOOLBAR_SLOT_CLASS, isTopSlot, useToolbarFloating } from "./toolbar-slot";
@@ -22,8 +20,6 @@ import { NetworkPreviewMenu } from "./network-preview";
 import { t } from "@/lib/i18n";
 import { shortcutLabel } from "@/lib/keymap";
 import {
-  ToolFrameIcon,
-  ToolHandIcon,
   ToolMoveIcon,
   ToolRectangleIcon,
   ToolRedoIcon,
@@ -145,9 +141,6 @@ export function Toolbar() {
       <Show when={promptInputOpen()}>
         <PromptInput initialConfig={promptInputConfig()} />
       </Show>
-      <Show when={!promptInputOpen()}>
-        <ActionBar />
-      </Show>
       <Show when={floating() && dragging()}>
         <For each={TOOLBAR_SLOTS}>
           {(slot) => (
@@ -193,7 +186,7 @@ export function Toolbar() {
   );
 }
 
-function ToolButton(props: {
+export function ToolButton(props: {
   label: string;
   shortcut?: string;
   on?: boolean;
@@ -209,7 +202,7 @@ function ToolButton(props: {
         variant="ghost"
         aria-label={props.label}
         disabled={props.disabled}
-        class={cx("size-8 text-foreground hover:text-foreground", props.on && "bg-secondary hover:bg-secondary-hover")}
+        class={cx("size-7 text-foreground hover:text-foreground", props.on && "bg-secondary hover:bg-secondary-hover")}
         onClick={props.onClick}
       >
         {props.children}
@@ -223,7 +216,7 @@ export function HistoryButtons() {
   const history = getEditHistory(useWorld());
 
   return (
-    <div class="flex items-center gap-1">
+    <div class="flex items-center gap-0.5">
       <ToolButton label={t("Undo")} shortcut="⌘Z" disabled={!history.canUndo()} onClick={() => history.undo()}>
         <ToolUndoIcon />
       </ToolButton>
@@ -234,46 +227,50 @@ export function HistoryButtons() {
   );
 }
 
-export function CanvasTools() {
+function usePickTool() {
+  const world = useWorld();
+  return (tool: ToolType) => world.set(Tool, { value: tool });
+}
+
+function ClipTools() {
   const world = useWorld();
   const selectedTool = useTool();
-
-  const handleToolChange = (tool: ToolType) => {
-    world.set(Tool, { value: tool });
-    if (tool === ToolType.SCENE) setSidebarTab("templates");
-  }
+  const pick = usePickTool();
 
   return (
-    <div class="flex items-center gap-1" data-tour="tools">
-      <ToolButton
-        label={t("Move")}
-        shortcut={shortcutLabel("moveTool")}
-        on={selectedTool() === ToolType.MOVE}
-        onClick={() => handleToolChange(ToolType.MOVE)}
-      >
+    <div class="flex items-center gap-0.5" data-tour="tools">
+      <ToolButton label={t("Move")} shortcut={shortcutLabel("moveTool")} on={selectedTool() === ToolType.MOVE} onClick={() => pick(ToolType.MOVE)}>
         <ToolMoveIcon />
       </ToolButton>
       <ToolButton label={t("Split at playhead")} shortcut={shortcutLabel("split")} onClick={() => splitAtPlayhead(world)}>
         <ToolSplitIcon />
       </ToolButton>
-      <ToolButton
-        label={t("Hand")}
-        shortcut={shortcutLabel("handTool")}
-        on={selectedTool() === ToolType.HAND}
-        onClick={() => handleToolChange(ToolType.HAND)}
-      >
-        <ToolHandIcon />
-      </ToolButton>
-      <Separator orientation="vertical" class="min-h-4 mx-2" />
-      <ToolButton label={t("Frame")} shortcut="F" on={selectedTool() === ToolType.SCENE} onClick={() => handleToolChange(ToolType.SCENE)}>
-        <ToolFrameIcon />
-      </ToolButton>
-      <ToolButton label={t("Rectangle")} shortcut="R" on={selectedTool() === ToolType.RECT} onClick={() => handleToolChange(ToolType.RECT)}>
+    </div>
+  );
+}
+
+function DrawTools() {
+  const selectedTool = useTool();
+  const pick = usePickTool();
+
+  return (
+    <div class="flex items-center gap-0.5">
+      <ToolButton label={t("Rectangle")} shortcut="R" on={selectedTool() === ToolType.RECT} onClick={() => pick(ToolType.RECT)}>
         <ToolRectangleIcon />
       </ToolButton>
-      <ToolButton label={t("Text")} shortcut="T" on={selectedTool() === ToolType.TEXT} onClick={() => handleToolChange(ToolType.TEXT)}>
+      <ToolButton label={t("Text")} shortcut="T" on={selectedTool() === ToolType.TEXT} onClick={() => pick(ToolType.TEXT)}>
         <ToolTextIcon />
       </ToolButton>
     </div>
+  );
+}
+
+function CanvasTools() {
+  return (
+    <>
+      <ClipTools />
+      <Separator orientation="vertical" class="min-h-4 mx-2" />
+      <DrawTools />
+    </>
   );
 }

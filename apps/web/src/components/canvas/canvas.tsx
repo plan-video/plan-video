@@ -4,25 +4,21 @@
 
 import { useWorld } from "@plan.video/koota-solid";
 import { findSceneAt, screenToWorld, worldToLocal, Library, Root } from "@plan.video/runtime";
-import { CameraController, EngineCanvas } from "@/engine";
+import { CameraController, EngineCanvas, pointInScene } from "@/engine";
 import { AUDIO_SIZE, assetSize, insertAsset } from "@/engine/insert-asset";
+import { offerSplit } from "@/engine/stream-layout";
 import { draggedAsset, fitInScene, isEmptyScene, isFittable, sceneSize, setDropScene } from "@/engine/scene-drop";
 import { droppedFiles, importFiles } from "@/engine/asset-actions";
 import { Toolbar } from "./toolbar";
 import { CanvasSelectionMenu } from "./canvas-menu";
 import { DrawOverlay } from "./draw-overlay";
+import { dropMade } from "./made-drop";
 import { toast } from "somoto"
 import { SceneInitOverlay } from "./scene-init-overlay";
 import { LayoutCropOverlay } from "./layout-crop-overlay";
 import { SceneDropOverlay } from "./scene-drop-overlay";
-import { NetworkPreviewOverlay } from "./network-preview";
+import { NetworkPreviewOverlay, SceneCorners } from "./network-preview";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
-import { BAR_KILLFEED_DRAG_TYPE } from "@/components/sidebar-left/bar-killfeed-panel";
-import { CHAT_DRAG_TYPE } from "@/components/sidebar-left/chat-panel";
-import { CS2_KILLFEED_DRAG_TYPE } from "@/components/sidebar-left/cs2-killfeed-panel";
-import { KILLFEED_DRAG_TYPE } from "@/components/sidebar-left/killfeed-panel";
-import { insertBarKillfeeds, insertCs2Killfeeds, insertKillfeeds, parseBarKillfeedDrag, parseCs2KillfeedDrag, parseKillfeedDrag } from "@/engine/killfeed";
-import { insertChatMessages, parseChatDrag } from "@/engine/live-chat";
 import { t } from "@/lib/i18n";
 
 import type { Asset } from "@plan.video/assets";
@@ -31,7 +27,12 @@ import type { Entity } from "koota";
 export function Canvas() {
   const world = useWorld();
 
-  // With no scene under the pointer, drops land loose on the stage, not in the active scene.
+  /** Beside the video counts as on its edge: a drop always lands in the open scene. */
+  const dropPoint = (event: DragEvent) => {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    return pointInScene(world, screenToWorld(world, event.clientX - rect.left, event.clientY - rect.top));
+  };
+
   const handleDropEvent = async (event: DragEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -39,8 +40,7 @@ export function Canvas() {
     const library = world.get(Library);
     if (!library) return;
 
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const worldPt = screenToWorld(world, event.clientX - rect.left, event.clientY - rect.top);
+    const worldPt = dropPoint(event);
     const scene = findSceneAt(world, worldPt.x, worldPt.y);
     const parent = scene ?? world.get(Root)!;
     const localPt = scene ? worldToLocal(world, scene, worldPt.x, worldPt.y) : worldPt;
@@ -51,7 +51,9 @@ export function Canvas() {
     const fitIntoScene = (asset: Asset, target: Entity): boolean => {
       if (!isFittable(asset)) return false;
       const to = fitInScene(sceneSize(world, target), asset);
-      return !!insertAsset(world, asset, { parent: target, ...to });
+      const placed = insertAsset(world, asset, { parent: target, ...to });
+      void offerSplit(world, [placed]);
+      return !!placed;
     };
 
     const place = (asset: Asset) => {
@@ -66,47 +68,19 @@ export function Canvas() {
         y: localPt.y - size.height / 2,
       });
       if (!placed) toast(t("Nothing to insert into"), { description: t("Open a project first.") });
+      else if (scene) void offerSplit(world, [placed]);
     };
 
-    const killfeed = event.dataTransfer?.getData(KILLFEED_DRAG_TYPE);
-    if (killfeed) {
-      const drag = parseKillfeedDrag(killfeed);
-      const placed = scene ? await insertKillfeeds(world, drag.specs, { parent: scene, center: localPt, placement: drag.placement, spacing: drag.spacing }) : [];
-      if (!placed.length) toast(t("Drop it on a scene"), { description: t("A killfeed goes on the video frame.") });
-      return;
-    }
-
-    const cs2Killfeed = event.dataTransfer?.getData(CS2_KILLFEED_DRAG_TYPE);
-    if (cs2Killfeed) {
-      const drag = parseCs2KillfeedDrag(cs2Killfeed);
-      const placed = scene ? await insertCs2Killfeeds(world, drag.specs, { parent: scene, center: localPt, placement: drag.placement, spacing: drag.spacing }) : [];
-      if (!placed.length) toast(t("Drop it on a scene"), { description: t("A killfeed goes on the video frame.") });
-      return;
-    }
-
-    const barKillfeed = event.dataTransfer?.getData(BAR_KILLFEED_DRAG_TYPE);
-    if (barKillfeed) {
-      const drag = parseBarKillfeedDrag(barKillfeed);
-      const placed = scene ? await insertBarKillfeeds(world, drag.id, drag.specs, { parent: scene, center: localPt, placement: drag.placement, spacing: drag.spacing }) : [];
-      if (!placed.length) toast(t("Drop it on a scene"), { description: t("A killfeed goes on the video frame.") });
-      return;
-    }
-
-    const chat = event.dataTransfer?.getData(CHAT_DRAG_TYPE);
-    if (chat) {
-      const drag = parseChatDrag(chat);
-      const placed = scene ? await insertChatMessages(world, drag.platform, drag.messages, drag.style, { parent: scene, center: localPt }) : [];
-      if (!placed.length) toast(t("Drop it on a scene"), { description: t("A chat message goes on the video frame.") });
-      return;
-    }
-
+    // Read the transfer before the first await: it is gone after.
     const assetIds = event.dataTransfer?.getData(ASSET_DRAG_TYPE)?.split(',').filter(Boolean) ?? [];
+    const files = droppedFiles(event);
+    if (await dropMade(world, event.dataTransfer, scene ? { parent: scene, center: localPt } : {})) return;
+
     for (const id of assetIds) {
       const asset = library.get(id);
       if (asset) place(asset);
     }
 
-    const files = droppedFiles(event);
     if (files.length) {
       for (const asset of await importFiles(library, files, '')) place(asset);
     }
@@ -126,8 +100,7 @@ export function Canvas() {
       : types.includes("Files") && [...(transfer?.items ?? [])].some((item) => /^(video|image)\//.test(item.type));
     if (!visual) return setDropScene(world, null, null);
 
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const worldPt = screenToWorld(world, event.clientX - rect.left, event.clientY - rect.top);
+    const worldPt = dropPoint(event);
     const scene = findSceneAt(world, worldPt.x, worldPt.y);
     setDropScene(world, scene && isEmptyScene(world, scene) ? scene : null, asset);
   }
@@ -139,7 +112,7 @@ export function Canvas() {
   }
 
   return (
-    <div class="relative size-full min-h-0 bg-canvas" data-tour="canvas">
+    <div class="relative size-full min-h-0 bg-background" data-tour="canvas">
       <div
         class="absolute inset-0"
         on:drop={handleDropEvent}
@@ -152,6 +125,7 @@ export function Canvas() {
         <CanvasSelectionMenu>
           <EngineCanvas />
         </CanvasSelectionMenu>
+        <SceneCorners />
         <NetworkPreviewOverlay />
         <SceneDropOverlay />
         <CameraController />

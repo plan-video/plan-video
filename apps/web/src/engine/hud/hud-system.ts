@@ -15,10 +15,11 @@ import {
 
 import { t } from '@/lib/i18n';
 
+import { hasSeveralScenes } from '../scene-list';
 import { EditorTheme, Hud, Keys, Pointer, SceneNames, SnapLines } from '../traits';
 import {
 	handleLabelInteraction, handleMaskInteraction, handlePlayInteraction,
-	handleResizeInteraction, handleRotateInteraction,
+	handleResizeInteraction, handleRotateInteraction, isOpenScene,
 } from '../input/interactions';
 import { getMarqueeQuad } from '../input/snapping';
 import { getMountedNameInput } from './name-input';
@@ -88,8 +89,8 @@ export function hudSystem(world: World): void {
 	drawTextInput(world, ctx, resolution);
 }
 
-/** A sound is heard, not shown: unless it was given a fill, the canvas has nothing of it to outline or pull by the corners. */
-function isUnseen(entity: Entity): boolean {
+/** A sound is heard, not shown: unless it was given a fill, the canvas has nothing of it to outline, click or pull by the corners. */
+export function isUnseen(entity: Entity): boolean {
 	return isAudio(entity) && !entity.get(Cache)?.fills?.length;
 }
 
@@ -292,10 +293,13 @@ function drawSelectionMask(world: World, ctx: Ctx2D, mask: { width: number; heig
 	ctx.lineWidth = Math.round(selection.length === 1 ? 2 : 1 * resolution);
 	ctx.stroke();
 
-	regions.push({
-		target: { kind: 'hud', id: 'selection', quad: rectToQuad(mat, width, height) },
-		callback: handleMaskInteraction,
-	});
+	// The open scene stays put, so a press on it is for the layer under the pointer.
+	if (!selection.every(isOpenScene)) {
+		regions.push({
+			target: { kind: 'hud', id: 'selection', quad: rectToQuad(mat, width, height) },
+			callback: handleMaskInteraction,
+		});
+	}
 
 	const rotate = Math.round(16 * resolution);
 	const rotateRegions: Record<string, [x: number, y: number]> = {
@@ -402,6 +406,9 @@ function drawDimensions(world: World, ctx: Ctx2D, mask: { width: number; height:
 		center = mask.width / 2;
 	}
 
+	// No room over a video that fills the view: inside its top edge instead.
+	if (y / resolution + offset < 9) offset = 14;
+
 	ctx.save();
 
 	let mat = translate2D(x, y);
@@ -430,6 +437,8 @@ function drawDimensions(world: World, ctx: Ctx2D, mask: { width: number; height:
 
 function headerShown(world: World, entity: Entity, bar: Quad): boolean {
 	if (world.get(SceneNames)?.always || getMountedNameInput()?.entity === entity) return true;
+	// No room for it over a video that fills the view.
+	if (bar.some((corner) => corner.y < 0)) return false;
 	const pointer = world.get(Pointer);
 	if (!pointer?.over) return false;
 	return pointInQuad(pointer.clientX, pointer.clientY, bar)
@@ -438,7 +447,7 @@ function headerShown(world: World, entity: Entity, bar: Quad): boolean {
 
 function hasHeader(world: World, entity: Entity): boolean {
 	if (!entity.has(ChildOf(world.get(Root)!)) || entity.has(Hidden)) return false;
-	return !!(getSourceFailure(entity) || isGenerating(entity) || entity.get(Name)?.value);
+	return !!(getSourceFailure(entity) || isGenerating(entity) || (entity.get(Name)?.value && hasSeveralScenes(world)));
 }
 
 function drawMarquee(world: World, ctx: Ctx2D, resolution: number): void {

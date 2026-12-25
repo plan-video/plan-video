@@ -3,4 +3,3 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 export * from "./canvas";
-export { CanvasTools } from "./toolbar";

@@ -2,10 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createMemo, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { useTrait, useWorld } from '@plan.video/koota-solid';
-import { panCamera, setCamera, zoomCameraAt, getCamera, RenderSurface, getCameraMatrix, Root, Tool, ToolType } from '@plan.video/runtime';
-import { useEditor } from './hooks/use-editor';
+import { Position, RenderSurface, Size, Tool, ToolType, getActiveEntity } from '@plan.video/runtime';
+import { coverRect, panBy, zoomBy, zoomToFit } from './camera';
+import { useActiveScene } from './hooks/use-active-scene';
 
 import type { JSX } from 'solid-js';
 
@@ -28,7 +29,10 @@ function isEditable(target: EventTarget | null): boolean {
 export function CameraController(): JSX.Element {
 	const world = useWorld();
 	const surface = useTrait(world, RenderSurface);
-	const editor = useEditor();
+	const scene = useActiveScene();
+	const position = useTrait(scene, Position);
+	const size = useTrait(scene, Size);
+	const [pressed, setPressed] = createSignal(false);
 
 	const canvas = createMemo(() => {
 		const target = surface()?.canvas;
@@ -39,12 +43,27 @@ export function CameraController(): JSX.Element {
 	let spaceHeld = false;
 	let panning = false;
 	let panPointerId: number | null = null;
-	let startX = 0;
-	let startY = 0;
-	let startE = 0;
-	let startF = 0;
+	let lastX = 0;
+	let lastY = 0;
 
+	// Another scene opened, or this one changed size. Not mid-drag: a handle measures its pull through the camera.
+	let fitted = '';
+	createEffect(() => {
+		// Followed for the change only: while one scene takes over from another, both are active for a moment.
+		scene();
+		position();
+		size();
+		const rect = coverRect(world);
+		if (!rect || pressed()) return;
+		const now = [getActiveEntity(world)?.id(), rect.x, rect.y, rect.width, rect.height].join();
+		if (now === fitted) return;
+		fitted = now;
+		zoomToFit(world);
+	});
 
+	const handlePressEnd = (): void => {
+		setPressed(false);
+	};
 
 	/** In canvas CSS pixels. */
 	const localPoint = (event: { clientX: number; clientY: number }): [x: number, y: number] => {
@@ -73,15 +92,14 @@ export function CameraController(): JSX.Element {
 		if (event.ctrlKey || event.metaKey) {
 			const [x, y] = localPoint(event);
 			const dy = Math.max(-MAX_ZOOM_DELTA, Math.min(MAX_ZOOM_DELTA, event.deltaY * scale));
-			zoomCameraAt(world, x, y, Math.exp(-dy * ZOOM_SENSITIVITY));
+			zoomBy(world, Math.exp(-dy * ZOOM_SENSITIVITY), { x, y });
 		} else {
-			panCamera(world, event.deltaX * scale, event.deltaY * scale);
+			panBy(world, event.deltaX * scale, event.deltaY * scale);
 		}
-
-		editor.reportEdit(world.get(Root)!, 'camera', getCameraMatrix(world));
 	};
 
 	const handlePointerDown = (event: PointerEvent): void => {
+		setPressed(true);
 		const armed = spaceHeld || world.get(Tool)?.value === ToolType.HAND || panning;
 		if (event.button !== MIDDLE_BUTTON && !(armed && event.button === LEFT_BUTTON)) return;
 
@@ -92,19 +110,15 @@ export function CameraController(): JSX.Element {
 		panPointerId = event.pointerId;
 		canvas()?.setPointerCapture(event.pointerId);
 
-		[startX, startY] = localPoint(event);
-		const camera = getCamera(world);
-		startE = camera.e;
-		startF = camera.f;
+		[lastX, lastY] = localPoint(event);
 	};
 
 	const handlePointerMove = (event: PointerEvent): void => {
 		if (!panning || event.pointerId !== panPointerId) return;
 
-		// Absolute offset from the drag origin, so a long drag can't accumulate rounding error.
 		const [x, y] = localPoint(event);
-		setCamera(world, { e: startE + (x - startX), f: startF + (y - startY) });
-		editor.reportEdit(world.get(Root)!, 'camera', getCameraMatrix(world));
+		panBy(world, lastX - x, lastY - y);
+		[lastX, lastY] = [x, y];
 	};
 
 	const handlePointerUp = (event: PointerEvent): void => {
@@ -138,6 +152,8 @@ export function CameraController(): JSX.Element {
 		document.addEventListener('keydown', handleKeyDown);
 		document.addEventListener('keyup', handleKeyUp);
 		window.addEventListener('blur', handleBlur);
+		window.addEventListener('pointerup', handlePressEnd);
+		window.addEventListener('pointercancel', handlePressEnd);
 	})
 
 	onCleanup(() => {
@@ -149,6 +165,8 @@ export function CameraController(): JSX.Element {
 		document.removeEventListener('keydown', handleKeyDown);
 		document.removeEventListener('keyup', handleKeyUp);
 		window.removeEventListener('blur', handleBlur);
+		window.removeEventListener('pointerup', handlePressEnd);
+		window.removeEventListener('pointercancel', handlePressEnd);
 		endPan();
 	})
 

@@ -63,5 +63,8 @@ export const AssetSelection = trait({ id: null as string | null });
 /** On the stage for a moment and never saved, such as the editor tour's sample clip. */
 export const Unsaved = trait();
 
+/** Drawn while an effect is tried out on the video (see try-out.ts). The timeline leaves it out. */
+export const TriedOut = trait();
+
 /** The handle only, attached while a project is open; the values are its own reactive state. */
 export const ProjectConfig = trait(() => null as ProjectConfigStore | null);

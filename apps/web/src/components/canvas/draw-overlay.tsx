@@ -4,7 +4,7 @@
 
 import { Show } from "solid-js";
 import { useWorld } from "@plan.video/koota-solid";
-import { Rect, Scene, SolidPaint, Text } from "@plan.video/reconciler";
+import { Rect, SolidPaint, Text } from "@plan.video/reconciler";
 import {
   Computed,
   findSceneAt,
@@ -17,7 +17,7 @@ import {
   ToolType,
   worldToLocal,
 } from "@plan.video/runtime";
-import { isEditableText, mountTextInput, useEditor, useTool } from "@/engine";
+import { isEditableText, mountTextInput, pointInScene, useEditor, useTool } from "@/engine";
 import { stillTiming } from "@/engine/insert-asset";
 import { msg, t } from "@/lib/i18n";
 
@@ -25,7 +25,6 @@ import type { Entity } from "koota";
 import type { Point } from "@plan.video/runtime";
 
 type ToolConfig = {
-  isScene?: boolean;
   fillColor: string;
   previewColor: string;
   namePrefix: string;
@@ -42,15 +41,6 @@ const TOOL_CONFIG: Partial<Record<ToolType, ToolConfig>> = {
     label: 'Create shape',
     defaultWidth: 300,
     defaultHeight: 300,
-  },
-  [ToolType.SCENE]: {
-    isScene: true,
-    fillColor: '#000000',
-    previewColor: '#000000',
-    namePrefix: msg('Scene'),
-    label: 'Create scene',
-    defaultWidth: 1920,
-    defaultHeight: 1080,
   },
   [ToolType.TEXT]: {
     fillColor: '#FFFFFF',
@@ -129,7 +119,7 @@ export function DrawOverlay() {
     if (!isActiveTool()) return;
 
     const point = getLocalPoint(e);
-    const worldPt = screenToWorld(world, point.x, point.y);
+    const worldPt = pointInScene(world, screenToWorld(world, point.x, point.y));
     targetScene = findSceneAt(world, worldPt.x, worldPt.y);
 
     overlayRef.setPointerCapture(e.pointerId);
@@ -165,7 +155,8 @@ export function DrawOverlay() {
     const tool = selectedTool();
     const isClick = rect.width < CLICK_THRESHOLD || rect.height < CLICK_THRESHOLD;
 
-    const worldTopLeft = screenToWorld(world, rect.x, rect.y);
+    const topLeft = screenToWorld(world, rect.x, rect.y);
+    const worldTopLeft = isClick ? pointInScene(world, topLeft) : topLeft;
     const worldBottomRight = screenToWorld(world, rect.x + rect.width, rect.y + rect.height);
 
     let fontSize = 16;
@@ -190,8 +181,7 @@ export function DrawOverlay() {
     let posX = isClick ? worldTopLeft.x - width / 2 : worldTopLeft.x;
     let posY = isClick ? worldTopLeft.y - height / 2 : worldTopLeft.y;
 
-    // Scenes always live at the root; rect/text may parent into a hovered scene.
-    const parentScene = tool === ToolType.SCENE ? null : targetScene;
+    const parentScene = targetScene;
     if (parentScene !== null) {
       const local = worldToLocal(world, parentScene, posX, posY);
       posX = local.x;
@@ -213,13 +203,6 @@ export function DrawOverlay() {
     const timing = parentScene !== null ? stillTiming(world, parentScene) : {};
 
     const [entity] = editor.insertElement(parent, () => {
-      if (cfg.isScene) {
-        return (
-          <Scene name={name} x={x} y={y} width={width} height={height}>
-            <SolidPaint color={cfg.fillColor} />
-          </Scene>
-        );
-      }
       if (tool === ToolType.TEXT) {
         return <Text name={name} x={x} y={y} {...size} {...timing} fontSize={fontSize} color={cfg.fillColor}>{t("Text")}</Text>;
       }
@@ -230,13 +213,7 @@ export function DrawOverlay() {
       );
     });
 
-    if (entity) {
-      if (tool === ToolType.SCENE) {
-        editor.activate(entity);
-      }
-
-      editor.select(entity);
-    }
+    if (entity) editor.select(entity);
 
     world.set(Tool, { value: ToolType.MOVE });
     reset();
