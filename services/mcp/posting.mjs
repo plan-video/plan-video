@@ -525,7 +525,7 @@ var PostedWhen = z3.object({
 var analytics = defineTool({
   name: "analytics",
   title: "Analytics",
-  description: "Read the person's numbers from the Analytics page: views, likes and comments for each connected account that reports them (TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages), how posts did by the weekday and hour they went out, and their top posts. Call this before picking days or times from how their posts perform, or when they ask how they're doing. Days and hours are in the dashboard time zone. A post's numbers are its totals so far, so the newest posts have had less time.",
+  description: "Read the person's numbers from the Analytics page: views, likes and comments for each connected account that reports them (TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages), how posts did by the weekday and hour they went out, and their top posts. For YouTube it also says how people found the channel, what they searched for and how many subscribed. Call this before picking days or times from how their posts perform, or when they ask how they're doing. Days and hours are in the dashboard time zone. A post's numbers are its totals so far, so the newest posts have had less time.",
   input: z3.object({
     platform: z3.enum(["tiktok", "youtube", "instagram", "facebook", "threads", "linkedin"]).optional().describe("One network. Omit for every account that reports numbers."),
     account: z3.string().optional().describe("One account id, from social_accounts."),
@@ -543,7 +543,10 @@ var analytics = defineTool({
         state: z3.string().describe("ready, or why its numbers couldn't be read."),
         totals: Numbers,
         previous: Numbers.describe("The same number of days just before."),
-        posts: z3.int()
+        posts: z3.int(),
+        newSubscribers: z3.int().optional().describe("YouTube only, less those who left. Counted a day or two late."),
+        foundBy: z3.array(z3.object({ from: z3.string(), views: z3.int() })).optional().describe("YouTube only: what brought people to its videos, most views first."),
+        searches: z3.array(z3.object({ words: z3.string(), views: z3.int() })).optional().describe("YouTube only: what people searched for and then watched. Good subjects for the next video, unless it's the channel's own name.")
       })
     ),
     noNumbers: z3.array(z3.string()).describe("Connected accounts whose network doesn't send plan.video its numbers."),
@@ -566,7 +569,7 @@ import { z as z4 } from "zod";
 var listMedia = defineTool({
   name: "list_media",
   title: "Media library",
-  description: "List the videos and pictures in the person's plan.video media library, newest first. Pass an item's media id to schedule_post or update_post as media. Only files in the library can be attached: when the one they want isn't there, ask them to add it in the dashboard's Media tab.",
+  description: "List the videos and pictures in the person's plan.video media library, newest first. Pass an item's media id to schedule_post or update_post as media. Only files in the library can be attached: when the one they want isn't there, ask them to add it in the dashboard's Library.",
   input: z4.object({
     kind: z4.enum(["video", "image"]).optional().describe("Only videos, or only pictures. Omit for both."),
     search: z4.string().optional().describe("Words the file name contains."),
@@ -828,6 +831,7 @@ var pending = Promise.resolve();
 var teamPending = Promise.resolve();
 var postsPending = Promise.resolve();
 var [notificationTick, setNotificationTick] = createSignal(0);
+var [accountRead, setAccountRead] = createSignal(false);
 
 // apps/web/src/lib/time-zone.ts
 var STORAGE_KEY = "plan.video.time-zone";
@@ -1954,7 +1958,8 @@ function postingDayNumbers(posts2) {
 function youtubeNumbers(found) {
   const days = /* @__PURE__ */ new Map();
   for (const row of found.days ?? []) days.set(dayOfKey(row.date), { views: row.views, likes: row.likes, comments: row.comments });
-  return { days, posts: found.videos ?? [] };
+  const subscribers = (found.days ?? []).flatMap((row) => row.subscribers === void 0 ? [] : [[dayOfKey(row.date), row.subscribers]]);
+  return { days, posts: found.videos ?? [], ...subscribers.length ? { subscribers: new Map(subscribers) } : {} };
 }
 function dayOfKey(key) {
   const [year, month, day] = key.split("-").map(Number);
@@ -1991,7 +1996,7 @@ var TITLES = [
   msg("What we use to film"),
   msg("Captions, start to finish")
 ];
-var COVERS = ["creator", "surf", "sunset", "vlogger", "wave", "ride", "golden", "shore"].map((name) => `/site/${name}.webp`);
+var COVERS = ["stream-clip", "surf", "sunset", "vlogger", "wave", "ride", "golden", "shore"].map((name) => `/site/${name}.webp`);
 var HOUR_MS = 36e5;
 var DAY_MS = 864e5;
 function dayNumber(date) {
@@ -2192,6 +2197,22 @@ function analyticsReport(span, interval, sources, now = Date.now()) {
   const sample = sources.some((source) => !synced().has(source.key));
   return { sample, interval, buckets, live, series, totals: whole2, previous, posts: posts(sources, clipped, today) };
 }
+function daySubscribers(source, day, today) {
+  if (fromNetwork(source)) return synced().get(source.key)?.subscribers?.get(day) ?? 0;
+  return Math.round(dayStats(source, day, today).views * 4e-3 * (0.5 + noise(source.key, day, "subscribers")));
+}
+function subscribersIn(buckets, sources, now = Date.now()) {
+  const telling = sources.filter((source) => fromNetwork(source) ? synced().get(source.key)?.subscribers : source.platform === "youtube");
+  if (!telling.length) return null;
+  const today = dayNumber(new Date(now));
+  return buckets.map((bucket) => {
+    let total = 0;
+    for (let day = dayNumber(new Date(bucket.start)); day <= dayNumber(new Date(bucket.end - 1)); day++) {
+      for (const source of telling) total += daySubscribers(source, day, today);
+    }
+    return total;
+  });
+}
 function totals(rows) {
   return sum(rows);
 }
@@ -2200,10 +2221,56 @@ function engagement(row) {
 }
 var compact = localized((locale) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }), "en");
 var whole = localized((locale) => new Intl.NumberFormat(locale), "en");
+var signed = localized((locale) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1, signDisplay: "exceptZero" }), "en");
+
+// apps/web/src/lib/analytics-audience.ts
+var FOUND_LABELS = {
+  search: msg("YouTube search"),
+  shorts: msg("Shorts feed"),
+  home: msg("Home and subscriptions"),
+  suggested: msg("Suggested videos"),
+  channel: msg("Channel page"),
+  sites: msg("Other websites"),
+  playlists: msg("Playlists"),
+  notifications: msg("Notifications"),
+  ads: msg("Ads"),
+  other: msg("Other")
+};
+var FOUND_BY = {
+  YT_SEARCH: "search",
+  SHORTS: "shorts",
+  SUBSCRIBER: "home",
+  RELATED_VIDEO: "suggested",
+  END_SCREEN: "suggested",
+  ANNOTATION: "suggested",
+  SHORTS_CONTENT_LINKS: "suggested",
+  YT_CHANNEL: "channel",
+  EXT_URL: "sites",
+  NO_LINK_EMBEDDED: "sites",
+  PLAYLIST: "playlists",
+  NOTIFICATION: "notifications",
+  ADVERTISING: "ads"
+};
+function summed(rows) {
+  const sums = /* @__PURE__ */ new Map();
+  for (const [key, views] of rows) sums.set(key, (sums.get(key) ?? 0) + views);
+  return [...sums].sort(([, a], [, b]) => b - a);
+}
+function foundBy(found) {
+  return summed(found.flatMap((item) => item.sources.map((row) => [FOUND_BY[row.type] ?? "other", row.views]))).map(([id, views]) => ({ id, views })).sort((a, b) => Number(a.id === "other") - Number(b.id === "other"));
+}
+function searchedFor(found) {
+  return summed(found.flatMap((item) => item.searches.map((row) => [row.words.toLowerCase(), row.views]))).map(([words, views]) => ({ words, views }));
+}
 
 // apps/web/src/lib/posting-times.ts
 var WEEKDAY_NAMES2 = [msg("Monday"), msg("Tuesday"), msg("Wednesday"), msg("Thursday"), msg("Friday"), msg("Saturday"), msg("Sunday")];
 var WEEKDAY_SHORT = [msg("Mon"), msg("Tue"), msg("Wed"), msg("Thu"), msg("Fri"), msg("Sat"), msg("Sun")];
+var ENOUGH_POSTS = 5;
+var ENOUGH_VIEWS = 100;
+function tellsTimes(posts2) {
+  return posts2.length >= ENOUGH_POSTS && totals(posts2).views >= ENOUGH_VIEWS;
+}
 function median(values) {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -2243,7 +2310,7 @@ function postingTimes(posts2) {
 // apps/web/src/lib/analytics-answer.ts
 var WEEKDAYS2 = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 var TOP_POSTS = 8;
-var ENOUGH_POSTS = 10;
+var ENOUGH_POSTS2 = 10;
 var pad2 = (value) => String(value).padStart(2, "0");
 var platformName = (id) => PLATFORM_IDS2.includes(id) ? socialPlatform(id).name : id;
 var shown = (slot) => ({
@@ -2258,14 +2325,25 @@ function analyticsAccounts(args, accounts) {
   if (args.account && !picked.length) throw new DapiError("not-found", "No connected account has that id. Call social_accounts for the ids.");
   return picked;
 }
-function analyticsAnswer(args, accounts, stateOf, now = Date.now()) {
+function analyticsSpan(args, now = Date.now()) {
   const today = zonedParts(now);
-  const days = args.days ?? 90;
-  const span = { start: zonedTime(today.year, today.month, today.date - (days - 1)), end: now };
+  return { start: zonedTime(today.year, today.month, today.date - ((args.days ?? 90) - 1)), end: now };
+}
+function analyticsAnswer(args, accounts, stateOf, foundOf, now = Date.now()) {
+  const span = analyticsSpan(args, now);
   const sources = analyticsSources(accounts);
   const report = analyticsReport(span, "month", sources, now);
   const posts2 = report.posts;
   const times = postingTimes(posts2);
+  const audience = (source) => {
+    const found = foundOf(source.key);
+    const joined = subscribersIn(report.buckets, [source], now);
+    return {
+      ...joined ? { newSubscribers: joined.reduce((sum2, value) => sum2 + value, 0) } : {},
+      ...found?.sources.length ? { foundBy: foundBy([found]).map((row) => ({ from: FOUND_LABELS[row.id], views: row.views })) } : {},
+      ...found?.searches.length ? { searches: searchedFor([found]) } : {}
+    };
+  };
   const stamp = (time) => {
     const parts = zonedParts(time);
     return `${dayKeyOf(time)} ${pad2(parts.hours)}:${pad2(parts.minutes)}, ${WEEKDAYS2[parts.weekday]}`;
@@ -2273,8 +2351,10 @@ function analyticsAnswer(args, accounts, stateOf, now = Date.now()) {
   let note;
   if (!sources.length) {
     note = "No connected account sends its numbers. plan.video reads TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages: they can connect one in Connections.";
-  } else if (posts2.length < ENOUGH_POSTS) {
+  } else if (posts2.length < ENOUGH_POSTS2) {
     note = `Only ${posts2.length} ${posts2.length === 1 ? "post" : "posts"} went out in these days: too few to tell which days or hours do best. Look further back with days, or say so.`;
+  } else if (!tellsTimes(posts2)) {
+    note = "These posts drew too few views to tell which days or hours do best. Say so rather than name one.";
   }
   return {
     timeZone: timeZone(),
@@ -2287,7 +2367,8 @@ function analyticsAnswer(args, accounts, stateOf, now = Date.now()) {
       state: stateOf(source.key) ?? "ready",
       totals: numbers(report.totals[source.key]),
       previous: numbers(report.previous[source.key]),
-      posts: posts2.filter((post) => post.source === source.key).length
+      posts: posts2.filter((post) => post.source === source.key).length,
+      ...audience(source)
     })),
     noNumbers: accounts.filter((account) => !reportsNumbers(account)).map((account) => `${platformName(account.platform)} @${account.handle}`),
     // Monday first, as the calendar has it.
@@ -2316,11 +2397,16 @@ var numbersAccount = (account) => ({
   platform: account.platform,
   ...account.ready ? { [account.platform]: account.platform === "linkedin" ? account.page ? { organizationId: "page" } : {} : {} } : {}
 });
-async function load(reads, scope, account, now) {
+async function load(reads, scope, account, days, now) {
   const connectionId = account.id;
   if (!account.ready) return null;
   if (account.platform === "youtube") {
-    return { youtube: await reads.network(scope, "youtube/analytics", { connectionId, startDate: isoDay(now - HISTORY_DAYS * DAY_MS), endDate: isoDay(now) }) };
+    const [youtube, counted] = await Promise.all([
+      reads.network(scope, "youtube/analytics", { connectionId, startDate: isoDay(now - HISTORY_DAYS * DAY_MS), endDate: isoDay(now) }),
+      // The numbers are worth having without it.
+      reads.network(scope, "youtube/analytics", { connectionId, ...days, counted: true }).catch(() => void 0)
+    ]);
+    return { youtube, found: { sources: counted?.sources ?? [], searches: counted?.searches ?? [] } };
   }
   if (account.platform === "tiktok") {
     if (!account.scope.split(/[,\s]+/).includes("video.list")) throw new Error("Disconnect TikTok in Connections and connect it again, so plan.video can read its numbers.");
@@ -2337,11 +2423,15 @@ async function readAnalytics(reads, scope, args, now) {
   const accounts = analyticsAccounts(args, scope.connections.map(numbersAccount));
   const answers = /* @__PURE__ */ new Map();
   const states = /* @__PURE__ */ new Map();
+  const days = inTimeZone(scope.timeZone, () => {
+    const span = analyticsSpan(args, now);
+    return { startDate: dayKeyOf(span.start), endDate: dayKeyOf(span.end) };
+  });
   await Promise.all(
     accounts.map(async (account) => {
       const key = `${account.platform}:${account.id}`;
       try {
-        const found = await load(reads, scope, scope.connections.find((item) => item.id === account.id), now);
+        const found = await load(reads, scope, scope.connections.find((item) => item.id === account.id), days, now);
         if (found) answers.set(key, found);
       } catch (error) {
         states.set(key, error instanceof Error && error.message ? error.message : FAILED);
@@ -2356,7 +2446,11 @@ async function readAnalytics(reads, scope, args, now) {
         "youtube" in found ? youtubeNumbers(found.youtube) : { days: postingDayNumbers(found.posts), posts: found.posts, ...found.perPost ? { followers: found.followers ?? null } : {} }
       );
     }
-    return withSyncedNumbers(numbers2, () => analyticsAnswer(args, accounts, (key) => states.get(key), now));
+    const foundOf = (key) => {
+      const answer = answers.get(key);
+      return answer && "youtube" in answer ? answer.found : void 0;
+    };
+    return withSyncedNumbers(numbers2, () => analyticsAnswer(args, accounts, (key) => states.get(key), foundOf, now));
   });
 }
 
@@ -2845,7 +2939,8 @@ function fromLibrary(scope, media) {
     const trimmed = reference.trim();
     if (!trimmed.startsWith("media:")) throw new DapiError("invalid-input", "Pass a media id from list_media, such as media:2f9c1e. Paths and URLs aren't attached.");
     const item = scope.library.find((row) => row.id === trimmed.slice("media:".length));
-    if (!item) throw new DapiError("not-found", "That file is no longer in the media library. Ask the user to add it in the dashboard's Media tab.");
+    if (!item) throw new DapiError("not-found", "That file is no longer in the media library. Ask the user to add it in the dashboard's Library.");
+    if (item.kind === "audio") throw new DapiError("invalid-input", "A post can't be a song alone. Pass a video or a picture from list_media.");
     return item;
   });
   const first = items[0];
@@ -3027,7 +3122,7 @@ async function socialAccounts2(session) {
 }
 async function listMedia2(session, args) {
   const words = (args.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const matched = session.scope.library.filter((item) => (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word))).sort((a, b) => a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
+  const matched = session.scope.library.filter((item) => item.kind !== "audio" && (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word))).sort((a, b) => a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
   return {
     total: matched.length,
     media: matched.slice(0, args.limit ?? 30).map((item) => ({
