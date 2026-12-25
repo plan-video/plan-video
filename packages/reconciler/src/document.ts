@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 
-import { Active, audioTracksOf, packTracks, AdjustmentLayer, AdjustsAll, Anchor, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, SUBTLE_CAPTION_TYPES, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, createEntity, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, Expanded, Grade, GRADE_LOOKS, NEUTRAL_GRADE, Flip, FontStyle, FramePromises, FrameRate, Generating, GenerationRequest, getActiveEntity, Loop, LoadRequest, loadWebFont, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, getTextLook, Hidden, Host, IsMask, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, MediaCrop, MixedCornerRadius, Mode, Muted, Name, Offset, Opacity, Paint, PaintType, parseColor, PendingSource, PendingSync, Playback, PlaybackRate, Position, removeChild, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Skew, Stage, Root, Rotation, Scene, Selected, Shadow, Source, SourceError, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeJoin, StrokeStyle, SyncRequest, TextAlign, TextBaseline, TextBox, TextCase, TextRange, TextStyle, TranscriptionRequest, Transition, TransitionDirection, TransitionEasing, TransitionIn, TransitionType, Trim, UniformScale, Volume, WebFonts, Workarea } from '@plan.video/runtime';
+import { Active, audioTracksOf, packTracks, AdjustmentLayer, AdjustsAll, Anchor, Animation, AnimationPhase, AnimationType, appendChild, AssetId, Audio, Background, bindAsset, BlendMode, BlendModeType, Blur, Caption, CaptionAlign, CAPTION_PRESET_FILLS, CAPTION_PRESET_STYLES, CaptionType, SUBTLE_CAPTION_TYPES, Chars, ClipHeight, ClipsContent, Computed, Constraint, ConstraintCache, ConstraintType, CornerRadius, createEntity, DEFAULT_BACKGROUND, Color, ColorStop, Delay, Effect, EffectType, Expanded, Grade, GRADE_LOOKS, NEUTRAL_GRADE, Flip, FontStyle, FramePromises, FrameRate, Generating, GenerationRequest, getActiveEntity, Loop, LoadRequest, loadWebFont, Geometry, GeometryType, getEntityTree, getParentEntity, getParentNode, getTextLook, Hidden, Host, IsMask, isText, ItemIndex, KeepAspectRatio, Keyframe, KeyframeTrack, MediaCrop, MixedCornerRadius, Mode, Muted, Name, Offset, Opacity, Paint, PaintType, parseColor, PendingSource, PendingSync, Playback, PlaybackRate, Position, rememberConstraintFrame, removeChild, readSpeedCurve, RenderSurface, resizeEntity, Scale, ScaleMode, ScaleModeType, secondsToFrames, getAsset, getEntityChildren, Group, Sequential, Shader, Size, Skew, Stage, Root, Rotation, Scene, Selected, Shadow, SoundCleanup, SoundFade, Source, SourceError, sourceFrameAtOffset, SourceFrameRate, setCameraMatrix, setPlayhead, setTimelineView, Stroke, StrokeCap, StrokeJoin, StrokeStyle, SyncRequest, TextAlign, TextBaseline, TextBox, TextCase, TextRange, TextStyle, timelineOffsetAtSource, TranscriptionRequest, Transition, TransitionDirection, TransitionEasing, TransitionIn, TransitionType, Trim, UniformScale, Volume, WebFonts, Workarea } from '@plan.video/runtime';
 import { isAssetRef, isSerializedAssetRef, LOOP_ATTR, parseTime, reviveAssetRef, SOURCE_ATTR } from '@plan.video/jsx';
 import { createSignal } from 'solid-js';
 import { SVGElements } from 'solid-js/web';
@@ -960,8 +960,14 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			case 'scaleX':
 			case 'scaleY': {
 				if (entity.has(Sequential)) return;
+				const x = toNumber(node.props.scaleX);
+				const y = toNumber(node.props.scaleY);
+				if (x === undefined && y === undefined) {
+					entity.remove(Scale);
+					return;
+				}
 				entity.add(Scale);
-				entity.set(Scale, { [name === 'scaleX' ? 'x' : 'y']: toNumber(value) ?? 1 });
+				entity.set(Scale, { x: x ?? 1, y: y ?? 1 });
 				return;
 			}
 			case 'constrainX':
@@ -984,6 +990,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 					horizontal: horizontal ?? ConstraintType.MIN,
 					vertical: vertical ?? ConstraintType.MIN,
 				});
+				rememberConstraintFrame(this.world, entity);
 				return;
 			}
 			case 'cornerRadius': {
@@ -1167,6 +1174,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				if (entity.has(Keyframe)) {
 					// A number, or a color on a color track; either is a number to the trait.
 					entity.set(Keyframe, { value: toNumber(value) ?? parseColor(value) ?? 0 });
+					this.syncKeyedSpeed(node.parent);
 					return;
 				}
 				if (!entity.has(Effect)) return;
@@ -1182,12 +1190,14 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				if (!entity.has(Keyframe)) return;
 				const seconds = toSeconds(value);
 				entity.set(Keyframe, { time: this.toFrames(seconds ?? 0) });
+				this.syncKeyedSpeed(node.parent);
 				return;
 			}
 			case 'easing': {
 				if (!entity.has(Keyframe)) return;
 				const easing = typeof value === 'string' ? value.replace(/\s+/g, '') : '';
 				entity.set(Keyframe, { easing: EASINGS[easing] ?? easing });
+				this.syncKeyedSpeed(node.parent);
 				return;
 			}
 			case 'blur': {
@@ -1310,6 +1320,30 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 				} else {
 					entity.remove(Muted);
 				}
+				return;
+			}
+			case 'fadeIn':
+			case 'fadeOut': {
+				const fade = { in: Math.max(0, toNumber(node.props.fadeIn) ?? 0), out: Math.max(0, toNumber(node.props.fadeOut) ?? 0) };
+				if (fade.in === 0 && fade.out === 0) {
+					entity.remove(SoundFade);
+					return;
+				}
+
+				entity.add(SoundFade);
+				entity.set(SoundFade, fade);
+				return;
+			}
+			case 'reduceNoise':
+			case 'evenLoudness': {
+				const cleaning = { noise: node.props.reduceNoise === true, loudness: node.props.evenLoudness === true };
+				if (!cleaning.noise && !cleaning.loudness) {
+					entity.remove(SoundCleanup);
+					return;
+				}
+
+				entity.add(SoundCleanup);
+				entity.set(SoundCleanup, cleaning);
 				return;
 			}
 			case 'syncTo': {
@@ -1555,14 +1589,14 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 	}
 
 	/**
-	 * Recomputed whole from every time prop (and `playbackRate`), so Solid's set order doesn't matter.
-	 * Delay = start - sourceIn/rate, so the trimmed window opens at the start; an end and sourceOut
-	 * both close the trim, first wins; with neither, `end: null` runs the clip to its natural end.
+	 * Recomputed whole from every time prop and the speed (constant or keyed), so set order doesn't matter.
+	 * The delay puts sourceIn at the start; an end and sourceOut both close the trim, first wins;
+	 * with neither, `end: null` runs the clip to its natural end.
 	 */
 	private syncTiming(node: SceneNode): void {
 		const { entity, props } = node;
 
-		const rate = toNumber(props.playbackRate) || 1;
+		const curve = { ...readSpeedCurve(entity), base: toNumber(props.playbackRate) || 1 };
 		const start = toSeconds(props.start);
 		const end = toSeconds(props.end);
 		const sourceIn = toSeconds(props.sourceIn);
@@ -1571,7 +1605,8 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		const startFrames = start === undefined ? 0 : this.toFrames(start);
 		const sourceInFrames = sourceIn === undefined ? 0 : this.toFrames(sourceIn);
 
-		const delay = startFrames - sourceInFrames / rate;
+		const inOffset = timelineOffsetAtSource(curve, sourceInFrames);
+		const delay = startFrames - inOffset;
 		if (delay === 0) {
 			entity.remove(Delay);
 		} else {
@@ -1581,7 +1616,8 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 
 		let out: number | null = null;
 		if (end !== undefined) {
-			out = sourceInFrames + (this.toFrames(end) - startFrames) * rate;
+			const length = this.toFrames(end) - startFrames;
+			out = curve.keys.length > 0 ? sourceFrameAtOffset(curve, inOffset + length) : sourceInFrames + length * curve.base;
 		}
 		if (sourceOut !== undefined) {
 			const frames = this.toFrames(sourceOut);
@@ -1594,6 +1630,11 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 			entity.add(Trim);
 			entity.set(Trim, { start: sourceInFrames, end: out });
 		}
+	}
+
+	/** A keyed speed decides how much footage fits between a clip's start and end. */
+	private syncKeyedSpeed(track: SceneNode | null): void {
+		if (track?.props.property === 'playbackRate' && track.parent) this.syncTiming(track.parent);
 	}
 
 	/** Called when the prop is set and again on insertion, since Solid sets props before the track has a parent. */
@@ -1720,6 +1761,9 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 
 			if (node.entity.has(KeyframeTrack)) {
 				this.resolveTrackProperty(node.entity, node.props.property);
+				this.syncKeyedSpeed(node);
+			} else if (node.entity.has(Keyframe)) {
+				this.syncKeyedSpeed(parent);
 			}
 		}
 
@@ -1746,6 +1790,7 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 
 	/** Uses the parent the node has, not the one the caller names: a move has already put it in the new one by the time the renderer asks the old one to drop it. */
 	public removeNode(_parent: SceneNode, node: SceneNode): void {
+		const { parent } = node;
 		detach(node);
 
 		if (node.entity.has(Stage)) {
@@ -1758,6 +1803,8 @@ export class RuntimeDocument implements ProjectDocument<SceneNode> {
 		}
 
 		this.destroySubtree(node);
+		if (parent && node.props.property === 'playbackRate') this.syncTiming(parent);
+		this.syncKeyedSpeed(parent);
 	}
 
 	// The timeline clock behind `useTicker`. One Solid signal per document;

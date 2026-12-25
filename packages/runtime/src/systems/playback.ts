@@ -8,7 +8,7 @@ import { store } from '../world/store';
 import { PaintType } from '../constants';
 import {
 	ChildOf, Hidden, Culled, Dragging, Sequential,
-	Geometry, Group, AdjustmentLayer, Paint, Audio, Caption, Muted, Soloed,
+	Geometry, Group, AdjustmentLayer, Paint, Audio, Caption, Muted, Soloed, SoundCleanup, SoundFade,
 	Transition, Playback, Workarea,
 	AudioPlayback, Computed,
 	AudioDecoderHandle, AudioBusHandle, Host,
@@ -47,6 +47,10 @@ function advancePlayhead(world: World, entity: Entity): void {
 	const eid = entity.id();
 	const fps = world.get(FrameRate)?.value ?? 30;
 	const speed = playback.speed[eid] || 1;
+	if (!entity.has(AudioPlayback)) entity.add(AudioPlayback);
+	const audioPlayback = store(world, AudioPlayback);
+	const wasPlaying = audioPlayback.wasPlaying[eid] ?? false;
+	const jumped = wasPlaying && computed.localTimeInSeconds[eid] !== audioPlayback.leftAtInSeconds[eid];
 	let looped = false;
 
 	// The audio play/stop bookkeeping below must still run when stopped: otherwise an external stop is
@@ -69,20 +73,20 @@ function advancePlayhead(world: World, entity: Entity): void {
 			? (workarea.start[eid] ?? 0) / fps
 			: 0;
 
-		if (time >= maxSeconds) {
+		// By the direction it plays in: the first frame after a press can come with no time passed.
+		if (speed > 0 && time >= maxSeconds) {
 			if (playback.loop[eid] === true) {
 				time = minSeconds;
 				looped = true;
 			} else {
-				playback.playing[eid] = false;
+				entity.set(Playback, { playing: false });
 			}
-		} else if (time <= minSeconds) {
+		} else if (speed < 0 && time <= minSeconds) {
 			if (playback.loop[eid] === true) {
 				time = maxSeconds;
 				looped = true;
 			} else {
-				playback.playing[eid] = false;
-				time = minSeconds;
+				entity.set(Playback, { playing: false });
 			}
 		}
 
@@ -90,23 +94,21 @@ function advancePlayhead(world: World, entity: Entity): void {
 		computed.localTime[eid] = Math.round(computed.localTimeInSeconds[eid]! * fps);
 	}
 
-	if (!entity.has(AudioPlayback)) entity.add(AudioPlayback);
-	const audioPlayback = store(world, AudioPlayback);
 	const ctx = world.get(AudioEngine)?.context;
 	const playing = playback.playing[eid] ?? false;
-	const wasPlaying = audioPlayback.wasPlaying[eid] ?? false;
 
 	// Shuttling (J/L at anything but 1x) plays silent
-	if ((playing && !wasPlaying) || looped || (playing && speed !== 1)) {
+	if (looped || (playing && (!wasPlaying || jumped || speed !== 1))) {
 		audioPlayback.contextOffsetInSeconds[eid] = ctx?.currentTime ?? 0;
 		audioPlayback.timelineOffsetInSeconds[eid] = computed.localTimeInSeconds[eid]!;
 	}
 
 	if (!playing && wasPlaying) {
-		resetDecoders(world, entity);
+		silence(world, entity);
 	}
 
 	audioPlayback.wasPlaying[eid] = playing;
+	audioPlayback.leftAtInSeconds[eid] = computed.localTimeInSeconds[eid]!;
 }
 
 function forwardVideoDecoder(world: World, scene: Entity, entity: Entity, fill: Entity): void {
@@ -127,7 +129,8 @@ function forwardVideoDecoder(world: World, scene: Entity, entity: Entity, fill: 
 	if (!decoder) return;
 
 	if (computed.visibility[eid] === 1 || warmupDecoder) {
-		const seekFrame = clamp(localFrame, source.in, source.out);
+		const landed = holdsAtRest(world, entity) ? decoder.asset.generation?.landed : undefined;
+		const seekFrame = landed ? clamp(localFrame, landed.from * fps, landed.to * fps) : clamp(localFrame, source.in, source.out);
 		const seekPromise = decoder.seekTo(seekFrame, fps);
 		framePromises(world)?.push(seekPromise ?? null);
 	}
@@ -153,7 +156,7 @@ function forwardCaptionDecoder(world: World, _scene: Entity, entity: Entity): vo
 function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioSource?: Entity): void {
 	if (world.has(Silent) || entity.has(Muted)) return;
 
-	const resolvedDecoder = resolveAudioDecoder(world, audioSource ?? entity);
+	const resolvedDecoder = resolveAudioDecoder(world, audioSource ?? entity, entity.get(SoundCleanup));
 	if (!resolvedDecoder) return;
 
 	const { decoder, initPromise } = resolvedDecoder;
@@ -169,7 +172,6 @@ function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioS
 	const localFrame = computed.localTime[eid]!;
 	const source = getSourceWindow(entity);
 
-	const playbackRate = computed.playbackRate[eid] || 1;
 	const origin = computed.origin[eid]!;
 
 	const audioOffset = audioPlayback.contextOffsetInSeconds[sid] ?? 0;
@@ -188,9 +190,11 @@ function forwardAudioDecoder(world: World, scene: Entity, entity: Entity, audioS
 			relativeTo: (localFrame + 15) / fps,
 			trimStart: source.in / fps,
 			trimEnd: source.out / fps,
-			playbackRate,
+			speed: readSpeedCurve(entity),
+			fps,
 			currentTime: currentTime / fps,
 			relativeDelay: (origin / fps) + audioDelay,
+			fade: entity.get(SoundFade),
 		});
 		framePromises(world)?.push(playPromise);
 	} else {
@@ -318,14 +322,10 @@ function updateVisibility(world: World, scene: Entity, entity: Entity, frame = s
 	}
 }
 
-function resetDecoders(world: World, entity: Entity): void {
-	if (entity.has(AudioDecoderHandle)) {
-		entity.get(AudioDecoderHandle)?.reset();
-	}
-
-	for (const child of world.query(ChildOf(entity), AudioDecoderHandle)) {
-		resetDecoders(world, child);
-	}
+/** Drops the sound already on its way. It starts again by itself if the layer is still to be heard. */
+export function silence(world: World, entity: Entity): void {
+	entity.get(AudioDecoderHandle)?.reset();
+	for (const child of world.query(ChildOf(entity))) silence(world, child);
 }
 
 

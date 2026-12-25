@@ -14,7 +14,7 @@ import {
 	Chars, TextStyle, TextBox,
 	Delay, Trim, PlaybackRate, SourceFrameRate,
 	Playback, Sequential, Transition, TransitionIn, ClipHeight, Expanded,
-	Volume, Muted,
+	Volume, Muted, SoundFade, SoundCleanup,
 	KeyframeTrack, Keyframe, Animation, Stage,
 } from '../traits';
 import { createEntity } from '../actions/entities';
@@ -118,6 +118,8 @@ export interface EntityRecord {
 	};
 	Volume?: number;
 	Muted?: {};
+	SoundFade?: { in: number; out: number };
+	SoundCleanup?: { noise: boolean; loudness: boolean };
 	ColorStop?: {
 		offset?: number;
 	};
@@ -332,6 +334,12 @@ export function serializeEntity(entity: Entity): EntityRecord {
 	}
 	if (entity.has(Muted)) {
 		record.Muted = {};
+	}
+	if (entity.has(SoundFade)) {
+		record.SoundFade = { ...entity.get(SoundFade)! };
+	}
+	if (entity.has(SoundCleanup)) {
+		record.SoundCleanup = { ...entity.get(SoundCleanup)! };
 	}
 	if (entity.has(ColorStop)) {
 		record.ColorStop = { offset: entity.get(ColorStop)!.offset };
@@ -607,6 +615,14 @@ export function deserializeEntity(entity: Entity, e: Partial<EntityRecord>): voi
 	}
 	if (e.Muted !== undefined) {
 		entity.add(Muted);
+	}
+	if (e.SoundFade !== undefined) {
+		entity.add(SoundFade);
+		entity.set(SoundFade, e.SoundFade);
+	}
+	if (e.SoundCleanup !== undefined) {
+		entity.add(SoundCleanup);
+		entity.set(SoundCleanup, e.SoundCleanup);
 	}
 	if (e.ColorStop !== undefined) {
 		entity.add(ColorStop);

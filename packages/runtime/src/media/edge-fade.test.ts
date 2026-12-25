@@ -43,6 +43,20 @@ describe('fadeEdges', () => {
 		expect(data.every((channel) => channel.every((sample) => sample === 1))).toBe(true);
 	});
 
+	it('rises and falls over the seconds a clip asks for, and shares a clip too short for both', () => {
+		const long = ones(1000);
+		fadeEdges(long, 0, 100, 0, 10, { in: 2, out: 4 });
+		expect(long[0]![100]).toBeCloseTo(0.5);
+		expect(long[0]![400]).toBe(1);
+		expect(long[0]![800]).toBeCloseTo(0.5);
+
+		const short = ones(300);
+		fadeEdges(short, 0, 100, 0, 3, { in: 2, out: 4 });
+		expect(short[0]![50]).toBeCloseTo(0.5);
+		expect(short[0]![100]).toBeCloseTo(1);
+		expect(short[0]![200]).toBeCloseTo(0.5);
+	});
+
 	it('never lets a clip shorter than both fades get louder than it was', () => {
 		const data = ones(6);
 		fadeEdges(data, 0, 1000, 0, 0.006);

@@ -5,7 +5,7 @@
 
 /** Stretches multi-channel audio by `factor` without changing its pitch (WSOLA-like). */
 export class TimeStretcher {
-	factor: number; // This value can be changed at runtime
+	factor: number;
 
 	private numberOfChannels: number;
 	private synthesisHopSize: number;
@@ -19,9 +19,12 @@ export class TimeStretcher {
 	private outputBufferLength: number;
 	private hasDoneOutput: boolean;
 	private finalized: boolean;
+	private readonly untouched: boolean;
 	private blendValues: number[];
 
-	public constructor(numberOfChannels: number, sampleRate: number, factor: number) {
+	/** `varies`: the factor will be changed on the way, so sound at its own speed goes through the same path. */
+	public constructor(numberOfChannels: number, sampleRate: number, factor: number, varies = false) {
+		this.untouched = factor === 1 && !varies;
 		this.numberOfChannels = numberOfChannels;
 		this.synthesisHopSize = Math.floor((512 * sampleRate) / 48000);
 		this.windowSize = 2 * this.synthesisHopSize;
@@ -45,6 +48,11 @@ export class TimeStretcher {
 		for (let i = 0; i < this.overlapSize; i++) {
 			this.blendValues[i] = 0.5 * (1 - Math.cos((Math.PI * i) / this.overlapSize));
 		}
+	}
+
+	/** Input samples taken in but not yet part of any output. */
+	public get pending(): number {
+		return this.bufferEndIndex - this.tolerance;
 	}
 
 	private ensureOutputBufferLength(requiredLength: number): void {
@@ -162,7 +170,7 @@ export class TimeStretcher {
 			throw new Error('Cannot append more buffers after calling finalize.');
 		}
 
-		if (this.factor === 1) {
+		if (this.untouched) {
 			this.hasDoneOutput = true;
 			return newBuffers;
 		}
@@ -231,7 +239,7 @@ export class TimeStretcher {
 	public finalize(): Float32Array[] | null {
 		this.finalized = true;
 
-		if (this.factor === 1) {
+		if (this.untouched) {
 			return null;
 		}
 

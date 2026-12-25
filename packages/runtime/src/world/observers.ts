@@ -11,7 +11,7 @@ import {
 	Opacity, Color, Blur, Volume, Effect, CornerRadius, MixedCornerRadius,
 	ColorStop, StrokeStyle, Size, Computed, Active, Stage, IsMask, Chars,
 	ImageDecoderHandle, VideoDecoderHandle,
-	AudioDecoderHandle, CaptionDecoderHandle, WaveformHandle,
+	AudioDecoderHandle, CaptionDecoderHandle, Hidden, WaveformHandle,
 	ShaderHostHandle, AudioBusHandle,
 } from '../traits';
 import { getParentEntity } from '../queries/hierarchy';
@@ -23,8 +23,9 @@ import {
 	reactToPaintChange, recomputeEntityTimeRange, propagateTimeRangeDown,
 	bubbleTimeRangeUp,
 } from '../actions/timing';
-import { propagateSize, resolveConstraintOffsets } from '../actions/resize';
+import { propagateSize, rememberConstraintFrame } from '../actions/resize';
 import { resetAnimatedValues } from '../systems/motion';
+import { silence } from '../systems/playback';
 
 import type { Entity, Trait, World } from 'koota';
 
@@ -35,7 +36,7 @@ export function observeWorld(world: World): () => void {
 	subs.push(world.onAdd(ChildOf('*'), (child, parent) => {
 		rebuildCaches(world, child, parent);
 		propagateSize(world, child);
-		resolveConstraintOffsets(world, child);
+		rememberConstraintFrame(world, child);
 		disconnectAudioBus(world, child);
 		reactToChildAttached(world, child);
 		syncStagePlayback(child);
@@ -65,6 +66,8 @@ export function observeWorld(world: World): () => void {
 	subs.push(world.onRemove(WaveformHandle, (e) => e.get(WaveformHandle)?.dispose()));
 	subs.push(world.onRemove(ShaderHostHandle, (e) => e.get(ShaderHostHandle)?.dispose()));
 	subs.push(world.onRemove(AudioBusHandle, (e) => e.get(AudioBusHandle)?.disconnect()));
+
+	subs.push(world.onAdd(Hidden, (entity) => silence(world, entity)));
 
 	// Off-screen entities release their decoders (frame caches are the bulk
 	// of media memory); the next resolve recreates them.
