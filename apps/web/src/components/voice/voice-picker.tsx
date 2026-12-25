@@ -4,11 +4,12 @@
 
 // The voices to read words aloud with, for the editor and Clip Studio: a tap picks one and plays it.
 
+import Check from "lucide-solid/icons/check";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import Play from "lucide-solid/icons/play";
 import Square from "lucide-solid/icons/square";
-import { For, Show, createSignal, onCleanup } from "solid-js";
+import { For, Show, createSignal, onCleanup, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
@@ -32,19 +33,69 @@ function VoiceName(props: { voice: Voice }) {
   return (
     <span class="flex min-w-0 flex-1 items-baseline gap-2">
       <span class="shrink-0 text-xs font-medium text-foreground">{props.voice.name}</span>
-      <span class="min-w-0 truncate text-xs text-muted-foreground">{t(props.voice.description)}</span>
+      <span class="min-w-0 truncate text-xs text-muted-foreground">{t(props.voice.description).replace(/[.。]$/, "")}</span>
     </span>
   );
 }
 
-/** `compact`: only the picked voice shows until **Change** opens the list, for panels with more below. */
-export function VoicePicker(props: { value: string; onChange(voice: string): void; compact?: boolean; class?: string }) {
-  const [open, setOpen] = createSignal(!props.compact);
+type VoiceChoice = { value: string; onChange(voice: string): void; class?: string };
+
+/** Every voice, each a radio button that also plays it. */
+function VoiceChoices(props: VoiceChoice & { row(picked: boolean): string; children(voice: Voice): JSX.Element }) {
   onCleanup(stopVoiceSample);
   const pick = (voice: string) => {
     if (voice !== props.value) props.onChange(voice);
     toggleVoiceSample(voice);
   };
+  return (
+    <div role="radiogroup" aria-label={t("Voice")} class={props.class}>
+      <For each={VOICES}>
+        {(voice) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={props.value === voice.id}
+            title={t("Pick and hear {name}", { name: voice.name })}
+            class={props.row(props.value === voice.id)}
+            onClick={() => pick(voice.id)}
+          >
+            {props.children(voice)}
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** All of them at once, two across where they fit. */
+export function VoiceList(props: VoiceChoice) {
+  return (
+    <VoiceChoices
+      {...props}
+      class={cx("grid grid-cols-[repeat(auto-fill,minmax(max(220px,40%),1fr))] gap-x-2 gap-y-0.5", props.class)}
+      row={(picked) => cx("group/voice flex h-11 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left outline-none transition-colors focus-ring", picked ? "bg-secondary" : "hover:bg-accent")}
+    >
+      {(voice) => (
+        <>
+          <span class="grid size-3.5 shrink-0 place-items-center transition-colors group-hover/voice:text-foreground" classList={{ "text-foreground": props.value === voice.id, "text-muted-foreground": props.value !== voice.id }} aria-hidden="true">
+            <Show when={voiceSampling() === voice.id} fallback={<Play class="size-3" fill="currentColor" />}>
+              <Square class="size-2.5" fill="currentColor" />
+            </Show>
+          </span>
+          <VoiceName voice={voice} />
+          <Show when={props.value === voice.id}>
+            <Check class="size-3.5 shrink-0" stroke-width={2.4} aria-hidden="true" />
+          </Show>
+        </>
+      )}
+    </VoiceChoices>
+  );
+}
+
+/** Only the picked voice until **Change** opens the list, for panels with more below. */
+export function VoicePicker(props: VoiceChoice) {
+  const [open, setOpen] = createSignal(false);
+  onCleanup(stopVoiceSample);
   const row = "flex h-10 min-w-0 items-center gap-2.5 rounded-md border px-2 text-left outline-none transition-colors focus-ring";
   return (
     <Show
@@ -62,32 +113,19 @@ export function VoicePicker(props: { value: string; onChange(voice: string): voi
         </div>
       }
     >
-      <div role="radiogroup" aria-label={t("Voice")} class={cx("flex flex-col gap-1", props.class)}>
-        <For each={VOICES}>
+      <div class={cx("flex flex-col gap-1", props.class)}>
+        <VoiceChoices value={props.value} onChange={props.onChange} class="flex flex-col gap-1" row={(picked) => cx(row, picked ? "border-primary bg-primary/10" : "border-border hover:bg-accent")}>
           {(voice) => (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={props.value === voice.id}
-              title={t("Pick and hear {name}", { name: voice.name })}
-              class={row}
-              classList={{
-                "border-primary bg-primary/10": props.value === voice.id,
-                "border-border hover:bg-accent": props.value !== voice.id,
-              }}
-              onClick={() => pick(voice.id)}
-            >
+            <>
               <PlayDot active={props.value === voice.id} playing={voiceSampling() === voice.id} />
               <VoiceName voice={voice} />
-            </button>
+            </>
           )}
-        </For>
-        <Show when={props.compact}>
-          <button type="button" class="flex h-7 items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring" onClick={() => setOpen(false)}>
-            {t("Done")}
-            <ChevronUp class="size-3.5" aria-hidden="true" />
-          </button>
-        </Show>
+        </VoiceChoices>
+        <button type="button" class="flex h-7 items-center justify-center gap-0.5 rounded-md text-xs text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring" onClick={() => setOpen(false)}>
+          {t("Done")}
+          <ChevronUp class="size-3.5" aria-hidden="true" />
+        </button>
       </div>
     </Show>
   );

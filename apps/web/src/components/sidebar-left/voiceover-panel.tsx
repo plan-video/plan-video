@@ -8,22 +8,22 @@ import { Show, createSignal } from "solid-js";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 import { Captions } from "@plan.video/reconciler";
-import { Caption, Computed, getActiveEntity, getSceneAncestor, isScene, store } from "@plan.video/runtime";
+import { Caption, getSceneAncestor } from "@plan.video/runtime";
 import { GENERATED_DIR, isPartialAsset, type Asset, type AssetLibrary } from "@plan.video/assets";
 
-import { SidebarTabs, setSidebarTab } from "@/agent-chat";
-import { Field, FieldGroup, SwitchRow, fieldControlBase } from "@/components/publish/controls";
+import { setSidebarTab } from "@/agent-chat";
 import { newCaptionWords } from "@/components/sidebar-right/inspector/caption-types";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { VoicePicker } from "@/components/voice/voice-picker";
+import { Switch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
+import { VoiceList } from "@/components/voice/voice-picker";
 import { showUpgradeDialog } from "@/components/upgrade-dialog";
-import { useDerived, useEditor } from "@/engine/hooks";
+import { useEditor } from "@/engine/hooks";
 import { insertAsset } from "@/engine/insert-asset";
 import { useLibrary } from "@/engine/library";
+import { insertTarget } from "@/engine/new-scene";
 import { captionBrandStyle } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
-import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { segmentWords } from "@/lib/transcript-lines";
 import { MOST_VOICE_CHARACTERS, VoiceRefused, lastVoice, rememberVoice, speak, type Spoken } from "@/lib/voiceover";
@@ -66,33 +66,27 @@ export function VoiceoverPanel() {
   const [voice, setVoice] = createSignal(lastVoice());
   const [making, setMaking] = createSignal(false);
 
-  const scene = useDerived(() => {
-    const active = getActiveEntity(world);
-    if (!active) return null;
-    return isScene(active) ? active : getSceneAncestor(active);
-  });
-
   const add = async () => {
     const words = text().replace(/\s+/g, " ").trim();
-    const target = scene();
     const lib = library();
     if (!words || making()) return;
-    if (!target || !lib) return void toast(t("Open a scene first"));
+    if (!lib) return void toast(t("Open a project first."));
+    const { start, scene } = insertTarget(world);
     setMaking(true);
     try {
       const spoken = await speak(words, voice());
       const asset = await voiceAsset(lib, voice(), words, spoken);
-      if (!target.isAlive()) return;
-      const start = store(world, Computed).localTimeInSeconds[target.id()] ?? 0;
+      const target = scene();
+      if (!target) return;
       if (!insertAsset(world, asset, { parent: target, start })) {
-        toast(t("Couldn't place the voiceover"), { description: t("It is in your assets: drag it onto a scene.") });
+        toast(t("Couldn't place the voiceover"), { description: t("It is in your assets: drag it onto the timeline.") });
         return;
       }
       setText("");
       if (!captioned() || spoken.words.length === 0) return;
       if (hasCaptions(world, target)) {
         toast(t("Voiceover added"), {
-          description: t("This scene has captions already. Redo them in the Captions tab to include the voiceover."),
+          description: t("The video has captions already. Redo them in the Captions tab to include the voiceover."),
           action: { label: t("Captions"), onClick: () => setSidebarTab("captions") },
         });
         return;
@@ -109,48 +103,46 @@ export function VoiceoverPanel() {
   };
 
   return (
-    <div class="relative flex min-h-0 flex-1 flex-col text-sm text-foreground">
-      <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <div class="flex min-w-0 flex-1 items-center">
-          <SidebarTabs />
-        </div>
-      </div>
-
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="flex flex-col gap-5 p-4">
-          <Field label={t("What the voice says")} trailing={<span class="tabular-nums">{text().length}/{MOST_VOICE_CHARACTERS}</span>}>
-            <textarea
-              class={cx(fieldControlBase, "min-h-28 resize-none py-1.5 text-sm")}
-              maxLength={MOST_VOICE_CHARACTERS}
-              placeholder={t("Type what the voice says")}
-              value={text()}
-              onInput={(event) => setText(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void add();
-              }}
-            />
-          </Field>
-          <FieldGroup label={t("Voice")} hint={t("Tap a voice to hear it.")}>
-            <VoicePicker
-              value={voice()}
-              onChange={(id) => {
-                setVoice(id);
-                rememberVoice(id);
-              }}
-            />
-          </FieldGroup>
-          <SwitchRow label={t("Add captions")} description={t("Its words show on screen as it speaks.")} checked={captioned()} onChange={setCaptioned} />
-        </div>
-      </div>
-
-      <div class="flex shrink-0 flex-col gap-2 border-t border-border p-3">
-        <Button class="w-full" disabled={!text().trim() || making()} onClick={() => void add()}>
-          <Show when={making()} fallback={t("Add at the playhead")}>
-            <Icon name="spinner-loader" class="size-4 animate-spin" />
-            {t("Making the voice…")}
+    <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3 text-xs text-foreground">
+      <div class="flex flex-col rounded-lg bg-input transition-shadow has-[textarea:focus]:inset-ring-1 has-[textarea:focus]:inset-ring-ring">
+        <textarea
+          class="field-sizing-content max-h-72 min-h-24 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground"
+          maxLength={MOST_VOICE_CHARACTERS}
+          placeholder={t("Type what the voice says")}
+          aria-label={t("What the voice says")}
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void add();
+          }}
+        />
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 p-2 pl-3">
+          <Switch checked={captioned()} onChange={setCaptioned} class="mr-auto flex items-center gap-2" style={{ "--switch-track": "var(--secondary-pressing)" }}>
+            <SwitchInput />
+            <SwitchControl variant="compact" class="cursor-pointer">
+              <SwitchThumb variant="compact" />
+            </SwitchControl>
+            <SwitchLabel class="cursor-pointer text-xs font-normal">{t("Add captions")}</SwitchLabel>
+          </Switch>
+          <Show when={text()}>
+            <span class="text-muted-foreground tabular-nums">{text().length}/{MOST_VOICE_CHARACTERS}</span>
           </Show>
-        </Button>
+          <Button variant={text().trim() ? "default" : "secondary"} class="px-3" disabled={!text().trim() || making()} onClick={() => void add()}>
+            <Show when={making()} fallback={t("Add at the playhead")}>
+              <Icon name="spinner-loader" class="size-4 animate-spin" />
+              {t("Making the voice…")}
+            </Show>
+          </Button>
+        </div>
       </div>
+      <h3 class="px-1 pt-4 pb-2 font-450">{t("Voice")}</h3>
+      <VoiceList
+        value={voice()}
+        onChange={(id) => {
+          setVoice(id);
+          rememberVoice(id);
+        }}
+      />
     </div>
   );
 }
