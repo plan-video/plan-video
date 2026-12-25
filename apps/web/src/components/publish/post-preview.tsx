@@ -2,6 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import Bell from "lucide-solid/icons/bell";
+import Clapperboard from "lucide-solid/icons/clapperboard";
+import House from "lucide-solid/icons/house";
+import Mail from "lucide-solid/icons/mail";
+import MessageCircle from "lucide-solid/icons/message-circle";
+import MonitorPlay from "lucide-solid/icons/monitor-play";
+import Plus from "lucide-solid/icons/plus";
+import Search from "lucide-solid/icons/search";
+import SquarePlay from "lucide-solid/icons/square-play";
+import SquarePlus from "lucide-solid/icons/square-plus";
+import UserRound from "lucide-solid/icons/user-round";
+import Users from "lucide-solid/icons/users";
 import { For, Match, Show, Switch, createContext, createEffect, createSignal, mergeProps, useContext, type JSX } from "solid-js";
 
 import { YouTubeIcon } from "@/components/brand/youtube-icon";
@@ -114,6 +126,8 @@ function MediaFill(props: {
   aspect?: number;
   class?: string;
   fit?: "cover" | "contain";
+  /** A vertical one starts at the top edge, as the apps show it, and what's left over goes under the words. */
+  top?: boolean;
   /** Where the "1/N" count sits; the vertical layouts keep it under their status bar. */
   countClass?: string;
   /** Where the sound button sits, clear of the layout's own overlays. */
@@ -121,6 +135,7 @@ function MediaFill(props: {
 }) {
   const first = () => props.media[0];
   const style = () => (props.aspect ? { "aspect-ratio": String(props.aspect) } : undefined);
+  const atTop = () => !!props.top && (first()?.height ?? 0) > (first()?.width ?? 0) * 1.6;
   const plays = () => first()?.kind === "video" && !(props.still && props.cover);
   const [paused, setPaused] = createSignal(false);
   const [muted, setMuted] = createSignal(true);
@@ -176,7 +191,7 @@ function MediaFill(props: {
                 src={item().kind === "video" ? props.cover : item().url}
                 alt=""
                 class="size-full"
-                classList={{ "object-cover": props.fit !== "contain", "object-contain": props.fit === "contain" }}
+                classList={{ "object-cover": props.fit !== "contain", "object-contain": props.fit === "contain", "object-top": atTop() }}
               />
             }
           >
@@ -185,7 +200,7 @@ function MediaFill(props: {
               src={item().url}
               poster={props.cover ?? item().poster}
               class="pointer-events-none size-full"
-              classList={{ "object-cover": props.fit !== "contain", "object-contain": props.fit === "contain" }}
+              classList={{ "object-cover": props.fit !== "contain", "object-contain": props.fit === "contain", "object-top": atTop() }}
               autoplay
               muted={muted()}
               loop
@@ -225,31 +240,72 @@ function MediaFill(props: {
 }
 
 function StatusBar(props: { light?: boolean }) {
-  const ink = () => (props.light ? "bg-black" : "bg-white");
   return (
-    <div class={cx("flex h-6 shrink-0 items-center justify-between px-5 text-[10px] font-semibold", props.light ? "text-black" : "text-white")}>
+    <div class={cx("relative flex h-10 shrink-0 items-center justify-between pr-6 pl-8 text-[11px] font-semibold", props.light ? "text-black" : "text-white")}>
       <span>9:41</span>
-      <span class="flex items-center gap-1">
-        <span class="flex items-end gap-px">
-          <span class={cx("h-1 w-0.5 rounded-[1px]", ink())} />
-          <span class={cx("h-1.5 w-0.5 rounded-[1px]", ink())} />
-          <span class={cx("h-2 w-0.5 rounded-[1px]", ink())} />
-          <span class={cx("h-2.5 w-0.5 rounded-[1px]", ink())} />
-        </span>
-        <span class={cx("relative h-2.5 w-5 rounded-[3px] border p-px", props.light ? "border-black/60" : "border-white/60")}>
-          <span class={cx("block h-full w-3/4 rounded-[1px]", ink())} />
-        </span>
-      </span>
+      {/* iOS's own points: 19 by 12 for the bars, 17 for Wi-Fi, 27 for the battery. */}
+      <svg viewBox="0 0 76 13" fill="currentColor" class="h-[8.5px] w-[50px]" aria-hidden="true">
+        <rect x="0" y="8" width="3.2" height="4.3" rx="0.9" />
+        <rect x="5.1" y="5.6" width="3.2" height="6.7" rx="0.9" />
+        <rect x="10.2" y="3" width="3.2" height="9.3" rx="0.9" />
+        <rect x="15.3" y="0.3" width="3.2" height="12" rx="0.9" />
+        <g fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M27 4.6a10.3 10.3 0 0 1 14.2 0" />
+          <path d="M29.7 7.7a6.4 6.4 0 0 1 8.8 0" />
+        </g>
+        <path d="m34.1 12.6-2.6-2.7a3.7 3.7 0 0 1 5.2 0Z" />
+        <rect x="47.5" y="0.5" width="24" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity="0.4" />
+        <rect x="49" y="2" width="21" height="9" rx="2.5" />
+        <path d="M73 4.6v4.1a2.2 2.2 0 0 0 0-4.1Z" opacity="0.5" />
+      </svg>
     </div>
   );
 }
 
-function Phone(props: { children: JSX.Element; class?: string }) {
+/** Each app's own tabs before the person's profile; the first is the feed the post shows in. */
+const TABS = {
+  tiktok: [House, Users, Plus, MessageCircle],
+  instagram: [House, Search, SquarePlus, Clapperboard],
+  youtube: [House, SquarePlay, Plus, MonitorPlay],
+  facebook: [House, Clapperboard, Users, Bell],
+  threads: [House, Search, SquarePlus, Bell],
+  x: [House, Search, Bell, Mail],
+  linkedin: [House, Users, SquarePlus, Bell],
+  bluesky: [House, Search, MessageCircle, Bell],
+  pinterest: [House, Search, Plus, MessageCircle],
+} satisfies Record<PlatformId, unknown[]>;
+
+function TabBar(props: { platform: PlatformId; light?: boolean }) {
   return (
-    <div class="mx-auto w-full max-w-[272px] rounded-[34px] bg-[#1a1a1a] p-[7px] shadow-[0_0_0_1px_rgba(255,255,255,0.08)]">
-      <div class={cx("relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[28px] bg-black", props.class)}>
-        <div class="pointer-events-none absolute left-1/2 top-1.5 z-30 h-[18px] w-[72px] -translate-x-1/2 rounded-full bg-black" />
-        {props.children}
+    <div
+      class={cx("relative z-20 grid h-14 shrink-0 grid-cols-5 border-t px-2 pb-4", props.light ? "border-black/10 bg-white text-black" : "border-white/10 bg-black text-white")}
+      aria-hidden="true"
+    >
+      <For each={[...TABS[props.platform], UserRound]}>
+        {(TabIcon, index) => (
+          <span class="grid place-items-center" classList={{ "opacity-55": index() > 0 }}>
+            <TabIcon class="size-[17px]" stroke-width={2} fill={index() === 0 ? "currentColor" : "none"} />
+          </span>
+        )}
+      </For>
+    </div>
+  );
+}
+
+function Phone(props: { children: JSX.Element; light?: boolean; tabs?: PlatformId }) {
+  return (
+    <div class="mx-auto w-full max-w-[272px] rounded-[44px] bg-black p-[7px] shadow-[0_0_0_1.5px_#55565a]">
+      <div class={cx("relative flex aspect-[9/19.5] flex-col overflow-hidden rounded-[37px]", props.light ? "bg-white" : "bg-black")}>
+        <div class="pointer-events-none absolute top-[9px] left-1/2 z-30 h-[22px] w-[74px] -translate-x-1/2 rounded-full bg-[#101011]" />
+        <Show when={props.tabs} fallback={props.children}>
+          {(platform) => (
+            <>
+              <div class="relative flex min-h-0 flex-1 flex-col">{props.children}</div>
+              <TabBar platform={platform()} light={props.light} />
+            </>
+          )}
+        </Show>
+        <div class={cx("pointer-events-none absolute bottom-[6px] left-1/2 z-30 h-[3.5px] w-[88px] -translate-x-1/2 rounded-full", props.light ? "bg-black" : "bg-white")} />
       </div>
     </div>
   );
@@ -285,7 +341,7 @@ function StoryPreview(props: PreviewProps) {
           </div>
         </div>
       </div>
-      <div class="flex h-12 shrink-0 items-center gap-3 px-3">
+      <div class="flex h-16 shrink-0 items-center gap-3 px-3 pb-4">
         <span class="flex h-8 flex-1 items-center rounded-full border border-white/40 px-3 text-[10.5px] text-white/80">
           {props.platform === "facebook" ? t("Reply…") : t("Send message")}
         </span>
@@ -300,8 +356,8 @@ function VerticalPreview(props: PreviewProps) {
   const account = useAccount();
   const id = () => props.platform;
   return (
-    <Phone>
-      <MediaFill media={props.media} cover={props.cover} fit="contain" class="absolute inset-0" countClass="right-2 top-16" soundClass="left-2 top-16" />
+    <Phone tabs={id()}>
+      <MediaFill media={props.media} cover={props.cover} fit="contain" top class="absolute inset-0" countClass="right-2 top-20" soundClass="left-2 top-20" />
       <div class="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.35)_0%,transparent_18%,transparent_55%,rgba(0,0,0,0.65)_100%)]" />
       <div class="pointer-events-none relative z-10 flex h-full flex-col">
         <StatusBar />
@@ -405,7 +461,7 @@ function FeedPreview(props: PreviewProps) {
   };
 
   return (
-    <Phone>
+    <Phone tabs={id()}>
       <StatusBar />
       <AppBar platform={id()} />
       <div class="min-h-0 flex-1 overflow-hidden">
@@ -466,14 +522,21 @@ function FeedPreview(props: PreviewProps) {
         <Show
           when={replies().length}
           fallback={
-            <div class="mx-3 mt-3 flex gap-2 border-t border-white/10 pt-3 opacity-30">
-              <Show when={!wide()}>
-                <div class="size-8 shrink-0 rounded-full bg-white/20" />
-              </Show>
-              <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-                <div class="h-2 w-2/3 rounded-full bg-white/20" />
-                <div class="h-2 w-1/2 rounded-full bg-white/20" />
-              </div>
+            <div class="mt-3 flex flex-col opacity-30" aria-hidden="true">
+              <For each={["w-2/3", "w-3/4", "w-1/2"]}>
+                {(width, index) => (
+                  <div class="flex gap-2 border-t border-white/15 px-3 py-3">
+                    <div class="size-8 shrink-0 rounded-full bg-white/20" />
+                    <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+                      <div class={cx("h-2 rounded-full bg-white/20", width)} />
+                      <div class="h-2 w-2/5 rounded-full bg-white/20" />
+                      <Show when={index() !== 1}>
+                        <div class="mt-1 aspect-video w-full rounded-lg bg-white/12" />
+                      </Show>
+                    </div>
+                  </div>
+                )}
+              </For>
             </div>
           }
         >
@@ -539,7 +602,7 @@ function YouTubeVideoPreview(props: PreviewProps) {
   const account = useAccount();
   const first = () => props.media[0];
   return (
-    <Phone>
+    <Phone tabs="youtube">
       <StatusBar />
       <div class="flex h-9 shrink-0 items-center px-3">
         <YouTubeIcon label />
@@ -559,8 +622,21 @@ function YouTubeVideoPreview(props: PreviewProps) {
           <span class="truncate text-[9.5px] text-white/55">{t("{name} · No views · Just now", { name: account.name() })}</span>
         </div>
       </div>
-      <div class="mx-3 flex flex-col gap-2 opacity-30">
-        <div class="aspect-video w-full rounded-lg bg-white/10" />
+      <div class="flex flex-col opacity-30" aria-hidden="true">
+        <For each={["w-3/4", "w-3/5"]}>
+          {(width) => (
+            <>
+              <div class="aspect-video w-full shrink-0 bg-white/12" />
+              <div class="flex gap-2 px-3 py-2.5">
+                <div class="size-7 shrink-0 rounded-full bg-white/20" />
+                <div class="flex flex-1 flex-col gap-2 pt-1">
+                  <div class={cx("h-2 rounded-full bg-white/20", width)} />
+                  <div class="h-2 w-2/5 rounded-full bg-white/20" />
+                </div>
+              </div>
+            </>
+          )}
+        </For>
       </div>
     </Phone>
   );
@@ -576,7 +652,7 @@ function pinAspect(media: readonly PostMedia[]) {
 function PinterestPreview(props: PreviewProps) {
   const account = useAccount();
   return (
-    <Phone class="bg-white">
+    <Phone light tabs="pinterest">
       <StatusBar light />
       <div class="grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-hidden px-2 pt-2">
         <div class="flex flex-col gap-1">

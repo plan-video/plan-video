@@ -484,6 +484,28 @@ describe("what used to need the tab", () => {
     expect(answer.byWeekday).toEqual([expect.objectContaining({ weekday: "Wednesday", posts: 1 })]);
     expect(answer.accounts).toContainEqual(expect.objectContaining({ platform: "youtube", state: "YouTube is having a moment." }));
     expect(answer.accounts).toContainEqual(expect.objectContaining({ platform: "tiktok", state: "ready", totals: { views: 120, likes: 10, comments: 2 } }));
+    expect(answer.accounts.find((account: { platform: string }) => account.platform === "tiktok")).not.toHaveProperty("foundBy");
+  });
+
+  test("analytics says how people found a YouTube channel and who subscribed", async () => {
+    const day = (ago: number) => new Date(NOW - ago * 86_400_000).toISOString().slice(0, 10);
+    const row = { views: 10, likes: 0, comments: 0 };
+    const { tools } = memoryStore(context(), {
+      reads: {
+        "tiktok/videos": { videos: [] },
+        "youtube/analytics": {
+          days: [{ date: day(3), ...row, subscribers: 4 }, { date: day(5), ...row, subscribers: -1 }, { date: day(200), ...row, subscribers: 50 }],
+          videos: [],
+          counted: [],
+          sources: [{ type: "YT_SEARCH", views: 14 }, { type: "END_SCREEN", views: 2 }],
+          searches: [{ words: "icebox ace", views: 9 }],
+        },
+      },
+    });
+    const answer = await ok(tools.run("analytics", { days: 30, platform: "youtube" }));
+    expect(answer.accounts).toEqual([
+      expect.objectContaining({ newSubscribers: 3, foundBy: [{ from: "YouTube search", views: 14 }, { from: "Suggested videos", views: 2 }], searches: [{ words: "icebox ace", views: 9 }] }),
+    ]);
   });
 });
 

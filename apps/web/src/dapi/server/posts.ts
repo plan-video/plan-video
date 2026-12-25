@@ -72,7 +72,7 @@ export type AgentAccount = { id: string; platform: string; handle: string; ready
 export type LibraryItem = {
   id: string;
   name: string;
-  kind: "video" | "image";
+  kind: "video" | "image" | "audio";
   type: string;
   size: number;
   width: number;
@@ -263,7 +263,8 @@ function fromLibrary(scope: AgentContext, media: string | readonly string[]): At
     const trimmed = reference.trim();
     if (!trimmed.startsWith("media:")) throw new DapiError("invalid-input", "Pass a media id from list_media, such as media:2f9c1e. Paths and URLs aren't attached.");
     const item = scope.library.find((row) => row.id === trimmed.slice("media:".length));
-    if (!item) throw new DapiError("not-found", "That file is no longer in the media library. Ask the user to add it in the dashboard's Media tab.");
+    if (!item) throw new DapiError("not-found", "That file is no longer in the media library. Ask the user to add it in the dashboard's Library.");
+    if (item.kind === "audio") throw new DapiError("invalid-input", "A post can't be a song alone. Pass a video or a picture from list_media.");
     return item;
   });
   const first = items[0]!;
@@ -491,7 +492,7 @@ async function socialAccounts(session: Session) {
 async function listMedia(session: Session, args: { kind?: "video" | "image"; search?: string; limit?: number }) {
   const words = (args.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const matched = session.scope.library
-    .filter((item) => (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word)))
+    .filter((item) => item.kind !== "audio" && (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word)))
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   return {
     total: matched.length,

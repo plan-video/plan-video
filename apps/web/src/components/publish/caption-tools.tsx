@@ -76,7 +76,7 @@ export function CaptionTools(props: { field(): HTMLTextAreaElement | undefined; 
       <Tool icon="italic" label={t("Italic")} shortcut={MAC ? "⌘I" : "Ctrl+I"} onClick={() => style("italic")} />
       <span class="mx-1 h-4 w-px bg-border-strong" />
       <VaultPicker placement="top-start" kind="hashtags" icon="hashtag" label={t("Hashtags")} class={TOOL} onPick={props.onVaultPick} />
-      <VaultPicker placement="top-start" icon="vault" label={t("Vault")} class={TOOL} onPick={props.onVaultPick} />
+      <VaultPicker placement="top-start" icon="document" label={t("Saved captions")} class={TOOL} onPick={props.onVaultPick} />
       <Show when={!vaultSignature()}>
         <Tool icon="signature" label={t("Add a signature")} onClick={() => setParams({ dashboard: "vault" })} />
       </Show>

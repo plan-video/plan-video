@@ -43,10 +43,13 @@ import {
   createDropHandlers,
   fieldControl,
   dropZoneAction,
+  dropZoneSource,
+  formPanel,
 } from "@/components/publish/controls";
 import { AccountGroupPicker } from "@/components/publish/account-group-picker";
 import { DateTimePicker } from "@/components/publish/date-time-picker";
 import { PostPreview } from "@/components/publish/post-preview";
+import { PostWeek } from "@/components/publish/post-week";
 import { CoverImage, ProjectPicker, findProject, linkProject, type LinkedProject } from "@/components/publish/project-picker";
 import { nextQueueTimes } from "@/components/publish/queue";
 import { useOpenQueueSettings, useQueueSlots } from "@/components/publish/queue-slots";
@@ -78,8 +81,8 @@ import {
 } from "@/components/calendar/utils";
 import { takeHandOff, takeHandedFiles, takeHandedWords } from "@/components/publish/handoff";
 import { fileNameCaptions } from "@/lib/file-name-captions";
-import { MediaPicker } from "@/components/publish/media-picker";
 import { GoogleDriveLogo } from "@/components/publish/google-drive-logo";
+import { MediaPicker } from "@/components/publish/media-picker";
 import { PictureEditor } from "@/components/publish/picture-editor";
 import { VideoEditor } from "@/components/publish/video-editor";
 import { PUBLISHING_PLATFORMS, sendPost } from "@/components/publish/publisher";
@@ -935,15 +938,14 @@ function applyTemplate(template: PostTemplate) {
 }
 
 const DROP_TITLES: Record<PostKind, string> = {
-  text: msg("Drop a video or pictures"),
+  text: msg("Drop media, or click to choose"),
   image: msg("Drop pictures"),
   video: msg("Drop a video"),
   story: msg("Drop a picture or a video"),
 };
 
 /** `{count}` is how many pictures a post takes. */
-const DROP_HINTS: Record<PostKind, string> = {
-  text: msg("Optional. MP4, MOV, JPG or PNG."),
+const DROP_HINTS: Record<Exclude<PostKind, "text">, string> = {
   image: msg("{count, plural, one {Up to # JPG or PNG picture, 8 MB each} other {Up to # JPG or PNG pictures, 8 MB each}}"),
   video: msg("An MP4 or MOV up to 5 minutes, or a project of yours"),
   story: msg("One JPG or PNG, or an MP4 or MOV up to a minute"),
@@ -1024,7 +1026,11 @@ function setKind(kind: PostKind) {
   });
 }
 
-const POST_COLUMN = "mx-auto flex w-full max-w-[820px] flex-col px-10 pt-8 pb-12 max-md:px-4 max-md:pt-5";
+/** The dashboard's own scrollbar is 10px wide where the browser lets it be styled, about the gap the panels keep on the left. */
+const SCROLLBAR_IS_GAP = "pointer-fine:supports-[selector(::-webkit-scrollbar)]:pr-0";
+
+/** From this width, media sits beside the words and the week shows under them. */
+const ROOMY_FROM = 640;
 
 const SUBMIT_LABELS: Record<When, string> = { now: msg("Post now"), queue: msg("Auto-schedule"), schedule: msg({ message: "Schedule", context: "verb" }) };
 
@@ -1109,21 +1115,21 @@ export function DashboardNewPostView() {
   );
   createEffect(
     on(
-      () => params.vod,
+      () => params.part,
       (id) => {
         if (typeof id !== "string" || !id || id === post.vod?.part.id) return;
         void openVodPart(id)
           .catch((error) => toast.error(t("That part couldn't be opened"), { description: error instanceof Error ? error.message : String(error) }))
           .finally(() => {
-            if (post.vod?.part.id !== id) setParams({ vod: post.vod?.part.id }, { replace: true });
+            if (post.vod?.part.id !== id) setParams({ part: post.vod?.part.id }, { replace: true });
           });
       },
     ),
   );
-  // The part stays in the address while it's open, so a reload opens it again.
-  createEffect(on(() => post.vod?.part.id, (id) => setParams({ vod: id, ...(id ? {} : { thumbnail: undefined }) }, { replace: true }), { defer: true }));
+  // The part stays in the address while it's open, so a reload opens it again. Not as `vod`: that's Clip Studio's open stream, which stays there from page to page.
+  createEffect(on(() => post.vod?.part.id, (id) => setParams({ part: id, ...(id ? {} : { thumbnail: undefined }) }, { replace: true }), { defer: true }));
   onMount(() => {
-    if (post.vod && !params.vod) setParams({ vod: post.vod.part.id }, { replace: true });
+    if (post.vod && !params.part) setParams({ part: post.vod.part.id }, { replace: true });
   });
   createEffect(() => {
     if (post.vod) keepVod(post.vod);
@@ -1549,6 +1555,13 @@ export function DashboardNewPostView() {
     }
   };
 
+  const hasOtherWays = () => !toInbox() && !mustAsk();
+  const submitLabel = () => {
+    if (mustAsk() || busy() === "approval") return t("Ask for approval");
+    if (toInbox()) return t("Send to inbox");
+    return t(SUBMIT_LABELS[nowFrom() ? "now" : laterWhen()]);
+  };
+
   // The crop is said once, under the pictures, by CropNote.
   const mirror = () => issues().filter((issue) => !issue.crop);
 
@@ -1562,10 +1575,28 @@ export function DashboardNewPostView() {
     onCleanup(() => window.removeEventListener("keydown", onKeyDown));
   });
 
+  const [columns, setColumns] = createSignal<HTMLDivElement>();
+  const [roomy, setRoomy] = createSignal(false);
+  const split = () => roomy() && post.kind !== "story";
+  const goesOut = () => nextSeriesRun() ?? (post.when === "queue" ? queuedAt() : atLocal(post.day, post.time));
+  const goesOutAt = (day: string, time: string) =>
+    batch(() => {
+      setPost("when", "schedule");
+      setPost("day", day);
+      setPost("time", time);
+    });
+  createEffect(() => {
+    const element = columns();
+    if (!element) return;
+    const observer = new ResizeObserver(() => setRoomy(element.clientWidth >= ROOMY_FROM));
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
-    <div class="@container flex min-h-0 flex-1 overflow-hidden">
+    <div class="@container flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas)">
       <Show when={params.thumbnail === "edit" && post.vod?.template ? post.vod : null} fallback={<>
-      <main class="flex min-w-0 flex-1 flex-col">
+      <main class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-(--plane-surface-1) max-md:rounded-none">
         <DashboardPageHeader>
           <Show when={hasContent()}>
             <PlaneButton variant="ghost" size="lg" onClick={reset}>
@@ -1577,13 +1608,28 @@ export function DashboardNewPostView() {
           </Show>
         </DashboardPageHeader>
 
-        <div class="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-          <div class={cx(POST_COLUMN, "gap-8")}>
-            <FormSection title={t("Post to")}>
-              <div class="flex flex-col rounded-xl border border-(--border-input)">
+        <div class="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+          <div class={cx("flex min-h-full flex-col gap-2 px-2 pb-2", SCROLLBAR_IS_GAP)}>
+            <section class={cx(formPanel, "flex flex-col")}>
+              <div class="flex min-h-10 items-center gap-4 px-3 py-1.5">
+                <h2 class="shrink-0 text-sm font-semibold text-foreground">{t("Post to")}</h2>
+                <div class="min-w-0 flex-1">
+                  <AccountGroupPicker
+                    menu
+                    class="justify-end"
+                    platforms={post.platforms}
+                    accounts={post.accounts}
+                    available={availablePlatforms()}
+                    onPick={(ids, accounts) => batch(() => {
+                      setPost("platforms", ids);
+                      setPost("accounts", reconcile(accounts));
+                    })}
+                  />
+                </div>
+              </div>
+              <div class="flex flex-col gap-3 px-2 pb-2">
                 <PlatformPicker
                   variant="logos"
-                  class="p-1.5"
                   value={post.platforms}
                   accounts={post.accounts}
                   available={availablePlatforms()}
@@ -1592,70 +1638,63 @@ export function DashboardNewPostView() {
                     setPost("accounts", reconcile(accounts));
                   })}
                 />
-                <AccountGroupPicker
-                  class="border-t border-(--border-input) px-3 py-2.5"
-                  platforms={post.platforms}
-                  accounts={post.accounts}
-                  available={availablePlatforms()}
-                  onPick={(ids, accounts) => batch(() => {
-                    setPost("platforms", ids);
-                    setPost("accounts", reconcile(accounts));
-                  })}
-                />
+                <Show when={unconnected().length}>
+                  <p class="px-1 pb-1 text-xs text-muted-foreground">
+                    {t("{count, plural, one {{names} has no account yet.} other {{names} have no account yet.}}", { count: unconnected().length, names: listNames(unconnected()) })}{" "}
+                    <button
+                      type="button"
+                      class="rounded-md text-foreground underline-offset-2 hover:underline focus-ring"
+                      onClick={() => setParams({ dashboard: "connections" })}
+                    >
+                      {t("{count, plural, one {Add it in Connections} other {Add them in Connections}}", { count: unconnected().length })}
+                    </button>
+                  </p>
+                </Show>
               </div>
-              <Show when={unconnected().length}>
-                <p class="text-xs text-muted-foreground">
-                  {t("{count, plural, one {{names} has no account yet.} other {{names} have no account yet.}}", { count: unconnected().length, names: listNames(unconnected()) })}{" "}
-                  <button
-                    type="button"
-                    class="rounded-md text-foreground underline-offset-2 hover:underline focus-ring"
-                    onClick={() => setParams({ dashboard: "connections" })}
-                  >
-                    {t("{count, plural, one {Add it in Connections} other {Add them in Connections}}", { count: unconnected().length })}
-                  </button>
-                </p>
-              </Show>
-            </FormSection>
+            </section>
 
-            <div class="flex flex-col gap-4">
-              <EditingTabs />
+            <EditingTabs />
+            <div ref={setColumns} class="gap-2" classList={{ "flex-1": !roomy(), "shrink-0": roomy(), "flex flex-col": !split(), "grid grid-cols-[minmax(16rem,38%)_minmax(0,1fr)]": split() }}>
               <MediaSection />
-            </div>
-            <Show when={post.kind !== "story"}>
-              <TitleSection />
-              <CaptionSection />
-              <Show when={!post.vod}>
-                <ThreadSection />
+              <Show when={post.kind !== "story"}>
+                <div class="flex min-w-0 flex-1 flex-col gap-2">
+                  <TitleSection />
+                  <CaptionSection short={split()} />
+                </div>
               </Show>
+            </div>
+            <Show when={post.kind !== "story" && !post.vod}>
+              <ThreadSection />
             </Show>
             <PlatformSettingsSection />
+            <Show when={roomy() && !toInbox()}>
+              <PostWeek
+                at={goesOut()}
+                title={postTitle(post.caption, platformTitle(post.settings, "youtube") || t("New post"))}
+                platforms={post.platforms}
+                without={post.replaces}
+                onPick={goesOutAt}
+              />
+            </Show>
             <Show when={mirror().length}>
-              <IssueList issues={mirror()} names={post.platforms.length > 1} class="@3xl:hidden" />
+              <IssueList issues={mirror()} names={post.platforms.length > 1} class="px-3 pt-2 @3xl:hidden" />
             </Show>
           </div>
         </div>
 
-        <footer class="flex shrink-0 border-t border-border-strong">
-          <div class="mx-auto flex w-full max-w-[820px] flex-wrap items-center justify-end gap-2 px-10 py-3 @max-3xl:pr-16 max-md:px-3! max-md:py-2">
+        <footer class="flex shrink-0 border-t border-(--plane-border-subtle)">
+          <div class="flex w-full flex-wrap items-center justify-end gap-2 p-2 @max-3xl:pr-16 max-md:pr-2! pointer-fine:supports-[selector(::-webkit-scrollbar)]:@3xl:pr-2.5">
             <Show when={!toInbox()}>
               <WhenButton problem={scheduleProblem()} queuedAt={queuedAt()} />
             </Show>
             <span class="flex-1" />
             <Show when={!post.vod}>
-              <Button variant="ghost" class="text-muted-foreground" disabled={!!busy() || (!hasContent() && !post.platforms.length)} onClick={() => void saveDraft()}>
+              <Button variant="secondary" class={cx(footerButton, "shadow-none")} disabled={!!busy() || (!hasContent() && !post.platforms.length)} onClick={() => void saveDraft()}>
                 {t("Save draft")}
               </Button>
             </Show>
-            <Show when={canAsk() && !mustAsk()}>
-              <Button variant="ghost" class="gap-1.5 text-muted-foreground" disabled={!canSubmit()} onClick={() => void askApproval()}>
-                <Show when={busy() === "approval"}>
-                  <Icon name="spinner-loader" class="-ml-1 size-5 animate-spin" />
-                </Show>
-                {t("Ask for approval")}
-              </Button>
-            </Show>
             <span
-              class="inline-flex items-center gap-2"
+              class="inline-flex items-center gap-px"
               title={
                 !toInbox() &&
                 post.platforms.includes("tiktok") &&
@@ -1666,29 +1705,45 @@ export function DashboardNewPostView() {
                   : undefined
               }
             >
-              <Show when={!toInbox() && !mustAsk()}>
-                <Button
-                  variant="secondary"
-                  class="gap-1.5 px-3"
-                  disabled={!ready() || editingSeries()}
-                  title={editingSeries() ? t("A repeating post goes out at its times. Saving it here keeps the series.") : undefined}
-                  onClick={() => void postNow()}
-                >
-                  <Show when={busy() === "post" && nowFrom()}>
-                    <Icon name="spinner-loader" class="-ml-1 size-5 animate-spin" />
-                  </Show>
-                  {t("Post now")}
-                </Button>
-              </Show>
               <Tooltip>
-                <TooltipTrigger as={Button} class="button-type gap-1.5 px-3" disabled={!canSubmit()} onClick={() => void (mustAsk() ? askApproval() : submit())}>
-                  <Show when={(busy() === "post" && !nowFrom()) || (mustAsk() && busy() === "approval")}>
+                <TooltipTrigger
+                  as={Button}
+                  class={cx(footerButton, "button-type md:px-4", hasOtherWays() && "rounded-r-none")}
+                  disabled={!canSubmit()}
+                  onClick={() => void (mustAsk() ? askApproval() : submit())}
+                >
+                  <Show when={busy() === "post" || busy() === "approval"}>
                     <Icon name="spinner-loader" class="-ml-1 size-5 animate-spin" />
                   </Show>
-                  {mustAsk() ? t("Ask for approval") : toInbox() ? t("Send to inbox") : t(SUBMIT_LABELS[laterWhen()])}
+                  {submitLabel()}
                 </TooltipTrigger>
-                <TooltipContent shortcut="⌘↵">{mustAsk() ? t("Ask for approval") : toInbox() ? t("Send to inbox") : t(SUBMIT_LABELS[laterWhen()])}</TooltipContent>
+                <TooltipContent shortcut="⌘↵">{submitLabel()}</TooltipContent>
               </Tooltip>
+              <Show when={hasOtherWays()}>
+                <DropdownMenu placement="top-end">
+                  {/* A time that has passed stops Schedule, not Post now. */}
+                  <DropdownMenuTrigger as={Button} class={cx(footerButton, "w-8 rounded-l-none px-0 max-md:w-7 max-md:px-0")} disabled={!ready()} aria-label={t("More options")}>
+                    <Icon name="chevron-down" class="size-5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent class="w-48">
+                      <DropdownMenuItem tone="neutral" class="h-8 gap-2" disabled={editingSeries()} onSelect={() => void postNow()}>
+                        <Icon name="send" class="size-5" />
+                        {t("Post now")}
+                      </DropdownMenuItem>
+                      <Show when={editingSeries()}>
+                        <p class="px-2 pb-1.5 text-xs text-muted-foreground">{t("A repeating post goes out at its times. Saving it here keeps the series.")}</p>
+                      </Show>
+                      <Show when={canAsk()}>
+                        <DropdownMenuItem tone="neutral" class="h-8 gap-2" disabled={!canSubmit()} onSelect={() => void askApproval()}>
+                          <Icon name="confirm-check" class="size-5" />
+                          {t("Ask for approval")}
+                        </DropdownMenuItem>
+                      </Show>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenu>
+              </Show>
             </span>
           </div>
         </footer>
@@ -1839,6 +1894,7 @@ function MediaSection() {
 
   return (
     <FormSection
+      grow={post.kind === "story"}
       title={t("Media")}
       hint={hint()}
       action={
@@ -1895,7 +1951,7 @@ function VodPartCard(props: { draft: VodDraft }) {
     setPost("vod", "upload", { file, url: URL.createObjectURL(file) });
   };
   return (
-    <div class="flex flex-col gap-3 rounded-xl border border-(--border-input) p-3">
+    <div class="flex flex-col gap-3">
       <div class="flex items-start gap-4">
         <div class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-black">
           <Show when={vodCover(props.draft)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-full object-cover" draggable={false} />}</Show>
@@ -1914,7 +1970,7 @@ function VodPartCard(props: { draft: VodDraft }) {
         </div>
       </div>
       <Show when={longVodState() === "eligible"}>
-        <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
+        <div class="flex flex-wrap items-center gap-2 border-t border-(--plane-border-subtle-1) pt-3">
           <span class="min-w-48 flex-1 text-xs leading-4 text-muted-foreground">
             {t("YouTube posts videos over 15 minutes from channels verified with a phone number. It takes a minute on YouTube.")}
           </span>
@@ -1933,7 +1989,7 @@ function VodPartCard(props: { draft: VodDraft }) {
           </Show>
         </div>
       </Show>
-      <div class="flex flex-wrap items-center gap-2 border-t border-(--border-input) pt-3">
+      <div class="flex flex-wrap items-center gap-2 border-t border-(--plane-border-subtle-1) pt-3">
         <span class="text-xs text-foreground">{t("Thumbnail")}</span>
         <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />
         <span class="flex-1" />
@@ -2053,7 +2109,7 @@ function SharedMediaNotice(props: { platform: PlatformId }) {
   };
 
   return (
-    <div class="flex flex-col gap-3 rounded-xl border border-(--border-input) p-3">
+    <div class="flex flex-col gap-3">
       <Show when={post.media.length > 1}>
         <div class="flex flex-wrap gap-1.5">
           <For each={post.media}>
@@ -2260,30 +2316,27 @@ function MediaEditor(props: { slot: MediaSlot }) {
       <Switch>
         <Match when={!items().length && (slot.platform || !post.project)}>
           <DropZone
-            variant="compact"
             title={reading() ? t("Reading…") : t(DROP_TITLES[post.kind])}
-            hint={slot.platform ? ownDropHint(slot.platform) : t(DROP_HINTS[post.kind], { count: MEDIA_LIMITS.maxImages })}
-            pickLabel={post.kind === "image" ? t("Choose pictures") : post.kind === "video" ? t("Choose a video") : t("Choose a file")}
-            pickIcon="upload"
+            hint={slot.platform ? ownDropHint(slot.platform) : post.kind === "text" ? undefined : t(DROP_HINTS[post.kind], { count: MEDIA_LIMITS.maxImages })}
             dragging={dragging()}
             onPick={() => void pick()}
             handlers={handlers}
-            actions={
+            sources={
               <>
-                <MediaPicker class={dropZoneAction} kinds={libraryKinds()} max={post.kind === "image" ? maxFor(slot) : 1} onPick={(files) => void addFiles(files)}>
-                  <Icon name="all-media-types" class="-ml-1.5 size-5" />
-                  {t("From library")}
+                <MediaPicker class={dropZoneSource} kinds={libraryKinds()} max={post.kind === "image" ? maxFor(slot) : 1} onPick={(files) => void addFiles(files)}>
+                  <PlaneIcon name="library" class="size-3.5 text-muted-foreground" />
+                  {t("Library")}
                 </MediaPicker>
                 <Show when={driveAvailable()}>
-                  <button type="button" class={cx(dropZoneAction, "gap-1.5")} onClick={() => void pickDrive()}>
-                    <GoogleDriveLogo class="-ml-0.5 size-4" />
+                  <button type="button" class={dropZoneSource} onClick={() => void pickDrive()}>
+                    <GoogleDriveLogo class="size-3.5" />
                     Google Drive
                   </button>
                 </Show>
                 <Show when={post.kind !== "image" && !slot.platform}>
-                  <ProjectPicker class={cx(dropZoneAction, "max-md:hidden")} onPick={(project) => void attachProject(project)}>
-                    <Icon name="navigation.folder" class="-ml-1.5 size-5" />
-                    {t("Use a project")}
+                  <ProjectPicker class={cx(dropZoneSource, "max-md:hidden")} onPick={(project) => void attachProject(project)}>
+                    <PlaneIcon name="folder" class="size-3.5 text-muted-foreground" />
+                    {t("Project")}
                   </ProjectPicker>
                 </Show>
               </>
@@ -2293,8 +2346,8 @@ function MediaEditor(props: { slot: MediaSlot }) {
         <Match when={!items().length && !slot.platform && post.project}>
           {(project) => (
             <div
-              class="flex flex-col gap-3 rounded-xl border p-3 transition-colors"
-              classList={{ "border-primary bg-primary/5": dragging(), "border-(--border-input)": !dragging() }}
+              class="flex flex-col gap-3 rounded-md"
+              classList={{ "outline-2 outline-offset-4 outline-primary": dragging() }}
               {...handlers}
             >
               <div class="flex gap-4">
@@ -2332,14 +2385,15 @@ function MediaEditor(props: { slot: MediaSlot }) {
         <Match when={video()}>
           {(item) => (
             <div
-              class="flex flex-col gap-3 rounded-xl border p-3 transition-colors"
-              classList={{ "border-primary bg-primary/5": dragging(), "border-(--border-input)": !dragging() }}
+              class="flex flex-col gap-3 rounded-md"
+              classList={{ "outline-2 outline-offset-4 outline-primary": dragging() }}
               {...handlers}
             >
-              <div class="flex items-start gap-4">
+              <div class="@container">
+                <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
                 <div
-                  class="relative shrink-0 overflow-hidden rounded-lg bg-black"
-                  classList={{ "w-24": tall(item()), "w-36": !tall(item()) }}
+                  class="relative overflow-hidden rounded-lg bg-black @min-[18rem]:row-span-2"
+                  classList={{ "w-24": tall(item()), "w-28": !tall(item()) }}
                   style={{ "aspect-ratio": `${item().width || 9} / ${item().height || 16}` }}
                 >
                   <img src={slot.cover()?.src ?? item().poster} alt="" class="size-full object-cover" draggable={false} />
@@ -2382,8 +2436,11 @@ function MediaEditor(props: { slot: MediaSlot }) {
                       </Button>
                     </Show>
                   </div>
+                </div>
                   <Show when={post.kind !== "story" && takesCover(slot.platform)}>
-                    <CoverPicker slot={slot} media={item()} />
+                    <div class="col-span-2 min-w-0 @min-[18rem]:col-span-1 @min-[18rem]:col-start-2">
+                      <CoverPicker slot={slot} media={item()} />
+                    </div>
                   </Show>
                 </div>
               </div>
@@ -2395,8 +2452,8 @@ function MediaEditor(props: { slot: MediaSlot }) {
         </Match>
         <Match when={items()[0]?.kind === "image"}>
           <div
-            class="flex flex-col gap-3 rounded-xl border p-3 transition-colors"
-            classList={{ "border-primary bg-primary/5": dragging(), "border-(--border-input)": !dragging() }}
+            class="flex flex-col gap-3 rounded-md"
+            classList={{ "outline-2 outline-offset-4 outline-primary": dragging() }}
             {...handlers}
           >
             <ImageGrid slot={slot} onAdd={() => void pick()} onRemove={remove} onEdit={(item) => setEditingPicture({ slot, item })} />
@@ -2436,7 +2493,7 @@ function ProjectExportStatus(props: { projectKey: string; reading: boolean; onPi
   const failed = () => (state()?.error ? state() : null);
 
   return (
-    <div class="flex items-center gap-3 border-t border-(--border-input) pt-3">
+    <div class="flex items-center gap-3 border-t border-(--plane-border-subtle-1) pt-3">
       <Show
         when={failed()}
         fallback={<Icon name="spinner-loader" class="size-6 shrink-0 animate-spin text-muted-foreground" />}
@@ -2547,7 +2604,7 @@ function LinkedProjectRow() {
   return (
     <Show when={post.project}>
       {(project) => (
-        <div class="flex items-center gap-2.5 border-t border-(--border-input) pt-3">
+        <div class="flex items-center gap-2.5 border-t border-(--plane-border-subtle-1) pt-3">
           <CoverImage src={project().cover} class="h-8 w-12 rounded-md" />
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="truncate text-xs text-foreground">{project().name}</span>
@@ -2971,17 +3028,17 @@ function TitleSection() {
     post.platforms.filter((id) => socialPlatform(id).title && (post.kind === "text" || socialPlatform(id).kinds.includes(post.kind)));
   return (
     <Show when={titled().length}>
-      <FormSection title={t("Title")} hint={listNames(titled())}>
+      <section class={cx(formPanel, "flex gap-3 px-3 focus-within:border-(--plane-border-strong)")}>
+        <h2 class="flex h-10 shrink-0 items-center text-sm font-semibold text-foreground">{t("Title")}</h2>
+        <div class="flex min-w-0 flex-1 flex-col">
         <For each={titled()}>
           {(id) => {
             const value = () => platformTitle(post.settings, id);
             return (
-              <div class="flex h-11 items-center gap-2.5 rounded-xl border border-(--border-input) px-3.5 transition-colors focus-within:border-primary">
-                <Show when={titled().length > 1}>
-                  <PlatformLogo id={id} class="size-4 shrink-0" />
-                </Show>
+              <div class="flex h-10 items-center gap-2.5">
+                <PlatformLogo id={id} class="size-4 shrink-0" />
                 <input
-                  class="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+                  class="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
                   aria-label={titled().length > 1 ? `${t("Title")} · ${socialPlatform(id).name}` : t("Title")}
                   placeholder={id === "youtube" ? t("What's the video called?") : t("Give the pin a title")}
                   value={value()}
@@ -2995,12 +3052,14 @@ function TitleSection() {
             );
           }}
         </For>
-      </FormSection>
+        </div>
+      </section>
     </Show>
   );
 }
 
-function CaptionSection() {
+/** The box grows with the words. `short` starts it lower, beside the media. */
+function CaptionSection(props: { short: boolean }) {
   const auth = useAuth();
 
   createEffect(() => loadVault(auth.ownerId()));
@@ -3051,14 +3110,16 @@ function CaptionSection() {
 
   const saveToVault = () => {
     const made = createVaultItem({ kind: "caption", title: "", body: value() });
-    if ("error" in made) toast.error(t("Could not save to the vault"), { description: t(made.error) });
-    else toast.success(t("Saved to the vault"));
+    if ("error" in made) toast.error(t("Could not save it to your library"), { description: t(made.error) });
+    else toast.success(t("Saved to your library"));
   };
 
   let field: HTMLTextAreaElement | undefined;
 
   return (
     <FormSection
+      field
+      grow
       title={isDescription() ? t("Description") : t("Caption")}
       hint={
         active() !== "all"
@@ -3081,16 +3142,17 @@ function CaptionSection() {
           </Show>
           <Show when={value().trim()}>
             <Button variant="link" size="small" class="text-xs" onClick={saveToVault}>
-              {t("Save to vault")}
+              {t("Save to library")}
             </Button>
           </Show>
         </span>
       }
     >
-      <div class="flex flex-col overflow-hidden rounded-xl border border-(--border-input) transition-colors focus-within:border-primary">
+      <div class="-mb-1.5 flex flex-1 flex-col">
         <textarea
           ref={field}
-          class="field-sizing-content max-h-[32rem] min-h-40 w-full resize-y bg-transparent px-3.5 pt-3 pb-1 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground supports-[field-sizing:content]:resize-none"
+          class="field-sizing-content w-full flex-1 resize-y bg-transparent pb-1 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground supports-[field-sizing:content]:resize-none"
+          classList={{ "min-h-30 max-h-72": props.short, "min-h-40 max-h-[max(32rem,65dvh)]": !props.short }}
           placeholder={
             isDescription()
               ? t("What's the video about?")
@@ -3107,7 +3169,7 @@ function CaptionSection() {
         />
         <Show when={vaultSignature()}>
           {(signature) => (
-            <div class="flex items-start gap-3 border-t border-(--border-input) px-3 py-2">
+            <div class="flex items-start gap-3 border-t border-(--plane-border-subtle-1) py-2">
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="text-xs text-muted-foreground">
                   {post.signature ? t("Ends with your signature") : t("Signature left off this post")} · {signature().title}
@@ -3125,7 +3187,7 @@ function CaptionSection() {
             </div>
           )}
         </Show>
-        <div class="@container flex h-10 items-center gap-3 pr-3 pl-1.5 text-xs">
+        <div class="@container -ml-1.5 flex h-8 items-center gap-3 text-xs">
           <CaptionTools field={() => field} onVaultPick={(item) => write(insertVaultText(value(), item))} />
           <span class="flex-1" />
           <Show when={tags()}>
@@ -3192,14 +3254,14 @@ function ThreadSection() {
       >
         <For each={post.thread}>
           {(reply, index) => (
-            <div class="flex flex-col overflow-hidden rounded-xl border border-(--border-input) transition-colors focus-within:border-primary">
+            <div class="flex flex-col overflow-hidden rounded-md border border-transparent bg-accent transition-colors focus-within:border-(--plane-border-strong)">
               <textarea
                 ref={(field) => {
                   if (!focusNext) return;
                   focusNext = false;
                   queueMicrotask(() => field.focus());
                 }}
-                class="field-sizing-content max-h-[32rem] min-h-24 w-full resize-y bg-transparent px-3.5 pt-3 pb-1 text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground supports-[field-sizing:content]:resize-none"
+                class="field-sizing-content max-h-[32rem] min-h-20 w-full resize-y bg-transparent px-2.5 pt-2.5 pb-1 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground supports-[field-sizing:content]:resize-none"
                 aria-label={t("Follow-up {number}", { number: index() + 1 })}
                 placeholder={index() === 0 ? t("Write what goes under the post, like a link or the next part.") : t("Write the next part.")}
                 value={reply.text}
@@ -3210,7 +3272,7 @@ function ThreadSection() {
                 }}
               />
               <ReplyMedia index={index()} />
-              <div class="flex h-10 items-center gap-1 px-1.5 text-xs">
+              <div class="flex h-9 items-center gap-1 px-1 text-xs">
                 <ReplyMediaButton index={index()} />
                 <DelaySelect value={reply.delay} first={index() === 0} onChange={(minutes) => setPost("thread", index(), "delay", minutes)} />
                 <span class="flex-1" />
@@ -3306,7 +3368,7 @@ function ReplyMedia(props: { index: number }) {
   };
   return (
     <Show when={media().length}>
-      <div class="flex flex-wrap gap-2 px-3.5 pb-3">
+      <div class="flex flex-wrap gap-2 px-2.5 pb-2.5">
         <For each={media()}>
           {(item) => (
             <div
@@ -3415,7 +3477,7 @@ function EditingTabs() {
 
   return (
     <Show when={post.platforms.length > 1}>
-      <div class={TAB_LIST} role="tablist" aria-label={what()}>
+      <div class={cx(TAB_LIST, "pt-2")} role="tablist" aria-label={what()}>
         <PlatformTab selected={active() === "all"} onClick={() => pick("all")}>
           {t("All platforms")}
         </PlatformTab>
@@ -3435,7 +3497,7 @@ function EditingTabs() {
   );
 }
 
-const TAB_LIST = "flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-accent p-0.5";
+const TAB_LIST = "flex w-fit max-w-full flex-wrap items-center gap-0.5";
 
 function PlatformTab(props: { selected: boolean; onClick(): void; children: JSX.Element; class?: string; label?: string }) {
   const label = capCentered(() => props.children);
@@ -3447,8 +3509,8 @@ function PlatformTab(props: { selected: boolean; onClick(): void; children: JSX.
       aria-label={props.label}
       class={cx("flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm press focus-ring", props.class)}
       classList={{
-        "bg-background text-foreground shadow-xs": props.selected,
-        "text-muted-foreground hover:text-foreground": !props.selected,
+        "bg-(--plane-layer-transparent-active) text-foreground": props.selected,
+        "text-muted-foreground hover:bg-accent hover:text-foreground": !props.selected,
       }}
       onClick={() => props.onClick()}
     >
@@ -3456,6 +3518,9 @@ function PlatformTab(props: { selected: boolean; onClick(): void; children: JSX.
     </button>
   );
 }
+
+const footerButton =
+  "h-8 gap-1.5 rounded-lg px-3.5 max-md:px-2.5 disabled:bg-secondary disabled:bg-none disabled:shadow-none disabled:text-(--plane-text-placeholder) disabled:opacity-100";
 
 function PlatformSettingsSection() {
   const settings = (...args: unknown[]) => (setPost as (...path: unknown[]) => void)("settings", ...args);
@@ -3466,26 +3531,34 @@ function PlatformSettingsSection() {
     if (post.kind !== "story") settingsIssues(id, post.settings, (level) => (found ||= level === "error"));
     return found;
   };
+  const youtubeChannels = () => accountsFor("youtube", post.accounts).map(accountLabel).filter(Boolean).join(", ");
   const [open, setOpen] = createSignal(false);
   return (
     <Show when={shown().length}>
-      <section class="flex flex-col gap-3">
+      <section class={cx(formPanel, "flex flex-col")}>
         <button
           type="button"
           aria-expanded={open()}
-          class="-mx-2 flex h-6 items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-accent focus-ring"
+          class="group flex h-10 items-center gap-3 rounded-lg px-3 text-left focus-ring"
           onClick={() => setOpen(!open())}
         >
-          <span class="text-sm font-medium text-foreground">{t("Platform settings")}</span>
-          <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{listNames(shown())}</span>
-          <Show when={!open() && shown().some(blocked)}>
-            <span class="shrink-0 text-xs text-destructive">{t("Needs a look")}</span>
+          <span class="shrink-0 text-sm font-semibold text-foreground">{t("Platform settings")}</span>
+          <Show when={!open() || shown().length === 1}>
+            <PlatformLogos ids={shown()} max={9} class="gap-2" logoClass="size-4" />
           </Show>
-          <Icon name="chevron-down" class={cx("size-5 shrink-0 text-muted-foreground transition-transform", !open() && "-rotate-90")} />
+          <Show when={open() && shown().length === 1 && current() === "youtube"}>
+            <span class="-ml-1 min-w-0 truncate text-xs text-muted-foreground">{youtubeChannels()}</span>
+          </Show>
+          <span class="flex-1" />
+          <span class="shrink-0 text-xs" classList={{ "text-destructive": shown().some(blocked), "text-muted-foreground": !shown().some(blocked) }}>
+            {shown().some(blocked) ? t("Needs a look") : t("All set")}
+          </span>
+          <Icon name="chevron-down" class={cx("-ml-1 size-5 shrink-0 text-muted-foreground transition-[rotate,color] group-hover:text-foreground", !open() && "-rotate-90")} />
         </button>
         <Show when={open()}>
-        <div class="flex flex-col gap-4 rounded-xl border border-(--border-input) p-3">
+        <div class="flex flex-col gap-3 px-3 pb-3">
         <Show when={shown().length > 1}>
+          <div class="flex flex-wrap items-center justify-between gap-2">
           <div class={TAB_LIST} role="tablist" aria-label={t("Settings for")}>
             <For each={shown()}>
               {(id) => (
@@ -3499,6 +3572,10 @@ function PlatformSettingsSection() {
               )}
             </For>
           </div>
+          <Show when={current() === "youtube"}>
+            <span class="min-w-0 truncate text-xs text-muted-foreground">{youtubeChannels()}</span>
+          </Show>
+          </div>
         </Show>
         <PlatformSettingsFields
           kind={post.kind}
@@ -3507,8 +3584,6 @@ function PlatformSettingsSection() {
           settings={post.settings}
           onChange={settings as SetStoreFunction<PlatformSettings>}
           tiktokAccount={() => accountsFor("tiktok", post.accounts).find((account) => account.tiktok)}
-          youtubeChannels={() => accountsFor("youtube", post.accounts)}
-          noTitles
         />
         </div>
         </Show>
@@ -3531,8 +3606,8 @@ function WhenButton(props: { problem: string | null; queuedAt: Date | null }) {
         as="button"
         type="button"
         aria-label={t("When it goes out: {when}", { when: label() })}
-        class="flex h-7 min-w-0 items-center gap-1.5 rounded-md border border-(--border-input) bg-input pl-2 pr-1 text-sm text-foreground press hover:bg-accent focus-ring"
-        classList={{ "border-destructive/60": !!props.problem }}
+        class="flex h-8 min-w-0 items-center gap-1.5 rounded-lg border bg-secondary pl-2 pr-1.5 text-xs font-450 text-foreground press hover:bg-secondary-hover data-[expanded]:bg-secondary-hover focus-ring max-md:pr-1 max-md:pl-1.5"
+        classList={{ "border-destructive/60": !!props.problem, "border-transparent": !props.problem }}
       >
         <Icon name="calendar" class="size-5 shrink-0 text-muted-foreground" />
         <span class="cap-centered truncate">{label()}</span>
@@ -3642,7 +3717,7 @@ function WhenFields(props: { problem: string | null; queuedAt: Date | null }) {
   );
 }
 
-const PREVIEW_PANEL = "relative hidden w-[320px] shrink-0 flex-col border-l border-border-strong bg-sidebar/40 @3xl:flex @5xl:w-[min(36%,560px)]";
+const PREVIEW_PANEL = "relative hidden w-[320px] shrink-0 flex-col overflow-hidden rounded-lg bg-(--plane-surface-1) @3xl:flex @5xl:w-[clamp(320px,27.5%,600px)]";
 const PREVIEW_MIN = 240;
 const FORM_MIN = 440;
 /** A dragged width. Absent until the divider moves, so the column stays responsive. */
@@ -3750,14 +3825,14 @@ function PreviewStage(props: { children: JSX.Element }) {
     const observer = new ResizeObserver(() => {
       if (stage.clientWidth <= 0 || stage.clientHeight <= 0) return;
       const fit = Math.min((stage.clientWidth - 48) / PHONE.width, (stage.clientHeight - 48) / PHONE.height);
-      setScale(previewWidth() == null ? Math.min(1.5, Math.max(0.8, fit)) : Math.max(0.45, fit));
+      setScale(Math.max(previewWidth() == null ? 0.8 : 0.45, fit));
     });
     observer.observe(stage);
     onCleanup(() => observer.disconnect());
   });
   return (
-    <div ref={stage} class="flex min-h-0 flex-1 flex-col overflow-auto px-6 pt-8 pb-4">
-      <div class="mx-auto mb-auto w-[272px]" style={{ zoom: String(scale()) }}>
+    <div ref={stage} class="flex min-h-0 flex-1 flex-col overflow-auto p-6">
+      <div class="m-auto w-[272px]" style={{ zoom: String(scale()) }}>
         {props.children}
       </div>
     </div>
@@ -3785,17 +3860,19 @@ function IssueList(props: { issues: PostIssue[]; names?: boolean; class?: string
 }
 
 function PreviewPanel(props: { issues: PostIssue[] }) {
-  const platform = () => (post.platforms.includes(previewing()) ? previewing() : (post.platforms[0] ?? platformsFor(post.kind)[0]!));
+  const platform = () => (post.platforms.includes(previewing()) ? previewing() : (post.platforms[0] ?? PLATFORM_IDS.find((id) => connectionsFor(id).length > 0) ?? platformsFor(post.kind)[0]!));
   const [previewAccountId, setPreviewAccountId] = createSignal<string>();
   const previewAccounts = () => accountsFor(platform(), post.accounts);
   const previewAccount = () => previewAccounts().find((account) => account.id === previewAccountId()) ?? previewAccounts()[0];
   const issuesOf = (id: PlatformId) => props.issues.filter((issue) => issue.platform === id);
   const band = () => issuesOf(platform()).filter((issue) => !issue.crop);
+  /** Kept for every network while one has something to say, so the phone stays one size from tab to tab. */
+  const hasBand = () => props.issues.some((issue) => !issue.crop && post.platforms.includes(issue.platform));
 
   return (
     <PreviewAside>
-      <div class="flex h-11 shrink-0 items-center justify-center gap-3 border-b border-border-strong px-3">
-        <Show when={post.platforms.length} fallback={<span class="text-sm font-medium text-foreground">{t("Preview")}</span>}>
+      <div class="flex h-10 shrink-0 items-center justify-center gap-3 px-3">
+        <Show when={post.platforms.length} fallback={<span class="text-sm font-semibold text-foreground">{t("Preview")}</span>}>
           <div class={cx(TAB_LIST, "min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none]")} role="tablist" aria-label={t("Preview platform")}>
             <For each={post.platforms}>
               {(id) => (
@@ -3814,7 +3891,7 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
         </Show>
         <Show when={previewAccounts().length > 1}>
           <div
-            class="flex min-w-0 shrink items-center gap-0.5 overflow-x-auto border-l border-border-strong pl-3 [scrollbar-width:none]"
+            class="flex min-w-0 shrink items-center gap-0.5 overflow-x-auto border-l border-(--plane-border-subtle-1) pl-3 [scrollbar-width:none]"
             role="tablist"
             aria-label={t("Preview account")}
           >
@@ -3824,9 +3901,9 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
                   type="button"
                   role="tab"
                   aria-selected={previewAccount()?.id === account.id}
-                  class="cap-trim h-6 max-w-24 shrink-0 truncate rounded-full px-2 text-xs press focus-ring"
+                  class="cap-trim h-6 max-w-24 shrink-0 truncate rounded-md px-2 text-xs press focus-ring"
                   classList={{
-                    "bg-secondary text-foreground": previewAccount()?.id === account.id,
+                    "bg-(--plane-layer-transparent-active) text-foreground": previewAccount()?.id === account.id,
                     "text-muted-foreground hover:bg-accent hover:text-foreground": previewAccount()?.id !== account.id,
                   }}
                   onClick={() => setPreviewAccountId(account.id)}
@@ -3861,8 +3938,8 @@ function PreviewPanel(props: { issues: PostIssue[] }) {
         />
       </PreviewStage>
 
-      <Show when={band().length}>
-        <IssueList issues={band()} class="min-h-13 shrink-0 justify-center border-t border-border-strong py-3 pl-5 pr-16" />
+      <Show when={hasBand()}>
+        <IssueList issues={band()} class={cx("min-h-14 shrink-0 justify-center border-t py-3 pl-5 pr-16", band().length ? "border-(--plane-border-subtle)" : "border-transparent")} />
       </Show>
     </PreviewAside>
   );

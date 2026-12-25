@@ -36,7 +36,7 @@ See [Networks](/docs/networks) for every limit.
 
 ## Network options
 
-Some networks have settings of their own, like TikTok's **Who can watch** or YouTube's privacy. They show under **Platform settings**, below the caption, with a tab for each network. See each network's page for what they do.
+Some networks have settings of their own, like TikTok's **Who can watch** or YouTube's privacy. Open **Platform settings** under the caption to see them, with a tab for each network. It says **Needs a look** when a network is waiting for an answer. See each network's page for what they do.
 
 ## Threads
 
@@ -50,9 +50,9 @@ Under the caption, click **Add a follow-up** to post more under the post once it
 
 Other networks get the post alone. If a follow-up fails, the ones after it don't go out, and you get an email saying why.
 
-## Saved text in the Vault
+## Saved captions
 
-On paid plans, save captions, hashtags and snippets you use often in the **Vault**, then drop them into any caption from the **Vault** button. See [Vault and templates](/docs/vault-and-templates), which also covers starting a post from a template.
+On paid plans, save captions, hashtags and snippets you use often in your **Library**, then drop them into any caption from the **Saved captions** button. See [Saved captions and templates](/docs/vault-and-templates), which also covers starting a post from a template.
 
 ## Stories and covers
 
@@ -61,4 +61,4 @@ On paid plans, save captions, hashtags and snippets you use often in the **Vault
 
 ## Save, schedule or post
 
-When the post is ready, choose when it goes out. See [Schedule and repeat](/docs/scheduling). To come back to it later, click **Save draft**.
+When the post is ready, choose when it goes out. On a computer, the week under the post shows what else is planned: click a time to put the post there. The date button at the bottom sets an exact time. See [Schedule and repeat](/docs/scheduling). To come back to it later, click **Save draft**.

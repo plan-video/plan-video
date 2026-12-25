@@ -1421,7 +1421,7 @@ function RowPlatforms(props: {
         class={cx(ROW_CELL, "flex min-w-0 items-center press data-[expanded]:bg-accent focus-ring max-md:order-2 max-md:col-span-2")}
       >
         <Show when={props.value.length} fallback={<span class="text-left text-xs leading-4 text-muted-foreground">{t("Choose")}</span>}>
-          <PlatformLogos ids={props.value} max={3} bare class="gap-1" logoClass="size-5" />
+          <PlatformLogos ids={props.value} max={3} class="gap-1" logoClass="size-5" />
         </Show>
       </PopoverTrigger>
       <PopoverPortal>
@@ -2121,8 +2121,8 @@ function CaptionFields(props: { index: number }) {
 
   const saveToVault = () => {
     const made = createVaultItem({ kind: "caption", title: "", body: value() });
-    if ("error" in made) toast.error(t("Could not save to the vault"), { description: t(made.error) });
-    else toast.success(t("Saved to the vault"));
+    if ("error" in made) toast.error(t("Could not save it to your library"), { description: t(made.error) });
+    else toast.success(t("Saved to your library"));
   };
 
   return (
@@ -2137,7 +2137,7 @@ function CaptionFields(props: { index: number }) {
               class="cap-trim h-6 rounded-md px-1.5 text-xs text-muted-foreground press hover:bg-accent hover:text-foreground focus-ring"
               onClick={saveToVault}
             >
-              {t("Save to vault")}
+              {t("Save to library")}
             </button>
           </Show>
           <VaultPicker placement="bottom-end" onPick={(item) => write(insertVaultText(value(), item))} />
@@ -2199,7 +2199,7 @@ function CaptionFields(props: { index: number }) {
             <button
               type="button"
               class="rounded-md text-muted-foreground transition-colors hover:text-foreground focus-ring"
-              title={t("Pick a vault item to end every caption with")}
+              title={t("Pick a saved caption to end every post with")}
               onClick={() => setParams({ dashboard: "vault" })}
             >
               {t("Add a signature")}
@@ -2266,7 +2266,6 @@ function SettingsSection(props: { id?: string; kind: PostKind; mixed?: boolean; 
             mixed={props.mixed}
             platforms={props.platforms}
             only={only()}
-            noTitles
             settings={settings}
             onChange={setSettings}
             tiktokAccount={bulkTikTokAccount}

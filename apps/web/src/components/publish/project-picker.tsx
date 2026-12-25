@@ -28,7 +28,7 @@ export async function linkProject(project: ProjectInfo & { cover?: Blob | null }
 }
 
 export async function findProject(key: string): Promise<ProjectRecord | null> {
-  const projects = await listProjects();
+  const projects = await listProjects({ drafts: true });
   const found = projects.find((project) => projectKey(project) === key);
   if (!found) return null;
   // The list's record keeps the time it was last refreshed, not the last saved edit.
