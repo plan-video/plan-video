@@ -81,9 +81,40 @@ export const CAPTION_PRESET_OPTIONS: CaptionPresetOption[] = [
   { name: "ticket", label: msg({ message: "Ticket", context: "caption style" }), slots: [] },
   { name: "title", label: msg({ message: "Title", context: "caption style" }), slots: [] },
   { name: "wipe", label: msg({ message: "Wipe", context: "caption style" }), slots: [] },
+  // plan.video's own, drawn the same way.
+  { name: "keynote", label: msg({ message: "Keynote", context: "caption style" }), slots: [] },
+  { name: "interview", label: msg({ message: "Interview", context: "caption style" }), slots: [] },
+  { name: "documentary", label: msg({ message: "Documentary", context: "caption style" }), slots: [] },
+  { name: "lower", label: msg({ message: "Lower third", context: "caption style" }), slots: [] },
+  { name: "money", label: msg({ message: "Money", context: "caption style" }), slots: [] },
+  { name: "luxe", label: msg({ message: "Luxe", context: "caption style" }), slots: [] },
+  { name: "poster", label: msg({ message: "Poster", context: "caption style" }), slots: [] },
+  { name: "underline", label: msg({ message: "Underline", context: "caption style" }), slots: [] },
+  { name: "arcade", label: msg({ message: "Arcade", context: "caption style" }), slots: [] },
+  { name: "dialogue", label: msg({ message: "Dialogue box", context: "caption style" }), slots: [] },
+  { name: "boss", label: msg({ message: "Boss fight", context: "caption style" }), slots: [] },
+  { name: "victory", label: msg({ message: "Victory", context: "caption style" }), slots: [] },
+  { name: "glitch", label: msg({ message: "Glitch", context: "caption style" }), slots: [] },
+  { name: "hud", label: msg({ message: "HUD", context: "caption style" }), slots: [] },
+  { name: "combo", label: msg({ message: "Combo", context: "caption style" }), slots: [] },
+  { name: "health", label: msg({ message: "Health bar", context: "caption style" }), slots: [] },
+  { name: "achievement", label: msg({ message: "Achievement", context: "caption style" }), slots: [] },
+  { name: "chat", label: msg({ message: "Stream chat", context: "caption style" }), slots: [] },
+  { name: "live", label: msg({ message: "Live", context: "caption style" }), slots: [] },
+  { name: "alert", label: msg({ message: "Stream alert", context: "caption style" }), slots: [] },
+  { name: "train", label: msg({ message: "Hype train", context: "caption style" }), slots: [] },
+  { name: "neonsign", label: msg({ message: "Neon sign", context: "caption style" }), slots: [] },
+  { name: "voice", label: msg({ message: "Voice chat", context: "caption style" }), slots: [] },
+  { name: "meme", label: msg({ message: "Meme", context: "caption style" }), slots: [] },
+  { name: "jelly", label: msg({ message: "Jelly", context: "caption style" }), slots: [] },
+  { name: "wobbly", label: msg({ message: "Wobbly", context: "caption style" }), slots: [] },
+  { name: "ransom", label: msg({ message: "Ransom note", context: "caption style" }), slots: [] },
+  { name: "burst", label: msg({ message: "Comic burst", context: "caption style" }), slots: [] },
+  { name: "bubble", label: msg({ message: "Speech bubble", context: "caption style" }), slots: [] },
+  { name: "rage", label: msg({ message: "Rage", context: "caption style" }), slots: [] },
 ];
 
-// The rest are older self-styled presets, still drawn for the captions that have them, and Subtle's styles.
+// The rest are older self-styled presets, still drawn for the captions that have them, and the styles that draw themselves.
 export const CAPTION_MOTIONS: CaptionPresetOption[] = CAPTION_PRESET_OPTIONS.slice(0, 8);
 
 export const DEFAULT_CAPTION_PRESET: CaptionPresetOption = CAPTION_PRESET_OPTIONS[0]!;

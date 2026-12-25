@@ -3,6 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import {
+  AnimationPhase,
+  AnimationType,
   BlendMode,
   Cache,
   Chars,
@@ -182,6 +184,50 @@ export function createWordProxy(world: World, caption: Entity, style: Transcript
   }
 
   return proxy;
+}
+
+const TEXT_ANIMATIONS = { pop: AnimationType.POP, bounce: AnimationType.BOUNCE } as const;
+export type WordMotion = keyof typeof TEXT_ANIMATIONS;
+
+type AnimationLayer = TranscriptWordLayer & { Animation?: { type?: number; phase?: number } };
+const comesIn = (layer: AnimationLayer) => !layer.ChildOf && !!layer.Animation && (layer.Animation.phase ?? AnimationPhase.IN) === AnimationPhase.IN;
+
+/** How a word comes in: null for no motion of its own, undefined for one that isn't in the list. */
+export function motionOf(style: TranscriptWordStyle | undefined): WordMotion | null | undefined {
+  const incoming = (style?.animations as AnimationLayer[] | undefined)?.find(comesIn);
+  if (!incoming) return null;
+  return (Object.keys(TEXT_ANIMATIONS) as WordMotion[]).find((name) => TEXT_ANIMATIONS[name] === incoming.Animation?.type);
+}
+
+/** `seconds` is how long it takes. The rest of the word's look, and its other animations, stay. */
+export function moveWord(world: World, caption: Entity, motion: WordMotion | null, seconds: number): (style: TranscriptWordStyle | undefined) => TranscriptWordStyle | undefined {
+  let added: TranscriptWordLayer[] = [];
+  if (motion) {
+    const document = getRuntimeDocument(world);
+    const proxy = createWordProxy(world, caption, undefined, "");
+    const node = document.createElement("Animation");
+    document.setProperty(node, "type", motion);
+    document.setProperty(node, "duration", seconds);
+    document.insertNode(document.node(proxy), node);
+    added = readLook(world, proxy).animations;
+    disposeWordProxy(proxy);
+  }
+  return (style) => {
+    const kept = (style?.animations ?? []).filter((layer) => !comesIn(layer));
+    const last = Math.max(0, ...kept.map((layer) => layer.eid));
+    const animations = [...kept, ...added.map((layer) => ({ ...layer, eid: layer.eid + last, ItemIndex: kept.length }))];
+    const { animations: _, ...rest } = style ?? {};
+    const next: TranscriptWordStyle = animations.length ? { ...rest, animations } : rest;
+    return isStyledWord(next) ? next : undefined;
+  };
+}
+
+/** Undefined goes back to the caption's own. */
+export function setWordText(style: TranscriptWordStyle | undefined, change: TranscriptWordText): TranscriptWordStyle | undefined {
+  const text = Object.fromEntries(Object.entries({ ...style?.text, ...change }).filter(([, value]) => value !== undefined));
+  const { text: _, ...rest } = style ?? {};
+  const next: TranscriptWordStyle = Object.keys(text).length ? { ...rest, text } : rest;
+  return isStyledWord(next) ? next : undefined;
 }
 
 export function disposeWordProxy(proxy: Entity): void {

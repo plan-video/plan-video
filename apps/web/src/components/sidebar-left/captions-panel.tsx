@@ -2,160 +2,135 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import TrashIcon from "lucide-solid/icons/trash";
+import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import { toast } from "somoto";
-import { useWorld } from "@plan.video/koota-solid";
-import { Caption, getActiveEntity, getSceneAncestor, isScene } from "@plan.video/runtime";
+import { TranscriptionRequest, isGenerating } from "@plan.video/runtime";
 
-import { SidebarTabs } from "@/agent-chat";
-import { CaptionTemplateLook, captionLoopSeconds, captionStillSeconds } from "@/components/editor/caption-template-look";
+import { ToolButton } from "@/components/canvas/toolbar";
 import { useAutoCaptions } from "@/components/genai/use-auto-captions";
-import { CAPTION_PRESET_OPTIONS, captionPresetOption } from "@/components/sidebar-right/inspector/caption-types";
+import { Segmented } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
-import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
+import { Icon } from "@/components/ui/icon";
 import { useDerived, useEditor } from "@/engine/hooks";
-import { CAPTION_TEMPLATES, captionTemplateOf, type CaptionTemplate } from "@/lib/caption-templates";
+import { CAPTION_FILTERS, captionTemplatesFor, type CaptionFilter } from "@/lib/caption-templates";
 import { t } from "@/lib/i18n";
-import { TEXT_STYLES } from "@/engine/text-presets";
+
+import { CaptionStyles } from "./caption-styles";
+import { pickedCaptionStyle, useSceneCaptions } from "./scene-captions";
+import { TranscriptList } from "./transcript-list";
 
 import type { Entity } from "koota";
 
-// Kept while the tab is closed, so the next Generate uses the style picked before.
-const [picked, setPicked] = createSignal<CaptionTemplate>(CAPTION_TEMPLATES[0]!);
+export { openTranscriptLine } from "./transcript-list";
 
-const reducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** One clock for every tile, so they play in step; only while the tab is open. */
-function useLoopClock(loop: () => number, still: () => number) {
-  const [time, setTime] = createSignal(still());
-  let begun = 0;
-  let frame = requestAnimationFrame(function tick(now) {
-    if (!begun) begun = now;
-    setTime(((now - begun) / 1000) % loop());
-    frame = requestAnimationFrame(tick);
-  });
-  onCleanup(() => cancelAnimationFrame(frame));
-  return time;
-}
-
-function templateName(template: CaptionTemplate): string {
-  const look = template.look ? TEXT_STYLES.find((style) => style.id === template.look) : undefined;
-  const motion = CAPTION_PRESET_OPTIONS.find((option) => option.name === template.preset);
-  return [look?.name, motion?.label].filter((name) => name !== undefined).map((name) => t(name)).join(" · ");
+export function useCaptionVideo() {
+  const { scene, captions } = useSceneCaptions();
+  const { captionScene } = useAutoCaptions();
+  const caption = () => {
+    const active = scene();
+    if (!active) return void toast(t("Add a video first"));
+    void captionScene(active, pickedCaptionStyle() ?? undefined);
+  };
+  return { captions, caption };
 }
 
 export function CaptionsPanel() {
-  const world = useWorld();
   const editor = useEditor();
-  const { captionScene } = useAutoCaptions();
-
-  const scene = useDerived(() => {
-    const active = getActiveEntity(world);
-    if (!active) return null;
-    return isScene(active) ? active : getSceneAncestor(active);
-  });
-
-  const caption = useDerived((): Entity | null => {
-    const active = scene();
-    if (!active) return null;
-    for (const entity of world.query(Caption)) {
-      if (getSceneAncestor(entity) === active) return entity;
-    }
-    return null;
-  });
-
-  const worn = useDerived(() => {
-    const entity = caption();
-    const data = entity?.get(Caption);
-    if (!data) return null;
-    return captionTemplateOf(data.look, captionPresetOption(data.type).name);
-  });
-
-  const selected = () => (caption() ? worn() : picked());
-
-  const words = createMemo(() => t("Pick a style").split(/\s+/).filter(Boolean));
-  const loop = () => captionLoopSeconds(words().length);
-  const still = () => captionStillSeconds(words().length);
-  // Reduced motion: nothing plays by itself, but a pointed-at tile plays on a clock of its own.
-  const reduced = reducedMotion();
-  const time = reduced ? still : useLoopClock(loop, still);
-
-  const choose = (template: CaptionTemplate) => {
-    setPicked(template);
-    const entity = caption();
-    if (!entity) return;
-    // One task, so one undo step.
-    editor.editProperty(entity, "look", template.look ?? false);
-    editor.editProperty(entity, "preset", template.preset === "classic" ? false : template.preset);
-    editor.editProperty(entity, "colors", template.colors ?? false);
-  };
-
-  const generate = () => {
-    const active = scene();
-    if (!active) {
-      toast(t("Open a scene first"));
-      return;
-    }
-    captionScene(active, picked());
-  };
+  const { captions, caption } = useCaptionVideo();
 
   return (
-    <div class="relative flex min-h-0 flex-1 flex-col text-sm text-foreground">
-      <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-        <div class="flex min-w-0 flex-1 items-center">
-          <SidebarTabs />
-        </div>
-      </div>
-
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="p-4">
-          <PresetGrid>
-            <For each={CAPTION_TEMPLATES}>
-              {(template) => {
-                // Made once: the tile plays on the panel's clock, not on hover.
-                const look = <CaptionTemplateLook template={template} words={words()} time={time} />;
-                return (
-                  <PresetTile
-                    title={templateName(template)}
-                    aspect="16 / 10"
-                    selected={selected() === template}
-                    onClick={() => choose(template)}
-                  >
-                    {(playing) => {
-                      if (!reduced) return look;
-                      const clock = playing ? useLoopClock(loop, still) : still;
-                      return <CaptionTemplateLook template={template} words={words()} time={clock} />;
-                    }}
-                  </PresetTile>
-                );
-              }}
-            </For>
-          </PresetGrid>
-        </div>
-      </div>
-
-      <div class="flex shrink-0 flex-col gap-2 border-t border-border p-3">
-        <Show
-          when={caption()}
-          fallback={
-            <Button class="w-full" onClick={generate}>
-              {t("Generate captions")}
-            </Button>
-          }
-        >
-          {(current) => (
-            <div class="grid grid-cols-2 gap-2">
-              <Button variant="secondary" class="w-full" onClick={generate}>
-                {t("Redo captions")}
-              </Button>
-              <Button variant="secondary" class="w-full" onClick={() => editor.remove(current())}>
-                {t("Remove captions")}
+    <div class="flex min-h-0 flex-1 flex-col text-xs text-foreground">
+      <Show
+        when={captions()}
+        keyed
+        fallback={
+          <>
+            <div class="shrink-0 px-2">
+              <Button class="w-full" onClick={caption}>
+                {t("Auto-caption the whole video")}
               </Button>
             </div>
-          )}
-        </Show>
-      </div>
+            <p class="px-6 pt-8 text-center text-balance text-muted-foreground">{t("Once the video has captions, everything said in it is listed here.")}</p>
+          </>
+        }
+      >
+        {(entity) => (
+          <Writing entity={entity} onRemove={() => editor.remove(entity)}>
+            <TranscriptList entity={entity} onRedo={caption} onRemove={() => editor.remove(entity)} />
+          </Writing>
+        )}
+      </Show>
     </div>
+  );
+}
+
+// Kept while the editor is open, so the tab comes back as it was left.
+const [filter, setFilter] = createSignal<CaptionFilter>("all");
+
+export function CaptionStylesPanel() {
+  const { captions, caption } = useCaptionVideo();
+  const shown = createMemo(() => captionTemplatesFor(filter()));
+  let scroller!: HTMLDivElement;
+
+  return (
+    <div class="flex min-h-0 flex-1 flex-col text-xs text-foreground">
+      <div class="shrink-0 px-2 pt-1 pb-2">
+        <Segmented
+          class="max-w-96"
+          fit
+          options={CAPTION_FILTERS}
+          value={filter()}
+          label={t("Caption styles")}
+          onChange={(next) => {
+            setFilter(next);
+            scroller.scrollTop = 0;
+          }}
+        />
+      </div>
+      <div ref={scroller} class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <CaptionStyles templates={shown()} own={filter() === "all"} />
+      </div>
+      {/* With a style picked and no captions to wear it yet. */}
+      <Show when={!captions() && pickedCaptionStyle()}>
+        <div class="shrink-0 p-2">
+          <Button class="w-full" onClick={caption}>
+            {t("Auto-caption the whole video")}
+          </Button>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** How wide each line still to come is drawn, in percent. */
+const LINES_TO_COME = [82, 58, 91, 46, 74, 63, 88, 52];
+
+/** While the words are being written, the list they'll be in, with its lines still empty. */
+function Writing(props: { entity: Entity; onRemove(): void; children: JSX.Element }) {
+  const writing = useDerived(() => props.entity.isAlive() && (props.entity.has(TranscriptionRequest) || isGenerating(props.entity)));
+  return (
+    <Show when={writing()} fallback={props.children}>
+      {/* Saved words count as being written for a moment as they load: late enough not to flash then. */}
+      <div class="animate-in fade-in-0 fill-mode-both delay-200 duration-200 motion-reduce:animate-none">
+        <div class="mb-1.5 flex h-7 items-center gap-1.5 pr-2 pl-3" role="status">
+          <Icon name="spinner-loader" class="size-5 shrink-0 animate-spin text-muted-foreground" />
+          <span class="min-w-0 flex-1 truncate">{t("Writing your captions…")}</span>
+          <ToolButton label={t("Remove captions")} onClick={props.onRemove}>
+            <TrashIcon class="size-3.5" stroke-width={2} />
+          </ToolButton>
+        </div>
+        <div class="px-2 mask-b-from-0%" aria-hidden="true">
+          <For each={LINES_TO_COME}>
+            {(width) => (
+              <div class="grid h-8 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-2 px-2">
+                <span class="h-2 w-7 rounded-full bg-accent" />
+                <span class="h-2 rounded-full bg-accent" style={{ width: `${width}%` }} />
+              </div>
+            )}
+          </For>
+        </div>
+      </div>
+    </Show>
   );
 }

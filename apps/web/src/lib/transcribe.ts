@@ -76,9 +76,10 @@ function busyWait(response: Response, payload: unknown, attempt: number): number
 /**
  * The server holds the ElevenLabs key; it never reaches the browser. `language` is the one spoken, when known; the
  * server checks it. `about` is what tells it the game, the surest first, such as a stream's category and title or a
- * file's name: it listens for that game's words.
+ * file's name: it listens for that game's words. `sounds` asks for laughs and other sounds too,
+ * marked as sounds among the words.
  */
-export async function transcribeAudio(audio: Blob, { language, about = [] }: { language?: string | null; about?: string[] } = {}): Promise<Transcript> {
+export async function transcribeAudio(audio: Blob, { language, about = [], sounds = false }: { language?: string | null; about?: string[]; sounds?: boolean } = {}): Promise<Transcript> {
   const started = Date.now();
   const learned = learnedCaptionWords();
   // Headers have little room, and a scene can hold hundreds of files.
@@ -103,6 +104,7 @@ export async function transcribeAudio(audio: Blob, { language, about = [] }: { l
           ...(learned.length > 0 ? { "X-Caption-Words": encodeURIComponent(JSON.stringify(learned)) } : {}),
           ...(language && /^[\w-]{2,16}$/.test(language) ? { "X-Caption-Language": language } : {}),
           ...(names.length > 0 ? { "X-Caption-About": encodeURIComponent(JSON.stringify(names)) } : {}),
+          ...(sounds ? { "X-Caption-Sounds": "1" } : {}),
         },
         body: audio,
       });

@@ -8,6 +8,7 @@ import { useTrait, useWorld } from "@plan.video/koota-solid";
 import { AssetId, resolveTranscript } from "@plan.video/runtime";
 import { useLibrary } from "@/engine/library";
 import { getEditHistory } from "@/engine/history";
+import { Unsaved } from "@/engine/traits";
 import { captionHistoryStamp, captionTranscriptRevision, saveCaptionTranscript } from "@/lib/caption-transcript";
 
 import type { Entity } from "koota";
@@ -26,7 +27,7 @@ export function useCaptionTranscript(entity: () => Entity) {
     const lib = library();
     if (!id || !lib) return undefined;
     const found = lib.get(id);
-    if (!found || found.type !== "TRANSCRIPT" || isUrlSource(found.source)) return undefined;
+    if (!found || found.type !== "TRANSCRIPT" || (isUrlSource(found.source) && !entity().has(Unsaved))) return undefined;
     return found;
   });
 

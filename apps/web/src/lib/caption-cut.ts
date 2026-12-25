@@ -14,7 +14,8 @@ import {
   store,
 } from "@plan.video/runtime";
 
-import { cutSceneRanges, type FrameRange } from "@/engine/cut-ranges";
+import { cutSceneRanges, type CutOptions, type FrameRange } from "@/engine/cut-ranges";
+import { getDocumentEditor } from "@/engine/editor";
 import { getEditHistory } from "@/engine/history";
 import { clearCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
 import { cutTranscript, mergeRanges, type TimeRange } from "@/lib/caption-edit";
@@ -23,7 +24,7 @@ import { captionWritesSettled, saveCaptionTranscript } from "@/lib/caption-trans
 import type { Entity, World } from "koota";
 
 /** About two frames. */
-const MIN_CUT_SECONDS = 0.07;
+export const MIN_CUT_SECONDS = 0.07;
 
 export interface CutResult {
   count: number;
@@ -35,26 +36,38 @@ let cutting = false;
 
 /** `ranges` are in `caption`'s transcript seconds. Null when another cut is running or the caption can't be cut by. */
 export async function cutByCaption(world: World, caption: Entity, ranges: ReadonlyArray<TimeRange>): Promise<CutResult | null> {
+  const scene = caption.isAlive() ? getSceneAncestor(caption) : null;
+  if (!scene) return null;
+  const computed = store(world, Computed);
+  // Only where the caption is on: a stretch it doesn't show is not one anybody picked.
+  const shown: FrameRange = [computed.start[caption.id()] ?? 0, computed.end[caption.id()] ?? 0];
+  return cutScene(world, scene, ranges, computed.origin[caption.id()] ?? 0, shown);
+}
+
+/** The same for seconds of the scene, with or without captions in it. */
+export async function cutSceneSeconds(world: World, scene: Entity, ranges: ReadonlyArray<TimeRange>, options?: SceneCutOptions): Promise<CutResult | null> {
+  return cutScene(world, scene, ranges, 0, [0, store(world, Computed).end[scene.id()] ?? 0], options);
+}
+
+/** `remove`: layers deleted first, in the same step of the history. */
+export type SceneCutOptions = CutOptions & { remove?: Entity[] };
+
+async function cutScene(world: World, scene: Entity, ranges: ReadonlyArray<TimeRange>, origin: number, shown: FrameRange, options?: SceneCutOptions): Promise<CutResult | null> {
   if (cutting) return null;
   cutting = true;
   try {
-    return await cut(world, caption, ranges);
+    return await cut(world, scene, ranges, origin, shown, options);
   } finally {
     cutting = false;
   }
 }
 
-async function cut(world: World, caption: Entity, ranges: ReadonlyArray<TimeRange>): Promise<CutResult | null> {
-  const scene = caption.isAlive() ? getSceneAncestor(caption) : null;
+async function cut(world: World, scene: Entity, ranges: ReadonlyArray<TimeRange>, origin: number, shown: FrameRange, { remove, ...options }: SceneCutOptions = {}): Promise<CutResult | null> {
   const library = world.get(Library);
-  if (!scene || !library) return null;
+  if (!library) return null;
 
   const fps = world.get(FrameRate)?.value ?? 30;
   const computed = store(world, Computed);
-  const origin = computed.origin[caption.id()] ?? 0;
-  const shown: FrameRange = [computed.start[caption.id()] ?? 0, computed.end[caption.id()] ?? 0];
-
-  // Only where the caption is on: a stretch it doesn't show is not one anybody picked.
   const frames = mergeRanges(
     ranges
       .filter(([from, to]) => to - from >= MIN_CUT_SECONDS)
@@ -80,10 +93,11 @@ async function cut(world: World, caption: Entity, ranges: ReadonlyArray<TimeRang
       file.transcript = await resolveTranscript(file.asset).catch(() => undefined);
     }),
   );
-  if (!caption.isAlive() || !scene.isAlive()) return null;
+  if (!scene.isAlive()) return null;
 
   // Synchronous from here to the end of the edits: one step of the history.
-  cutSceneRanges(world, scene, frames);
+  if (remove) getDocumentEditor(world).remove(remove);
+  cutSceneRanges(world, scene, frames, options);
   const writes: { asset: Asset; transcript: Transcript }[] = [];
   for (const { asset, origin: fileOrigin, transcript } of files.values()) {
     if (!transcript) continue;
@@ -91,7 +105,7 @@ async function cut(world: World, caption: Entity, ranges: ReadonlyArray<TimeRang
     const own = frames.map(([from, to]): TimeRange => [Math.max(0, (from - fileOrigin) / fps), (to - fileOrigin) / fps]);
     const next = cutTranscript(transcript, own);
     if (next === transcript) continue;
-    getEditHistory(world).recordTranscript(asset.id, transcript, next);
+    getEditHistory(world).recordTranscript(asset.id, transcript, next, { cut: true });
     writes.push({ asset, transcript: next });
   }
   // Word numbers point at different words now.

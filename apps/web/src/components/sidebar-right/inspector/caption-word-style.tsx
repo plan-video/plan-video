@@ -12,8 +12,10 @@ import { PanelSection } from "@/components/ui/panel-section";
 import { ControlledTextField } from "@/components/ui/text-field";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { useLibrary } from "@/engine/library";
-import { listWords, removeWords } from "@/lib/caption-edit";
+import { setCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
+import { listWords, removeWords, replaceWords } from "@/lib/caption-edit";
 import { moveWordsToLayer } from "@/lib/caption-transcript";
+import { learnCaptionWord } from "@/lib/caption-words";
 import { t } from "@/lib/i18n";
 import {
   createWordProxy,
@@ -26,7 +28,7 @@ import {
   type WordLook,
 } from "@/lib/caption-word-style";
 import { useCaptionTranscript } from "./use-caption-transcript";
-import { CaptionSettings } from "./caption-settings";
+import { WordPictureSection, WordText } from "./caption-word-fields";
 import { TextPanel } from "./text";
 import { SourceSettings } from "./source";
 import { StrokesSettings } from "./strokes";
@@ -57,7 +59,14 @@ export function CaptionWordStyle(props: CaptionWordStyleProps) {
   const [proxy, setProxy] = createSignal<Entity>();
   const [moving, setMoving] = createSignal(false);
 
-  const picked = createMemo(() => listWords(transcript() ?? []).filter((word) => props.indices.has(word.position)));
+  const words = createMemo(() => listWords(transcript() ?? []));
+  const picked = createMemo(() => words().filter((word) => props.indices.has(word.position)));
+  /** Null for words with others between them. */
+  const span = createMemo(() => {
+    const first = picked()[0]?.position;
+    const last = picked().at(-1)?.position;
+    return first !== undefined && last !== undefined && last - first + 1 === picked().length ? { first, last } : null;
+  });
   const styled = () => picked().some((word) => isStyledWord(word.style));
   const mixed = createMemo(() => {
     // Read again when the words change: the caption may have been restyled too.
@@ -120,6 +129,18 @@ export function CaptionWordStyle(props: CaptionWordStyleProps) {
     });
   });
 
+  const retype = (text: string) => {
+    flush();
+    const current = untrack(transcript);
+    const over = untrack(span);
+    if (!current || !over) return;
+    const was = untrack(picked);
+    const said = text.split(" ");
+    commit(replaceWords(current, over.first, over.last + 1, text), true);
+    if (said.length === was.length) said.forEach((word, index) => learnCaptionWord(was[index]!.text, word));
+    else setCaptionWordSelection(props.entity, said.map((_, index) => over.first + index));
+  };
+
   const reset = () => {
     const current = transcript();
     if (!current) return;
@@ -161,7 +182,6 @@ export function CaptionWordStyle(props: CaptionWordStyleProps) {
     <>
       <div class="flex h-10 items-center gap-1.5 px-4 text-xs">
         <span class="shrink-0 font-450">{picked().length > 1 ? t("{count, plural, one {# word} other {# words}}", { count: picked().length }) : t("Word")}</span>
-        <span class="min-w-0 truncate text-muted-foreground">{picked().map((word) => word.text).join(" ")}</span>
         <button
           type="button"
           class="ml-auto h-7 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
@@ -185,7 +205,16 @@ export function CaptionWordStyle(props: CaptionWordStyleProps) {
         </Show>
       </div>
 
-      <CaptionSettings selection={[props.entity]} />
+      <Show when={span()}>
+        {(over) => (
+          <>
+            <div class="px-4 pb-3">
+              <WordText text={picked().map((word) => word.text).join(" ")} onChange={retype} />
+            </div>
+            <WordPictureSection entity={props.entity} words={words()} span={over()} />
+          </>
+        )}
+      </Show>
 
       <Show when={loaded()} fallback={<p class="px-4 text-xs text-muted-foreground">{t("Reading words…")}</p>}>
         <Show
@@ -211,6 +240,16 @@ export function CaptionWordStyle(props: CaptionWordStyleProps) {
           )}
         </Show>
       </Show>
+
+      <div class="border-t border-border px-4 py-3">
+        <button
+          type="button"
+          class="h-7 rounded-md text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring"
+          onClick={() => editor.select(props.entity)}
+        >
+          {t("Style every caption")}
+        </button>
+      </div>
     </>
   );
 }

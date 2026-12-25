@@ -291,7 +291,7 @@ export class EditorGenAi extends GenAi {
   }
 
   private async runTranscription(world: World, scene: Entity, key: string, partial: PartialAsset, track: number): Promise<Asset> {
-    assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to the scene to generate captions."));
+    assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to generate captions."));
 
     // Each clip's own audio: a re-rendered mix resamples and reschedules the sound, and the
     // word times come back off the picture.
@@ -345,7 +345,7 @@ export class EditorGenAi extends GenAi {
    * track already has at the same moment are left out of the next. A track heard for an earlier take is taken from it.
    */
   private async runTrackTranscription(world: World, scene: Entity, seed: number, key: string, partial: PartialAsset, tracks: number[]): Promise<Asset> {
-    assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to the scene to generate captions."));
+    assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to generate captions."));
     const clips = await speechClips(world, scene);
     const heard = await Promise.all(tracks.map(async (track) => (await this.heardBefore(scene, seed, track)) ?? (await hearTrack(clips, track))));
 

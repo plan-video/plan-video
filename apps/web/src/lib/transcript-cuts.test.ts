@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { dragWordTimes, findShownWords, replaceWords } from "@/lib/caption-edit";
 import { soundRanges, speechEnvelope } from "@/lib/speech-timing";
-import { pauseRanges } from "@/lib/transcript-cuts";
+import { pauseRanges, quietRanges } from "@/lib/transcript-cuts";
 
 import type { Transcript } from "@plan.video/assets";
 
@@ -30,6 +30,11 @@ describe("pauseRanges", () => {
   it("cuts only the quiet part of a gap", () => {
     expect(close(pauseRanges(words, 0, [[0, 1.05], [1.4, 2.2], [2.95, 4]]))).toEqual([[2.35, 2.8]]);
   });
+});
+
+it("finds the pauses in the sound alone, up to where it ends", () => {
+  expect(close(quietRanges([[1, 2], [2.3, 3], [5, 6]]))).toEqual([[0, 0.85], [3.15, 4.85]]);
+  expect(quietRanges([])).toEqual([]);
 });
 
 describe("soundRanges", () => {

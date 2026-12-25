@@ -50,6 +50,12 @@ export function pauseRanges(transcript: Transcript, from = 0, sound?: ReadonlyAr
   return mergeRanges(ranges);
 }
 
+/** The pauses where nobody has written the words down: the quiet up to and between `sound`, but not after it. */
+export function quietRanges(sound: ReadonlyArray<TimeRange>): TimeRange[] {
+  const last = Math.max(0, ...sound.map(([, end]) => end));
+  return subtract([0, last], sound).flatMap(([start, end]): TimeRange[] => (end - start > MIN_PAUSE ? [[start === 0 ? 0 : start + BREATH, end - BREATH]] : []));
+}
+
 function subtract([from, to]: TimeRange, ranges: ReadonlyArray<TimeRange>): TimeRange[] {
   const left: TimeRange[] = [];
   let cursor = from;

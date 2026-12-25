@@ -1,0 +1,834 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// What's said, read like a script: a word is picked by a click, typed over by a double click, and takes a picture.
+
+import EllipsisIcon from "lucide-solid/icons/ellipsis";
+import ImagePlusIcon from "lucide-solid/icons/image-plus";
+import PaletteIcon from "lucide-solid/icons/palette";
+import SlidersIcon from "lucide-solid/icons/sliders-horizontal";
+import TrashIcon from "lucide-solid/icons/trash";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Component, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import { toast } from "somoto";
+import { assetName, type Asset } from "@plan.video/assets";
+import { useWorld } from "@plan.video/koota-solid";
+import { Computed, FrameRate, TextStyle, WebFonts, colorToHex, getSceneAncestor, getSourceFailure, isStyledWord, loadWebFont, parseColor, setPlayhead } from "@plan.video/runtime";
+
+import { FontSelect } from "@/components/clips/font-select";
+import { pairedPicture, setPairedPicture, showSetting } from "@/components/editor/editor-view";
+import { Segmented } from "@/components/publish/controls";
+import { TEXT_MOTION_PRESETS } from "@/components/sidebar-right/inspector/animation-types";
+import { VoiceList, useCaptionVoices } from "@/components/sidebar-right/inspector/caption-voices";
+import { useCaptionTranscript } from "@/components/sidebar-right/inspector/use-caption-transcript";
+import { AssetThumbnail } from "@/components/ui/asset-thumbnail";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/ui/icon";
+import { Popover, PopoverContent, PopoverPortal } from "@/components/ui/popover";
+import { droppedFiles, importFiles } from "@/engine/asset-actions";
+import { getDocumentEditor } from "@/engine/editor";
+import { useDerived, useEditor } from "@/engine/hooks";
+import { useLibrary } from "@/engine/library";
+import { LIBRARY_PICTURE_DRAG_TYPE, draggedLibraryPicture, libraryPictureAsset, pictureShare } from "@/engine/library-picture";
+import { captionWordSelection, clearCaptionWordSelection, setCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
+import { captionOrigin, piecesOf, putPictureOnWords, removePictures, samePictures, scenePictures, showPictureWith, spanOf, takePicturesOffWords, wordRuns, type WordPicture, type WordSpan } from "@/engine/word-pictures";
+import { editWordText, listWords, removeWords, replaceWords, type ListedWord } from "@/lib/caption-edit";
+import { motionOf, moveWord, restyleWords, setWordText, type WordMotion } from "@/lib/caption-word-style";
+import { VOICE_COLORS } from "@/lib/caption-voices";
+import { learnCaptionWord } from "@/lib/caption-words";
+import { LINE_COLORS } from "@/lib/clip-studio";
+import { msg, t } from "@/lib/i18n";
+import { searchRows, transcriptRows, type TranscriptRow } from "@/lib/transcript-rows";
+
+import { WordPicturePicker } from "./word-picture-picker";
+
+import type { Entity, World } from "koota";
+
+const lineTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 10) / 10).toFixed(1).padStart(4, "0")}`;
+
+const range = ({ first, last }: WordSpan) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
+
+function goTo(world: World, captions: Entity, seconds: number): void {
+  const scene = getSceneAncestor(captions);
+  if (scene) setPlayhead(world, scene, captionOrigin(world, captions) + seconds * (world.get(FrameRate)?.value ?? 30));
+}
+
+/** Goes to a line of the captions and picks its words. */
+export function openTranscriptLine(world: World, captions: Entity, line: TranscriptRow): void {
+  goTo(world, captions, line.start);
+  getDocumentEditor(world).clearSelection();
+  setCaptionWordSelection(captions, range(line));
+}
+
+/** The pictures that go with the captions' words, first to last. */
+export function useWordPictures(entity: () => Entity, words: () => ReturnType<typeof listWords>) {
+  const world = useWorld();
+  const pictures = useDerived(() => scenePictures(world, entity()), samePictures);
+  const origin = useDerived(() => captionOrigin(world, entity()));
+  return createMemo(() => {
+    const fps = world.get(FrameRate)?.value ?? 30;
+    return pictures().flatMap((picture) => {
+      const span = spanOf(picture, words(), origin(), fps);
+      return span ? [{ ...picture, ...span }] : [];
+    });
+  });
+}
+
+export const picturesOn = <P extends WordSpan>(pictures: P[], span: WordSpan) => pictures.filter((entry) => entry.first <= span.last && entry.last >= span.first);
+
+/** From the first word any of `pieces` goes with to the last. */
+export function spanTogether(pieces: Entity[], pictures: Array<WordPicture & WordSpan>): WordSpan | undefined {
+  const on = pictures.filter((picture) => pieces.includes(picture.entity));
+  return on.length ? { first: Math.min(...on.map((entry) => entry.first)), last: Math.max(...on.map((entry) => entry.last)) } : undefined;
+}
+
+/** The word closest to a point: the line's at that height first, then the one nearest along it. */
+function wordNear(within: HTMLElement, x: number, y: number): number | null {
+  const away = (value: number, from: number, to: number) => Math.max(from - value, value - to, 0);
+  const nearest = (elements: Iterable<HTMLElement>) => {
+    let best: { element: HTMLElement; down: number; along: number } | undefined;
+    for (const element of elements) {
+      const box = element.getBoundingClientRect();
+      const down = away(y, box.top, box.bottom);
+      const along = away(x, box.left, box.right);
+      if (!best || down < best.down || (down === best.down && along < best.along)) best = { element, down, along };
+    }
+    return best?.element;
+  };
+  const line = within.matches("[data-line] *") ? within : nearest(within.querySelectorAll<HTMLElement>("[data-line]"));
+  const word = line && nearest(line.querySelectorAll<HTMLElement>("[data-word]"));
+  return word ? Number(word.dataset.word) : null;
+}
+
+const DROPPABLE = [LIBRARY_PICTURE_DRAG_TYPE, "Files"];
+
+export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove(): void }) {
+  const world = useWorld();
+  const editor = useEditor();
+  const library = useLibrary();
+  const captions = useCaptionTranscript(() => props.entity);
+  const { transcript, commit } = captions;
+  const voices = useCaptionVoices(() => props.entity, captions);
+  const failure = useDerived(() => getSourceFailure(props.entity));
+  const [query, setQuery] = createSignal("");
+  const [typing, setTyping] = createSignal<number | null>(null);
+  /** The pick the menu was opened for: another one, made on the timeline, closes it. */
+  const [menuFor, setMenuFor] = createSignal<ReadonlySet<number> | null>(null);
+  const [over, setOver] = createSignal<WordSpan | null>(null);
+  /** The words a drag has gone over so far. */
+  const [swept, setSwept] = createSignal<WordSpan | null>(null);
+  let list!: HTMLDivElement;
+
+  const words = createMemo(() => listWords(transcript() ?? []));
+  // A line that reads the same stays the same row, so a new colour doesn't redraw the menu it was picked in.
+  const lines = createMemo<TranscriptRow[]>((before) => {
+    const known = new Map(before.map((line) => [JSON.stringify(line), line]));
+    return transcriptRows(words()).map((line) => known.get(JSON.stringify(line)) ?? line);
+  }, []);
+  /** Those with captions, once more than one has: each with the name and color it goes by. */
+  const talking = createMemo(() => {
+    const named = voices.voices().map((voice, index) => ({ voice, name: voices.voiceName(voice, index + 1), color: VOICE_COLORS[index % VOICE_COLORS.length]! }));
+    const on = named.filter((entry) => !entry.voice.off);
+    return on.length > 1 ? on : [];
+  });
+  const [only, setOnly] = createSignal<string | null>(null);
+  const [naming, setNaming] = createSignal<string | null>(null);
+  const onlyVoice = createMemo(() => (talking().some((entry) => entry.voice.speaker === only()) ? only() : null));
+  const speakerOf = (line: TranscriptRow) => words()[line.first]?.speaker;
+  const shown = createMemo(() => searchRows(lines(), query()).filter((line) => !onlyVoice() || speakerOf(line) === onlyVoice()));
+  /** The words in the list while some lines are left out of it. What's done to the list leaves the others alone. */
+  const listed = createMemo(() => (onlyVoice() || query().trim() ? new Set(shown().flatMap(range)) : null));
+  const pictures = useWordPictures(() => props.entity, words);
+  const [voicesOpen, setVoicesOpen] = createSignal(false);
+  let more!: HTMLButtonElement;
+  const pickVoice: typeof voices.pick = (voice) => {
+    editor.clearSelection();
+    voices.pick(voice);
+  };
+  const unsure = createMemo(() => words().filter((word) => word.unsure));
+
+  const playing = useDerived(() => {
+    const scene = getSceneAncestor(props.entity);
+    if (!scene) return -1;
+    const at = ((scene.get(Computed)?.localTime ?? 0) - captionOrigin(world, props.entity)) / (world.get(FrameRate)?.value ?? 30) + 0.001;
+    let current = -1;
+    for (const [index, line] of lines().entries()) {
+      if (line.start > at) break;
+      current = index;
+    }
+    return current;
+  });
+  const active = () => lines()[playing()];
+
+  const picked = createMemo(() => {
+    const selection = captionWordSelection();
+    return selection?.entity === props.entity ? selection.indices : null;
+  });
+  const pickedSpan = (): WordSpan | null => {
+    const indices = picked();
+    return indices?.size ? { first: Math.min(...indices), last: Math.max(...indices) } : null;
+  };
+  const pairing = createMemo(() => {
+    const picture = pairedPicture();
+    return picture && scenePictureOf(picture);
+  });
+  const scenePictureOf = (entity: Entity): Asset | null => scenePictures(world, props.entity).find((picture) => picture.entity === entity)?.asset ?? null;
+  const pairedSpan = createMemo((): WordSpan | undefined => {
+    const picture = pairedPicture();
+    return picture ? spanTogether(piecesOf(world, picture), pictures()) : undefined;
+  });
+  onCleanup(() => setPairedPicture(null));
+
+  const menuLine = () => {
+    const pick = menuFor();
+    return pick && pick === picked() ? Math.max(...pick) : -1;
+  };
+
+  /** What a picture goes on: with lines left out of the list, only the words in it. */
+  const spotsIn = (positions: number[]): WordSpan | WordSpan[] | null => {
+    if (positions.length === 0) return null;
+    return listed() ? wordRuns(positions) : { first: Math.min(...positions), last: Math.max(...positions) };
+  };
+
+  const pick = (span: WordSpan, menu: boolean) => {
+    const positions = range(span).filter((position) => listed()?.has(position) ?? true);
+    const word = words()[positions[0] ?? -1];
+    if (!word) return;
+    goTo(world, props.entity, word.start);
+    const picture = pairedPicture();
+    if (picture) return void showPictureWith(world, props.entity, words(), picture, spotsIn(positions)!, piecesOf(world, picture));
+    editor.clearSelection();
+    setCaptionWordSelection(props.entity, positions);
+    setMenuFor(menu ? picked() : null);
+  };
+  const clickWord = (position: number, extend: boolean) => {
+    const from = extend ? (pairedPicture() ? pairedSpan() : pickedSpan()) : null;
+    pick({ first: Math.min(position, from?.first ?? position), last: Math.max(position, from?.last ?? position) }, true);
+  };
+
+  // A drag ends in a click on whatever holds both its ends, which isn't one to act on.
+  let sweptJustNow = false;
+  let sweep: AbortController | undefined;
+  onCleanup(() => sweep?.abort());
+  const startSweep = (down: PointerEvent & { currentTarget: HTMLElement }) => {
+    sweptJustNow = false;
+    if (down.button !== 0 || down.shiftKey || down.pointerType === "touch" || (down.target as Element).closest("button:not([data-word]), input")) return;
+    const row = down.currentTarget;
+    const from = wordNear(row, down.clientX, down.clientY);
+    if (from === null) return;
+    sweep?.abort();
+    sweep = new AbortController();
+    const { signal } = sweep;
+    const stop = () => {
+      sweep?.abort();
+      setSwept(null);
+    };
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== down.pointerId) return;
+      if (!swept() && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
+      const to = wordNear(list, event.clientX, event.clientY);
+      if (to === null) return;
+      setMenuFor(null);
+      setSwept({ first: Math.min(from, to), last: Math.max(from, to) });
+      list.querySelector(`[data-word="${to}"]`)?.scrollIntoView({ block: "nearest" });
+    }, { signal });
+    document.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== down.pointerId) return;
+      const span = swept();
+      stop();
+      if (!span) return;
+      sweptJustNow = true;
+      pick(span, true);
+    }, { signal });
+    document.addEventListener("pointercancel", stop, { signal });
+  };
+
+  const type = (position: number) => {
+    setMenuFor(null);
+    setTyping(position);
+  };
+  const typed = (position: number, text: string) => {
+    setTyping(null);
+    const current = transcript();
+    const word = words()[position];
+    const said = text.trim().replace(/\s+/g, " ");
+    if (!current || !word || !said || said === word.text) return;
+    commit(said.includes(" ") ? replaceWords(current, position, position + 1, said) : editWordText(current, word.segment, word.index, said), true);
+    if (!said.includes(" ")) learnCaptionWord(word.text, said);
+  };
+
+  const checkNext = () => {
+    const after = pickedSpan()?.last ?? -1;
+    const next = unsure().find((word) => word.position > after) ?? unsure()[0];
+    if (!next) return;
+    setQuery("");
+    setOnly(null);
+    pick({ first: next.position, last: next.position }, false);
+    queueMicrotask(() => list.querySelector(`[data-word="${next.position}"]`)?.scrollIntoView({ block: "center" }));
+  };
+
+  const put = (positions: Iterable<number>, asset: Asset, share?: number) => {
+    const spots = spotsIn([...positions]);
+    if (spots && !putPictureOnWords(world, props.entity, words(), spots, asset, share)) toast(t("Only pictures can go on words"));
+    setMenuFor(null);
+  };
+
+  /** The word under the pointer, or the line: the part of it that has a picture, to swap that one. */
+  const spotAt = (event: DragEvent, line: TranscriptRow): WordSpan => {
+    const word = (event.target as Element).closest?.<HTMLElement>("[data-word]")?.dataset.word;
+    if (word !== undefined) return { first: Number(word), last: Number(word) };
+    return (!listed() && pictures().find((entry) => entry.first >= line.first && entry.first <= line.last)) || line;
+  };
+  const dragOver = (event: DragEvent, line: TranscriptRow) => {
+    if (!event.dataTransfer?.types.some((kind) => DROPPABLE.includes(kind))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
+    const spot = spotAt(event, line);
+    if (over()?.first !== spot.first || over()?.last !== spot.last) setOver({ first: spot.first, last: spot.last });
+  };
+  const drop = async (event: DragEvent, line: TranscriptRow) => {
+    const lib = library();
+    const transfer = event.dataTransfer;
+    if (!lib || !transfer?.types.some((kind) => DROPPABLE.includes(kind))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOver(null);
+    // Read before the first await: the transfer is gone after.
+    const span = spotAt(event, line);
+    const picture = draggedLibraryPicture(transfer);
+    const files = droppedFiles(event);
+    try {
+      if (picture) return put(range(span), await libraryPictureAsset(lib, picture), pictureShare(picture));
+      const [asset] = await importFiles(lib, files.slice(0, 1), "");
+      if (asset) put(range(span), asset);
+    } catch (error) {
+      toast.error(t("That picture couldn't be loaded"), { description: (error as Error).message });
+    }
+  };
+
+  // A press anywhere but on the words puts the menu away; the words stay picked.
+  createEffect(() => {
+    if (!menuFor()) return;
+    const press = (event: PointerEvent) => {
+      if (!(event.target as Element).closest?.("[data-word-menu], [data-word], [data-slot=select-content]")) setMenuFor(null);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || (event.target as Element).closest?.("[data-slot=select-content], [data-slot=select-trigger][data-expanded]")) return;
+      event.stopPropagation();
+      setMenuFor(null);
+    };
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("keydown", key, true);
+    onCleanup(() => {
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("keydown", key, true);
+    });
+  });
+
+  // Follows the video, unless the person is reading the list or working in it.
+  createEffect(
+    on(active, (line) => {
+      if (!line || list.matches(":hover") || swept() || menuFor() || typing() !== null) return;
+      const row = list.querySelector<HTMLElement>(`[data-line="${line.first}"]`);
+      if (!row) return;
+      if (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop - list.clientHeight / 3;
+    }, { defer: true }),
+  );
+
+  const isPicked = (position: number) => {
+    if (swept()) return inSpan(swept(), position);
+    const paired = pairedSpan();
+    if (pairedPicture()) return !!paired && position >= paired.first && position <= paired.last;
+    return picked()?.has(position) ?? false;
+  };
+  const inSpan = (span: WordSpan | null, position: number) => !!span && position >= span.first && position <= span.last;
+
+  return (
+    <>
+      <Show
+        when={pairing()}
+        fallback={
+          <div class="mx-2 mb-1.5 flex shrink-0 items-center gap-1">
+            <label class="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md bg-input pr-2 pl-1 focus-within:ring-1 focus-within:ring-ring">
+              <Icon name="search" class="text-muted-foreground" />
+              <input
+                type="text"
+                value={query()}
+                onInput={(event) => setQuery(event.currentTarget.value)}
+                onKeyDown={(event) => event.stopPropagation()}
+                placeholder={t("Search what's said")}
+                aria-label={t("Search what's said")}
+                autocomplete="off"
+                class="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </label>
+            <Show when={unsure().length > 0}>
+              <button
+                type="button"
+                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-ring"
+                title={t("Go to the next word that might be misheard")}
+                onClick={checkNext}
+              >
+                <span class="size-1.5 rounded-full bg-amber-400" />
+                {t("{count} to check", { count: unsure().length })}
+              </button>
+            </Show>
+            <DropdownMenu placement="bottom-end">
+              <DropdownMenuTrigger<typeof Button> ref={more} as={Button} size="icon-square" variant="ghost" class="size-7 text-muted-foreground hover:text-foreground" aria-label={t("More")} title={t("More")}>
+                <EllipsisIcon class="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuPortal>
+                {/* Handing the focus back to the button would close the voices as they open. */}
+                <DropdownMenuContent class="w-44" onCloseAutoFocus={(event) => voicesOpen() && event.preventDefault()}>
+                  <Show when={voices.voices().length > 1}>
+                    <DropdownMenuItem onSelect={() => setVoicesOpen(true)}>{t("Voices")}</DropdownMenuItem>
+                  </Show>
+                  <DropdownMenuItem onSelect={props.onRedo}>{t("Redo captions")}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={props.onRemove}>{t("Remove captions")}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenuPortal>
+            </DropdownMenu>
+            <Popover open={voicesOpen()} onOpenChange={setVoicesOpen} anchorRef={() => more} placement="bottom-end">
+              <PopoverPortal>
+                <PopoverContent class="max-h-80 w-64 overflow-y-auto rounded-lg p-1.5">
+                  <VoiceList voices={{ ...voices, pick: pickVoice }} />
+                </PopoverContent>
+              </PopoverPortal>
+            </Popover>
+          </div>
+        }
+      >
+        {(asset) => (
+          <div class="mx-2 mb-1.5 flex h-7 shrink-0 items-center gap-2" role="status">
+            <Thumbnail asset={asset()} class="size-7" />
+            <span class="min-w-0 flex-1 truncate text-foreground">{t("Pick the words for this picture")}</span>
+            <Button variant="secondary" class="h-7" onClick={() => setPairedPicture(null)}>{t("Done")}</Button>
+          </div>
+        )}
+      </Show>
+      <Show when={talking().length > 0}>
+        <div role="group" aria-label={t("Voices")} class="mx-2 mb-1.5 flex shrink-0 flex-wrap gap-0.5">
+          <VoiceTab on={!onlyVoice()} onClick={() => setOnly(null)}>{t("Everyone")}</VoiceTab>
+          <For each={talking()}>
+            {({ voice, name, color }) => (
+              <Show
+                when={naming() !== voice.speaker}
+                fallback={
+                  <span class="flex h-6.5 items-center px-2">
+                    <WordInput
+                      label={t("Name")}
+                      text={name}
+                      onDone={(text) => {
+                        setNaming(null);
+                        if (text.trim() !== name) voices.rename(voice, text);
+                      }}
+                      onCancel={() => setNaming(null)}
+                    />
+                  </span>
+                }
+              >
+                <VoiceTab
+                  on={onlyVoice() === voice.speaker}
+                  color={color}
+                  title={t("Double-click to rename")}
+                  onClick={() => setOnly(voice.speaker)}
+                  onRename={() => setNaming(voice.speaker)}
+                >
+                  {name}
+                </VoiceTab>
+              </Show>
+            )}
+          </For>
+        </div>
+      </Show>
+      <div ref={list} class="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2 [container-type:size]" onDragLeave={(event) => !list.contains(event.relatedTarget as Node | null) && setOver(null)}>
+        <For
+          each={shown()}
+          fallback={<p class="px-6 pt-6 text-center text-muted-foreground">{query().trim() ? t("Nothing matches.") : transcript() ? t("Nobody speaks in this video.") : failure()}</p>}
+        >
+          {(line) => {
+            const starting = createMemo(() => pictures().find((entry) => entry.first >= line.first && entry.first <= line.last));
+            const picture = () => starting() ?? picturesOn(pictures(), line)[0];
+            const voice = () => talking().find((entry) => entry.voice.speaker === speakerOf(line));
+            const highlighted = () => active() === line || inSpan(line, (swept() ?? pickedSpan())?.first ?? -1);
+            return (
+              <div class="relative" data-line={line.first}>
+                <div
+                  aria-current={active() === line ? "true" : undefined}
+                  class="group/line relative grid min-h-8.5 select-none grid-cols-[2.25rem_minmax(0,1fr)_1.75rem] items-center gap-2 rounded-md py-0.5 pr-1 pl-2 transition-colors"
+                  classList={{
+                    "bg-accent": highlighted(),
+                    "hover:bg-accent/60": !highlighted(),
+                  }}
+                  onPointerDown={startSweep}
+                  onClick={(event) => {
+                    if (!sweptJustNow && !(event.target as Element).closest("button, input")) pick(line, false);
+                  }}
+                  onDragOver={(event) => dragOver(event, line)}
+                  onDrop={(event) => void drop(event, line)}
+                >
+                  <Show when={voice()}>{(said) => <span class="absolute inset-y-2 left-0 w-0.5 rounded-full" style={{ background: said().color }} />}</Show>
+                  <button
+                    type="button"
+                    class="rounded text-left text-xxs tabular-nums outline-none focus-ring"
+                    classList={{ "text-primary": active() === line, "text-muted-foreground": active() !== line }}
+                    aria-label={[lineTime(line.start), voice()?.name, line.text].filter(Boolean).join(" ")}
+                    title={voice()?.name}
+                    onClick={() => pick(line, false)}
+                  >
+                    {lineTime(line.start)}
+                  </button>
+                  <p class="cursor-default leading-5 text-foreground">
+                    <Index each={range(line)}>
+                      {(position) => (
+                        <Show when={words()[position()]}>
+                          {(word) => (
+                            <>
+                              <Show
+                                when={typing() !== position()}
+                                fallback={<WordInput text={word().text} onDone={(text) => typed(position(), text)} onCancel={() => setTyping(null)} />}
+                              >
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  data-word={position()}
+                                  title={word().unsure ? t("This word might be misheard") : undefined}
+                                  class="-mx-[1.5px] rounded px-0.5 outline-none transition-colors focus-ring"
+                                  classList={{
+                                    "bg-primary text-primary-foreground": isPicked(position()),
+                                    "bg-primary/40": inSpan(over(), position()),
+                                    "hover:bg-foreground/10": !isPicked(position()),
+                                    "rounded-none shadow-[inset_0_-1.5px_0_color-mix(in_srgb,var(--foreground)_35%,transparent)]": !isPicked(position()) && pictures().some((entry) => inSpan(entry, position()) && (entry.first > line.first || entry.last < line.last)),
+                                    "underline decoration-amber-400 decoration-wavy underline-offset-3": !!word().unsure && !isPicked(position()),
+                                  }}
+                                  onClick={(event) => !sweptJustNow && clickWord(position(), event.shiftKey)}
+                                  onDblClick={() => !pairedPicture() && type(position())}
+                                  onKeyDown={(event) => {
+                                    if (event.key !== "F2") return;
+                                    event.preventDefault();
+                                    type(position());
+                                  }}
+                                >
+                                  {word().text}
+                                </button>
+                              </Show>{" "}
+                            </>
+                          )}
+                        </Show>
+                      )}
+                    </Index>
+                  </p>
+                  <button
+                    type="button"
+                    class="grid size-7 place-items-center overflow-hidden rounded-md outline-none transition-colors hover:bg-secondary-hover focus-ring"
+                    classList={{ "bg-accent": !!picture(), "text-muted-foreground/60 group-hover/line:text-foreground": !picture(), invisible: !!pairedPicture() }}
+                    aria-label={picture() ? t("Change picture") : t("Add a picture")}
+                    title={picture() ? t("Change picture") : t("Add a picture")}
+                    data-word-menu
+                    onClick={() => pick((!listed() && starting()) || line, true)}
+                  >
+                    <Show when={picture()?.asset} fallback={<ImagePlusIcon class="size-3.5" stroke-width={2} />}>
+                      {(asset) => <Thumbnail asset={asset()} class="size-6" />}
+                    </Show>
+                  </button>
+                </div>
+                <Show when={inSpan(line, menuLine()) && pickedSpan()}>
+                  {(span) => (
+                    <WordMenu
+                      picture={pictures().find((entry) => range(entry).some((position) => picked()?.has(position)))}
+                      color={words()[span().first]?.style?.color}
+                      onPicture={(asset, share) => put(picked() ?? [], asset, share)}
+                      onRemovePicture={() => {
+                        if (listed()) takePicturesOffWords(world, props.entity, words(), wordRuns(picked() ?? []));
+                        else removePictures(world, picturesOn(pictures(), span()).map((entry) => entry.entity));
+                      }}
+                      onColor={(color) => {
+                        const current = transcript();
+                        const indices = picked();
+                        if (!current || !indices) return;
+                        commit(restyleWords(current, indices, (style) => {
+                          const { color: _, ...rest } = style ?? {};
+                          const next = color === null ? rest : { ...rest, color };
+                          return isStyledWord(next) ? next : undefined;
+                        }));
+                      }}
+                      style={
+                        <WordStyle
+                          entity={props.entity}
+                          words={words().filter((word) => picked()?.has(word.position))}
+                          onChange={(restyle) => {
+                            const current = transcript();
+                            const indices = picked();
+                            if (current && indices) commit(restyleWords(current, indices, restyle));
+                          }}
+                          onMore={() => {
+                            setMenuFor(null);
+                            showSetting("Typography");
+                          }}
+                        />
+                      }
+                      onRemove={() => {
+                        const current = transcript();
+                        const indices = picked();
+                        if (!current || !indices) return;
+                        clearCaptionWordSelection();
+                        commit(removeWords(current, indices), true);
+                      }}
+                    />
+                  )}
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    </>
+  );
+}
+
+export function Thumbnail(props: { asset: Asset; class: string }) {
+  const library = useLibrary();
+  return (
+    <span class={`grid shrink-0 place-items-center overflow-hidden rounded ${props.class}`}>
+      <AssetThumbnail asset={props.asset} class="size-full" size={{ width: 32, height: 32 }} cache={library()?.cache} />
+    </span>
+  );
+}
+
+function VoiceTab(props: { on: boolean; color?: string; title?: string; children: JSX.Element; onClick(): void; onRename?(): void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={props.on}
+      title={props.title}
+      class="flex h-6.5 max-w-40 items-center gap-1.5 rounded-md px-2 text-xs outline-none transition-colors focus-ring"
+      classList={{ "bg-accent text-foreground": props.on, "text-muted-foreground hover:text-foreground": !props.on }}
+      onClick={props.onClick}
+      onDblClick={() => props.onRename?.()}
+      onKeyDown={(event) => {
+        if (event.key !== "F2" || !props.onRename) return;
+        event.preventDefault();
+        props.onRename();
+      }}
+    >
+      <Show when={props.color}>{(color) => <span class="size-2 shrink-0 rounded-[2px]" style={{ background: color() }} />}</Show>
+      <span class="min-w-0 truncate">{props.children}</span>
+    </button>
+  );
+}
+
+function WordInput(props: { label?: string; text: string; onDone(text: string): void; onCancel(): void }) {
+  let input!: HTMLInputElement;
+  const [text, setText] = createSignal(props.text);
+  let left = false;
+  const leave = (keep: boolean) => {
+    if (left) return;
+    left = true;
+    if (keep) props.onDone(text());
+    else props.onCancel();
+  };
+  onMount(() => {
+    input.focus();
+    input.select();
+  });
+  return (
+    <input
+      ref={input}
+      value={text()}
+      aria-label={props.label ?? t("Word")}
+      autocomplete="off"
+      class="-mx-0.5 h-5 rounded bg-input px-0.5 text-xs text-foreground outline-none ring-1 ring-ring field-sizing-content"
+      onInput={(event) => setText(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") leave(true);
+        if (event.key === "Escape") leave(false);
+      }}
+      onBlur={() => leave(true)}
+    />
+  );
+}
+
+function WordMenu(props: {
+  picture: (WordPicture & WordSpan) | undefined;
+  color: number | undefined;
+  onPicture(asset: Asset, share?: number): void;
+  onRemovePicture(): void;
+  /** Null for the captions' own. */
+  onColor(color: number | null): void;
+  style: JSX.Element;
+  onRemove(): void;
+}) {
+  let menu!: HTMLDivElement;
+  const [page, setPage] = createSignal<"picture" | "color" | "style">("picture");
+  onMount(() => requestAnimationFrame(() => menu.isConnected && menu.scrollIntoView({ block: "nearest" })));
+
+  const Action = (action: { label: string; icon: Component<{ class?: string }>; on?: boolean; onClick(): void }) => (
+    <button
+      type="button"
+      aria-pressed={action.on}
+      class="flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs outline-none transition-colors focus-ring"
+      classList={{ "bg-secondary-hover text-foreground": action.on, "text-muted-foreground hover:bg-secondary hover:text-foreground": !action.on }}
+      onClick={action.onClick}
+    >
+      <Dynamic component={action.icon} class="size-3.5 shrink-0" />
+      <span class="min-w-0 truncate">{action.label}</span>
+    </button>
+  );
+
+  return (
+    <div ref={menu} data-word-menu class="absolute top-full left-10 z-20 mt-1 mb-2 flex max-h-[calc(100cqh-4rem)] w-[min(21rem,calc(100%-2.75rem))] flex-col gap-1.5 rounded-lg bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-foreground/8">
+      <div class="grid shrink-0 grid-cols-4 gap-1">
+        <Action label={t("Picture")} icon={ImagePlusIcon} on={page() === "picture"} onClick={() => setPage("picture")} />
+        <Action label={t("Color")} icon={PaletteIcon} on={page() === "color"} onClick={() => setPage("color")} />
+        <Action label={t("Style")} icon={SlidersIcon} on={page() === "style"} onClick={() => setPage("style")} />
+        <Action label={t("Remove")} icon={TrashIcon} onClick={props.onRemove} />
+      </div>
+      <Switch>
+        <Match when={page() === "picture"}>
+          <Show when={props.picture}>{(picture) => <PictureRow picture={picture()} onRemove={props.onRemovePicture} />}</Show>
+          <WordPicturePicker onPick={props.onPicture} />
+        </Match>
+        <Match when={page() === "color"}>
+          <Colors value={props.color} onChange={props.onColor} />
+        </Match>
+        <Match when={page() === "style"}>{props.style}</Match>
+      </Switch>
+    </div>
+  );
+}
+
+const SIZES = [
+  { id: "small", label: msg("Small"), scale: 0.75 },
+  { id: "normal", label: msg("Normal"), scale: 1 },
+  { id: "large", label: msg("Large"), scale: 1.4 },
+] as const;
+const MOTIONS = [{ id: "none", label: msg("None") }, ...TEXT_MOTION_PRESETS.map((preset) => ({ id: preset.name as WordMotion, label: preset.label }))];
+
+type Restyle = Parameters<typeof restyleWords>[2];
+
+function WordStyle(props: { entity: Entity; words: ListedWord[]; onChange(restyle: Restyle): void; onMore(): void }) {
+  const world = useWorld();
+  const ownFont = useDerived(() => props.entity.get(TextStyle)?.fontFamily ?? "Inter");
+  const ownSize = useDerived(() => props.entity.get(TextStyle)?.fontSize ?? 16);
+  const ownWeight = useDerived(() => Number(props.entity.get(TextStyle)?.fontWeight ?? 400));
+  /** What the picked words share; undefined when they differ. */
+  const shared = <T,>(read: (style: Parameters<Restyle>[0]) => T): T | undefined => {
+    const [first, ...rest] = props.words.map((word) => read(word.style));
+    return rest.every((value) => value === first) ? first : undefined;
+  };
+  const sized = (scale: number) => Math.round(ownSize() * scale);
+  const size = () => {
+    const now = shared((style) => style?.text?.fontSize ?? ownSize());
+    return SIZES.find((option) => sized(option.scale) === now)?.id ?? null;
+  };
+  const motion = () => {
+    const now = shared(motionOf);
+    return now === null ? "none" : (now ?? null);
+  };
+  // A memo: a new value, even the same one, redraws the open list and closes it.
+  const font = createMemo(() => shared((style) => style?.text?.fontFamily ?? ownFont()) ?? ownFont());
+
+  return (
+    <div class="flex min-h-0 flex-col gap-1.5 overflow-y-auto p-0.5">
+      <StyleRow label={t("Font")}>
+        <FontSelect
+          plain
+          value={font()}
+          weight={ownWeight}
+          onChange={(next) => {
+            if (next in WebFonts) void loadWebFont(world, next as keyof typeof WebFonts);
+            props.onChange((style) => setWordText(style, next === ownFont() ? { fontFamily: undefined, fontWeight: undefined } : { fontFamily: next }));
+          }}
+        />
+      </StyleRow>
+      <StyleRow label={t("Size")}>
+        <Segmented
+          options={SIZES}
+          value={size()}
+          label={t("Size")}
+          onChange={(id) => {
+            const { scale } = SIZES.find((option) => option.id === id)!;
+            props.onChange((style) => setWordText(style, { fontSize: scale === 1 ? undefined : sized(scale) }));
+          }}
+        />
+      </StyleRow>
+      <StyleRow label={t("Motion")}>
+        <Segmented
+          options={MOTIONS}
+          value={motion()}
+          label={t("Motion")}
+          onChange={(id) => {
+            const preset = TEXT_MOTION_PRESETS.find((option) => option.name === id);
+            props.onChange(moveWord(world, props.entity, id === "none" ? null : (id as WordMotion), preset?.duration ?? 0));
+            // A word that pops in is still too small to see on its first frame.
+            const [word] = props.words;
+            if (word && preset) goTo(world, props.entity, Math.min(word.start + preset.duration, (word.start + word.end) / 2));
+          }}
+        />
+      </StyleRow>
+      <button type="button" class="h-7 shrink-0 rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-secondary hover:text-foreground focus-ring" onClick={props.onMore}>
+        {t("All settings")}
+      </button>
+    </div>
+  );
+}
+
+const StyleRow = (props: { label: string; children: JSX.Element }) => (
+  <div class="grid shrink-0 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 text-xs">
+    <span class="truncate pl-1.5 text-muted-foreground">{props.label}</span>
+    {props.children}
+  </div>
+);
+
+/** The picture some words have, with the way to take it off. */
+export function PictureRow(props: { picture: WordPicture; onRemove(): void; children?: JSX.Element }) {
+  return (
+    <div class="flex h-9 shrink-0 items-center gap-2 rounded-md bg-input pr-1 pl-1.5 text-xs">
+      <Thumbnail asset={props.picture.asset} class="size-6.5" />
+      <span class="min-w-0 flex-1 truncate">{assetName(props.picture.asset).replace(/\.[^.]+$/, "")}</span>
+      {props.children}
+      <button type="button" class="h-7 shrink-0 rounded-md px-2 text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring" onClick={props.onRemove}>
+        {t("Remove picture")}
+      </button>
+    </div>
+  );
+}
+
+function Colors(props: { value: number | undefined; onChange(color: number | null): void }) {
+  const swatch = "relative grid size-6 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-md outline-none inset-ring-1 inset-ring-foreground/15 focus-ring";
+  const own = () => props.value !== undefined && !LINE_COLORS.some((entry) => parseColor(entry.color) === props.value);
+  return (
+    <div class="flex items-center gap-1.5 p-0.5" role="radiogroup" aria-label={t("Color")}>
+      <button type="button" role="radio" aria-checked={props.value === undefined} title={t("Same as captions")} class="h-6 min-w-0 flex-1 truncate rounded-md px-1.5 text-xs outline-none transition-colors focus-ring" classList={{ "bg-secondary-hover text-foreground": props.value === undefined, "bg-secondary text-muted-foreground hover:text-foreground": props.value !== undefined }} onClick={() => props.onChange(null)}>
+        {t("Same as captions")}
+      </button>
+      <For each={LINE_COLORS}>
+        {(entry) => (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={parseColor(entry.color) === props.value}
+            aria-label={t(entry.label)}
+            title={t(entry.label)}
+            class={swatch}
+            classList={{ "ring-2 ring-primary ring-offset-1 ring-offset-popover": parseColor(entry.color) === props.value }}
+            style={{ "background-color": entry.color }}
+            onClick={() => props.onChange(parseColor(entry.color))}
+          />
+        )}
+      </For>
+      <label
+        title={t("Custom color")}
+        class={swatch}
+        classList={{ "ring-2 ring-primary ring-offset-1 ring-offset-popover": own() }}
+        style={{ background: own() ? colorToHex(props.value!) : "conic-gradient(from 180deg, #E5484F, #C48A22, #3A9558, #2A8498, #5A5EC4, #A84A8E, #E5484F)" }}
+      >
+        <input type="color" aria-label={t("Custom color")} class="absolute inset-0 size-full cursor-pointer opacity-0" value={colorToHex(props.value ?? 0xffffff)} onInput={(event) => props.onChange(parseColor(event.currentTarget.value))} />
+      </label>
+    </div>
+  );
+}
