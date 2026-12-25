@@ -19,7 +19,7 @@ vi.mock("./browser-store", () => ({
   writeText: async (path: string, text: string) => void files.set(path, { text, mtime: Date.now() }),
 }));
 
-const { BROWSER_PROJECTS_ROOT, browserGetProject, browserProjectMaker, browserSetProjectMaker } = await import("./browser");
+const { BROWSER_PROJECTS_ROOT, browserGetProject, browserKeepDraft, browserProjectMaker, browserSetProjectMaker } = await import("./browser");
 
 const dir = `${BROWSER_PROJECTS_ROOT}/@guest/night-market`;
 const made = Date.parse("2026-11-27T10:00:00Z");
@@ -41,6 +41,17 @@ describe("browserGetProject", () => {
 
   it("dates a project nobody has edited by when it was made", async () => {
     expect((await browserGetProject(dir))?.modifiedAt).toBe(new Date(made).toISOString());
+  });
+});
+
+describe("a draft", () => {
+  it("is a project like any other once kept, with everything else it held", async () => {
+    files.set(`${dir}/package.json`, { text: JSON.stringify({ projectId: "p1", displayName: "Night Market", madeIn: "clip-studio", draft: true }), mtime: made });
+    expect((await browserGetProject(dir))?.draft).toBe(true);
+    expect(await browserKeepDraft(dir)).toBe(true);
+    expect(await browserGetProject(dir)).toMatchObject({ id: "p1", displayName: "Night Market", draft: undefined });
+    expect(await browserProjectMaker(dir)).toMatchObject({ madeIn: "clip-studio" });
+    expect(await browserKeepDraft(dir)).toBe(false);
   });
 });
 

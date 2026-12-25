@@ -17,6 +17,7 @@ import {
 } from "@plan.video/runtime";
 
 import { Unsaved } from "@/engine/traits";
+import { endTryOut } from "@/engine/try-out";
 
 import { readText, replaceText, writeText } from "./browser-store";
 
@@ -140,6 +141,7 @@ function captureChild(world: World, entity: Entity, stamp: Stamp): SavedNode | u
 }
 
 function capture(world: World): SavedComposition | null {
+  endTryOut(world);
   const root = world.get(Root);
   if (!root) return null;
 

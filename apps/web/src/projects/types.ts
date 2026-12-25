@@ -76,6 +76,8 @@ export type ProjectInfo = {
   entry: string;
   modifiedAt: string;
   createdAt: string;
+  /** Made only because a clip was opened, and not changed since: listed and backed up once it is. */
+  draft?: boolean;
 };
 
 export type CompileResult =

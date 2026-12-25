@@ -23,7 +23,7 @@ import { t } from "@/lib/i18n";
 import { folderOfProject, projectFolders, type ProjectFolder } from "@/lib/project-folders";
 import { duplicateProject, projectKey, renameProject, type ProjectRecord } from "@/projects";
 
-import { DashboardCardButton, DashboardCardPreview, DashboardProjectThumbnail } from "./shared";
+import { DashboardCardButton, DashboardCardPreview, DashboardProjectThumbnail, EmptyProjectCover } from "./shared";
 import { formatEditedAt } from "./utils";
 
 type DashboardProjectCardProps = {
@@ -157,15 +157,32 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
           draggable={props.draggable && !renaming()}
           onDragStart={props.onDragStart}
         >
-          <DashboardCardPreview>
-            <DashboardProjectThumbnail cover={props.project.cover} cacheKey={props.project.dir} />
+          <DashboardCardPreview class="bg-(--plane-layer-2)">
+            <DashboardProjectThumbnail whole cover={props.project.cover} cacheKey={props.project.dir} fallback={<EmptyProjectCover />} />
+            <Show when={!props.bulk && !renaming()}>
+              <span class="pointer-events-none absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 motion-reduce:transition-none pointer-coarse:hidden">
+                {/* Not a tab stop: Enter on the card opens it already. */}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  class="pointer-events-auto h-8 rounded-md bg-white px-3.5 text-xs font-semibold text-black outline-none hover:bg-white/90"
+                  onClick={(event) => {
+                    if (event.shiftKey || event.metaKey || event.ctrlKey) return;
+                    event.stopPropagation();
+                    handleOpen();
+                  }}
+                >
+                  {t("Open")}
+                </button>
+              </span>
+            </Show>
           </DashboardCardPreview>
-          <div class="flex flex-col gap-1 px-2">
-            <div class="relative h-4 w-full">
+          <div class="flex flex-col gap-0.5 px-2">
+            <div class="relative h-5 w-full">
               <Show
                 when={renaming()}
                 fallback={
-                  <p class="min-w-0 truncate text-xs font-medium text-foreground">
+                  <p class="min-w-0 truncate text-sm leading-5 font-medium text-foreground">
                     {props.project.displayName}
                   </p>
                 }

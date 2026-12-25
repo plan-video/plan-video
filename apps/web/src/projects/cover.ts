@@ -17,12 +17,25 @@ const isCardCover = (blob: Blob): boolean => blob.type === 'image/webp' && blob.
 
 const ready = new Map<string, string | null>();
 const pending = new Map<string, Promise<string | null>>();
+const upright = new Set<string>();
 
 const coverId = (dir: string, blob: Blob): string => `${dir}:${blob.size}:${blob.type}`;
 
 /** `undefined` until the cover has been looked at; `null` when it holds nothing to show. */
 export function cachedProjectCover(dir: string, blob: Blob): string | null | undefined {
 	return ready.get(coverId(dir, blob));
+}
+
+/** Known before a cover from `loadProjectCover` is drawn, so its first frame already has the right fit. */
+export const isUprightCover = (url: string): boolean => upright.has(url);
+
+async function openCover(blob: Blob): Promise<string> {
+	const url = URL.createObjectURL(blob);
+	const image = new Image();
+	image.src = url;
+	await image.decode().catch(() => undefined);
+	if (image.naturalHeight > image.naturalWidth) upright.add(url);
+	return url;
 }
 
 /** The small copy replaces the full one on the record so the next visit skips decoding it; the list isn't told. */
@@ -44,12 +57,12 @@ export function loadProjectCover(dir: string, blob: Blob): Promise<string | null
 				source = await deriveThumbnail(blob, blob.type || 'image/png', COVER_WIDTH) ?? blob;
 				if (source !== blob) await rememberProjectCover(dir, source);
 			}
-			const url = URL.createObjectURL(source);
+			const url = await openCover(source);
 			ready.set(id, url);
 			return url;
 		} catch (error) {
 			console.warn('[projects] could not prepare the project cover', error);
-			const url = URL.createObjectURL(blob);
+			const url = await openCover(blob);
 			ready.set(id, url);
 			return url;
 		} finally {

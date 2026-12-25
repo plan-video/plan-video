@@ -13,9 +13,7 @@ import {
   Computed,
   FrameRate,
   Hidden,
-  Root,
   createRuntimeWorld,
-  getActiveEntity,
   getEntityChildren,
   isCaption,
   resolveTranscript,
@@ -24,6 +22,7 @@ import {
 
 import { createCapture } from "@/engine/capture";
 import { attachLibrary } from "@/engine/library";
+import { hasSomethingToPost, postScene } from "@/engine/post-scene";
 import { MIME_TYPES, getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
 import { t } from "@/lib/i18n";
 import { loadOwnFonts } from "@/lib/own-fonts";
@@ -92,9 +91,8 @@ export async function exportProjectVideo(project: ProjectInfo, options: PostExpo
     if (signal?.aborted) throw canceled();
 
     mounted = mount(result.code, world);
-    const root = world.get(Root);
-    const scene = getActiveEntity(world) ?? (root ? getEntityChildren(world, root)[0] : undefined);
-    if (!scene) throw new Error(t("The project is empty. Add a clip to it in the editor, and it exports from there."));
+    const scene = postScene(world);
+    if (!scene || !hasSomethingToPost(world)) throw new Error(t("The project is empty. Add a clip to it in the editor, and it exports from there."));
 
     capture = await createCapture(world, scene, { frameRate: settings.video?.fps, mode: "offline-video" });
     if (signal?.aborted) throw canceled();

@@ -29,6 +29,7 @@ import {
 	browserDeleteProject,
 	browserDuplicateProject,
 	browserGetProject,
+	browserKeepDraft,
 	browserMarkTrashed,
 	browserProjectMaker,
 	browserSetProjectMaker,
@@ -71,9 +72,11 @@ export async function ensureProjectsRoot(): Promise<string | null> {
 	return browserProjectsRoot();
 }
 
-export async function listProjects(): Promise<ProjectRecord[]> {
+/** Drafts, which nobody has worked on yet, only when asked for. */
+export async function listProjects({ drafts = false } = {}): Promise<ProjectRecord[]> {
 	await purgeExpiredTrash();
-	return ownProjects(listProjectRecords);
+	const projects = await ownProjects(listProjectRecords);
+	return drafts ? projects : projects.filter((project) => !project.draft);
 }
 
 // Never list projects of someone who signed in on this browser before.
@@ -107,15 +110,29 @@ export async function forgetProject(dir: string): Promise<void> {
 	setProjectsRevision((revision) => revision + 1);
 }
 
-export async function createProject(displayName: string, madeIn?: ProjectMaker): Promise<ProjectInfo> {
+export async function createProject(displayName: string, madeIn?: ProjectMaker, draft = false): Promise<ProjectInfo> {
 	const root = projectsRoot();
 	if (!root) throw new Error('No projects folder selected.');
 
 	keepBrowserStorage();
-	const project = await browserCreateProject(root, displayName, madeIn);
+	const project = await browserCreateProject(root, displayName, madeIn, draft);
 	claimForGuest(project);
 	await remember(project);
 	return project;
+}
+
+/** A draft someone worked on, or uses for something, is a project like any other. */
+export async function keepDraft(dir: string): Promise<void> {
+	if (await browserKeepDraft(dir)) await refreshProject(dir);
+}
+
+const DRAFT_KEPT_MS = 24 * 60 * 60_000;
+
+/** Opening a clip makes its project again in a moment, so one nobody touched needn't take up room. A day leaves alone any still open in another tab. */
+export async function eraseOldDrafts(): Promise<void> {
+	for (const project of await listProjects({ drafts: true })) {
+		if (project.draft && Date.now() - Date.parse(project.lastOpenedAt) > DRAFT_KEPT_MS) await eraseProject(project);
+	}
 }
 
 export const projectMaker = (dir: string): Promise<{ madeIn: ProjectMaker; markSide: MarkSide } | null> => browserProjectMaker(dir);

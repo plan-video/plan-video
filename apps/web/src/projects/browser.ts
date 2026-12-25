@@ -99,6 +99,8 @@ interface PackageJson {
   madeIn?: ProjectMaker;
   /** Left when the clip put something of its own in the top right. */
   markSide?: MarkSide;
+  /** See `ProjectInfo`. */
+  draft?: boolean;
   /** Read once, from before the rename. */
   diffusion?: unknown;
 }
@@ -146,10 +148,11 @@ async function describe(dir: string): Promise<ProjectInfo | null> {
     entry,
     modifiedAt: mtime ? new Date(mtime).toISOString() : now,
     createdAt: now,
+    draft: pkg.draft,
   };
 }
 
-export async function browserCreateProject(root: string, displayName: string, madeIn?: ProjectMaker): Promise<ProjectInfo> {
+export async function browserCreateProject(root: string, displayName: string, madeIn?: ProjectMaker, draft = false): Promise<ProjectInfo> {
   const name = displayName.trim() || t("Untitled");
   const folder = await freeFolder(root, folderSlug(name));
   const dir = `${root}/${folder}`;
@@ -162,6 +165,7 @@ export async function browserCreateProject(root: string, displayName: string, ma
     type: "module",
     main: "index.tsx",
     ...(madeIn ? { madeIn } : {}),
+    ...(draft ? { draft } : {}),
   };
   await writeText(`${dir}/package.json`, `${JSON.stringify(pkg, null, 2)}\n`);
   await writeText(`${dir}/index.tsx`, STARTER);
@@ -184,6 +188,15 @@ export async function browserSetProjectMaker(dir: string, madeIn: ProjectMaker, 
   const next: PackageJson = { ...pkg, madeIn, markSide };
   if (markSide === "right") delete next.markSide;
   await writeText(`${dir}/package.json`, `${JSON.stringify(next, null, 2)}\n`);
+}
+
+/** Whether it was a draft until now. */
+export async function browserKeepDraft(dir: string): Promise<boolean> {
+  const pkg = await readPackage(dir);
+  if (!pkg?.draft) return false;
+  const { draft: _draft, ...kept } = pkg;
+  await writeText(`${dir}/package.json`, `${JSON.stringify(kept, null, 2)}\n`);
+  return true;
 }
 
 export async function browserGetProject(dir: string): Promise<ProjectInfo | null> {

@@ -8,8 +8,8 @@ import { importFiles } from "@/engine/asset-actions";
 import { KILLFEED_FOLDER } from "@/engine/killfeed-picture";
 import { generateProjectName } from "@/lib/db";
 import { t } from "@/lib/i18n";
-import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostHook, type KillPlace, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PostText, type PictureMotion } from "@/lib/post-builder";
-import type { Box, CamSpots, Crops } from "@/lib/stream-layouts";
+import { POST_CAMERA, buildPost, type HookSounds, type PostCaptions, type PostImage, type PostMovedCaptions, type PostClip, type PostFraming, type PostHook, type KillPlace, type PostKill, type PostKillMotion, type PostLines, type PostMusic, type PostEffect, type PostNode, type PostTag, type PostText, type PictureMotion } from "@/lib/post-builder";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops } from "@/lib/stream-layouts";
 
 import hookInUrl from "../../../../assets/sounds/hook-in.wav?url";
 import hookOutUrl from "../../../../assets/sounds/hook-out.wav?url";
@@ -28,6 +28,7 @@ export type PostOptions = {
   /** The project's name; one is made up when left out. */
   name?: string;
   madeIn?: ProjectMaker;
+  draft?: boolean;
   layoutId: string;
   captions: PostCaptions | null;
   /** A line shown big over the first seconds. */
@@ -68,8 +69,8 @@ export type PostOptions = {
   texts?: TextOnPost[];
 };
 
-/** `layoutId`: shown in this layout in place of the post's own. */
-type Trim = { start: number; duration: number; layoutId?: string };
+/** `layoutId` and `framed`: shown that way in place of the post's own. */
+type Trim = { start: number; duration: number; layoutId?: string; framed?: PostFraming };
 
 /** A GIF as its numbered `frames` at `frameRate`, or a video as the picture's own file; shown `width` × `height` px. */
 type MovingFiles = { frames?: File[]; frameRate?: number; muted?: boolean; width: number; height: number };
@@ -94,7 +95,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   if (!(await ensureProjectsRoot())) return null;
 
   const name = options.name?.trim() || generateProjectName();
-  const project = await createProject(name, options.madeIn);
+  const project = await createProject(name, options.madeIn, options.draft);
 
   const library = new AssetLibrary(createBrowserProjectFS(project.dir));
   const clips: PostClip[] = [];
@@ -116,7 +117,7 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
       for (const piece of Array.isArray(trim) ? trim : [trim]) {
         const sourceIn = piece ? Math.min(Math.max(0, piece.start), asset.duration) : 0;
         const duration = piece ? Math.min(piece.duration, asset.duration - sourceIn) : asset.duration;
-        if (duration > 0) clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}), ...(piece?.layoutId ? { layoutId: piece.layoutId } : {}) });
+        if (duration > 0) clips.push({ src: asset.path, width: asset.width, height: asset.height, duration, ...(sourceIn ? { sourceIn } : {}), ...(piece?.layoutId ? { layoutId: piece.layoutId } : {}), ...(piece?.framed ? { framed: piece.framed } : {}) });
       }
     }
     if ((options.transcript?.length || options.aside?.length) && clips.length) {
@@ -195,6 +196,35 @@ export async function createPostProject(files: ReadonlyArray<File>, options: Pos
   return project;
 }
 
+/** A portrait video with nothing in it yet. Null with no projects folder. */
+export async function createEmptyPost(options: Pick<PostOptions, "name" | "madeIn" | "draft">): Promise<ProjectInfo | null> {
+  if (!(await ensureProjectsRoot())) return null;
+  const name = options.name?.trim() || generateProjectName();
+  const project = await createProject(name, options.madeIn, options.draft);
+  const scene: PostNode = { tag: "scene", props: { name, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, fill: "#000000", active: true }, children: [] };
+  await writeBrowserComposition(project.dir, { version: 1, camera: [...POST_CAMERA], children: [toSaved(scene, () => "index.tsx:s1")] });
+  return project;
+}
+
+/** A portrait video with a song on it, and nothing to see yet. Null with no projects folder. */
+export async function createSongProject(file: File, name: string): Promise<ProjectInfo | null> {
+  if (!(await ensureProjectsRoot())) return null;
+  const project = await createProject(name.trim() || generateProjectName());
+  const library = new AssetLibrary(createBrowserProjectFS(project.dir));
+  try {
+    await library.load();
+    const [asset] = await importFiles(library, [file], SOUNDS_FOLDER);
+    if (asset?.type !== "AUDIO") throw new Error(t("The music couldn't be read. Try another file."));
+    const song: PostNode = { tag: "audio", props: { name, src: asset.path, start: 0, end: Math.round(asset.duration * 1000) / 1000 }, children: [] };
+    const scene: PostNode = { tag: "scene", props: { name, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, fill: "#000000", active: true }, children: [song] };
+    let stamp = 0;
+    await writeBrowserComposition(project.dir, { version: 1, camera: [...POST_CAMERA], children: [toSaved(scene, () => `index.tsx:s${++stamp}`)] });
+  } finally {
+    await library.dispose();
+  }
+  return project;
+}
+
 /** A GIF's frames go in as one image sequence, a video as itself; null when it can't be read. */
 async function importMoving(library: AssetLibrary, file: File, moving: MovingFiles, n: number): Promise<string | null> {
   if (!moving.frames) {
@@ -209,7 +239,7 @@ async function importMoving(library: AssetLibrary, file: File, moving: MovingFil
 }
 
 /** The hook's sounds as files of the project's own, so it plays them offline and when moved; none when one can't be read. */
-async function importHookSounds(library: AssetLibrary): Promise<HookSounds | undefined> {
+export async function importHookSounds(library: AssetLibrary): Promise<HookSounds | undefined> {
   const files = await Promise.all(
     [hookInUrl, hookOutUrl].map(async (url, i) => {
       const response = await fetch(url);

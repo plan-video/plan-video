@@ -89,10 +89,11 @@ const DOWNLOAD_BATCH = 20;
 
 type LocalFile = { path: string; projectId: string; rel: string };
 
+/** None for a draft, so it isn't backed up. */
 async function projectIdOf(dir: string): Promise<string | null> {
   try {
-    const pkg = JSON.parse((await readText(`${dir}/package.json`)) ?? "null") as { projectId?: unknown } | null;
-    return typeof pkg?.projectId === "string" && PROJECT_ID.test(pkg.projectId) ? pkg.projectId : null;
+    const pkg = JSON.parse((await readText(`${dir}/package.json`)) ?? "null") as { projectId?: unknown; draft?: boolean } | null;
+    return !pkg?.draft && typeof pkg?.projectId === "string" && PROJECT_ID.test(pkg.projectId) ? pkg.projectId : null;
   } catch {
     return null;
   }

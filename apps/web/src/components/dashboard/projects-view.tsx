@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { toast } from "somoto";
-import { For, Show, batch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, Suspense, batch, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 
@@ -16,9 +16,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { FolderArt, ProjectsArt } from "./empty-art";
 import {
   DashboardViewSection,
+  EachProject,
   createNewProject,
   setCardPileDragImage,
 } from "./shared";
@@ -31,10 +31,14 @@ import { PROJECTS_DRAG_TYPE, moveIntoFolder, startNewFolder } from "./sidebar-fo
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { msg, t } from "@/lib/i18n";
-import { moveProjectsToFolder, projectFolder } from "@/lib/project-folders";
+import { POSTED_FOLDER, moveProjectsToFolder, projectFolder } from "@/lib/project-folders";
+import { changeSavedUploads, readSavedStreams, savedUploads } from "@/components/clips/studio";
+import { StudioEmpty } from "@/components/clips/studio-title";
+import { useAuth } from "@/context/auth";
 import { isInputTarget } from "@/utils";
 import {
   listProjects,
+  listTrashedProjects,
   projectKey,
   projectsRevision,
   warmProjectCovers,
@@ -43,13 +47,20 @@ import {
 
 import type { ProjectSortOption } from "./types";
 
+const RunningScan = lazy(() => import("@/components/clips/scan-queue").then((module) => ({ default: module.RunningScan })));
+const UploadCards = lazy(() => import("@/components/clips/clip-projects").then((module) => ({ default: module.UploadCards })));
+
 export function DashboardProjectsView() {
+  const auth = useAuth();
+  const user = () => auth.user()?.id;
+  createEffect(() => void readSavedStreams(user()));
   const navigate = useNavigate();
   const returnHere = useReturnHere();
   const [params, setParams] = useSearchParams();
   const folder = () => projectFolder(typeof params.folder === "string" ? params.folder : undefined);
   const [search, setSearch] = createSignal("");
   const [sort, setSort] = createSignal<ProjectSortOption>("last-viewed");
+  // Read through `latest`: `projects()` would swap the page for its skeleton at every refresh.
   const [projects, { refetch: refetchProjects }] = createResource(projectsRevision, async () => {
     const list = await listProjects();
     const recent = [...list].sort((a, b) => parseTimestamp(b.modifiedAt) - parseTimestamp(a.modifiedAt));
@@ -68,7 +79,7 @@ export function DashboardProjectsView() {
   const normalizedSearch = createMemo(() => search().trim().toLowerCase());
 
   const folderProjects = createMemo(() => {
-    const entries = projects() ?? [];
+    const entries = projects.latest ?? [];
     const open = folder();
     if (!open) return entries;
     const keys = new Set(open.projects);
@@ -102,6 +113,18 @@ export function DashboardProjectsView() {
   });
 
   const visibleProjects = () => sortedProjects();
+
+  const [trashed] = createResource(projectsRevision, async () => new Set((await listTrashedProjects()).map(projectKey)));
+  /** Videos added in Clip Studio whose project isn't in the list itself. */
+  const uploads = createMemo(() => {
+    const gone = trashed.state === "ready" || trashed.state === "refreshing" ? trashed.latest : undefined;
+    if (folder() || !projects.latest || !gone) return [];
+    const listed = new Set(projects.latest.map(projectKey));
+    return savedUploads(user()).filter((clip) => {
+      if (clip.project && (listed.has(clip.project.key) || gone.has(clip.project.key))) return false;
+      return (clip.file || clip.video || clip.edited || clip.title) && clip.title.toLowerCase().includes(normalizedSearch());
+    });
+  });
 
   const selectedProjects = () => visibleProjects().filter((project) => selected().has(project.dir));
 
@@ -228,6 +251,8 @@ export function DashboardProjectsView() {
       return next;
     });
     if (anchor() === project.dir) setAnchor(null);
+    const key = projectKey(project);
+    if (savedUploads(user()).some((clip) => clip.project?.key === key)) void changeSavedUploads(user(), (clips) => clips.filter((clip) => clip.project?.key !== key));
     refetchProjects();
   };
 
@@ -278,7 +303,7 @@ export function DashboardProjectsView() {
         return;
       }
       const open = folder();
-      if (open) moveProjectsToFolder([projectKey(project)], open.id);
+      if (open && open.id !== POSTED_FOLDER) moveProjectsToFolder([projectKey(project)], open.id);
       refetchProjects();
       void openProject(project);
     } catch (e) {
@@ -292,9 +317,9 @@ export function DashboardProjectsView() {
       value={search}
       onChange={setSearch}
       placeholder={t("Search projects")}
-      shown={visibleProjects().length}
-      total={folderProjects().length}
-      empty={folderProjects().length === 0}
+      shown={visibleProjects().length + uploads().length}
+      total={folderProjects().length + uploads().length}
+      empty={folderProjects().length + uploads().length === 0 && !normalizedSearch()}
       action={
         <Select<(typeof SORT_OPTIONS)[number]>
           options={SORT_OPTIONS}
@@ -319,78 +344,81 @@ export function DashboardProjectsView() {
         </Select>
       }
     >
+      <Suspense>
+        <RunningScan onOpen={() => setParams({ dashboard: "clips", vod: undefined, clip: undefined, from: undefined, folder: undefined })} />
+      </Suspense>
       <DashboardViewSection
-        class="pb-4"
+        big
+        empty={!!projects.latest && !normalizedSearch() && visibleProjects().length + uploads().length === 0}
+        class="pt-1! pb-4"
         selecting={marquee.rect() !== null}
         onPointerDown={marquee.onPointerDown}
         onBackgroundClick={clearSelection}
       >
-        <Show when={projects()}>
+        <Show when={projects.latest}>
           <Show
-            when={visibleProjects().length > 0}
+            when={visibleProjects().length + uploads().length > 0}
             fallback={
               <Show
                 when={!normalizedSearch()}
                 fallback={<p class="col-span-full px-2 py-16 text-center text-sm text-muted-foreground">{t("No projects match that search.")}</p>}
               >
                 <Show
-                  when={folder() && (projects() ?? []).length > 0}
+                  when={folder() && (projects.latest ?? []).length > 0}
                   fallback={
-                    <div class="col-span-full flex flex-col items-center gap-4 px-2 pt-8 pb-16 text-center">
-                      <ProjectsArt />
-                      <div class="flex flex-col gap-1">
-                        <h2 class="text-sm font-medium text-foreground">{t("No projects yet")}</h2>
-                        <p class="max-w-sm text-xs text-muted-foreground">{t("Edit a video here, then post it from New post.")}</p>
-                      </div>
-                      <Button class="px-3" disabled={creating()} onClick={() => void handleCreateProject()}>
+                    <StudioEmpty title={t("No projects yet")} text={t("Edit a video here, then post it from New post.")}>
+                      <Button disabled={creating()} onClick={() => void handleCreateProject()}>
                         {t("New project")}
                       </Button>
-                    </div>
+                    </StudioEmpty>
                   }
                 >
-                  <div class="col-span-full flex flex-col items-center gap-4 px-2 pt-8 pb-16 text-center">
-                    <FolderArt />
-                    <div class="flex flex-col gap-1">
-                      <h2 class="text-sm font-medium text-foreground">{t("This folder is empty")}</h2>
-                      <p class="max-w-xs text-xs text-balance text-muted-foreground">{t("Drag projects onto it in the sidebar, or use Move to folder in a project's menu.")}</p>
-                    </div>
-                    <div class="flex gap-2">
-                      <Button variant="secondary" class="px-3" onClick={() => setParams({ folder: undefined })}>
-                        {t("All projects")}
-                      </Button>
-                      <Button class="px-3" disabled={creating()} onClick={() => void handleCreateProject()}>
+                  <StudioEmpty
+                    title={t("This folder is empty")}
+                    text={folder()?.id === POSTED_FOLDER ? t("Projects move here by themselves once their post goes out.") : t("Drag projects onto it in the sidebar, or use Move to folder in a project's menu.")}
+                  >
+                    <Button variant="secondary" onClick={() => setParams({ folder: undefined })}>
+                      {t("All projects")}
+                    </Button>
+                    <Show when={folder()?.id !== POSTED_FOLDER}>
+                      <Button disabled={creating()} onClick={() => void handleCreateProject()}>
                         {t("New project")}
                       </Button>
-                    </div>
-                  </div>
+                    </Show>
+                  </StudioEmpty>
                 </Show>
               </Show>
             }
           >
-            <For each={visibleProjects()}>
+            <Show when={uploads().length}>
+              <Suspense>
+                <UploadCards clips={uploads()} user={user()} onOpen={(id) => setParams({ dashboard: "clips", vod: "uploads", clip: id, from: undefined, folder: undefined })} />
+              </Suspense>
+            </Show>
+            <EachProject each={visibleProjects()}>
               {(project, index) => {
-                const inSelection = () => selected().has(project.dir);
+                const inSelection = () => selected().has(project().dir);
                 const bulk = () => inSelection() && selected().size > 1;
                 return (
                   <DashboardProjectCard
-                    project={project}
+                    project={project()}
                     marqueeIndex={index()}
                     active={inSelection()}
                     bulk={bulk()}
                     deleteLabel={bulk() ? t("Delete {count}", { count: selected().size }) : t("Delete")}
-                    onSelect={(event) => selectFromPointer(project.dir, event)}
-                    onMenuOpen={() => selectFromMenu(project.dir)}
+                    onSelect={(event) => selectFromPointer(project().dir, event)}
+                    onMenuOpen={() => selectFromMenu(project().dir)}
                     onDeselect={clearSelection}
-                    onOpen={() => openProject(project)}
-                    onDelete={() => requestDelete(project.dir)}
+                    onOpen={() => openProject(project())}
+                    onDelete={() => requestDelete(project().dir)}
                     onChanged={refetchProjects}
-                    onMove={(target) => moveProjects(project, target)}
+                    onMove={(target) => moveProjects(project(), target)}
                     draggable={inSelection()}
-                    onDragStart={(event) => startDrag(project, event)}
+                    onDragStart={(event) => startDrag(project(), event)}
                   />
                 );
               }}
-            </For>
+            </EachProject>
           </Show>
         </Show>
       </DashboardViewSection>
