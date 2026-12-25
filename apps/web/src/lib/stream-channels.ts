@@ -123,13 +123,6 @@ export function isOwnStream(video: Parameters<typeof channelOfStream>[0]): boole
   return found ? channels().some((entry) => entry.own && entry.id === streamChannelId(found.source, found.login)) : undefined;
 }
 
-/** Says a saved channel is the person's, or no longer is; it stays among their channels either way. */
-export function setOwnStreamChannel(id: string, own: boolean) {
-  const known = channels().find((entry) => entry.id === id);
-  if (!known || !!known.own === own) return;
-  write((current) => current.map((entry) => (entry.id === id ? { ...entry, own } : entry)));
-}
-
 export function removeStreamChannel(id: string) {
   write((current) => current.filter((entry) => entry.id !== id));
 }
