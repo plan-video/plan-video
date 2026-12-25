@@ -39,16 +39,6 @@ export const TWITCH_COLORS = [
 /** How TikTok LIVE shows every name, before anyone picks a colour. */
 export const TIKTOK_NAME_COLOR = "#C9C9CB";
 
-export const CHAT_COLORS: Record<ChatPlatform, string[]> = {
-  twitch: TWITCH_COLORS,
-  tiktok: [TIKTOK_NAME_COLOR, ...TWITCH_COLORS.slice(0, 14)],
-};
-
-export const DEFAULT_CHAT: Record<ChatPlatform, ChatMessage> = {
-  twitch: { name: "viewer", color: "#FF69B4", text: "you are boosted!", badges: ["founder"] },
-  tiktok: { name: "viewer", color: TIKTOK_NAME_COLOR, text: "you are boosted!", badges: ["level-24"] },
-};
-
 export const svgUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 const badgeFiles = import.meta.glob<string>("../assets/images/chat-badges/*.png", { eager: true, query: "?url", import: "default" });
@@ -407,11 +397,6 @@ function drawCover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: nu
   const drawWidth = ratio > 1 ? height * ratio : width;
   const drawHeight = ratio > 1 ? height : width / ratio;
   ctx.drawImage(image, x + (width - drawWidth) / 2, y + (height - drawHeight) / 2, drawWidth, drawHeight);
-}
-
-export function chatFileName(message: ChatMessage): string {
-  const clean = message.name.replace(/[\\/:*?"<>|]+/g, "").trim() || "Chat";
-  return `${clean} chat.png`;
 }
 
 /** A picture you add, shrunk to a square this many px, so a feed stays light to drag and save. */

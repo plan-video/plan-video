@@ -3,20 +3,27 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Animation, ImagePaint, Rect } from '@plan.video/reconciler';
-import { Computed, getActiveEntity, getNextName, isScene, Library, Source, store } from '@plan.video/runtime';
+import { getNextName, Library } from '@plan.video/runtime';
 
+import { chatFile, lookInfo, renderChat, type ChatLine, type ChatSettings } from '@/lib/chat-art';
 import { t } from '@/lib/i18n';
-import { chatFileName, renderChatMessage, type ChatBackground, type ChatMessage, type ChatPlatform } from '@/lib/live-chat';
 
 import { importFiles } from './asset-actions';
 import { getDocumentEditor } from './editor';
 import { stackColumn, type KillfeedAnimation } from './killfeed';
-import { CHAT_FOLDER, killfeedUnit, PICTURE_SCALE } from './killfeed-picture';
+import { CHAT_FOLDER, killfeedUnit } from './killfeed-picture';
+import { insertTarget } from './new-scene';
 
 import type { Entity, World } from 'koota';
 
 /** How many times its size in the app a message is placed at, in a 1080-wide frame. */
 const CHAT_SIZE = 3;
+/** Of the frame, at most: comments are wider in their apps than a phone's frame. */
+const MOST_WIDTH = 0.92;
+const MOST_HEIGHT = 0.8;
+/** Drawn this many times larger than placed, so it scales up and stays sharp. */
+const DETAIL = 2;
+const MOST_PIXELS = 4096;
 const CHAT_SECONDS = 5;
 const SPACING = 1;
 const GAP = 8;
@@ -24,67 +31,52 @@ const MARGIN = 40;
 /** How far down the frame a message comes in when it isn't dropped somewhere. */
 const DROP_LINE = 0.62;
 
-export const CHAT_NAMES: Record<ChatPlatform, string> = { twitch: 'Twitch chat', tiktok: 'TikTok chat' };
+export type ChatDrag = { lines: ChatLine[]; settings: ChatSettings; animation: KillfeedAnimation };
 
-export interface ChatStyle {
-	background: ChatBackground;
-	animation: KillfeedAnimation;
-}
-
-export const DEFAULT_CHAT_STYLE: ChatStyle = { background: 'bubble', animation: 'slide' };
-
-export interface ChatDrag {
-	platform: ChatPlatform;
-	messages: ChatMessage[];
-	style: ChatStyle;
-}
-
-export function parseChatDrag(raw: string): ChatDrag {
-	const data = JSON.parse(raw) as Partial<ChatDrag>;
-	return {
-		platform: data.platform === 'tiktok' ? 'tiktok' : 'twitch',
-		messages: Array.isArray(data.messages) ? data.messages : [],
-		style: { ...DEFAULT_CHAT_STYLE, ...data.style },
-	};
+/** Bubbles and bare lines go on one by one; a chat box and comments are one picture. */
+export function comesInOneByOne(settings: ChatSettings): boolean {
+	const look = lookInfo(settings.look);
+	return look.kind === 'chat' && settings.look !== 'discord' && settings.background !== 'box';
 }
 
 type Box = { left: number; right: number; top: number; bottom: number };
 
-/** Messages come in a second apart from the playhead, one under the other, in one undo step. */
-export async function insertChatMessages(
-	world: World,
-	platform: ChatPlatform,
-	messages: ChatMessage[],
-	style: ChatStyle,
-	options: { parent?: Entity; center?: { x: number; y: number } } = {},
-): Promise<Entity[]> {
-	const parent = options.parent ?? getActiveEntity(world);
+/** At the playhead, in one undo step; one by one, they come in a second apart, one under the other. */
+export async function insertChat(world: World, { lines, settings, animation }: ChatDrag, options: { parent?: Entity; center?: { x: number; y: number } } = {}): Promise<Entity[]> {
+	const target = insertTarget(world, options.parent);
 	const library = world.get(Library);
-	if (!parent || !isScene(parent) || !parent.get(Source)?.value || !library || !messages.length) return [];
+	if (!library || !lines.length) return [];
 
-	const drawn = await Promise.all(messages.map((message) => renderChatMessage(platform, message, style.background, PICTURE_SCALE * CHAT_SIZE)));
+	const { width: sceneWidth, height: sceneHeight } = target.size;
+	const unit = killfeedUnit(sceneWidth, sceneHeight);
+
+	const groups = comesInOneByOne(settings) ? lines.map((line) => [line]) : [lines];
+	const natural = await Promise.all(groups.map((group) => renderChat(group, settings, 1)));
+	const size = Math.min(
+		CHAT_SIZE * unit,
+		...natural.map((picture) => (sceneWidth * MOST_WIDTH) / picture.width),
+		(sceneHeight * MOST_HEIGHT) / natural.reduce((sum, picture) => sum + picture.height, 0),
+	);
+	const sizes = natural.map((picture) => ({ width: Math.round(picture.width * size), height: Math.round(picture.height * size) }));
 	const assets = [];
 	// One at a time: two of the same name share a file name.
-	for (const [index, picture] of drawn.entries()) {
+	for (const [index, group] of groups.entries()) {
+		const { width, height } = natural[index]!;
+		const { canvas } = await renderChat(group, settings, Math.min(size * DETAIL, MOST_PIXELS / Math.max(width, height)));
 		const blob = await new Promise<Blob>((resolve, reject) => {
-			picture.toBlob((png) => (png ? resolve(png) : reject(new Error(t('Could not draw the chat message')))), 'image/png');
+			canvas.toBlob((png) => (png ? resolve(png) : reject(new Error(t('Could not draw the chat message')))), 'image/png');
 		});
-		const [asset] = await importFiles(library, [new File([blob], chatFileName(messages[index]!), { type: 'image/png' })], CHAT_FOLDER);
+		const [asset] = await importFiles(library, [new File([blob], chatFile(settings.look), { type: 'image/png' })], CHAT_FOLDER);
 		if (!asset) return [];
 		assets.push(asset);
 	}
+	const parent = target.scene();
+	if (!parent) return [];
 
-	const computed = store(world, Computed);
-	const sceneWidth = computed.width[parent.id()] ?? 1080;
-	const sceneHeight = computed.height[parent.id()] ?? 1920;
-	const unit = killfeedUnit(sceneWidth, sceneHeight);
-	const sizes = drawn.map((picture) => ({
-		width: Math.round((picture.width * unit) / PICTURE_SCALE),
-		height: Math.round((picture.height * unit) / PICTURE_SCALE),
-	}));
-	const widest = Math.max(...sizes.map((size) => size.width));
-	const stackName = CHAT_NAMES[platform];
-	const first = Math.max(0, computed.localTimeInSeconds[parent.id()] ?? 0);
+	const widest = Math.max(...sizes.map(({ width }) => width));
+	const column = sizes.reduce((sum, { height }) => sum + height, 0) + GAP * unit * (sizes.length - 1);
+	const stackName = lookInfo(settings.look).name;
+	const first = target.start;
 
 	const editor = getDocumentEditor(world);
 	const placed: { box: Box; start: number; end: number }[] = [];
@@ -111,7 +103,7 @@ export async function insertChatMessages(
 			y = options.center.y - height / 2;
 		} else {
 			x = (sceneWidth - widest) / 2;
-			y = sceneHeight * DROP_LINE;
+			y = Math.min(sceneHeight * DROP_LINE, sceneHeight - MARGIN * unit - column);
 		}
 		x = Math.round(Math.max(0, Math.min(x, sceneWidth - width)));
 		y = Math.round(Math.max(0, Math.min(y, sceneHeight - MARGIN * unit - height)));
@@ -121,9 +113,9 @@ export async function insertChatMessages(
 		const [entity] = editor.insertElement(parent, () => (
 			<Rect name={name} keepAspectRatio x={x} y={y} width={width} height={height} start={round(start)} end={round(end)}>
 				<ImagePaint src={src} objectFit="fill" />
-				{style.animation === 'slide' && <Animation type="slideUp" duration={0.25} />}
-				{style.animation === 'fade' && <Animation type="fade" duration={0.25} />}
-				{style.animation !== 'none' && <Animation type="fade" phase="out" duration={0.3} />}
+				{animation === 'slide' && <Animation type="slideUp" duration={0.25} />}
+				{animation === 'fade' && <Animation type="fade" duration={0.25} />}
+				{animation !== 'none' && <Animation type="fade" phase="out" duration={0.3} />}
 			</Rect>
 		));
 		if (!entity) break;
