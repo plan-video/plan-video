@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
+import { handleEditorAgent } from "./editor.mjs";
 import { budgetsByLevel, budgetsFor, clientIp, handleAgent, handleUsage, json, Refused, scanPersonFor } from "./handler.mjs";
 
 const SUPABASE = "https://db.test";
@@ -34,7 +35,7 @@ function stepStream() {
 
 /** `levels` is each person's plan, `teams` the owners whose teams they joined (`invites`: not yet). */
 function fakes({ levels = {}, teams = {}, invites = {}, admins = [], stream = stepStream } = {}) {
-  const state = { calls: 0, outside: [] };
+  const state = { calls: 0, outside: [], asked: null };
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -56,7 +57,8 @@ function fakes({ levels = {}, teams = {}, invites = {}, admins = [], stream = st
     }
     if (url.startsWith("https://api.anthropic.com/v1/messages")) {
       state.calls += 1;
-      if (JSON.parse(init.body).stream) return stream(init.signal);
+      state.asked = JSON.parse(init.body);
+      if (state.asked.stream) return stream(init.signal);
       return Response.json({
         id: `msg_${state.calls}`,
         type: "message",
@@ -85,7 +87,7 @@ async function setup(t, env = {}, world = {}) {
   // A key of its own: the client made for a key keeps the fetch it was made with.
   const fullEnv = { anthropicKey: `test-key-${keys}`, supabaseUrl: SUPABASE, supabaseAnonKey: "anon", requireInvite: false, ...env };
   const server = createServer((req, res) => {
-    const handle = req.url === "/api/agent" ? handleAgent : req.url === "/api/agent/usage" ? handleUsage : handleCaptions;
+    const handle = req.url === "/api/agent" ? handleAgent : req.url === "/api/agent/editor" ? handleEditorAgent : req.url === "/api/agent/usage" ? handleUsage : handleCaptions;
     handle(req, res, fullEnv).catch((error) => {
       if (error instanceof Refused) json(res, error.status, { error: error.message });
       else json(res, 500, { error: String(error?.message ?? error) });
@@ -231,6 +233,34 @@ test("many Free accounts from one network share one day between them, the agent 
   // Another network, or a paid account on this one, goes on.
   assert.equal((await send(base, "agent", "f", "203.0.113.51")).ok, true);
   assert.equal((await send(base, "agent", "paid", ip)).ok, true);
+});
+
+test("the editor's Assistant sees pictures of the video, spends the same day as the dashboard's, and only it takes pictures", async (t) => {
+  const { base, fake } = await setup(t, { personBudget: BASE }, { levels: { maker: 2 } });
+  const picture = (data, media_type = "image/jpeg") => ({ type: "image", source: { type: "base64", media_type, data } });
+  const ask = async (path, parts) => {
+    const res = await fetch(`${base}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenFor("maker")}`, "Content-Type": "application/json", "X-Forwarded-For": "192.0.2.90" },
+      body: JSON.stringify({ messages: [{ role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: parts }] }] }),
+    });
+    return { status: res.status, text: await res.text() };
+  };
+  const frame = "A".repeat(100_000);
+
+  assert.equal((await ask("/api/agent/editor", [{ type: "text", text: "0:01" }, picture(frame), picture(frame), picture(frame), picture(frame)])).status, 200);
+  assert.deepEqual(fake.asked.messages[0].content[0].content.map((part) => part.type), ["text", "image", "image", "image", "image"]);
+  assert.ok(fake.asked.tools.some((tool) => tool.name === "cut_video") && !fake.asked.tools.some((tool) => tool.name === "publish_post"));
+
+  assert.equal((await ask("/api/agent", [picture(frame)])).status, 400, "the dashboard's takes words only");
+  assert.equal((await ask("/api/agent/editor", [picture(frame, "image/svg+xml")])).status, 400);
+  assert.equal((await ask("/api/agent/editor", [{ type: "image", source: { type: "url", url: "https://example.com/a.jpg" } }])).status, 400);
+  assert.equal((await ask("/api/agent/editor", Array.from({ length: 41 }, () => picture("AAAA")))).status, 413);
+  assert.equal((await ask("/api/agent/editor", [{ type: "text", text: "x".repeat(301 * 1024) }])).status, 413, "words keep the dashboard's limit");
+  assert.equal(fake.calls, 1);
+
+  for (let i = 0; i < 3; i++) assert.equal((await send(base, "agent", "maker", "192.0.2.90")).ok, true);
+  assert.equal((await ask("/api/agent/editor", [{ type: "text", text: "Cut the pauses." }])).status, 429);
 });
 
 test("a step stopped before its usage arrives is charged for the words it streamed", async (t) => {

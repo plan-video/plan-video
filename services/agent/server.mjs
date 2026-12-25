@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { handleCaptions } from "./captions.mjs";
 import { loadMoments } from "./clip-moments.mjs";
+import { handleEditorAgent } from "./editor.mjs";
 import { handleAgent, handleUsage, json, loadLimits, Refused } from "./handler.mjs";
 
 const HOST = "127.0.0.1";
@@ -67,7 +68,7 @@ const handleSections = await loadMoments(new URL("./clips/sections.mjs", import.
 
 const server = createServer((req, res) => {
   const path = (req.url || "").split("?")[0];
-  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/vod-moments" && handleSections ? handleSections : path === "/api/agent/usage" ? handleUsage : null;
+  const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/editor" ? handleEditorAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/vod-moments" && handleSections ? handleSections : path === "/api/agent/usage" ? handleUsage : null;
   if (!handle) {
     json(res, 404, { error: "Unknown agent route." });
     return;

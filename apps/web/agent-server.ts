@@ -8,6 +8,7 @@ import type { Plugin } from "vite";
 
 import { handleCaptions } from "../../services/agent/captions.mjs";
 import { kit, type HandleMoments } from "../../services/agent/clip-moments.mjs";
+import { handleEditorAgent } from "../../services/agent/editor.mjs";
 import { handleAgent, json, Refused } from "../../services/agent/handler.mjs";
 import { clipsDir, importPrivate } from "./private-services";
 import { scanSetup } from "./scan-dev";
@@ -31,7 +32,7 @@ export function agentDevPlugin(envDir: string, mode: string): Plugin {
       const handleSections = finding?.handleSections ?? null;
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split("?")[0];
-        const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/vod-moments" && handleSections ? handleSections : null;
+        const handle = path === "/api/agent" ? handleAgent : path === "/api/agent/editor" ? handleEditorAgent : path === "/api/agent/captions" ? handleCaptions : path === "/api/agent/moments" && handleMoments ? handleMoments : path === "/api/agent/vod-moments" && handleSections ? handleSections : null;
         if (!handle) {
           next();
           return;

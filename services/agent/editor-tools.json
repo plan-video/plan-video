@@ -1,0 +1,1031 @@
+[
+  {
+    "name": "get_editor_state",
+    "description": "The video as it is now: its size, length, playhead, what's selected, and every element with its id, tag, props and time on the timeline ([start, end] in seconds of the video). The state in the person's message is from before your edits, so call this when you need it fresh. An element with `more` has that many elements inside that were left out: pass its id to read them.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "An element's id, to read only it and what's inside it."
+        }
+      }
+    }
+  },
+  {
+    "name": "look_at_frames",
+    "description": "See the video at up to 4 moments, as pictures. Use it when you have to know what's in the picture: where a face or an object is, what a clip shows, or whether what you added looks right and covers nothing.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "times": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Seconds of the video.",
+          "minItems": 1,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "times"
+      ]
+    }
+  },
+  {
+    "name": "get_transcript",
+    "description": "What's said in the video, line by line, each with its start and end in seconds of the video. Needs captions: when there are none, add them with set_captions first.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "number",
+          "description": "Only lines after this second."
+        },
+        "to": {
+          "type": "number",
+          "description": "Only lines before this second."
+        },
+        "search": {
+          "type": "string",
+          "description": "Only lines with these words.",
+          "maxLength": 200
+        }
+      }
+    }
+  },
+  {
+    "name": "list_files",
+    "description": "The files in the project that can be put in the video: videos, pictures and sounds, with their length and size.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Only files with these words in their name.",
+          "maxLength": 200
+        }
+      }
+    }
+  },
+  {
+    "name": "add_file",
+    "description": "Put one of the project's files on the timeline, by its path from list_files. A picture stays 5 seconds, or until the video ends, unless you pass an end. Without a width, a video fills the frame and a picture fits inside it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The file's path, exactly as list_files gives it."
+        },
+        "start": {
+          "type": "number",
+          "description": "When it starts, in seconds of the video. The playhead when left out."
+        },
+        "end": {
+          "type": "number",
+          "description": "When it ends, in seconds of the video."
+        },
+        "from": {
+          "type": "number",
+          "description": "Where in the file a video or sound starts playing, in the file's own seconds."
+        },
+        "x": {
+          "type": "number",
+          "description": "Left edge in pixels of the video. Centred when x and y are left out."
+        },
+        "y": {
+          "type": "number",
+          "description": "Top edge in pixels of the video."
+        },
+        "width": {
+          "type": "number",
+          "description": "Width in pixels. The height follows, so it keeps its shape."
+        },
+        "volume": {
+          "type": "number",
+          "description": "Decibels, for sound: 0 is its own level, -18 suits music under a voice."
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "update_elements",
+    "description": "Change props, or the words of a text, on elements that are there. Only the props you pass change; null takes a prop off. One call can change many elements, and undoes as one step.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "updates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The element's id."
+              },
+              "props": {
+                "type": "object",
+                "description": "Props to set."
+              },
+              "text": {
+                "type": "string",
+                "description": "New words for a text element."
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "description": "The changes.",
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "updates"
+      ]
+    }
+  },
+  {
+    "name": "insert_elements",
+    "description": "Add elements that you write yourself: texts, shapes, adjustment layers, groups, or a style, animation or keyframes inside an element that's there. Later elements draw over earlier ones. Prefer add_styled_text, add_effect, add_file and set_captions where they fit.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "parent_id": {
+          "type": "string",
+          "description": "What it goes in: the scene's id, or an element's."
+        },
+        "before_id": {
+          "type": "string",
+          "description": "Put it before (under) this element. On top when left out."
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tag": {
+                "type": "string",
+                "description": "The element's tag, such as text or rect."
+              },
+              "props": {
+                "type": "object",
+                "description": "Its props."
+              },
+              "text": {
+                "type": "string",
+                "description": "The words of a text element."
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                },
+                "description": "Elements inside it, each with tag, props, text and children."
+              }
+            },
+            "required": [
+              "tag"
+            ]
+          },
+          "description": "What to add.",
+          "minItems": 1,
+          "maxItems": 40
+        }
+      },
+      "required": [
+        "parent_id",
+        "elements"
+      ]
+    }
+  },
+  {
+    "name": "delete_elements",
+    "description": "Take elements off the video. What's after them stays where it is, so to take a stretch out of the whole video, use cut_video instead.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The elements' ids.",
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    }
+  },
+  {
+    "name": "duplicate_elements",
+    "description": "Copy elements, each copy right by its original.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The elements' ids.",
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "ids"
+      ]
+    }
+  },
+  {
+    "name": "move_layer",
+    "description": "Move an element over or under others, or into a group or sequence.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The element's id."
+        },
+        "parent_id": {
+          "type": "string",
+          "description": "What it goes in: the scene's id, or a group's."
+        },
+        "before_id": {
+          "type": "string",
+          "description": "Put it before (under) this element. On top when left out."
+        }
+      },
+      "required": [
+        "id",
+        "parent_id"
+      ]
+    }
+  },
+  {
+    "name": "move_clip",
+    "description": "Move a clip along the timeline, keeping its length.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The clip's id."
+        },
+        "start": {
+          "type": "number",
+          "description": "Its new start, in seconds of the video."
+        }
+      },
+      "required": [
+        "id",
+        "start"
+      ]
+    }
+  },
+  {
+    "name": "trim_clip",
+    "description": "Make a clip start later or end sooner, or give trimmed footage back. The footage stays in step with the video, and nothing else moves.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The clip's id."
+        },
+        "start": {
+          "type": "number",
+          "description": "Its new start, in seconds of the video."
+        },
+        "end": {
+          "type": "number",
+          "description": "Its new end, in seconds of the video."
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  },
+  {
+    "name": "split_clips",
+    "description": "Split clips in two at a moment. Returns the ids of the second halves.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "description": "Seconds of the video."
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Which clips. Every clip under that moment when left out.",
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "time"
+      ]
+    }
+  },
+  {
+    "name": "cut_video",
+    "description": "Take stretches out of the whole video: every clip, sound and caption in them goes, and what's after closes the gap. This is how to shorten the video, or cut out something that's said (find it with get_transcript). Pass every stretch in one call, all in seconds of the video as it is before the cut.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "ranges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "number",
+                "description": "Start, in seconds of the video."
+              },
+              "to": {
+                "type": "number",
+                "description": "End, in seconds of the video."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "What to take out.",
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "ranges"
+      ]
+    }
+  },
+  {
+    "name": "tidy_speech",
+    "description": "Cut the silent pauses, the filler words (um, uh) or both out of the whole video. Filler words can only be found once the video has captions; pauses can without.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "pauses": {
+          "type": "boolean",
+          "description": "Cut pauses longer than half a second."
+        },
+        "filler_words": {
+          "type": "boolean",
+          "description": "Cut um, uh and the like."
+        }
+      }
+    }
+  },
+  {
+    "name": "set_captions",
+    "description": "Caption what's said in the video, or give the captions that are there another style. New captions listen to the video, which uses the person's monthly caption time, and can take a minute or two.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": "string",
+          "enum": [
+            "commentary-classic",
+            "commentary-spotlight",
+            "plain-box",
+            "hook-pop",
+            "commentary-deep",
+            "commentary-box",
+            "cinema-box",
+            "punch-rise",
+            "commentary-marker",
+            "yellow-pop",
+            "neon-focus",
+            "comic-classic",
+            "sticker-rise",
+            "gold-deep",
+            "handwritten-focus",
+            "bubblegum-rise",
+            "keynote",
+            "interview",
+            "documentary",
+            "lower",
+            "money",
+            "luxe",
+            "poster",
+            "underline",
+            "arcade",
+            "dialogue",
+            "boss",
+            "victory",
+            "glitch",
+            "hud",
+            "combo",
+            "health",
+            "achievement",
+            "chat",
+            "live",
+            "alert",
+            "train",
+            "neonsign",
+            "voice",
+            "meme",
+            "jelly",
+            "wobbly",
+            "ransom",
+            "burst",
+            "bubble",
+            "rage",
+            "accent",
+            "block",
+            "bottom",
+            "cards",
+            "chip",
+            "cinema",
+            "duo",
+            "editorial",
+            "flip",
+            "glass",
+            "glide",
+            "haiku",
+            "hop",
+            "hype",
+            "impact",
+            "karaoke",
+            "magazine",
+            "newsroom",
+            "punch",
+            "quiet",
+            "serif",
+            "shine",
+            "stack",
+            "sticker",
+            "terminal",
+            "ticket",
+            "title",
+            "wipe"
+          ],
+          "description": "How they look: first the look, then how the words move. Well-known ones: commentary-spotlight (white, the spoken word lights up), commentary-box (the spoken word on a coloured box), yellow-pop (big yellow words that pop), plain-box, commentary-marker (a highlighter behind the word), neon-focus, karaoke, quiet (small and calm), cinema, hype. For business: keynote, interview, documentary, lower (a lower third), money, luxe. For gaming: arcade, boss, victory, hud, combo, health, achievement. For streams: chat, live, alert, train, neonsign, voice. For jokes: meme, jelly, wobbly, ransom, burst, bubble, rage. Left out: the person's own style."
+        }
+      }
+    }
+  },
+  {
+    "name": "get_caption_words",
+    "description": "The captions word by word, each with its index and its time, to correct or remove words with edit_caption_words.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "number",
+          "description": "Only words after this second."
+        },
+        "to": {
+          "type": "number",
+          "description": "Only words before this second."
+        }
+      }
+    }
+  },
+  {
+    "name": "edit_caption_words",
+    "description": "Correct words in the captions, or take words off them. The video and its sound don't change. Indexes come from get_caption_words, and change after words are removed.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "edits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "description": "The word's index."
+              },
+              "text": {
+                "type": "string",
+                "description": "What it should say."
+              }
+            },
+            "required": [
+              "index",
+              "text"
+            ]
+          },
+          "description": "Words to correct.",
+          "maxItems": 500
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Indexes of words to take off.",
+          "maxItems": 500
+        }
+      }
+    }
+  },
+  {
+    "name": "add_effect",
+    "description": "Put a ready-made effect on the video from a moment. zoomIn is a punch-in, slowZoom a slow push, bars are cinema bars. Moves and blurs (zoomIn, slowZoom, zoomBlur, shake, handheld, pulse, glitch, blur, rgbSplit, glow, blackWhite, motionBlur, slowMotion) go on one clip, for no longer than it lasts; flash, fade, lightLeak, vignette and bars cover the whole picture. To take one off again, delete its element.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "zoomIn",
+            "slowZoom",
+            "zoomBlur",
+            "shake",
+            "handheld",
+            "pulse",
+            "slowMotion",
+            "flash",
+            "fade",
+            "glitch",
+            "blur",
+            "rgbSplit",
+            "glow",
+            "lightLeak",
+            "vignette",
+            "blackWhite",
+            "bars",
+            "motionBlur"
+          ],
+          "description": "Which effect."
+        },
+        "at": {
+          "type": "number",
+          "description": "When it starts, in seconds of the video."
+        },
+        "clip_id": {
+          "type": "string",
+          "description": "The clip it goes on. The top clip at that moment when left out."
+        },
+        "length": {
+          "type": "number",
+          "description": "Seconds. Left out: the effect's usual length, which for looks such as glow or vignette is the whole clip or video."
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "subtle",
+            "medium",
+            "strong"
+          ],
+          "description": "How strong. Medium when left out."
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out"
+          ],
+          "description": "For slowZoom, blur and fade."
+        },
+        "color": {
+          "type": "string",
+          "enum": [
+            "white",
+            "black",
+            "warm",
+            "pink"
+          ],
+          "description": "White or black for flash and fade, warm or pink for lightLeak."
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "snap",
+            "smooth"
+          ],
+          "description": "For zoomIn and slowMotion: at once, or eased."
+        },
+        "speed": {
+          "type": "string",
+          "enum": [
+            "0.25",
+            "0.5",
+            "0.75"
+          ],
+          "description": "For slowMotion."
+        },
+        "tempo": {
+          "type": "string",
+          "enum": [
+            "slow",
+            "normal",
+            "fast"
+          ],
+          "description": "For pulse."
+        }
+      },
+      "required": [
+        "kind",
+        "at"
+      ]
+    }
+  },
+  {
+    "name": "auto_zoom",
+    "description": "Zoom in and out by itself along a clip, following the voice. Doing it again replaces the last one.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "string",
+          "description": "The clip. The top clip at the playhead when left out."
+        },
+        "strength": {
+          "type": "string",
+          "enum": [
+            "subtle",
+            "medium",
+            "strong"
+          ],
+          "description": "How far in. Medium when left out."
+        },
+        "frequency": {
+          "type": "string",
+          "enum": [
+            "fewer",
+            "normal",
+            "more"
+          ],
+          "description": "How often."
+        },
+        "motion": {
+          "type": "string",
+          "enum": [
+            "snap",
+            "smooth"
+          ],
+          "description": "At once, or eased."
+        }
+      }
+    }
+  },
+  {
+    "name": "set_transitions",
+    "description": "Put a transition on cuts between clips, or on a clip's own start or end, or take transitions off.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "dissolve",
+            "fadeToBlack",
+            "fadeToWhite",
+            "blur",
+            "slideFromRight",
+            "pushLeft",
+            "whip",
+            "split",
+            "zoomIn",
+            "zoomOut",
+            "crossZoom",
+            "impact",
+            "flash",
+            "lightLeak",
+            "bloom",
+            "glitch",
+            "none"
+          ],
+          "description": "Which transition; none takes it off."
+        },
+        "clip_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The clips. Every cut in the video when left out.",
+          "maxItems": 100
+        },
+        "edge": {
+          "type": "string",
+          "enum": [
+            "start",
+            "end",
+            "both"
+          ],
+          "description": "Which end of those clips. Both when left out."
+        },
+        "seconds": {
+          "type": "number",
+          "description": "How long. Half a second when left out."
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  },
+  {
+    "name": "resize_video",
+    "description": "Change the video's shape. Footage that filled the frame fills the new one, and the rest keeps its place. 1080x1920 is upright, for TikTok, Reels and Shorts; 1920x1080 wide, for YouTube; 1080x1080 square; 1080x1350 for the Instagram feed.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "description": "Pixels.",
+          "minimum": 100,
+          "maximum": 4096
+        },
+        "height": {
+          "type": "integer",
+          "description": "Pixels.",
+          "minimum": 100,
+          "maximum": 4096
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    }
+  },
+  {
+    "name": "add_styled_text",
+    "description": "Add a title in one of plan.video's ready-made styles, most of which move. It's placed in the middle; pass y to put it higher or lower. For plain text, write a text element with insert_elements.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The words.",
+          "maxLength": 200
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "synthwave",
+            "slow-morning",
+            "letterpress",
+            "doodle",
+            "scorcher",
+            "goo",
+            "splash",
+            "bronze",
+            "rough-draft",
+            "stardust",
+            "puffy",
+            "memo",
+            "invitation",
+            "scholar",
+            "loud",
+            "fizz",
+            "royal",
+            "heartbeat",
+            "roller",
+            "fuzzy",
+            "cupid",
+            "bloom",
+            "after-hours",
+            "blue-note",
+            "bubble",
+            "serious",
+            "squish",
+            "metal",
+            "static",
+            "dance-floor",
+            "spooky",
+            "headline"
+          ],
+          "description": "Which style. serious and headline are bold and clear, memo types itself on, invitation is elegant script, letterpress is heavy, after-hours a neon sign."
+        },
+        "start": {
+          "type": "number",
+          "description": "Seconds of the video."
+        },
+        "end": {
+          "type": "number",
+          "description": "Seconds of the video."
+        },
+        "y": {
+          "type": "number",
+          "description": "The middle of the text, in pixels from the top of the video."
+        }
+      },
+      "required": [
+        "text",
+        "style",
+        "start",
+        "end"
+      ]
+    }
+  },
+  {
+    "name": "set_hook_camera",
+    "description": "Move the camera while the hook's words are up. Only the footage moves, towards the facecam when the layout has one. It takes the place of the move there was. pushIn: a slow zoom that cuts back when the words go. punchIn: two hard cuts closer. pullOut: starts close, then glides out to the whole picture. Use it once, and only when asked or when it suits the clip.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "move": {
+          "type": "string",
+          "enum": [
+            "pushIn",
+            "punchIn",
+            "pullOut",
+            "none"
+          ],
+          "description": "none keeps the camera still."
+        }
+      },
+      "required": [
+        "move"
+      ]
+    }
+  },
+  {
+    "name": "add_social_sticker",
+    "description": "Add a sticker with a social network's logo and the person's name on it, such as a follow button that gets pressed. A moving one is up about five seconds, a still one until the video ends. It goes near the top; move or resize it with update_elements. Use the name they give, or one you already know is theirs. Ask when you don't know it.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Their name on the network, without the @.",
+          "maxLength": 30
+        },
+        "networks": {
+          "type": "array",
+          "description": "With several, the logos stand side by side.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "twitch",
+              "youtube",
+              "kick",
+              "tiktok",
+              "instagram",
+              "x",
+              "facebook",
+              "threads",
+              "discord",
+              "bluesky",
+              "pinterest",
+              "linkedin"
+            ]
+          },
+          "minItems": 1
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "plain",
+            "pill",
+            "pill-dark",
+            "pill-color",
+            "follow",
+            "follow-white",
+            "app",
+            "slide",
+            "link",
+            "glass",
+            "white",
+            "outline",
+            "find",
+            "notice",
+            "button",
+            "bell",
+            "trio",
+            "bio",
+            "suggested",
+            "suggested-dark",
+            "profile",
+            "plus",
+            "live",
+            "bubble",
+            "search",
+            "address",
+            "dock",
+            "dock-dark",
+            "row",
+            "row-white",
+            "list",
+            "links",
+            "split",
+            "label",
+            "underline",
+            "swept",
+            "typed",
+            "caps",
+            "serif",
+            "follow-color",
+            "stack",
+            "slant",
+            "pop",
+            "cutout",
+            "watermark"
+          ],
+          "description": "plain is the logo and the name alone, and the pills, app and slide are simple name tags. follow, follow-white, follow-color, button, bell, suggested, suggested-dark, profile and plus have a button that gets pressed. link, address and links show the page's address. dock, row, list and links suit several networks. watermark is small and see-through, best still. button, bell, trio and bio don't show the name."
+        },
+        "still": {
+          "type": "boolean",
+          "description": "Doesn't move and stays until the video ends. Moving when left out."
+        },
+        "start": {
+          "type": "number",
+          "description": "When it comes in, in seconds of the video. The playhead when left out."
+        }
+      },
+      "required": [
+        "name",
+        "networks",
+        "style"
+      ]
+    }
+  },
+  {
+    "name": "show",
+    "description": "Point the person at something: move the playhead, select elements, or play.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "number",
+          "description": "Move the playhead here, in seconds of the video."
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Select these elements.",
+          "maxItems": 100
+        },
+        "play": {
+          "type": "boolean",
+          "description": "Play, or stop."
+        }
+      }
+    }
+  },
+  {
+    "name": "undo",
+    "description": "Take back your last edits, one step for each tool call that changed something.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer",
+          "description": "How many. One when left out.",
+          "minimum": 1,
+          "maximum": 20
+        }
+      }
+    }
+  },
+  {
+    "name": "read_docs",
+    "description": "Search plan.video's help docs, or read one of their pages. Call this before answering how plan.video or its editor works, or how to do something in it. Answer from what it returns.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "What to look for, in English words the docs would use, such as \"remove pauses\" or \"export settings\".",
+          "maxLength": 200
+        },
+        "page": {
+          "type": "string",
+          "description": "A page from an earlier result, such as editor, to read all of it.",
+          "maxLength": 60
+        }
+      }
+    }
+  },
+  {
+    "name": "past_chats",
+    "description": "Look back at your earlier chats with this person, in this and their other projects. Search them by words, read one in full with what you did in it, or pass nothing to list them, newest first.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "description": "Words to look for in what they asked and what you did, in the language they write in.",
+          "maxLength": 200
+        },
+        "chat": {
+          "type": "string",
+          "description": "The id of a chat, to read it.",
+          "maxLength": 60
+        }
+      }
+    }
+  }
+]
