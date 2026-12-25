@@ -4,12 +4,12 @@
 
 import { For, Show, createSignal } from "solid-js";
 import { Icon } from "@/components/ui/icon";
+import { PresetTile } from "@/components/ui/preset-tile";
 import { useWorld } from "@plan.video/koota-solid";
-import { Scene, SolidPaint } from "@plan.video/reconciler";
-import { Root, Source, Tool, ToolType, getActiveEntity, getNextName, getViewport, isScene, screenToWorld } from "@plan.video/runtime";
-import { useEditor } from "@/engine/hooks";
-import { zoomToSelection } from "@/engine/camera";
+import { getActiveEntity, isScene } from "@plan.video/runtime";
+import { getDocumentEditor } from "@/engine/editor";
 import { activeLayoutId, layoutTarget, openStreamLayout } from "@/engine/stream-layout";
+import { setEmptyFormat } from "@/engine/new-scene";
 import { resizeScene } from "@/engine/scene-size";
 
 import { msg, t } from "@/lib/i18n";
@@ -18,50 +18,30 @@ import {
   LAYOUT_HEIGHT,
   LAYOUT_WIDTH,
   STREAM_LAYOUTS,
+  slotView,
   thumbnailSlots,
+  type Box,
   type CropId,
   type StreamLayout,
 } from "@/lib/stream-layouts";
 
+import type { World } from "koota";
+
+/** Resizes the open scene, or sets what an empty project's will be. */
+export function applyScenePreset(world: World, preset: LayoutPreset): void {
+  const editor = getDocumentEditor(world);
+  const active = getActiveEntity(world);
+  if (active && isScene(active)) {
+    resizeScene(world, active, preset.width, preset.height);
+    editor.activate(active);
+    editor.select(active);
+    return;
+  }
+  setEmptyFormat(preset);
+}
 
 export function SceneTemplatePanel() {
   const world = useWorld();
-  const editor = useEditor();
-
-  const createScene = (preset: LayoutPreset) => {
-    const root = world.get(Root)!;
-    if (!root.get(Source)?.value) return;
-
-    const viewport = getViewport(world);
-    const center = screenToWorld(world, (viewport?.width ?? 0) / 2, (viewport?.height ?? 0) / 2);
-    const name = getNextName(world, "Scene");
-    const x = Math.round(center.x - preset.width / 2);
-    const y = Math.round(center.y - preset.height / 2);
-
-    const [scene] = editor.insertElement(root, () => (
-      <Scene name={name} x={x} y={y} width={preset.width} height={preset.height}>
-        <SolidPaint color="#000000" />
-      </Scene>
-    ));
-    if (scene) {
-      editor.activate(scene);
-      editor.select(scene);
-    }
-
-    world.set(Tool, { value: ToolType.MOVE });
-  };
-
-  const applyPreset = (preset: LayoutPreset) => {
-    const active = getActiveEntity(world);
-    if (active && isScene(active)) {
-      resizeScene(world, active, preset.width, preset.height);
-      editor.activate(active);
-      editor.select(active);
-      zoomToSelection(world);
-      return;
-    }
-    createScene(preset);
-  };
 
   return (
     <>
@@ -89,7 +69,7 @@ export function SceneTemplatePanel() {
       </Show>
       <Show when={templateTab() === "sizes"}>
         <For each={PRESET_CATEGORIES}>
-          {(category) => <PresetGroup category={category} onSelect={applyPreset} />}
+          {(category) => <PresetGroup category={category} onSelect={(preset) => applyScenePreset(world, preset)} />}
         </For>
       </Show>
     </>
@@ -105,80 +85,69 @@ const TEMPLATE_TABS: { id: TemplateTab; label: string }[] = [
 
 const [templateTab, setTemplateTab] = createSignal<TemplateTab>("layouts");
 
-function LayoutGrid() {
+export function LayoutGrid() {
   const world = useWorld();
 
   return (
     <div class="px-4 pb-4">
-      <div class="grid grid-cols-3 gap-2">
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-x-2 gap-y-2.5">
         <For each={STREAM_LAYOUTS}>
-          {(layout) => {
-            const active = () => !!layoutTarget() && activeLayoutId() === layout.id;
-            return (
-              <button
-                type="button"
-                class="group flex min-w-0 flex-col gap-1.5 text-left"
-                style={{ cursor: "pointer" }}
-                aria-pressed={active()}
-                onClick={() => openStreamLayout(world, layout.id)}
-              >
-                <LayoutThumbnail layout={layout} active={active()} />
-                <span
-                  class="line-clamp-2 text-[11px] leading-[1.25] transition-colors"
-                  classList={{
-                    "text-foreground": active(),
-                    "text-muted-foreground group-hover:text-foreground": !active(),
-                  }}
-                >
-                  {t(layout.label)}
-                </span>
-              </button>
-            );
-          }}
+          {(layout) => <LayoutTile layout={layout} label selected={!!layoutTarget() && activeLayoutId() === layout.id} onClick={() => openStreamLayout(world, layout.id)} />}
         </For>
       </div>
     </div>
   );
 }
 
-const THUMB_FILLS: Record<CropId, string> = {
-  facecam: "rgba(0, 140, 255, 0.75)",
-  facecam2: "rgba(155, 107, 255, 0.75)",
-  gameplay: "light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14))",
-  ui: "rgba(245, 165, 36, 0.7)",
-  hud: "rgba(242, 92, 154, 0.7)",
+const PICTURE_WIDTH = 540;
+const PICTURE_HEIGHT = 960;
+const GAME_BAR: Box = { x: 120, y: 880, width: 300, height: 78 };
+
+/** The part of a 540×960 still each crop shows. */
+const PICTURES: Record<CropId, { src: string; part: Box; flip?: boolean }> = {
+  facecam: { src: "/site/stream.webp", part: { x: 120, y: 20, width: 420, height: 278 } },
+  facecam2: { src: "/site/stream-clip.webp", part: { x: 60, y: 6, width: 450, height: 292 }, flip: true },
+  gameplay: { src: "/site/stream.webp", part: { x: 0, y: 345, width: 540, height: 560 } },
+  ui: { src: "/site/stream.webp", part: GAME_BAR },
+  hud: { src: "/site/stream.webp", part: GAME_BAR },
 };
 
-export function LayoutThumbnail(props: { layout: StreamLayout; active: boolean }) {
-  const slots = thumbnailSlots(props.layout);
-  const pct = (value: number, total: number) => `${(value / total) * 100}%`;
+const pct = (value: number, total: number) => `${total ? (value / total) * 100 : 0}%`;
 
-  return (
-    <div
-      class="relative w-full overflow-hidden rounded-md border bg-[light-dark(#ececec,var(--canvas))] transition-colors"
-      classList={{
-        "border-primary": props.active,
-        "border-border group-hover:border-border-strong": !props.active,
-      }}
-      style={{ "aspect-ratio": `${LAYOUT_WIDTH} / ${LAYOUT_HEIGHT}` }}
-    >
-      <For each={slots}>
-        {(slot) => (
-          <div
-            class="absolute"
-            style={{
-              left: pct(slot.box.x, LAYOUT_WIDTH),
-              top: pct(slot.box.y, LAYOUT_HEIGHT),
-              width: pct(slot.box.width, LAYOUT_WIDTH),
-              height: pct(slot.box.height, LAYOUT_HEIGHT),
-              "background-color": slot.blur ? "light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06))" : THUMB_FILLS[slot.crop],
-              "border-radius": slot.radius ? `${(slot.radius / slot.box.width) * 100}% / ${(slot.radius / slot.box.height) * 100}%` : undefined,
-              "box-shadow": slot.blur ? undefined : "inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.6))",
-            }}
-          />
-        )}
+/** A layout as a finished clip, with its name under it if `label`. */
+export function LayoutTile(props: { layout: StreamLayout; label?: boolean; selected: boolean; onClick: () => void }) {
+  const picture = (
+    <div class="@container absolute inset-0">
+      <For each={thumbnailSlots(props.layout)}>
+        {(slot) => {
+          const { src, part, flip } = PICTURES[slot.crop];
+          const view = slotView(slot, part);
+          return (
+            <div
+              class="absolute"
+              style={{
+                left: pct(slot.box.x, LAYOUT_WIDTH),
+                top: pct(slot.box.y, LAYOUT_HEIGHT),
+                width: pct(slot.box.width, LAYOUT_WIDTH),
+                height: pct(slot.box.height, LAYOUT_HEIGHT),
+                "background-image": `url("${src}")`,
+                "background-size": `${pct(PICTURE_WIDTH, view.width)} ${pct(PICTURE_HEIGHT, view.height)}`,
+                "background-position": `${pct(view.x, PICTURE_WIDTH - view.width)} ${pct(view.y, PICTURE_HEIGHT - view.height)}`,
+                "border-radius": slot.radius ? `${pct(slot.radius, slot.box.width)} / ${pct(slot.radius, slot.box.height)}` : undefined,
+                transform: flip ? "scaleX(-1)" : undefined,
+                filter: slot.blur ? `blur(${(slot.blur / LAYOUT_WIDTH) * 100}cqw) brightness(0.55)` : undefined,
+              }}
+            />
+          );
+        }}
       </For>
     </div>
+  );
+
+  return (
+    <PresetTile label={props.label ? t(props.layout.label) : undefined} title={t(props.layout.label)} aspect={`${LAYOUT_WIDTH} / ${LAYOUT_HEIGHT}`} selected={props.selected} onClick={() => props.onClick()}>
+      {() => picture}
+    </PresetTile>
   );
 }
 

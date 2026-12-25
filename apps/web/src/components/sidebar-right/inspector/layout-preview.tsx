@@ -2,21 +2,22 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Switch, onCleanup, onMount } from "solid-js";
+import { For, Match, Switch, createSignal, onCleanup, onMount } from "solid-js";
 import { useWorld } from "@plan.video/koota-solid";
 import { MARK_PATH } from "@/components/brand/logo";
 import { PanelSection } from "@/components/ui/panel-section";
 import {
-  activeLayout,
   getLayoutFrame,
+  layoutCamAt,
   layoutCropsPx,
   layoutSlots,
   layoutTarget,
   previewPlatform,
+  setLayoutCamSpot,
   setPreviewPlatform,
   type PreviewPlatform,
 } from "@/engine/stream-layout";
-import { CROP_COLORS, CROP_LABELS, LAYOUT_HEIGHT, LAYOUT_WIDTH, drawLayout } from "@/lib/stream-layouts";
+import { LAYOUT_HEIGHT, LAYOUT_WIDTH, drawLayout } from "@/lib/stream-layouts";
 import { msg, t } from "@/lib/i18n";
 
 import type { JSX } from "solid-js";
@@ -28,9 +29,47 @@ const PLATFORMS: { id: PreviewPlatform; label: string }[] = [
   { id: "none", label: msg("Clean") },
 ];
 
-export function LayoutPreviewPanel(): JSX.Element {
+/** How near a dragged cam comes to where the layout has it before it goes back there. */
+const HOME_REACH = 24;
+const CAM_OUTLINE = "#2f6ff0";
+
+/** The video as the layout makes it. A floating cam drags to where it should sit. */
+export function LayoutResult(props: { class?: string }): JSX.Element {
   const world = useWorld();
   let canvasRef!: HTMLCanvasElement;
+  const [overCam, setOverCam] = createSignal(false);
+  let held: { cam: NonNullable<ReturnType<typeof layoutCamAt>>; dx: number; dy: number } | null = null;
+  let pointer: { x: number; y: number } | null = null;
+
+  const pointOf = (event: PointerEvent) => {
+    const rect = canvasRef.getBoundingClientRect();
+    return { x: ((event.clientX - rect.left) / rect.width) * LAYOUT_WIDTH, y: ((event.clientY - rect.top) / rect.height) * LAYOUT_HEIGHT };
+  };
+  const grab = (event: PointerEvent) => {
+    const at = pointOf(event);
+    const cam = event.button === 0 ? layoutCamAt(at) : null;
+    if (!cam) return;
+    event.preventDefault();
+    canvasRef.setPointerCapture(event.pointerId);
+    held = { cam, dx: at.x - (cam.box.x + cam.box.width / 2), dy: at.y - (cam.box.y + cam.box.height / 2) };
+  };
+  const move = (event: PointerEvent) => {
+    pointer = pointOf(event);
+    if (!held) {
+      setOverCam(!!layoutCamAt(pointer));
+      return;
+    }
+    const { cam, dx, dy } = held;
+    const inside = (value: number, size: number, frame: number) => Math.min(frame - size / 2, Math.max(size / 2, value));
+    const x = inside(pointer.x - dx, cam.box.width, LAYOUT_WIDTH);
+    const y = inside(pointer.y - dy, cam.box.height, LAYOUT_HEIGHT);
+    setLayoutCamSpot(cam.id, Math.hypot(x - cam.home.x, y - cam.home.y) < HOME_REACH ? null : { x, y });
+  };
+  const release = () => (held = null);
+  const leave = () => {
+    pointer = null;
+    setOverCam(false);
+  };
 
   onMount(() => {
     let raf = 0;
@@ -52,12 +91,38 @@ export function LayoutPreviewPanel(): JSX.Element {
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, width, height);
       if (!frame) return;
-      drawLayout(ctx, frame, layoutSlots(), layoutCropsPx(), target.source, width / LAYOUT_WIDTH);
+      const slots = layoutSlots();
+      const scale = width / LAYOUT_WIDTH;
+      drawLayout(ctx, frame, slots, layoutCropsPx(), target.source, scale);
+      const id = held?.cam.id ?? (pointer && layoutCamAt(pointer)?.id);
+      const cam = id && slots.find((slot) => slot.crop === id && slot.float && !slot.blur);
+      if (!cam) return;
+      const { box } = cam;
+      ctx.beginPath();
+      ctx.roundRect(box.x * scale, box.y * scale, box.width * scale, box.height * scale, (cam.radius ?? 0) * scale);
+      ctx.strokeStyle = CAM_OUTLINE;
+      ctx.lineWidth = 2 * dpr;
+      ctx.stroke();
     };
     raf = requestAnimationFrame(draw);
     onCleanup(() => cancelAnimationFrame(raf));
   });
 
+  return (
+    <canvas
+      ref={canvasRef}
+      class={props.class}
+      style={{ cursor: overCam() ? "move" : undefined, "touch-action": layoutSlots().some((slot) => slot.float) ? "none" : undefined }}
+      onPointerDown={grab}
+      onPointerMove={move}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onPointerLeave={leave}
+    />
+  );
+}
+
+export function LayoutPreviewPanel(): JSX.Element {
   return (
     <PanelSection title={t("Preview")}>
       <div class="flex gap-0.5 rounded-md bg-input p-0.5" role="tablist">
@@ -82,7 +147,7 @@ export function LayoutPreviewPanel(): JSX.Element {
       </div>
 
       <div class="relative w-full overflow-hidden rounded-xl border border-border bg-black" style={{ "aspect-ratio": "9 / 16" }}>
-        <canvas ref={canvasRef} class="absolute inset-0 size-full" />
+        <LayoutResult class="absolute inset-0 size-full" />
         <Switch>
           <Match when={previewPlatform() === "tiktok"}>
             <TikTokChrome />
@@ -95,25 +160,8 @@ export function LayoutPreviewPanel(): JSX.Element {
           </Match>
         </Switch>
       </div>
-
-      <div class="flex flex-col gap-1.5">
-        <For each={activeLayout().crops.filter((spec) => layoutCropsPx()[spec.id])}>
-          {(spec) => (
-            <div class="flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span class="size-2 shrink-0 rounded-full" style={{ "background-color": CROP_COLORS[spec.id] }} />
-              <span class="flex-1 truncate">{t(CROP_LABELS[spec.id])}</span>
-              <span class="text-muted-foreground/55">{cropSize(spec.id)}</span>
-            </div>
-          )}
-        </For>
-      </div>
     </PanelSection>
   );
-}
-
-function cropSize(id: keyof ReturnType<typeof layoutCropsPx>): string {
-  const box = layoutCropsPx()[id];
-  return box ? `${Math.round(box.width)}×${Math.round(box.height)}` : "";
 }
 
 // App chrome in the layout's 1080×1920 space. Shapes only.

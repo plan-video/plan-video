@@ -2,33 +2,43 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { useWorld } from "@plan.video/koota-solid";
 import Check from "lucide-solid/icons/check";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import Frame from "lucide-solid/icons/frame";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
+import Plus from "lucide-solid/icons/plus";
+import ScanFace from "lucide-solid/icons/scan-face";
 import SquareRoundCorner from "lucide-solid/icons/square-round-corner";
 import Trash from "lucide-solid/icons/trash";
+import { LayoutResult } from "@/components/sidebar-right/inspector/layout-preview";
+import { LayoutTile } from "@/components/sidebar-right/inspector/scene-template";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { SliderInput } from "@/components/ui/slider-input";
-import { Switch, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import {
   activeLayout,
   applyStreamLayout,
   closeStreamLayout,
+  cropTakesShape,
+  cropsBeside,
   deleteLayoutCrop,
   getLayoutFrame,
   layoutCropStyles,
   layoutCrops,
   layoutSlots,
   layoutTarget,
+  lookForFacecam,
+  lookingForFacecam,
+  openStreamLayout,
   setLayoutCrop,
   setLayoutCropRounding,
   setLayoutCropShape,
+  shownCrops,
 } from "@/engine/stream-layout";
-import { CROP_COLORS, CROP_LABELS, CROP_SHAPES, cropStyle, slotRounding, slotView } from "@/lib/stream-layouts";
+import { CROP_SHAPES, STREAM_LAYOUTS, cropLabel, cropStyle, slotRounding } from "@/lib/stream-layouts";
 import { t } from "@/lib/i18n";
 
 import type { Box, CropId, CropShape } from "@/lib/stream-layouts";
@@ -40,40 +50,74 @@ const FRAME_PADDING = 32;
 /** How close, in screen pixels, an edge has to come to a line to snap to it. */
 const SNAP_DISTANCE = 6;
 const GUIDE_COLOR = "#FF3DA5";
-
-const [snapping, setSnapping] = createSignal(true);
+const BOX_COLOR = "rgb(255 255 255 / 0.85)";
+const PICKED_COLOR = "#2f6ff0";
 
 type Handle = { x: -1 | 0 | 1; y: -1 | 0 | 1; cursor: string };
 type Guides = { x: number[]; y: number[] };
 
+/** The sides first, so a corner is never under one. */
 const HANDLES: Handle[] = [
-  { x: -1, y: -1, cursor: "nwse-resize" },
   { x: 0, y: -1, cursor: "ns-resize" },
-  { x: 1, y: -1, cursor: "nesw-resize" },
   { x: 1, y: 0, cursor: "ew-resize" },
-  { x: 1, y: 1, cursor: "nwse-resize" },
   { x: 0, y: 1, cursor: "ns-resize" },
-  { x: -1, y: 1, cursor: "nesw-resize" },
   { x: -1, y: 0, cursor: "ew-resize" },
+  { x: -1, y: -1, cursor: "nwse-resize" },
+  { x: 1, y: -1, cursor: "nesw-resize" },
+  { x: 1, y: 1, cursor: "nwse-resize" },
+  { x: -1, y: 1, cursor: "nesw-resize" },
 ];
 
 export function LayoutCropOverlay(): JSX.Element {
   return (
     <Show when={layoutTarget()}>
-      <CropEditor />
+      <Show when={cropsBeside()} fallback={<CropEditor />}>
+        <div class="absolute inset-0 z-20 grid place-items-center bg-background p-3 [container-type:size]">
+          <LayoutResult class="aspect-9/16 w-[min(100cqw,100cqh*9/16)] rounded-lg bg-black" />
+        </div>
+      </Show>
     </Show>
   );
 }
 
-function CropEditor(): JSX.Element {
+export function CropEditor(): JSX.Element {
   const world = useWorld();
   const [area, setArea] = createSignal({ width: 0, height: 0 });
   const [hasFrame, setHasFrame] = createSignal(true);
   const [dragging, setDragging] = createSignal<CropId | null>(null);
-  const [selected, setSelected] = createSignal<CropId | null>(null);
+  const [selected, setSelected] = createSignal<CropId | null>(firstPart());
+  const [picking, setPicking] = createSignal(false);
   const [guides, setGuides] = createSignal<Guides>({ x: [], y: [] });
   let areaRef!: HTMLDivElement;
   let canvasRef!: HTMLCanvasElement;
+
+  // One made for a game isn't among the rest, but it's the way back to how the video was.
+  const layouts = STREAM_LAYOUTS.includes(activeLayout()) ? STREAM_LAYOUTS : [activeLayout(), ...STREAM_LAYOUTS];
+
+  const pickLayout = (id: string) => {
+    openStreamLayout(world, id);
+    setPicking(false);
+  };
+
+  createEffect(on(() => activeLayout().id, () => setSelected(firstPart()), { defer: true }));
+
+  const deleted = new Map<CropId, Box>();
+
+  const pickPart = (id: CropId) => {
+    if (!boxes()[id]) {
+      openStreamLayout(world, activeLayout().id);
+      const box = deleted.get(id);
+      if (box) setLayoutCrop(id, box);
+    }
+    setSelected(id);
+  };
+
+  const deletePart = (id: CropId) => {
+    const box = layoutCrops()[id];
+    if (box) deleted.set(id, box);
+    deleteLayoutCrop(id);
+    setSelected(null);
+  };
 
   const source = () => layoutTarget()?.source ?? { width: 16, height: 9 };
 
@@ -87,23 +131,12 @@ function CropEditor(): JSX.Element {
     return { left: (width - w) / 2, top: (height - h) / 2, width: w, height: h };
   });
 
-  const shown = createMemo(() => {
-    const { width, height } = source();
-    const out: Partial<Record<CropId, Box>> = {};
-    const crops = layoutCrops();
-    for (const slot of layoutSlots()) {
-      const crop = crops[slot.crop];
-      if (!crop || slot.blur || out[slot.crop]) continue;
-      const px = { x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height };
-      const part = slotView(slot, px);
-      out[slot.crop] = { x: part.x / width, y: part.y / height, width: part.width / width, height: part.height / height };
-    }
-    return out;
-  });
+  /** The boxes as drawn: only what ends up in the video. */
+  const boxes = createMemo(() => shownCrops());
 
   // z-index rather than DOM order: reordering would move the dragged element and drop its pointer capture.
   const stack = createMemo(() => {
-    const crops = layoutCrops();
+    const crops = boxes();
     const ids = activeLayout().crops.map((spec) => spec.id).filter((id) => crops[id]);
     const area = (id: CropId) => crops[id]!.width * crops[id]!.height;
     const order = [...ids].sort((a, b) => area(b) - area(a));
@@ -130,7 +163,7 @@ function CropEditor(): JSX.Element {
 
   const snapLines = (except: CropId): Guides => {
     const lines: Guides = { x: [0, 0.5, 1], y: [0, 0.5, 1] };
-    const crops = layoutCrops();
+    const crops = boxes();
     for (const spec of activeLayout().crops) {
       const box = crops[spec.id];
       if (spec.id === except || !box) continue;
@@ -140,11 +173,21 @@ function CropEditor(): JSX.Element {
     return lines;
   };
 
+  /** Kept to the shape the layout gives it, so what's outside the box is never in the video, nor the other way round. */
+  const resized = (id: CropId, start: Box, box: Box, handle: Handle): Box => {
+    const ratio = lockedRatio(id);
+    const next = ratio ? keepRatio(start, box, handle, ratio) : box;
+    const part = shownCrops({ ...layoutCrops(), [id]: next })[id];
+    const whole = !part || (Math.abs(part.width - next.width) < 0.002 && Math.abs(part.height - next.height) < 0.002);
+    return whole ? next : keepRatio(start, box, handle, part.width / part.height);
+  };
+
   const startDrag = (event: PointerEvent, id: CropId, handle: Handle | null) => {
     if (event.button !== 0) return;
-    const start = layoutCrops()[id];
+    const start = boxes()[id];
+    const whole = layoutCrops()[id];
     const { width: fw, height: fh } = frameBox();
-    if (!start || fw <= 0 || fh <= 0) return;
+    if (!start || !whole || fw <= 0 || fh <= 0) return;
     event.preventDefault();
     event.stopPropagation();
     setSelected(id);
@@ -160,7 +203,7 @@ function CropEditor(): JSX.Element {
     const move = (moveEvent: PointerEvent) => {
       const dx = (moveEvent.clientX - originX) / fw;
       const dy = (moveEvent.clientY - originY) / fh;
-      const snap = snapping() && !moveEvent.altKey;
+      const snap = !moveEvent.altKey;
       const shown: Guides = { x: [], y: [] };
 
       if (!handle) {
@@ -179,7 +222,9 @@ function CropEditor(): JSX.Element {
           }
         }
         setGuides(shown);
-        setLayoutCrop(id, { ...start, x, y });
+        // The rest of the box comes along while it fits: another layout may show more of it.
+        const moved = { ...whole, x: whole.x + x - start.x, y: whole.y + y - start.y };
+        setLayoutCrop(id, isInFrame(moved) ? moved : { ...start, x, y });
         return;
       }
 
@@ -199,9 +244,7 @@ function CropEditor(): JSX.Element {
       if (handle.y === -1) top = clamp(edge(top + dy, "y"), 0, bottom - MIN_CROP);
       if (handle.y === 1) bottom = clamp(edge(bottom + dy, "y"), top + MIN_CROP, 1);
       setGuides(shown);
-      const box = { x: left, y: top, width: right - left, height: bottom - top };
-      const ratio = lockedRatio(id);
-      setLayoutCrop(id, ratio ? keepRatio(start, box, handle, ratio) : box);
+      setLayoutCrop(id, resized(id, start, { x: left, y: top, width: right - left, height: bottom - top }, handle));
     };
 
     const end = () => {
@@ -248,16 +291,16 @@ function CropEditor(): JSX.Element {
     };
     raf = requestAnimationFrame(draw);
 
+    // Noted before the menu gets the key: by the time it arrives here, Escape has closed it.
+    let menuOpen = false;
+    const noteMenu = () => (menuOpen = !!document.querySelector("[role=menu][data-expanded], [data-slot=popover-content][data-expanded]"));
+    window.addEventListener("keydown", noteMenu, true);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isEditable(event.target)) return;
+      if (menuOpen || isEditable(event.target)) return;
       const picked = selected();
       if ((event.key === "Delete" || event.key === "Backspace") && picked) {
         event.preventDefault();
-        deleteLayoutCrop(picked);
-        setSelected(null);
-      } else if (event.key === "Escape" && picked) {
-        event.preventDefault();
-        setSelected(null);
+        deletePart(picked);
       } else if (event.key === "Escape") {
         event.preventDefault();
         closeStreamLayout();
@@ -271,6 +314,7 @@ function CropEditor(): JSX.Element {
     onCleanup(() => {
       cancelAnimationFrame(raf);
       observer.disconnect();
+      window.removeEventListener("keydown", noteMenu, true);
       window.removeEventListener("keydown", onKeyDown);
     });
   });
@@ -279,37 +323,39 @@ function CropEditor(): JSX.Element {
 
   const pickedBox = () => {
     const id = selected();
-    const box = id ? layoutCrops()[id] : undefined;
+    const box = id ? boxes()[id] : undefined;
     return id && box && activeLayout().crops.some((spec) => spec.id === id) ? { id, box } : null;
-  };
-
-  const toolbarPosition = (box: Box): JSX.CSSProperties => {
-    const frame = frameBox();
-    const below = frame.top + (box.y + box.height) * frame.height + TOOLBAR_GAP;
-    const fits = below + TOOLBAR_HEIGHT <= area().height - 8;
-    const y = fits ? (box.y + box.height) * frame.height + TOOLBAR_GAP : box.y * frame.height - TOOLBAR_GAP - 26 - TOOLBAR_HEIGHT;
-    const x = clamp((box.x + box.width / 2) * frame.width, -frame.left + 8, frame.width + frame.left - 8);
-    return { left: `${x}px`, top: `${y}px` };
   };
 
   return (
     <div class="absolute inset-0 z-20 flex flex-col bg-background">
-      <div class="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4">
-        <span class="text-[12px] font-450 text-foreground">{t(activeLayout().label)}</span>
-        <Switch checked={snapping()} onChange={setSnapping} class="ml-auto flex items-center gap-2">
-          <SwitchInput />
-          <SwitchLabel class="cursor-pointer text-[12px] font-normal text-muted-foreground">{t("Snap")}</SwitchLabel>
-          <SwitchControl variant="compact" style={{ cursor: "pointer" }}>
-            <SwitchThumb variant="compact" />
-          </SwitchControl>
-        </Switch>
-        <Button variant="secondary" onClick={() => closeStreamLayout()}>
+      <div class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
+        <Popover placement="bottom-start" open={picking()} onOpenChange={setPicking}>
+          <PopoverTrigger
+            class="-ml-2 flex h-8 items-center gap-2 rounded-md px-2 text-[12px] font-450 text-foreground hover:bg-accent data-[expanded]:bg-accent"
+            style={{ cursor: "pointer" }}
+          >
+            {t(activeLayout().label)}
+            <ChevronDown class="size-3.5 text-muted-foreground" />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              aria-label={t("Layouts")}
+              class="grid max-h-(--kb-popper-content-available-height) w-148 max-w-[calc(100vw-2rem)] grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-3 overflow-y-auto rounded-lg p-3"
+            >
+              <For each={layouts}>
+                {(layout) => <LayoutTile label layout={layout} selected={activeLayout().id === layout.id} onClick={() => pickLayout(layout.id)} />}
+              </For>
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
+        <Button variant="ghost" class="ml-auto" onClick={() => closeStreamLayout()}>
           {t("Cancel")}
         </Button>
         <Button onClick={() => applyStreamLayout(world)}>{t("Apply layout")}</Button>
       </div>
 
-      <div ref={areaRef} class="relative min-h-0 flex-1 overflow-hidden" onPointerDown={() => setSelected(null)}>
+      <div ref={areaRef} class="relative min-h-0 flex-1 overflow-hidden">
         <div
           class="absolute"
           style={{
@@ -332,7 +378,7 @@ function CropEditor(): JSX.Element {
                 <rect x="0" y="0" width="1" height="1" fill="white" />
                 <For each={activeLayout().crops}>
                   {(spec) => {
-                    const box = () => layoutCrops()[spec.id];
+                    const box = () => boxes()[spec.id];
                     return (
                       <Show when={box()}>
                         {(b) => (
@@ -352,17 +398,16 @@ function CropEditor(): JSX.Element {
                 </For>
               </mask>
             </defs>
-            <rect x="0" y="0" width="1" height="1" fill="rgba(0,0,0,0.55)" mask="url(#layout-crop-holes)" />
+            <rect x="0" y="0" width="1" height="1" fill="rgba(0,0,0,0.6)" mask="url(#layout-crop-holes)" />
           </svg>
 
           <For each={activeLayout().crops}>
             {(spec) => (
-              <Show when={layoutCrops()[spec.id]}>
+              <Show when={boxes()[spec.id]}>
                 {(box) => (
                   <CropBody
                     id={spec.id}
                     box={box()}
-                    shown={shown()[spec.id]}
                     layer={stack().get(spec.id) ?? 1}
                     radius={radiusPx(spec.id, box())}
                     active={dragging() === spec.id || selected() === spec.id}
@@ -385,15 +430,15 @@ function CropEditor(): JSX.Element {
             </For>
           </svg>
 
-          {/* Labels and handles over every box, so a covered edge can still be grabbed. */}
+          {/* Handles over every box, so a covered edge can still be grabbed. */}
           <div class="pointer-events-none absolute inset-0" style={{ "z-index": handleLayer() }}>
             <For each={activeLayout().crops}>
               {(spec) => (
-                <Show when={layoutCrops()[spec.id]}>
+                <Show when={boxes()[spec.id]}>
                   {(box) => (
                     <CropHandles
-                      id={spec.id}
                       box={box()}
+                      active={dragging() === spec.id || selected() === spec.id}
                       onPointerDown={(event, handle) => startDrag(event, spec.id, handle)}
                     />
                   )}
@@ -401,107 +446,148 @@ function CropEditor(): JSX.Element {
               )}
             </For>
           </div>
+        </div>
+      </div>
 
-          <Show when={!dragging() && pickedBox()}>
-            {(picked) => (
-              <div
-                class="absolute -translate-x-1/2"
-                style={{ ...toolbarPosition(picked().box), "z-index": handleLayer() + 1 }}
-                onPointerDown={(event) => event.stopPropagation()}
-              >
-                <CropToolbar
-                  id={picked().id}
-                  rounding={rounding()[picked().id] ?? 0}
-                  onDelete={() => {
-                    deleteLayoutCrop(picked().id);
-                    setSelected(null);
+      <div class="@container shrink-0 border-t border-border">
+        <div class="flex min-h-12 flex-wrap items-center justify-center gap-x-2 gap-y-1 px-2 py-2">
+          <div class="flex items-center gap-1" role="group">
+            <For each={activeLayout().crops}>
+              {(spec) => (
+                <button
+                  type="button"
+                  aria-pressed={selected() === spec.id}
+                  class="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[12px] font-450"
+                  classList={{
+                    "bg-accent text-foreground": selected() === spec.id,
+                    "text-muted-foreground hover:text-foreground": selected() !== spec.id,
                   }}
-                />
-              </div>
-            )}
-          </Show>
+                  style={{ cursor: "pointer" }}
+                  onClick={() => pickPart(spec.id)}
+                >
+                  <Show when={!boxes()[spec.id]}>
+                    <Plus class="size-3.5" />
+                  </Show>
+                  {t(cropLabel(activeLayout().id, spec.id))}
+                </button>
+              )}
+            </For>
+          </div>
+          {/* Room for the facecam's controls, so the parts stay put under the pointer. */}
+          <div class="flex items-center gap-1" classList={{ "@md:min-w-71": activeLayout().crops.length > 1 && activeLayout().crops.some((spec) => spec.id === "facecam") }}>
+            <Show when={pickedBox()}>
+              {(picked) => (
+                <>
+                  <span class="mx-1.5 hidden h-5 w-px bg-border @md:block" />
+                  <CropControls id={picked().id} box={picked().box} rounding={rounding()[picked().id] ?? 0} onDelete={() => deletePart(picked().id)} />
+                </>
+              )}
+            </Show>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-const TOOLBAR_HEIGHT = 40;
-const TOOLBAR_GAP = 10;
+const firstPart = (): CropId | null => {
+  const { crops } = activeLayout();
+  return (crops.find((spec) => spec.id === "facecam") ?? crops[0])?.id ?? null;
+};
 
-type CropToolbarProps = {
+type CropControlsProps = {
   id: CropId;
+  box: Box;
   rounding: number;
   onDelete: () => void;
 };
 
-function CropToolbar(props: CropToolbarProps): JSX.Element {
-  const shape = () => cropStyle(layoutCropStyles(), props.id).shape;
+function CropControls(props: CropControlsProps): JSX.Element {
+  const world = useWorld();
+  /** A layout can bring its own circle, which no one has picked as a shape yet. */
+  const shape = (): CropShape => {
+    const own = cropStyle(layoutCropStyles(), props.id).shape;
+    const source = layoutTarget()?.source;
+    if (own !== "freeform" || props.rounding < 99.5 || !source) return own;
+    return Math.abs((props.box.width * source.width) / (props.box.height * source.height) - 1) < 0.02 ? "circle" : own;
+  };
   const current = () => CROP_SHAPES.find((item) => item.id === shape()) ?? CROP_SHAPES[0]!;
 
   return (
-    <div
-      class="flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-[0px_4px_12px_rgba(0,0,0,0.24)]"
-      style={{ height: `${TOOLBAR_HEIGHT}px` }}
-    >
-      <DropdownMenu placement="bottom-start">
-        <DropdownMenuTrigger
-          as="button"
+    <>
+      <Show when={props.id === "facecam"}>
+        <button
           type="button"
-          class="flex h-full whitespace-nowrap items-center gap-1.5 rounded-md px-2 text-[12px] font-450 text-foreground hover:bg-input data-[expanded]:bg-input"
+          class="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-[12px] font-450 text-foreground hover:bg-accent disabled:pointer-events-none"
           style={{ cursor: "pointer" }}
+          disabled={lookingForFacecam()}
+          onClick={() => void lookForFacecam(world)}
         >
-          <ShapeGlyph shape={current().id} />
-          {t(current().label)}
-          <ChevronDown class="size-3.5 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuPortal>
-          <DropdownMenuContent class="min-w-48 gap-0 p-1">
-            <For each={CROP_SHAPES}>
-              {(item) => (
-                <DropdownMenuItem tone="neutral" class="h-8 gap-2.5" onSelect={() => setLayoutCropShape(props.id, item.id)}>
-                  <ShapeGlyph shape={item.id} />
-                  <span class="flex-1">{t(item.label)}</span>
-                  <Show when={item.id === shape()}>
-                    <Check class="size-4 text-primary" />
-                  </Show>
-                </DropdownMenuItem>
-              )}
-            </For>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenu>
+          <Show when={lookingForFacecam()} fallback={<ScanFace class="size-4 text-muted-foreground" />}>
+            <LoaderCircle class="size-4 animate-spin text-muted-foreground" />
+          </Show>
+          {lookingForFacecam() ? t("Looking…") : t("Find facecam")}
+        </button>
+      </Show>
 
-      <span class="h-5 w-px bg-border" />
+      <Show when={cropTakesShape(props.id)}>
+        <DropdownMenu placement="bottom-start">
+          <DropdownMenuTrigger
+            as="button"
+            type="button"
+            class="flex h-8 whitespace-nowrap items-center gap-1.5 rounded-md px-2 text-[12px] font-450 text-foreground hover:bg-accent data-[expanded]:bg-accent"
+            style={{ cursor: "pointer" }}
+          >
+            <ShapeGlyph shape={current().id} />
+            {t(current().label)}
+            <ChevronDown class="size-3.5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuContent class="min-w-48 gap-0 p-1">
+              <For each={CROP_SHAPES}>
+                {(item) => (
+                  <DropdownMenuItem tone="neutral" class="h-8 gap-2.5" onSelect={() => setLayoutCropShape(props.id, item.id)}>
+                    <ShapeGlyph shape={item.id} />
+                    <span class="flex-1">{t(item.label)}</span>
+                    <Show when={item.id === shape()}>
+                      <Check class="size-4 text-primary" />
+                    </Show>
+                  </DropdownMenuItem>
+                )}
+              </For>
+            </DropdownMenuContent>
+          </DropdownMenuPortal>
+        </DropdownMenu>
+      </Show>
 
-      <Popover placement="bottom">
-        <PopoverTrigger
-          class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-input hover:text-foreground data-[expanded]:bg-input data-[expanded]:text-foreground"
-          style={{ cursor: "pointer" }}
-          aria-label={t("Corner rounding")}
-          title={t("Corner rounding")}
-        >
-          <SquareRoundCorner class="size-4" />
-        </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent class="flex w-64 flex-col gap-3 rounded-lg p-3">
-            <span class="text-[12px] font-450 text-foreground">{t("Corner rounding")}</span>
-            <SliderInput
-              value={Math.round(props.rounding)}
-              min={0}
-              max={100}
-              onChange={(next) => setLayoutCropRounding(props.id, next)}
-              format={(next) => `${next}%`}
-            />
-          </PopoverContent>
-        </PopoverPortal>
-      </Popover>
-
-      <span class="h-5 w-px bg-border" />
+      <Show when={shape() !== "circle"}>
+        <Popover placement="bottom">
+          <PopoverTrigger
+            class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground data-[expanded]:bg-accent data-[expanded]:text-foreground"
+            style={{ cursor: "pointer" }}
+            aria-label={t("Corner rounding")}
+            title={t("Corner rounding")}
+          >
+            <SquareRoundCorner class="size-4" />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent class="flex w-64 flex-col gap-3 rounded-lg p-3">
+              <span class="text-[12px] font-450 text-foreground">{t("Corner rounding")}</span>
+              <SliderInput
+                value={Math.round(props.rounding)}
+                min={0}
+                max={100}
+                onChange={(next) => setLayoutCropRounding(props.id, next)}
+                format={(next) => `${next}%`}
+              />
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
+      </Show>
 
       <button
         type="button"
-        class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-input hover:text-foreground"
+        class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
         style={{ cursor: "pointer" }}
         aria-label={t("Delete")}
         title={t("Delete")}
@@ -509,7 +595,7 @@ function CropToolbar(props: CropToolbarProps): JSX.Element {
       >
         <Trash class="size-4" />
       </button>
-    </div>
+    </>
   );
 }
 
@@ -544,7 +630,6 @@ function ShapeGlyph(props: { shape: CropShape }): JSX.Element {
 type CropBodyProps = {
   id: CropId;
   box: Box;
-  shown: Box | undefined;
   layer: number;
   radius: number;
   active: boolean;
@@ -552,22 +637,6 @@ type CropBodyProps = {
 };
 
 function CropBody(props: CropBodyProps): JSX.Element {
-  const color = () => CROP_COLORS[props.id];
-
-  const trimmed = () => {
-    const shown = props.shown;
-    if (!shown) return null;
-    const box = props.box;
-    const same = Math.abs(shown.width - box.width) < 0.002 && Math.abs(shown.height - box.height) < 0.002;
-    if (same || box.width <= 0 || box.height <= 0) return null;
-    return {
-      left: `${((shown.x - box.x) / box.width) * 100}%`,
-      top: `${((shown.y - box.y) / box.height) * 100}%`,
-      width: `${(shown.width / box.width) * 100}%`,
-      height: `${(shown.height / box.height) * 100}%`,
-    };
-  };
-
   return (
     <div
       class="absolute touch-none"
@@ -575,54 +644,42 @@ function CropBody(props: CropBodyProps): JSX.Element {
         ...boxStyle(props.box),
         "z-index": props.layer,
         "border-radius": `${props.radius}px`,
-        "box-shadow": `inset 0 0 0 ${props.active ? 3 : 2}px ${color()}`,
+        "box-shadow": props.active ? `0 0 0 2px ${PICKED_COLOR}` : `0 0 0 1.5px ${BOX_COLOR}`,
         cursor: "move",
       }}
       onPointerDown={(event) => props.onPointerDown(event)}
-    >
-      <Show when={trimmed()}>
-        {(style) => (
-          <div
-            class="pointer-events-none absolute border border-dashed"
-            style={{ ...style(), "border-color": color() }}
-          />
-        )}
-      </Show>
-    </div>
+    />
   );
 }
 
 type CropHandlesProps = {
-  id: CropId;
   box: Box;
+  active: boolean;
   onPointerDown: (event: PointerEvent, handle: Handle) => void;
 };
 
 function CropHandles(props: CropHandlesProps): JSX.Element {
-  const color = () => CROP_COLORS[props.id];
-
   return (
     <div class="absolute" style={boxStyle(props.box)}>
-      <div
-        class="absolute left-1/2 top-0 flex h-5 -translate-x-1/2 -translate-y-[calc(100%+6px)] items-center whitespace-nowrap rounded-sm px-1.5 text-[11px] font-450 text-white"
-        style={{ "background-color": color() }}
-      >
-        {t(CROP_LABELS[props.id])}
-      </div>
-      <For each={HANDLES}>
-        {(handle) => (
-          <div
-            class="pointer-events-auto absolute size-2.5 -translate-x-1/2 -translate-y-1/2 touch-none rounded-[2px] border bg-white"
-            style={{
-              left: `${((handle.x + 1) / 2) * 100}%`,
-              top: `${((handle.y + 1) / 2) * 100}%`,
-              "border-color": color(),
-              cursor: handle.cursor,
-            }}
-            onPointerDown={(event) => props.onPointerDown(event, handle)}
-          />
-        )}
-      </For>
+      <Show when={props.active}>
+        <For each={HANDLES}>
+          {(handle) => (
+            <div
+              class="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 touch-none"
+              classList={{ "size-2.5 rounded-[2px] border bg-white": !!handle.x && !!handle.y }}
+              style={{
+                left: `${((handle.x + 1) / 2) * 100}%`,
+                top: `${((handle.y + 1) / 2) * 100}%`,
+                width: handle.x ? (handle.y ? undefined : "8px") : "100%",
+                height: handle.y ? (handle.x ? undefined : "8px") : "100%",
+                "border-color": PICKED_COLOR,
+                cursor: handle.cursor,
+              }}
+              onPointerDown={(event) => props.onPointerDown(event, handle)}
+            />
+          )}
+        </For>
+      </Show>
     </div>
   );
 }
@@ -661,6 +718,11 @@ function keepRatio(start: Box, box: Box, handle: Handle, ratio: number): Box {
 
   const place = (at: number, size: number, side: number) => (side === 1 ? at : side === -1 ? at - size : at - size / 2);
   return { x: place(ax, width, handle.x), y: place(ay, height, handle.y), width, height };
+}
+
+function isInFrame(box: Box): boolean {
+  const slack = 1e-6;
+  return box.x >= -slack && box.y >= -slack && box.x + box.width <= 1 + slack && box.y + box.height <= 1 + slack;
 }
 
 function nearest(edges: number[], lines: number[], reach: number): { line: number; offset: number } | null {

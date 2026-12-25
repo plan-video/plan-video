@@ -90,12 +90,12 @@ export function LayoutPanel(props: LayoutPanelProps) {
     }
 
     if (width !== undefined) {
-      width = Math.round(width);
+      width = Math.max(1, Math.round(width));
       syncKeyframe(world, editor, entity(), "width", width);
       editor.editProperty(entity(), "width", width);
     }
     if (height !== undefined) {
-      height = Math.round(height);
+      height = Math.max(1, Math.round(height));
       syncKeyframe(world, editor, entity(), "height", height);
       editor.editProperty(entity(), "height", height);
     }
@@ -236,10 +236,10 @@ export function LayoutPanel(props: LayoutPanelProps) {
           icon={<Icon name="prop-width" />}
           value={width()}
           autoSelect
+          min={1}
           step={1}
           onNumber={handleWidthChange}
           limitEvents
-          skipEmpty
           sliderEnabled
           keyframe={<Keyframe target={entity()} property="width" />}
         />
@@ -248,10 +248,10 @@ export function LayoutPanel(props: LayoutPanelProps) {
           icon={<Icon name="prop-height" />}
           value={height()}
           autoSelect
+          min={1}
           step={1}
           onNumber={handleHeightChange}
           limitEvents
-          skipEmpty
           sliderEnabled
           keyframe={<Keyframe target={entity()} property="height" />}
         />
@@ -273,7 +273,7 @@ export function LayoutPanel(props: LayoutPanelProps) {
             </Checkbox>
           </TooltipTrigger>
           <TooltipContent class="max-w-68 text-pretty">
-            {t("Hide anything that hangs past the scene's edges. When off, it shows around the scene.")}
+            {t("Hide anything that hangs past the frame's edges. When off, it shows around the frame.")}
           </TooltipContent>
         </Tooltip>
       </Show>

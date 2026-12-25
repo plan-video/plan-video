@@ -25,6 +25,8 @@ export type CropSpec = {
   cx: number;
   cy: number;
   height: number;
+  /** Shows the picture to its sides, so the stream's own facecam may stay in it. */
+  whole?: boolean;
 };
 
 /** Where floating cams were dragged to in the frame: each one's middle, as shares of it. */
@@ -129,6 +131,23 @@ function blurredBand(crops: Crops): { slots: Slot[]; top: number } {
   };
 }
 
+/** The camera and the uncropped picture as one block in the middle, over a blurred copy. */
+function wholeStack(crops: Crops, first: "facecam" | "gameplay"): Slot[] {
+  const heights = { facecam: band(crops.facecam, W, 400, 900), gameplay: band(crops.gameplay, W, 500, 1000) };
+  const second = first === "facecam" ? "gameplay" : "facecam";
+  const top = Math.round((H - heights.facecam - heights.gameplay) / 2);
+  return [
+    { crop: "gameplay", box: { x: -80, y: -80, width: W + 160, height: H + 160 }, blur: 48 },
+    { crop: first, box: { x: 0, y: top, width: W, height: heights[first] } },
+    { crop: second, box: { x: 0, y: top + heights[first], width: W, height: heights[second] } },
+  ];
+}
+
+const wholeGame: CropSpec = { ...gameplay(16 / 9), whole: true };
+
+/** Where a camera in the corner starts: clear of the edge and of the feeds' own buttons up top. */
+const CORNER = { x: 48, y: 180 };
+
 export const STREAM_LAYOUTS: StreamLayout[] = [
   {
     id: "small-facecam",
@@ -157,6 +176,21 @@ export const STREAM_LAYOUTS: StreamLayout[] = [
     },
   },
   {
+    id: "corner-facecam",
+    label: msg("Corner facecam"),
+    crops: [gameplay(9 / 16), facecam(4 / 3, 0.16, 0.22, 0.3)],
+    slots: (crops) => [
+      full("gameplay"),
+      { crop: "facecam", box: { ...CORNER, width: 460, height: band(crops.facecam, 460, 240, 500) }, radius: 28, float: true },
+    ],
+  },
+  {
+    id: "corner-circle",
+    label: msg("Corner circle"),
+    crops: [gameplay(9 / 16), facecam(1)],
+    slots: () => [full("gameplay"), { crop: "facecam", box: { ...CORNER, width: 400, height: 400 }, radius: 200, float: true }],
+  },
+  {
     id: "game-ui",
     label: msg("Game UI"),
     crops: [facecam(1.5), { id: "ui", aspect: 5.4, cx: 0.5, cy: 0.06, height: 0.09 }, gameplay(1.06)],
@@ -183,6 +217,12 @@ export const STREAM_LAYOUTS: StreamLayout[] = [
     },
   },
   {
+    id: "whole-game",
+    label: msg("Whole game"),
+    crops: [facecam(1.5), wholeGame],
+    slots: (crops) => wholeStack(crops, "facecam"),
+  },
+  {
     id: "blurred",
     label: msg("Blurred"),
     crops: [gameplay(16 / 9)],
@@ -207,10 +247,16 @@ export const STREAM_LAYOUTS: StreamLayout[] = [
     slots: (crops) => {
       const bottom = band(crops.facecam, W, 400, 1200);
       return [
-        { crop: "gameplay", box: { x: 0, y: 0, width: W, height: H - bottom } },
         { crop: "facecam", box: { x: 0, y: H - bottom, width: W, height: bottom } },
+        { crop: "gameplay", box: { x: 0, y: 0, width: W, height: H - bottom } },
       ];
     },
+  },
+  {
+    id: "reaction",
+    label: msg("Reaction"),
+    crops: [wholeGame, facecam(1.5, 0.16, 0.78)],
+    slots: (crops) => wholeStack(crops, "gameplay"),
   },
   {
     id: "mosaic",
@@ -273,6 +319,25 @@ export const STREAM_LAYOUTS: StreamLayout[] = [
         { crop: "gameplay", box: { x: 0, y: H / 2, width: W, height: H / 2 } },
       ];
     },
+  },
+  {
+    // Two people on a call are recorded side by side.
+    id: "podcast",
+    label: msg("Podcast"),
+    crops: [facecam(1.125, 0.25, 0.5, 0.79), { id: "facecam2", aspect: 1.125, cx: 0.75, cy: 0.5, height: 0.79 }],
+    slots: (crops) => {
+      if (!crops.facecam || !crops.facecam2) return [full("facecam"), full("facecam2")];
+      return [
+        { crop: "facecam", box: { x: 0, y: 0, width: W, height: H / 2 } },
+        { crop: "facecam2", box: { x: 0, y: H / 2, width: W, height: H / 2 } },
+      ];
+    },
+  },
+  {
+    id: "facecam-only",
+    label: msg("Facecam only"),
+    crops: [facecam(4 / 3, 0.16, 0.22, 0.3)],
+    slots: () => [full("facecam")],
   },
 ];
 
