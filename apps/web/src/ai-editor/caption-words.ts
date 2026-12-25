@@ -34,10 +34,10 @@ import type { Entity, World } from "koota";
 const round = (value: number): number => Math.round(value * 1000) / 1000;
 const hex = (color: number): string => `#${color.toString(16).padStart(6, "0").toUpperCase()}`;
 
-type CaptionFile = { library: AssetLibrary; asset: Asset; transcript: Transcript; offset: number };
+export type CaptionFile = { library: AssetLibrary; asset: Asset; transcript: Transcript; offset: number };
 
 /** Also the scene time its time 0 is heard at. */
-async function captionFile(world: World, caption: Entity): Promise<CaptionFile> {
+export async function captionFile(world: World, caption: Entity): Promise<CaptionFile> {
   if (!isCaption(caption)) throw new Error("That element is not a <captions>.");
   const library = world.get(Library);
   const assetId = caption.get(AssetId)?.value;

@@ -18,7 +18,7 @@ import { msg, t } from "@/lib/i18n";
 
 import { sidebarTab, type SidebarTab } from "./store";
 
-export const SIDEBAR_TABS: { id: SidebarTab; label: string; icon: Component<RailIconProps> }[] = [
+const SIDEBAR_TABS: { id: SidebarTab; label: string; icon: Component<RailIconProps> }[] = [
   { id: "assets", label: msg("Assets"), icon: RailFolderIcon },
   { id: "text", label: msg("Text"), icon: RailTextIcon },
   { id: "captions", label: msg("Captions"), icon: RailCaptionsIcon },

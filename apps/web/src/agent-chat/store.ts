@@ -27,13 +27,14 @@ import type { Transcript } from "@plan.video/agent-chat";
 import { store as settings } from "@/init";
 import { t } from "@/lib/i18n";
 import { createStoredSignal } from "@/lib/store";
+import { openLibrary, showDetails } from "@/components/editor/editor-view";
 import { projectRoute } from "@/hooks/use-project-route";
 import type { ProjectInfo } from "@/projects";
 
 import { attachmentFromPath, attachmentPaths, type Attachment } from "./attachments";
 import { client, hasHost } from "./connection";
 
-export type SidebarTab = "assets" | "workflows" | "text" | "captions" | "voiceover" | "transitions" | "effects" | "templates" | "extensions";
+export type SidebarTab = "assets" | "twitch" | "clips" | "workflows" | "text" | "captions" | "caption-styles" | "hook" | "music" | "sounds" | "voiceover" | "mix" | "color" | "transitions" | "effects" | "templates" | "extensions" | "animate";
 
 export type Draft = { text: string; attachments: Attachment[] };
 
@@ -65,15 +66,30 @@ const [state, setState] = createStore<State>({
 export { state as chatState };
 
 const root = createRoot(() => {
-  const [tab, setTab] = createSignal<SidebarTab>("assets");
+  const [tab, setTab] = createSignal<SidebarTab>("clips");
   const [model, setModel] = createStoredSignal(settings.define<ModelRef | null>("agentChat.model", null));
   const [active, setActive] = createStoredSignal(settings.define<Record<string, string>>("agentChat.active", {}));
   return { tab, setTab, model, setModel, active, setActive };
 });
 
-// Not remembered: every project opens on Assets.
+// Not remembered: every project opens on its files.
 export const sidebarTab = root.tab;
-export const setSidebarTab = root.setTab;
+let mediaTab: "twitch" | "clips" = "clips";
+/** Which of Media's tabs opens beside the project's files. */
+export const setMediaTab = (tab: typeof mediaTab): void => void (mediaTab = tab);
+
+/** The project's files, layouts and extensions are in the panel beside. */
+export function setSidebarTab(tab: SidebarTab): void {
+  if (tab === "templates") openLibrary("layouts");
+  else if (tab === "extensions") openLibrary("killfeeds");
+  else if (tab === "assets") {
+    root.setTab(mediaTab);
+    showDetails("files");
+  } else {
+    if (tab === "twitch" || tab === "clips") mediaTab = tab;
+    root.setTab(tab);
+  }
+}
 
 export const storedModel = root.model;
 export const setStoredModel = root.setModel;

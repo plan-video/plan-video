@@ -41,9 +41,9 @@ export type ToolOutput = {
 
 export type ToolContext = { world: World; dir: string };
 
-const idOf = (entity: Entity): string => `e${entity.id()}`;
+export const idOf = (entity: Entity): string => `e${entity.id()}`;
 
-function resolve(world: World, value: unknown): Entity {
+export function resolve(world: World, value: unknown): Entity {
   const match = typeof value === "string" ? /^e?(\d+)$/.exec(value.trim()) : null;
   if (!match) throw new Error(`Not an element id: ${JSON.stringify(value)}`);
   const wanted = Number(match[1]);
@@ -52,17 +52,17 @@ function resolve(world: World, value: unknown): Entity {
   return found;
 }
 
-const resolveAll = (world: World, values: unknown): Entity[] =>
+export const resolveAll = (world: World, values: unknown): Entity[] =>
   (Array.isArray(values) ? values : []).map((value) => resolve(world, value));
 
-function activeScene(world: World): Entity {
+export function activeScene(world: World): Entity {
   const scene = getActiveEntity(world);
   if (!scene || !isScene(scene)) throw new Error("No active scene. Ask the user to open or create one.");
   return scene;
 }
 
-const frameRate = (world: World): number => world.get(FrameRate)?.value || 30;
-const round = (value: number): number => Math.round(value * 1000) / 1000;
+export const frameRate = (world: World): number => world.get(FrameRate)?.value || 30;
+export const round = (value: number): number => Math.round(value * 1000) / 1000;
 
 const HIDDEN_PROPS = new Set(["children", "ref", "selected", "timeline", "playhead", "expanded", "clipHeight"]);
 const MAX_STRING = 400;
@@ -77,7 +77,7 @@ function describeProps(props: Record<string, unknown>): Record<string, unknown> 
   return out;
 }
 
-type NodeView = {
+export type NodeView = {
   id: string;
   tag: string;
   props: Record<string, unknown>;
@@ -86,7 +86,7 @@ type NodeView = {
   children?: NodeView[];
 };
 
-function describe(world: World, entity: Entity, depth: number): NodeView | null {
+export function describe(world: World, entity: Entity, depth: number): NodeView | null {
   const authored = authoredElement(entity);
   if (!authored) return null;
   const computed = store(world, Computed);
@@ -166,7 +166,7 @@ function collectIds(world: World, entities: Entity[]): string[] {
   return out;
 }
 
-function gesture<T>(world: World, edit: () => T): T {
+export function gesture<T>(world: World, edit: () => T): T {
   const history = getEditHistory(world);
   history.beginGesture();
   try {
@@ -176,7 +176,7 @@ function gesture<T>(world: World, edit: () => T): T {
   }
 }
 
-async function captureFrames(ctx: ToolContext, times: unknown): Promise<ToolOutput> {
+export async function captureFrames(ctx: ToolContext, times: unknown): Promise<ToolOutput> {
   const list = (Array.isArray(times) ? times : [0]).filter((t): t is number => typeof t === "number").slice(0, 6);
   if (!list.length) list.push(0);
   const scene = activeScene(ctx.world);
@@ -195,7 +195,7 @@ async function captureFrames(ctx: ToolContext, times: unknown): Promise<ToolOutp
   }
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
@@ -277,6 +277,10 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
 
     case "trim_clip": {
       const entity = resolve(world, input.id);
+      const clip = entity.get(Computed);
+      const from = typeof input.start === "number" ? Math.round(input.start * fps) : clip?.start ?? 0;
+      const to = typeof input.end === "number" ? Math.round(input.end * fps) : clip?.end ?? 0;
+      if (to <= from) throw new Error("The clip must end after it starts.");
       gesture(world, () => {
         if (typeof input.start === "number") trimIn(world, entity, Math.round(input.start * fps));
         if (typeof input.end === "number") trimOut(world, entity, Math.round(input.end * fps));

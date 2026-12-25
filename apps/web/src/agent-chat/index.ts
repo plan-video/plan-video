@@ -3,10 +3,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 export { ChatPanel } from "./chat-panel";
-export { SIDEBAR_TABS, SidebarTabs } from "./sidebar-tabs";
+export { SidebarTabs } from "./sidebar-tabs";
 export { ModelPicker, harnessIcon } from "./model-picker";
 export {
   sidebarTab,
+  setMediaTab,
   setSidebarTab,
   startChat,
   currentModel,

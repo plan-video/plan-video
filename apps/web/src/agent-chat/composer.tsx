@@ -4,6 +4,7 @@
 
 import { For, Show, createEffect } from "solid-js";
 
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { t } from "@/lib/i18n";
 
@@ -96,27 +97,29 @@ export function Composer(props: ComposerProps) {
         <Show
           when={props.running}
           fallback={
-            <button
+            <Button
               type="button"
               onClick={() => canSend() && props.onSend()}
               disabled={!canSend()}
               aria-label={t("Send")}
               title={sendTitle()}
-              class="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-40 focus-ring"
+              class="rounded-full disabled:opacity-40"
+              size="icon-square"
             >
               <Icon name="arrow-top" />
-            </button>
+            </Button>
           }
         >
-          <button
+          <Button
             type="button"
             onClick={props.onStop}
             aria-label={t("Stop")}
             title={t("Stop")}
-            class="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover focus-ring"
+            class="rounded-full"
+            size="icon-square"
           >
             <Icon name="stop" />
-          </button>
+          </Button>
         </Show>
       </div>
 
