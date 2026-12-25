@@ -92,8 +92,9 @@ export async function createEncoder(world: World, config: EncoderConfig) {
 	const sampleRate = config.audio?.sampleRate ?? 48000;
 	const audioBitrate = config.audio?.bitrate ?? 128e3;
 	const videoBitrate = config.video?.bitrate ?? 10e6;
-	const audioCodec = config.audio?.codec ?? (config.format === 'wav' ? 'pcm-s16' : 'aac');
-	const videoCodec = config.video?.codec ?? 'avc';
+	const open = config.format === 'webm' || config.format === 'ogg';
+	const audioCodec = config.audio?.codec ?? (config.format === 'wav' ? 'pcm-s16' : open ? 'opus' : 'aac');
+	const videoCodec = config.video?.codec ?? (open ? 'vp9' : 'avc');
 	const containerFormat = config.format ?? 'mp4';
 	const resolution = config.video?.resolution ?? 1080;
 	const { scale, width, height } = computeOutputSize(sceneWidth, sceneHeight, resolution);
