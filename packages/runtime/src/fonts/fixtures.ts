@@ -93,6 +93,63 @@ export const WebFonts = {
 		weights: ['200', '300', '400', '500', '600', '700', '800', '900'],
 		url: 'https://fonts.gstatic.com/s/sourcecodepro/v22/HI_SiYsKILxRpg3hIP6sJ7fM7PqlPevWnsUnxg.woff2',
 	},
+	'TikTok Sans': {
+		weights: ['300', '400', '500', '600', '700', '800', '900'],
+		url: 'https://fonts.gstatic.com/s/tiktoksans/v8/70luu7g-Lm8OXGnh_Ow1sUfFMmlnhbRF425wxXH-UGeud7XItbaHtxhggMrrmAvSNAHtMV6x5NBNB5OD2bXk.woff2',
+	},
+	'Inter Tight': {
+		weights: ['100', '200', '300', '400', '500', '600', '700', '800', '900'],
+		url: 'https://fonts.gstatic.com/s/intertight/v9/NGSwv5HMAFg6IuGlBNMjxLsH8ahuQ2e8.woff2',
+	},
+	'Bricolage Grotesque': {
+		weights: ['200', '300', '400', '500', '600', '700', '800'],
+		url: 'https://fonts.gstatic.com/s/bricolagegrotesque/v10/3y9H6as8bTXq_nANBjzKo3IeZx8z6up5BeSl5jBNz_19PpbpMXuECpwUxJBOm_OJWiawA1XphjhQYg.woff2',
+	},
+	Unbounded: {
+		weights: ['200', '300', '400', '500', '600', '700', '800', '900'],
+		url: 'https://fonts.gstatic.com/s/unbounded/v12/Yq6W-LOTXCb04q32xlpwu8ZfvRIkSQ.woff2',
+	},
+	'Archivo Black': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/archivoblack/v23/HTxqL289NzCGg4MzN6KJ7eW6CYyF_jzx13E.woff2',
+	},
+	Oswald: {
+		weights: ['200', '300', '400', '500', '600', '700'],
+		url: 'https://fonts.gstatic.com/s/oswald/v57/TK3iWkUHHAIjg752GT8Gl-1PKw.woff2',
+	},
+	'League Gothic': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/leaguegothic/v13/qFdR35CBi4tvBz81xy7WG7ep-BQAY7Krj7feObpH_9ahg9UYRshmq0s.woff2',
+	},
+	// A face has one file, so a true italic is a family of its own.
+	'Barlow Condensed Italic': {
+		weights: ['800'],
+		url: 'https://fonts.gstatic.com/s/barlowcondensed/v13/HTxyL3I-JCGChYJ8VI-L6OO_au7B6xTrf3fmu4kGQLhExw.woff2',
+	},
+	'Instrument Serif': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjnTLgNs.woff2',
+	},
+	'Instrument Serif Italic': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zAjjH7Motmp5g.woff2',
+	},
+	'DM Serif Display': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/dmserifdisplay/v17/-nFnOHM81r4j6k0gjAW3mujVU2B2G_Bx0vrx52g.woff2',
+	},
+	'Playfair Display Italic': {
+		weights: ['400', '500', '600', '700', '800', '900'],
+		url: 'https://fonts.gstatic.com/s/playfairdisplay/v40/nuFkD-vYSZviVYUb_rj3ij__anPXDTnogkk7yRZrPA.woff2',
+	},
+	Caveat: {
+		weights: ['400', '500', '600', '700'],
+		url: 'https://fonts.gstatic.com/s/caveat/v23/Wnz6HAc5bAfYB2Q7ZjYYiAzcPA.woff2',
+	},
+	'Special Elite': {
+		weights: ['400'],
+		url: 'https://fonts.gstatic.com/s/specialelite/v20/XLYgIZbkc4JPUL5CVArUVL0ntnAOSFNuQsI.woff2',
+	},
 } as const;
 
 export const FONT_WEIGHTS = {

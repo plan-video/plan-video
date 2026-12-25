@@ -97,6 +97,7 @@ describe('drawText', () => {
 
 describe('appleEmojiUrl', () => {
 	it("names a sequence by its code points, as Apple's files are", () => {
-		expect(appleEmojiUrl('😶‍🌫️')).toMatch(/\/1f636-200d-1f32b-fe0f\.png$/);
+		expect(appleEmojiUrl('😶‍🌫️')).toMatch(/-160\/1f636-200d-1f32b-fe0f\.png$/);
+		expect(appleEmojiUrl('😶‍🌫️', 64)).toMatch(/-64\/1f636-200d-1f32b-fe0f\.png$/);
 	});
 });

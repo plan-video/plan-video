@@ -6,7 +6,9 @@
 
 export type SubtleFamily =
 	| 'Inter' | 'Montserrat' | 'Poppins' | 'Anton' | 'Instrument Serif' | 'Pinyon Script'
-	| 'Libre Baskerville' | 'Courier Prime' | 'Archivo Black' | 'Caveat' | 'Playfair Display';
+	| 'Libre Baskerville' | 'Courier Prime' | 'Archivo Black' | 'Caveat' | 'Playfair Display'
+	| 'Oswald' | 'Press Start 2P' | 'VT323' | 'Cinzel' | 'Kanit' | 'Chakra Petch' | 'Luckiest Guy' | 'Bangers'
+	| 'Tilt Neon' | 'Lilita One' | 'Comic Neue';
 
 /** `family` is one of the faces below; `italic` picks its italic file. */
 export type FontSpec = { family: SubtleFamily; weight: number; italic?: boolean };
@@ -43,6 +45,17 @@ const FACES: Record<SubtleFamily, Face[]> = {
 		{ url: 'playfairdisplay/v40/nuFiD-vYSZviVYUb_rj3ij__anPXDTzYgEM86xQ.woff2', weight: '400 900' },
 		{ url: 'playfairdisplay/v40/nuFkD-vYSZviVYUb_rj3ij__anPXDTnogkk7yRZrPA.woff2', weight: '400 900', italic: true },
 	],
+	Oswald: [{ url: 'oswald/v57/TK3iWkUHHAIjg752GT8Gl-1PKw.woff2', weight: '200 700' }],
+	'Press Start 2P': [{ url: 'pressstart2p/v16/e3t4euO8T-267oIAQAu6jDQyK3nVivNm4I81.woff2', weight: '400' }],
+	VT323: [{ url: 'vt323/v18/pxiKyp0ihIEF2isfFJXUdVNF.woff2', weight: '400' }],
+	Cinzel: [{ url: 'cinzel/v26/8vIJ7ww63mVu7gt79mT7PkRXMw.woff2', weight: '400 900' }],
+	Kanit: [{ url: 'kanit/v17/nKKS-Go6G5tXcraQI6WmZaNhMXBxEu8.woff2', weight: '800', italic: true }],
+	'Chakra Petch': [{ url: 'chakrapetch/v13/cIflMapbsEk7TDLdtEz1BwkeJI91R5_F_gUk0w.woff2', weight: '700' }],
+	'Luckiest Guy': [{ url: 'luckiestguy/v25/_gP_1RrxsjcxVyin9l9n_j2hTd52ijl7aQ.woff2', weight: '400' }],
+	Bangers: [{ url: 'bangers/v25/FeVQS0BTqb0h60ACH55Q2J5hm24.woff2', weight: '400' }],
+	'Tilt Neon': [{ url: 'tiltneon/v12/E21L_d7gguXdwD9LEFY2WCeElCNtd-eBqpHp1TzrkJSmwpj5ndxquUK6UOeHIsDTJGc.woff2', weight: '400' }],
+	'Lilita One': [{ url: 'lilitaone/v17/i7dPIFZ9Zz-WBtRtedDbYEF8RXi4EwQ.woff2', weight: '400' }],
+	'Comic Neue': [{ url: 'comicneue/v9/4UaErEJDsxBrF37olUeD_xHM8pxULilENlY.woff2', weight: '700' }],
 };
 
 const familyName = (family: SubtleFamily) => `pv ${family}`;

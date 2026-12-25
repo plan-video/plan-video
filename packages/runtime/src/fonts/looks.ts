@@ -211,6 +211,111 @@ export const TEXT_LOOKS = {
 		fill: '#111111',
 		box: '#FFD60A',
 	},
+	headline: {
+		font: 'Inter Tight', weight: 800, size: 1.05, letterSpacing: -0.035, leading: 0.9,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.35, y: 0.03, opacity: 0.55 }],
+	},
+	social: {
+		font: 'TikTok Sans', weight: 800, size: 0.95,
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.14 }],
+	},
+	modern: {
+		font: 'Bricolage Grotesque', weight: 800, size: 1.05, letterSpacing: -0.03, leading: 0.88,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.35, y: 0.03, opacity: 0.6 }],
+	},
+	wide: {
+		font: 'Unbounded', weight: 800, size: 0.72, letterSpacing: -0.03,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.35, y: 0.03, opacity: 0.6 }],
+	},
+	editorial: {
+		font: 'Instrument Serif', weight: 400, size: 1.3, letterSpacing: -0.02, leading: 0.82,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.3, y: 0.02, opacity: 0.55 }],
+	},
+	story: {
+		font: 'Instrument Serif Italic', weight: 400, size: 1.35, letterSpacing: -0.02, leading: 0.8,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.3, y: 0.02, opacity: 0.55 }],
+	},
+	magazine: {
+		font: 'DM Serif Display', weight: 400, size: 1.1, leading: 0.9,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.3, y: 0.02, opacity: 0.55 }],
+	},
+	elegant: {
+		font: 'Playfair Display Italic', weight: 800, size: 1.05, leading: 0.9,
+		fill: '#FFF4DC',
+		shadows: [{ color: '#000000', blur: 0.3, y: 0.02, opacity: 0.55 }],
+	},
+	documentary: {
+		font: 'Oswald', weight: 600, size: 1, textCase: 'upper', letterSpacing: 0.04,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.3, y: 0.03, opacity: 0.65 }],
+	},
+	poster: {
+		font: 'League Gothic', weight: 400, size: 1.55, textCase: 'upper', leading: 0.78,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.25, y: 0.03, opacity: 0.6 }],
+	},
+	'yellow-poster': {
+		font: 'League Gothic', weight: 400, size: 1.55, textCase: 'upper', leading: 0.78,
+		fill: '#FFE14D',
+		shadows: [{ color: '#000000', blur: 0.25, y: 0.03, opacity: 0.6 }],
+	},
+	sport: {
+		font: 'Barlow Condensed Italic', weight: 800, size: 1.3, textCase: 'upper', leading: 0.8,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.25, y: 0.04, opacity: 0.7 }],
+	},
+	trailer: {
+		font: 'Montserrat', weight: 600, size: 0.68, textCase: 'upper', letterSpacing: 0.18,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.4, y: 0.03, opacity: 0.8 }],
+	},
+	block: {
+		font: 'Archivo Black', weight: 400, size: 0.9, textCase: 'upper', letterSpacing: -0.02,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0, x: 0.06, y: 0.06 }],
+	},
+	note: {
+		font: 'Caveat', weight: 700, size: 1.35, leading: 0.8,
+		fill: WHITE,
+		shadows: [{ color: '#000000', blur: 0.2, y: 0.03, opacity: 0.6 }],
+	},
+	'news-box': {
+		font: 'Oswald', weight: 600, size: 0.95, textCase: 'upper', letterSpacing: 0.02,
+		fill: '#111111',
+		box: WHITE,
+	},
+	'cream-box': {
+		font: 'DM Serif Display', weight: 400, size: 0.98,
+		fill: '#2A211A',
+		box: '#F6EFE2',
+	},
+	'typewriter-box': {
+		font: 'Special Elite', weight: 400, size: 0.85,
+		fill: '#111111',
+		box: '#F4EFE4',
+	},
+	'blue-box': {
+		font: 'Inter Tight', weight: 800, size: 0.95, letterSpacing: -0.02,
+		fill: WHITE,
+		box: '#1F5EFF',
+	},
+	'green-box': {
+		font: 'TikTok Sans', weight: 800, size: 0.88,
+		fill: '#111111',
+		box: '#C9F73A',
+	},
+	'pink-box': {
+		font: 'Bricolage Grotesque', weight: 800, size: 0.95,
+		fill: '#3B0F24',
+		box: '#FFC4DA',
+	},
 } satisfies Record<string, TextLook>;
 
 export type TextLookId = keyof typeof TEXT_LOOKS;

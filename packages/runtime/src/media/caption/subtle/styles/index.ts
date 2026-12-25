@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { ORIGINAL_STYLES } from '../../originals';
 import { accent } from './accent';
 import { block } from './block';
 import { bottom } from './bottom';
@@ -33,7 +34,7 @@ import { wipe } from './wipe';
 
 import type { SubtleStyle } from '../style';
 
-/** Subtle's styles by preset name (github.com/0xpratzyy/subtle, MIT). Its highlighter is `hop` and its whisper `wipe`, as those names were taken. */
+/** Subtle's styles by preset name (github.com/0xpratzyy/subtle, MIT), then plan.video's own. Its highlighter is `hop` and its whisper `wipe`, as those names were taken. */
 export const SUBTLE_STYLES = {
 	accent,
 	block,
@@ -63,6 +64,7 @@ export const SUBTLE_STYLES = {
 	ticket,
 	title,
 	wipe,
+	...ORIGINAL_STYLES,
 } as const satisfies Record<string, SubtleStyle>;
 
 export type SubtleStyleName = keyof typeof SUBTLE_STYLES;

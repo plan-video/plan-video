@@ -7,14 +7,14 @@
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-const SOURCE = 'https://cdn.jsdelivr.net/gh/iamcal/emoji-data@v16.0.0/img-apple-160/';
+const SOURCE = 'https://cdn.jsdelivr.net/gh/iamcal/emoji-data@v16.0.0/img-apple-';
 /** A grapheme the device would draw in colour; a bare ©, ♥ or digit stays text, as it does natively. */
 const EMOJI = /\p{Emoji_Presentation}|️|⃣/u;
 const VS16 = /️/g;
 
-/** The file Apple's drawing of an emoji is in, by its code points. */
-export const appleEmojiUrl = (emoji: string): string =>
-	`${SOURCE}${[...emoji].map((char) => char.codePointAt(0)!.toString(16)).join('-')}.png`;
+/** The file Apple's drawing of an emoji is in, by its code points. 64 px is a quarter of the download, for lists of many. */
+export const appleEmojiUrl = (emoji: string, size: 64 | 160 = 160): string =>
+	`${SOURCE}${size}/${[...emoji].map((char) => char.codePointAt(0)!.toString(16)).join('-')}.png`;
 
 const drawings = new Map<string, ImageBitmap | null>();
 const loading = new Map<string, Promise<void>>();

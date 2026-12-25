@@ -184,7 +184,11 @@ export type TextLookName =
   | "cinema" | "teal" | "fire" | "alert" | "sticker" | "slime"
   | "bubblegum" | "magenta" | "lime" | "chrome" | "gold" | "retro"
   | "comic" | "cute" | "plain" | "soft" | "handwritten" | "ink"
-  | "heavy" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box";
+  | "heavy" | "italic" | "white-box" | "black-box" | "red-box" | "yellow-box"
+  | "headline" | "social" | "modern" | "wide" | "editorial" | "story"
+  | "magazine" | "elegant" | "documentary" | "poster" | "yellow-poster" | "sport"
+  | "trailer" | "block" | "note" | "news-box" | "cream-box" | "typewriter-box"
+  | "blue-box" | "green-box" | "pink-box";
 
 /** A look written out in full as JSON (the runtime's `TextLook`), for one someone made rather than a named one. */
 export type WrittenLook = `{${string}`;
@@ -231,7 +235,38 @@ export type CaptionPreset =
   | "terminal"
   | "ticket"
   | "title"
-  | "wipe";
+  | "wipe"
+  // plan.video's own, which draw themselves the same way.
+  | "keynote"
+  | "interview"
+  | "documentary"
+  | "lower"
+  | "money"
+  | "luxe"
+  | "poster"
+  | "underline"
+  | "arcade"
+  | "dialogue"
+  | "boss"
+  | "victory"
+  | "glitch"
+  | "hud"
+  | "combo"
+  | "health"
+  | "achievement"
+  | "chat"
+  | "live"
+  | "alert"
+  | "train"
+  | "neonsign"
+  | "voice"
+  | "meme"
+  | "jelly"
+  | "wobbly"
+  | "ransom"
+  | "burst"
+  | "bubble"
+  | "rage";
 
 // Any prop can be animated by a `<keyframeTrack>` child naming it (see `AnimatableProperty`); none
 // takes keyframes inline.
@@ -377,6 +412,13 @@ type AudioTrackProps = {
   volume?: number;
   /** Excludes the node's audio from the mix; independent of `volume`. */
   muted?: boolean;
+  /** Seconds the sound rises from silence at the start of the clip, and falls to it at the end. */
+  fadeIn?: number;
+  fadeOut?: number;
+  /** Takes out steady noise: hum, fans, hiss. */
+  reduceNoise?: boolean;
+  /** Brings the sound to the loudness short-form apps play at. */
+  evenLoudness?: boolean;
   /** `id` of another element with audio; derives `start` by cross-correlating the two signals. Mutually exclusive with `start`. */
   syncTo?: string;
 };
