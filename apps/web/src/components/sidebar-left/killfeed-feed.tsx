@@ -21,7 +21,7 @@ export function createKillfeedFeed<T extends object>(first: T): KillfeedFeed<T> 
 
 export const addLabel = (feed: { entries: () => unknown[] }) => {
   const count = feed.entries().length;
-  return count > 1 ? t("{count, plural, one {Add # kill to scene} other {Add # kills to scene}}", { count }) : undefined;
+  return count > 1 ? t("{count, plural, one {Add # kill} other {Add # kills}}", { count }) : undefined;
 };
 
 export const feedDrag = <T,>(feed: KillfeedFeed<T>, placement: object) => ({
@@ -133,6 +133,8 @@ export function FeedStage<T>(props: {
 
 /** How tall a kill is drawn in the list. */
 const ROW_PICTURE = 18;
+/** The kill being made by hand. */
+const STAGE_PICTURE = 28;
 
 /** `m:ss`, the way the timeline reads. */
 const clock = (seconds: number) => {
@@ -140,25 +142,58 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
 
-/** One entry as it will look on the video, `ROW_PICTURE` tall; a long one shrinks to fit the row. */
-function EntryPicture<T>(props: { entry: T; draw: (entry: T, scale: number) => Promise<HTMLCanvasElement>; scale: number }) {
+/** Kills are see-through, as over a game; this puts dark behind one, in its own shape, so it reads on a light page. */
+function onDark(picture: HTMLCanvasElement): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  const context = canvas.getContext("2d")!;
+  for (let layer = 0; layer < 4; layer++) context.drawImage(picture, 0, 0);
+  context.globalCompositeOperation = "source-in";
+  context.fillStyle = "#28292b";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.globalCompositeOperation = "source-over";
+  context.drawImage(picture, 0, 0);
+  return canvas;
+}
+
+/** One entry as it will look on the video, `height` tall; a long one shrinks to fit the row. */
+function EntryPicture<T>(props: { entry: T; draw: (entry: T, scale: number) => Promise<HTMLCanvasElement>; scale: number; height: number }) {
   let box!: HTMLSpanElement;
   let version = 0;
   createEffect(() => {
     const entry = plain(props.entry);
     const pixels = Math.min(window.devicePixelRatio || 1, 3);
+    const height = props.height;
     const mine = ++version;
     props
-      .draw(entry, props.scale * ROW_PICTURE * pixels)
-      .then((canvas) => {
+      .draw(entry, props.scale * height * pixels)
+      .then((picture) => {
         if (mine !== version) return;
-        canvas.style.width = `${(canvas.width / canvas.height) * ROW_PICTURE}px`;
+        const canvas = onDark(picture);
+        canvas.style.width = `${(canvas.width / canvas.height) * height}px`;
         canvas.className = "block h-auto max-w-full";
         box.replaceChildren(canvas);
       })
       .catch(() => {});
   });
-  return <span ref={box} class="flex min-w-0 items-center" style={{ "min-height": `${ROW_PICTURE}px` }} />;
+  return <span ref={box} class="flex min-w-0 items-center" style={{ "min-height": `${props.height}px` }} />;
+}
+
+/** Width over height of every game's sample: as narrow as Valorant's goes without cutting its names. */
+const SAMPLE_RATIO = 10.9;
+
+/** A kill to show what a game's killfeed looks like, as wide as its box and the same size for every game. */
+export function SampleKill<T>(props: { entry: T; draw: (entry: T, scale: number, width?: number) => Promise<HTMLCanvasElement>; scale: number }) {
+  const [src, setSrc] = createSignal<string>();
+  onMount(() => {
+    props
+      .draw(props.entry, 1)
+      .then((natural) => props.draw(props.entry, props.scale, natural.height * SAMPLE_RATIO))
+      .then((picture) => setSrc(onDark(picture).toDataURL("image/png")))
+      .catch(() => {});
+  });
+  return <Show when={src()}>{(url) => <img src={url()} alt="" draggable={false} class="pointer-events-none block w-full" />}</Show>;
 }
 
 /**
@@ -197,6 +232,7 @@ export function KillList<T>(props: {
       <For each={props.feed.entries()}>
         {(entry, index) => {
           const expanded = () => index() === props.feed.selected() && props.open;
+          const staged = () => expanded() && !timed();
           return (
             <div role="listitem" class="flex flex-col rounded-md transition-colors" classList={{ "bg-accent": expanded(), "bg-accent/50": !expanded() }}>
               <button
@@ -206,7 +242,8 @@ export function KillList<T>(props: {
                 aria-expanded={expanded()}
                 aria-label={t("Kill {n}", { n: index() + 1 })}
                 title={props.onDragStart ? t("Drag onto the video") : undefined}
-                class="flex h-9 min-w-0 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-accent focus-ring"
+                class="flex min-w-0 items-center gap-2.5 rounded-md px-2 transition-colors hover:bg-accent focus-ring"
+                classList={{ "h-14": staged(), "h-9": !staged() }}
                 onClick={() => pick(index())}
               >
                 <Show when={timed()}>
@@ -215,7 +252,7 @@ export function KillList<T>(props: {
                   </span>
                 </Show>
                 <span class="flex min-w-0 flex-1 overflow-hidden" classList={{ "justify-end": timed(), "justify-center": !timed() }}>
-                  <EntryPicture entry={entry} draw={props.draw} scale={props.scale} />
+                  <EntryPicture entry={entry} draw={props.draw} scale={props.scale} height={staged() ? STAGE_PICTURE : ROW_PICTURE} />
                 </span>
               </button>
               <Show when={expanded()}>
@@ -240,7 +277,7 @@ export function KillList<T>(props: {
       <Show when={count() < MAX_FEED_ENTRIES}>
         <button
           type="button"
-          class="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
+          class="flex h-8 items-center justify-center gap-1 rounded-md bg-accent/50 px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
           onClick={add}
         >
           <Icon name="plus-add" class="size-4" />

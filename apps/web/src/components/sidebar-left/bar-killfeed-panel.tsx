@@ -23,7 +23,7 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag, SampleKill } from "./killfeed-feed";
 import { DEFAULT_PLACEMENT, insertBarKillfeeds, type KillfeedAnimation, type KillfeedLayout, type KillfeedPlacement } from "@/engine/killfeed";
 import { BAR_GAMES, type BarGame } from "@/lib/bar-killfeed-assets";
 import { defaultBarSpec, renderBarKillfeed, usualBarSpec, type BarSpec } from "@/lib/bar-killfeed";
@@ -84,7 +84,7 @@ function createBarKillfeed(game: BarGame): { Panel: Component; Cover: Component 
       setAdding(true);
       try {
         const placed = await insertBarKillfeeds(world, game.id, plain(feed.entries()), { placement, spacing: feed.spacing() });
-        if (!placed.length) toast(t("Nothing to add it to"), { description: t("Open a scene first.") });
+        if (!placed.length) toast(t("Open a project first."));
       } catch (error) {
         toast.error(t("Could not add the killfeed"), { description: (error as Error).message });
       } finally {
@@ -213,36 +213,8 @@ function createBarKillfeed(game: BarGame): { Panel: Component; Cover: Component 
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
   };
 
-  const coverSpec: BarSpec = { ...defaultBarSpec(game), extras: game.coverExtras };
-
-  function Cover() {
-    return (
-      <div class="flex w-full items-center justify-center px-3 py-5" style={{ background: game.coverBackground }}>
-        <Notice spec={coverSpec} />
-      </div>
-    );
-  }
-
-  function Notice(props: { spec: BarSpec }) {
-    const [src, setSrc] = createSignal<string>();
-    let version = 0;
-
-    createEffect(() => {
-      const current = JSON.parse(JSON.stringify(props.spec)) as BarSpec;
-      const mine = ++version;
-      renderBarKillfeed(game, current, 2)
-        .then((picture) => {
-          if (mine === version) setSrc(picture.toDataURL("image/png"));
-        })
-        .catch(() => {});
-    });
-
-    return (
-      <Show when={src()}>
-        {(url) => <img src={url()} alt={t("Killfeed preview")} draggable={false} class="pointer-events-none max-h-full max-w-full object-contain" />}
-      </Show>
-    );
-  }
+  const sample: BarSpec = { killer: "Nova", victim: "Kai", weapon: game.defaultWeapon, extras: game.coverExtras };
+  const Cover = () => <SampleKill entry={sample} draw={(entry, scale, width) => renderBarKillfeed(game, entry, scale, width)} scale={3} />;
 
   return { Panel, Cover };
 }

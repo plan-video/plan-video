@@ -53,7 +53,6 @@ export type BarGame = {
   entryHeight: number;
   coverExtras: string[];
   previewBackground: string;
-  coverBackground: string;
 };
 
 const codFiles = import.meta.glob<string>("../../../../assets/killfeed-codmw3/weapons/*.webp", { eager: true, import: "default", query: "?url" });
@@ -310,8 +309,6 @@ export const BAR_GAMES: BarGame[] = [
     entryHeight: heightOf(codStyle),
     coverExtras: ["Headshot"],
     previewBackground: "radial-gradient(120% 140% at 50% 100%, #2A241C 0%, #100E0C 72%)",
-    coverBackground:
-      "radial-gradient(120% 140% at 80% 0%, #2A241C 0%, #100E0C 72%)",
   },
   {
     id: "pubg",
@@ -332,8 +329,6 @@ export const BAR_GAMES: BarGame[] = [
     entryHeight: heightOf(pubgStyle),
     coverExtras: ["Headshot"],
     previewBackground: "radial-gradient(120% 140% at 50% 0%, #2A2618 0%, #100E0C 72%)",
-    coverBackground:
-      "radial-gradient(120% 140% at 20% 0%, #2A2618 0%, #100E0C 72%)",
   },
   {
     id: "rust",
@@ -354,8 +349,6 @@ export const BAR_GAMES: BarGame[] = [
     entryHeight: heightOf(rustStyle),
     coverExtras: ["Head"],
     previewBackground: "radial-gradient(120% 140% at 50% 0%, #2C221C 0%, #120E0C 72%)",
-    coverBackground:
-      "radial-gradient(120% 140% at 20% 0%, #2C221C 0%, #120E0C 72%)",
   },
 ];
 

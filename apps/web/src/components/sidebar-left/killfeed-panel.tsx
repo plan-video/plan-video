@@ -5,9 +5,11 @@
 import { For, Show, createContext, createEffect, createSignal, useContext } from "solid-js";
 import { createStore } from "solid-js/store";
 import { toast } from "somoto";
+import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import { useWorld } from "@plan.video/koota-solid";
 import { getActiveEntity, isScene } from "@plan.video/runtime";
 
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import {
   AddButton,
@@ -16,16 +18,14 @@ import {
   PickRow,
   PictureList,
   Row,
-  Section,
   Segmented,
   Stepper,
-  SwapButton,
   Toggle,
   ToggleGrid,
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, EffectToggles, feedDrag, KillList } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, feedDrag, KillList, SampleKill } from "./killfeed-feed";
 import { PopoverTrigger } from "@/components/ui/popover";
 import {
   DEFAULT_PLACEMENT,
@@ -54,7 +54,7 @@ export const KILLFEED_DRAG_TYPE = "application/x-plan-killfeed";
 export type FeedKill = KillfeedSpec & { at?: number };
 
 /** Kept across tab switches, so the next kill starts from the last one. */
-const feed = createKillfeedFeed<FeedKill>(structuredClone(DEFAULT_KILLFEED));
+const feed = createKillfeedFeed<FeedKill>({ ...structuredClone(DEFAULT_KILLFEED), killer: { agent: "Jett", name: "Jett" }, victim: { agent: "Omen", name: "Omen" } });
 const [placement, setPlacement] = createStore<KillfeedPlacement>(structuredClone(DEFAULT_PLACEMENT));
 /** Whether the picked kill shows its settings; kills found in a video start folded, so the whole list shows. */
 const [open, setOpen] = createSignal(true);
@@ -168,7 +168,7 @@ export function KillfeedPanel() {
     try {
       const entries = plain(feed.entries()).map(shown);
       const placed = await insertKillfeeds(world, entries, { placement, spacing: feed.spacing(), starts: entries.map((entry) => entry.at), centered: timed() });
-      if (!placed.length) toast(t("Nothing to add it to"), { description: t("Open a scene first.") });
+      if (!placed.length) toast(t("Open a project first."));
     } catch (error) {
       toast.error(t("Could not add the killfeed"), { description: (error as Error).message });
     } finally {
@@ -180,10 +180,10 @@ export function KillfeedPanel() {
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col gap-5 px-3 pb-4 pt-3">
-          <div class="flex flex-col gap-3">
-            <FindKills />
-            <Show when={timed()}>
-              <p class="px-0.5 text-xs text-muted-foreground">{foundLabel()}</p>
+          <FindKills />
+          <div class="flex flex-col gap-2">
+            <Show when={!timed()}>
+              <h3 class="text-xs text-muted-foreground">{t("Or make it yourself")}</h3>
             </Show>
             <KillList
               feed={feed}
@@ -232,6 +232,7 @@ export function KillFields(props: { feed: Feed<FeedKill>; names?: () => NameShow
   const spec = () => props.feed.spec();
   const setSpec = props.feed.set;
   const [picking, setPicking] = createSignal<Role | null>(null);
+  let players: HTMLDivElement | undefined;
   const killType = (): KillType => (spec().suicide ? "self" : spec().enemyKill ? "enemy" : "team");
   const setKillType = (type: KillType) => setSpec({ suicide: type === "self", enemyKill: type === "enemy" });
 
@@ -256,56 +257,57 @@ export function KillFields(props: { feed: Feed<FeedKill>; names?: () => NameShow
 
   return (
     <KillEditing.Provider value={{ feed: props.feed, names: () => props.names?.() ?? "players" }}>
-      <Section label={t("Kill")}>
-        <Segmented options={KILL_TYPES} value={killType()} onChange={setKillType} label={t("Kill")} />
-      </Section>
-
-      <Section label={t("Players")} action={<Show when={!spec().suicide}><SwapButton onClick={swap} /></Show>}>
-        <div class="flex flex-col gap-1.5">
-          <PlayerRow
-            role="killer"
-            label={spec().suicide ? t("Player") : t("Killer")}
-            player={spec().killer}
-            open={picking() === "killer"}
-            onOpenChange={(open) => setPicking(open ? "killer" : null)}
-            onChange={(player) => changePlayer("killer", player)}
+      <div ref={players} class="flex items-center gap-1.5">
+        <PlayerCell
+          role="killer"
+          label={spec().suicide ? t("Player") : t("Killer")}
+          player={spec().killer}
+          anchor={() => players}
+          open={picking() === "killer"}
+          onOpenChange={(open) => setPicking(open ? "killer" : null)}
+          onChange={(player) => changePlayer("killer", player)}
+        />
+        <Show when={!spec().suicide}>
+          <button
+            type="button"
+            aria-label={t("Swap")}
+            title={t("Swap")}
+            class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
+            onClick={swap}
+          >
+            <Icon name="switch-flip" class="size-4" />
+          </button>
+          <PlayerCell
+            role="victim"
+            label={t("Victim")}
+            player={spec().victim}
+            anchor={() => players}
+            open={picking() === "victim"}
+            onOpenChange={(open) => setPicking(open ? "victim" : null)}
+            onChange={(player) => changePlayer("victim", player)}
           />
-          <Show when={!spec().suicide}>
-            <PlayerRow
-              role="victim"
-              label={t("Victim")}
-              player={spec().victim}
-              open={picking() === "victim"}
-              onOpenChange={(open) => setPicking(open ? "victim" : null)}
-              onChange={(player) => changePlayer("victim", player)}
-            />
-          </Show>
-        </div>
-      </Section>
+        </Show>
+      </div>
 
-      <WeaponPick />
+      <div class="flex flex-col gap-1.5">
+        <WeaponPick />
+        <ToggleGrid count={3} across={3}>
+          <Toggle label={t("Headshot")} icon={killfeedUi("headshot")} silhouette on={spec().headshot} onChange={(on) => setSpec("headshot", on)} />
+          <Toggle label={t("Wallbang")} icon={killfeedUi("wallbang")} silhouette on={spec().wallbang} onChange={(on) => setSpec("wallbang", on)} />
+          <Toggle label={t("It's me")} swatch="#E7ED83" on={spec().highlight} onChange={(on) => setSpec("highlight", on)} />
+        </ToggleGrid>
+      </div>
 
-      <ToggleGrid count={3}>
-        <Toggle label={t("Headshot")} icon={killfeedUi("headshot")} on={spec().headshot} onChange={(on) => setSpec("headshot", on)} />
-        <Toggle label={t("Wallbang")} icon={killfeedUi("wallbang")} on={spec().wallbang} onChange={(on) => setSpec("wallbang", on)} />
-        <Toggle label={t("It's me")} swatch="#E7ED83" on={spec().highlight} onChange={(on) => setSpec("highlight", on)} />
-      </ToggleGrid>
-
-      <Row label={t("Kill streak")}>
-        <Stepper label={t("Kill streak")} value={spec().kills} min={1} max={KILLFEED_MAX_KILLS} onChange={(kills) => setSpec("kills", kills)} />
-      </Row>
+      <div class="flex flex-col gap-1.5">
+        <Row label={t("Kill")}>
+          <Segmented options={KILL_TYPES} value={killType()} onChange={setKillType} label={t("Kill")} />
+        </Row>
+        <Row label={t("Kill streak")}>
+          <Stepper label={t("Kill streak")} value={spec().kills} min={1} max={KILLFEED_MAX_KILLS} onChange={(kills) => setSpec("kills", kills)} />
+        </Row>
+      </div>
     </KillEditing.Provider>
   );
-}
-
-/** What the video gave: kills found in it and not since removed. */
-function foundLabel(): string {
-  const found = feed.entries().filter((entry) => entry.at !== undefined);
-  const deaths = found.filter((entry) => entry.enemyKill).length;
-  const count = found.length - deaths;
-  return deaths
-    ? t("Found {count, plural, one {# kill} other {# kills}} and {deaths, plural, one {# death} other {# deaths}}", { count, deaths })
-    : t("{count, plural, one {Found # kill} other {Found # kills}}", { count });
 }
 
 /** Reads the scene's video for your kills and deaths, and fills the feed with them. */
@@ -316,14 +318,14 @@ function FindKills() {
   const find = async () => {
     const scene = getActiveEntity(world);
     if (!scene || !isScene(scene)) {
-      toast(t("Nothing to read"), { description: t("Open a scene first.") });
+      toast(t("No video to read"), { description: t("Add a Valorant clip first.") });
       return;
     }
     setProgress(0);
     try {
       const kills = await findKills(world, scene, setProgress);
       if (!kills) {
-        toast(t("No video to read"), { description: t("Add a Valorant clip to the scene first.") });
+        toast(t("No video to read"), { description: t("Add a Valorant clip first.") });
         return;
       }
       if (!kills.length) {
@@ -349,19 +351,16 @@ function FindKills() {
   };
 
   return (
-    <button
-      type="button"
-      class="flex h-8 w-full min-w-0 items-center justify-center gap-1.5 rounded-md bg-secondary px-2 text-xs text-foreground transition-colors hover:bg-secondary-hover focus-ring disabled:opacity-60"
-      disabled={progress() !== null}
-      onClick={() => void find()}
-    >
+    <Button variant={timed() ? "secondary" : "default"} class="h-8 w-full min-w-0 gap-1 disabled:opacity-90" disabled={progress() !== null} onClick={() => void find()}>
       <Icon name={progress() === null ? "search" : "spinner-loader"} class={cx("-ml-1 size-5 shrink-0", progress() !== null && "animate-spin")} />
       <span class="min-w-0 truncate tabular-nums">
-        {progress() === null
-          ? t("Find kills in the video")
-          : t("Reading the video… {percent}%", { percent: Math.round((progress() ?? 0) * 100) })}
+        {progress() !== null
+          ? t("Reading the video… {percent}%", { percent: Math.round((progress() ?? 0) * 100) })
+          : timed()
+            ? t("Detect kills again")
+            : t("Auto-detect kills")}
       </span>
-    </button>
+    </Button>
   );
 }
 
@@ -384,17 +383,24 @@ export function KillfeedCover() {
   );
 }
 
-function PlayerRow(props: {
+const SAMPLE: KillfeedSpec = { ...DEFAULT_KILLFEED, highlight: false, headshot: true, weapon: "weapons/Spectre.png", killer: { agent: "Jett", name: "Jett" }, victim: { agent: "Omen", name: "Omen" } };
+
+/** The kill alone, for the editor's Library. */
+export const KillfeedSample = () => <SampleKill entry={SAMPLE} draw={renderKillfeed} scale={1} />;
+
+/** One side of the kill, facing the other as in the feed; the face picks the agent. */
+function PlayerCell(props: {
   role: Role;
   label: string;
   player: KillfeedPlayer;
+  anchor: () => HTMLElement | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChange: (player: KillfeedPlayer) => void;
 }) {
   const { feed: editing, names: shownNames } = useKillEditing();
   const agent = () => killfeedAgent(props.player.agent);
-  let row: HTMLDivElement | undefined;
+  const mirrored = () => props.role === "victim";
 
   const choose = (name: string) => {
     const next = killfeedAgent(name);
@@ -409,43 +415,44 @@ function PlayerRow(props: {
     <PickPanel
       open={props.open}
       onOpenChange={props.onOpenChange}
-      anchor={() => row}
+      anchor={props.anchor}
       trigger={
-        <div ref={row} class="flex h-10 items-center gap-2 rounded-md bg-input px-1 focus-within:ring-1 focus-within:ring-ring">
+        <div
+          class="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-md bg-input p-1 focus-within:ring-1 focus-within:ring-ring"
+          classList={{ "flex-row-reverse text-right": mirrored() }}
+        >
           <PopoverTrigger
             as="button"
             type="button"
-            aria-label={props.role === "victim" ? t("Choose the victim's agent") : editing.spec().suicide ? t("Choose the player's agent") : t("Choose the killer's agent")}
-            title={agent()?.name ?? props.player.agent}
-            class="relative size-8 shrink-0 overflow-hidden rounded-[5px] focus-ring"
-            style={{ "box-shadow": `inset 0 0 0 1.5px ${roleColor(editing.spec(), props.role)}` }}
+            aria-label={mirrored() ? t("Choose the victim's agent") : editing.spec().suicide ? t("Choose the player's agent") : t("Choose the killer's agent")}
+            title={t("Choose agent")}
+            class="group relative size-10 shrink-0 rounded-[5px] focus-ring"
           >
             <Show when={agent()}>
-              {(current) => <img src={current().icon} alt="" draggable={false} class="size-full object-cover object-top" />}
+              {(current) => <img src={current().icon} alt="" draggable={false} class="size-full rounded-[5px] object-cover object-top" />}
             </Show>
+            {/* Over the picture, which would paint over a ring on the button itself. */}
+            <span class="pointer-events-none absolute inset-0 rounded-[5px]" style={{ "box-shadow": `inset 0 0 0 1.5px ${roleColor(editing.spec(), props.role)}` }} />
+            <span class="absolute right-0.5 bottom-0.5 grid size-3.5 place-items-center rounded-[3px] bg-black/75 text-white">
+              <ChevronDownIcon class="size-3" />
+            </span>
           </PopoverTrigger>
-          <span class="w-11 shrink-0 truncate text-xs font-450" style={{ color: roleColor(editing.spec(), props.role) }}>
-            {props.label}
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="truncate text-xxs font-450" style={{ color: roleColor(editing.spec(), props.role) }}>
+              {props.label}
+            </span>
+            <input
+              type="text"
+              value={shownNames() === "agents" ? agentLabel(props.player) : props.player.name}
+              disabled={shownNames() === "agents"}
+              placeholder={t("Player name")}
+              aria-label={t("{role} name", { role: props.label })}
+              onInput={(event) => props.onChange({ ...props.player, name: event.currentTarget.value })}
+              onKeyDown={(event) => event.stopPropagation()}
+              class="h-5 w-full min-w-0 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground disabled:text-muted-foreground"
+              classList={{ "text-right": mirrored() }}
+            />
           </span>
-          <input
-            type="text"
-            value={shownNames() === "agents" ? agentLabel(props.player) : props.player.name}
-            disabled={shownNames() === "agents"}
-            placeholder={t("Player name")}
-            aria-label={t("{role} name", { role: props.label })}
-            onInput={(event) => props.onChange({ ...props.player, name: event.currentTarget.value })}
-            onKeyDown={(event) => event.stopPropagation()}
-            class="h-full min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground disabled:text-muted-foreground"
-          />
-          <PopoverTrigger
-            as="button"
-            type="button"
-            aria-label={t("Choose agent")}
-            title={t("Choose agent")}
-            class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
-          >
-            <Icon name="chevron-down" class={props.open ? "rotate-180 transition-transform" : "transition-transform"} />
-          </PopoverTrigger>
         </div>
       }
     >
@@ -475,7 +482,16 @@ function WeaponPick() {
         ];
 
   return (
-    <PickRow label={t("Weapon")} value={selected()?.label ?? t("None")} title={t("Choose weapon")}>
+    <PickRow
+      label={t("Weapon")}
+      value={selected()?.label ?? t("None")}
+      title={t("Choose weapon")}
+      picture={
+        <Show when={selected()}>
+          {(weapon) => <img src={weapon().url} alt="" draggable={false} class="h-4 max-w-20 shrink-0 object-contain invert dark:invert-0" classList={{ "-scale-x-100": weapon().group === "weapons" }} />}
+        </Show>
+      }
+    >
       {(close) => {
         // Opens on the side the picked weapon is on.
         setTab(selected()?.group === "abilities" ? "abilities" : "weapons");

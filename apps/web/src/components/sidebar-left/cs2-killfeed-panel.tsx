@@ -23,7 +23,7 @@ import {
   WeaponGrid,
   WeaponTile,
 } from "./extension-ui";
-import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag } from "./killfeed-feed";
+import { addLabel, createKillfeedFeed, EffectToggles, FeedField, FeedStage, feedDrag, SampleKill } from "./killfeed-feed";
 import {
   DEFAULT_PLACEMENT,
   insertCs2Killfeeds,
@@ -87,7 +87,7 @@ export function Cs2KillfeedPanel() {
     setAdding(true);
     try {
       const placed = await insertCs2Killfeeds(world, plain(feed.entries()), { placement, spacing: feed.spacing() });
-      if (!placed.length) toast(t("Nothing to add it to"), { description: t("Open a scene first.") });
+      if (!placed.length) toast(t("Open a project first."));
     } catch (error) {
       toast.error(t("Could not add the killfeed"), { description: (error as Error).message });
     } finally {
@@ -191,21 +191,9 @@ const handleDragStart = (event: DragEvent) => {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
 };
 
-const COVER_KILLFEED: Cs2KillfeedSpec = { ...DEFAULT_CS2_KILLFEED, extras: ["headshot"] };
+const SAMPLE: Cs2KillfeedSpec = { ...DEFAULT_CS2_KILLFEED, killer: "Nova", victim: "Kai", side: "t", extras: ["headshot"] };
 
-export function Cs2KillfeedCover() {
-  return (
-    <div
-      class="flex w-full items-center justify-center px-3 py-5"
-      style={{
-        background:
-          "radial-gradient(120% 140% at 20% 0%, #1C3328 0%, #0C100E 72%)",
-      }}
-    >
-      <Cs2Preview spec={COVER_KILLFEED} />
-    </div>
-  );
-}
+export const Cs2KillfeedCover = () => <SampleKill entry={SAMPLE} draw={renderCs2Killfeed} scale={3} />;
 
 function WeaponSection() {
   const [group, setGroup] = createSignal<Cs2WeaponGroup>(cs2Weapon(spec().weapon)?.group ?? "rifles");
@@ -247,26 +235,5 @@ function WeaponSection() {
         </For>
       </WeaponGrid>
     </Section>
-  );
-}
-
-function Cs2Preview(props: { spec: Cs2KillfeedSpec }) {
-  const [src, setSrc] = createSignal<string>();
-  let version = 0;
-
-  createEffect(() => {
-    const current = JSON.parse(JSON.stringify(props.spec)) as Cs2KillfeedSpec;
-    const mine = ++version;
-    renderCs2Killfeed(current, 2)
-      .then((picture) => {
-        if (mine === version) setSrc(picture.toDataURL("image/png"));
-      })
-      .catch(() => {});
-  });
-
-  return (
-    <Show when={src()}>
-      {(url) => <img src={url()} alt={t("Killfeed preview")} draggable={false} class="pointer-events-none max-h-full max-w-full object-contain" />}
-    </Show>
   );
 }

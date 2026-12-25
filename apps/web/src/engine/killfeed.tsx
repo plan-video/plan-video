@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Animation, ImagePaint, Keyframe, KeyframeTrack, Rect, ShaderPaint, authoredElement } from '@plan.video/reconciler';
-import { Computed, FrameRate, getActiveEntity, getEntityChildren, getNextName, isScene, Library, Source, store } from '@plan.video/runtime';
+import { Computed, FrameRate, getActiveEntity, getEntityChildren, getNextName, isScene, Library, store } from '@plan.video/runtime';
 
 import { barGame } from '@/lib/bar-killfeed-assets';
 import { barKillfeedFileName, renderBarKillfeed, usualBarSpec, type BarSpec } from '@/lib/bar-killfeed';
@@ -16,6 +16,7 @@ import { drawEvenFeed, KILL_SHINE_WGSL, VIBRATE_SECONDS } from '@/lib/killfeed-f
 import { importFiles } from './asset-actions';
 import { KILLFEED_FOLDER, killfeedUnit, PICTURE_SCALE } from './killfeed-picture';
 import { getDocumentEditor } from './editor';
+import { insertTarget } from './new-scene';
 
 import type { Easing } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
@@ -158,9 +159,9 @@ function columnRatio(world: World, options: InsertKillfeedOptions, stackName: st
 
 // All inserted in one go, so the whole feed is one undo step.
 async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElement; fileName: string; flash?: boolean }[], options: InsertKillfeedOptions): Promise<Entity[]> {
-	const parent = options.parent ?? getActiveEntity(world);
+	const target = insertTarget(world, options.parent);
 	const library = world.get(Library);
-	if (!parent || !isScene(parent) || !parent.get(Source)?.value || !library || !pictures.length) return [];
+	if (!library || !pictures.length) return [];
 
 	const placement = { ...DEFAULT_PLACEMENT, ...options.placement };
 	const assets = [];
@@ -174,15 +175,15 @@ async function commitKillfeeds(world: World, pictures: { drawn: HTMLCanvasElemen
 		assets.push(asset);
 	}
 
-	const computed = store(world, Computed);
-	const sceneWidth = computed.width[parent.id()] ?? 1080;
-	const sceneHeight = computed.height[parent.id()] ?? 1920;
+	const parent = target.scene();
+	if (!parent) return [];
+	const { width: sceneWidth, height: sceneHeight } = target.size;
 	const unit = killfeedUnit(sceneWidth, sceneHeight);
 	const top = (options.top ?? TOP) * unit;
 	const bottom = (options.bottom ?? TOP) * unit;
 	const stackName = options.stackName ?? KILLFEED_NAME;
 	const spacing = Math.max(0, options.spacing ?? 0);
-	const first = Math.max(0, computed.localTimeInSeconds[parent.id()] ?? 0);
+	const first = target.start;
 
 	const editor = getDocumentEditor(world);
 	const animation = placement.animation;
