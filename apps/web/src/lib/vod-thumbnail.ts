@@ -37,6 +37,9 @@ export type ThumbCharacters = Partial<Record<CharacterPiece, ThumbCharacter>>;
 
 export type ThumbDesign = {
   version: 2;
+  /** Unset on the built-in design; see VodSettings.made. */
+  id?: string;
+  name?: string;
   /** The big slanted word; may hold {title}, {game}, {date}, {part} and {channel}. */
   big: string;
   /** The wide line above it. */
@@ -308,37 +311,54 @@ export const thumbOf = (saved: unknown, templates: readonly PsdTemplate[] = [], 
 export const builtinOf = (settings: Pick<VodSettings, "thumbnail" | "builtin">): ThumbDesign =>
   designOf(settings.builtin ?? (settings.thumbnail && !isPsd(settings.thumbnail) ? settings.thumbnail : undefined));
 
-type ThumbSettings = Pick<VodSettings, "thumbnail" | "templates" | "builtin" | "designs">;
+type ThumbSettings = Pick<VodSettings, "thumbnail" | "templates" | "builtin" | "made" | "designs">;
 
 /** The built-in design's place among a channel's designs, beside its templates' ids. */
 export const BUILTIN = "builtin";
 
-export const designIdOf = (design: VodThumb) => (isPsd(design) ? design.template.id : BUILTIN);
+export const designIdOf = (design: VodThumb) => (isPsd(design) ? design.template.id : (design.id ?? BUILTIN));
 
-export const designName = (design: VodThumb) => (isPsd(design) ? design.template.name : t("Built-in"));
+export const designName = (design: VodThumb) => (isPsd(design) ? design.template.name : design.name || t("Built-in"));
 
-/** Every design a channel has, the built-in one first, each as it was last set up. */
+const madeOf = (settings: ThumbSettings): ThumbDesign[] => (settings.made ?? []).filter((one) => !!one?.id).map(designOf);
+
+/** Every design a channel has, the built-in one first, then the person's own and their Photoshop templates, each as it was last set up. */
 export function designsOf(settings: ThumbSettings): { id: string; design: VodThumb }[] {
   const templates = templatesOf(settings.templates);
   return [
     { id: BUILTIN, design: builtinOf(settings) },
+    ...madeOf(settings).map((design) => ({ id: design.id!, design })),
     ...templates.map((template) => ({ id: template.id, design: psdDesignOf(settings.designs?.[template.id], templates) ?? freshPsd(template) })),
   ];
 }
 
 /** The settings that keep `design` as its template is set up, for videos to start from. */
 export function keepDesign(settings: ThumbSettings, design: VodThumb): Partial<VodSettings> {
-  return isPsd(design) ? { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } } : { builtin: design };
+  if (isPsd(design)) return { designs: { ...settings.designs, [design.template.id]: savedPsd(design) } };
+  return design.id ? { made: madeOf(settings).map((one) => (one.id === design.id ? design : one)) } : { builtin: design };
 }
 
-/** The design a video's thumbnail is made from once Template is picked for it: the newest template, else the built-in one. */
+/** The settings with a design of its own started from `design`, and its id. */
+export function copyDesign(settings: ThumbSettings, design: VodThumb, name: string): { id: string; patch: Partial<VodSettings> } {
+  const id = crypto.randomUUID();
+  if (!isPsd(design)) return { id, patch: { made: [...madeOf(settings), { ...design, id, name }] } };
+  const template = { ...design.template, id, name };
+  return { id, patch: { templates: [...templatesOf(settings.templates), template], designs: { ...settings.designs, [id]: savedPsd({ ...design, template }) } } };
+}
+
+export function renameDesign(settings: ThumbSettings, design: VodThumb, name: string): Partial<VodSettings> {
+  if (!isPsd(design)) return keepDesign(settings, { ...design, name });
+  return { templates: templatesOf(settings.templates).map((one) => (one.id === design.template.id ? { ...one, name } : one)) };
+}
+
+/** The design a video's thumbnail is made from once Template is picked for it: the newest Photoshop template, else the newest of the person's own, else the built-in one. */
 export const starterOf = (settings: ThumbSettings): VodThumb => designsOf(settings).at(-1)!.design;
 
-/** The settings without template `id` and its set-up. */
+/** The settings without the template or design `id` and its set-up. */
 export function dropTemplate(settings: ThumbSettings, id: string): Partial<VodSettings> {
   const designs = { ...settings.designs };
   delete designs[id];
-  return { templates: templatesOf(settings.templates).filter((one) => one.id !== id), designs };
+  return { templates: templatesOf(settings.templates).filter((one) => one.id !== id), made: madeOf(settings).filter((one) => one.id !== id), designs };
 }
 
 export const photosOf = (pictures: readonly ThumbPicture[] | undefined) => (pictures ?? []).filter((one) => one.role !== "left");
@@ -777,8 +797,7 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   const flipped = (piece: ThumbPiece) => design.flipped.includes(piece);
 
   const photoBox = face ? standing(face, boxOf("photo")) : boxOf("photo");
-  // A split background already has the person on it, so only a photo gets a glow there.
-  if (face || !design.split) {
+  if (face) {
     const glow = context.createRadialGradient(photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, 30, photoBox.x + photoBox.w / 2, photoBox.y + photoBox.h * 0.7, photoBox.w * 0.95);
     glow.addColorStop(0, alpha(color, 0.85));
     glow.addColorStop(0.5, alpha(color, 0.3));

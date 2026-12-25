@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, designsOf, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, freePiece, gameOf, isLight, keptOn, peekOf, photoFor, pieceOf, withoutPiece, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, copyDesign, designName, designsOf, renameDesign, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, freePiece, gameOf, isLight, keptOn, peekOf, photoFor, pieceOf, withoutPiece, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -96,6 +96,41 @@ describe("a channel's designs", () => {
     const dropped = apply(settings, dropTemplate(settings, "lfl"));
     expect(designsOf(dropped).map(({ id }) => id)).toEqual([BUILTIN, "scrim"]);
     expect(dropTemplate(settings, "lfl").designs).toEqual({});
+  });
+
+  it("keeps several of its own beside the built-in one, each changed, renamed and removed alone", () => {
+    let settings = { builtin } as object;
+    const first = copyDesign(settings, builtin, "Ranked");
+    settings = apply(settings, first.patch);
+    const second = copyDesign(settings, defaultDesign(), "Reacts");
+    settings = apply(settings, second.patch);
+    const at = (id: string) => designsOf(settings).find((one) => one.id === id)!.design;
+    settings = apply(settings, keepDesign(settings, { ...at(first.id), big: "RANKED" } as typeof builtin));
+    settings = apply(settings, renameDesign(settings, at(second.id), "News"));
+    settings = apply(settings, renameDesign(settings, at(BUILTIN), "Main"));
+    expect(designsOf(settings).map(({ id, design }) => [id, designName(design), "big" in design && design.big])).toEqual([[BUILTIN, "Main", "GG"], [first.id, "Ranked", "RANKED"], [second.id, "News", "{game}"]]);
+    expect(starterOf(settings)).toEqual(at(second.id));
+    settings = apply(settings, dropTemplate(settings, first.id));
+    expect(designsOf(settings).map(({ id }) => id)).toEqual([BUILTIN, second.id]);
+  });
+
+  it("copies a Photoshop template with its set-up, which then changes apart from the first's", () => {
+    let settings = { templates: [lfl], builtin } as object;
+    settings = apply(settings, keepDesign(settings, { ...freshPsd(lfl), words: { Title: "LFL" } }));
+    const { id, patch } = copyDesign(settings, designsOf(settings)[1].design, "LFL copy");
+    settings = apply(settings, patch);
+    const copy = designsOf(settings)[2].design as ReturnType<typeof freshPsd>;
+    settings = apply(settings, keepDesign(settings, { ...copy, words: { Title: "FINAL" } }));
+    settings = apply(settings, renameDesign(settings, designsOf(settings)[2].design, "Final"));
+    expect(designsOf(settings).slice(1).map((one) => [one.id, designName(one.design), "words" in one.design && one.design.words])).toEqual([["lfl", "LFL", { Title: "LFL" }], [id, "Final", { Title: "FINAL" }]]);
+  });
+
+  it("doesn't bring back a design removed while a change to it waited to be saved", () => {
+    const { id, patch } = copyDesign({ builtin }, builtin, "Ranked");
+    const settings = apply({ builtin }, patch);
+    const held = designsOf(settings).find((one) => one.id === id)!.design;
+    const dropped = apply(settings, dropTemplate(settings, id));
+    expect(designsOf(apply(dropped, keepDesign(dropped, held))).map((one) => one.id)).toEqual([BUILTIN]);
   });
 });
 
