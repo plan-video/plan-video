@@ -5,36 +5,36 @@
 import { useSearchParams } from "@solidjs/router";
 import Clapperboard from "lucide-solid/icons/clapperboard";
 import Link2 from "lucide-solid/icons/link";
-import Scissors from "lucide-solid/icons/scissors";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Upload from "lucide-solid/icons/upload";
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 
 import { allPosts, eventsInDays } from "@/components/calendar/store";
 import { PostLogos } from "@/components/calendar/post-logos";
-import { PLATFORMS, colorHex, formatDayParts, localDateKey, shiftDay } from "@/components/calendar/utils";
+import { PLATFORMS, formatDayParts, localDateKey, shiftDay } from "@/components/calendar/utils";
 import type { CalendarEvent, StoredEvent } from "@/components/calendar/types";
+import { ClipPicker } from "@/components/clips/clip-picker";
+import { StoryboardThumb } from "@/components/clips/storyboard-thumb";
 import { SourceMark } from "@/components/clips/source-mark";
 import { linkSource } from "@/components/clips/sources";
 import { UPLOAD_ACCEPT, handOffUploads } from "@/lib/handed-uploads";
-import { DashboardProjectThumbnail } from "@/components/dashboard/shared";
+import { CardAction, DashboardProjectThumbnail, EachProject } from "@/components/dashboard/shared";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { awaitingApproval } from "@/lib/approval-state";
-import { isChat } from "@/lib/clip-chat";
-import { loadStreams, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
-import { isUploads } from "@/lib/clip-uploads";
+import { isChat, videoOf } from "@/lib/clip-chat";
+import { isUntouched, loadStreams, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { isUploads, needsVideo } from "@/lib/clip-uploads";
 import { cx } from "@/lib/cva";
-import { intlLocale, t } from "@/lib/i18n";
+import { intlLocale, rich, t } from "@/lib/i18n";
 import { socialConnections } from "@/lib/social-connections";
-import { clockAt, dayKeyAt, momentOf } from "@/lib/time-zone";
+import { quietTitle, streamPicture } from "@/lib/stream-clips";
+import { momentOf } from "@/lib/time-zone";
 import type { ProjectRecord } from "@/projects";
 import { deliveriesOf, hasFailed, isGoingOut } from "@/components/publish/publisher";
-import { nextQueueTimes } from "@/components/publish/queue";
-import { useQueueSlots } from "@/components/publish/queue-slots";
 
 import "./home-view.css";
 
@@ -50,12 +50,13 @@ type Props = {
   onNewProject(): void;
 };
 
-const CARD = "rounded-[14px] bg-(--plane-layer-1) shadow-[inset_0_0_0_1px_var(--plane-border-subtle)]";
-const SECTION_TITLE = "text-[14px] leading-5 font-semibold text-(--plane-text-primary)";
+const NAME = "truncate text-sm leading-[18px] font-medium text-(--plane-text-primary)";
+const FACTS = "truncate text-xs leading-4 text-(--plane-text-tertiary)";
+const ROW = "flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring";
 const ROW_BUTTON =
-  "inline-flex h-[30px] shrink-0 items-center rounded-lg bg-(--plane-layer-2) px-3 text-[13px] font-medium text-(--plane-text-primary) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring";
+  "inline-flex h-7 shrink-0 items-center rounded-md bg-(--plane-layer-2) px-2.5 text-sm font-medium text-(--plane-text-primary) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring";
 const PILL =
-  "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-(--plane-text-tertiary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring";
+  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-(--plane-text-tertiary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring";
 
 const momentOfEvent = (event: Pick<CalendarEvent, "day" | "start" | "allDay">) => momentOf(event.day, event.allDay ? "00:00" : event.start)?.getTime() ?? 0;
 
@@ -66,78 +67,55 @@ function useNow() {
   return now;
 }
 
-function SectionHead(props: { title: string; action?: { label: string; onClick(): void } }) {
+/** One of the page's sections: its title, a way to see more, and what's in it. */
+function Panel(props: { title: string; action?: { label: string; onClick(): void }; children: JSX.Element }) {
   return (
-    <div class="mb-3 flex items-center justify-between">
-      <h2 class={SECTION_TITLE}>{props.title}</h2>
-      <Show when={props.action}>
-        {(action) => (
-          <button
-            type="button"
-            class="-mr-1 inline-flex items-center gap-0.5 rounded-md py-0.5 pr-1 pl-1.5 text-[13px] text-(--plane-text-tertiary) outline-none hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring"
-            onClick={() => action().onClick()}
-          >
-            {action().label}
-            <PlaneIcon name="chevron-right" class="size-3.5" />
-          </button>
-        )}
-      </Show>
-    </div>
-  );
-}
-
-/** A post with no picture shows its calendar's colour instead. */
-function Thumb(props: { src?: string; color?: string; class?: string }) {
-  return (
-    <span
-      class={cx("block shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)]", props.class)}
-      style={!props.src && props.color ? { "background-color": `color-mix(in oklch, ${colorHex(props.color)} 30%, var(--plane-layer-2))` } : undefined}
-    >
-      <Show when={props.src}>{(src) => <img src={src()} alt="" draggable={false} class="size-full object-cover" />}</Show>
-    </span>
-  );
-}
-
-function Panel(props: { title: string; action: { label: string; onClick(): void }; children: JSX.Element }) {
-  return (
-    <section class="flex min-w-0 flex-col">
-      <SectionHead title={props.title} action={props.action} />
-      <div class={cx(CARD, "flex min-h-[180px] flex-1 flex-col p-1.5")}>{props.children}</div>
+    <section class="flex min-w-0 flex-col rounded-lg bg-(--plane-surface-1)">
+      <div class="flex h-10 shrink-0 items-center gap-3 pr-1.5 pl-3.5">
+        <h2 class="text-sm font-semibold text-(--plane-text-primary)">{props.title}</h2>
+        <Show when={props.action}>
+          {(action) => (
+            <button
+              type="button"
+              class="ml-auto inline-flex h-7 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-(--plane-text-tertiary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring"
+              onClick={() => action().onClick()}
+            >
+              {action().label}
+              <PlaneIcon name="chevron-right" class="size-3.5" />
+            </button>
+          )}
+        </Show>
+      </div>
+      {props.children}
     </section>
   );
 }
 
-/** An empty list drawn faded, with the one thing that fills it. */
-function Faded(props: { line: string; action: { label: string; onClick(): void }; portrait?: boolean }) {
+function Thumb(props: { src: string; class?: string }) {
   return (
-    <div class="relative flex-1">
-      <div aria-hidden="true" class="pointer-events-none flex flex-col opacity-50 [mask-image:linear-gradient(to_bottom,black,transparent)]">
-        <For each={[72, 56, 64]}>
-          {(width) => (
-            <div class="flex items-center gap-3 px-2 py-1.5">
-              <span class={cx("h-11 shrink-0 rounded-[6px] bg-(--plane-layer-3)", props.portrait ? "w-[33px]" : "w-[70px]")} />
-              <span class="flex flex-1 flex-col gap-2">
-                <i class="h-2 rounded-full bg-(--plane-layer-3)" style={{ width: `${width}%` }} />
-                <i class="h-2 w-1/4 rounded-full bg-(--plane-layer-3)" />
-              </span>
-            </div>
-          )}
-        </For>
-      </div>
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
-        <p class="text-[13px] text-(--plane-text-secondary)">{props.line}</p>
-        <button type="button" class={ROW_BUTTON} onClick={() => props.action.onClick()}>
-          {props.action.label}
-        </button>
-      </div>
-    </div>
+    <span class={cx("block shrink-0 overflow-hidden rounded-md bg-(--plane-layer-3) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)]", props.class)}>
+      <img src={props.src} alt="" draggable={false} class="size-full object-cover" />
+    </span>
+  );
+}
+
+function NextLine(props: { onClick(): void; children: JSX.Element }) {
+  return (
+    <button
+      type="button"
+      class="flex min-h-8 max-w-full items-center gap-2.5 rounded-md px-2.5 py-1 text-left text-sm text-(--plane-text-tertiary) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring"
+      onClick={() => props.onClick()}
+    >
+      {props.children}
+      <PlaneIcon name="chevron-right" class="size-3.5 shrink-0" />
+    </button>
   );
 }
 
 /** A post that can't go out until someone acts: the post itself, what's wrong, and the one button that fixes it. */
 function NeedsRow(props: { post: StoredEvent; line: JSX.Element; action: { label: string; onClick(): void }; danger?: boolean }) {
   return (
-    <div class={cx("flex min-w-0 items-center gap-3 rounded-[14px] py-2 pr-3 pl-2", props.danger ? "dash-home-alert border" : CARD)}>
+    <div class={cx("flex min-w-0 items-center gap-3 rounded-md py-2 pr-3 pl-2", props.danger && "dash-home-alert")}>
       <Show
         when={props.post.thumbnail}
         fallback={
@@ -161,8 +139,8 @@ function NeedsRow(props: { post: StoredEvent; line: JSX.Element; action: { label
         )}
       </Show>
       <span class="ml-1 flex min-w-0 flex-1 flex-col">
-        <span class="truncate text-[14px] leading-5 font-medium text-(--plane-text-primary)">{props.post.title || t("Untitled post")}</span>
-        <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary)">{props.line}</span>
+        <span class={NAME}>{props.post.title || t("Untitled post")}</span>
+        <span class={FACTS}>{props.line}</span>
       </span>
       <PostLogos platforms={props.post.platforms} max={4} class="max-md:hidden" />
       <button type="button" class={ROW_BUTTON} onClick={() => props.action.onClick()}>
@@ -178,7 +156,6 @@ export function DashboardHomeView(props: Props) {
   const auth = useAuth();
   const [, setParams] = useSearchParams();
   const now = useNow();
-  useQueueSlots();
 
   const today = () => localDateKey(new Date(now()));
 
@@ -210,17 +187,8 @@ export function DashboardHomeView(props: Props) {
   const upNext = createMemo(() =>
     eventsInDays(Array.from({ length: 31 }, (_, index) => shiftDay(today(), index)))
       .filter((event) => event.status === "scheduled" && !event.paused && momentOfEvent(event) > now())
-      .sort((a, b) => momentOfEvent(a) - momentOfEvent(b))
-      .slice(0, 3),
+      .sort((a, b) => momentOfEvent(a) - momentOfEvent(b)),
   );
-  // Open Auto-schedule times fill the rows posts don't, so an empty week shows where the next post would go.
-  type NextRow = { post: CalendarEvent; at: number } | { open: { day: string; time: string }; at: number };
-  const nextRows = createMemo((): NextRow[] => {
-    now();
-    const posts = upNext().map((post) => ({ post, at: momentOfEvent(post) }));
-    const open = connected() ? nextQueueTimes(3).map((at) => ({ open: { day: dayKeyAt(at), time: clockAt(at) }, at: at.getTime() })) : [];
-    return [...posts, ...open].sort((a, b) => a.at - b.at).slice(0, 3);
-  });
   const whenLabel = (event: Pick<CalendarEvent, "day" | "start" | "allDay">) => {
     const time = event.allDay ? t("All day") : event.start;
     if (event.day === today()) return t("Today {time}", { time });
@@ -258,31 +226,79 @@ export function DashboardHomeView(props: Props) {
   );
   const recentStreams = () =>
     (streams() ?? [])
-      .filter((stream) => !isUploads(stream.video.id) && !isChat(stream.video.id))
+      .filter((stream) => !isUploads(stream.video.id) && !isChat(stream.video.id) && !isUntouched(stream))
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, 4);
+      .slice(0, 3);
 
-  const readyIn = (stream: ClipStream): ClipEdit[] => stream.clips.filter((clip) => !clip.scheduled && !clip.downloaded);
-  const ready = () => {
-    const list = (streams() ?? []).filter((stream) => !isChat(stream.video.id) && readyIn(stream).length);
-    const first = list[0];
-    return first ? { count: list.reduce((sum, stream) => sum + readyIn(stream).length, 0), stream: first, clip: readyIn(first)[0]! } : undefined;
+  const canPost = (stream: ClipStream, clip: ClipEdit) => !clip.scheduled && !clip.downloaded && !clip.hidden && !needsVideo(videoOf(stream, clip), clip);
+  const readyStreams = createMemo(() =>
+    (streams() ?? [])
+      .filter((stream) => !isChat(stream.video.id))
+      .map((stream) => ({ ...stream, clips: stream.clips.filter((clip) => canPost(stream, clip)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1)) }))
+      .filter((stream) => stream.clips.length)
+      .sort((a, b) => b.updatedAt - a.updatedAt),
+  );
+  const ready = () => readyStreams().flatMap((stream) => stream.clips.map((clip) => ({ stream, clip })));
+  const [picking, setPicking] = createSignal(false);
+
+  const inAWeek = () => shiftDay(today(), 6);
+  const alsoThisWeek = () => upNext().slice(1).filter((post) => post.day <= inAWeek()).length;
+  const goesOut = (post: CalendarEvent) => {
+    const b = (text: JSX.Element) => <span class="font-medium text-(--plane-text-primary) tabular-nums">{text}</span>;
+    if (post.allDay) return rich("Next post: <b>{when}</b>", { b, when: whenLabel(post) });
+    if (post.day === today()) return rich("Next post goes out <b>today at {time}</b>", { b, time: post.start });
+    if (post.day === shiftDay(today(), 1)) return rich("Next post goes out <b>tomorrow at {time}</b>", { b, time: post.start });
+    const { weekdayShort, day } = formatDayParts(post.day);
+    return rich("Next post goes out <b>{day} at {time}</b>", { b, day: `${weekdayShort} ${day}`, time: post.start });
   };
-  const openClip = (stream: ClipStream, clip?: ClipEdit) => setParams({ dashboard: "clips", vod: stream.video.id, clip: clip?.id });
+  /** What's next, in one line under the link box: the next post, else what it takes to have one. */
+  const nextLine = () => {
+    const post = upNext()[0];
+    if (post)
+      return (
+        <NextLine onClick={() => setParams({ dashboard: "calendar", date: post.day, view: undefined })}>
+          <Show when={post.thumbnail}>{(src) => <img src={src()} alt="" draggable={false} class="size-[22px] shrink-0 rounded-md object-cover" />}</Show>
+          <span class="min-w-0">
+            {goesOut(post)}
+            <Show when={alsoThisWeek()}>{(count) => <span class="max-md:hidden"> · {t("{count, plural, one {# more this week} other {# more this week}}", { count: count() })}</span>}</Show>
+          </span>
+          <PostLogos platforms={post.platforms} max={4} size="sm" />
+        </NextLine>
+      );
+    if (!connected()) return <NextLine onClick={() => props.onOpen("connections")}>{t("Connect an account to schedule posts")}</NextLine>;
+    if (!readyStreams().length) return undefined;
+    return (
+      <NextLine onClick={() => setPicking(true)}>
+        <span class="flex shrink-0">
+          <For each={ready().slice(0, 3)}>
+            {({ stream, clip }, index) => (
+              <span class={cx("size-[22px] overflow-hidden rounded-md shadow-[0_0_0_2px_var(--plane-canvas)]", index() && "-ml-[7px]")}>
+                <StoryboardThumb board={videoOf(stream, clip).storyboard} seconds={(clip.start + clip.end) / 2} still={clip.thumb ?? streamPicture(stream.video.poster, 320) ?? undefined} class="-ml-[9px] h-[22px] w-auto rounded-none" />
+              </span>
+            )}
+          </For>
+        </span>
+        <span class="min-w-0">{rich("{count, plural, one {<b># clip</b> is ready to post} other {<b># clips</b> are ready to post}}", { count: ready().length, b: (text) => <span class="font-medium text-(--plane-text-primary)">{text}</span> })}</span>
+      </NextLine>
+    );
+  };
 
+  const hasStreams = () => recentStreams().length > 0;
   const recentProjects = () =>
     props.projects
       .filter((project) => !project.trashedAt)
       .sort((a, b) => parseTimestamp(b.lastOpenedAt) - parseTimestamp(a.lastOpenedAt))
-      .slice(0, 3);
+      .slice(0, 4);
   const ago = (ms: number) => {
     if (!ms) return "";
     const minutes = Math.round((now() - ms) / 60_000);
     const format = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
     if (minutes < 60) return format.format(-Math.max(0, minutes), "minute");
     if (minutes < 60 * 24) return format.format(-Math.round(minutes / 60), "hour");
-    if (minutes < 60 * 24 * 7) return format.format(-Math.round(minutes / 1440), "day");
-    return format.format(-Math.round(minutes / 10080), "week");
+    const days = Math.round((new Date(now()).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86_400_000);
+    if (days < 7) return format.format(-days, "day");
+    if (days < 60) return format.format(-Math.round(days / 7), "week");
+    return format.format(-Math.round(days / 30), "month");
   };
   const length = (seconds: number) => {
     const total = Math.round(seconds / 60);
@@ -291,20 +307,19 @@ export function DashboardHomeView(props: Props) {
     return hours ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
   };
 
-
   return (
-    <div class="dash-home min-h-0 flex-1 overflow-y-auto">
+    <div class="dash-home min-h-0 flex-1 overflow-y-auto bg-(--plane-canvas)">
       <section class="dash-home-hero relative px-8 pt-[clamp(48px,10vh,120px)] max-md:px-4 max-md:pt-10">
         <div class="mx-auto flex max-w-[600px] flex-col items-center text-center">
           <LogoMark class="size-10 text-foreground max-md:size-8" />
           <h1 class="mt-5 text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance text-foreground max-md:mt-4 max-md:text-[28px]">
             {t("What will you make today?")}
           </h1>
-          <p class="dash-home-sub mt-3 text-[15px] leading-6">
-            <Show when={settingUp() && connected()} fallback={t("Find clips in a stream, edit them, and post them everywhere.")}>
-              {t("You're connected. Schedule your first post and it goes out by itself.")}
-            </Show>
-          </p>
+          <Show when={auth.isGuest() || settingUp()}>
+            <p class="dash-home-sub mt-3 text-[15px] leading-6">
+              {settingUp() && connected() ? t("You're connected. Schedule your first post and it goes out by itself.") : t("Find clips in a stream, edit them, and post them everywhere.")}
+            </p>
+          </Show>
           <div class="mt-8 w-full text-left max-md:mt-6">
             <Show when={props.clipsOpen}>
               <form
@@ -333,8 +348,9 @@ export function DashboardHomeView(props: Props) {
                   autocomplete="off"
                   class="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-(--plane-text-placeholder)"
                 />
-                <Button type="submit" class="size-[34px] shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-3) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none" disabled={!link().trim()} aria-label={t("Find clips")} title={t("Find clips")}>
-                  <Icon name="arrow-top" class="size-4" />
+                <Button type="submit" variant={settingUp() && connected() ? "secondary" : "default"} class="h-9 shrink-0 rounded-lg px-3.5 text-sm max-md:size-[34px] max-md:rounded-full max-md:p-0" aria-label={t("Find clips")}>
+                  <span class="max-md:hidden">{t("Find clips")}</span>
+                  <Icon name="arrow-top" class="size-4 md:hidden" />
                 </Button>
               </form>
             </Show>
@@ -362,16 +378,27 @@ export function DashboardHomeView(props: Props) {
                 />
               </Show>
             </div>
+            {/* Its place is kept while the clips are read, so the page doesn't move when they come. */}
+            <div class={cx("mt-5 flex justify-center empty:hidden", streams.loading && !upNext().length && connected() && "h-8 empty:flex")}>{nextLine()}</div>
           </div>
         </div>
       </section>
 
-      <div class="mx-auto flex max-w-[1400px] flex-col gap-9 px-10 pt-5 pb-18 max-md:gap-8 max-md:px-4 max-md:pt-4 max-md:pb-14">
+      <ClipPicker
+        open={picking()}
+        title={t("Pick a clip to post")}
+        streams={readyStreams()}
+        onClose={() => setPicking(false)}
+        onPick={(clip, stream) => {
+          setPicking(false);
+          setParams({ dashboard: "clips", vod: stream.video.id, clip: clip.id });
+        }}
+      />
 
+      <div class="mx-auto flex max-w-[1400px] flex-col gap-2 px-10 pt-5 pb-18 max-md:px-2 max-md:pt-4 max-md:pb-14">
         <Show when={failed().length + waiting().length > 0}>
-          <section>
-            <SectionHead title={t("Needs you")} />
-            <div class="grid grid-cols-2 gap-3 max-[1100px]:grid-cols-1">
+          <Panel title={t("Needs you")}>
+            <div class="grid gap-1.5 px-1.5 pb-1.5 min-[1100px]:grid-cols-2 min-[1100px]:[&>:last-child:nth-child(odd)]:col-span-2">
               <For each={failed().slice(0, 4)}>
                 {(post) => (
                   <NeedsRow
@@ -401,142 +428,79 @@ export function DashboardHomeView(props: Props) {
                 )}
               </For>
             </div>
-          </section>
+          </Panel>
         </Show>
 
-        <section>
-          <SectionHead title={t("Tools")} />
-          <HomeTools clipsOpen={props.clipsOpen} onOpen={props.onOpen} onNewProject={props.onNewProject} />
-        </section>
+        <HomeTools clipsOpen={props.clipsOpen} onOpen={props.onOpen} onNewProject={props.onNewProject} />
 
-        <div class="grid grid-cols-2 gap-6 max-[1100px]:grid-cols-1">
-          <Panel title={t("Up next")} action={{ label: t("View calendar"), onClick: () => props.onOpen("calendar") }}>
-            <Show
-              when={nextRows().length}
-              fallback={
-                <Show
-                  when={connected() && ready()}
+        <div class={cx("grid gap-2", hasStreams() && "min-[1100px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]")}>
+          <Show when={hasStreams()}>
+            <Panel title={t("Recent streams")} action={{ label: t("View all"), onClick: () => props.onOpen("clips") }}>
+              <div class="grid grid-cols-3 gap-2 px-2 pb-3 max-md:auto-cols-[72%] max-md:grid-flow-col max-md:grid-cols-none max-md:overflow-x-auto max-md:[scrollbar-width:none]">
+                <For each={recentStreams()}>
+                  {(stream) => (
+                    <button
+                      type="button"
+                      title={stream.video.title}
+                      class="group flex min-w-0 flex-col gap-2 rounded-md text-left outline-none focus-ring"
+                      onClick={() => setParams({ dashboard: "clips", vod: stream.video.id, clip: undefined })}
+                    >
+                      <span class="relative block aspect-video overflow-hidden rounded-md bg-(--plane-layer-3)">
+                        <Show
+                          when={streamPicture(stream.video.poster, 640)}
+                          fallback={<Show when={stream.video.source}>{(source) => <SourceMark id={source()} class="absolute top-1/2 left-1/2 size-8 -translate-1/2 rounded-lg" />}</Show>}
+                        >
+                          {(poster) => <img src={poster()} alt="" loading="lazy" draggable={false} class="size-full object-cover" />}
+                        </Show>
+                        <Show when={stream.video.seconds > 0}>
+                          <span class="absolute right-1.5 bottom-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] leading-4 font-medium text-white tabular-nums">{length(stream.video.seconds)}</span>
+                        </Show>
+                        <CardAction label={t("Open")} />
+                      </span>
+                      <span class="flex min-w-0 flex-col gap-0.5 px-1.5">
+                        <span class={NAME}>{quietTitle(stream.video.title) || stream.video.channel}</span>
+                        <span class={FACTS}>{[stream.video.channel, t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length }), ago(Date.parse(stream.video.createdAt ?? ""))].filter(Boolean).join(" · ")}</span>
+                      </span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Panel>
+          </Show>
+          <Show when={hasStreams() || recentProjects().length}>
+            <Panel title={t("Recent projects")} action={{ label: t("All projects"), onClick: () => props.onOpen("projects") }}>
+              <div class={cx("grid flex-1 content-start px-1.5 pb-1.5", !hasStreams() && "min-[1100px]:grid-cols-4")}>
+                <EachProject
+                  each={recentProjects()}
                   fallback={
-                    <Faded
-                      portrait
-                      line={connected() ? t("Nothing is scheduled yet.") : t("Connect an account to schedule posts.")}
-                      action={connected() ? { label: t("New post"), onClick: () => props.onOpen("new-post") } : { label: t("Connect an account"), onClick: () => props.onOpen("connections") }}
-                    />
+                    <div class="flex flex-col items-center justify-center gap-3 self-center px-4 pt-4 pb-10 text-center">
+                      <p class="text-xs text-balance text-(--plane-text-tertiary)">{t("Videos you edit show up here.")}</p>
+                      <button type="button" class={ROW_BUTTON} onClick={() => props.onNewProject()}>
+                        {t("Edit a video")}
+                      </button>
+                    </div>
                   }
                 >
-                  {(found) => (
-                    <Faded
-                      portrait
-                      line={t("{count, plural, one {# clip in Clip Studio is ready to post.} other {# clips in Clip Studio are ready to post.}}", { count: found().count })}
-                      action={{ label: t("Schedule one"), onClick: () => openClip(found().stream, found().clip) }}
-                    />
+                  {(project) => (
+                    <button type="button" class={ROW} onClick={() => props.onOpenProject(project())}>
+                      <span class="relative block h-11 w-[78px] shrink-0 overflow-hidden rounded-[6px] bg-(--plane-layer-3)">
+                        <DashboardProjectThumbnail
+                          cover={project().cover}
+                          cacheKey={project().dir}
+                          fallback={<PlaneIcon name="project" class="absolute top-1/2 left-1/2 size-4 -translate-1/2 text-(--plane-text-placeholder)" />}
+                        />
+                      </span>
+                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class={NAME}>{project().displayName}</span>
+                        <span class={cx(FACTS, "first-letter:uppercase")}>{ago(parseTimestamp(project().lastOpenedAt ?? ""))}</span>
+                      </span>
+                    </button>
                   )}
-                </Show>
-              }
-            >
-              <For each={nextRows()}>
-                {(row) =>
-                  "post" in row ? (
-                    <button
-                      type="button"
-                      class="flex w-full items-center gap-3 rounded-[10px] px-2 py-1.5 text-left outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring"
-                      onClick={() => setParams({ dashboard: "calendar", date: row.post.day, view: undefined })}
-                    >
-                      <Thumb src={row.post.thumbnail} color={row.post.color} class="h-11 w-[33px] rounded-[6px]" />
-                      <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="truncate text-[14px] leading-5 font-medium text-(--plane-text-primary)">{row.post.title || t("Untitled post")}</span>
-                        <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary) tabular-nums">{whenLabel(row.post)}</span>
-                      </span>
-                      <PostLogos platforms={row.post.platforms} max={4} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      class="group flex w-full items-center gap-3 rounded-[10px] px-2 py-1.5 text-left outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring"
-                      onClick={() => setParams({ dashboard: "new-post", date: row.open.day, time: row.open.time })}
-                    >
-                      <span class="grid h-11 w-[33px] shrink-0 place-items-center rounded-[6px] border border-dashed border-(--plane-border-strong) text-(--plane-text-placeholder) group-hover:text-(--plane-text-secondary)">
-                        <PlaneIcon name="plus" class="size-4" />
-                      </span>
-                      <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="truncate text-[14px] leading-5 font-medium text-(--plane-text-secondary)">{t("Open time")}</span>
-                        <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary) tabular-nums">{whenLabel({ day: row.open.day, start: row.open.time, allDay: false })}</span>
-                      </span>
-                      <span class="text-[13px] text-(--plane-text-tertiary) opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-md:hidden">{t("New post")}</span>
-                    </button>
-                  )
-                }
-              </For>
-            </Show>
-          </Panel>
-          <Panel title={t("Recent projects")} action={{ label: t("All projects"), onClick: () => props.onOpen("projects") }}>
-            <Show
-              when={recentProjects().length}
-              fallback={<Faded line={t("Videos you edit show up here.")} action={{ label: t("Edit a video"), onClick: () => props.onNewProject() }} />}
-            >
-              <For each={recentProjects()}>
-                {(project) => (
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-3 rounded-[10px] px-2 py-1.5 text-left outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring"
-                    onClick={() => props.onOpenProject(project)}
-                  >
-                    <span class="relative block h-11 w-[70px] shrink-0 overflow-hidden rounded-[6px] bg-(--plane-layer-3) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)]">
-                      <DashboardProjectThumbnail
-                        cover={project.cover}
-                        cacheKey={project.dir}
-                        fallback={<PlaneIcon name="project" class="absolute top-1/2 left-1/2 size-4 -translate-1/2 text-(--plane-text-placeholder)" />}
-                      />
-                    </span>
-                    <span class="flex min-w-0 flex-1 flex-col">
-                      <span class="truncate text-[14px] leading-5 font-medium text-(--plane-text-primary)">{project.displayName}</span>
-                      <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary)">{ago(parseTimestamp(project.lastOpenedAt ?? ""))}</span>
-                    </span>
-                  </button>
-                )}
-              </For>
-            </Show>
-          </Panel>
+                </EachProject>
+              </div>
+            </Panel>
+          </Show>
         </div>
-
-        <Show when={props.clipsOpen && recentStreams().length > 0}>
-          <section>
-            <SectionHead title={t("Recent streams")} action={{ label: t("View all"), onClick: () => props.onOpen("clips") }} />
-            <div class="grid grid-cols-4 gap-3.5 max-md:grid-cols-2">
-              <For each={recentStreams()}>
-                {(stream) => (
-                  <button
-                    type="button"
-                    class="group flex min-w-0 flex-col gap-2.5 rounded-[10px] text-left outline-none focus-ring"
-                    onClick={() => setParams({ dashboard: "clips", vod: stream.video.id, clip: undefined })}
-                  >
-                    <span class="relative block aspect-video overflow-hidden rounded-[10px] bg-(--plane-layer-3) shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1)] transition-shadow group-hover:shadow-[inset_0_0_0_1px_var(--plane-border-subtle-1),0_0_0_2px_var(--plane-border-strong)]">
-                      <Show
-                        when={stream.video.poster}
-                        fallback={<Show when={stream.video.source}>{(source) => <SourceMark id={source()} class="absolute top-1/2 left-1/2 size-8 -translate-1/2 rounded-lg" />}</Show>}
-                      >
-                        {(poster) => <img src={poster()} alt="" loading="lazy" draggable={false} class="size-full object-cover" />}
-                      </Show>
-                      <span class="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/60 py-0.5 pr-[7px] pl-[5px] text-[12px] leading-4 font-medium text-white backdrop-blur">
-                        <Scissors class="size-3" />
-                        {t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.length })}
-                      </span>
-                      <Show when={stream.video.seconds > 0}>
-                        <span class="absolute right-2 bottom-2 rounded bg-black/60 px-1.5 text-[12px] leading-4 text-white tabular-nums">{length(stream.video.seconds)}</span>
-                      </Show>
-                    </span>
-                    <span class="-mb-1.5 truncate text-[14px] leading-5 font-medium text-(--plane-text-primary)">{stream.video.title || stream.video.channel}</span>
-                    <span class="truncate text-[13px] leading-5 text-(--plane-text-tertiary)">
-                      <Show when={readyIn(stream).length} fallback={ago(stream.updatedAt)}>
-                        {(count) => t("{count, plural, one {# clip ready to post} other {# clips ready to post}}", { count: count() })}
-                      </Show>
-                    </span>
-                  </button>
-                )}
-              </For>
-            </div>
-          </section>
-        </Show>
       </div>
     </div>
   );

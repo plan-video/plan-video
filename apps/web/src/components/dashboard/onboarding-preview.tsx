@@ -21,7 +21,6 @@ import { WorkspaceBadge } from "./workspace-switcher";
 
 const RAIL: { icon: PlaneIconName; label: string }[] = [
   { icon: "calendar", label: msg({ message: "Schedule", context: "noun" }) },
-  { icon: "project", label: msg("Projects") },
   { icon: "clips", label: "Clip Studio" },
   { icon: "library", label: msg("Library") },
   { icon: "agent", label: msg("Assistant") },
@@ -81,7 +80,7 @@ function PreviewRailItem(props: { icon: PlaneIconName; label: string; active?: b
           props.active ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)" : "text-(--plane-text-tertiary)",
         )}
       >
-        <PlaneIcon name={props.icon} class="size-5" />
+        <PlaneIcon name={props.icon} class="size-4.5 stroke-[2.2]" />
       </span>
       <Show when={dashboardRailLabels()}>
         <span class={cx("text-center text-xxs leading-[1.1] font-medium [word-break:keep-all]", props.active ? "text-(--plane-text-primary)" : "text-(--plane-text-tertiary)")}>

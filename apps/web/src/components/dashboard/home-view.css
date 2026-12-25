@@ -4,7 +4,6 @@
 
 .dash-home {
   --dash-home-danger: color-mix(in oklch, var(--plane-danger-text) 11%, transparent);
-  --dash-home-danger-border: color-mix(in oklch, var(--plane-danger-text) 34%, transparent);
   --dash-home-danger-tile: color-mix(in oklch, var(--plane-danger-text) 14%, transparent);
 }
 
@@ -63,10 +62,10 @@ html.dashboard-theme[data-dashboard-theme="light"] .dash-home-icon .halo {
 }
 
 .dash-home .dash-home-next {
-  border-color: var(--plane-accent-primary);
-  background: var(--plane-accent-primary);
+  background: linear-gradient(rgb(255 255 255 / 0.2), transparent 60%) var(--plane-accent-primary);
   color: #fff;
-  box-shadow: none;
+  font-weight: var(--font-weight-semibold);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), inset 0 -1px 0 rgb(0 0 0 / 0.25), 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 .dash-home .dash-home-next svg {
@@ -80,5 +79,4 @@ html.dashboard-theme[data-dashboard-theme="light"] .dash-home-icon .halo {
 
 .dash-home-alert {
   background: var(--dash-home-danger);
-  border-color: var(--dash-home-danger-border);
 }

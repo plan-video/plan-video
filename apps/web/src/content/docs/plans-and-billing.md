@@ -65,7 +65,7 @@ Agency includes 100 social accounts, and each one more is $1 a month (€1 in Eu
 - **Cancel:** choose **Downgrade to Free**. You keep your plan until the end of the period you paid for.
 - **Card and invoices:** update your card from **Billing**, and find past invoices under **Invoices**.
 
-If you move to Free, nothing you made goes away. Your templates and Vault items stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again. Scheduled posts still go out up to Free's 10 a month, and any past that fail with a note to upgrade.
+If you move to Free, nothing you made goes away. Your templates and saved captions stay and still work, and preview links you've shared keep opening. You just can't add new ones, use Bulk tools or plugs, or export above 1080p until you upgrade again. Scheduled posts still go out up to Free's 10 a month, and any past that fail with a note to upgrade.
 
 <Info>
 Questions about a charge? Email [hello@plan.video](mailto:hello@plan.video).

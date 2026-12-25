@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, type JSX } from "solid-js";
+import { For, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
@@ -111,7 +111,7 @@ export const TOOLS: Tool[] = [
   },
   {
     title: msg("Library"),
-    line: msg("Your videos and pictures"),
+    line: msg("Your videos, pictures and captions"),
     hue: 60,
     open: "media",
     clips: false,
@@ -137,7 +137,6 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-/** Without a line, the card is a centred tile: just the icon and the name. */
 export function ToolIcon(props: { hue: number; icon: () => JSX.Element; class?: string }) {
   return (
     <svg viewBox="-1 -1 34 34" aria-hidden="true" class={cx("dash-home-icon", props.class)} style={{ "--hue": String(props.hue) }}>
@@ -147,43 +146,39 @@ export function ToolIcon(props: { hue: number; icon: () => JSX.Element; class?: 
   );
 }
 
-export function HomeToolCard(props: { title: string; line?: string; hue: number; icon: () => JSX.Element; onClick(): void }) {
+export function HomeToolCard(props: { title: string; hue: number; icon: () => JSX.Element; onClick(): void }) {
   return (
     <button
       type="button"
-      class="group flex min-w-0 flex-col rounded-2xl border-[1.5px] border-(--plane-border-subtle-1) outline-none transition-colors hover:border-(--plane-border-strong) hover:bg-(--plane-layer-1) focus-ring"
-      classList={{ "px-4 pt-4 pb-[18px] text-left": !!props.line, "items-center px-3 py-[22px] text-center": !props.line }}
+      class="group flex min-w-0 flex-col items-center rounded-lg bg-(--plane-surface-1) px-3 py-[22px] text-center outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring"
       onClick={props.onClick}
     >
       <ToolIcon hue={props.hue} icon={props.icon} class="size-11 transition-transform duration-200 ease-out group-hover:-translate-y-0.5" />
-      <span class="mt-3.5 text-[14px] leading-5 font-semibold text-(--plane-text-primary)" classList={{ truncate: !!props.line, "text-balance": !props.line }}>
-        {props.title}
-      </span>
-      <Show when={props.line}>
-        <span class="mt-1 line-clamp-2 text-[13px] leading-[18px] text-(--plane-text-tertiary)">{props.line}</span>
-      </Show>
+      <span class="mt-3.5 text-[13px] leading-5 font-semibold text-balance text-(--plane-text-primary)">{props.title}</span>
     </button>
   );
 }
 
 export function HomeTools(props: { clipsOpen: boolean; onOpen(view: DashboardView): void; onNewProject(): void }) {
-  // Library stands in for Clip Studio when it's turned off, so the grid stays two full rows.
+  // Library stands in for Clip Studio when it's turned off, so the grid stays full.
   const tools = () => TOOLS.filter((tool) => tool.clips === undefined || tool.clips === props.clipsOpen);
   return (
-    <div class="@container">
-    <div class="grid grid-cols-2 gap-3 @min-[620px]:grid-cols-4 @min-[1180px]:grid-cols-8">
-      <For each={tools()}>
-        {(tool) => (
-          <HomeToolCard
-            title={tool.title.endsWith(" Studio") ? tool.title : t(tool.title)}
-            line={t(tool.line)}
-            hue={tool.hue}
-            icon={tool.icon}
-            onClick={() => (tool.open === "editor" ? props.onNewProject() : props.onOpen(tool.open))}
-          />
-        )}
-      </For>
-    </div>
-    </div>
+    <section aria-label={t("Tools")} class="@container">
+      <div class="grid grid-cols-4 gap-2 @min-[820px]:grid-cols-8">
+        <For each={tools()}>
+          {(tool) => (
+            <button
+              type="button"
+              title={t(tool.line)}
+              class="flex min-w-0 flex-col items-center gap-2.5 rounded-lg bg-(--plane-surface-1) px-1 pt-5 pb-4 text-center outline-none transition-colors hover:bg-(--plane-layer-2-hover) focus-ring"
+              onClick={() => (tool.open === "editor" ? props.onNewProject() : props.onOpen(tool.open))}
+            >
+              <ToolIcon hue={tool.hue} icon={tool.icon} class="size-9" />
+              <span class="max-w-full text-sm leading-4 font-medium text-balance wrap-break-word text-(--plane-text-primary)">{tool.title.endsWith(" Studio") ? tool.title : t(tool.title)}</span>
+            </button>
+          )}
+        </For>
+      </div>
+    </section>
   );
 }

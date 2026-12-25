@@ -7,12 +7,9 @@ import { Dynamic } from "solid-js/web";
 import BellCheckLucide from "lucide-solid/icons/bell-check";
 import CalendarDaysLucide from "lucide-solid/icons/calendar-days";
 import ChartLineLucide from "lucide-solid/icons/chart-line";
-import ClapperboardLucide from "lucide-solid/icons/clapperboard";
-import FolderLucide from "lucide-solid/icons/folder";
 import ImagesLucide from "lucide-solid/icons/images";
 import LayoutTemplateLucide from "lucide-solid/icons/layout-template";
 import LockLucide from "lucide-solid/icons/lock";
-import MessageCircleLucide from "lucide-solid/icons/message-circle";
 import PlugLucide from "lucide-solid/icons/plug";
 import TrashLucide from "lucide-solid/icons/trash";
 
@@ -20,7 +17,7 @@ import { cx } from "@/lib/cva";
 
 import { PlaneIcon } from "./plane-icons";
 
-type Glyph = typeof ClapperboardLucide;
+type Glyph = typeof TrashLucide;
 
 const RINGS = [0, 1, 2].map((step) => ({ size: 63 + step * 36, radius: 16 + step * 8 }));
 
@@ -55,15 +52,12 @@ function Art(props: { icon: Glyph; class?: string }) {
   );
 }
 
-export const ProjectsArt = (props: { class?: string }) => <Art icon={ClapperboardLucide} class={props.class} />;
-export const FolderArt = (props: { class?: string }) => <Art icon={FolderLucide} class={props.class} />;
 export const MediaArt = (props: { class?: string }) => <Art icon={ImagesLucide} class={props.class} />;
 export const TemplatesArt = (props: { class?: string }) => <Art icon={LayoutTemplateLucide} class={props.class} />;
 export const VaultArt = (props: { class?: string }) => <Art icon={LockLucide} class={props.class} />;
 export const PlugsArt = (props: { class?: string }) => <Art icon={PlugLucide} class={props.class} />;
 export const PostsArt = (props: { class?: string }) => <Art icon={CalendarDaysLucide} class={props.class} />;
 export const InboxArt = (props: { class?: string }) => <Art icon={BellCheckLucide} class={props.class} />;
-export const ChatArt = (props: { class?: string }) => <Art icon={MessageCircleLucide} class={props.class} />;
 export const TrashArt = (props: { class?: string }) => <Art icon={TrashLucide} class={props.class} />;
 const LayersGlyph = ((props: { class?: string }) => <PlaneIcon name="layers" class={props.class} />) as Glyph;
 
