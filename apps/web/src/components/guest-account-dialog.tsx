@@ -40,6 +40,8 @@ function reasonText(ask: AccountAsk) {
       return t("Clips from the demo carry the plan.video mark. Create an account and try Creator free to export them clean.");
     case "agent":
       return t("Create a free account to plan and schedule posts with the Assistant.");
+    case "editor-agent":
+      return t("Create a free account to have the Assistant edit your videos.");
     case "support":
       return t("Nothing is sent from the demo. Create a free account to send us a message.");
     default:

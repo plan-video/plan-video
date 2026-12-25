@@ -15,6 +15,11 @@ export type Site = {
   /** Loads with the sign-in. */
   LoginPanel: Component & { preload: () => Promise<unknown> };
   SiteScrollbar: Component;
+  /**
+   * Finished clips drifting by, for the editor tour's welcome. `leaving`: they part and go off both sides, and with a place in `landing` (on the screen, asked every frame) the middle one flies there, as `onFly` hears.
+   * `onPart` hears where the gap's two sides are, as shares of the wall's width, and how much to show through it, 0 to 1. `onUnavailable`: the browser can't draw them.
+   */
+  ClipWall: Component<{ light: boolean; leaving?: boolean; landing?: () => ScreenRect | null; onFly?: () => void; onPart?: (left: number, right: number, shown: number) => void; class?: string; onUnavailable?: () => void }>;
   /** Once the page the HTML drew a hero for won't show. */
   removeHeroShell: (unless?: string) => void;
   /** For the dot on the Assistant's corner button. */
@@ -22,6 +27,8 @@ export type Site = {
   /** Newest first, in English like the What's new page. */
   recentChangelog: (count: number) => Promise<ChangelogNote[]>;
 };
+
+export type ScreenRect = { x: number; y: number; width: number; height: number };
 
 export type ChangelogNote = {
   id: string;

@@ -11,6 +11,7 @@ import type { AccountGroup } from "@/lib/account-groups";
 import { track } from "@/lib/analytics";
 import { readGuest, saveGuest, type GuestRecord } from "@/lib/guest";
 import { language, msg, t } from "@/lib/i18n";
+import type { LibraryRows } from "@/lib/library-folders";
 import { putLibraryItems, type MediaItem } from "@/lib/media-library";
 import { plugId, type PlugSetting } from "@/lib/plugs";
 import type { PostTemplate } from "@/lib/post-templates";
@@ -23,18 +24,18 @@ import { DEFAULT_WORKSPACE, WORKSPACE_DATABASES, storageKeyFor, workspaceDatabas
 import { eraseProjectsById } from "@/projects/host";
 
 /** Raise when the sample data changes, so a demo made before starts over. */
-const VERSION = 3;
+const VERSION = 5;
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
-/** TikTok and Instagram get the upright clips, creator and vlogger, so their previews fill the screen. */
-const CLIPS = ["creator", "surf", "sunset", "vlogger"] as const;
+/** TikTok and Instagram get the upright clips, stream-clip and vlogger, so their previews fill the screen. */
+const CLIPS = ["stream-clip", "surf", "sunset", "vlogger"] as const;
 type Clip = (typeof CLIPS)[number];
 
 /** Must match the files in public/site: size in bytes, frame and length in seconds. */
 const FOOTAGE: Record<Clip, { size: number; width: number; height: number; duration: number }> = {
-  creator: { size: 1_033_837, width: 540, height: 960, duration: 9 },
+  "stream-clip": { size: 1_911_856, width: 540, height: 960, duration: 10 },
   surf: { size: 783_641, width: 960, height: 540, duration: 10 },
   sunset: { size: 429_810, width: 960, height: 540, duration: 10 },
   vlogger: { size: 210_560, width: 540, height: 960, duration: 4.6 },
@@ -42,11 +43,38 @@ const FOOTAGE: Record<Clip, { size: number; width: number; height: number; durat
 
 const DEMO_FILE = "demo-";
 
+const CLIP_NAMES: Record<Clip, string> = {
+  "stream-clip": msg("Stream clip"),
+  surf: msg("Channel intro"),
+  sunset: msg("Beach at sunset"),
+  vlogger: msg("Talking head"),
+};
+
+/** Served as WebP or PNG, and handed over as what networks take. */
+const PICTURES = [
+  { id: "wave", name: msg("Thumbnail background"), src: "/site/wave.webp", type: "image/jpeg", size: 88_000, width: 960, height: 540, folder: null },
+  { id: "golden", name: msg("Banner"), src: "/site/golden.webp", type: "image/jpeg", size: 72_000, width: 960, height: 540, folder: null },
+  { id: "logo", name: msg("Logo"), src: "/apple-touch-icon.png", type: "image/png", size: 4_075, width: 180, height: 180, folder: "starter-logos" },
+] as const;
+
+async function demoPicture({ id, src, type }: (typeof PICTURES)[number]): Promise<File | undefined> {
+  const response = await fetch(src);
+  if (!response.ok) return undefined;
+  const found = await response.blob();
+  if (found.type === type) return new File([found], id, { type });
+  const image = await createImageBitmap(found);
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  canvas.getContext("2d")?.drawImage(image, 0, 0);
+  return new File([await canvas.convertToBlob({ type, quality: 0.9 })], id, { type });
+}
+
 /** Null when it isn't one; undefined when it couldn't be fetched. */
 export async function demoFile(id: string): Promise<File | null | undefined> {
   const clip = CLIPS.find((name) => id === `${DEMO_FILE}${name}`);
-  if (!clip) return null;
+  const picture = PICTURES.find((entry) => id === `${DEMO_FILE}${entry.id}`);
+  if (!clip && !picture) return null;
   try {
+    if (picture) return await demoPicture(picture);
     const response = await fetch(`/site/${clip}.mp4`);
     if (!response.ok) return undefined;
     return new File([await response.blob()], `${clip}.mp4`, { type: "video/mp4", lastModified: Date.now() });
@@ -95,32 +123,32 @@ type Sample = {
 
 const POSTS: readonly Sample[] = [
   { title: msg("Weekly tip"), day: -20, time: "09:00", calendar: "posts", platforms: ["tiktok"], clip: "vlogger", caption: msg("Hold the first frame half a second longer than feels right. #editing") },
-  { title: msg("Podcast clip"), day: -18, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", caption: msg("Three minutes on finding your first hundred viewers.") },
-  { title: msg("Q&A clip"), day: -16, time: "11:00", calendar: "qa", platforms: ["youtube"], clip: "creator", caption: msg("Do you need a good camera to start? No, and here's why.") },
+  { title: msg("Podcast clip"), day: -18, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", caption: msg("Three minutes on finding your first hundred viewers.") },
+  { title: msg("Q&A clip"), day: -16, time: "11:00", calendar: "qa", platforms: ["youtube"], clip: "vlogger", caption: msg("Do you need a good camera to start? No, and here's why.") },
   { title: msg("Sunday vlog"), day: { sunday: -2 }, time: "10:00", calendar: "studio", platforms: ["youtube", "x"], clip: "sunset", caption: msg("Packing up the old studio.") },
   { title: msg("Weekly tip"), day: -13, time: "09:00", calendar: "posts", platforms: ["tiktok"], clip: "vlogger", caption: msg("Cut the first word of every sentence. You won't miss it. #editing") },
-  { title: msg("Podcast clip"), day: -11, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", caption: msg("Why we stopped posting at nine in the morning.") },
+  { title: msg("Podcast clip"), day: -11, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", caption: msg("Why we stopped posting at nine in the morning.") },
   { title: msg("BTS reel"), day: -9, time: "19:00", calendar: "studio", platforms: ["tiktok", "instagram"], clip: "vlogger", caption: msg("Ten seconds from the shoot that didn't make the cut.") },
-  { title: msg("Founder Q&A"), day: -7, time: "17:00", calendar: "qa", platforms: ["instagram", "tiktok"], clip: "creator", caption: msg("You asked, we answered. Ten questions about how the studio runs.") },
-  { title: msg("Q&A clip"), day: -6, time: "11:00", calendar: "qa", platforms: ["youtube"], clip: "creator", caption: msg("The question we get asked most, answered in under a minute.") },
+  { title: msg("Founder Q&A"), day: -7, time: "17:00", calendar: "qa", platforms: ["instagram", "tiktok"], clip: "vlogger", caption: msg("You asked, we answered. Ten questions about how the studio runs.") },
+  { title: msg("Q&A clip"), day: -6, time: "11:00", calendar: "qa", platforms: ["youtube"], clip: "vlogger", caption: msg("The question we get asked most, answered in under a minute.") },
   { title: msg("Studio tour"), day: -5, time: "12:00", calendar: "studio", platforms: ["youtube", "x"], clip: "surf", caption: msg("A walk through the new space, cables and all.") },
   { title: msg("Sunday vlog"), day: { sunday: -1 }, time: "10:00", calendar: "studio", platforms: ["youtube", "x"], clip: "sunset", caption: msg("A slow Sunday at the studio.") },
   { title: msg("Weekly tip"), day: -3, time: "09:00", calendar: "posts", platforms: ["tiktok"], clip: "vlogger", caption: msg("One thing that makes your captions easier to read. #editing") },
-  { title: msg("Podcast clip"), day: -3, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", caption: msg("Forty seconds from this week's episode, on pricing your first product.") },
-  { title: msg("Case study"), day: -2, time: "12:30", calendar: "updates", platforms: ["linkedin", "instagram"], clip: "creator", caption: msg("How Lumen Coffee films a week of posts in one morning.") },
+  { title: msg("Podcast clip"), day: -3, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", caption: msg("Forty seconds from this week's episode, on pricing your first product.") },
+  { title: msg("Case study"), day: -2, time: "12:30", calendar: "updates", platforms: ["linkedin", "instagram"], clip: "vlogger", caption: msg("How Lumen Coffee films a week of posts in one morning.") },
   { title: msg("On set"), day: -1, time: "15:00", calendar: "studio", platforms: ["linkedin", "x"], clip: "surf", caption: msg("What the launch shoot looked like from the other side of the camera.") },
   { title: msg("Launch teaser"), day: 0, time: "18:00", calendar: "launch", platforms: ["youtube", "x", "linkedin"], clip: "sunset", caption: msg("Two weeks of work in sixteen seconds. It's out on Thursday. #launch") },
   { title: msg("Launch thread"), day: 0, time: "19:30", calendar: "launch", platforms: ["x", "threads", "bluesky"], draft: true, caption: msg("Everything that's new, in six posts.") },
-  { title: msg("Walkthrough"), day: 3, time: "14:00", calendar: "posts", platforms: ["tiktok", "instagram"], clip: "creator", caption: msg("Sixty seconds on the part everyone asks about.") },
+  { title: msg("Walkthrough"), day: 3, time: "14:00", calendar: "posts", platforms: ["tiktok", "instagram"], clip: "stream-clip", caption: msg("Sixty seconds on the part everyone asks about.") },
   { title: msg("Weekly tip"), day: 4, time: "09:00", calendar: "posts", platforms: ["tiktok"], clip: "vlogger", repeat: "every:1:week", caption: msg("Cut on the breath, not on the word. #editing") },
-  { title: msg("Podcast clip"), day: 5, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", caption: msg("The one answer from this episode worth a minute of your day.") },
+  { title: msg("Podcast clip"), day: 5, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", caption: msg("The one answer from this episode worth a minute of your day.") },
   { title: msg("How it works"), day: 6, time: "10:00", calendar: "posts", platforms: ["youtube"], clip: "vlogger", caption: msg("The full walkthrough: from an empty project to a scheduled post.") },
   { title: msg("Changelog"), day: 7, time: "11:00", calendar: "updates", platforms: ["linkedin"], draft: true, approval: true, caption: msg("What shipped this month.") },
-  { title: msg("Launch recap"), day: 10, time: "17:00", calendar: "launch", platforms: ["youtube", "tiktok", "instagram"], clip: "creator", caption: msg("A week on: what worked, and what we'd do again.") },
-  { title: msg("Podcast clip"), day: 12, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", caption: msg("Two minutes on why we post every day.") },
-  { title: msg("Q&A clip"), day: 14, time: "11:00", calendar: "qa", platforms: ["youtube", "instagram"], clip: "creator", caption: msg("What we'd tell anyone starting a channel this year.") },
+  { title: msg("Launch recap"), day: 10, time: "17:00", calendar: "launch", platforms: ["youtube", "tiktok", "instagram"], clip: "stream-clip", caption: msg("A week on: what worked, and what we'd do again.") },
+  { title: msg("Podcast clip"), day: 12, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", caption: msg("Two minutes on why we post every day.") },
+  { title: msg("Q&A clip"), day: 14, time: "11:00", calendar: "qa", platforms: ["youtube", "instagram"], clip: "vlogger", caption: msg("What we'd tell anyone starting a channel this year.") },
   { title: msg("Sunday vlog"), day: { sunday: 2 }, time: "10:00", calendar: "studio", platforms: ["youtube"], clip: "sunset", draft: true, caption: msg("A slow Sunday at the studio, part two.") },
-  { title: msg("Podcast clip"), day: 19, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "creator", draft: true, caption: msg("The best minute of this month's episodes.") },
+  { title: msg("Podcast clip"), day: 19, time: "18:00", calendar: "podcast", platforms: ["youtube", "x"], clip: "stream-clip", draft: true, caption: msg("The best minute of this month's episodes.") },
   { title: msg("Changelog"), day: 21, time: "11:00", calendar: "updates", platforms: ["linkedin"], draft: true, caption: msg("What shipped this month, part two.") },
 ];
 
@@ -203,12 +231,12 @@ function demoPosts(now: number): { calendars: Calendar[]; events: StoredEvent[] 
 
 /** As if uploaded before the posts that use them. */
 function demoLibrary(now: number): MediaItem[] {
-  return CLIPS.map((clip, index) => {
+  const clips = CLIPS.map((clip, index): MediaItem => {
     const { size, width, height, duration } = FOOTAGE[clip];
     const lastModified = now - (60 - index) * DAY_MS;
     return {
       id: `${DEMO_FILE}${clip}`,
-      name: `${clip}.mp4`,
+      name: `${t(CLIP_NAMES[clip])}.mp4`,
       kind: "video",
       type: "video/mp4",
       size,
@@ -223,6 +251,12 @@ function demoLibrary(now: number): MediaItem[] {
       lastUsedAt: new Date(now - DAY_MS).toISOString(),
     };
   });
+  const pictures = PICTURES.map(({ id, name, src, type, size, width, height }, index): MediaItem => {
+    const lastModified = now - (50 - index) * DAY_MS;
+    const file = `${t(name)}.${type === "image/png" ? "png" : "jpg"}`;
+    return { id: `${DEMO_FILE}${id}`, name: file, kind: "image", type, size, width, height, duration: 0, poster: src, fingerprint: `${file}:${size}:${lastModified}`, lastModified, createdAt: new Date(lastModified).toISOString(), uses: 0, lastUsedAt: null };
+  });
+  return [...clips, ...pictures];
 }
 
 function demoLists(now: number) {
@@ -303,7 +337,20 @@ function demoLists(now: number) {
       updatedAt: at(30),
     },
   ];
-  return { workspaces, connections, groups, queue, templates, vault, plugs };
+  const library: LibraryRows = {
+    folders: [
+      { id: "demo-folder-sponsors", name: t("Sponsors"), createdAt: at(45) },
+      { id: "demo-folder-thumbnails", name: t("Thumbnails"), createdAt: at(45) },
+    ],
+    places: [
+      ...PICTURES.flatMap(({ id, folder }) => (folder ? [{ id: `${DEMO_FILE}${id}`, folder }] : [])),
+      { id: "demo-vault-editing", folder: null },
+      { id: "demo-vault-episode", folder: null },
+      { id: `${DEMO_FILE}surf`, starred: true },
+    ],
+    trash: [],
+  };
+  return { workspaces, connections, groups, queue, templates, vault, plugs, library };
 }
 
 async function seed(guest: string, now: number) {
@@ -317,6 +364,7 @@ async function seed(guest: string, now: number) {
     [key("plan.video.templates"), lists.templates],
     [key("plan.video.vault"), lists.vault],
     [key("plan.video.plugs"), lists.plugs],
+    [key("plan.video.library"), lists.library],
   ];
   for (const [name, value] of rows) localStorage.setItem(name, JSON.stringify(value));
   await writeWorkspaceCalendar(guest, DEFAULT_WORKSPACE, { ...demoPosts(now), media: [] });
