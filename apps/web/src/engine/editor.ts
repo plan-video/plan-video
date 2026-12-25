@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Active, Background, Chars, colorToHex, Computed, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getEntityBounds, getNextName, getTimelineOrigin, isScene, isText, Loop, PaintType, Root, Selected, Sequential, setActive, Size, Source, Stage } from '@plan.video/runtime';
+import { Active, Background, Chars, colorToHex, Computed, Constraint, DEFAULT_BACKGROUND, FrameRate, framesToSeconds, getActiveEntity, getEntityChildren, getEntityTree, getIntrinsicPaint, getParentEntity, getEntityBounds, getNextName, getTimelineOrigin, isScene, isText, Loop, PaintType, Position, Root, Selected, Sequential, setActive, Size, Source, Stage } from '@plan.video/runtime';
 import { isAssetRef, isPropValue, serializeAssetRef, SOURCE_ATTR } from '@plan.video/jsx';
 import { createRoot } from 'solid-js';
 
@@ -118,6 +118,10 @@ interface Recorded {
 	props: Record<string, EditValue>;
 }
 
+type LayerBox = { x?: number; y?: number; width?: number; height?: number };
+
+const boxOf = (entity: Entity): LayerBox => ({ ...entity.get(Position), ...entity.get(Size) });
+
 /** The one place that decides what a prop value can travel as; undefined is left to the project, not guessed at. */
 function wireValue(value: unknown): EditValue | undefined {
 	if (isPropValue(value)) return value;
@@ -169,7 +173,7 @@ function nextSourceAfter(world: World, entity: Entity): string | undefined {
 }
 
 /** Props that only mean something while the node plays media. `start`/`end` stay: they place the clip, media or not. */
-const MEDIA_PROPS = ['src', 'objectFit', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'frameRate', 'sourceIn', 'sourceOut', 'volume', 'muted', 'syncTo'] as const;
+const MEDIA_PROPS = ['src', 'objectFit', 'cropX', 'cropY', 'cropWidth', 'cropHeight', 'frameRate', 'sourceIn', 'sourceOut', 'volume', 'muted', 'fadeIn', 'fadeOut', 'reduceNoise', 'evenLoudness', 'syncTo'] as const;
 
 /**
  * The parent is kept by stamp so it outlives a remount. `stage` is captured at copy
@@ -177,7 +181,6 @@ const MEDIA_PROPS = ['src', 'objectFit', 'cropX', 'cropY', 'cropWidth', 'cropHei
  */
 interface Clipboard {
 	trees: AuthoredTree[];
-	parent?: string;
 	stage?: Rect;
 }
 
@@ -194,6 +197,8 @@ export class DocumentEditor {
 	private readonly renames = new Set<(ids: Record<string, string>) => void>();
 	private readonly asides = new Map<Entity, { sources: Set<string>; listener: () => void }>();
 	private clipboard: Clipboard = { trees: [] };
+	private apartSink: ((edit: EntityEdit) => void) | null = null;
+	private readonly beforeEdits = new Set<() => void>();
 
 	public constructor(world: World) {
 		this.world = world;
@@ -229,6 +234,33 @@ export class DocumentEditor {
 		};
 	}
 
+	/**
+	 * Edits `run` makes go to `sink` alone, not to the file or the history, and what is selected or expanded stays.
+	 * Their `previous` is the live value, absent when the prop was unset.
+	 */
+	public apart(sink: (edit: EntityEdit) => void, run: () => void): void {
+		const outer = this.apartSink;
+		this.apartSink = sink;
+		try {
+			run();
+		} finally {
+			this.apartSink = outer;
+		}
+	}
+
+	/** `listener` runs before every edit that is not made `apart`, or is about to read the document for one. */
+	public onBeforeEdit(listener: () => void): () => void {
+		this.beforeEdits.add(listener);
+		return () => {
+			this.beforeEdits.delete(listener);
+		};
+	}
+
+	private beforeEdit(): void {
+		if (this.apartSink) return;
+		for (const listener of [...this.beforeEdits]) listener();
+	}
+
 	private asideFor(edit: EntityEdit): (() => void) | undefined {
 		if (!('source' in edit)) return undefined;
 		for (const [root, aside] of this.asides) {
@@ -249,6 +281,7 @@ export class DocumentEditor {
 	}
 
 	private emit(edit: EntityEdit): void {
+		if (this.apartSink) return this.apartSink(edit);
 		const aside = this.asides.size > 0 ? this.asideFor(edit) : undefined;
 		if (aside) {
 			aside();
@@ -259,8 +292,10 @@ export class DocumentEditor {
 
 	/** Writes a prop to the document and reports it. */
 	public editProperty(entity: Entity, name: string, value: PropValue | AssetRef): void {
+		this.beforeEdit();
 		// A number field commits on blur, which can land after its layer is gone.
 		if (!entity.isAlive()) return;
+		if (this.apartSink && name === 'expanded') return;
 		const node = this.document.node(entity);
 		let previous = node.props[name];
 		// The stage keeps no authored record (see RuntimeDocument.setProperty), so its
@@ -269,8 +304,27 @@ export class DocumentEditor {
 			const background = entity.get(Background)?.value;
 			if (background !== undefined && background !== DEFAULT_BACKGROUND) previous = colorToHex(background);
 		}
+		const pinned = name === 'width' || name === 'height' ? this.pinnedIn(entity) : [];
 		this.document.setProperty(node, name, value);
-		this.reportEdit(entity, name, wireValue(value)!, wireValue(previous) ?? false);
+		this.reportEdit(entity, name, wireValue(value)!, this.apartSink ? previous : wireValue(previous) ?? false);
+		this.writeMoved(pinned);
+	}
+
+	private pinnedIn(entity: Entity): { layer: Entity; box: LayerBox }[] {
+		return getEntityTree(this.world, entity)
+			.filter((layer) => layer !== entity && layer.has(Constraint))
+			.map((layer) => ({ layer, box: boxOf(layer) }));
+	}
+
+	/** A resize carries pinned layers along; where they end up belongs in the file and the same undo step. */
+	private writeMoved(pinned: { layer: Entity; box: LayerBox }[]): void {
+		for (const { layer, box } of pinned) {
+			const now = boxOf(layer);
+			for (const side of ['x', 'y', 'width', 'height'] as const) {
+				const value = now[side];
+				if (value !== undefined && value !== box[side]) this.editProperty(layer, side, Math.round(value * 100) / 100);
+			}
+		}
 	}
 
 	/** A name the mount did not declare is ignored: an undo can outlive the registry entry it was recorded against. */
@@ -286,6 +340,7 @@ export class DocumentEditor {
 
 	/** Settled first: one iteration of a loop cannot say something the others do not. */
 	public editText(entity: Entity, text: string): void {
+		this.beforeEdit();
 		if (!entity.isAlive()) return;
 		const previous = entity.get(Chars)?.value ?? '';
 		this.document.setText(entity, text);
@@ -312,6 +367,7 @@ export class DocumentEditor {
 
 	/** Entities without a source only get the trait; the stage is not selectable. */
 	public select(entities: Entity | Entity[], options: { extend?: boolean } = {}): void {
+		if (this.apartSink) return;
 		if (!options.extend) clearCaptionWordSelection();
 
 		const next = new Set(Array.isArray(entities) ? entities : [entities]);
@@ -441,6 +497,8 @@ export class DocumentEditor {
 	 * compiles for the DOM. Inserts are reported parents first, so a nested tree lands in one write.
 	 */
 	public insertElement(parent: Entity, element: () => unknown, anchor?: Entity): Entity[] {
+		this.beforeEdit();
+		if (anchor && !anchor.isAlive()) anchor = undefined;
 		if (!parent.get(Source)?.value) return [];
 		// A child of one iteration's element, not of every iteration's.
 		this.settle(parent);
@@ -639,20 +697,20 @@ export class DocumentEditor {
 		if (!trees.length) return;
 		const onStage = roots.every((root) => getParentEntity(root)?.has(Stage));
 		const stage = onStage ? getEntityBounds(this.world, roots) ?? undefined : undefined;
-		this.clipboard = { trees, parent: getParentEntity(roots[0]!)?.get(Source)?.value, stage };
+		this.clipboard = { trees, stage };
 	}
 
 	/**
-	 * Pasting back into the sequence it came from goes to the sequence's parent instead
-	 * (`duplicate`'s rule). Stage copies go back on the stage, moved as a block to a free
+	 * A copy keeps its time, so in a sequence it would lie over the clips there: it goes
+	 * above the sequence instead (`duplicate`'s rule). Stage copies go back on the stage, moved as a block to a free
 	 * spot so they never land on the original.
 	 */
 	public paste(parent: Entity, anchor?: Entity): Entity[] {
-		const { trees, parent: copiedFrom, stage } = this.clipboard;
+		const { trees, stage } = this.clipboard;
 		if (!trees.length) return [];
 		if (stage) return this.pasteOnStage(trees, stage);
 
-		if (parent.has(Sequential) && copiedFrom !== undefined && parent.get(Source)?.value === copiedFrom) {
+		while (parent.has(Sequential)) {
 			const outer = getParentEntity(parent);
 			if (!outer) return [];
 			const siblings = getEntityChildren(this.world, outer);
@@ -700,6 +758,7 @@ export class DocumentEditor {
 	}
 
 	private subtreeRoots(entities: Entity | Entity[]): Entity[] {
+		this.beforeEdit();
 		const wanted = new Set(
 			(Array.isArray(entities) ? entities : [entities]).filter(
 				(entity) => entity.isAlive() && !entity.has(Stage) && !!entity.get(Source)?.value,
@@ -722,6 +781,8 @@ export class DocumentEditor {
 	}
 
 	public reparent(entity: Entity, parent: Entity, anchor?: Entity): boolean {
+		this.beforeEdit();
+		if (anchor && !anchor.isAlive()) anchor = undefined;
 		if (!entity.get(Source)?.value || !parent.get(Source)?.value) return false;
 		// Appending where it already is, last, is the one no-op; appending from elsewhere
 		// in the same parent is how a node is sent to the end.
@@ -776,6 +837,7 @@ export class DocumentEditor {
 
 	/** Only the tops of removed subtrees are reported. The stage and entities without a source stay. */
 	public remove(entities: Entity | Entity[]): Entity[] {
+		this.beforeEdit();
 		const doomed = new Set(
 			(Array.isArray(entities) ? entities : [entities]).filter(
 				(entity) => entity.isAlive() && !entity.has(Stage) && !!entity.get(Source)?.value,

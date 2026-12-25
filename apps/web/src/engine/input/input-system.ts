@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { HitRegions, Tool, ToolType, Dragging, Hovering, isPointerInEntity, pointInQuad } from '@plan.video/runtime';
+import { Hidden, HitRegions, Tool, ToolType, Dragging, Hovering, isPointerInEntity, pointInQuad } from '@plan.video/runtime';
 
 import { getEditHistory } from '../history';
+import { isUnseen } from '../hud/hud-system';
 import { Keys, Pointer, PointerEvents } from '../traits';
 import { getToolCursor, updateCursor } from './cursor';
 import { handleCanvasInteraction, handleGeometryInteraction } from './interactions';
@@ -27,9 +28,9 @@ function hitTest(world: World, event: CanvasPointerEvent): HitRegion | null {
 		const region = regions[i]!;
 
 		if (region.target.kind === 'entity') {
-			if (region.target.id.isAlive() && isPointerInEntity(world, region.target.id, { x: event.clientX, y: event.clientY })) {
-				return region;
-			}
+			const { id } = region.target;
+			if (!id.isAlive() || id.has(Hidden) || isUnseen(id)) continue;
+			if (isPointerInEntity(world, id, { x: event.clientX, y: event.clientY })) return region;
 		} else if (pointInQuad(event.clientX, event.clientY, region.target.quad)) {
 			return region;
 		}
@@ -81,10 +82,10 @@ export function inputSystem(world: World) {
 			...(event.type === 'pointerup' && { phase: 'lifted' as const }),
 		});
 
-		// One pointer hold is one undo step. Bracketed before the panning skip: a
-		// release must close the gesture however the press has been reinterpreted since.
+		// One pointer hold is one undo step, with what the release itself does. Closed before the
+		// skips below: a release ends the gesture however the press has been reinterpreted since.
 		if (event.type === 'pointerdown' && event.button === 0) history.beginGesture();
-		if (event.type === 'pointerup') history.endGesture();
+		if (event.type === 'pointerup' && (panning || event.button !== 0)) history.endGesture();
 
 		if (panning) continue;
 
@@ -137,6 +138,8 @@ export function inputSystem(world: World) {
 		if (region !== null) {
 			dispatch(world, region, event);
 		}
+
+		if (event.type === 'pointerup') history.endGesture();
 	}
 
 	if (panning) {

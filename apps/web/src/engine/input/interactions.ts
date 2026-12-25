@@ -11,7 +11,7 @@ import {
 	Selected, Skew, Time,
 	computeGroupBounds, computeLocalMatrix, decompose2D, entityAnchor,
 	entityOffset, entityQuad, entityWorldMat, enterEntity, selectionSubject,
-	findKeyframeTrackEntity, getParentEntity, getParentNode, getSceneAncestor,
+	getParentEntity, getParentNode, getSceneAncestor,
 	getSelection, getSelectionMask, identity2D, invert2D, isCaption, isPointerInEntity,
 	multiply2D, pointInQuad, quadCenter, rectToQuad,
 	rotate2D, scale2D,
@@ -28,6 +28,7 @@ import { getToolCursor, updateCursor, type CursorType } from './cursor';
 import { mountNameInput } from '../hud/name-input';
 import { isEditableText, mountTextInput } from '../hud/text-input';
 import { quadsOverlap } from '../quads';
+import { holdCam } from '../stream-layout';
 import {
 	buildSnapCandidatesFromCorners, buildSnapCandidatesFromQuad, findSnapTarget,
 	getMarqueeQuad, getSelectionMaskSnapshot, getSnapCandidatesSnapshot,
@@ -36,6 +37,7 @@ import {
 } from './snapping';
 
 import type { DocumentEditor } from '../editor';
+import type { HeldCam } from '../stream-layout';
 import type { Entity, World } from 'koota';
 import type { DispatchedPointerEvent, Mat2D, Point, Quad } from '@plan.video/runtime';
 
@@ -667,6 +669,8 @@ export function handleRotateInteraction(world: World, event: DispatchedPointerEv
 	}
 }
 
+let heldCam: HeldCam | null = null;
+
 export function handleMaskInteraction(world: World, event: DispatchedPointerEvent): void {
 	const editor = getDocumentEditor(world);
 
@@ -679,6 +683,9 @@ export function handleMaskInteraction(world: World, event: DispatchedPointerEven
 	}
 
 	if (event.type === 'dragstart') {
+		const pressed = getSelection(world);
+		heldCam = pressed.length === 1 ? holdCam(world, pressed[0]!, { x: event.clientX, y: event.clientY }) : null;
+		if (heldCam && heldCam.cam !== pressed[0]) editor.select(heldCam.cam);
 		snapshotSelectionMask(world);
 		snapshotSelectionTransforms(world);
 		snapshotSnapCandidates(world);
@@ -690,7 +697,10 @@ export function handleMaskInteraction(world: World, event: DispatchedPointerEven
 
 	const snapshot = getSelectionMaskSnapshot();
 
-	if (event.type === 'drag' && snapshot) {
+	// The open scene is the preview itself: there is nowhere to move it to.
+	const moving = getSelection(world).filter((entity) => !isOpenScene(entity));
+
+	if (event.type === 'drag' && snapshot && moving.length > 0) {
 		const oldTr = snapshot.mat;
 		const snapLines = world.get(SnapLines)!.list;
 		snapLines.length = 0;
@@ -731,11 +741,11 @@ export function handleMaskInteraction(world: World, event: DispatchedPointerEven
 		const localOffset = translate2D(deltaX, deltaY);
 		const drop = settledDropTarget(world, { x: event.clientX, y: event.clientY });
 
-		for (const entity of getSelection(world)) {
+		for (const entity of moving) {
 			const state = getTransformSnapshot(entity);
 			if (!state) continue;
 
-			if (drop !== undefined) reparentTo(world, entity, drop);
+			if (drop) reparentTo(world, entity, drop);
 
 			const anchor = entityAnchor(world, entity);
 			const anchorX = state.width * anchor.x;
@@ -752,9 +762,12 @@ export function handleMaskInteraction(world: World, event: DispatchedPointerEven
 				['y', Math.round(decomposed.y - anchorY - offset.y)],
 			]);
 		}
+		heldCam?.follow();
 	}
 
 	if (event.type === 'dragend') {
+		heldCam?.drop();
+		heldCam = null;
 		world.get(SnapLines)!.list.length = 0;
 		world.set(Hud, { mode: 'idle' });
 	}
@@ -799,9 +812,8 @@ function isDragged(entity: Entity): boolean {
 	return false;
 }
 
-function hasPositionKeyframes(world: World, entity: Entity): boolean {
-	return findKeyframeTrackEntity(world, entity, 'position.x') !== null
-		|| findKeyframeTrackEntity(world, entity, 'position.y') !== null;
+export function isOpenScene(entity: Entity): boolean {
+	return entity.has(Scene) && getParentNode(entity) === null;
 }
 
 /** Without a dwell, passing over a scene would re-home the node twice, writing both to the file. */
@@ -815,8 +827,8 @@ function resetDwell(world: World, point: Point): void {
 	dwell.since = world.get(Time)?.now ?? 0;
 }
 
-/** null is the stage; undefined until the pointer has stayed long enough. */
-function settledDropTarget(world: World, point: Point): Entity | null | undefined {
+/** Null beside every scene, and until the pointer has stayed long enough. */
+function settledDropTarget(world: World, point: Point): Entity | null {
 	const target = findSceneAtPointer(world, point);
 	const now = world.get(Time)?.now ?? 0;
 
@@ -825,30 +837,17 @@ function settledDropTarget(world: World, point: Point): Entity | null | undefine
 		dwell.since = now;
 	}
 
-	return now - dwell.since >= DROP_DWELL_MS ? dwell.target : undefined;
+	return now - dwell.since >= DROP_DWELL_MS ? dwell.target : null;
 }
 
-/**
- * One level at a time: only top-level nodes are taken in, only direct children handed back.
- * Top-level means `getParentNode`, not a missing parent: a root's parent is the stage.
- */
-function reparentTo(world: World, entity: Entity, target: Entity | null): void {
+/** A scene takes in a loose layer, which older projects can hold, but never lets one go: past its edge a layer is cropped, not lost. */
+function reparentTo(world: World, entity: Entity, target: Entity): void {
+	if (target === entity || getParentNode(entity) !== null) return;
 	const editor = getDocumentEditor(world);
-	const parent = getParentNode(entity);
 	const before = entityWorldMat(world, getParentEntity(entity));
-	let moved = false;
-
-	if (target !== null && target !== entity && parent === null) {
-		moved = editor.reparent(entity, target);
-		// Only a root can hold the active tag, so a nested drop leaves it where it was.
-		if (moved && getParentNode(target) === null) editor.activate(target);
-	}
-
-	if (target === null && parent !== null && getSceneAncestor(entity) !== null && !hasPositionKeyframes(world, entity)) {
-		moved = editor.reparent(entity, world.get(Root)!);
-	}
-
-	if (!moved) return;
+	if (!editor.reparent(entity, target)) return;
+	// Only a root can hold the active tag, so a nested drop leaves it where it was.
+	if (getParentNode(target) === null) editor.activate(target);
 
 	const after = entityWorldMat(world, getParentEntity(entity));
 	const correction = multiply2D(invert2D(after), before);

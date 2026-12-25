@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Group as GroupElement, Scene as SceneElement, Sequence as SequenceElement } from '@plan.video/reconciler';
+import { Group as GroupElement, Sequence as SequenceElement } from '@plan.video/reconciler';
 import {
 	AdjustmentLayer,
 	Computed,
@@ -11,11 +11,9 @@ import {
 	Geometry,
 	Group,
 	IsMask,
-	Position,
 	Scene,
 	Selected,
 	Sequential,
-	aabbFromTransformedRect,
 	computeLocalMatrix,
 	decompose2D,
 	entityAnchor,
@@ -98,70 +96,6 @@ function nodeChildren(world: World, entity: Entity): Entity[] {
 function spatialLeaves(world: World, entity: Entity): Entity[] {
 	if (!entity.has(Sequential)) return [entity];
 	return nodeChildren(world, entity).flatMap((child) => spatialLeaves(world, child));
-}
-
-/**
- * The scene is authored around the members (edges rounded outward so its clip
- * crops nothing) and members shift by its corner, so nothing moves on the
- * canvas. Members that cannot hold a position ride along unshifted.
- */
-export function wrapSelectionInScene(world: World): void {
-	const editor = getDocumentEditor(world);
-	const selected = new Set(world.query(Selected, NODES, Not(IsMask)));
-	const first = [...selected][0];
-	if (!first) return;
-
-	const parent = getParentEntity(first);
-	if (!parent) return;
-
-	const members = getEntityChildren(world, parent).filter((entity) => selected.has(entity));
-	const measured = members.flatMap((member) => spatialLeaves(world, member));
-	if (!measured.length) return;
-
-	const computed = store(world, Computed);
-	let minX = Infinity;
-	let minY = Infinity;
-	let maxX = -Infinity;
-	let maxY = -Infinity;
-
-	for (const entity of measured) {
-		const eid = entity.id();
-		computeLocalMatrix(world, entity);
-		// Origin folded into the matrix, as computeWorldBounds frames it.
-		const bounds = aabbFromTransformedRect(
-			multiply2D(entityLocalMat(world, entity), translate2D(computed.originX[eid] ?? 0, computed.originY[eid] ?? 0)),
-			computed.width[eid] ?? 0,
-			computed.height[eid] ?? 0,
-		);
-		if (bounds.minX < minX) minX = bounds.minX;
-		if (bounds.minY < minY) minY = bounds.minY;
-		if (bounds.maxX > maxX) maxX = bounds.maxX;
-		if (bounds.maxY > maxY) maxY = bounds.maxY;
-	}
-
-	const x = Math.floor(minX);
-	const y = Math.floor(minY);
-	const width = Math.max(1, Math.ceil(maxX) - x);
-	const height = Math.max(1, Math.ceil(maxY) - y);
-
-	const scene = editor.wrap([...selected], () => (
-		<SceneElement name={getNextName(world, t('Scene'))} x={x} y={y} width={width} height={height} />
-	));
-	if (!scene) return;
-
-	if (x !== 0 || y !== 0) {
-		for (const entity of measured) {
-			if (!entity.has(Position)) continue;
-			const eid = entity.id();
-
-			const writes: TransformWrite[] = [];
-			if (x !== 0) writes.push(['x', Math.round(computed.positionX[eid] ?? 0) - x]);
-			if (y !== 0) writes.push(['y', Math.round(computed.positionY[eid] ?? 0) - y]);
-			editTransform(world, editor, entity, writes);
-		}
-	}
-
-	editor.select(scene);
 }
 
 /** Frames to add to a child's times so it plays at the same moment once the group is gone. */

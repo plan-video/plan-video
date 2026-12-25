@@ -35,18 +35,19 @@ import {
 } from '@plan.video/runtime';
 import { Not, Or } from 'koota';
 
-import { setSidebarTab } from '@/agent-chat/store';
+import { setEditorSearchOpen } from '@/components/editor/editor-view';
 import { clearCaptionWordClipboard, copyPickedCaptionWords, cutPickedCaptionWords, pasteCaptionWords, removePickedCaptionWords } from '@/lib/caption-transcript';
 import { activeBindings, matchesKeys, type KeyCommand } from '@/lib/keymap';
 import { zoomBy, zoomTo, zoomToFit, zoomToSelection } from '../camera';
+import { deleteLayers } from '../close-gaps';
 import { getDocumentEditor } from '../editor';
-import { groupSelection, ungroupSelection, unwrapSequenceSelection, wrapSelectionInScene, wrapSelectionInSequence } from '../group';
+import { groupSelection, ungroupSelection, unwrapSequenceSelection, wrapSelectionInSequence } from '../group';
 import { getEditHistory } from '../history';
 import { setPreviewQuality } from '../preview-quality';
 import { splitAtPlayhead } from '../split';
 import { Keys, Pointer } from '../traits';
 import { nudgeCaptionWords } from '@/lib/caption-word-move';
-import { editTransform } from './interactions';
+import { editTransform, isOpenScene } from './interactions';
 
 import type { TransformWrite } from './interactions';
 import type { CameraMatrix } from '@plan.video/runtime';
@@ -66,9 +67,7 @@ export function deleteSelection(world: World): void {
 	if (removePickedCaptionWords(world)) return;
 	const selected = [...world.query(Selected)];
 
-	if (selected.length) {
-		getDocumentEditor(world).remove(selected);
-	}
+	if (selected.length) void deleteLayers(world, selected);
 };
 
 export function duplicateSelection(world: World): void {
@@ -128,7 +127,7 @@ export function nudgeSelection(world: World, dx: number, dy: number): void {
 	const computed = store(world, Computed);
 
 	for (const entity of getSelection(world)) {
-		if (!entity.has(Position)) continue;
+		if (!entity.has(Position) || isOpenScene(entity)) continue;
 		const eid = entity.id();
 
 		const writes: TransformWrite[] = [];
@@ -230,7 +229,6 @@ function updateSpaceHold(world: World, held: Set<string>): void {
 
 // While space holds the hand, the pick is what the release goes back to.
 const selectTool = (value: ToolType) => (world: World): void => {
-	if (value === ToolType.SCENE) setSidebarTab("templates");
 	if (spaceTool !== null) {
 		spaceTool = value;
 		return;
@@ -412,7 +410,6 @@ const ACTIONS: Record<KeyCommand, (world: World) => void> = {
 	duplicate: duplicateSelection,
 	group: groupSelection,
 	ungroup: ungroupSelection,
-	wrapInScene: wrapSelectionInScene,
 	wrapInSequence: wrapSelectionInSequence,
 	unwrapSequence: unwrapSequenceSelection,
 	split: splitAtPlayhead,
@@ -429,8 +426,6 @@ const ACTIONS: Record<KeyCommand, (world: World) => void> = {
 	previewFull: previewAt(1),
 	previewHalf: previewAt(0.5),
 	moveTool: selectTool(ToolType.MOVE),
-	handTool: selectTool(ToolType.HAND),
-	frameTool: selectTool(ToolType.SCENE),
 	textTool: selectTool(ToolType.TEXT),
 	rectTool: selectTool(ToolType.RECT),
 	previousFrame: seekFrames(-1),
@@ -460,7 +455,14 @@ const ACTIONS: Record<KeyCommand, (world: World) => void> = {
 	nudgeFastUp: nudge(0, -NUDGE_FAST),
 	nudgeFastDown: nudge(0, NUDGE_FAST),
 	play: onSpacePressed,
+	search: () => setEditorSearchOpen(true),
 };
+
+/** For a menu: what the command's key does, without the wait a held space needs. */
+export function runCommand(world: World, command: KeyCommand): void {
+	if (command === 'play') toggleActivePlayback(world);
+	else ACTIONS[command](world);
+}
 
 export function shortcutSystem(world: World): void {
 	const keys = world.get(Keys);

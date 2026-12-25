@@ -6,7 +6,7 @@
 // Cleared on every mount: edits recorded against the old document can't replay against the new one.
 
 import type { Transcript } from '@plan.video/assets';
-import { Source, getEntityChildren } from '@plan.video/runtime';
+import { Source, getEntityChildren, holdConstraints } from '@plan.video/runtime';
 import { authoredElement, renderAuthored } from '@plan.video/reconciler';
 import { createSignal } from 'solid-js';
 
@@ -89,6 +89,14 @@ export function setCaptionTranscriptApplier(applier: CaptionTranscriptApplier): 
 	applyCaptionTranscript = applier;
 }
 
+type WordPictureKeeper = (world: World, assetId: string, before: Transcript, after: Transcript) => void;
+
+let keepWordPictures: WordPictureKeeper | null = null;
+
+export function setWordPictureKeeper(keeper: WordPictureKeeper): void {
+	keepWordPictures = keeper;
+}
+
 const slidingKey = (op: HistoryOp): string | undefined => {
 	if (op.kind === 'prop') return `prop ${op.source} ${op.name}`;
 	if (op.kind === 'text') return `text ${op.source}`;
@@ -96,6 +104,12 @@ const slidingKey = (op: HistoryOp): string | undefined => {
 	if (op.kind === 'transcript') return `transcript ${op.assetId}`;
 	return undefined;
 };
+
+// `false` is how an unset prop is written.
+const written = (value: unknown): string => JSON.stringify(value === undefined || value === false ? null : value);
+
+const changesNothing = (op: HistoryOp): boolean =>
+	(op.kind === 'prop' || op.kind === 'text') && written(op.before) === written(op.after);
 
 // `broken`: holds an edit that couldn't be captured whole; replaying around it would lie, so committing clears the history.
 interface Transaction {
@@ -114,7 +128,7 @@ export class EditHistory {
 	private open: Transaction | null = null;
 	// Renames must reach the step being replayed too.
 	private replaying: Transaction | null = null;
-	private gesture = false;
+	private holder: object | null = null;
 	private scheduled = false;
 	private applying = false;
 
@@ -146,45 +160,36 @@ export class EditHistory {
 		this.undos = [];
 		this.redos = [];
 		this.open = null;
-		this.gesture = false;
+		this.holder = null;
 		this.changed();
 	}
 
-	public beginGesture(): void {
+	/** Everything until `holder` lets go is one step. A release meant for another holder leaves it open. */
+	public beginGesture(holder: object = this): void {
 		if (this.open) this.commit();
-		this.gesture = true;
+		this.holder = holder;
 	}
 
-	public endGesture(): void {
-		if (!this.gesture) return;
-		this.gesture = false;
+	public endGesture(holder: object = this): void {
+		if (this.holder !== holder) return;
+		this.holder = null;
 		if (this.open) this.commit();
 	}
 
-	/** For edits that finish the last step after its gesture has closed, such as neighbours making room after a drop. */
-	public amendLast(edit: () => void): void {
-		const last = this.gesture || this.open ? undefined : this.undos.pop();
-		if (!last) {
-			edit();
-			return;
-		}
-
-		const before = last.ops.length;
-		this.open = last;
-		this.gesture = true;
-		try {
-			edit();
-		} finally {
-			this.gesture = false;
-			if (last.ops.length > before) this.commit();
-			else {
-				this.open = null;
-				this.undos.push(last);
-			}
-		}
+	/** The step an undo would take back, to compare with later or to `undoTo`. */
+	public lastStep(): object | null {
+		this.version();
+		return this.undos[this.undos.length - 1] ?? null;
 	}
 
-	public recordTranscript(assetId: string, before: Transcript, after: Transcript): void {
+	/** Takes back every step since `step`, or all of them for null. Nothing when `step` is no longer kept. */
+	public undoTo(step: object | null): void {
+		if (step && !this.undos.includes(step as Transaction)) return;
+		while (this.undos.length > 0 && this.undos[this.undos.length - 1] !== step) this.undo();
+	}
+
+	/** `cut`: the video was cut along with the words, so the layers have moved already. */
+	public recordTranscript(assetId: string, before: Transcript, after: Transcript, options: { cut?: boolean } = {}): void {
 		if (this.applying || !assetId) return;
 		const previous = cloneTranscript(before);
 		const next = cloneTranscript(after);
@@ -194,11 +199,9 @@ export class EditHistory {
 		const existing = transaction.ops.find(
 			(op): op is TranscriptOp => op.kind === 'transcript' && op.assetId === assetId,
 		);
-		if (existing) {
-			existing.after = next;
-			return;
-		}
-		transaction.ops.push({ kind: 'transcript', assetId, before: previous, after: next });
+		if (existing) existing.after = next;
+		else transaction.ops.push({ kind: 'transcript', assetId, before: previous, after: next });
+		if (!options.cut) keepWordPictures?.(this.world, assetId, previous, next);
 	}
 
 	public undo(): void {
@@ -227,7 +230,9 @@ export class EditHistory {
 		this.applying = true;
 		this.replaying = transaction;
 		try {
-			for (const op of ops) step(op);
+			holdConstraints(this.world, () => {
+				for (const op of ops) step(op);
+			});
 		} finally {
 			this.applying = false;
 			this.replaying = null;
@@ -339,14 +344,14 @@ export class EditHistory {
 	// Outside a gesture a burst commits on the microtask, so everything one event handler did is one step.
 	private ensureOpen(): Transaction {
 		if (!this.open) {
-			this.open = { ops: [], gesture: this.gesture, committedAt: 0 };
+			this.open = { ops: [], gesture: this.holder !== null, committedAt: 0 };
 			this.changed();
 		}
-		if (!this.gesture && !this.scheduled) {
+		if (this.holder === null && !this.scheduled) {
 			this.scheduled = true;
 			queueMicrotask(() => {
 				this.scheduled = false;
-				if (!this.gesture && this.open) this.commit();
+				if (this.holder === null && this.open) this.commit();
 			});
 		}
 		return this.open;
@@ -364,7 +369,10 @@ export class EditHistory {
 			return;
 		}
 
-		if (transaction.ops.length === 0) return;
+		if (transaction.ops.every(changesNothing)) {
+			this.changed();
+			return;
+		}
 
 		transaction.committedAt = performance.now();
 
