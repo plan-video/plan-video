@@ -22,7 +22,7 @@ Start from a suggestion like **Plan a week of posts** or **Find my best times**,
 
 ## What it can't do
 
-- Make pictures or videos, or edit them. Attach the files you want to use.
+- Make pictures or videos. Attach the files you want to use. To have a video edited, open it in the [editor](/docs/editor#assistant) and click **Assistant** under the preview.
 - Find files by itself. It only sees what you attach.
 - Change a post that has gone out. The network already has it.
 

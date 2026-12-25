@@ -2,20 +2,19 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Tool calls run here (./agent-tools); services/agent holds the model. Chats are kept in this browser,
-// and on the account when the agent_chats table is there.
+// Tool calls run here (./agent-tools); services/agent holds the model. ./chat-history keeps the chats.
 
-import { openDB, type IDBPDatabase } from "idb";
 import { createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { toast } from "somoto";
 
 import { track } from "@/lib/analytics";
+import { addPersonTurn, addToolResult, askAgent, CONTEXT_OPEN, isText, quoted, toolCalls, type ApiMessage, type TextBlock, type ToolResultBlock, type ToolUseBlock } from "@/lib/agent-stream";
 import { CHANGING_TOOLS, mediaReference, runAgentTool } from "@/lib/agent-tools";
+import { chatHistory, chatTitle, type Rating, type SavedChat } from "@/lib/chat-history";
 import { t } from "@/lib/i18n";
 import { formatDuration, PLATFORM_IDS, socialPlatform, type PlatformId } from "@/lib/social";
 import { socialConnections } from "@/lib/social-connections";
-import { supabase } from "@/lib/supabase";
 import { timeZone } from "@/lib/time-zone";
 import { secondsOf } from "@/lib/vod-rules";
 import { hearingStates } from "@/lib/vod-studio";
@@ -27,16 +26,6 @@ import type { User } from "@supabase/supabase-js";
 import type { ConfirmRequest } from "@/lib/agent-confirm";
 import type { MediaItem } from "@/lib/media-library";
 
-type TextBlock = { type: "text"; text: string };
-type ToolUseBlock = { type: "tool_use"; id: string; name: string; input: unknown };
-type ToolResultBlock = { type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean };
-/** Thinking and the rest are sent back exactly as they came. */
-type OtherBlock = { type: string; [key: string]: unknown };
-type Block = TextBlock | ToolUseBlock | ToolResultBlock | OtherBlock;
-/** `sig` is the server's signature on a model step; the server won't take the step back without it. */
-type ApiMessage = { role: "user" | "assistant"; content: Block[]; sig?: string };
-
-export type Rating = "up" | "down";
 export type ChatSummary = { id: string; title: string; updatedAt: string };
 
 export type ChatItem =
@@ -70,11 +59,8 @@ type State = {
   error: string | null;
 };
 
-const ENDPOINT = "/api/agent";
-const TABLE = "agent_chats";
 /** Stops a runaway turn: plenty for a month of posts, not enough to loop for long. */
 const MAX_STEPS = 30;
-const CONTEXT_OPEN = "<context>";
 
 const [state, setState] = createStore<State>({
   list: [],
@@ -95,8 +81,7 @@ export { state as agentChat };
 let user: User | null = null;
 let loadedFor: string | undefined;
 let controller: AbortController | null = null;
-/** Once the table turns out to be missing, chats are kept in this browser only. */
-let historyOff = false;
+const history = chatHistory(() => workspaceDatabase("plan-video-agent-chats"));
 
 /** By its English name. Null on the Assistant page. */
 let openPage: string | null = null;
@@ -140,45 +125,6 @@ function loadPicked(userId: string) {
   }
 }
 
-/** The same in this browser and in the agent_chats table. */
-type ChatRow = {
-  id: string;
-  user_id: string;
-  workspace: string;
-  title: string;
-  messages: ApiMessage[];
-  feedback: Record<string, Rating>;
-  updated_at: string;
-};
-
-const LOCAL_DB = "plan-video-agent-chats";
-const LOCAL_STORE = "chats";
-const databases = new Map<string, Promise<IDBPDatabase | null>>();
-
-/** Null where IndexedDB is refused, such as some private windows. */
-function localChats(): Promise<IDBPDatabase | null> {
-  const name = workspaceDatabase(LOCAL_DB);
-  let database = databases.get(name);
-  if (!database) {
-    database = openDB(name, 1, {
-      upgrade(db) {
-        db.createObjectStore(LOCAL_STORE, { keyPath: "id" });
-      },
-    }).catch((error: unknown) => {
-      console.warn("[agent] chats in this browser:", error);
-      return null;
-    });
-    databases.set(name, database);
-  }
-  return database;
-}
-
-async function localRows(userId: string): Promise<ChatRow[]> {
-  const db = await localChats();
-  const rows = ((await db?.getAll(LOCAL_STORE).catch(() => [])) ?? []) as ChatRow[];
-  return rows.filter((row) => row.user_id === userId);
-}
-
 /**
  * YouTube's terms allow keeping its data 30 days: a chat holding YouTube Analytics is deleted 30 days after
  * its last message, here and on the account (services/publisher).
@@ -196,24 +142,7 @@ export function chatHoldsYouTube(messages: readonly ApiMessage[]): boolean {
   return false;
 }
 
-const expired = (row: ChatRow) => Date.now() - Date.parse(row.updated_at) > YOUTUBE_CHAT_DAYS * 24 * 60 * 60 * 1000 && chatHoldsYouTube(row.messages ?? []);
-
-async function localRow(id: string): Promise<ChatRow | undefined> {
-  const db = await localChats();
-  return ((await db?.get(LOCAL_STORE, id).catch(() => undefined)) ?? undefined) as ChatRow | undefined;
-}
-
-function historyFailed(error: { code?: string; message?: string }) {
-  // The migration hasn't been applied: chats are kept in this browser only.
-  if (error.code === "42P01" || error.code === "PGRST205") historyOff = true;
-  console.warn("[agent] chat history:", error.message);
-}
-
-const remoteOn = () => !!supabase && !!user && !historyOff;
-function newer<T extends { updated_at: string }>(a: T | undefined, b: T | undefined): T | undefined {
-  if (!a || !b) return a ?? b;
-  return Date.parse(b.updated_at) > Date.parse(a.updated_at) ? b : a;
-}
+const expired = (row: SavedChat) => Date.now() - Date.parse(row.updated_at) > YOUTUBE_CHAT_DAYS * 24 * 60 * 60 * 1000 && chatHoldsYouTube(row.messages ?? []);
 
 function freshChat() {
   setState({ id: null, title: "", messages: [], feedback: {}, live: { text: "", tool: null }, confirm: null, error: null });
@@ -252,40 +181,23 @@ async function fetchList(key: string) {
   if (!user) return;
   const userId = user.id;
   const workspace = activeWorkspaceId();
-  const byId = new Map<string, { id: string; title: string; updated_at: string }>();
-  for (const row of await localRows(userId)) {
-    if (!expired(row)) byId.set(row.id, row);
-    else void localChats().then((db) => db?.delete(LOCAL_STORE, row.id).catch(() => undefined));
-  }
-
-  if (remoteOn()) {
-    const { data, error } = await supabase!
-      .from(TABLE)
-      .select("id, title, updated_at")
-      .eq("user_id", userId)
-      .eq("workspace", workspace)
-      .order("updated_at", { ascending: false })
-      .limit(50);
-    if (error) historyFailed(error);
-    for (const row of (data ?? []) as { id: string; title: string; updated_at: string }[]) byId.set(row.id, newer(byId.get(row.id), row)!);
-  }
+  const heads = await history.list(userId, workspace, (row) => {
+    const keep = !expired(row);
+    if (!keep) void history.remove(row.id, false);
+    return keep;
+  });
   if (key !== loadedFor) return;
 
-  const list = [...byId.values()]
-    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-    .map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at }));
+  const list = heads.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at }));
   // A chat saved while the list loaded is already on it, and stays.
   setState("list", (current) => [...current, ...list.filter((row) => !current.some((chat) => chat.id === row.id))]);
   setState("listLoaded", true);
 }
 
-let saving: Promise<void> = Promise.resolve();
-
-/** Calls run in order, so an older copy never lands last. */
 function save() {
   const id = state.id;
   if (!id || !user) return;
-  const row: ChatRow = {
+  const row: SavedChat = {
     id,
     user_id: user.id,
     workspace: activeWorkspaceId(),
@@ -294,14 +206,7 @@ function save() {
     feedback: { ...state.feedback },
     updated_at: new Date().toISOString(),
   };
-  const database = localChats();
-  saving = saving.then(async () => {
-    const db = await database;
-    await db?.put(LOCAL_STORE, row).catch((error: unknown) => console.warn("[agent] couldn't keep the chat in this browser:", error));
-    if (!remoteOn()) return;
-    const { error } = await supabase!.from(TABLE).upsert(row);
-    if (error) historyFailed(error);
-  });
+  void history.save(row);
   setState("list", (list) => [{ id, title: row.title, updatedAt: row.updated_at }, ...list.filter((chat) => chat.id !== id)]);
 }
 
@@ -313,14 +218,7 @@ export function newAgentChat() {
 export async function openAgentChat(id: string) {
   if (state.busy || state.id === id || !user) return;
   setState({ opening: true, error: null });
-  // Whatever is still being written lands first, so the copy read is the latest.
-  await saving;
-  let row: Pick<ChatRow, "id" | "title" | "messages" | "feedback" | "updated_at"> | undefined = await localRow(id);
-  if (remoteOn()) {
-    const { data, error } = await supabase!.from(TABLE).select("id, title, messages, feedback, updated_at").eq("id", id).maybeSingle();
-    if (error) historyFailed(error);
-    row = newer(row, (data as ChatRow | null) ?? undefined);
-  }
+  const row = await history.read(id);
   setState("opening", false);
   if (!row) {
     setState("error", t("That chat couldn't be opened."));
@@ -340,12 +238,7 @@ export async function deleteAgentChat(id: string) {
   if (state.busy && state.id === id) return;
   setState("list", (list) => list.filter((chat) => chat.id !== id));
   if (state.id === id) freshChat();
-  await saving;
-  const db = await localChats();
-  await db?.delete(LOCAL_STORE, id).catch(() => undefined);
-  if (!remoteOn()) return;
-  const { error } = await supabase!.from(TABLE).delete().eq("id", id);
-  if (error) historyFailed(error);
+  await history.remove(id, true);
 }
 
 export function rateAnswer(key: string, rating: Rating) {
@@ -358,7 +251,6 @@ export function rateAnswer(key: string, rating: Rating) {
   save();
 }
 
-const isText = (block: Block): block is TextBlock => block.type === "text" && typeof (block as TextBlock).text === "string";
 const isContext = (block: TextBlock) => block.text.startsWith(CONTEXT_OPEN);
 const MEDIA_ID = /^media:(\S+)/gm;
 const HEARD = /^(Heard|Couldn't hear) stream \d+: (".*")$/m;
@@ -373,7 +265,7 @@ export function chatItems(): ChatItem[] {
       if (block.type !== "tool_result") continue;
       const result = block as ToolResultBlock;
       outcome.set(result.tool_use_id, !!result.is_error);
-      if (!result.is_error) results.set(result.tool_use_id, result.content);
+      if (!result.is_error) results.set(result.tool_use_id, String(result.content));
     }
   }
 
@@ -428,9 +320,6 @@ function momentsOf(input: unknown, output: string | undefined): MomentList | nul
   return moments.length ? { vod: result.stream.id, title: result.stream.title ?? "", moments } : null;
 }
 
-// Account and file names come from networks and uploads, and whoever connected through a client link chose theirs: kept as one quoted value.
-const quoted = (text: string) => JSON.stringify(text).replace(/</g, "\\u003c");
-
 function channelLine(): string {
   const chosen = pickedChannels()
     .map((id) => socialConnections().find((account) => account.id === id))
@@ -464,62 +353,8 @@ function contextBlock(media: readonly MediaItem[], news: readonly string[] = [])
   return `${CONTEXT_OPEN}\n${lines.join("\n")}\n</context>`;
 }
 
-function titleOf(text: string): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line || t("New chat");
-}
-
-type Step = { content: Block[]; stop_reason: string | null; sig?: string };
-type Line = { type: "text"; text: string } | { type: "tool"; name: string } | ({ type: "done" } & Step) | { type: "error"; error: string };
-
-async function ask(signal: AbortSignal): Promise<Step> {
-  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
-  if (!session) throw new Error(t("Sign in to use the Assistant."));
-
-  let response: Response;
-  try {
-    response = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-      body: JSON.stringify({ messages: state.messages }),
-      signal,
-    });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new Error(t("The Assistant couldn't be reached. Check your connection and try again."));
-  }
-  if (!response.ok || !response.body) {
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(payload?.error || t("The Assistant answered {status}.", { status: response.status }));
-  }
-
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let newline = buffer.indexOf("\n");
-    while (newline !== -1) {
-      const raw = buffer.slice(0, newline).trim();
-      buffer = buffer.slice(newline + 1);
-      newline = buffer.indexOf("\n");
-      if (!raw) continue;
-      const line = JSON.parse(raw) as Line;
-      if (line.type === "text") setState("live", "text", (text) => text + line.text);
-      else if (line.type === "tool") setState("live", "tool", line.name);
-      else if (line.type === "error") throw new Error(line.error);
-      else if (line.type === "done") return { content: line.content, stop_reason: line.stop_reason, sig: line.sig };
-    }
-  }
-  throw new Error(t("The Assistant stopped answering. Try again."));
-}
-
 function pushResult(result: ToolResultBlock, first: boolean) {
-  setState("messages", produce((messages) => {
-    if (first) messages.push({ role: "user", content: [result] });
-    else messages[messages.length - 1]!.content.push(result);
-  }));
+  setState("messages", produce((messages) => addToolResult(messages, result, first)));
 }
 
 let answerConfirm: ((yes: boolean) => void) | null = null;
@@ -551,7 +386,11 @@ async function run() {
   setState({ busy: true, error: null, live: { text: "", tool: null } });
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const reply = await ask(signal);
+      const reply = await askAgent("/api/agent", state.messages, {
+        signal,
+        onText: (text) => setState("live", "text", (said) => said + text),
+        onTool: (name) => setState("live", "tool", name),
+      });
       // Another workspace was opened meanwhile, and this chat closed with it.
       if (state.id !== chat) return;
       setState("live", { text: "", tool: null });
@@ -562,7 +401,7 @@ async function run() {
       if (!reply.content.length) break;
       setState("messages", (messages) => [...messages, { role: "assistant", content: reply.content, sig: reply.sig }]);
 
-      const calls = reply.content.filter((block): block is ToolUseBlock => block.type === "tool_use");
+      const calls = toolCalls(reply.content);
       if (!calls.length) break;
       // A call cut off by the length limit may be missing arguments: none of them run.
       const cutOff = reply.stop_reason === "max_tokens";
@@ -608,24 +447,10 @@ export async function sendToAgent(text: string, media: readonly MediaItem[] = []
 
 function appendTurn(content: TextBlock[], title: string) {
   setState(produce((draft) => {
-    const last = draft.messages[draft.messages.length - 1];
-    // A chat closed while a tool ran has calls without results; the model needs each one answered.
-    if (last?.role === "assistant") {
-      const open = last.content.filter((block): block is ToolUseBlock => block.type === "tool_use");
-      if (open.length) {
-        draft.messages.push({
-          role: "user",
-          content: open.map((call) => ({ type: "tool_result", tool_use_id: call.id, content: "It didn't run: the chat was closed first.", is_error: true })),
-        });
-      }
-    }
-    const end = draft.messages[draft.messages.length - 1];
-    // A turn that stopped after its tool results already ends on the person's side.
-    if (end?.role === "user") end.content.push(...content);
-    else draft.messages.push({ role: "user", content });
+    addPersonTurn(draft.messages, content);
     if (!draft.id) {
       draft.id = crypto.randomUUID();
-      draft.title = titleOf(title);
+      draft.title = chatTitle(title);
     }
   }));
 }

@@ -95,6 +95,7 @@ async function libraryFile(reference: string): Promise<File> {
   }
   await loadMediaLibrary();
   const item = mediaItems().find((row) => row.id === id);
+  if (item?.kind === "audio") throw new DapiError("invalid-input", "A post can't be a song alone. Pass a video or a picture.");
   const file = item ? await mediaFile(item) : null;
   if (!item || !file) throw new DapiError("not-found", "That file is no longer in the media library. Ask the person to insert it again.");
   markMediaUsed([item.id]);
@@ -105,7 +106,7 @@ async function listMedia(args: { kind?: "video" | "image"; search?: string; limi
   await loadMediaLibrary();
   const words = (args.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const matched = mediaItems().filter(
-    (item) => (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word)),
+    (item) => item.kind !== "audio" && (!args.kind || item.kind === args.kind) && words.every((word) => item.name.toLowerCase().includes(word)),
   );
   return {
     total: matched.length,
