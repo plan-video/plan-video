@@ -10,17 +10,20 @@ import { createSignal } from "solid-js";
 
 import {
   MEDIA_LIMITS,
+  POSTABLE_FILES,
   fileKey,
   formatBytes,
   imageFileProblem,
   isPostableVideo,
   mediaKind,
+  postableTooLarge,
   readMedia,
   releaseMedia,
   type PostMedia,
 } from "@/lib/social-media";
 import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
+import { POSTS_FOLDER, isTrashed, loadLibraryFolders, moveToFolder, takeFromTrash } from "@/lib/library-folders";
 import { keepBrowserStorage } from "@/lib/persistent-storage";
 import { queueAccountSync } from "@/lib/account-sync-bus";
 import { cloudEnabled, cloudReadUrl, cloudReadUrls, deleteFromCloud, queueCloud, uploadToCloud, type CloudCopy } from "@/lib/cloud-storage";
@@ -29,7 +32,8 @@ import { activeScope, isActiveWorkspace, onWorkspaceChange, workspaceDatabase, w
 export type MediaItem = {
   id: string;
   name: string;
-  kind: "video" | "image";
+  /** Audio is for videos: a post can't be a song alone. */
+  kind: "video" | "image" | "audio";
   type: string;
   size: number;
   width: number;
@@ -100,7 +104,12 @@ const [items, setItems] = createSignal<MediaItem[]>([]);
 const [loaded, setLoaded] = createSignal(false);
 const [loadError, setLoadError] = createSignal<string | null>(null);
 
-export { items as mediaItems, loaded as mediaLoaded, loadError as mediaLoadError };
+export { loaded as mediaLoaded, loadError as mediaLoadError };
+
+/** Without what's in the Trash. */
+export const mediaItems = () => items().filter((item) => !isTrashed(item.id));
+
+export const trashedMedia = (id: string) => items().find((item) => item.id === id);
 
 let hydrating: Promise<void> | null = null;
 let generation = 0;
@@ -108,6 +117,7 @@ let generation = 0;
 export function loadMediaLibrary() {
   hydrating ??= (async () => {
     const run = generation;
+    loadLibraryFolders();
     try {
       const found = await (await db()).getAll("items");
       if (run === generation) {
@@ -137,11 +147,28 @@ onWorkspaceChange(() => {
   if (reopen) void loadMediaLibrary();
 });
 
+const AUDIO_MAX_BYTES = 100e6;
+const AUDIO_TYPES: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" };
+
+/** What a post takes, and music for videos. */
+export const LIBRARY_FILES = `${POSTABLE_FILES},audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a`;
+
+const isAudio = (file: Pick<File, "name" | "type">) => /^audio\//.test(file.type) || /\.(mp3|wav|m4a)$/i.test(file.name);
+
+/** Browsers name the same file differently (audio/x-m4a, audio/wave); undefined for one the library doesn't take. */
+const audioType = (name: string) => AUDIO_TYPES[name.split(".").pop()?.toLowerCase() ?? ""];
+
+const audioTooLarge = (name: string, size: number) => (size > AUDIO_MAX_BYTES ? t("{name} is {size}. Music can be up to 100 MB.", { name, size: formatBytes(size) }) : null);
+
+export const libraryTooLarge = (file: { name: string; size: number; mimeType: string }) =>
+  isAudio({ name: file.name, type: file.mimeType }) ? audioTooLarge(file.name, file.size) : postableTooLarge(file);
+
 /** Null when it can. */
 export function libraryProblem(file: File): string | null {
+  if (isAudio(file)) return audioType(file.name) ? audioTooLarge(file.name, file.size) : t("{name} isn't an MP3, WAV or M4A.", { name: file.name });
   const kind = mediaKind(file);
   if (kind === "image") return imageFileProblem(file);
-  if (kind !== "video" || !isPostableVideo(file)) return t("{name} isn't an MP4, MOV, JPG or PNG.", { name: file.name });
+  if (kind !== "video" || !isPostableVideo(file)) return t("{name} isn't an MP4, MOV, JPG, PNG, MP3, WAV or M4A.", { name: file.name });
   if (file.size > MEDIA_LIMITS.videoMaxBytes) return t("{name} is {size}. Videos can be up to 500 MB.", { name: file.name, size: formatBytes(file.size) });
   return null;
 }
@@ -157,11 +184,59 @@ async function pictureThumb(url: string): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext("2d");
+  context?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  // A logo keeps its clear background; a JPEG would turn it black.
+  const pixels = context?.getImageData(0, 0, canvas.width, canvas.height).data;
+  if (pixels?.some((value, index) => index % 4 === 3 && value < 250)) return canvas.toDataURL("image/png");
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
-async function store(media: PostMedia): Promise<MediaItem> {
+type ReadFile = Pick<PostMedia, "file" | "width" | "height" | "duration" | "poster"> & { kind: MediaItem["kind"]; url?: string };
+
+async function audioSeconds(file: File): Promise<number> {
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
+      const audio = new Audio();
+      audio.preload = "metadata";
+      audio.onloadedmetadata = () => resolve(Number.isFinite(audio.duration) ? audio.duration : 0);
+      audio.onerror = () => reject(new Error(t("{name} could not be read.", { name: file.name })));
+      audio.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Bars on nothing, drawn in the page's own colour by masking with it. */
+function waveform(peaks: ArrayLike<number>): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = THUMB_SIZE;
+  canvas.height = 120;
+  const context = canvas.getContext("2d");
+  if (!context) return "";
+  const step = canvas.width / peaks.length;
+  const loudest = Math.max(1, ...Array.from(peaks));
+  context.fillStyle = "#fff";
+  for (let index = 0; index < peaks.length; index++) {
+    const height = Math.max(3, (peaks[index]! / loudest) * canvas.height);
+    context.beginPath();
+    context.roundRect(index * step + step * 0.2, (canvas.height - height) / 2, step * 0.6, height, step * 0.3);
+    context.fill();
+  }
+  return canvas.toDataURL("image/png");
+}
+
+async function readAudio(picked: File): Promise<ReadFile> {
+  const file = new File([picked], picked.name, { type: audioType(picked.name), lastModified: picked.lastModified });
+  const duration = await audioSeconds(file);
+  const { derivePeaks } = await import("@plan.video/assets");
+  const peaks = await derivePeaks(file, 64).catch(() => null);
+  return { file, kind: "audio", width: 0, height: 0, duration, poster: peaks ? waveform(peaks) : "" };
+}
+
+async function store(media: ReadFile): Promise<MediaItem> {
   const file = media.file;
   const item: MediaItem = {
     id: crypto.randomUUID(),
@@ -172,7 +247,7 @@ async function store(media: PostMedia): Promise<MediaItem> {
     width: media.width,
     height: media.height,
     duration: media.duration,
-    poster: media.kind === "image" ? await pictureThumb(media.url) : media.poster,
+    poster: media.kind === "image" && media.url ? await pictureThumb(media.url) : media.poster,
     fingerprint: fileKey(file),
     lastModified: file.lastModified,
     createdAt: new Date().toISOString(),
@@ -257,12 +332,13 @@ function dataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** With the ones in the Trash. */
 export async function readLibrarySnapshot(userId: string, workspaceId: string): Promise<LibraryItem[]> {
   const found = await withWorkspaceDb(userId, workspaceId, (database) => database.getAll("items"));
   return found.filter(onAccount).map(({ poster: _poster, ...item }) => item);
 }
 
-/** Items not uploaded yet stay and join the copy once they are. Files download on first use (`mediaFile`). */
+/** `incoming` has the ones in the Trash too. Items not uploaded yet stay and join the copy once they are. Files download on first use (`mediaFile`). */
 export async function writeLibrarySnapshot(userId: string, workspaceId: string, incoming: readonly LibraryItem[]) {
   const run = generation;
   const next = await withWorkspaceDb(userId, workspaceId, async (database) => {
@@ -303,8 +379,8 @@ const known = (file: File) => items().find((item) => item.fingerprint === fileKe
 
 export type AddResult = { added: MediaItem[]; existing: MediaItem[]; problems: string[] };
 
-/** A file already in the library comes back as `existing`. */
-export async function addToLibrary(files: readonly File[], onProgress?: (done: number) => void): Promise<AddResult> {
+/** A file already in the library comes back as `existing`, and one in the Trash comes out of it. Null puts them at the top. */
+export async function addToLibrary(files: readonly File[], onProgress?: (done: number) => void, folder: string | null = null): Promise<AddResult> {
   keepBrowserStorage();
   await loadMediaLibrary();
   const result: AddResult = { added: [], existing: [], problems: [] };
@@ -314,15 +390,21 @@ export async function addToLibrary(files: readonly File[], onProgress?: (done: n
     const existing = known(file);
     const fingerprint = fileKey(file);
     if (problem) result.problems.push(problem);
-    else if (existing) result.existing.push(existing);
+    else if (existing && isTrashed(existing.id)) {
+      takeFromTrash(new Set([existing.id]));
+      moveToFolder([existing.id], folder);
+      result.added.push(existing);
+    } else if (existing) result.existing.push(existing);
     else if (!adding.has(fingerprint)) {
       adding.add(fingerprint);
       try {
-        const media = await readMedia(file);
+        const media = isAudio(file) ? await readAudio(file) : await readMedia(file);
         try {
-          result.added.push(await store(media));
+          const item = await store(media);
+          if (folder) moveToFolder([item.id], folder);
+          result.added.push(item);
         } finally {
-          releaseMedia(media);
+          if (media.url) releaseMedia({ url: media.url });
         }
       } catch (error) {
         result.problems.push((error as Error).message || t("{name} could not be read.", { name: file.name }));
@@ -343,7 +425,7 @@ export async function keepInLibrary(read: readonly PostMedia[]) {
     if (libraryProblem(media.file) || known(media.file) || adding.has(fingerprint)) continue;
     adding.add(fingerprint);
     try {
-      await store(media);
+      moveToFolder([(await store(media)).id], POSTS_FOLDER);
     } catch {
       // The post still has it. It just isn't in the library.
     } finally {
@@ -409,14 +491,8 @@ export function markMediaUsed(ids: readonly string[]) {
   }
 }
 
-/** `blob` is null for a file this browser never downloaded. */
-export type RemovedMedia = { item: MediaItem; blob: Blob | null }[];
-
-/** So Undo can still bring back one that was never downloaded here. */
-const UNDO_MS = 15_000;
-/** Kept so a tab closed in the meantime deletes them on the next visit. */
+/** Kept so a tab closed before they are deleted does it on the next visit. */
 const DELETES_KEY = "plan.video.media-deletes";
-const deleteTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Shared workspace copies are in the owner's storage. */
 type WaitingDelete = { id: string; team?: TeamScope };
@@ -443,7 +519,7 @@ function saveWaitingDeletes(entries: readonly WaitingDelete[]) {
     if (entries.length) localStorage.setItem(DELETES_KEY, JSON.stringify(entries));
     else localStorage.removeItem(DELETES_KEY);
   } catch {
-    // Without it, a tab closed within the Undo window leaves that copy in the cloud.
+    // Without it, a tab closed right away leaves that copy in the cloud.
   }
 }
 
@@ -464,59 +540,20 @@ function deleteCopies(entries: readonly WaitingDelete[]) {
 }
 
 export function flushMediaDeletes() {
-  if (cloudEnabled) deleteCopies(waitingDeletes().filter((entry) => !deleteTimers.has(entry.id)));
+  if (cloudEnabled) deleteCopies(waitingDeletes());
 }
 
-export async function deleteMedia(ids: readonly string[]): Promise<RemovedMedia> {
+/** For good, in the cloud too. The Trash is what comes before it (lib/library-files.ts). */
+export async function deleteMedia(ids: readonly string[]) {
   const team = activeScope();
   const database = await db();
-  const removed: RemovedMedia = [];
-  for (const id of ids) {
-    const item = items().find((row) => row.id === id);
-    const stored = await database.get("files", id);
-    if (item && (stored || item.cloud)) removed.push({ item, blob: stored?.blob ?? null });
-  }
   const gone = new Set(ids);
+  const copied: WaitingDelete[] = items().flatMap((item) => (gone.has(item.id) && item.cloud ? [{ id: item.id, ...(team ? { team } : {}) }] : []));
   setItems((current) => current.filter((item) => !gone.has(item.id)));
   const tx = database.transaction(["items", "files"], "readwrite");
   await Promise.all([...ids.flatMap((id) => [tx.objectStore("items").delete(id), tx.objectStore("files").delete(id)]), tx.done]);
   queueAccountSync();
-  const copied: WaitingDelete[] = removed.filter(({ item }) => item.cloud).map(({ item }) => ({ id: item.id, ...(team ? { team } : {}) }));
-  if (copied.length && cloudEnabled) {
-    const fresh = new Set(copied.map((entry) => entry.id));
-    saveWaitingDeletes([...waitingDeletes().filter((entry) => !fresh.has(entry.id)), ...copied]);
-    const timer = setTimeout(() => {
-      for (const entry of copied) deleteTimers.delete(entry.id);
-      deleteCopies(copied);
-    }, UNDO_MS);
-    for (const entry of copied) deleteTimers.set(entry.id, timer);
-  }
-  return removed;
-}
-
-export async function restoreMedia(removed: RemovedMedia) {
-  const database = await db();
-  const restored: { item: MediaItem; blob: Blob | null }[] = [];
-  for (const { item, blob } of removed) {
-    const timer = deleteTimers.get(item.id);
-    // Still in the cloud: it comes back as it was, on the account too.
-    if (timer) {
-      clearTimeout(timer);
-      deleteTimers.delete(item.id);
-      restored.push({ item, blob });
-    } else if (blob) {
-      restored.push({ item: { ...item, cloud: undefined, cloudPoster: undefined }, blob });
-    }
-  }
-  const kept = new Set(restored.filter(({ item }) => item.cloud).map(({ item }) => item.id));
-  saveWaitingDeletes(waitingDeletes().filter((entry) => !kept.has(entry.id)));
-  const tx = database.transaction(["items", "files"], "readwrite");
-  await Promise.all([
-    ...restored.flatMap(({ item, blob }) => [tx.objectStore("items").put(item), ...(blob ? [tx.objectStore("files").put({ id: item.id, blob })] : [])]),
-    tx.done,
-  ]);
-  const back = new Set(restored.map(({ item }) => item.id));
-  setItems((current) => newestFirst([...current.filter((item) => !back.has(item.id)), ...restored.map(({ item }) => item)]));
-  for (const { item } of restored) if (!onAccount(item)) backUp(item.id);
-  queueAccountSync();
+  if (!copied.length || !cloudEnabled) return;
+  saveWaitingDeletes([...waitingDeletes().filter((entry) => !gone.has(entry.id)), ...copied]);
+  deleteCopies(copied);
 }

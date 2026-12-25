@@ -157,12 +157,12 @@ export function fallbackTitle(body: string): string {
 
 /** Returns the new item's id, or an error for the user. */
 export function createVaultItem(draft: VaultDraft): { id: string } | { error: string } {
-  if (paidToolsLocked()) return { error: t("Saving to the Vault comes with a paid plan.") };
+  if (paidToolsLocked()) return { error: t("Saving captions comes with a paid plan.") };
   const next = clean(draft);
   if (!next.body) return { error: draft.kind === "hashtags" ? t("Add at least one hashtag.") : t("Write something to keep.") };
   const now = new Date().toISOString();
   const item: VaultItem = { ...next, id: crypto.randomUUID(), pinned: false, uses: 0, lastUsedAt: null, createdAt: now, updatedAt: now };
-  if (!write((current) => [item, ...current])) return { error: t("The vault could not be saved in this browser.") };
+  if (!write((current) => [item, ...current])) return { error: t("It could not be saved in this browser.") };
   return { id: item.id };
 }
 
@@ -171,7 +171,7 @@ export function updateVaultItem(id: string, draft: VaultDraft): string | undefin
   if (!next.body) return draft.kind === "hashtags" ? t("Add at least one hashtag.") : t("Write something to keep.");
   const now = new Date().toISOString();
   if (!write((current) => current.map((item) => (item.id === id ? { ...item, ...next, updatedAt: now } : item)))) {
-    return t("The vault could not be saved in this browser.");
+    return t("It could not be saved in this browser.");
   }
 }
 
@@ -181,12 +181,13 @@ export function duplicateVaultItem(id: string) {
   return createVaultItem({ kind: source.kind, title: t("{name} copy", { name: source.title }), body: source.body });
 }
 
-export function deleteVaultItem(id: string) {
-  write((current) => current.filter((item) => item.id !== id));
+export function deleteVaultItems(ids: ReadonlySet<string>) {
+  write((current) => current.filter((item) => !ids.has(item.id)));
 }
 
-export function restoreVaultItem(item: VaultItem) {
-  write((current) => (current.some((row) => row.id === item.id) ? current : [item, ...current]));
+/** False when it couldn't be read or saved. */
+export function restoreVaultItem(item: unknown): boolean {
+  return isItem(item) && write((current) => (current.some((row) => row.id === item.id) ? current : [item, ...current]));
 }
 
 export function toggleVaultPin(id: string) {

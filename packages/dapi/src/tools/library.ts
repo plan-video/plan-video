@@ -11,7 +11,7 @@ export const listMedia = defineTool({
   name: "list_media",
   title: "Media library",
   description:
-    "List the videos and pictures in the person's plan.video media library, newest first. Pass an item's media id to schedule_post or update_post as media. Only files in the library can be attached: when the one they want isn't there, ask them to add it in the dashboard's Media tab.",
+    "List the videos and pictures in the person's plan.video media library, newest first. Pass an item's media id to schedule_post or update_post as media. Only files in the library can be attached: when the one they want isn't there, ask them to add it in the dashboard's Library.",
   input: z.object({
     kind: z.enum(["video", "image"]).optional().describe("Only videos, or only pictures. Omit for both."),
     search: z.string().optional().describe("Words the file name contains."),

@@ -257,7 +257,7 @@ export function mediaFromSaved(saved: Pick<PostMedia, "file" | "kind" | "width" 
   return { ...saved, id: `media-${++nextId}`, url, poster: saved.kind === "image" ? url : saved.poster };
 }
 
-export function releaseMedia(media: PostMedia): void {
+export function releaseMedia(media: Pick<PostMedia, "url">): void {
   URL.revokeObjectURL(media.url);
 }
 

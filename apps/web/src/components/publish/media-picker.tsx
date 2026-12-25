@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Show, createSignal, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, on, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export function MediaPicker(props: {
   onClose?(): void;
   class?: string;
   label?: string;
+  /** Opens it each time this changes, as from a menu beside it. */
+  asked?: number;
   /** Off where opening the dashboard would leave the page, as in the editor. */
   manage?: boolean;
   children: JSX.Element;
@@ -48,6 +50,8 @@ export function MediaPicker(props: {
       props.onClose?.();
     }
   };
+
+  createEffect(on(() => props.asked, () => openChange(true), { defer: true }));
 
   const finish = async (ids: readonly string[]) => {
     const picked = ids.map((id) => mediaItems().find((item) => item.id === id)).filter((item): item is MediaItem => !!item);
@@ -146,7 +150,7 @@ export function MediaPicker(props: {
                   setParams({ dashboard: "media", date: undefined, view: undefined });
                 }}
               >
-                {t("Manage media")}
+                {t("Open Library")}
               </button>
             </Show>
             <span class="flex-1" />

@@ -59,8 +59,8 @@ export function VaultPicker(props: {
               props.class,
             )}
           >
-            <Icon name="vault" class="size-4" />
-            <span class="cap-centered text-xs">{t("Vault")}</span>
+            <Icon name="document" class="size-4" />
+            <span class="cap-centered text-xs">{t("Saved captions")}</span>
           </PopoverTrigger>
         }
       >
@@ -79,7 +79,7 @@ export function VaultPicker(props: {
       </Show>
       <PopoverPortal>
         <PopoverContent data-calendar-keep-popup class="z-[10000] w-80 overflow-hidden rounded-xl p-0">
-          <SearchInput placeholder={t("Search the vault")} value={query()} onValue={setQuery} />
+          <SearchInput placeholder={t("Search your captions")} value={query()} onValue={setQuery} />
           <div class="flex gap-0.5 px-2 pt-2" role="tablist" aria-label={t("Kind")}>
             <KindTab selected={kind() === "all"} onClick={() => setKind("all")}>
               {t("All")}
@@ -97,7 +97,7 @@ export function VaultPicker(props: {
               when={results().length}
               fallback={
                 <p class="px-2 py-6 text-center text-xs text-muted-foreground">
-                  {vaultItems().length ? t("Nothing matches.") : t("Your vault is empty.")}
+                  {vaultItems().length ? t("Nothing matches.") : t("No saved captions yet.")}
                 </p>
               }
             >
@@ -130,7 +130,7 @@ export function VaultPicker(props: {
                 setParams({ dashboard: "vault", date: undefined, view: undefined });
               }}
             >
-              {t("Manage vault")}
+              {t("Open Library")}
             </button>
           </div>
         </PopoverContent>

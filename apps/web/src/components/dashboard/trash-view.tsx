@@ -4,7 +4,6 @@
 
 import { useNavigate } from "@solidjs/router";
 import {
-  For,
   Show,
   batch,
   createEffect,
@@ -37,7 +36,7 @@ import {
 } from "@/projects";
 import { isInputTarget } from "@/utils";
 
-import { TrashArt } from "@/components/dashboard/empty-art";
+import { StudioEmpty } from "@/components/clips/studio-title";
 import { TRASH_RETENTION_DAYS } from "@/lib/db";
 import { t } from "@/lib/i18n";
 import { DeleteProjectDialog } from "./delete-project-dialog";
@@ -47,6 +46,8 @@ import {
   DashboardCardButton,
   DashboardCardPreview,
   DashboardProjectThumbnail,
+  EachProject,
+  EmptyProjectCover,
   DashboardViewSection,
 } from "./shared";
 import { formatTrashRemaining } from "./utils";
@@ -59,6 +60,7 @@ type PendingErase = {
 export function DashboardTrashView() {
   const navigate = useNavigate();
   const returnHere = useReturnHere();
+  // Read through `latest`: `projects()` would swap the page for its skeleton at every refresh.
   const [projects] = createResource(projectsRevision, () => listTrashedProjects());
   const [search, setSearch] = createSignal("");
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
@@ -69,7 +71,7 @@ export function DashboardTrashView() {
 
   const visible = createMemo(() => {
     const query = normalizedSearch();
-    const all = projects() ?? [];
+    const all = projects.latest ?? [];
     if (!query) return all;
     return all.filter((project) => project.displayName.toLowerCase().includes(query));
   });
@@ -223,26 +225,27 @@ export function DashboardTrashView() {
       onChange={setSearch}
       placeholder={t("Search trash")}
       shown={visible().length}
-      total={(projects() ?? []).length}
-      empty={projects()?.length === 0}
+      total={(projects.latest ?? []).length}
+      empty={projects.latest?.length === 0}
       action={
         <Button
           variant="secondary"
-          disabled={(projects() ?? []).length === 0}
-          onClick={() => setPendingErase({ projects: projects() ?? [], emptyAll: true })}
+          disabled={(projects.latest ?? []).length === 0}
+          onClick={() => setPendingErase({ projects: projects.latest ?? [], emptyAll: true })}
         >
           {t("Empty trash")}
         </Button>
       }
     >
       <DashboardViewSection
-        class="pb-4"
+        empty={!!projects.latest && !search().trim() && visible().length === 0}
+        class="pt-1! pb-4"
         selecting={marquee.rect() !== null}
         onPointerDown={marquee.onPointerDown}
         onBackgroundClick={clearSelection}
       >
         <Show
-          when={projects()}
+          when={projects.latest}
           fallback={<p class="col-span-full px-2 py-16 text-center text-sm text-muted-foreground">&nbsp;</p>}
         >
           <Show
@@ -252,40 +255,34 @@ export function DashboardTrashView() {
                 when={!search().trim()}
                 fallback={<p class="col-span-full px-2 py-16 text-center text-sm text-muted-foreground">{t("No projects match that search.")}</p>}
               >
-                <div class="col-span-full flex flex-col items-center gap-4 px-2 pt-8 pb-16 text-center">
-                  <TrashArt />
-                  <div class="flex flex-col gap-1">
-                    <h2 class="text-sm font-medium text-foreground">{t("Trash is empty")}</h2>
-                    <p class="text-xs text-muted-foreground">{t("Projects you delete wait here for {days, plural, one {# day} other {# days}}, so you can bring them back.", { days: TRASH_RETENTION_DAYS })}</p>
-                  </div>
-                </div>
+                <StudioEmpty title={t("Trash is empty")} text={t("Projects you delete wait here for {days, plural, one {# day} other {# days}}, so you can bring them back.", { days: TRASH_RETENTION_DAYS })} />
               </Show>
             }
           >
-            <For each={visible()}>
+            <EachProject each={visible()}>
               {(project, index) => {
-                const inSelection = () => selected().has(project.dir);
+                const inSelection = () => selected().has(project().dir);
                 const bulk = () => inSelection() && selected().size > 1;
                 return (
                   <TrashProjectCard
-                    project={project}
+                    project={project()}
                     marqueeIndex={index()}
                     active={inSelection()}
                     restoreLabel={bulk() ? t("Restore {count}", { count: selected().size }) : t("Restore")}
                     deleteLabel={bulk() ? t("Delete {count}", { count: selected().size }) : t("Delete permanently")}
-                    onSelect={(event) => selectFromPointer(project.dir, event)}
-                    onMenuOpen={() => selectFromMenu(project.dir)}
+                    onSelect={(event) => selectFromPointer(project().dir, event)}
+                    onMenuOpen={() => selectFromMenu(project().dir)}
                     onDeselect={clearSelection}
                     onRestore={() => {
                       if (bulk()) void restoreSelection();
-                      else void restore(project, false);
+                      else void restore(project(), false);
                     }}
-                    onOpen={() => restore(project, true)}
-                    onDelete={() => requestErase(project.dir)}
+                    onOpen={() => restore(project(), true)}
+                    onDelete={() => requestErase(project().dir)}
                   />
                 );
               }}
-            </For>
+            </EachProject>
           </Show>
         </Show>
       </DashboardViewSection>
@@ -350,8 +347,8 @@ function TrashProjectCard(props: TrashProjectCardProps) {
           onEscape={props.onDeselect}
           onDelete={props.onDelete}
         >
-          <DashboardCardPreview>
-            <DashboardProjectThumbnail cover={props.project.cover} cacheKey={props.project.dir} />
+          <DashboardCardPreview class="bg-(--plane-layer-2)">
+            <DashboardProjectThumbnail whole cover={props.project.cover} cacheKey={props.project.dir} fallback={<EmptyProjectCover />} />
           </DashboardCardPreview>
           <div class="flex flex-col gap-1 px-2">
             <p class="min-w-0 truncate text-xs text-foreground">{props.project.displayName}</p>

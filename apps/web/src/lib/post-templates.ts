@@ -221,12 +221,14 @@ export function duplicateTemplate(id: string) {
   return createTemplate({ ...source, name: t("{name} copy", { name: source.name }) });
 }
 
-export function deleteTemplate(id: string) {
-  write((current) => current.filter((item) => item.id !== id));
+export function deleteTemplates(ids: ReadonlySet<string>) {
+  write((current) => current.filter((item) => !ids.has(item.id)));
 }
 
-export function restoreTemplate(item: PostTemplate) {
-  write((current) => (current.some((row) => row.id === item.id) ? current : [item, ...current]));
+/** False when it couldn't be read or saved. */
+export function restoreTemplate(item: unknown): boolean {
+  const template = readPostTemplate(item);
+  return !!template && write((current) => (current.some((row) => row.id === template.id) ? current : [template, ...current]));
 }
 
 export function toggleTemplatePin(id: string) {
