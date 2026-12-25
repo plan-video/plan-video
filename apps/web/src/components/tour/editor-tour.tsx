@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
+import { Index, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useWorld } from "@plan.video/koota-solid";
 import {
@@ -20,77 +20,95 @@ import {
 import { setSidebarTab, sidebarTab } from "@/agent-chat";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { modeOf } from "@/components/editor/editor-view";
 import { useLayout } from "@/context/layout";
+import { videoInView } from "@/engine/camera";
 import { getDocumentEditor } from "@/engine/editor";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
+import { prefersLessMotion } from "@/lib/motion";
 import { createStoredSignal } from "@/lib/store";
 import { placeTourSample, warmTourSample } from "./tour-sample";
+import { TourWelcome } from "./tour-welcome";
 import { store } from "@/init";
 
 import type { Entity, World } from "koota";
 import type { SidebarTab } from "@/agent-chat/store";
 import type { TourSample } from "./tour-sample";
 
-type Placement = "right" | "left" | "top" | "bottom" | "inside";
+type Placement = "right" | "left" | "top" | "bottom";
 
 type TourStep = {
-  /** `data-tour` values, best first: the first one on screen wins, and every element carrying it is joined into one box. */
+  /** `data-tour` names. Part of a panel lights the whole panel; buttons are lit together, as one box. */
   targets: string[];
   placement: Placement;
   title: string;
   body: string;
   tab?: SidebarTab;
-  select?: "clip" | "frame";
+  /** Only for a project with nothing in it: everyone else has their clip already. */
+  whenEmpty?: boolean;
 };
 
 const STEPS: TourStep[] = [
   {
-    targets: ["sidebar"],
+    targets: ["library", "sidebar"],
     placement: "right",
     tab: "assets",
-    title: msg("Bring in your footage"),
-    body: msg("Drop clips, recordings, and images into Assets, then drag them onto the canvas or the timeline."),
-  },
-  {
-    targets: ["sidebar"],
-    placement: "right",
-    tab: "templates",
-    title: msg("Lay out the stream"),
-    body: msg("Layouts split gameplay and facecam into a vertical short. Sizes set the frame for where you'll post it."),
+    whenEmpty: true,
+    title: msg("Start with a clip"),
+    body: msg("Import a video from your computer, or add one from your stream clips or Twitch."),
   },
   {
     targets: ["canvas"],
-    placement: "inside",
-    select: "clip",
-    title: msg("Arrange on the canvas"),
-    body: msg("Drag what's selected to move it and pull the handles to resize. The toolbar at the bottom adds frames, shapes, and text."),
+    placement: "left",
+    title: msg("This is your video"),
+    body: msg("What you see here is what gets posted. Click anything to move it, resize it or change it in Properties."),
   },
   {
-    targets: ["inspector"],
+    targets: ["library"],
+    placement: "right",
+    tab: "templates",
+    title: msg("Pick a layout"),
+    body: msg("Layouts put your gameplay and facecam together in a vertical video."),
+  },
+  {
+    targets: ["sidebar"],
     placement: "left",
-    select: "clip",
-    title: msg("Fine-tune anything"),
-    body: msg("Whatever is selected shows its size, color, effects, and speed here. The diamond next to a value sets a keyframe at the playhead."),
+    tab: "captions",
+    title: msg("Get your captions right"),
+    body: msg("Everything said in your video becomes captions. Double-click a word to correct it, and change the look in Caption styles."),
+  },
+  {
+    targets: ["sidebar"],
+    placement: "left",
+    tab: "hook",
+    title: msg("Add a hook"),
+    body: msg("A few words over the first seconds, so people stop scrolling. Type yours and pick a style."),
   },
   {
     targets: ["timeline"],
     placement: "top",
-    select: "clip",
-    title: msg("Cut on the timeline"),
-    body: msg("Drag clips to move them and pull their edges to trim. Space plays, and ⌘B splits at the playhead."),
+    title: msg("Cut it on the timeline"),
+    body: msg("Pull a clip's edges to make it shorter. To take out a part, split before and after it, then delete it."),
   },
   {
-    targets: ["export-button"],
+    targets: ["modes", "sidebar"],
     placement: "left",
-    title: msg("Export your short"),
-    body: msg("Export saves the video to your computer. It uses the settings in your scene's Export section, MP4 at 1080p until you change them."),
+    tab: "effects",
+    title: msg("Add effects and sound"),
+    body: msg("Effects has looks, transitions and color. Audio has music, sound effects and voiceover."),
   },
   {
-    targets: ["schedule-post"],
-    placement: "left",
-    title: msg("Schedule the post"),
-    body: msg("Schedule post takes this video to a new post, where you pick the accounts and the time."),
+    targets: ["assistant"],
+    placement: "top",
+    title: msg("Or just ask"),
+    body: msg("Tell the Assistant what you want changed, and it edits the video for you."),
+  },
+  {
+    targets: ["export-button", "schedule-post"],
+    placement: "bottom",
+    title: msg("Post it"),
+    body: msg("Schedule post sends your video to your accounts at the time you pick. Export saves it to your computer."),
   },
 ];
 
@@ -114,69 +132,55 @@ function findClip(world: World, frame: Entity): Entity | null {
   return fallback;
 }
 
-/** `"welcome"` is the intro card; a number is the step on screen. */
+/** `"welcome"` is the opening screen; a number is the step on screen. */
 type TourState = "welcome" | number | null;
 
 const [tour, setTour] = createSignal<TourState>(null);
 
 export function startEditorTour(): void {
-  setTour(0);
+  setTour("welcome");
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
 
-const CARD_GAP = 16;
+/** How long the card says the tour is done. */
+const DONE_STAYS = 2000;
+const CARD_GAP = 12;
 const VIEWPORT_MARGIN = 16;
-const INSIDE_OFFSET = 24;
-const HOLE_RADIUS = 12;
-const POINTER_SIZE = 12;
-const POINTER_INSET = 20;
+const PANEL_RADIUS = 8;
+/** Around buttons, so their corners aren't cut. */
+const BUTTON_ROOM = 4;
 
-type Side = "left" | "right" | "top" | "bottom";
-
-const POINTER_SIDE: Record<Exclude<Placement, "inside">, Side> = { right: "left", left: "right", top: "bottom", bottom: "top" };
-
-// A square turned 45°: these two borders meet at the corner facing that side.
-const POINTER_BORDERS: Record<Side, string> = {
-  left: "border-l border-b",
-  right: "border-t border-r",
-  top: "border-l border-t",
-  bottom: "border-r border-b",
-};
-const CARD_KEYS = new Set(["Tab", "Enter", " "]);
-const TEXT_BUTTON = "h-8 px-3 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground";
-
-function sameRect(a: Rect | null, b: Rect | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+function sameRects(a: Rect[], b: Rect[]): boolean {
+  return a.length === b.length && a.every((rect, index) => {
+    const other = b[index]!;
+    return rect.x === other.x && rect.y === other.y && rect.width === other.width && rect.height === other.height;
+  });
 }
 
-function measure(targets: string[]): Rect | null {
-  for (const target of targets) {
-    const rect = measureTarget(target);
-    if (rect) return rect;
-  }
-  return null;
+function around(rects: Rect[], room = 0): Rect {
+  const x = Math.min(...rects.map((rect) => rect.x)) - room;
+  const y = Math.min(...rects.map((rect) => rect.y)) - room;
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((rect) => rect.x + rect.width)) + room - x,
+    height: Math.max(...rects.map((rect) => rect.y + rect.height)) + room - y,
+  };
 }
 
-function measureTarget(target: string): Rect | null {
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-
-  for (const element of document.querySelectorAll(`[data-tour="${target}"]`)) {
+function measure(targets: string[]): Rect[] {
+  const panels = new Set<Element>();
+  const buttons: Rect[] = [];
+  for (const element of document.querySelectorAll(targets.map((name) => `[data-tour="${name}"]`).join())) {
     const rect = element.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
-    left = Math.min(left, rect.left);
-    top = Math.min(top, rect.top);
-    right = Math.max(right, rect.right);
-    bottom = Math.max(bottom, rect.bottom);
+    const panel = element.matches("button") ? null : element.closest("[data-panel]");
+    if (panel) panels.add(panel);
+    else buttons.push(rect);
   }
-
-  if (left === Infinity) return null;
-  return { x: left, y: top, width: right - left, height: bottom - top };
+  const lit = [...panels].map((panel) => around([panel.getBoundingClientRect()]));
+  return buttons.length ? [...lit, around(buttons, BUTTON_ROOM)] : lit;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -186,27 +190,57 @@ function clamp(value: number, min: number, max: number): number {
 export function EditorTour() {
   const world = useWorld();
   const layout = useLayout();
-  const [seen, setSeen] = createStoredSignal(store.define("editor.tour-seen", false));
+  const [seen, setSeen] = createStoredSignal(store.define("editor.tour-seen-2", false));
 
-  const [hole, setHole] = createSignal<Rect | null>(null, { equals: sameRect });
+  const [holes, setHoles] = createSignal<Rect[]>([], { equals: sameRects });
   const [viewport, setViewport] = createSignal({ width: window.innerWidth, height: window.innerHeight });
-  const [cardSize, setCardSize] = createSignal({ width: 320, height: 160 });
+  const [cardSize, setCardSize] = createSignal({ width: 300, height: 140 });
   // An empty project gets a sample clip for the steps about clips, so they show the real canvas, panel and timeline.
   const [sample, setSample] = createSignal<TourSample | null>(null);
+  const [welcome, setWelcome] = createSignal(false);
+  /** The last step is done: the dark lifts off the editor, and a small card says so and goes. */
+  const [finished, setFinished] = createSignal(false);
+  /** The card glides between steps, but first appears in its place. */
+  const [settled, setSettled] = createSignal(false);
   let card: HTMLDivElement | undefined;
-  let awaitingMedia: Entity | null = null;
+  let welcomeScreen: HTMLDivElement | undefined;
   let before: { tab: SidebarTab; selection: Entity[] } | null = null;
   let primaryButton: HTMLButtonElement | undefined;
+  /** The welcome was left to take the tour, not skipped. */
+  let starts = false;
 
+  /** Where the welcome's clip lands: measured as it flies, as the preview can still be taking its size. */
+  const videoOnScreen = (): Rect | null => {
+    const canvas = document.querySelector<HTMLElement>('[data-tour="canvas"]');
+    const video = starts && canvas?.offsetWidth ? videoInView(world) : null;
+    if (!canvas || !video) return null;
+    const { x, y, width } = canvas.getBoundingClientRect();
+    const scale = width / canvas.offsetWidth;
+    return { x: x + video.x * scale, y: y + video.y * scale, width: video.width * scale, height: video.height * scale };
+  };
+
+  const projectClip = () => {
+    const frame = findFrame(world);
+    return frame && findClip(world, frame);
+  };
+
+  // Settled as the steps begin: the sample would make an empty project look like it has a clip.
+  const empty = createMemo<boolean | null>((known) => (typeof tour() !== "number" ? null : known ?? !untrack(projectClip)), null);
+  const steps = createMemo(() => STEPS.filter((entry) => !entry.whenEmpty || empty()));
   const step = createMemo(() => {
     const state = tour();
-    return typeof state === "number" ? STEPS[state] ?? null : null;
+    return typeof state === "number" ? steps()[state] ?? null : null;
   });
+
+  /** The step the light is on: going back to the welcome, it stays until that covers it. */
+  const litStep = createMemo<TourStep | null>((last) => step() ?? (tour() === "welcome" || finished() ? last : null), null);
+  /** The welcome is making way for the first step. */
+  const arriving = () => welcome() && tour() !== "welcome";
 
   onMount(() => {
     if (seen()) return;
     const timer = setTimeout(() => {
-      if (tour() === null) setTour("welcome");
+      if (tour() === null && !seen()) setTour("welcome");
     }, 600);
     onCleanup(() => clearTimeout(timer));
   });
@@ -227,12 +261,36 @@ export function EditorTour() {
     setSeen(true);
   };
 
+  const finish = () => {
+    const change = () =>
+      batch(() => {
+        setFinished(true);
+        close();
+      });
+    // The example and the tour's tabs go in a fade, not a jump.
+    if (prefersLessMotion() || !document.startViewTransition) change();
+    else {
+      const root = document.documentElement;
+      // The change comes a moment later, and a held Enter presses Finish again before it.
+      if (root.classList.contains("tour-ends")) return;
+      const release = () => root.classList.remove("tour-ends");
+      root.classList.add("tour-ends");
+      const fade = document.startViewTransition(change);
+      // Skipped in a hidden tab, for one: the change is made all the same.
+      fade.ready.catch(() => {});
+      void fade.finished.then(release, release);
+    }
+  };
+
   const next = () => {
     const state = tour();
-    if (state === "welcome") setTour(0);
+    if (state === "welcome") {
+      starts = true;
+      setTour(0);
+    }
     else if (typeof state === "number") {
-      if (state + 1 < STEPS.length) setTour(state + 1);
-      else close();
+      if (state + 1 < steps().length) setTour(state + 1);
+      else finish();
     }
   };
 
@@ -242,21 +300,22 @@ export function EditorTour() {
     setTour(state === 0 ? "welcome" : state - 1);
   };
 
-  // The steps switch tabs and select things; closing puts back what the user had.
+  // The steps switch tabs, with nothing selected; closing puts back what the user had.
   createEffect(on(tour, (state, previous) => {
     if (state !== null && (previous === null || previous === undefined)) {
+      setFinished(false);
       before = {
         tab: untrack(sidebarTab),
         selection: [...world.query(Selected)],
       };
+      getDocumentEditor(world).select([]);
       layout.setSectionsRevealed(true);
       layout.setCustomizing(false);
-      const frame = findFrame(world);
-      if (!frame || !findClip(world, frame)) warmTourSample(world, frame);
+      if (!projectClip()) warmTourSample(world, findFrame(world));
     }
     if (state === null) removeSample();
     if (state === null && before) {
-      setSidebarTab(before.tab);
+      setSidebarTab(modeOf(before.tab) === "media" ? "assets" : before.tab);
       // After the dock's own effect, which shows the assets panel on every tab change.
       queueMicrotask(() => layout.setSectionsRevealed(false));
       getDocumentEditor(world).select(before.selection.filter((entity) => entity.isAlive()));
@@ -271,19 +330,10 @@ export function EditorTour() {
       if (!layout.uiVisible()) layout.toggleUI();
       if (current.targets.includes("timeline") && layout.timelineMinimized()) layout.toggleTimeline();
       if (current.tab) setSidebarTab(current.tab);
-      if (current.select !== "clip") removeSample();
-      if (current.select) {
-        const frame = findFrame(world);
-        let clip = frame ? findClip(world, frame) : null;
-        if (!clip && current.select === "clip") {
-          if (!untrack(sample)) setSample(placeTourSample(world, frame));
-          clip = untrack(sample)?.clip ?? null;
-        }
-        const shown = current.select === "clip" ? clip ?? frame : frame;
-        // Selected once its media is in: the inspector names a clip by what it shows when it is picked.
-        if (shown && shown === untrack(sample)?.clip && !findGeometryAsset(world, shown)) awaitingMedia = shown;
-        else if (shown) getDocumentEditor(world).select(shown);
-      }
+      if (current.whenEmpty) return removeSample();
+      if (empty() && !sample()) setSample(placeTourSample(world, findFrame(world)));
+      if (current.targets.includes("canvas")) sample()?.play();
+      else sample()?.pause();
     });
   });
 
@@ -292,12 +342,8 @@ export function EditorTour() {
     if (tour() === null) return;
     let frame = 0;
     const tick = () => {
-      const current = step();
-      setHole(current ? measure(current.targets) : null);
-      if (awaitingMedia && (!awaitingMedia.isAlive() || findGeometryAsset(world, awaitingMedia))) {
-        if (awaitingMedia.isAlive() && current?.select === "clip") getDocumentEditor(world).select(awaitingMedia);
-        awaitingMedia = null;
-      }
+      const current = litStep();
+      setHoles(current ? measure(current.targets) : []);
       frame = requestAnimationFrame(tick);
     };
     tick();
@@ -305,15 +351,27 @@ export function EditorTour() {
   });
 
   createEffect(() => {
+    if (!finished()) return;
+    const goes = card?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: prefersLessMotion() ? 1 : 250, delay: DONE_STAYS, easing: "ease-in", fill: "forwards" });
+    if (goes) goes.onfinish = () => setFinished(false);
+    onCleanup(() => goes?.cancel());
+  });
+
+  createEffect(() => {
     if (tour() === null) return;
     const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      const inCard = !!card?.contains(target) || !!welcomeScreen?.contains(target);
+      if (!inCard && !sample() && (target.isContentEditable || target.matches("input, textarea"))) return;
       if (event.key === "Escape") close();
+      // Not past a step that isn't on screen yet: a held Enter would press its button.
+      else if (arriving()) return void (event.preventDefault(), event.stopPropagation());
       else if (event.key === "ArrowRight") next();
       else if (event.key === "ArrowLeft") back();
       else {
-        // Shortcuts would edit around the sample (a split would land in the file), so only the card hears keys then.
-        if (sample() && !(card?.contains(event.target as Node) && CARD_KEYS.has(event.key))) event.stopPropagation();
+        // Shortcuts would edit around the sample: a split would land in the file. The editor also cancels every key, and with it Enter on a button.
+        if (sample() || inCard) event.stopPropagation();
         return;
       }
       event.preventDefault();
@@ -328,18 +386,26 @@ export function EditorTour() {
     });
   });
 
-  createEffect(on(tour, (state) => {
-    if (state !== null) queueMicrotask(() => primaryButton?.focus({ preventScroll: true }));
+  createEffect(() => {
+    if (tour() !== "welcome") return;
+    starts = false;
+    setWelcome(true);
+  });
+
+  const cardShown = () => finished() || (typeof tour() === "number" && !welcome());
+  createEffect(on([tour, cardShown], ([state, shown]) => {
+    if (shown && state !== null) queueMicrotask(() => primaryButton?.focus({ preventScroll: true }));
   }));
 
-  const cardPosition = createMemo(() => {
+  const cardPosition = createMemo<{ left: number; top: number }>((last) => {
+    if (last && finished()) return last;
     const { width: vw, height: vh } = viewport();
     const { width: cw, height: ch } = cardSize();
-    const rect = hole();
     const current = step();
 
-    if (!rect || !current) return { left: (vw - cw) / 2, top: (vh - ch) / 2 };
+    if (!holes().length || !current) return { left: (vw - cw) / 2, top: (vh - ch) / 2 };
 
+    const rect = around(holes());
     let left = rect.x + rect.width / 2 - cw / 2;
     let top = rect.y + rect.height / 2 - ch / 2;
 
@@ -347,10 +413,6 @@ export function EditorTour() {
     if (current.placement === "left") left = rect.x - CARD_GAP - cw;
     if (current.placement === "top") top = rect.y - CARD_GAP - ch;
     if (current.placement === "bottom") top = rect.y + rect.height + CARD_GAP;
-    if (current.placement === "inside") {
-      left = rect.x + INSIDE_OFFSET;
-      top = rect.y + INSIDE_OFFSET;
-    }
 
     return {
       left: clamp(left, VIEWPORT_MARGIN, vw - cw - VIEWPORT_MARGIN),
@@ -358,185 +420,124 @@ export function EditorTour() {
     };
   });
 
-  // Level with the lit area's middle; dropped when the screen edge pushes the card onto it.
-  const pointer = createMemo(() => {
-    const rect = hole();
-    const current = step();
-    if (!rect || !current || current.placement === "inside") return null;
-    const { left, top } = cardPosition();
-    const { width: cw, height: ch } = cardSize();
-    const side = POINTER_SIDE[current.placement];
-    const gap = {
-      left: left - (rect.x + rect.width),
-      right: rect.x - (left + cw),
-      top: top - (rect.y + rect.height),
-      bottom: rect.y - (top + ch),
-    }[side];
-    if (gap < POINTER_SIZE / 2) return null;
-    const across = side === "left" || side === "right";
-    const along = across ? rect.y + rect.height / 2 - top : rect.x + rect.width / 2 - left;
-    return { side, offset: clamp(along, POINTER_INSET, (across ? ch : cw) - POINTER_INSET) };
+  /** Always two, so the light glides from one step to the next: a step that lights one thing has both on it. */
+  const lights = createMemo(() => {
+    const [first, second = first] = holes();
+    return first && second ? [first, second] : [];
   });
 
-  // Clicks land only inside the lit area: the blocker is the screen with that box cut out. While the sample is out it covers everything, so nothing is done to it.
+  // Clicks land only inside the lit area: the blocker is the screen with it cut out. While the sample is out it covers everything, so nothing is done to it.
   const blockerClip = createMemo(() => {
     const { width, height } = viewport();
-    const rect = hole();
     const outer = `M 0 0 H ${width} V ${height} H 0 Z`;
-    if (!rect || sample()) return `path(evenodd, "${outer}")`;
-    const inner = `M ${rect.x} ${rect.y} H ${rect.x + rect.width} V ${rect.y + rect.height} H ${rect.x} Z`;
-    return `path(evenodd, "${outer} ${inner}")`;
+    if (finished()) return "inset(100%)";
+    if (sample()) return `path(evenodd, "${outer}")`;
+    const inner = holes().map((rect) => `M ${rect.x} ${rect.y} H ${rect.x + rect.width} V ${rect.y + rect.height} H ${rect.x} Z`);
+    return `path(evenodd, "${[outer, ...inner].join(" ")}")`;
   });
 
   const observeCard = (element: HTMLDivElement) => {
     card = element;
+    setSettled(false);
     const observer = new ResizeObserver(() => {
       setCardSize({ width: element.offsetWidth, height: element.offsetHeight });
+      requestAnimationFrame(() => setSettled(true));
     });
     observer.observe(element);
     onCleanup(() => observer.disconnect());
   };
 
+  const drawTick = (path: SVGPathElement) => {
+    if (prefersLessMotion()) return;
+    // Its effects run once it's in the page.
+    onMount(() => path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 380, delay: 350, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "backwards" }));
+  };
+
   return (
-    <Show when={tour() !== null}>
-      <Portal>
-        <div class="fixed inset-0 z-[100] pointer-events-none" role="dialog" aria-modal="true" aria-labelledby="editor-tour-title">
-          <div class="fixed inset-0 pointer-events-auto" style={{ "clip-path": blockerClip() }} aria-hidden="true" />
+    <>
+      <Show when={litStep()}>
+        <Portal>
+          <div class="fixed inset-0 z-[100] pointer-events-none">
+            <div class="fixed inset-0 pointer-events-auto" style={{ "clip-path": blockerClip() }} aria-hidden="true" />
 
-          <svg class="fixed inset-0 size-full pointer-events-none animate-in fade-in-0 duration-200 motion-reduce:animate-none" aria-hidden="true">
-            <defs>
-              <mask id="editor-tour-spotlight">
-                <rect x="0" y="0" width="100%" height="100%" fill="white" />
-                <Show when={hole()}>
-                  {(rect) => (
-                    <rect
-                      class="transition-[x,y,width,height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
-                      x={rect().x}
-                      y={rect().y}
-                      width={rect().width}
-                      height={rect().height}
-                      rx={HOLE_RADIUS}
-                      fill="black"
-                    />
-                  )}
-                </Show>
-              </mask>
-            </defs>
-            <rect x="0" y="0" width="100%" height="100%" fill="rgba(0,0,0,0.6)" mask="url(#editor-tour-spotlight)" />
-            <Show when={hole()}>
-              {(rect) => (
-                <rect
-                  class="transition-[x,y,width,height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
-                  x={rect().x}
-                  y={rect().y}
-                  width={rect().width}
-                  height={rect().height}
-                  rx={HOLE_RADIUS}
-                  fill="none"
-                  style={{ stroke: "var(--primary)" }}
-                  stroke-width="1.5"
-                />
-              )}
+            {/* The whole editor is seen first, and then the light narrows to where the tour begins. */}
+            <Show when={!arriving()}>
+              <svg class={cx("fixed inset-0 size-full pointer-events-none transition-opacity animate-in fade-in-0 duration-400 ease-out motion-reduce:transition-none motion-reduce:animate-none", finished() && "opacity-0")} aria-hidden="true">
+                <defs>
+                  <mask id="editor-tour-spotlight">
+                    <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                    <Index each={lights()}>
+                      {(rect) => (
+                        <rect
+                          class="transition-[x,y,width,height] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
+                          x={rect().x}
+                          y={rect().y}
+                          width={rect().width}
+                          height={rect().height}
+                          rx={PANEL_RADIUS}
+                          fill="black"
+                        />
+                      )}
+                    </Index>
+                  </mask>
+                </defs>
+                <rect x="0" y="0" width="100%" height="100%" fill="rgba(0,0,0,0.6)" mask="url(#editor-tour-spotlight)" />
+              </svg>
             </Show>
-          </svg>
 
-          <div
-            ref={observeCard}
-            class={cx(
-              "fixed flex max-w-[calc(100vw-32px)] flex-col rounded-2xl border border-border bg-popover text-popover-foreground shadow-[0_24px_64px_-16px_rgba(0,0,0,0.55)] pointer-events-auto transition-[left,top] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-1 motion-reduce:transition-none motion-reduce:animate-none",
-              step() ? "w-80" : "w-[25rem]",
-            )}
-            style={{ left: `${cardPosition().left}px`, top: `${cardPosition().top}px` }}
-          >
-            <Show
-              when={step()}
-              keyed
-              fallback={
-                <>
-                  <div class="p-1.5 pb-0">
-                    <img
-                      src="/tour/welcome.webp"
-                      alt=""
-                      width="1200"
-                      height="876"
-                      draggable={false}
-                      class="block aspect-[1200/876] max-h-[42vh] w-full rounded-[10px] bg-[#f3c2fb] object-cover object-left-top select-none"
-                    />
+            <Show when={cardShown()}>
+              <div
+                ref={observeCard}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="editor-tour-title"
+                class="fixed flex max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-border-strong bg-popover text-popover-foreground shadow-[var(--depth-overlay,0_1px_3px_rgb(0_0_0/0.12),0_12px_32px_-8px_rgb(0_0_0/0.4))] pointer-events-auto animate-in fade-in-0 slide-in-from-bottom-2 duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none motion-reduce:animate-none"
+                classList={{ "transition-[left,top]": settled() && !finished(), "w-[300px]": !finished() }}
+                style={{ ...(finished() ? { right: `${viewport().width - cardPosition().left - 300}px` } : { left: `${cardPosition().left}px` }), top: `${cardPosition().top}px` }}
+              >
+                <Show when={finished()}>
+                  <div role="status" class="flex items-center gap-2 py-2.5 pr-4 pl-3">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-[18px] text-primary" aria-hidden="true">
+                      <path ref={drawTick} d="M5 12.5l4.6 4.6L19 7.5" pathLength="1" stroke-dasharray="1" />
+                    </svg>
+                    <p id="editor-tour-title" class="text-[13px] leading-[18px] font-550 text-foreground">{t("You're all set")}</p>
                   </div>
-                  <div class="px-5 pt-5 pb-5">
-                    <h2 id="editor-tour-title" class="text-[19px] leading-6 font-550 tracking-[-0.01em] text-foreground">{t("Welcome to plan.video")}</h2>
-                    <p class="mt-2 text-sm leading-[22px] text-muted-foreground">
-                      {t("A quick tour of the essentials: bring in your clip, lay it out, and export. About 30 seconds.")}
-                    </p>
-                    <div class="mt-6 flex items-center justify-end gap-1.5">
-                      <Button variant="ghost" class={cx(TEXT_BUTTON, "h-9 px-3.5 text-sm")} onClick={close}>{t("Skip")}</Button>
-                      <Button ref={primaryButton} class="h-9 px-4 text-sm" onClick={next}>{t("Start tour")}</Button>
-                    </div>
-                  </div>
-                </>
-              }
-            >
-              {(current) => (
-                <div class="animate-in fade-in-0 duration-200 motion-reduce:animate-none">
-                  <div class="p-4 pl-4.5">
-                    <div class="flex items-start gap-2">
-                      <h2 id="editor-tour-title" class="flex-1 pt-0.5 text-[15px] leading-5 font-550 text-foreground">{t(current.title)}</h2>
-                      <button
-                        type="button"
-                        aria-label={t("Close tour")}
-                        class="-mt-0.5 -mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
-                        onClick={close}
-                      >
-                        <Icon name="close-remove" />
-                      </button>
-                    </div>
-                    <p class="mt-1.5 text-[13px] leading-5 text-muted-foreground">{t(current.body)}</p>
-                    <div class="mt-5 flex items-center justify-between gap-3">
-                      <div class="flex items-center gap-1" aria-hidden="true">
-                        <For each={STEPS}>
-                          {(_, index) => (
-                            <span
-                              class={cx(
-                                "h-1.5 rounded-full transition-[width,background-color] duration-300 motion-reduce:transition-none",
-                                index() === tour() ? "w-4 bg-foreground" : "w-1.5",
-                                index() !== tour() && (index() < (tour() as number) ? "bg-foreground/45" : "bg-foreground/15"),
-                              )}
-                            />
-                          )}
-                        </For>
+                </Show>
+                <Show when={step()} keyed>
+                  {(current) => (
+                    <div class="p-3.5 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
+                      <div class="flex items-start gap-2">
+                        <h2 id="editor-tour-title" class="flex-1 text-[13px] leading-[18px] font-550 text-foreground">{t(current.title)}</h2>
+                        <button
+                          type="button"
+                          aria-label={t("Close tour")}
+                          class="-mt-[3px] -mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
+                          onClick={close}
+                        >
+                          <Icon name="close-remove" />
+                        </button>
                       </div>
-                      <div class="flex items-center gap-1.5">
-                        <Button variant="ghost" class={TEXT_BUTTON} onClick={back}>{t("Back")}</Button>
-                        <Button ref={primaryButton} class="h-8 px-3.5 text-[13px]" onClick={next}>
-                          {tour() === STEPS.length - 1 ? t("Finish") : t("Next")}
+                      <p class="mt-1 text-[12px] leading-[18px] text-muted-foreground">{t(current.body)}</p>
+                      <div class="mt-3.5 flex items-center gap-1.5">
+                        <span class="flex-1 text-xs text-muted-foreground tabular-nums">{(tour() as number) + 1} / {steps().length}</span>
+                        <Button variant="ghost" class="px-2.5" onClick={back}>{t("Back")}</Button>
+                        <Button ref={primaryButton} class="px-3" onClick={next}>
+                          {tour() === steps().length - 1 ? t("Finish") : t("Next")}
                         </Button>
                       </div>
                     </div>
-                  </div>
-                </div>
-              )}
-            </Show>
-            <Show when={pointer()}>
-              {(at) => (
-                <span
-                  aria-hidden="true"
-                  class={cx(
-                    "absolute rotate-45 border-border bg-popover transition-[left,top] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none",
-                    POINTER_BORDERS[at().side],
                   )}
-                  style={{
-                    width: `${POINTER_SIZE}px`,
-                    height: `${POINTER_SIZE}px`,
-                    ...(at().side === "left" || at().side === "right"
-                      ? { [at().side]: `${-POINTER_SIZE / 2 - 1}px`, top: `${at().offset - POINTER_SIZE / 2 - 1}px` }
-                      : { [at().side]: `${-POINTER_SIZE / 2 - 1}px`, left: `${at().offset - POINTER_SIZE / 2 - 1}px` }),
-                  }}
-                />
-              )}
+                </Show>
+              </div>
             </Show>
           </div>
-        </div>
-      </Portal>
-    </Show>
+        </Portal>
+      </Show>
+      <Show when={welcome()}>
+        <Portal>
+          <TourWelcome ref={(element) => (welcomeScreen = element)} leaving={arriving()} landing={videoOnScreen} onLeft={() => setWelcome(false)} onStart={next} onSkip={close} />
+        </Portal>
+      </Show>
+    </>
   );
 }
