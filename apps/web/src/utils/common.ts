@@ -77,3 +77,8 @@ export function intersect(range1: [number, number], range2: [number, number]): b
 
   return x1 < y2 && y1 < x2;
 }
+
+/** A number as people type it: "1,5" is one and a half in half the languages here. */
+export function readNumber(text: string): number {
+  return Number.parseFloat(text.trim().replace(",", "."));
+}

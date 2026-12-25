@@ -322,7 +322,7 @@ export function FillItem(props: FillItemProps) {
               data-paint-editable="true"
               type="text"
               value={colorDraft()}
-              class="w-[7ch] bg-transparent text-xxs outline-none"
+              class="w-[7ch] bg-transparent text-xs outline-none"
               classList={{ "cursor-default": !isFocusWithin() }}
               onInput={handleColorInput}
               onKeyDown={handleColorKeyDown}
@@ -341,7 +341,7 @@ export function FillItem(props: FillItemProps) {
             data-paint-editable="true"
             type="text"
             value={opacityDraft()}
-            class="w-10 text-right text-xxs outline-none"
+            class="w-10 text-right text-xs outline-none"
             classList={{ "cursor-default": !isFocusWithin() }}
             onInput={handleOpacityInput}
             onKeyDown={handleOpacityKeyDown}
@@ -441,7 +441,7 @@ function FillLabel(props: FillLabelProps) {
   })
 
   return (
-    <span class="min-w-0 truncate text-xxs select-none">
+    <span class="min-w-0 truncate text-xs select-none">
       {label()}
     </span>
   )

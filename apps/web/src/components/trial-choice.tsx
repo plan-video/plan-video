@@ -48,7 +48,7 @@ export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): v
   ];
   const card = () => props.tone === "card";
   return (
-    <div role="radiogroup" class={cx("flex flex-col gap-1.5", props.class)}>
+    <div role="radiogroup" class={cx("@container flex flex-col gap-1.5", props.class)}>
       <For each={rows()}>
         {(row) => {
           const on = () => props.pick === row.pick;
@@ -81,12 +81,12 @@ export function TrialChoice(props: { pick: TrialPick; onPick(pick: TrialPick): v
                 <span class={cx("size-1.5 rounded-full transition-opacity", card() ? "bg-[#fff]" : "bg-primary-foreground", !on() && "opacity-0")} />
               </span>
               <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="flex items-center gap-2">
+                <span class="flex flex-wrap items-center gap-x-2">
                   <span class="text-[13px] leading-5 font-medium">{row.title}</span>
                   {row.badge && (
                     <span
                       class={cx(
-                        "rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium tabular-nums",
+                        "rounded-[5px] px-1.5 text-[11px] leading-[18px] font-medium whitespace-nowrap tabular-nums @max-[280px]:order-last",
                         card() ? "bg-[#0a0a0a] text-[#fff]" : "bg-primary/15 text-[color-mix(in_oklab,var(--primary)_70%,var(--foreground))]",
                       )}
                     >

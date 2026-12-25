@@ -5,6 +5,7 @@
 import { splitProps, type JSX } from "solid-js";
 import type { VariantProps } from "cva";
 
+import { glossyButton } from "@/components/ui/button";
 import { capCentered } from "@/components/ui/cap-label";
 import { cva } from "@/lib/cva";
 
@@ -14,7 +15,7 @@ export const planeButton = cva({
   variants: {
     variant: {
       primary:
-        "border border-black/15 bg-(--plane-accent-primary) text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.25)] hover:bg-(--plane-accent-primary-hover) active:bg-(--plane-accent-primary-active) active:shadow-[inset_0_1px_2px_rgb(0_0_0/0.2)] disabled:border-transparent disabled:bg-(--plane-layer-3) disabled:text-(--plane-text-disabled) disabled:shadow-none",
+        `${glossyButton} bg-(--plane-accent-primary) text-white hover:bg-(--plane-accent-primary-hover) active:bg-(--plane-accent-primary-active) disabled:bg-(--plane-layer-3) disabled:bg-none disabled:text-(--plane-text-disabled) disabled:shadow-none`,
       secondary:
         "border border-(--plane-border-strong) bg-(--plane-layer-2) text-(--plane-text-primary) shadow-(--plane-shadow-raised-100) hover:bg-(--plane-layer-2-hover) active:bg-(--plane-layer-2-active) disabled:text-(--plane-text-disabled)",
       tertiary:

@@ -64,6 +64,8 @@ export type FloatingInspectorProps = ComponentProps<"div"> & {
   width?: number
   offset?: MaybeAccessor<number>
   open?: MaybeAccessor<boolean>
+  /** Opens under the anchor, instead of on its left. */
+  below?: boolean
 }
 
 export const FloatingInspector = (props: FloatingInspectorProps) => {
@@ -82,6 +84,7 @@ export const FloatingInspector = (props: FloatingInspectorProps) => {
     "width",
     "offset",
     "open",
+    "below",
     "children",
   ])
 
@@ -112,10 +115,10 @@ export const FloatingInspector = (props: FloatingInspectorProps) => {
     const anchorRect = anchor.getBoundingClientRect()
     const inspectorRect = root.getBoundingClientRect()
 
-    const preferredTop = parentTopContext?.top() ?? anchorRect.top
+    const preferredTop = local.below ? anchorRect.bottom + offset() : parentTopContext?.top() ?? anchorRect.top
     const top = getAvailableTop(preferredTop, inspectorRect.height)
 
-    const preferredLeft = anchorRect.left - width() - offset()
+    const preferredLeft = local.below ? anchorRect.left : anchorRect.left - width() - offset()
     const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - width() - VIEWPORT_PADDING)
     const left = clamp(preferredLeft, VIEWPORT_PADDING, maxLeft)
 

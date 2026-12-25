@@ -7,7 +7,7 @@
 const ENTER_MS = 120;
 const EASE_OUT = "cubic-bezier(0.2, 0, 0, 1)";
 
-function prefersLessMotion() {
+export function prefersLessMotion() {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -29,15 +29,15 @@ export function smoothly(change: () => void | Promise<void>, rootClass?: string)
 const entering = new WeakMap<Element, Animation>();
 
 /** Cancelled once it ends or another starts, so an entrance can never leave content invisible at its first frame. */
-export function playEnter(element: Element | undefined, distance = 3) {
+export function playEnter(element: Element | undefined, distance = 3, { sideways = false, ms = ENTER_MS } = {}) {
   if (!element || typeof element.animate !== "function" || prefersLessMotion()) return;
   entering.get(element)?.cancel();
   const animation = element.animate(
     [
-      { opacity: 0, transform: distance ? `translateY(${distance}px)` : "none" },
+      { opacity: 0, transform: distance ? `translate${sideways ? "X" : "Y"}(${distance}px)` : "none" },
       { opacity: 1, transform: "none" },
     ],
-    { duration: ENTER_MS, easing: EASE_OUT, fill: "none" },
+    { duration: ms, easing: EASE_OUT, fill: "none" },
   );
   entering.set(element, animation);
   const release = () => {
@@ -46,7 +46,39 @@ export function playEnter(element: Element | undefined, distance = 3) {
   };
   animation.onfinish = release;
   // A backstop for a timeline that never ends, like a tab hidden mid-fade.
-  window.setTimeout(release, ENTER_MS + 400);
+  window.setTimeout(release, ms + 400);
+}
+
+/** The editor's panels sliding to new places. */
+export const PANELS_MOVE_MS = 300;
+export const PANELS_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+
+const PANEL_MS = 180;
+const PANEL_SHIFT = 10;
+
+/** What a panel's tab opens comes in from that tab's side: `side` above 0 is the right. */
+export function playTabEnter(element: Element | undefined, side: number) {
+  playEnter(element, Math.sign(side) * PANEL_SHIFT, { sideways: true, ms: PANEL_MS });
+}
+
+const FOLD_MS = 180;
+
+/** Slides an element open, or shut and then calls `done`. */
+export function playFold(element: HTMLElement | undefined, opening: boolean, done?: () => void) {
+  if (!element || typeof element.animate !== "function" || prefersLessMotion()) return done?.();
+  // Pressed again on the way, it turns around where it is.
+  const now = getComputedStyle(element);
+  const under = entering.get(element);
+  const from = { height: under ? now.height : "0px", opacity: under ? now.opacity : 0, paddingBottom: under ? now.paddingBottom : "0px" };
+  under?.cancel();
+  const open = { height: `${element.offsetHeight}px`, opacity: 1, paddingBottom: getComputedStyle(element).paddingBottom };
+  const frames = opening ? [from, open] : [under ? from : open, { height: "0px", opacity: 0, paddingBottom: "0px" }];
+  const animation = element.animate(frames.map((frame) => ({ ...frame, overflow: "clip" })), { duration: FOLD_MS, easing: EASE_OUT });
+  entering.set(element, animation);
+  animation.onfinish = () => {
+    if (entering.get(element) === animation) entering.delete(element);
+    done?.();
+  };
 }
 
 const ARRIVE_MS = 180;

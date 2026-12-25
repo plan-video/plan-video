@@ -494,6 +494,14 @@ html.no-fades *::after {
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* The editor tour's end: the dark lifts off slowly. */
+html.tour-ends::view-transition-group(*),
+html.tour-ends::view-transition-old(*),
+html.tour-ends::view-transition-new(*) {
+  animation-duration: 450ms;
+  animation-timing-function: ease-in-out;
+}
+
 /* The site's sky (.royal-sky in the site's own stylesheet), which the app can't import. */
 .onboarding-sky {
   background-color: #2563eb;
@@ -647,8 +655,8 @@ html.dashboard-theme {
   --depth-tooltip: 0 4px 12px -4px rgb(0 0 0 / 0.5);
   --depth-card: 0 8px 24px -12px rgb(0 0 0 / 0.8);
 
-  --text-sm: 13px;
-  --text-base: 13px;
+  --text-sm: 12px;
+  --text-base: 12px;
   --text-lg: 14px;
   --text-xl: 16px;
   --text-2xl: 20px;
@@ -1080,6 +1088,37 @@ html.dashboard-theme [data-popper-positioner] > [role="tooltip"] {
   font-size: 12.5px;
 }
 
+/* An answer is drawn with the dashboard's tokens, which the editor's theme doesn't have. */
+.editor-chat {
+  --plane-layer-3: var(--secondary);
+  --plane-border-subtle: var(--border-input);
+  --plane-border-strong: var(--border-input);
+  --plane-text-primary: var(--foreground);
+  --plane-text-secondary: var(--foreground);
+  --plane-text-tertiary: var(--muted-foreground);
+  --plane-accent-primary: var(--primary);
+  --plane-danger-subtle: var(--destructive-accent);
+  --plane-danger-text: var(--destructive-accent-foreground);
+}
+.editor-chat .assistant-prose > div {
+  font-size: 12px;
+  line-height: 18px;
+}
+.editor-chat .assistant-prose :is(h1, h2, h3) {
+  font-size: 12px;
+}
+.editor-chat .assistant-prose code {
+  font-size: 11px;
+}
+.editor-chat ol:not(.assistant-prose ol) > li {
+  font-size: 11px;
+}
+/* Lifted off the panel: lighter than it in the dark, a soft shadow in the light. */
+.editor-chat-box {
+  background: color-mix(in oklab, var(--background) 95%, white);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 20px -12px rgb(0 0 0 / 0.25);
+}
+
 /* Set on <html> so menus and dialogs get it too. */
 html.dashboard-theme {
   -webkit-font-smoothing: antialiased;
@@ -1115,7 +1154,7 @@ html.dashboard-theme {
 
 /* A picker or trigger styled as a button isn't caught by the slot, so it opts in with .button-type. */
 html.dashboard-theme :is([data-slot="button"][data-size="default"], .button-type) {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: var(--font-weight-medium);
 }
 
@@ -1131,7 +1170,7 @@ html.dashboard-theme {
 .dashboard-shell {
   background: var(--plane-canvas);
   color: var(--plane-text-primary);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
   letter-spacing: normal;
 }
@@ -1142,7 +1181,7 @@ html.dashboard-theme .text-xxs {
 }
 
 html.dashboard-theme .text-xs {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 html.dashboard-theme :is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl) {
@@ -1160,7 +1199,7 @@ html.dashboard-theme :is([data-slot="dropdown-menu-content"], [data-slot="dropdo
 html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) {
   border-radius: 4px;
   background: transparent;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--plane-text-primary);
 }
 
@@ -1199,9 +1238,9 @@ html.dashboard-theme [data-slot="tooltip-content"] {
 /* Set on <html> so its menus, tooltips and dialogs get it too. */
 html.editor-theme {
   --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 12px;
-  --text-lg: 13px;
+  --text-sm: 11px;
+  --text-base: 11px;
+  --text-lg: 12px;
   /* With macOS's stem thickening, 560-600 came out bold. */
   --font-weight-normal: 440;
   --font-weight-strong: 500;
@@ -1221,11 +1260,11 @@ html.editor-theme body {
 
 /* The theme sets these inline, so the classes are overridden rather than the tokens. */
 html.editor-theme .text-xxs {
-  font-size: 11px;
+  font-size: 10px;
 }
 
 html.editor-theme .text-xs {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 /* Tailwind doesn't generate `font-450` (an arbitrary weight is `font-[450]`), so it's defined here. */

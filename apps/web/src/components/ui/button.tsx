@@ -16,6 +16,9 @@ import { capCentered } from "@/components/ui/cap-label"
 import { cva } from "@/lib/cva"
 import { tw } from "@/lib/tw"
 
+/** The finish every blue button wears, over its own background colour. */
+export const glossyButton = tw`bg-linear-to-b from-white/20 to-transparent to-60% font-semibold! shadow-[inset_0_1px_0_rgb(255_255_255/0.25),inset_0_-1px_0_rgb(0_0_0/0.25),0_1px_2px_rgb(0_0_0/0.3)]`
+
 export const buttonVariants = cva({
   base: [
     tw`press inline-flex items-center justify-center gap-0 whitespace-nowrap rounded-md font-450 text-xs shrink-0 outline-none focus-ring`,
@@ -26,7 +29,7 @@ export const buttonVariants = cva({
 
   variants: {
     variant: {
-      default: tw`bg-primary text-primary-foreground shadow-(--button-raised-shadow) hover:bg-primary-hover active:bg-primary-pressing data-[expanded]:bg-primary-hover`,
+      default: tw`${glossyButton} bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressing data-[expanded]:bg-primary-hover`,
       secondary: tw`bg-secondary text-foreground shadow-(--button-secondary-shadow) hover:bg-secondary-hover active:bg-secondary-pressing data-[expanded]:bg-secondary-hover`,
       on: tw`bg-tertiary text-tertiary-foreground hover:bg-tertiary-hover active:bg-tertiary-pressing data-[expanded]:bg-tertiary-hover`,
       ghost: tw`text-(color:--button-ghost-text) hover:bg-accent hover:text-(color:--button-ghost-text-hover) active:bg-muted data-[expanded]:bg-accent`,

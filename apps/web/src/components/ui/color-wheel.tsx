@@ -10,6 +10,8 @@ export type ColorWheelProps = {
   /** How far from the middle, 0..100. */
   amount: number;
   onChange(hue: number, amount: number): void;
+  onDragStart?(): void;
+  onDragEnd?(): void;
   /** A double-click puts the puck back in the middle. */
   onReset?(): void;
   label: string;
@@ -36,6 +38,7 @@ export function ColorWheel(props: ColorWheelProps) {
     event.preventDefault();
     wheel.focus();
     wheel.setPointerCapture(event.pointerId);
+    props.onDragStart?.();
     pick(event);
   };
 
@@ -80,6 +83,7 @@ export function ColorWheel(props: ColorWheelProps) {
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onLostPointerCapture={() => props.onDragEnd?.()}
       onDblClick={() => props.onReset?.()}
       onKeyDown={handleKeyDown}
     >

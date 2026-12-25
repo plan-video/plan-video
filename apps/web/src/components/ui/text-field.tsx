@@ -18,7 +18,7 @@ import { TextField as TextFieldPrimitive } from "@kobalte/core/text-field";
 import { callHandler } from "@/lib/call-handler";
 import { cx } from "@/lib/cva";
 import { tw } from "@/lib/tw";
-import { assert } from "@/utils";
+import { assert, readNumber } from "@/utils";
 
 import type { JSX } from "solid-js";
 
@@ -188,7 +188,6 @@ export type ControlledTextFieldProps<T extends ValidComponent = "input"> = Omit<
   showSign?: boolean;
   inputClassName?: string;
   unit?: string;
-  skipEmpty?: boolean;
   limitEvents?: boolean;
   sliderEnabled?: boolean;
   onUnitChange?: (value: string) => void;
@@ -208,7 +207,6 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
     "showSign",
     "inputClassName",
     "unit",
-    "skipEmpty",
     "limitEvents",
     "keyframe",
     "onNumber",
@@ -246,16 +244,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
   };
 
   const emitValue = (rawValue: string) => {
-    const trimmed = rawValue.trim();
-
-    if (!trimmed) {
-      if (local.skipEmpty) return;
-
-      local.onNumber?.(applyStepAndClamp(0));
-      return;
-    }
-
-    const parsed = parseFloat(trimmed);
+    const parsed = readNumber(rawValue);
     if (Number.isNaN(parsed)) return;
 
     local.onNumber?.(applyStepAndClamp(parsed));
@@ -300,7 +289,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
     );
 
     if (local.onUnitChange) {
-      const unitMatch = rawValue.match(/^[+-]?[\d.]*(.*)$/);
+      const unitMatch = rawValue.match(/^[+-]?[\d.,]*(.*)$/);
       const extractedUnit = unitMatch?.[1]?.trim() ?? "";
 
       if (extractedUnit !== (local.unit ?? "").trim()) {
@@ -325,11 +314,11 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
 
     const rawValue = e.currentTarget.value;
 
-    const match = rawValue.match(/^([+-]?)([\d.]*)(.*?)$/);
+    const match = rawValue.match(/^([+-]?)([\d.,]*)(.*?)$/);
     if (!match) return;
 
     const [, sign, numStr] = match;
-    let num = parseFloat((sign || "") + (numStr || "0"));
+    let num = readNumber((sign || "") + (numStr || "0"));
 
     if (Number.isNaN(num)) num = 0;
 
@@ -369,7 +358,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
     if (isControlled()) {
       const rawInternalValue = internalValue();
       if (rawInternalValue !== undefined) {
-        const num = parseFloat(rawInternalValue.trim());
+        const num = readNumber(rawInternalValue);
         if (!Number.isNaN(num)) return num;
       }
     }
@@ -449,7 +438,7 @@ export const ControlledTextField = <T extends ValidComponent = "input">(
         ref={inputRef}
         type="text"
         class={cx(
-          "w-full min-w-0 text-xxs",
+          "w-full min-w-0 text-xs",
           local.inputClassName,
           local.icon && "pl-6",
           local.keyframe && "pr-6",

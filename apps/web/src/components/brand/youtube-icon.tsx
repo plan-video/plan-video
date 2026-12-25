@@ -19,39 +19,6 @@ export const YOUTUBE_ICON_SVG = `<svg viewBox="${YOUTUBE_ICON_BOX}" height="20" 
 /** How much the site shrinks pictures holding the icon, so it can grow back to 20 high. */
 const SHOWN = "var(--picture-scale, 1) / var(--fit-scale, 1)";
 
-const TILE_LOOK = /^(?:[a-z-]+:)*(?:rounded|ring|inset-ring|bg-|overflow-|grid$|place-)/;
-
-/**
- * Bare and 20 high however small the tiles beside it (the brand's 20dp minimum,
- * required by Google's review). Keeps the tile's height in the layout so rows
- * don't grow, and stands out of it above and below.
- */
-export function YouTubeSlot(props: { class?: string; title?: string }) {
-  const place = () =>
-    props.class
-      ?.split(/\s+/)
-      .filter((name) => !TILE_LOOK.test(name))
-      .join(" ") ?? "";
-  // A tile sized by its width alone (`aspect-square w-full`) keeps that, rather than the 20 a bare slot gets.
-  const sized = () => /(?:^|\s)(?:[a-z-]+:)*(?:size|w|h|aspect)-/.test(place());
-  return (
-    <span data-youtube-slot title={props.title} class={cx("relative block shrink-0", !sized() && "size-5", place())} style={{ "min-width": `calc(29px / ${SHOWN})` }}>
-      <svg
-        viewBox={YOUTUBE_ICON_BOX}
-        class="absolute inset-x-0 top-1/2 h-auto w-full overflow-visible will-change-transform"
-        // A margin's percentage is of the width, so this is half the icon's height.
-        // The box is a whole 29 wide on its own layer so it lands on whole pixels: on a
-        // fraction of one the icon's flat sides came out soft on one side and read as cut off.
-        style={{ "aspect-ratio": "28.5701 / 20", "margin-top": "-35.0016%" }}
-        aria-hidden="true"
-      >
-        <path fill="#FF0000" d={YOUTUBE_ICON_RED} />
-        <path fill="#FFFFFF" d={YOUTUBE_ICON_PLAY} />
-      </svg>
-    </span>
-  );
-}
-
 const TILE_BOX = { fit: tileViewBox(YOUTUBE_ICON_BOX, 0.76), fill: tileViewBox(YOUTUBE_ICON_BOX, 0.92) };
 
 /** The hairline is forced because the light themes swap black and white. */
@@ -68,6 +35,7 @@ export function YouTubeWhiteTile(props: { class?: string; fill?: boolean }) {
 
 const BARE_BOX = tileViewBox(YOUTUBE_ICON_BOX, 1);
 
+/** As wide as the other networks' tiles beside it, so a row of logos lines up. The full-size icon is `YouTubeIcon`. */
 export function YouTubeBare(props: { class?: string; title?: string }) {
   return (
     <svg viewBox={BARE_BOX} class={cx("shrink-0", props.class)} role={props.title ? "img" : undefined} aria-label={props.title} aria-hidden={props.title ? undefined : "true"}>

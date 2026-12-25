@@ -205,7 +205,7 @@ export function ColorOpacityRow(props: ColorOpacityRowProps) {
             data-paint-editable="true"
             type="text"
             value={colorDraft()}
-            class="min-w-0 bg-transparent text-xxs outline-none"
+            class="min-w-0 bg-transparent text-xs outline-none"
             classList={{ "cursor-default": !isFocusWithin() }}
             onInput={(event) => setColorDraft(event.currentTarget.value)}
             onPointerDown={handleInitialInputPointerDown}
@@ -242,7 +242,7 @@ export function ColorOpacityRow(props: ColorOpacityRowProps) {
               data-paint-editable="true"
               type="text"
               value={opacityDraft()}
-              class="w-10 text-right text-xxs outline-none"
+              class="w-10 text-right text-xs outline-none"
               classList={{ "cursor-default": !isFocusWithin() }}
               onInput={(event) => setOpacityDraft(event.currentTarget.value)}
               onPointerDown={handleInitialInputPointerDown}

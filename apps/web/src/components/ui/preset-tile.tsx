@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, type JSX } from "solid-js";
 
 import { cx } from "@/lib/cva";
 
@@ -15,8 +15,14 @@ export type PresetTileProps = {
   disabled?: boolean;
   title?: string;
   aspect?: string;
+  /** The label in a bar inside the tile, under the preview. */
+  framed?: boolean;
   class?: string;
   onClick?: (event: MouseEvent) => void;
+  /** Pointed at or focused, and no longer. */
+  onPoint?: (on: boolean) => void;
+  /** Keeps the preview from playing. */
+  still?: boolean;
   drag?: { type: string; data: string };
   /** Redrawn whenever `playing` flips, so CSS previews restart from their first frame (see preset-tile.css). */
   children: (playing: boolean) => JSX.Element;
@@ -26,7 +32,9 @@ export function PresetTile(props: PresetTileProps) {
   const [hovered, setHovered] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
   // Plays under reduced motion too: it only moves while the person points at it.
-  const playing = createMemo(() => hovered() || focused());
+  const pointed = createMemo(() => hovered() || focused());
+  const playing = createMemo(() => pointed() && !props.still);
+  createEffect(on(pointed, (now) => props.onPoint?.(now), { defer: true }));
 
   const preview = createMemo(() => {
     const play = playing();
@@ -64,22 +72,28 @@ export function PresetTile(props: PresetTileProps) {
     >
       <div
         ref={dragImage}
-        class="preset-preview relative w-full overflow-hidden rounded-md bg-black"
+        class={cx("preset-preview relative w-full overflow-hidden rounded-md", props.framed ? "bg-[#f0f0f1] dark:bg-[#111214]" : "bg-[#111214]")}
         data-playing={playing() ? "" : undefined}
         style={{ "aspect-ratio": props.aspect ?? "16 / 9" }}
       >
-        {preview()}
+        <Show when={props.framed} fallback={preview()}>
+          <div class="absolute inset-x-0 top-0 bottom-6.5 overflow-hidden">{preview()}</div>
+          <div class="absolute inset-x-0 bottom-0 flex h-6.5 items-center bg-white px-2 dark:bg-[#28292b]">
+            <span class="min-w-0 truncate text-xs text-foreground">{props.label}</span>
+          </div>
+        </Show>
         {/* Over the preview, which would paint over a ring on the box itself. */}
         <span
           aria-hidden="true"
           class="pointer-events-none absolute inset-0 rounded-md transition-shadow"
           classList={{
             "inset-ring-2 inset-ring-primary": props.selected,
-            "inset-ring-1 inset-ring-white/6 group-hover/tile:inset-ring-white/16": !props.selected,
+            "inset-ring-1 inset-ring-white/6 group-hover/tile:inset-ring-white/16": !props.selected && !props.framed,
+            "inset-ring-1 inset-ring-black/10 group-hover/tile:inset-ring-black/20 dark:inset-ring-white/6 dark:group-hover/tile:inset-ring-white/16": !props.selected && props.framed,
           }}
         />
       </div>
-      <Show when={props.label}>
+      <Show when={props.label && !props.framed}>
         <div class="flex w-full min-w-0 items-center gap-1.5">
           <span class="min-w-0 truncate text-xs text-foreground">{props.label}</span>
           <Show when={props.tag}>
@@ -95,11 +109,11 @@ export function PresetTile(props: PresetTileProps) {
   );
 }
 
-export function PresetGrid(props: { children: JSX.Element; class?: string; columns?: number }) {
+export function PresetGrid(props: { children: JSX.Element; class?: string; columns?: number; /** Smaller tiles, as many as fit. */ dense?: boolean }) {
   return (
     <div
-      class={cx("grid gap-x-2 gap-y-2.5", props.class)}
-      style={{ "grid-template-columns": `repeat(${props.columns ?? 2}, minmax(0, 1fr))` }}
+      class={cx("grid", props.dense ? "gap-1.5" : "gap-x-2 gap-y-2.5", props.class)}
+      style={{ "grid-template-columns": props.columns ? `repeat(${props.columns}, minmax(0, 1fr))` : props.dense ? "repeat(auto-fill, minmax(min(100px, 45%), 1fr))" : "repeat(auto-fill, minmax(max(min(92px, 45%), 22%), 1fr))" }}
     >
       {props.children}
     </div>

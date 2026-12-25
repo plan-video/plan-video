@@ -49,7 +49,7 @@ function sourceWidth(asset: Asset, size?: ThumbnailSize): number {
   return asset.width ? Math.min(width, Math.ceil(asset.width)) : width;
 }
 
-function MediaThumbnail(props: { asset: Asset; width: number; cache?: AssetCache }) {
+function MediaThumbnail(props: { asset: Asset; width: number; whole?: boolean; cache?: AssetCache }) {
   let objectUrl: string | undefined;
 
   const releaseUrl = () => {
@@ -83,13 +83,14 @@ function MediaThumbnail(props: { asset: Asset; width: number; cache?: AssetCache
 
   onCleanup(releaseUrl);
 
+  const apart = () => props.whole && (props.asset.height ?? 0) > (props.asset.width ?? 0);
+
   return (
     <Show when={settled(url)}>
-      <img
-        src={settled(url)!}
-        alt=""
-        class="absolute inset-0 size-full object-cover select-none"
-      />
+      <Show when={apart()}>
+        <img src={settled(url)!} alt="" class="absolute inset-0 size-full scale-125 object-cover blur-lg brightness-50 select-none" />
+      </Show>
+      <img src={settled(url)!} alt="" class={cx("absolute inset-0 size-full select-none", apart() ? "object-contain" : "object-cover")} />
     </Show>
   );
 }
@@ -110,6 +111,8 @@ function TranscriptThumbnail() {
   );
 }
 
+const WAVE_BARS = 36;
+
 function AudioThumbnail(props: { asset: Asset; cache?: AssetCache }) {
   const loadPeaks = async () => {
     if (props.cache) {
@@ -124,17 +127,19 @@ function AudioThumbnail(props: { asset: Asset; cache?: AssetCache }) {
 
   const [bins] = createResource(key, loadPeaks);
 
+  /** Shares of the loudest one, so a quiet sound still has a shape. */
+  const bars = () => {
+    const values = settled(bins);
+    if (!values?.length) return [];
+    const each = values.length / WAVE_BARS;
+    const loudest = Math.max(1, ...values);
+    return Array.from({ length: Math.min(WAVE_BARS, values.length) }, (_, bar) => Math.max(...values.slice(Math.floor(bar * each), Math.max(Math.floor(bar * each) + 1, Math.floor((bar + 1) * each)))) / loudest);
+  };
+
   return (
-    <div class="absolute inset-0 pt-7 pb-1 bg-audio-background">
-      <div class="flex items-center justify-center w-full h-full">
-        <Show when={settled(bins)}>
-          <For each={Array.from(settled(bins)!)}>
-            {value => {
-              const height = Math.min(Math.max(2, (value / 255) * 100), 98);
-              return <div class="bg-audio-primary flex-1 rounded-sm" style={{ height: `${height}%` }} />;
-            }}
-          </For>
-        </Show>
+    <div class="absolute inset-0 grid place-items-center bg-audio-background/55 px-[7%]">
+      <div class="flex h-1/2 w-full items-center gap-[1.5%]">
+        <For each={bars()}>{(value) => <div class="min-h-0.5 flex-1 rounded-full bg-audio-primary" style={{ height: `${value * 100}%` }} />}</For>
       </div>
     </div>
   );
@@ -146,6 +151,8 @@ type AssetThumbnailProps = {
   draggable?: boolean;
   size?: ThumbnailSize;
   cache?: AssetCache;
+  /** An upright picture is shown whole, over a blurred copy of itself, not cut to fill the box. */
+  whole?: boolean;
 }
 
 export function AssetThumbnail(props: AssetThumbnailProps) {
@@ -154,7 +161,7 @@ export function AssetThumbnail(props: AssetThumbnailProps) {
   return (
     <div class={cx('relative', props.class)} draggable={props.draggable}>
       <Show when={props.asset.mimeType.startsWith('image') || props.asset.mimeType.startsWith('video')}>
-        <MediaThumbnail asset={props.asset} width={width()} cache={props.cache} />
+        <MediaThumbnail asset={props.asset} whole={props.whole} width={width()} cache={props.cache} />
       </Show>
       <Show when={props.asset.mimeType.startsWith('audio')}>
         <AudioThumbnail asset={props.asset} cache={props.cache} />

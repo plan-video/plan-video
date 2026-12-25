@@ -4,6 +4,7 @@
 
 import { Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
 import { cx } from "@/lib/cva";
+import { readNumber } from "@/utils";
 
 export type SliderInputProps = {
   value: number;
@@ -23,7 +24,7 @@ const TRACK_INSET_PX = 8;
 const DRAG_THRESHOLD = 4;
 
 const parseNumber = (input: string) => {
-  const parsed = Number.parseFloat(input.replace(/[^0-9.-]/g, ""));
+  const parsed = readNumber(input.replace(/[^0-9.,-]/g, ""));
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
@@ -266,12 +267,12 @@ export function SliderInput(props: SliderInputProps) {
       </div>
       <div class="relative z-0 flex items-center h-full justify-between pl-2">
         <div class="relative inline-block">
-          <span class="invisible pointer-events-none whitespace-pre text-xxs text-foreground">
+          <span class="invisible pointer-events-none whitespace-pre text-xs text-foreground">
             {internal().length === 0 ? "0" : internal()}
           </span>
           <input
             ref={inputEl}
-            class="absolute inset-0 w-full h-full cursor-default bg-transparent text-xxs text-foreground focus:outline-none disabled:cursor-not-allowed border-none outline-none p-0"
+            class="absolute inset-0 w-full h-full cursor-default bg-transparent text-xs text-foreground focus:outline-none disabled:cursor-not-allowed border-none outline-none p-0"
             type="text"
             value={internal()}
             onInput={(event) => setInternal(event.currentTarget.value)}

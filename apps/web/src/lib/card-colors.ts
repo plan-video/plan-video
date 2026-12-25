@@ -40,10 +40,9 @@ const mixHex = (a: string, b: string, share: number) =>
 /** How far toward white a card's colour has gone by its bottom edge. */
 const PALE = 0.7;
 
-/** HOME_CARD in lib/hero-shell.ts spells the hero's sky out in its classes for the HTML copy: keep the two the same. */
 export const CARD_PALE = Object.fromEntries(Object.entries(CARD_COLORS).map(([name, hex]) => [name, mixHex(hex, "#ffffff", PALE)])) as Record<CardColor, string>;
 
-/** For a card whose own classes draw its sky: the hero's (HOME_CARD), which a phone cuts shorter. */
+/** For a card whose own classes draw its sky. */
 export const cardInk = (color: CardColor): JSX.CSSProperties => ({
   "--card-color": CARD_COLORS[color],
   "--card-deep": CARD_DEEP[color],
