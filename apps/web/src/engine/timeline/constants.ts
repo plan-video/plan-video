@@ -6,6 +6,14 @@ import { secondsToFrames } from "@plan.video/runtime";
 
 export const RULER_INTERVALS = [
   {
+    numerator: secondsToFrames(3600),
+    denominator: 6,
+  },
+  {
+    numerator: secondsToFrames(1800),
+    denominator: 6,
+  },
+  {
     numerator: secondsToFrames(600),
     denominator: 10,
   },

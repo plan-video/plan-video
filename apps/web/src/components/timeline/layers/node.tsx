@@ -5,7 +5,6 @@
 import { createMemo, createSignal, Show } from 'solid-js';
 import { useTag, useTrait, useWorld } from '@plan.video/koota-solid';
 import {
-  ClipHeight,
   Expanded,
   Hidden,
   Hovering,
@@ -34,12 +33,11 @@ import HeadphonesIcon from 'lucide-solid/icons/headphones';
 import Volume2Icon from 'lucide-solid/icons/volume-2';
 import VolumeXIcon from 'lucide-solid/icons/volume-x';
 import { useDerived, useEditor } from '@/engine/hooks';
-import { DEFAULT_CLIP_HEIGHT, MAX_CLIP_HEIGHT, MIN_CLIP_HEIGHT, clipMakesSound, getClipFallbackName } from '@/engine/timeline';
+import { MAX_CLIP_HEIGHT, MIN_CLIP_HEIGHT, clipMakesSound, getClipHeight, getClipFallbackName } from '@/engine/timeline';
 import { t } from '@/lib/i18n';
 import { useLayerContext } from './context';
 import { setRowHover } from './hover';
 import { Lane } from './lane';
-import { RowLabel } from './row-label';
 
 import type { LayerRowProps } from './layer';
 
@@ -52,8 +50,7 @@ export function NodeLayer(props: LayerRowProps) {
 
   const entity = () => props.layer.entity;
 
-  const clipHeight = useTrait(entity, ClipHeight);
-  const height = () => clipHeight()?.value ?? DEFAULT_CLIP_HEIGHT;
+  const height = useDerived(() => getClipHeight(entity()));
 
   const muted = useTag(entity, Muted);
   const soloed = useTag(entity, Soloed);
@@ -200,17 +197,21 @@ export function NodeLayer(props: LayerRowProps) {
           hovered={hovering() && resized() === null && drag.dragging() === null}
           nested={props.ancestorSelected}
         />
-        <div class="relative flex h-full w-full items-center justify-between pl-2.5 pr-0.5">
+        <div class="relative flex h-full w-full items-center pr-0.5" style={{ 'padding-left': `${(props.layer.expandable ? 10 : 16) + props.depth * 10}px` }}>
           <Show when={props.layer.expandable}>
             <button
               onClick={toggleExpanded}
-              class="size-4 shrink-0 flex items-center justify-center overflow-clip invisible group-hover/layers:visible focus-ring rounded-sm"
+              class="mr-0.5 size-4 shrink-0 flex items-center justify-center overflow-clip focus-ring rounded-sm"
             >
               <Icon name={props.expanded ? "chevron-down" : "chevron-right"} class="size-6 hover:text-foreground" />
             </button>
           </Show>
 
-          <div class="ml-auto flex shrink-0 items-center" classList={{ 'invisible': resized() !== null }}>
+          <span class="min-w-0 flex-1 truncate text-[11px]" classList={{ 'text-foreground': selected(), 'opacity-50': hidden() }} title={name()}>
+            {name()}
+          </span>
+
+          <div class="flex shrink-0 items-center" classList={{ 'invisible': resized() !== null }}>
             {/* A row with nothing to hear has nothing to mute. */}
             <Show when={sounds() || muted() || soloed()}>
               <Show
@@ -267,11 +268,11 @@ export function NodeLayer(props: LayerRowProps) {
           </div>
         </div>
 
-        <Show when={editing()} fallback={<Show when={props.depth > 0}><RowLabel>{name()}</RowLabel></Show>}>
+        <Show when={editing()}>
           <input
             ref={mountNameInput}
             type="text"
-            class="absolute left-full top-1/2 z-30 ml-1.5 h-6 w-40 -translate-y-1/2 rounded-sm border border-primary bg-background px-1.5 text-xs text-foreground outline-none"
+            class="absolute inset-x-2 top-1/2 z-30 h-6 -translate-y-1/2 rounded-sm border border-primary bg-background px-1.5 text-xs text-foreground outline-none"
             value={name()}
             onInput={handleNameInput}
             onKeyDown={handleNameKeyDown}

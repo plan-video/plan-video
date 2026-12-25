@@ -2,14 +2,16 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createEffect, createMemo, Index, onCleanup, onMount } from 'solid-js';
+import { createEffect, createMemo, Index, on, onCleanup, onMount, Show } from 'solid-js';
 import { RULER_HEIGHT, SCROLLBAR_LANE } from '@/engine/timeline';
 import { useEditor, useTimelineIndex } from '@/engine/hooks';
 import { useTimeline } from '@/context/timeline';
 import { useLayout } from '@/context/layout';
+import { PANELS_MOVE_MS } from '@/lib/motion';
 import { Layer } from './layer';
 import { LayerContextProvider } from './context';
 import { DropIndicator } from './drop-indicator';
+import { EmptyRowNames, useTimelineEmpty } from '../empty-rows';
 
 export function Layers() {
   const editor = useEditor();
@@ -18,13 +20,19 @@ export function Layers() {
   const { timelineMinimized } = useLayout();
 
   const layers = createMemo(() => index().layers);
+  const empty = useTimelineEmpty();
 
   const handlePointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     editor.clearSelection();
   };
 
-  createEffect(() => timeline.setMinimized(timelineMinimized()));
+  // The rows are still there while the panel slides shut over them.
+  createEffect(on(timelineMinimized, (minimized, before) => {
+    if (!minimized || before === undefined) return timeline.setMinimized(minimized);
+    const timer = setTimeout(() => timeline.setMinimized(true), PANELS_MOVE_MS);
+    onCleanup(() => clearTimeout(timer));
+  }));
 
   onMount(timeline.mount);
   onCleanup(timeline.unmount);
@@ -41,6 +49,9 @@ export function Layers() {
       >
         <div />
         <div data-timeline-layers-viewport class="relative h-full z-0 overflow-x-visible overflow-y-clip">
+          <Show when={empty()}>
+            <EmptyRowNames />
+          </Show>
           <div
             data-timeline-layers
             class="min-h-full group/layers flex flex-col"

@@ -32,8 +32,8 @@ let lastFrame = 0;
 let lastTimestamp = 0;
 
 export function renderPlayhead(world: World, scene: Entity, surface: TimelineSurfaceState): void {
-	const { ctx, canvas } = surface;
-	if (!ctx || !canvas) return;
+	const { ctx } = surface;
+	if (!ctx) return;
 
 	const frame = getCurrentFrame(world, scene);
 	const scrollX = getScrollX(world, scene);
@@ -54,10 +54,20 @@ export function renderPlayhead(world: World, scene: Entity, surface: TimelineSur
 	renderMotionTrail(world, surface, frame);
 	ctx.restore();
 
+	drawPlayhead(surface);
+	ctx.restore();
+}
+
+/** At the context's own origin. */
+export function drawPlayhead(surface: TimelineSurfaceState): void {
+	const ctx = surface.ctx!;
+
+	ctx.save();
+
 	// From inside the knob, so head and line read as one piece.
 	ctx.beginPath();
 	ctx.moveTo(0.5, KNOB_TOP + KNOB_HEIGHT - 2);
-	ctx.lineTo(0.5, canvas.height);
+	ctx.lineTo(0.5, surface.canvas!.height);
 
 	ctx.strokeStyle = surface.colors.border.darker;
 	ctx.lineWidth = 3;

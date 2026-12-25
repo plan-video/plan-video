@@ -11,13 +11,13 @@ import {
 	Hovering,
 	Selected,
 	Sequential,
-	buildTimelineLayers,
 	store,
 } from '@plan.video/runtime';
 import { Or } from 'koota';
 
 import { LANE_OPACITY } from '../config';
 import { getNodeHeight, getRowBody, getRowTransform, getSubtreeHeight } from '../layout';
+import { timelineRows } from '../rows';
 import { getResolution, getViewport, pixelsToFrames } from '../view';
 import { isDragging } from '../drag';
 import { getClipAlpha, renderClip } from './clip';
@@ -81,7 +81,7 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
 		}
 	};
 
-	const layers = buildTimelineLayers(world, scene);
+	const layers = timelineRows(world, scene);
 
 	renderLanes(world, scene, surface, layers);
 	walk(layers, null);

@@ -8,7 +8,6 @@ import { ClipDragOrigin, Computed, Expanded, getEntityTree, getTimelineOrigin, i
 
 import { useEditor, useTimelineIndex } from "@/engine/hooks";
 import { useTimeline } from "@/context/timeline";
-import { getEditHistory } from "@/engine/history";
 import { makeRoomInSequences } from "@/engine/overlap";
 import { authoredTime, moveEntityTo } from "@/engine/timing";
 import { TimelineSurface } from "@/engine/timeline/surface";
@@ -286,11 +285,9 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
       return authored === undefined ? (clip.get(Computed)?.start ?? 0) : getTimelineOrigin(clip) + authored;
     });
 
-    getEditHistory(world).amendLast(() => {
-      moving.forEach((clip, i) => {
-        performDrop(clip, drop);
-        if (!isSequence(drop.parent)) moveEntityTo(world, clip, times[i]!);
-      });
+    moving.forEach((clip, i) => {
+      performDrop(clip, drop);
+      if (!isSequence(drop.parent)) moveEntityTo(world, clip, times[i]!);
     });
   };
 

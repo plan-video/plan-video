@@ -2,9 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { buildTimelineLayers, getActiveEntity } from '@plan.video/runtime';
+import { getActiveEntity } from '@plan.video/runtime';
 import { useWorld } from '@plan.video/koota-solid';
 
+import { timelineRows } from '../timeline/rows';
 import { useDerived } from './use-derived';
 
 import type { TimelineIndexValue, TimelineNode } from '@plan.video/runtime';
@@ -18,7 +19,7 @@ export function useTimelineIndex(): Accessor<TimelineIndexValue> {
 	return useDerived<TimelineIndexValue>(
 		() => {
 			const root = getActiveEntity(world);
-			return { root, layers: root === null ? [] : buildTimelineLayers(world, root) };
+			return { root, layers: root === null ? [] : timelineRows(world, root) };
 		},
 		(prev, next) => prev.root === next.root && sameLayers(prev.layers, next.layers),
 	);

@@ -17,6 +17,7 @@ import {
 	TRIM_HANDLE_WIDTH,
 } from '../config';
 import { applyClipDrag, applyTrim, beginClipDrag, beginTrim } from '../drag';
+import { clipBehind } from '../glide';
 import { getRowBody } from '../layout';
 import { simpleClips } from '../simple-clips';
 import { adjustmentLabel, getClipAsset, getClipFallbackName, getClipStyle } from '../style';
@@ -24,7 +25,7 @@ import { truncateText } from '../text';
 import { framesToPixels, getResolution, getViewport } from '../view';
 import { renderCaptionWords } from './caption';
 import { renderGroup } from './group';
-import { renderStillThumbnails, renderVideoThumbnails } from './thumbnails';
+import { renderStillThumbnails, renderVideo } from './thumbnails';
 import { leadingMarkerReach } from './transitions';
 import { renderWaveform } from './waveform';
 
@@ -39,6 +40,9 @@ import type { TimelineSurfaceState } from '../surface';
  * below it), a waveform (`tint`, which gives way to the name) or pictures (`picture`, a dark plate).
  */
 type LabelLook = 'middle' | 'top' | 'tint' | 'picture';
+
+/** What was drawn, and how much of the clip's start its name has to leave free. */
+type Content = { look: LabelLook; taken?: number };
 
 const LABEL_PLATE_INSET = 4;
 const LABEL_PLATE_PADDING = 5;
@@ -89,15 +93,18 @@ export function renderClip(
 
 	const body = getRowBody(row);
 
+	const behind = clipBehind(surface.places, entity, computed.start[entity.id()] ?? 0);
+
 	// Everything a clip draws stays inside its rounded body.
 	ctx.save();
+	ctx.translate(Math.round(behind * resolution), 0);
 	ctx.beginPath();
 	ctx.roundRect(left, body.top, width, body.height, CLIP_CORNER_RADIUS);
 	ctx.fillStyle = generating ? getGeneratingColor(world) : style.background;
 	ctx.fill();
 	ctx.clip();
 
-	const look = generating || error ? 'middle' : renderContent(world, scene, surface, entity, asset, style, body);
+	const { look, taken = 0 }: Content = generating || error ? { look: 'middle' } : renderContent(world, scene, surface, entity, asset, style, body);
 	renderAdjusted(world, surface, entity, resolution, body);
 
 	{
@@ -110,7 +117,7 @@ export function renderClip(
 		if (error) label = error;
 
 		const [viewportLeft] = getViewport(world, scene, surface.layout.width);
-		const start = left + leadingMarkerReach(world, entity, row);
+		const start = left + Math.max(taken, leadingMarkerReach(world, entity, row));
 		renderLabel(surface, label, style, look, Math.max(start, viewportLeft), left + width, body);
 	}
 
@@ -338,7 +345,6 @@ function handleTrim(
 	applyTrim(world, surface, entity, edge, resolution);
 }
 
-/** Returns what was drawn, so the name can be laid over it legibly. */
 function renderContent(
 	world: World,
 	scene: Entity,
@@ -347,18 +353,18 @@ function renderContent(
 	asset: Asset | null,
 	style: ClipStyle,
 	body: RowBody,
-): LabelLook {
+): Content {
 	if (isGroup(entity)) {
 		renderGroup(world, scene, surface, entity, body);
-		return 'top';
+		return { look: 'top' };
 	}
 
-	if (simpleClips()) return 'middle';
+	if (simpleClips()) return { look: 'middle' };
 
 	switch (asset?.type) {
 		case 'IMAGE':
 		case 'SEQUENCE':
-			return renderStillThumbnails(world, scene, surface, entity, asset, body) ? 'picture' : 'middle';
+			return { look: renderStillThumbnails(world, scene, surface, entity, asset, body) ? 'picture' : 'middle' };
 
 		case 'AUDIO':
 			renderWaveform(world, scene, surface, entity, {
@@ -368,17 +374,13 @@ function renderContent(
 				height: body.height,
 				centred: true,
 			});
-			return 'tint';
+			return { look: 'tint' };
 
 		case 'VIDEO':
-			renderVideoThumbnails(world, scene, surface, entity, asset, body, {
-				background: style.background,
-				waveform: style.primary ?? style.foreground,
-			});
-			return 'picture';
+			return { look: 'top', taken: renderVideo(world, scene, surface, entity, asset, body, style.primary ?? style.foreground) };
 	}
 
-	return 'middle';
+	return { look: 'middle' };
 }
 
 /** Click, drag and marquee share one region: asking twice would look like two clips to the pointer. */

@@ -81,6 +81,11 @@ export function adjustmentLabel(world: World, entity: Entity): string {
 	return `${t('Adjustment layer')} · ${what}`;
 }
 
+/** What its row says. */
+export function clipName(world: World, entity: Entity): string {
+	return entity.get(Name)?.value || getClipFallbackName(world, entity);
+}
+
 /** Display-only, never written back. Follows `getClipStyle`'s cascade so the word and the colour agree. */
 export function getClipFallbackName(world: World, entity: Entity): string {
 	if (isCaption(entity)) return t('Captions');
@@ -112,7 +117,10 @@ export function getClipAsset(world: World, entity: Entity): Asset | null {
 
 /** Whether muting it could change what is heard: it plays sound itself, or holds layers that might. */
 export function clipMakesSound(world: World, entity: Entity): boolean {
-	if (isAudio(entity) || isGroup(entity) || isScene(entity) || isSequence(entity)) return true;
+	if (isAudio(entity)) return true;
+	if (isGroup(entity) || isScene(entity) || isSequence(entity)) {
+		return (entity.get(Cache)?.children ?? []).some((child) => clipMakesSound(world, child));
+	}
 
 	const asset = getClipAsset(world, entity);
 	return asset?.type === 'AUDIO' || (asset?.type === 'VIDEO' && !!asset.sampleRate);

@@ -11,6 +11,7 @@
 import { trait } from 'koota';
 
 import { COLORS, type TimelineColors } from './constants';
+import { createClipPlaces, type ClipPlaces, type Glide } from './glide';
 
 import type { CursorType } from '@/hooks/use-cursor';
 import type { TimelinePointer } from './pointer';
@@ -30,6 +31,13 @@ export type TimelineSurfaceState = {
 	ctx: CanvasRenderingContext2D | null;
 	pointer: TimelinePointer | null;
 	layout: DOMRect;
+	/** The scenes shown so far: still fitted to the timeline's width, or zoomed or scrolled by the person. */
+	views: Map<Entity, 'fitted' | 'own'>;
+	/** The view on its way somewhere. Scrolling or zooming by hand ends it. */
+	glide: Glide | null;
+	places: ClipPlaces;
+	/** The width the view was last fitted to. */
+	fittedWidth: number;
 	/** Set by whichever render function claims the pointer, each frame. */
 	cursor: CursorType;
 	minimized: boolean;
@@ -81,6 +89,10 @@ export function createTimelineSurface(): TimelineSurfaceState {
 		ctx: null,
 		pointer: null,
 		layout: new DOMRect(),
+		views: new Map(),
+		glide: null,
+		places: createClipPlaces(),
+		fittedWidth: 0,
 		cursor: 'default',
 		minimized: false,
 		marquee: null,

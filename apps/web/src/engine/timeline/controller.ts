@@ -8,15 +8,20 @@ import { getTimelineView } from '@plan.video/runtime';
 
 import { assert, clamp } from '@/utils';
 import { getDocumentEditor } from '@/engine/editor';
+import { getEditHistory } from '@/engine/history';
 import { createPointer } from './pointer';
 import { TimelineSurface } from './surface';
 import { timelineSystem } from './timeline';
 import {
 	getCurrentFrame,
+	fitTimeline,
+	getMaxScrollX,
+	getMinResolution,
 	getResolution,
 	getScrollX,
 	getScrollY,
 	getTimelineScene,
+	glideView,
 	pixelsToFrames,
 	resolutionToZoom,
 	setResolution,
@@ -26,8 +31,8 @@ import {
 	zoomToResolution,
 } from './view';
 import {
+	MAX_TIMELINE_RESOLUTION,
 	SCROLL_X_SENSITIVITY,
-	TIMELINE_RESOLUTION_RANGE,
 	WHEEL_LINE_HEIGHT,
 	WHEEL_PAGE_HEIGHT,
 	ZOOM_DELTA_CLAMP,
@@ -116,7 +121,7 @@ export function createTimelineController(world: World) {
 		const resolution = getResolution(world, scene);
 		const scrollX = getScrollX(world, scene);
 		setResolution(world, scene, next);
-		setScrollX(world, scene, scrollX + anchor / resolution - anchor / next);
+		setScrollX(world, scene, Math.min(getMaxScrollX(world, scene), scrollX + anchor / resolution - anchor / next));
 	};
 
 	/**
@@ -144,8 +149,8 @@ export function createTimelineController(world: World) {
 				const delta = clamp(deltaY, -ZOOM_DELTA_CLAMP, ZOOM_DELTA_CLAMP);
 				const next = clamp(
 					resolution * Math.exp(-delta * ZOOM_SENSITIVITY),
-					1 / TIMELINE_RESOLUTION_RANGE[1],
-					1 / TIMELINE_RESOLUTION_RANGE[0],
+					getMinResolution(world, scene),
+					MAX_TIMELINE_RESOLUTION,
 				);
 
 				zoomAround(scene, next, anchor);
@@ -195,19 +200,38 @@ export function createTimelineController(world: World) {
 
 	const getZoom = (): number => {
 		const scene = getTimelineScene(world);
-		return scene === null ? 0 : resolutionToZoom(getResolution(world, scene));
+		return scene === null ? 0 : resolutionToZoom(getResolution(world, scene), getMinResolution(world, scene));
 	};
 
 	/** Around the playhead while it is in view, so what is being edited stays put. */
+	const zoomTo = (scene: Entity, zoom: number): void => {
+		const { width } = surface.layout;
+		const playhead = (getCurrentFrame(world, scene) - getScrollX(world, scene)) * getResolution(world, scene);
+		zoomAround(scene, zoomToResolution(zoom, getMinResolution(world, scene)), playhead >= 0 && playhead <= width ? playhead : width / 2);
+	};
+
 	const setZoom = (zoom: number): void => {
 		withScene((scene) => {
-			const { width } = surface.layout;
-			const playhead = (getCurrentFrame(world, scene) - getScrollX(world, scene)) * getResolution(world, scene);
-			zoomAround(scene, zoomToResolution(zoom), playhead >= 0 && playhead <= width ? playhead : width / 2);
+			zoomTo(scene, zoom);
 			updateTimelineTransform(world, scene);
 			reportView(scene);
 		});
 	};
+
+	/** Reported from where it ends up, not from on the way there. */
+	const glide = (change: (scene: Entity) => void): void => {
+		withScene((scene) => {
+			glideView(world, scene, () => {
+				change(scene);
+				reportView(scene);
+			});
+			updateTimelineTransform(world, scene);
+		});
+	};
+
+	const zoomBy = (step: number): void => glide((scene) => zoomTo(scene, getZoom() + step));
+
+	const fit = (): void => glide((scene) => fitTimeline(world, scene));
 
 	const setMinimized = (minimized: boolean): void => {
 		surface.minimized = minimized;
@@ -268,6 +292,7 @@ export function createTimelineController(world: World) {
 	const unmount = (): void => {
 		layerObserver.disconnect();
 		surface.pointer = null;
+		getEditHistory(world).endGesture(surface);
 
 		document.body.removeEventListener('pointermove', pointer.move);
 		document.body.removeEventListener('pointerup', pointer.up);
@@ -286,6 +311,8 @@ export function createTimelineController(world: World) {
 		clientToTime,
 		getZoom,
 		setZoom,
+		zoomBy,
+		fit,
 		setMinimized,
 	};
 }

@@ -7,11 +7,20 @@ export const MAX_CLIP_HEIGHT = 116;
 export const KEYFRAME_TRACK_HEIGHT = 32;
 export const TARGET_MAJOR_TICK_DISTANCE = 160;
 
-export const TIMELINE_RESOLUTION_RANGE = [0.03, 120] as const;
+/** Pixels per frame, zoomed all the way in. */
+export const MAX_TIMELINE_RESOLUTION = 1 / 0.03;
+/** A video shorter than this doesn't fill the width: a second of ruler across the screen reads worse than some room. */
+export const MIN_FIT_SECONDS = 3;
+/** Zoomed all the way out, a long video takes half the width it does when fitted, and a short one leaves this much to add to. */
+export const MIN_ZOOMED_OUT_SECONDS = 30;
 export const DEFAULT_TIMELINE_RESOLUTION = 1 / 0.7;
 export const DEFAULT_CLIP_HEIGHT = 40;
+/** Room for a video's picture over its sound. */
+export const DEFAULT_VIDEO_HEIGHT = 64;
 
 export const TIMELINE_PADDING_LEFT = 8;
+/** Empty room to add to past the last clip, as a share of what's in view. */
+export const TIMELINE_END_ROOM = 0.15;
 
 export const WHEEL_LINE_HEIGHT = 16;
 export const WHEEL_PAGE_HEIGHT = 600;
@@ -30,8 +39,9 @@ export const CLICK_DISTANCE_THRESHOLD = 5;
 export const DOUBLE_CLICK_THRESHOLD = 500;
 
 export const TIMELINE_BAR_HEIGHT = 36;
-/** Fits three icon buttons: a keyframe row's previous, add and next. */
-export const TIMELINE_GUTTER_WIDTH = 76;
+export const SCENE_TABS_HEIGHT = 34;
+/** Fits a layer's name beside its mute and hide buttons. */
+export const TIMELINE_GUTTER_WIDTH = 148;
 
 export const RULER_HEIGHT = 26;
 /** Kept clear for the scrollbar: rows are cut off above it, so the bar never covers a clip. */

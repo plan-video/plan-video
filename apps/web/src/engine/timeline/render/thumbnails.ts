@@ -5,14 +5,11 @@
 import {
 	Computed,
 	getSourceWindow,
-	readSpeedCurve,
-	sourceFrameAtOffset,
 	store,
-	timelineOffsetAtSource,
 } from '@plan.video/runtime';
 
 import { pickFrame, requestFrames, resolveStill } from '../media';
-import { framesToPixels, getFrameRate, getResolution, getViewport, pixelsToFrames } from '../view';
+import { framesToPixels, getFrameRate, getResolution, getViewport } from '../view';
 import { renderWaveform } from './waveform';
 
 import type { Asset, VideoAsset } from '@plan.video/assets';
@@ -33,11 +30,11 @@ const WIDEST_TILE = 16 / 9;
 /** A picture repeats whole, so a wide one like a killfeed entry is never cut down to its middle. */
 const WIDEST_STILL_TILE = 24;
 
-/** A video with sound shows it along its lower edge, on a band the pictures still show through. */
+/** A video's sound stands on the clip's lower edge, under its name. */
 const MIN_HEIGHT_WITH_WAVEFORM = 30;
-const WAVEFORM_SHARE = 1 / 3;
-const MAX_WAVEFORM_HEIGHT = 30;
-const WAVEFORM_BAND_ALPHA = 0.74;
+const WAVEFORM_SHARE = 0.55;
+/** The picture gives way in a clip too short to show both it and some of the sound. */
+const MOST_PICTURE_SHARE = 0.6;
 
 /** Returns whether pictures were drawn, so the caller knows what its label sits on. */
 export function renderStillThumbnails(
@@ -78,111 +75,39 @@ export function renderStillThumbnails(
 	return true;
 }
 
-/**
- * Tiles are placed in source time from the clip's origin, so trimming an end
- * slides the footage under the clip instead of re-cutting the tiles.
- */
-export function renderVideoThumbnails(
+/** The clip's first picture at its start, then its sound. Returns the picture's width, which the clip's name starts after. */
+export function renderVideo(
 	world: World,
 	scene: Entity,
 	surface: TimelineSurfaceState,
 	entity: Entity,
 	asset: VideoAsset,
 	body: RowBody,
-	style: { background: string; waveform: string },
-): void {
-	const ctx = surface.ctx!;
-
+	waveform: string,
+): number {
 	const eid = entity.id();
 	const computed = store(world, Computed);
 	const resolution = getResolution(world, scene);
 	const fps = getFrameRate(world);
-
-	const tile = tileFor(body.height, asset.width / asset.height);
-
 	const clipLeft = framesToPixels(computed.start[eid] ?? 0, resolution);
 	const clipWidth = framesToPixels(computed.end[eid] ?? 0, resolution) - clipLeft;
 
-	ctx.save();
-
-	const playbackRate = computed.playbackRate[eid] || 1;
-	const origin = computed.origin[eid] ?? 0;
-	const curve = readSpeedCurve(entity);
-
-	const [viewportLeft, viewportRight] = getViewport(world, scene, surface.layout.width);
-
-	// Intersect in frames, not pixels: `framesToPixels` floors and
-	// `pixelsToFrames` rounds, which can shave a frame off the last tile.
-	const source = getSourceWindow(entity);
-	const viewIn = pixelsToFrames(viewportLeft, resolution) - origin;
-	const viewOut = pixelsToFrames(viewportRight, resolution) - origin;
-	const firstFrame = Math.max(
-		source.in,
-		curve.keys.length > 0 ? sourceFrameAtOffset(curve, viewIn) : viewIn * playbackRate,
-	);
-	const lastFrame = Math.min(
-		source.out,
-		curve.keys.length > 0 ? sourceFrameAtOffset(curve, viewOut) : viewOut * playbackRate,
-	);
-
-	// Kept as a float: at high zoom this is sub-frame, and rounding it to 0
-	// collapses the decode range.
-	const timelineSpan = curve.keys.length > 0
-		? Math.max(1, timelineOffsetAtSource(curve, lastFrame) - timelineOffsetAtSource(curve, firstFrame))
-		: 0;
-	const averageRate = curve.keys.length > 0
-		? Math.max(lastFrame - firstFrame, 1) / timelineSpan
-		: playbackRate;
-	const interval = (tile.width / resolution) * averageRate;
-
-	requestFrames({
-		clip: eid,
-		asset,
-		fps,
-		firstFrame,
-		lastFrame,
-		width: tile.width,
-		height: tile.height,
-		interval,
-	});
-
-	if (curve.keys.length > 0) {
-		for (let i = Math.floor(firstFrame / interval); i <= Math.floor(lastFrame / interval); i++) {
-			const sourceFrame = i * interval;
-			const frame = pickFrame(eid, asset.id, sourceFrame, interval);
-			if (!frame) continue;
-
-			const x0 = framesToPixels(origin + timelineOffsetAtSource(curve, sourceFrame), resolution);
-			const x1 = framesToPixels(origin + timelineOffsetAtSource(curve, sourceFrame + interval), resolution);
-			drawCover(ctx, frame.canvas, x0, body.top, Math.max(1, x1 - x0), body.height);
-		}
-	} else {
-		// Tile indices are in source time, matching the frames the decoder filed
-		// under source timestamps.
-		ctx.translate(framesToPixels(origin, resolution), 0);
-
-		for (let i = Math.floor(firstFrame / interval); i <= Math.floor(lastFrame / interval); i++) {
-			const frame = pickFrame(eid, asset.id, i * interval, interval);
-			if (!frame) continue;
-
-			drawCover(ctx, frame.canvas, i * tile.width, body.top, tile.width, body.height);
-		}
+	if (asset.sampleRate && body.height >= MIN_HEIGHT_WITH_WAVEFORM) {
+		const band = Math.round(body.height * WAVEFORM_SHARE);
+		renderWaveform(world, scene, surface, entity, { asset, color: waveform, top: body.top + body.height - band, height: band, centred: false });
 	}
 
-	ctx.restore();
+	const tile = tileFor(body.height, asset.width / asset.height);
+	const width = Math.min(Math.round((body.height * tile.width) / tile.height), clipWidth * MOST_PICTURE_SHARE);
+	const [viewportLeft] = getViewport(world, scene, surface.layout.width);
+	if (width < 4 || clipLeft + width < viewportLeft) return 0;
 
-	if (!asset.sampleRate || body.height < MIN_HEIGHT_WITH_WAVEFORM) return;
-
-	const band = Math.round(Math.min(MAX_WAVEFORM_HEIGHT, body.height * WAVEFORM_SHARE));
-	const top = body.top + body.height - band;
-
-	ctx.save();
-	ctx.globalAlpha *= WAVEFORM_BAND_ALPHA;
-	ctx.fillStyle = style.background;
-	ctx.fillRect(clipLeft, top, clipWidth, band);
-	ctx.restore();
-
-	renderWaveform(world, scene, surface, entity, { asset, color: style.waveform, top, height: band, centred: false });
+	const first = getSourceWindow(entity).in;
+	requestFrames({ clip: eid, asset, fps, firstFrame: first, lastFrame: first, width: tile.width, height: tile.height, interval: fps });
+	const frame = pickFrame(eid, asset.id, first, fps);
+	if (!frame) return 0;
+	drawCover(surface.ctx!, frame.canvas, clipLeft, body.top, width, body.height);
+	return width;
 }
 
 function tileFor(stripHeight: number, aspect: number, widest = WIDEST_TILE): { width: number; height: number } {

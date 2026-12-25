@@ -5,9 +5,9 @@
 // Shared by the canvas that draws clips and the DOM column that labels them, so a row and
 // its label stay the same height.
 
-import { ClipHeight, Timeline, store } from '@plan.video/runtime';
+import { Cache, ClipHeight, Paint, PaintType, Timeline, getIntrinsicPaint, isSequence, store } from '@plan.video/runtime';
 
-import { CLIP_INSET, DEFAULT_CLIP_HEIGHT, KEYFRAME_TRACK_HEIGHT } from './config';
+import { CLIP_INSET, DEFAULT_CLIP_HEIGHT, DEFAULT_VIDEO_HEIGHT, KEYFRAME_TRACK_HEIGHT } from './config';
 
 import type { TimelineNode } from '@plan.video/runtime';
 import type { Entity, World } from 'koota';
@@ -28,9 +28,19 @@ export function getRowBody(row: RowCursor): RowBody {
 	return { top: CLIP_INSET, height: row.height - CLIP_INSET * 2 };
 }
 
+export function getClipHeight(entity: Entity): number {
+	const set = entity.get(ClipHeight)?.value;
+	if (set !== undefined) return set;
+	const video = isSequence(entity) ? (entity.get(Cache)?.children ?? []).some(showsVideo) : showsVideo(entity);
+	return video ? DEFAULT_VIDEO_HEIGHT : DEFAULT_CLIP_HEIGHT;
+}
+
+const showsVideo = (entity: Entity): boolean =>
+	getIntrinsicPaint(entity) === PaintType.VIDEO || (entity.get(Cache)?.fills ?? []).some((fill) => fill.get(Paint)?.value === PaintType.VIDEO);
+
 export function getNodeHeight(node: TimelineNode): number {
 	if (node.kind === 'geometry') {
-		return node.entity.get(ClipHeight)?.value ?? DEFAULT_CLIP_HEIGHT;
+		return getClipHeight(node.entity);
 	}
 
 	return KEYFRAME_TRACK_HEIGHT;

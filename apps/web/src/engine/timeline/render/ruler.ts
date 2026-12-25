@@ -58,6 +58,13 @@ export function renderRuler(world: World, scene: Entity, surface: TimelineSurfac
 		editPlayhead(world, scene, pointer.position.currentX > pointer.position.initialX ? end : start);
 	}
 
+	drawTicks(surface, fps, resolution, minX, maxX);
+	ctx.restore();
+}
+
+/** In the timeline's own pixels, from `minX` to `maxX`. */
+export function drawTicks(surface: TimelineSurfaceState, fps: number, resolution: number, minX: number, maxX: number): void {
+	const ctx = surface.ctx!;
 	const interval = getRulerInterval(resolution);
 	const lastFrame = pixelsToFrames(maxX, resolution);
 	const step = Math.max(1, Math.round(interval.numerator / interval.denominator));
@@ -85,8 +92,6 @@ export function renderRuler(world: World, scene: Entity, surface: TimelineSurfac
 		ctx.lineTo(x, RULER_HEIGHT);
 		ctx.stroke();
 	}
-
-	ctx.restore();
 }
 
 function formatTickLabel(frame: number, fps: number): string {

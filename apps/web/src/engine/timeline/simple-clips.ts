@@ -7,3 +7,9 @@ import { createStoredSignal } from '@/lib/store';
 
 /** Clips drawn as plain coloured bars with their names, without pictures or waveforms. */
 export const [simpleClips, setSimpleClips] = createStoredSignal(store.define<boolean>('timeline.simpleClips', false));
+
+/** Off, a dragged clip or edge stops wherever it is let go, not at the nearest edge. */
+export const [snapping, setSnapping] = createStoredSignal(store.define<boolean>('timeline.snapping', true));
+
+/** On, the clips after a deleted one slide back over the hole it leaves. */
+export const [closesGaps, setClosesGaps] = createStoredSignal(store.define<boolean>('timeline.closesGaps', true));

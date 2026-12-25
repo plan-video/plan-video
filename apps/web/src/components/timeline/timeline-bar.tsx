@@ -2,24 +2,18 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createMemo, Index, Show } from 'solid-js';
+import { createMemo, Index, Show, type JSX } from 'solid-js';
 import { toast } from 'somoto';
-import { useTrait, useWorld } from '@plan.video/koota-solid';
-import { Sequence as SequenceElement } from '@plan.video/reconciler';
-import {
-  ClipHeight,
-  Computed,
-  FrameRate,
-  getNextName,
-  Playback,
-  Source,
-  togglePlayback,
-} from '@plan.video/runtime';
-import PlayIcon from 'lucide-solid/icons/play';
-import PauseIcon from 'lucide-solid/icons/pause';
-import RepeatIcon from 'lucide-solid/icons/repeat';
-import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
-import { ToolOptionsIcon } from '@/components/editor/rail-icons';
+import { useWorld } from '@plan.video/koota-solid';
+import BlendIcon from 'lucide-solid/icons/blend';
+import LayersIcon from 'lucide-solid/icons/layers';
+import PaintBucketIcon from 'lucide-solid/icons/paint-bucket';
+import PlusIcon from 'lucide-solid/icons/plus';
+import ScissorsIcon from 'lucide-solid/icons/scissors';
+import SquareIcon from 'lucide-solid/icons/square';
+import TrashIcon from 'lucide-solid/icons/trash';
+import TypeIcon from 'lucide-solid/icons/type';
+import SlidersHorizontalIcon from 'lucide-solid/icons/sliders-horizontal';
 import ZoomInIcon from 'lucide-solid/icons/zoom-in';
 import ZoomOutIcon from 'lucide-solid/icons/zoom-out';
 import { Button } from '@/components/ui/button';
@@ -40,24 +34,28 @@ import {
 import { Icon } from '@/components/ui/icon';
 import { Separator } from '@/components/ui/separator';
 import { SliderRow } from '@/components/ui/slider-row';
-import { CanvasTools, HistoryButtons } from '@/components/canvas/toolbar';
-import { ZoomMenu } from '@/components/sidebar-right/inspector/inspector-header';
-import { NetworkPreviewMenu } from '@/components/canvas/network-preview';
+import { HistoryButtons } from '@/components/canvas/toolbar';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/components/ui/tooltip';
+import { mountTextInput } from '@/engine';
 import { addAdjustmentLayer } from '@/engine/effects';
-import { DEFAULT_CLIP_HEIGHT, setSimpleClips, simpleClips, TIMELINE_BAR_HEIGHT } from '@/engine/timeline';
-import { useDerived, useEditor, useTimelineIndex } from '@/engine/hooks';
+import { deleteSelection } from '@/engine/input/shortcuts';
+import { addShape, addSolid } from '@/engine/solid';
+import { addLayer } from '@/engine/add-layer';
+import { closesGaps, getClipHeight, setClosesGaps, setSimpleClips, setSnapping, simpleClips, snapping, TIMELINE_BAR_HEIGHT } from '@/engine/timeline';
+import { addTextBox } from '@/engine/text-presets';
+import { useDerived, useEditor, useSelection, useTimelineIndex } from '@/engine/hooks';
 import { useTimeline } from '@/context/timeline';
 import { useLayout } from '@/context/layout';
-import { store } from '@/init';
-import { createStoredSignal } from '@/lib/store';
 import { msg, t } from '@/lib/i18n';
-import { formatFrames, TIME_FORMAT_OPTIONS, type TimeFormat } from './time-format';
+import { shortcutLabel } from '@/lib/keymap';
+import { cutClip } from './cut-clip';
+import { RecordVoiceButton } from './record-voice';
+import { setTimeFormat, TIME_FORMAT_OPTIONS, timeFormat, type TimeFormat } from './time-format';
 
 import type { TimelineNode } from '@plan.video/runtime';
 import type { Entity } from 'koota';
 
-const HEIGHT_PRESETS = [
+export const HEIGHT_PRESETS = [
   { label: msg('Tight'), height: 28 },
   { label: msg('Snug'), height: 32 },
   { label: msg('Normal'), height: 40 },
@@ -67,7 +65,7 @@ const HEIGHT_PRESETS = [
 
 const ZOOM_BUTTON_STEP = 0.08;
 
-export function TimelineBar(props: { toolsShift: number }) {
+export function TimelineBar() {
   const world = useWorld();
   const editor = useEditor();
   const timeline = useTimeline();
@@ -75,38 +73,13 @@ export function TimelineBar(props: { toolsShift: number }) {
   const { timelineMinimized, toggleTimeline, hiddenSections, hideSection, showSection } = useLayout();
 
   const layers = createMemo(() => index().layers);
-  const scene = createMemo(() => index().root);
-
-  const frameRate = useTrait(world, FrameRate);
-  const playback = useTrait(scene, Playback);
-  const now = useDerived(() => scene()?.get(Computed)?.localTime ?? 0);
-  const duration = useDerived(() => scene()?.get(Computed)?.duration ?? 0);
   const zoom = useDerived(() => timeline.getZoom());
-
-  const [timeFormat, setTimeFormat] = createStoredSignal(
-    store.define<TimeFormat>('timeline.timeFormat', 'standard'),
-  );
-
-  const fps = () => frameRate()?.value ?? 30;
-  const clock = createMemo(() => formatFrames(now(), fps(), timeFormat()));
-  const total = createMemo(() => formatFrames(duration(), fps(), timeFormat()));
-
-  const handlePlay = () => {
-    const entity = scene();
-    if (entity) togglePlayback(world, entity);
-  };
-
-  const toggleLooping = () => {
-    const entity = scene();
-    if (!entity) return;
-    entity.set(Playback, { loop: !playback()?.loop });
-  };
 
   const commonHeight = useDerived(() => {
     let common: number | null = null;
 
     for (const entity of geometryEntities(layers())) {
-      const height = entity.get(ClipHeight)?.value ?? DEFAULT_CLIP_HEIGHT;
+      const height = getClipHeight(entity);
       if (common === null) common = height;
       else if (common !== height) return null;
     }
@@ -120,21 +93,30 @@ export function TimelineBar(props: { toolsShift: number }) {
     }
   };
 
-  const addLayer = () => {
-    const parent = scene();
-    if (!parent?.get(Source)?.value) {
-      toast(t("Nothing to add a layer to"), { description: t("Open a scene first.") });
-      return;
-    }
-    const [layer] = editor.insertElement(parent, () => (
-      <SequenceElement name={getNextName(world, t('Layer'))} />
-    ));
-    if (layer) editor.select(layer);
-  };
+  const { nodes: selected } = useSelection();
 
   const addAdjustment = () => {
-    if (!addAdjustmentLayer(world).ok) toast(t("Open a scene first"));
+    if (!addAdjustmentLayer(world).ok) toast(t("Open a project first."));
   };
+
+  const text = async () => {
+    try {
+      const added = await addTextBox(world);
+      if (added) mountTextInput(world, added);
+      else toast(t("Open a project first."));
+    } catch (error) {
+      toast.error(t("Couldn't add text"), { description: (error as Error).message });
+    }
+  };
+
+  const shape = () => {
+    if (!addShape(world)) toast(t("Open a project first."));
+  };
+
+  const solid = () => {
+    if (!addSolid(world)) toast(t("Open a project first."));
+  };
+
 
   const mixerHidden = () => hiddenSections().includes('mixer');
 
@@ -145,60 +127,42 @@ export function TimelineBar(props: { toolsShift: number }) {
 
   return (
     <div class="@container shrink-0" style={{ height: `${TIMELINE_BAR_HEIGHT}px` }} data-tour="timeline">
-      {/* The outer columns take free room before the 1fr ones, so the tools shift only as far as the bar has space. */}
-      <div
-        class="grid h-full grid-cols-[minmax(0,var(--tools-left))_minmax(min-content,1fr)_max-content_minmax(min-content,1fr)_minmax(0,var(--tools-right))] @max-3xl:grid-cols-[0px_minmax(0,1fr)_minmax(0,auto)_auto_0px] items-center px-2 text-muted-foreground select-none"
-        style={{
-          '--tools-left': `${Math.max(0, props.toolsShift * 2)}px`,
-          '--tools-right': `${Math.max(0, props.toolsShift * -2)}px`,
-        }}
-        on:dblclick={handleDoubleClick}
-      >
-        <div class="col-span-2 flex min-w-0 items-center gap-1">
-          <Tooltip placement="top">
-            <TooltipTrigger
-              as={Button}
-              variant="secondary"
-              size="icon-square"
-              aria-label={playback()?.playing ? t('Pause') : t('Play')}
-              class="rounded-full"
-              onClick={handlePlay}
-            >
-              {/* A triangle's weight sits left of its box, so it is nudged to look centred in the circle. */}
-              <Show when={playback()?.playing} fallback={<PlayIcon class="size-3.5 translate-x-px" fill="currentColor" stroke-width={1.5} />}>
-                <PauseIcon class="size-3.5" fill="currentColor" stroke-width={1.5} />
-              </Show>
-            </TooltipTrigger>
-            <TooltipPortal>
-              <TooltipContent shortcut="Space">{playback()?.playing ? t('Pause') : t('Play')}</TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
-          <Tooltip placement="top">
-            <TooltipTrigger
-              as={Button}
-              variant="ghost"
-              size="icon"
-              aria-label={playback()?.loop ? t('Disable loop') : t('Enable loop')}
-              aria-pressed={!!playback()?.loop}
-              class={playback()?.loop ? 'text-primary hover:text-primary' : 'hover:text-foreground'}
-              onClick={toggleLooping}
-            >
-              <RepeatIcon class="size-4" stroke-width={2} />
-            </TooltipTrigger>
-            <TooltipPortal>
-              <TooltipContent>{playback()?.loop ? t('Disable loop') : t('Enable loop')}</TooltipContent>
-            </TooltipPortal>
-          </Tooltip>
-          <span class="ml-1.5 truncate font-mono text-xs tabular-nums">
-            <span class="text-foreground">{clock()}</span>
-            <span class="mx-1.5 text-muted-foreground/50">/</span>
-            <span>{total()}</span>
-          </span>
+      <div class="flex h-full items-center gap-2 px-2 text-muted-foreground select-none" on:dblclick={handleDoubleClick}>
+        <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+          <div class="shrink-0 [&_svg]:size-4!">
+            <HistoryButtons />
+          </div>
+          <Separator orientation="vertical" class="mx-1.5 min-h-4" />
+          <BarButton label={t({ message: "Split", context: "cut a clip in two" })} hint={t("Split at playhead")} shortcut={shortcutLabel("split")} onClick={() => cutClip(world, 'split')}>
+            <ScissorsIcon class="size-3.5" stroke-width={2} />
+          </BarButton>
+          <BarButton label={t("Delete")} shortcut="⌫" disabled={selected().length === 0} onClick={() => deleteSelection(world)}>
+            <TrashIcon class="size-3.5" stroke-width={2} />
+          </BarButton>
+          <Separator orientation="vertical" class="mx-1.5 min-h-4" />
+          <DropdownMenu>
+            <DropdownMenuTrigger<typeof Button>
+              as={(buttonProps) => (
+                <Button {...buttonProps} variant="ghost" aria-label={t("Add")} class={BAR_BUTTON}>
+                  <PlusIcon class="size-3.5" stroke-width={2} />
+                  <span class={BAR_LABEL}>{t("Add")}</span>
+                </Button>
+              )}
+            />
+            <DropdownMenuPortal>
+              <DropdownMenuContent class="w-[190px]">
+                <AddItem label={t("Text")} onSelect={() => void text()}><TypeIcon /></AddItem>
+                <AddItem label={t("Shape")} onSelect={shape}><SquareIcon /></AddItem>
+                <AddItem label={t("Solid color")} onSelect={solid}><PaintBucketIcon /></AddItem>
+                <AddItem label={t("Adjustment layer")} onSelect={addAdjustment}><BlendIcon /></AddItem>
+                <AddItem label={t("Empty layer")} onSelect={() => addLayer(world)}><LayersIcon /></AddItem>
+              </DropdownMenuContent>
+            </DropdownMenuPortal>
+          </DropdownMenu>
+          <RecordVoiceButton />
         </div>
 
-        <div class="mx-2 flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-          <CanvasTools />
-          <Separator orientation="vertical" class="min-h-4 mx-2" />
+        <div class="flex shrink-0 items-center gap-0.5">
           <DropdownMenu>
             <Tooltip placement="top">
               <TooltipTrigger<typeof DropdownMenuTrigger>
@@ -206,9 +170,8 @@ export function TimelineBar(props: { toolsShift: number }) {
                   <DropdownMenuTrigger<typeof Button>
                     {...triggerProps}
                     as={(buttonProps) => (
-                      <Button {...buttonProps} variant="ghost" aria-label={t("Timeline options")} class="h-8 gap-0.5 px-1.5 text-foreground hover:text-foreground data-[expanded]:text-foreground">
-                        <ToolOptionsIcon />
-                        <ChevronDownIcon class="size-3" stroke-width={2.5} />
+                      <Button {...buttonProps} variant="ghost" size="icon-square" aria-label={t("Timeline options")} class="text-foreground hover:text-foreground">
+                        <SlidersHorizontalIcon class="size-3.5" stroke-width={2} />
                       </Button>
                     )}
                   />
@@ -219,9 +182,10 @@ export function TimelineBar(props: { toolsShift: number }) {
               </TooltipPortal>
             </Tooltip>
             <DropdownMenuPortal>
-              <DropdownMenuContent class="w-[190px]">
-                <DropdownMenuItem onSelect={addLayer}>{t("Add layer")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={addAdjustment}>{t("Add adjustment layer")}</DropdownMenuItem>
+              <DropdownMenuContent class="w-[240px]">
+                <ToggleItem label={t("Snap")} on={snapping()} onToggle={() => setSnapping(!snapping())} />
+                <ToggleItem label={t("Close gaps")} on={closesGaps()} onToggle={() => setClosesGaps(!closesGaps())} />
+                <ToggleItem label={t("Hide pictures and waveforms")} on={simpleClips()} onToggle={() => setSimpleClips(!simpleClips())} />
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>{t("Layer height")}</DropdownMenuSubTrigger>
                   <DropdownMenuPortal>
@@ -260,17 +224,6 @@ export function TimelineBar(props: { toolsShift: number }) {
                     </DropdownMenuSubContent>
                   </DropdownMenuPortal>
                 </DropdownMenuSub>
-                <DropdownMenuItem
-                  role="menuitemcheckbox"
-                  aria-checked={simpleClips()}
-                  closeOnSelect={false}
-                  onSelect={() => setSimpleClips(!simpleClips())}
-                >
-                  {t("Simple clips")}
-                  <Show when={simpleClips()}>
-                    <Icon name="confirm-check" class="ml-auto -mr-1 text-foreground" />
-                  </Show>
-                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => (mixerHidden() ? showSection('mixer') : hideSection('mixer'))}>
                   {t(mixerHidden() ? 'Show {section}' : 'Hide {section}', { section: t('Audio') })}
@@ -281,23 +234,17 @@ export function TimelineBar(props: { toolsShift: number }) {
               </DropdownMenuContent>
             </DropdownMenuPortal>
           </DropdownMenu>
-          <NetworkPreviewMenu placement="top-end" />
-          <ZoomMenu placement="top-end" />
-          <Separator orientation="vertical" class="min-h-4 mx-2" />
-          <HistoryButtons />
-        </div>
-
-        <div class="col-span-2 flex items-center justify-end gap-1 @max-xl:hidden">
+          <Separator orientation="vertical" class="mx-1.5 min-h-4 @max-xl:hidden" />
           <Tooltip placement="top">
             <TooltipTrigger
               as={Button}
               variant="ghost"
               size="icon"
               aria-label={t("Zoom out")}
-              class="hover:text-foreground"
-              onClick={() => timeline.setZoom(zoom() - ZOOM_BUTTON_STEP)}
+              class="hover:text-foreground @max-xl:hidden"
+              onClick={() => timeline.zoomBy(-ZOOM_BUTTON_STEP)}
             >
-              <ZoomOutIcon class="size-4" stroke-width={2} />
+              <ZoomOutIcon class="size-3.5" stroke-width={2} />
             </TooltipTrigger>
             <TooltipPortal>
               <TooltipContent>{t("Zoom out")}</TooltipContent>
@@ -312,13 +259,21 @@ export function TimelineBar(props: { toolsShift: number }) {
               variant="ghost"
               size="icon"
               aria-label={t("Zoom in")}
-              class="hover:text-foreground"
-              onClick={() => timeline.setZoom(zoom() + ZOOM_BUTTON_STEP)}
+              class="hover:text-foreground @max-xl:hidden"
+              onClick={() => timeline.zoomBy(ZOOM_BUTTON_STEP)}
             >
-              <ZoomInIcon class="size-4" stroke-width={2} />
+              <ZoomInIcon class="size-3.5" stroke-width={2} />
             </TooltipTrigger>
             <TooltipPortal>
               <TooltipContent>{t("Zoom in")}</TooltipContent>
+            </TooltipPortal>
+          </Tooltip>
+          <Tooltip placement="top">
+            <TooltipTrigger as={Button} variant="ghost" class="shrink-0 text-foreground hover:text-foreground" onClick={timeline.fit}>
+              {t({ message: "Fit", context: "zoom so the whole video shows" })}
+            </TooltipTrigger>
+            <TooltipPortal>
+              <TooltipContent>{t("Show the whole video")}</TooltipContent>
             </TooltipPortal>
           </Tooltip>
         </div>
@@ -327,7 +282,45 @@ export function TimelineBar(props: { toolsShift: number }) {
   );
 }
 
-function* geometryEntities(nodes: TimelineNode[]): Generator<Entity> {
+const BAR_BUTTON = 'shrink-0 gap-1.5 px-2 text-foreground hover:text-foreground';
+/** Icons alone where the timeline is narrow. */
+const BAR_LABEL = '@max-2xl:hidden';
+
+function BarButton(props: { label: string; hint?: string; shortcut?: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
+  return (
+    <Tooltip placement="top">
+      <TooltipTrigger as={Button} variant="ghost" aria-label={props.hint ?? props.label} disabled={props.disabled} class={BAR_BUTTON} onClick={props.onClick}>
+        {props.children}
+        <span class={BAR_LABEL}>{props.label}</span>
+      </TooltipTrigger>
+      <TooltipPortal>
+        <TooltipContent shortcut={props.shortcut}>{props.hint ?? props.label}</TooltipContent>
+      </TooltipPortal>
+    </Tooltip>
+  );
+}
+
+function AddItem(props: { label: string; onSelect(): void; children: JSX.Element }) {
+  return (
+    <DropdownMenuItem class="gap-2 [&_svg]:size-3.5!" onSelect={props.onSelect}>
+      {props.children}
+      {props.label}
+    </DropdownMenuItem>
+  );
+}
+
+function ToggleItem(props: { label: string; on: boolean; onToggle(): void }) {
+  return (
+    <DropdownMenuItem role="menuitemcheckbox" aria-checked={props.on} closeOnSelect={false} onSelect={props.onToggle}>
+      {props.label}
+      <Show when={props.on}>
+        <Icon name="confirm-check" class="ml-auto -mr-1 text-foreground" />
+      </Show>
+    </DropdownMenuItem>
+  );
+}
+
+export function* geometryEntities(nodes: TimelineNode[]): Generator<Entity> {
   for (const node of nodes) {
     if (node.kind === 'geometry') yield node.entity;
     yield* geometryEntities(node.children);

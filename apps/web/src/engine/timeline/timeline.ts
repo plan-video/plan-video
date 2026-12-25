@@ -5,12 +5,17 @@
 // Immediate mode: render functions handle what the pointer did to a thing as they draw it
 // (see `./surface`).
 
+import { ClipDragOrigin, TrimDragOrigin } from '@plan.video/runtime';
+import { Or } from 'koota';
+
 import { useCursor } from '@/hooks/use-cursor';
-import { RULER_HEIGHT, SCROLLBAR_LANE } from './config';
-import { renderDropAim, renderLayers, renderMarquee, renderPlayhead, renderRuler, renderScrollbar, renderSnapLine, renderWorkarea, updateMarquee } from './render';
+import { prefersLessMotion } from '@/lib/motion';
+import { DEFAULT_TIMELINE_RESOLUTION, RULER_HEIGHT, SCROLLBAR_LANE, TIMELINE_PADDING_LEFT } from './config';
+import { drawPlayhead, drawTicks, renderDropAim, renderLayers, renderMarquee, renderPlayhead, renderRuler, renderScrollbar, renderSnapLine, renderWorkarea, updateMarquee } from './render';
 import { updateDragGestures } from './drag';
+import { beginPlaces } from './glide';
 import { TimelineSurface } from './surface';
-import { getTimelineScene, updateTimelineTransform } from './view';
+import { getFrameRate, getTimelineScene, keepTimelineFitted, stepGlide, updateTimelineTransform } from './view';
 
 import type { World } from 'koota';
 import type { TimelinePointer } from './pointer';
@@ -25,12 +30,15 @@ export function timelineSystem(world: World): void {
 
 	const scene = getTimelineScene(world);
 	if (scene === null) {
-		clearTimeline(surface, canvas, ctx, pointer);
+		renderEmptyTimeline(world, surface, canvas, ctx, pointer);
 		return;
 	}
 
 	// Every pass, not only on gestures: the view store can move under the draw loop, e.g. the
 	// reconciler restoring `<scene timeline>`, or a resize while another scene was up.
+	updateTimelineTransform(world, scene);
+	stepGlide(world, scene);
+	keepTimelineFitted(world, scene);
 	updateTimelineTransform(world, scene);
 
 	try {
@@ -46,6 +54,8 @@ export function timelineSystem(world: World): void {
 		// Before any drawing, rows or not: an ended gesture must close before its clips are laid
 		// out again, and collapsing the timeline mid-drag must not strand one.
 		updateDragGestures(world, surface);
+		// While something is dragged, everything follows the pointer exactly.
+		beginPlaces(surface.places, world.query(Or(ClipDragOrigin, TrimDragOrigin)).length > 0 || prefersLessMotion(), performance.now());
 
 		// Rows are clipped between the ruler, painted over them afterwards, and the scrollbar's lane.
 		if (!surface.minimized) {
@@ -80,10 +90,11 @@ export function timelineSystem(world: World): void {
 }
 
 /**
- * A canvas keeps what was painted last, so wipe it when no scene is left, and drop the hit
- * regions so the next scene's first frame is not tested against rows that are gone.
+ * With no scene, the ruler and playhead stand where a new scene's will. The hit regions are dropped
+ * so that scene's first frame is not tested against rows that are gone.
  */
-function clearTimeline(
+function renderEmptyTimeline(
+	world: World,
 	surface: TimelineSurfaceState,
 	canvas: HTMLCanvasElement,
 	ctx: CanvasRenderingContext2D,
@@ -91,6 +102,10 @@ function clearTimeline(
 ): void {
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+	ctx.translate(TIMELINE_PADDING_LEFT, 0);
+	drawTicks(surface, getFrameRate(world), DEFAULT_TIMELINE_RESOLUTION, 0, surface.layout.width - TIMELINE_PADDING_LEFT);
+	if (!surface.minimized) drawPlayhead(surface);
 
 	surface.marquee = null;
 	surface.snapX = null;

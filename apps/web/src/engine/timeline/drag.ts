@@ -52,8 +52,12 @@ export function updateDragGestures(world: World, surface: TimelineSurfaceState):
 		endGesture(world, TrimDragOrigin);
 		for (const keyframe of world.query(KeyframeDragOrigin)) keyframe.remove(KeyframeDragOrigin);
 		settleCaptionWordEdits(world);
+		getEditHistory(world).endGesture(surface);
 		return;
 	}
+
+	// Not on the press itself: a field being typed in commits just after it, and that is a step of its own.
+	if (position.state === 'pressed') getEditHistory(world).beginGesture(surface);
 
 	// The rest of the selection is snapshotted here, once, not per clip: a clip
 	// scrolled out of view is not drawn and would be left behind by the drag.
@@ -71,16 +75,13 @@ function endGesture(world: World, origin: typeof ClipDragOrigin | typeof TrimDra
 
 	for (const entity of moved) entity.remove(origin);
 
-	// The release closes the undo step before the timeline hears it, so this joins it after.
-	getEditHistory(world).amendLast(() => {
-		const computed = store(world, Computed);
-		for (const entity of moved) {
-			if (isCaption(entity) && (computed.start[entity.id()] ?? 0) < 0) trimIn(world, entity, 0);
-		}
+	const computed = store(world, Computed);
+	for (const entity of moved) {
+		if (isCaption(entity) && (computed.start[entity.id()] ?? 0) < 0) trimIn(world, entity, 0);
+	}
 
-		if (origin === ClipDragOrigin) makeRoomInSequences(world, moved);
-		else resolveSequentialOverlaps(world, moved);
-	});
+	if (origin === ClipDragOrigin) makeRoomInSequences(world, moved);
+	else resolveSequentialOverlaps(world, moved);
 }
 
 export function beginClipDrag(world: World, entity: Entity): void {

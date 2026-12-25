@@ -4,17 +4,15 @@
 
 import { Show, onCleanup, onMount } from 'solid-js';
 import { toast } from 'somoto';
-import FilmIcon from 'lucide-solid/icons/film';
 import { useQuery, useWorld } from '@plan.video/koota-solid';
 import { ChildOf, FrameRate, Root, Selected, framesToSeconds, getActiveEntity } from '@plan.video/runtime';
 import { droppedFiles, importFiles } from '@/engine/asset-actions';
 import { insertAsset } from '@/engine/insert-asset';
 import { insertAssetsInNewScene } from '@/engine/new-scene';
+import { offerSplit } from '@/engine/stream-layout';
 import { clipMediaKind, replaceClipMediaAndReport, selectedMediaClips } from '@/engine/replace-media';
 import { useLibrary } from '@/engine/library';
-import { useTimelineIndex } from '@/engine/hooks';
 import { useTimeline } from '@/context/timeline';
-import { TIMELINE_GUTTER_WIDTH } from '@/engine/timeline/config';
 import { TimelineSurface } from '@/engine/timeline/surface';
 import { findClipAt } from '@/engine/timeline/render/clip';
 import { findTransitionDrop } from '@/engine/timeline/render/transitions';
@@ -22,6 +20,7 @@ import { TRANSITION_DRAG_TYPE, applyTransition, setPickedTransition, spotAt } fr
 import { ASSET_DRAG_TYPE } from '@/components/sidebar-left/folder-item';
 import { t } from '@/lib/i18n';
 import { TimelineClipMenu } from './clip-menu';
+import { EmptyRows, useTimelineEmpty } from './empty-rows';
 
 import type { TransitionType as TransitionName } from '@plan.video/jsx';
 
@@ -29,8 +28,7 @@ export function Timeline() {
   const world = useWorld();
   const timeline = useTimeline();
   const library = useLibrary();
-  const index = useTimelineIndex();
-  // With no scene yet, the canvas shows its own "Drop media here" placeholder.
+  const empty = useTimelineEmpty();
   const scenes = useQuery(ChildOf(world.get(Root)!));
 
   onMount(() => timeline.attachCanvas());
@@ -138,9 +136,9 @@ export function Timeline() {
     }
 
     for (const asset of assets) {
-      if (!insertAsset(world, asset, { start })) {
-        toast(t("Nothing to insert into"), { description: t("Open a scene first.") });
-      }
+      const placed = insertAsset(world, asset, { start });
+      if (placed) void offerSplit(world, [placed]);
+      else toast(t("Open a project first."));
     }
   };
 
@@ -163,6 +161,10 @@ export function Timeline() {
 
   return (
     <TimelineClipMenu>
+      <Show when={empty()}>
+        {/* With no scene yet, the preview shows its own "Drop media here". */}
+        <EmptyRows hint={scenes().length > 0} />
+      </Show>
       <canvas
         class="absolute inset-0"
         id="timeline-canvas"
@@ -170,16 +172,6 @@ export function Timeline() {
         on:dragover={handleDragOver}
         on:dragleave={handleDragLeave}
       />
-      <Show when={scenes().length > 0 && index().layers.length === 0}>
-        {/* Pulled left by half the layer column, so it sits in the middle of the whole timeline. */}
-        <div
-          class="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-xs text-muted-foreground"
-          style={{ translate: `-${TIMELINE_GUTTER_WIDTH / 2}px` }}
-        >
-          <FilmIcon class="size-4" stroke-width={1.75} />
-          {t("Drop media here")}
-        </div>
-      </Show>
     </TimelineClipMenu>
   );
 }

@@ -2,7 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { store } from '@/init';
 import { msg, t } from '@/lib/i18n';
+import { createStoredSignal } from '@/lib/store';
 
 export type TimeFormat = 'standard' | 'timecode' | 'frames';
 
@@ -11,6 +13,8 @@ export const TIME_FORMAT_OPTIONS: { value: TimeFormat; label: string; example: s
   { value: 'timecode', label: msg('Timecode'), example: msg('HH:MM:SS:FF') },
   { value: 'frames', label: msg('Frames'), example: msg('30f') },
 ];
+
+export const [timeFormat, setTimeFormat] = createStoredSignal(store.define<TimeFormat>('timeline.timeFormat', 'standard'));
 
 function pad(value: number) {
   return Math.floor(value).toString().padStart(2, '0');

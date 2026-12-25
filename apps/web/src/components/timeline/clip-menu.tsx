@@ -24,11 +24,11 @@ import { getDocumentEditor } from '@/engine/editor';
 import { deleteSelection, duplicateSelection } from '@/engine';
 import { useLibrary } from '@/engine/library';
 import { clipMediaKind, mediaKind, replaceClipMediaAndReport, selectedMediaClips } from '@/engine/replace-media';
-import { splitAtPlayhead } from '@/engine/split';
 import { findClipAt } from '@/engine/timeline/render/clip';
 import { TimelineSurface } from '@/engine/timeline/surface';
 import { t } from '@/lib/i18n';
 import { shortcutLabel } from '@/lib/keymap';
+import { cutClip } from './cut-clip';
 
 import type { JSX } from 'solid-js';
 import type { Asset } from '@plan.video/assets';
@@ -84,7 +84,7 @@ export function TimelineClipMenu(props: { children: JSX.Element }) {
       </div>
       <ContextMenuTrigger ref={trigger} class="hidden" />
       <ContextMenuPortal>
-        <ContextMenuContent class="w-[200px]">
+        <ContextMenuContent class="w-[240px]">
           <ContextMenuSub>
             <ContextMenuSubTrigger disabled={mediaClips().length === 0}>{t('Replace media...')}</ContextMenuSubTrigger>
             <ContextMenuPortal>
@@ -107,10 +107,12 @@ export function TimelineClipMenu(props: { children: JSX.Element }) {
             {t('Duplicate')}
             <ContextMenuShortcut>⌘D</ContextMenuShortcut>
           </ContextMenuItem>
-          <ContextMenuItem onSelect={() => splitAtPlayhead(world)}>
+          <ContextMenuItem onSelect={() => cutClip(world, 'split')}>
             {t('Split at playhead')}
             <ContextMenuShortcut>{shortcutLabel('split')}</ContextMenuShortcut>
           </ContextMenuItem>
+          <ContextMenuItem onSelect={() => cutClip(world, 'before')}>{t("Cut away what's before the playhead")}</ContextMenuItem>
+          <ContextMenuItem onSelect={() => cutClip(world, 'after')}>{t("Cut away what's after the playhead")}</ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem onSelect={() => deleteSelection(world)}>
             {clips().length > 1 ? t('{count, plural, one {Delete # clip} other {Delete # clips}}', { count: clips().length }) : t('Delete')}

@@ -20,6 +20,7 @@ import {
 import { Or } from 'koota';
 
 import { SNAP_DISTANCE } from './config';
+import { snapping } from './simple-clips';
 import { framesToPixels, getCurrentFrame } from './view';
 
 import type { Entity, World } from 'koota';
@@ -73,6 +74,7 @@ export function findSnapFrame(world: World, resolution: number, frame: number): 
 }
 
 function nearestSnap(frames: number[], edges: Set<number>, resolution: number): { delta: number; frame: number } | null {
+	if (!snapping()) return null;
 	let best: { delta: number; frame: number; distance: number } | null = null;
 
 	for (const frame of frames) {

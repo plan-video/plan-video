@@ -2,11 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Computed, getTimelineView, store } from '@plan.video/runtime';
+import { getTimelineView } from '@plan.video/runtime';
 
 import { getDocumentEditor } from '../../editor';
 import { SCROLLBAR_LANE, TIMELINE_PADDING_LEFT } from '../config';
-import { getResolution, getScrollX, setScrollX, updateTimelineTransform } from '../view';
+import { getMaxScrollX, getResolution, getScrollX, setScrollX, updateTimelineTransform } from '../view';
 
 import type { Entity, World } from 'koota';
 import type { TimelineSurfaceState } from '../surface';
@@ -14,7 +14,6 @@ import type { TimelineSurfaceState } from '../surface';
 const BAR_HEIGHT = 6;
 const BAR_INSET = (SCROLLBAR_LANE - BAR_HEIGHT) / 2;
 const MIN_THUMB_WIDTH = 32;
-const END_ROOM = 0.15;
 
 // A drag is measured from the grab, so the thumb stays under the pointer as the span grows.
 let dragOrigin: [scrollX: number, span: number] = [0, 0];
@@ -29,8 +28,7 @@ export function renderScrollbar(world: World, scene: Entity, surface: TimelineSu
 	const view = width / resolution;
 
 	const min = -TIMELINE_PADDING_LEFT / resolution;
-	const duration = store(world, Computed).duration[scene.id()] ?? 0;
-	const max = Math.max(duration + view * END_ROOM, scrollX + view);
+	const max = Math.max(getMaxScrollX(world, scene), scrollX) + view;
 	const span = max - min;
 	const shown = span > view + 1;
 
