@@ -12,7 +12,9 @@ import type { AnalyticsSection, DashboardView } from "./types";
 export const [analyticsRange, setAnalyticsRange] = createSignal<AnalyticsRange>({ preset: "28d" });
 /** Null follows the range. */
 export const [analyticsInterval, setAnalyticsInterval] = createSignal<Interval | null>(null);
-export const [analyticsMetric, setAnalyticsMetric] = createSignal<AnalyticsMetric>("views");
+/** What the chart draws: a number the networks send, or one worked out from them. */
+export type ChartMetric = AnalyticsMetric | "engagement" | "posts" | "subscribers";
+export const [analyticsMetric, setAnalyticsMetric] = createSignal<ChartMetric>("views");
 /** Keys switched off rather than on, so a newly connected account shows from the start. */
 export const [analyticsHidden, setAnalyticsHidden] = createSignal<ReadonlySet<string>>(new Set());
 

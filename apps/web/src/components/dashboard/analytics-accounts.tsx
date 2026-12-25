@@ -4,8 +4,7 @@
 
 import { For, Show, createEffect, createMemo } from "solid-js";
 
-import { PlaneIcon } from "@/components/dashboard/plane-icons";
-import { DashboardSidebarSection, dashboardNavItemClass } from "@/components/dashboard/sidebar";
+import { DashboardSidebarSection, DashboardAllAccounts, dashboardNavItemClass } from "@/components/dashboard/sidebar";
 import { AccountAvatar, namesRepeat } from "@/components/publish/account-avatar";
 import { PlatformLogo } from "@/components/publish/controls";
 import { useAuth } from "@/context/auth";
@@ -31,20 +30,20 @@ export function AnalyticsAccounts() {
   const byNetwork = createMemo(() => namesRepeat(sources().map(label)));
 
   return (
-    <DashboardSidebarSection title={t("Accounts")}>
-      <div role="radiogroup" aria-label={t("Account")} class="flex flex-col gap-0.5">
-        <button type="button" role="radio" aria-checked={!only()} class={dashboardNavItemClass(!only())} onClick={() => pick(null)}>
-          <span class="flex min-w-0 items-center gap-2 py-px">
-            <PlaneIcon name="analytics" class="size-4" />
-            <span class="min-w-0 truncate text-sm leading-5 font-medium">{t("All accounts")}</span>
-          </span>
-        </button>
+    <DashboardSidebarSection
+      title={t("Accounts")}
+      action={
+        <Show when={only()}>
+          <DashboardAllAccounts onClick={() => pick(null)} />
+        </Show>
+      }
+    >
+      <div role="group" aria-label={t("Account")} class="flex flex-col gap-0.5">
         <For each={sources()}>
           {(source) => (
             <button
               type="button"
-              role="radio"
-              aria-checked={only() === source.key}
+              aria-pressed={only() === source.key}
               title={source.handle ? `${name(source.platform)}, ${label(source)}` : name(source.platform)}
               class={dashboardNavItemClass(only() === source.key)}
               onClick={() => pick(only() === source.key ? null : source.key)}
@@ -52,9 +51,9 @@ export function AnalyticsAccounts() {
               <span class="flex min-w-0 items-center gap-2 py-px">
                 <Show
                   when={socialConnections().find((account) => account.id === source.account)}
-                  fallback={<PlatformLogo id={source.platform} class="size-4 rounded-sm" bare />}
+                  fallback={<PlatformLogo id={source.platform} class="size-4 rounded-sm" />}
                 >
-                  {(account) => <AccountAvatar account={account()} logoOnly={byNetwork()} bare />}
+                  {(account) => <AccountAvatar account={account()} logoOnly={byNetwork()} />}
                 </Show>
                 <span class="min-w-0 truncate text-sm leading-5 font-medium">{label(source)}</span>
               </span>

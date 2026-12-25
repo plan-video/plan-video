@@ -2,17 +2,24 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { Portal } from "solid-js/web";
 
+import { eventsInDays, hydrateCalendar } from "@/components/calendar/store";
+import { shiftDay } from "@/components/calendar/utils";
 import { PlatformLogo, Segmented } from "@/components/publish/controls";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { AnalyticsArt } from "@/components/dashboard/empty-art";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { Button } from "@/components/ui/button";
-import { toast } from "somoto";
 import { useAuth } from "@/context/auth";
-import { intlLocale, msg, rich, t } from "@/lib/i18n";
+import { sampleAudience, sampleFound, searchedFor, topSearch, type Audience } from "@/lib/analytics-audience";
+import { nextSteps, usualRatio } from "@/lib/analytics-next";
+import { countedIn, loadCounted, loadPostDays, syncAnalytics, syncState } from "@/lib/analytics-sync";
+import { cx } from "@/lib/cva";
+import { msg, rich, t } from "@/lib/i18n";
+import { ENOUGH_POSTS, WEEKDAY_NAMES, postingTimes } from "@/lib/posting-times";
+import { loadQueueSlots } from "@/lib/queue-slots";
 import {
   ANALYTICS_METRICS,
   ANALYTICS_PLATFORMS,
@@ -22,31 +29,34 @@ import {
   analyticsSources,
   change,
   compactNumber,
-  dayKeyOf,
   defaultInterval,
+  earlierBuckets,
+  earlierSeries,
   engagement,
+  engagementChange,
   followersOf,
   fullNumber,
   intervalsFor,
   percent,
   postTimeline,
+  postsBetween,
   samplePostDays,
+  signedNumber,
+  subscribersIn,
   totals,
   type AnalyticsMetric,
   type AnalyticsPlatform,
   type AnalyticsPlatformId,
   type AnalyticsPost,
   type AnalyticsSource,
-  type Interval,
-  type Span,
   type Totals,
 } from "@/lib/social-analytics";
-import { loadPostDays, syncAnalytics, syncState } from "@/lib/analytics-sync";
-import { ENOUGH_POSTS, postingTimes, WEEKDAY_NAMES, WEEKDAY_SHORT, type SlotStats } from "@/lib/posting-times";
-import { addQueueSlots, loadQueueSlots, queueSlots } from "@/lib/queue-slots";
 import { accountLabel, loadSocialConnections, socialConnections } from "@/lib/social-connections";
-import { zonedFormat, zonedParts } from "@/lib/time-zone";
+import { dayKeyAt, momentOf, zonedFormat } from "@/lib/time-zone";
 
+import { TrendChart, drawsBars } from "./analytics-chart";
+import { BestPostRow, BestPosts, BestTimesAhead, BestTimesPanel, NextSteps, SlotRow, ViewsByNetwork, bestSlots, tooSoon, useBestSlots, type BestPost } from "./analytics-overview";
+import { Delta, FACTS, NAME, NumberStrip, PANEL, PANELS, PanelTitle, PostThumb, WeekGrid, ago, axisLabel, hourLabel, platform, shortDate, times, tooltipLabel, usualLabel } from "./analytics-parts";
 import { AnalyticsRangePicker, compareLabel, resolveRange } from "./analytics-range";
 import {
   analyticsHidden,
@@ -61,8 +71,10 @@ import {
   setAnalyticsMetric,
   setAnalyticsRange,
   setPostColumns,
+  type ChartMetric,
   type PostColumn,
 } from "./analytics-state";
+import { FoundBy, SearchedFor, WatchCurve } from "./analytics-watch";
 import type { AnalyticsSection, DashboardView } from "./types";
 
 const POST_COLUMN_LABELS: Record<PostColumn, string> = {
@@ -72,10 +84,15 @@ const POST_COLUMN_LABELS: Record<PostColumn, string> = {
   engagement: msg("Engagement"),
 };
 
-const EMPTY_RANGE: Record<AnalyticsMetric, string> = {
+const CHART_LABELS: Record<ChartMetric, string> = { ...POST_COLUMN_LABELS, posts: msg("Posts"), subscribers: msg("New subscribers") };
+
+const EMPTY_RANGE: Record<ChartMetric, string> = {
   views: msg("No views in this range"),
   likes: msg("No likes in this range"),
   comments: msg("No comments in this range"),
+  engagement: msg("No likes or comments in this range"),
+  posts: msg("No posts in this range."),
+  subscribers: msg("No new subscribers in this range"),
 };
 
 const SINCE_POSTED: Record<AnalyticsMetric, string> = {
@@ -84,70 +101,6 @@ const SINCE_POSTED: Record<AnalyticsMetric, string> = {
   comments: msg("Comments since it went out"),
 };
 
-const card = "rounded-xl border border-border-strong bg-accent/30";
-
-const shortDate = zonedFormat({ month: "short", day: "numeric" }, "en");
-const shortDateYear = zonedFormat({ month: "short", day: "numeric", year: "numeric" }, "en");
-const longDate = zonedFormat({ weekday: "short", month: "short", day: "numeric" }, "en");
-const longDateYear = zonedFormat({ weekday: "short", month: "short", day: "numeric", year: "numeric" }, "en");
-const monthShort = zonedFormat({ month: "short" }, "en");
-const monthYear = zonedFormat({ month: "long", year: "numeric" }, "en");
-const monthShortYear = zonedFormat({ month: "short", year: "numeric" }, "en");
-const clock = zonedFormat({ hour: "2-digit", minute: "2-digit" }, "en-GB");
-
-const thisYear = (time: number) => zonedParts(time).year === zonedParts(Date.now()).year;
-
-function ago(time: number) {
-  const days = Math.round((Date.parse(dayKeyOf(Date.now())) - Date.parse(dayKeyOf(time))) / DAY_MS);
-  if (days <= 0) return t("Today, {time}", { time: clock.format(time) });
-  if (days === 1) return t("Yesterday, {time}", { time: clock.format(time) });
-  if (days < 7) return t("{count, plural, one {# day ago} other {# days ago}}", { count: days });
-  return (thisYear(time) ? shortDate : shortDateYear).format(time);
-}
-
-function axisLabel(bucket: Span, interval: Interval, before: Span | undefined) {
-  const date = new Date(bucket.start);
-  const previous = before && zonedParts(before.start);
-  if (interval === "hour") return !previous || previous.date !== zonedParts(date).date ? shortDate.format(date) : clock.format(date);
-  if (interval === "month") {
-    return !previous || previous.year !== zonedParts(date).year ? monthShortYear.format(date) : monthShort.format(date);
-  }
-  return (thisYear(bucket.start) ? shortDate : shortDateYear).format(date);
-}
-
-function tooltipLabel(bucket: Span, interval: Interval) {
-  const date = new Date(bucket.start);
-  const day = (thisYear(bucket.start) ? longDate : longDateYear).format(date);
-  if (interval === "hour") return t("{date}, {time}", { date: day, time: clock.format(date) });
-  if (interval === "day") return day;
-  if (interval === "week") return t("Week of {date}", { date: (thisYear(bucket.start) ? shortDate : shortDateYear).format(date) });
-  return monthYear.format(date);
-}
-
-function platform(id: AnalyticsPlatformId) {
-  return ANALYTICS_PLATFORMS.find((item) => item.id === id)!;
-}
-
-function tween(target: () => number, duration = 650) {
-  const [value, setValue] = createSignal(target());
-  let frame = 0;
-  createEffect(
-    on(target, (next) => {
-      cancelAnimationFrame(frame);
-      const from = value();
-      const start = performance.now();
-      const step = (now: number) => {
-        const progress = Math.min(1, (now - start) / duration);
-        setValue(from + (next - from) * (1 - (1 - progress) ** 3));
-        if (progress < 1) frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    }, { defer: true }),
-  );
-  onCleanup(() => cancelAnimationFrame(frame));
-  return value;
-}
-
 const SECTION_LABELS: Record<AnalyticsSection, string> = {
   overview: msg("Overview"),
   posts: msg("Posts"),
@@ -155,7 +108,22 @@ const SECTION_LABELS: Record<AnalyticsSection, string> = {
   times: msg("Best times"),
 };
 
+/** Even rows on wide screens, however many networks there are. */
+const PLATFORM_COLUMNS: Record<number, string> = {
+  1: "@3xl:grid-cols-1!",
+  3: "@7xl:grid-cols-3",
+  4: "@7xl:grid-cols-4",
+  5: "@7xl:grid-cols-5",
+  6: "@7xl:grid-cols-3",
+};
+
 const TIMES_DAYS = 182;
+const PLANNED_DAYS = 7;
+
+/** Panels one above the other, with a hairline between. */
+const SPLIT = "flex flex-col divide-y divide-(--plane-border-subtle)";
+
+const asPercent = (value: number) => percent(value, value && value < 0.1 ? 1 : 0);
 
 export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSection(view: DashboardView): void }) {
   const auth = useAuth();
@@ -164,6 +132,9 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
 
   createEffect(() => loadSocialConnections(auth.user()?.id));
   createEffect(() => syncAnalytics(auth.user()?.id, socialConnections()));
+  createEffect(() => loadQueueSlots(auth.ownerId()));
+  const [calendarReady, setCalendarReady] = createSignal(false);
+  onMount(() => void Promise.resolve(hydrateCalendar()).then(() => setCalendarReady(true)));
 
   const range = analyticsRange;
   const metric = analyticsMetric;
@@ -190,9 +161,8 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
   const shownOf = (id: AnalyticsPlatformId) => shown().filter((source) => source.platform === id);
 
   const sumOf = (rows: Record<string, Totals>, list: readonly AnalyticsSource[]) => totals(list.map((source) => rows[source.key] ?? ZERO_TOTALS));
-  const daily = createMemo(() =>
-    report().buckets.map((_, index) => totals(shown().map((source) => report().series[source.key]?.[index] ?? ZERO_TOTALS))),
-  );
+  const seriesOf = (list: readonly AnalyticsSource[]) =>
+    report().buckets.map((_, index) => totals(list.map((source) => report().series[source.key]?.[index] ?? ZERO_TOTALS)));
   const current = createMemo(() => sumOf(report().totals, shown()));
   const previous = createMemo(() => sumOf(report().previous, shown()));
   const perPlatform = createMemo(() =>
@@ -201,7 +171,7 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
         platform: item,
         totals: sumOf(report().totals, shownOf(item.id)),
         previous: sumOf(report().previous, shownOf(item.id)),
-        daily: report().buckets.map((_, index) => totals(shownOf(item.id).map((source) => report().series[source.key]?.[index] ?? ZERO_TOTALS))),
+        daily: seriesOf(shownOf(item.id)),
         accounts: shownOf(item.id)
           .filter((source) => source.account)
           .map((source) => ({ source, totals: report().totals[source.key] ?? ZERO_TOTALS, previous: report().previous[source.key] ?? ZERO_TOTALS }))
@@ -210,20 +180,34 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
       .sort((a, b) => b.totals.views - a.totals.views),
   );
 
-  const layers = createMemo(() =>
-    active()
-      .map((item) => {
-        const list = shownOf(item.id);
-        return {
-          platform: item,
-          values: report().buckets.map((_, index) => list.reduce((sum, source) => sum + (report().series[source.key]?.[index]?.[metric()] ?? 0), 0)),
-          total: sumOf(report().totals, list)[metric()],
-        };
-      })
-      .sort((a, b) => b.total - a.total),
-  );
-
   const posts = createMemo(() => report().posts.filter((post) => shownKeys().has(post.source)));
+  const history = createMemo(() => {
+    const now = Date.now();
+    return postsBetween(shown(), { start: now - TIMES_DAYS * DAY_MS, end: now }, now);
+  });
+  const usual = (post: AnalyticsPost) => usualRatio(post, history());
+
+  // Asked only where older posts show.
+  const counting = createMemo(() => (props.section === "overview" || props.section === "platforms" ? shown().filter((source) => source.platform === "youtube" && source.account && !source.sample) : []));
+  createEffect(() => {
+    for (const source of counting()) loadCounted(auth.user()?.id, source.account!, span());
+  });
+  const countedOf = (post: AnalyticsPost) => (post.networkId && post.platform === "youtube" ? countedIn(post.source.slice("youtube:".length), span())?.videos.get(post.networkId) : undefined);
+  const older = createMemo(() => {
+    const list = counting();
+    if (!list.length) return [];
+    return postsBetween(list, { start: 0, end: span().start }).flatMap((post) => {
+      const counted = countedOf(post);
+      return counted ? [{ post, counted }] : [];
+    });
+  });
+  const watchedOf = (post: AnalyticsPost) => (post.platform === "youtube" && !post.networkId ? sampleAudience(post).watched : countedOf(post)?.watched);
+  const found = createMemo(() => {
+    const guest = shown().filter((source) => source.platform === "youtube" && source.sample);
+    if (guest.length) return [sampleFound(sumOf(report().totals, guest).views, posts().filter((post) => post.platform === "youtube"))];
+    return counting().flatMap((source) => countedIn(source.account!, span())?.found ?? []);
+  });
+
   const loading = createMemo(() => sources().some((source) => syncState(source.key) === "loading"));
   const failures = createMemo(() =>
     sources().flatMap((source) => {
@@ -231,13 +215,17 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
       return state && state !== "loading" ? [{ source, message: state }] : [];
     }),
   );
+  const waiting = () => loading() || counting().some((source) => !countedIn(source.account!, span()));
+  const bestBy = (id: AnalyticsMetric): BestPost[] =>
+    [
+      ...posts().map((post) => ({ post, value: post[id], usual: id === "views" ? usual(post) : undefined, watched: watchedOf(post) })),
+      ...older().map(({ post, counted }) => ({ post, value: counted[id], watched: counted.watched, older: true })),
+    ]
+      .filter((row: BestPost) => !row.older || row.value)
+      .sort((a, b) => b.value - a.value || b.post.postedAt - a.post.postedAt);
+  const mostViewed = createMemo(() => (props.section === "platforms" ? bestBy("views") : []));
   const timesSection = () => props.section === "times";
   const ranged = () => !opened() && sources().length > 0 && !timesSection();
-  const timesPosts = createMemo(() => {
-    if (!sources().length) return [];
-    const now = Date.now();
-    return analyticsReport({ start: now - TIMES_DAYS * DAY_MS, end: now }, "month", shown()).posts;
-  });
   const compared = () => compareLabel(range());
 
   return (
@@ -252,12 +240,29 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
             : undefined
         }
       >
+        <Show when={opened() && postLink(opened()!)}>
+          {(href) => {
+            const label = () => t("Open on {network}", { network: platform(opened()!.platform).name });
+            return (
+              <a
+                href={href()}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={label()}
+                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
+              >
+                <span class="max-md:hidden">{label()}</span>
+                <Icon name="external-link" class="size-3.5" />
+              </a>
+            );
+          }}
+        </Show>
         <Show when={loading() && !opened()}>
           <span role="status" class="text-xs text-(--plane-text-placeholder)">
             {t("Loading your numbers…")}
           </span>
         </Show>
-        <Show when={ranged() && intervals().length > 1 && props.section !== "posts"}>
+        <Show when={ranged() && intervals().length > 1 && props.section === "overview"}>
           <Segmented
             label={t("Interval")}
             options={intervals().map((item) => ({ ...item, label: t(item.label) }))}
@@ -271,106 +276,41 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
         </Show>
       </DashboardPageHeader>
 
-      <div class="min-h-0 flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <Show when={opened()}>
           {(post) => <PostAnalytics post={post()} peers={posts()} onOpen={setOpened} />}
         </Show>
         <Show when={!opened()}>
-          <div class="@container flex w-full flex-col gap-4 px-6 pt-6 pb-16">
-
+          <div class="@container flex min-h-full w-full flex-col gap-px">
             <For each={failures()}>
               {(failure) => (
-                <div class="flex items-center gap-2.5 rounded-lg border border-(--plane-border-subtle) bg-(--plane-layer-1) py-1.5 pr-1.5 pl-3 text-xs">
+                <div class={cx(PANEL, "flex items-center gap-2.5 py-1.5 pr-2 pl-4 text-xs max-md:pl-3")}>
                   <Icon name="alert-warning" class="size-4 shrink-0 text-(--plane-text-tertiary)" />
-                  <p class="min-w-0 flex-1 truncate text-muted-foreground" title={t(failure.message)}>
-                    <span class="text-foreground">
+                  <p class="min-w-0 flex-1 truncate text-(--plane-text-tertiary)" title={t(failure.message)}>
+                    <span class="text-(--plane-text-primary)">
                       {platform(failure.source.platform).name}
                       {failure.source.handle ? ` ${accountLabel(failure.source)}` : ""}
                     </span>
                     {" "}
                     {t(failure.message)}
                   </p>
-                  <button
-                    type="button"
-                    class="h-6 shrink-0 rounded-md px-2 text-xs font-medium text-foreground hover:bg-(--plane-layer-transparent-hover) focus-ring"
-                    onClick={() => props.onSection("connections")}
-                  >
+                  <Button variant="ghost" onClick={() => props.onSection("connections")}>
                     {t("Open Connections")}
-                  </button>
+                  </Button>
                 </div>
               )}
             </For>
 
             <Show when={sources().length > 0 && props.section === "overview"}>
-              <KpiStrip
-                cells={[
-                  ...ANALYTICS_METRICS.map((item) => ({
-                    id: item.id,
-                    label: t(item.label),
-                    value: current()[item.id],
-                    format: compactNumber,
-                    delta: change(current()[item.id], previous()[item.id]),
-                    spark: daily().map((row) => row[item.id]),
-                  })),
-                  {
-                    id: "engagement",
-                    label: t("Engagement"),
-                    value: engagement(current()),
-                    format: (value: number) => percent(value, 2),
-                    delta: change(engagement(current()), engagement(previous())),
-                    spark: daily().map(engagement),
-                    title: t("Likes and comments for every view"),
-                  },
-                ]}
-                selected={metric()}
-                onSelect={(id) => setAnalyticsMetric(id as AnalyticsMetric)}
-                compared={compared()}
-                live={report().live}
-              />
-
-              <section class={`${card} flex flex-col`}>
-                <div class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pt-3.5">
-                  <h2 class="text-sm font-medium text-foreground">{t(ANALYTICS_METRICS.find((item) => item.id === metric())!.label)}</h2>
-                  <span class="flex-1" />
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <For each={layers()}>
-                      {(layer) => (
-                        <span
-                          class="flex items-center gap-1.5 text-xs text-muted-foreground"
-                          title={layer.platform.id === "tiktok" ? t("TikTok counts each video on the day it went out") : undefined}
-                        >
-                          <span class="size-2 rounded-full" style={{ background: layer.platform.color }} />
-                          {layer.platform.name}
-                          <span class="tabular-nums text-foreground">{compactNumber(layer.total)}</span>
-                        </span>
-                      )}
-                    </For>
-                  </div>
-                </div>
-                <TrendChart
-                  buckets={report().buckets}
-                  live={report().live}
-                  layers={layers()}
-                  empty={t(EMPTY_RANGE[metric()])}
-                  axisLabel={(bucket, before) => axisLabel(bucket, interval(), before)}
-                  tooltipLabel={(bucket, last) =>
-                    last && report().live ? t("{date}, so far", { date: tooltipLabel(bucket, interval()) }) : tooltipLabel(bucket, interval())
-                  }
-                />
-              </section>
-
-              <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-                <PostsTable posts={posts()} onOpen={setOpened} limit={5} title={t("Top posts")} onSeeAll={() => props.onSection("analytics-posts")} />
-                <BestTimesSummary posts={timesPosts()} onOpen={() => props.onSection("analytics-times")} />
-              </div>
+              <Overview />
             </Show>
 
             <Show when={sources().length > 0 && props.section === "posts"}>
-              <PostsTable posts={posts()} onOpen={setOpened} />
+              <PostsTable posts={posts()} usual={usual} onOpen={setOpened} />
             </Show>
 
             <Show when={sources().length > 0 && props.section === "platforms"}>
-              <div class="grid grid-cols-1 gap-4 @3xl:grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+              <div class={cx(PANELS, "flex-[1_0_auto] grid-cols-1 border-(--plane-border-subtle) first:border-t @3xl:grid-cols-2 @3xl:[&>:last-child:nth-child(odd)]:col-span-2 @7xl:[&>:last-child:nth-child(odd)]:col-span-1", PLATFORM_COLUMNS[perPlatform().length])}>
                 <For each={perPlatform()}>
                   {(row) => (
                     <PlatformCard
@@ -378,6 +318,9 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
                       share={perPlatform().length > 1 && current().views ? row.totals.views / current().views : undefined}
                       compared={compared()}
                       live={report().live}
+                      best={mostViewed().filter((item) => item.post.platform === row.platform.id)}
+                      waiting={waiting()}
+                      onOpen={setOpened}
                     />
                   )}
                 </For>
@@ -385,11 +328,11 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
             </Show>
 
             <Show when={sources().length > 0 && timesSection()}>
-              <BestTimes posts={timesPosts()} />
+              <BestTimes posts={history()} />
             </Show>
 
             <Show when={!sources().length}>
-              <div class="flex flex-col items-center gap-4 pt-6 text-center">
+              <div class="flex flex-col items-center gap-4 px-4 pt-8 text-center">
                 <AnalyticsArt />
                 <div class="flex flex-col gap-1">
                   <h2 class="text-sm font-medium text-foreground">{t("No numbers yet")}</h2>
@@ -409,96 +352,221 @@ export function DashboardAnalyticsView(props: { section: AnalyticsSection; onSec
       </div>
     </div>
   );
+
+  function Overview() {
+    const slots = useBestSlots();
+    const daily = createMemo(() => seriesOf(shown()));
+    const earlier = createMemo(() => earlierSeries(report().buckets, shown()));
+    const length = () => Math.min(span().end, Date.now()) - span().start;
+    const earlierPosts = createMemo(() => postsBetween(shown(), { start: span().start - length(), end: span().start }));
+
+    const inBuckets = (list: readonly AnalyticsPost[], back = 0) =>
+      report().buckets.map((bucket) => list.filter((post) => post.postedAt >= bucket.start - back && post.postedAt < bucket.end - back).length);
+    const joined = createMemo(() => subscribersIn(report().buckets, shown()));
+    const joinedBefore = createMemo(() => subscribersIn(earlierBuckets(report().buckets), shown()) ?? []);
+    const added = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
+    /** Subscribers go when the accounts shown don't count them, and the chart falls back to views. */
+    const drawn = (): ChartMetric => (metric() === "subscribers" && !joined() ? "views" : metric());
+    const pick = (rows: readonly Totals[]) => {
+      const id = drawn();
+      return id === "posts" || id === "subscribers" ? [] : rows.map((row) => (id === "engagement" ? engagement(row) : row[id]));
+    };
+    const values = () => (drawn() === "posts" ? inBuckets(posts()) : drawn() === "subscribers" ? joined()! : pick(daily()));
+    const before = () => (drawn() === "posts" ? inBuckets(earlierPosts(), length()) : drawn() === "subscribers" ? joinedBefore() : pick(earlier()));
+    const bars = () => drawsBars(values(), drawn() === "engagement");
+    const networks = createMemo(() =>
+      active()
+        .filter((item) => drawn() !== "subscribers" || item.id === "youtube")
+        .map((item) => {
+          const list = shownOf(item.id);
+          const own = posts().filter((post) => post.platform === item.id);
+          const sum = sumOf(report().totals, list);
+          const id = drawn();
+          const subscribers = id === "subscribers" ? (subscribersIn(report().buckets, list) ?? []) : [];
+          return {
+            platform: item,
+            views: sum.views,
+            values: id === "posts" ? inBuckets(own) : id === "subscribers" ? subscribers : pick(seriesOf(list)),
+            total: id === "posts" ? own.length : id === "subscribers" ? added(subscribers) : id === "engagement" ? engagement(sum) : sum[id],
+          };
+        })
+        .sort((a, b) => b.views - a.views),
+    );
+    const format = (value: number) => (drawn() === "engagement" ? asPercent(value) : compactNumber(value));
+
+    const best = createMemo(() => bestBy(metric() === "likes" || metric() === "comments" ? (metric() as AnalyticsMetric) : "views"));
+
+    const planned = createMemo(() => {
+      const now = Date.now();
+      const today = dayKeyAt(now);
+      const days = Array.from({ length: PLANNED_DAYS + 1 }, (_, offset) => shiftDay(today, offset));
+      return eventsInDays(days)
+        .filter((event) => event.status === "scheduled" && !event.paused && (momentOf(event.day, event.allDay ? "23:59" : event.start)?.getTime() ?? 0) > now)
+        .map((event) => event.platforms);
+    });
+    const bestHours = createMemo(() => bestSlots(history()));
+    const searched = createMemo(() => searchedFor(found()).length > 0);
+    const foundShown = createMemo(() => found().some((item) => item.sources.length));
+    const middle = () => bestHours().length > 0 || foundShown() || waiting();
+    // An account whose numbers are missing would read as one nobody posts to.
+    const steps = createMemo(() =>
+      loading() || failures().length || !calendarReady()
+        ? []
+        : nextSteps({
+            posts: posts(),
+            history: history(),
+            older: older().map(({ post, counted }) => ({ post, views: counted.views })),
+            search: topSearch(searchedFor(found()), shown().map((source) => source.handle ?? "")),
+            views: current().views,
+            slots: bestHours(),
+            queued: slots.queued,
+            planned: planned(),
+            enoughPosts: ENOUGH_POSTS,
+          }),
+    );
+
+    return (
+      <>
+        <NumberStrip
+          cells={[
+            ...ANALYTICS_METRICS.map((item) => ({
+              id: item.id,
+              label: t(item.label),
+              value: current()[item.id],
+              format: compactNumber,
+              delta: change(current()[item.id], previous()[item.id]),
+            })),
+            {
+              id: "engagement",
+              label: t("Engagement"),
+              value: engagement(current()),
+              format: (value: number) => percent(value, 1),
+              delta: engagementChange(current(), previous()),
+              title: t("Likes and comments for every view"),
+            },
+            {
+              id: "posts",
+              label: t("Posts"),
+              value: posts().length,
+              format: (value: number) => fullNumber(Math.round(value)),
+              delta: change(posts().length, earlierPosts().length),
+            },
+            ...(joined()
+              ? [
+                  {
+                    id: "subscribers",
+                    label: t("New subscribers"),
+                    value: added(joined()!),
+                    format: signedNumber,
+                    delta: change(added(joined()!), added(joinedBefore())),
+                    title: t("On YouTube, less those who left. It counts them a day or two late."),
+                  },
+                ]
+              : []),
+          ]}
+          selected={drawn()}
+          onSelect={(id) => setAnalyticsMetric(id as ChartMetric)}
+          compared={compared()}
+        />
+
+        <section class={cx(PANEL, "flex min-h-90 flex-[3_1_22.5rem] flex-col pb-3 @5xl:max-h-150")}>
+          <div class="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1.5 px-4 pt-3.5 pb-1 text-xs max-md:px-3">
+            <div class="flex items-center gap-4 text-(--plane-text-tertiary)">
+              <span class="flex items-center gap-2">
+                <span class={cx("bg-(--plane-accent-primary)", bars() ? "size-2 rounded-[2px]" : "h-0.5 w-3.5 rounded-full")} />
+                {t("This period")}
+              </span>
+              <Show when={before().some((value) => value)}>
+                <span class="flex items-center gap-2" title={compared()}>
+                  <span class={bars() ? "size-2 rounded-[2px] bg-(--plane-chart-muted) opacity-50" : "h-0.5 w-3.5 bg-[repeating-linear-gradient(90deg,var(--plane-chart-muted)_0_2px,transparent_2px_6px)]"} />
+                  {t("The period before")}
+                </span>
+              </Show>
+            </div>
+            <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
+              <For each={networks()}>
+                {(row) => (
+                  <span
+                    class="flex items-center gap-1.5 tabular-nums"
+                    classList={{ "text-(--plane-text-primary)": !!row.total, "text-(--plane-text-tertiary)": !row.total }}
+                    title={row.platform.id === "youtube" ? row.platform.name : t("{network} counts each post on the day it went out", { network: row.platform.name })}
+                  >
+                    <PlatformLogo id={row.platform.id} class="size-3.5 rounded-[3px]" />
+                    {format(row.total)}
+                  </span>
+                )}
+              </For>
+            </div>
+          </div>
+          <div class="relative min-h-0 flex-1">
+            <div class="absolute inset-0">
+              <TrendChart
+                label={t(CHART_LABELS[drawn()])}
+                buckets={report().buckets}
+                live={report().live}
+                values={values()}
+                earlier={before()}
+                rows={networks()}
+                posts={posts()}
+                onOpen={setOpened}
+                format={format}
+                fractions={drawn() === "engagement"}
+                empty={t(EMPTY_RANGE[drawn()])}
+                axisLabel={(bucket, last) => axisLabel(bucket, interval(), last)}
+                tooltipLabel={(bucket, last) =>
+                  last && report().live ? t("{date}, so far", { date: tooltipLabel(bucket, interval()) }) : tooltipLabel(bucket, interval())
+                }
+              />
+            </div>
+          </div>
+        </section>
+
+        <div class={cx(PANELS, "flex-[1_0_auto] grid-cols-1 @3xl:grid-cols-2", middle() && "@5xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]")}>
+          <BestPosts
+            rows={best()}
+            count={posts().length}
+            shown={bestHours().length && foundShown() ? 8 : 6}
+            onOpen={setOpened}
+            onSeeAll={() => props.onSection("analytics-posts")}
+            class="@max-5xl:order-2"
+          />
+          <Show when={middle()}>
+            <section class={cx(PANEL, SPLIT, "@max-5xl:order-3 md:@max-5xl:pb-12")}>
+              <Show when={bestHours().length}>
+                <BestTimesPanel slots={bestHours()} onOpen={() => props.onSection("analytics-times")} />
+              </Show>
+              <Show when={foundShown()}>
+                <FoundBy title={t("How people find you")} found={found()} shown={bestHours().length ? 5 : undefined} />
+              </Show>
+              <Show when={!bestHours().length && searched()}>
+                <SearchedFor found={found()} shown={5} />
+              </Show>
+            </section>
+          </Show>
+          <section class={cx(PANEL, SPLIT, "@max-5xl:order-1 @5xl:pb-12", middle() && "@3xl:@max-5xl:col-span-2")}>
+            <Show when={steps().length}>
+              <NextSteps steps={steps()} onOpenPost={setOpened} onSection={props.onSection} />
+            </Show>
+            <Show when={active().length > 1}>
+              <ViewsByNetwork rows={perPlatform().map((row) => ({ platform: row.platform, views: row.totals.views }))} onOpen={() => props.onSection("analytics-platforms")} />
+            </Show>
+            <Show when={bestHours().length && searched()}>
+              <SearchedFor found={found()} shown={4} />
+            </Show>
+            <Show when={!bestHours().length && !waiting()}>
+              <BestTimesAhead posts={history()} />
+            </Show>
+          </section>
+        </div>
+      </>
+    );
+  }
 }
 
 const ZERO_TOTALS: Totals = { views: 0, likes: 0, comments: 0 };
 
-function Delta(props: { value: number | undefined }) {
-  const up = () => (props.value ?? 0) >= 0;
-  return (
-    <Show when={props.value !== undefined}>
-      <span class="flex items-center gap-0.5 text-xs leading-4 tabular-nums" classList={{ "text-meter-green": up(), "text-meter-red": !up() }}>
-        <Icon name="arrow-top" class={up() ? "size-4" : "size-4 rotate-180"} />
-        {percent(Math.abs(props.value!))}
-      </span>
-    </Show>
-  );
-}
-
-type KpiCell = {
-  id: string;
-  label: string;
-  value: number;
-  format(value: number): string;
-  delta: number | undefined;
-  spark: readonly number[];
-  title?: string;
-};
-
-const KPI_EDGES = [
-  "border-r border-b @3xl:border-b-0",
-  "border-b @3xl:border-r @3xl:border-b-0",
-  "border-r",
-  "",
-];
-
-function KpiStrip(props: {
-  cells: readonly KpiCell[];
-  selected?: string;
-  onSelect?(id: string): void;
-  compared?: string;
-  live?: boolean;
-}) {
-  const traced = () => props.cells.some((cell) => cell.spark.some((value) => value));
-  return (
-    <section class={`${card} grid grid-cols-2 overflow-hidden @3xl:grid-cols-4`}>
-      <For each={props.cells}>
-        {(cell, index) => {
-          const shown = tween(() => cell.value);
-          const selectable = () => !!props.onSelect && cell.id !== "engagement";
-          const selected = () => selectable() && props.selected === cell.id;
-          const body = (
-            <>
-              <Show when={selected()}>
-                <span class="absolute inset-x-0 top-0 h-0.5 bg-primary" />
-              </Show>
-              <span class="flex w-full items-center gap-2">
-                <span class={`truncate text-xs ${selected() ? "text-foreground" : "text-muted-foreground"}`} title={cell.title}>
-                  {cell.label}
-                </span>
-                <span class="flex-1" />
-                <span title={props.compared}>
-                  <Delta value={cell.delta} />
-                </span>
-              </span>
-              <span class="text-2xl leading-8 font-medium tracking-tight tabular-nums text-foreground">{cell.format(shown())}</span>
-              <Show when={traced()}>
-                <Sparkline values={cell.spark} color={selected() ? "var(--primary)" : "var(--plane-chart-muted)"} live={props.live} />
-              </Show>
-            </>
-          );
-          const edge = `relative flex min-w-0 flex-col gap-1 border-border-strong px-4 pt-3 pb-3 text-left ${KPI_EDGES[index()] ?? ""}`;
-          return (
-            <Show when={selectable()} fallback={<div class={edge}>{body}</div>}>
-              <button
-                type="button"
-                aria-pressed={selected()}
-                class={`${edge} transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring`}
-                onClick={() => props.onSelect?.(cell.id)}
-              >
-                {body}
-              </button>
-            </Show>
-          );
-        }}
-      </For>
-    </section>
-  );
-}
-
 function Sparkline(props: {
   values: readonly number[];
-  color: string;
   /** The last value is today's, still coming in: left off rather than drawn as a fall. */
   live?: boolean;
 }) {
@@ -509,377 +577,33 @@ function Sparkline(props: {
     const min = Math.min(...values);
     const max = Math.max(...values);
     const span = max - min || 1;
-    const points = values.map((value, index) => [
-      (index / Math.max(1, values.length - 1)) * 100,
-      28 - ((value - min) / span) * 24,
-    ] as const);
+    const points = values.map((value, index) => [(index / Math.max(1, values.length - 1)) * 100, 28 - ((value - min) / span) * 24] as const);
     const line = points.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
     return { line, area: `${line} L100 32 L0 32 Z` };
   });
 
-  const blank = () => valuesShown().every((value) => !value);
   return (
-    <svg
-      viewBox="0 0 100 32"
-      preserveAspectRatio="none"
-      class="mt-1 h-8 w-full overflow-visible"
-      classList={{ invisible: blank() }}
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stop-color={props.color} stop-opacity="0.16" />
-          <stop offset="100%" stop-color={props.color} stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={path().area} fill={`url(#${id})`} />
-      <path
-        d={path().line}
-        fill="none"
-        stroke={props.color}
-        stroke-width="1.5"
-        stroke-linejoin="round"
-        vector-effect="non-scaling-stroke"
-        class="transition-[stroke] duration-300"
-      />
-    </svg>
-  );
-}
-
-type Layer = { platform: AnalyticsPlatform; values: readonly number[]; total: number };
-
-const CHART_HEIGHT = 260;
-const PAD = { top: 18, right: 16, bottom: 30, left: 52 };
-
-/** Monotone cubic interpolation (Fritsch–Carlson): never overshoots a point. */
-function tangents(xs: readonly number[], ys: readonly number[]) {
-  const n = ys.length;
-  const slopes = Array.from({ length: n - 1 }, (_, i) => (ys[i + 1]! - ys[i]!) / (xs[i + 1]! - xs[i]!));
-  const m = ys.map((_, i) => (i === 0 ? slopes[0]! : i === n - 1 ? slopes[n - 2]! : slopes[i - 1]! * slopes[i]! <= 0 ? 0 : (slopes[i - 1]! + slopes[i]!) / 2));
-  for (let i = 0; i < n - 1; i++) {
-    if (slopes[i] === 0) {
-      m[i] = 0;
-      m[i + 1] = 0;
-      continue;
-    }
-    const a = m[i]! / slopes[i]!;
-    const b = m[i + 1]! / slopes[i]!;
-    const s = a * a + b * b;
-    if (s > 9) {
-      const tau = 3 / Math.sqrt(s);
-      m[i] = tau * a * slopes[i]!;
-      m[i + 1] = tau * b * slopes[i]!;
-    }
-  }
-  return m;
-}
-
-function curve(xs: readonly number[], ys: readonly number[], reverse: boolean) {
-  const m = tangents(xs, ys);
-  const f = (value: number) => value.toFixed(1);
-  const parts: string[] = [];
-  const n = xs.length;
-  if (!reverse) {
-    parts.push(`M${f(xs[0]!)} ${f(ys[0]!)}`);
-    for (let i = 0; i < n - 1; i++) {
-      const dx = (xs[i + 1]! - xs[i]!) / 3;
-      parts.push(`C${f(xs[i]! + dx)} ${f(ys[i]! + m[i]! * dx)} ${f(xs[i + 1]! - dx)} ${f(ys[i + 1]! - m[i + 1]! * dx)} ${f(xs[i + 1]!)} ${f(ys[i + 1]!)}`);
-    }
-  } else {
-    parts.push(`L${f(xs[n - 1]!)} ${f(ys[n - 1]!)}`);
-    for (let i = n - 1; i > 0; i--) {
-      const dx = (xs[i]! - xs[i - 1]!) / 3;
-      parts.push(`C${f(xs[i]! - dx)} ${f(ys[i]! - m[i]! * dx)} ${f(xs[i - 1]! + dx)} ${f(ys[i - 1]! + m[i - 1]! * dx)} ${f(xs[i - 1]!)} ${f(ys[i - 1]!)}`);
-    }
-  }
-  return parts.join(" ");
-}
-
-function niceStep(raw: number) {
-  const power = 10 ** Math.floor(Math.log10(raw || 1));
-  const fraction = raw / power;
-  const nice = [1, 2, 2.5, 5, 10].find((step) => step >= fraction) ?? 10;
-  return nice * power;
-}
-
-function TrendChart(props: {
-  buckets: readonly Span[];
-  live: boolean;
-  layers: readonly Layer[];
-  empty?: string;
-  axisLabel(bucket: Span, before: Span | undefined): string;
-  tooltipLabel(bucket: Span, last: boolean): string;
-}) {
-  let plot: SVGGElement | undefined;
-  const [width, setWidth] = createSignal(0);
-  const [hover, setHover] = createSignal<number | null>(null);
-  const observer = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
-  onCleanup(() => observer.disconnect());
-
-  const n = () => Math.max(2, props.buckets.length);
-  const bucketAt = (index: number) => Math.min(index, props.buckets.length - 1);
-  const innerWidth = () => Math.max(1, width() - PAD.left - PAD.right);
-  const innerHeight = CHART_HEIGHT - PAD.top - PAD.bottom;
-  const x = (index: number) => PAD.left + (index / (n() - 1)) * innerWidth();
-  /** The last bucket is still filling: dashed on its own so a half day doesn't read as a fall. */
-  const fading = () => props.live && props.buckets.length > 1;
-  const clip = `analytics-${Math.random().toString(36).slice(2)}`;
-
-  const stacks = createMemo(() => {
-    let base = Array.from({ length: n() }, () => 0);
-    return props.layers.map((layer) => {
-      const top = base.map((value, index) => value + layer.values[bucketAt(index)]!);
-      const result = { id: layer.platform.id, layer, bottom: base, top };
-      base = top;
-      return result;
-    });
-  });
-
-  const blank = () => props.layers.every((layer) => layer.values.every((value) => !value));
-  const scale = createMemo(() => {
-    const peak = Math.max(1, ...(stacks().at(-1)?.top ?? [1]));
-    const step = Math.max(1, niceStep(peak / 4));
-    return { step, max: step * Math.ceil(peak / step) };
-  });
-  const y = (value: number) => PAD.top + innerHeight * (1 - value / scale().max);
-  const ticks = createMemo(() => Array.from({ length: Math.round(scale().max / scale().step) + 1 }, (_, i) => i * scale().step));
-
-  const shapes = createMemo(() => {
-    const xs = Array.from({ length: n() }, (_, index) => x(index));
-    return new Map(
-      stacks().map((stack) => {
-        const top = stack.top.map(y);
-        const bottom = stack.bottom.map(y);
-        const line = curve(xs, top, false);
-        return [stack.id, { line, area: `${line} ${curve(xs, bottom, true)} Z`, top, color: stack.layer.platform.color }];
-      }),
-    );
-  });
-
-  const labels = createMemo(() => {
-    const count = props.buckets.length;
-    if (count <= 1) return [0];
-    const wanted = Math.min(count, Math.max(2, Math.floor(innerWidth() / 90)));
-    const step = Math.max(1, Math.round((count - 1) / (wanted - 1)));
-    const indexes: number[] = [];
-    for (let i = count - 1; i >= 0; i -= step) indexes.unshift(i);
-    return indexes;
-  });
-
-  createEffect(
-    on(
-      () => `${props.buckets[0]?.start}:${props.buckets.length}`,
-      () => {
-        plot?.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], {
-          duration: 900,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-        });
-      },
-    ),
-  );
-
-  const move = (event: PointerEvent) => {
-    const rect = (event.currentTarget as SVGElement).getBoundingClientRect();
-    const position = (event.clientX - rect.left - PAD.left) / innerWidth();
-    setHover(Math.max(0, Math.min(n() - 1, Math.round(position * (n() - 1)))));
-  };
-
-  const tooltip = createMemo(() => {
-    const index = hover();
-    if (index === null) return null;
-    const rows = stacks()
-      .map((stack) => ({ platform: stack.layer.platform, value: stack.layer.values[bucketAt(index)]! }))
-      .sort((a, b) => b.value - a.value);
-    return { index, rows, total: rows.reduce((sum, row) => sum + row.value, 0) };
-  });
-
-  const morph = (d: string) => `d: path("${d}"); transition: d 500ms cubic-bezier(0.22, 1, 0.36, 1);`;
-
-  return (
-    <Show
-      when={!(blank() && props.empty)}
-      fallback={<p class="px-4 pt-10 pb-12 text-center text-xs text-muted-foreground">{props.empty}</p>}
-    >
-      <div ref={(element) => observer.observe(element)} class="relative w-full select-none" style={{ height: `${CHART_HEIGHT}px` }}>
-        <Show when={width() > 0}>
-          <svg
-            width={width()}
-            height={CHART_HEIGHT}
-            class="block overflow-visible"
-            onPointerMove={move}
-            onPointerLeave={() => setHover(null)}
-            aria-label={t("Chart over time, stacked by platform")}
-            role="img"
-          >
-            <defs>
-              <For each={ANALYTICS_PLATFORMS}>
-                {(item) => (
-                  <linearGradient id={`analytics-fill-${item.id}`} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color={item.color} stop-opacity="0.2" />
-                    <stop offset="100%" stop-color={item.color} stop-opacity="0.03" />
-                  </linearGradient>
-                )}
-              </For>
-              <clipPath id={`${clip}-done`}>
-                <rect x="0" y="0" width={fading() ? x(n() - 2) : width()} height={CHART_HEIGHT} />
-              </clipPath>
-              <clipPath id={`${clip}-live`}>
-                <rect x={x(n() - 2)} y="0" width={Math.max(0, width() - x(n() - 2))} height={CHART_HEIGHT} />
-              </clipPath>
-            </defs>
-
-            <For each={ticks()}>
-              {(tick) => (
-                <g>
-                  <line
-                    x1={PAD.left}
-                    x2={width() - PAD.right}
-                    y1={y(tick)}
-                    y2={y(tick)}
-                    stroke="var(--plane-border-subtle)"
-                    stroke-dasharray={tick === 0 ? undefined : "2 4"}
-                  />
-                  <text x={PAD.left - 10} y={y(tick)} dy="0.32em" text-anchor="end" class="fill-muted-foreground text-xxs tabular-nums">
-                    {compactNumber(tick)}
-                  </text>
-                </g>
-              )}
-            </For>
-
-            <g ref={plot}>
-              <g clip-path={`url(#${clip}-done)`}>
-                <For each={stacks().map((stack) => stack.id)}>
-                  {(id) => {
-                    const shape = () => shapes().get(id)!;
-                    return (
-                      <g>
-                        <path d={shape().area} style={morph(shape().area)} fill={`url(#analytics-fill-${id})`} />
-                        <path
-                          d={shape().line}
-                          style={morph(shape().line)}
-                          fill="none"
-                          stroke={shape().color}
-                          stroke-width="1.5"
-                          stroke-linejoin="round"
-                        />
-                      </g>
-                    );
-                  }}
-                </For>
-              </g>
-              <Show when={fading()}>
-                <g clip-path={`url(#${clip}-live)`} opacity="0.7">
-                  <For each={stacks().map((stack) => stack.id)}>
-                    {(id) => {
-                      const shape = () => shapes().get(id)!;
-                      return (
-                        <path
-                          d={shape().line}
-                          style={morph(shape().line)}
-                          fill="none"
-                          stroke={shape().color}
-                          stroke-width="1.5"
-                          stroke-dasharray="3 3"
-                          stroke-linejoin="round"
-                        />
-                      );
-                    }}
-                  </For>
-                </g>
-              </Show>
-            </g>
-
-            <For each={labels()}>
-              {(index, position) => (
-                <text
-                  x={x(index)}
-                  y={CHART_HEIGHT - 10}
-                  text-anchor={index === 0 ? "start" : index === props.buckets.length - 1 ? "end" : "middle"}
-                  class="fill-muted-foreground text-xxs"
-                >
-                  {props.axisLabel(props.buckets[index]!, position() ? props.buckets[labels()[position() - 1]!] : undefined)}
-                </text>
-              )}
-            </For>
-
-            <Show when={hover() !== null}>
-              <line
-                x1={x(hover()!)}
-                x2={x(hover()!)}
-                y1={PAD.top}
-                y2={CHART_HEIGHT - PAD.bottom}
-                stroke="var(--plane-border-strong-1)"
-              />
-              <For each={stacks().map((stack) => stack.id)}>
-                {(id) => (
-                  <circle
-                    cx={x(hover()!)}
-                    cy={shapes().get(id)!.top[hover()!]}
-                    r="3.5"
-                    fill={shapes().get(id)!.color}
-                    stroke="var(--card)"
-                    stroke-width="2"
-                  />
-                )}
-              </For>
-            </Show>
-          </svg>
-        </Show>
-
-        <Show when={tooltip()}>
-          {(tip) => {
-            const left = () => x(tip().index);
-            const flip = () => left() > width() - 200;
-            return (
-              <div
-                class="pointer-events-none absolute top-3 z-10 w-44 rounded-xl border border-(--plane-border-strong) bg-popover/95 p-2.5 shadow-lg backdrop-blur-sm"
-                style={{ left: `${flip() ? left() - 188 : left() + 12}px` }}
-              >
-                <p class="pb-1.5 text-xs text-muted-foreground">
-                  {props.tooltipLabel(props.buckets[bucketAt(tip().index)]!, bucketAt(tip().index) === props.buckets.length - 1)}
-                </p>
-                <div class="flex flex-col gap-1">
-                  <For each={tip().rows}>
-                    {(row) => (
-                      <div class="flex items-center gap-1.5 text-xs">
-                        <span class="size-2 shrink-0 rounded-full" style={{ background: row.platform.color }} />
-                        <span class="flex-1 text-muted-foreground">{row.platform.name}</span>
-                        <span class="tabular-nums text-foreground">{fullNumber(row.value)}</span>
-                      </div>
-                    )}
-                  </For>
-                </div>
-                <div class="mt-1.5 flex items-center border-t border-(--plane-border-subtle) pt-1.5 text-xs">
-                  <span class="flex-1 text-muted-foreground">{t("Total")}</span>
-                  <span class="font-medium tabular-nums text-foreground">{fullNumber(tip().total)}</span>
-                </div>
-              </div>
-            );
-          }}
-        </Show>
-      </div>
+    <Show when={valuesShown().some(Boolean)} fallback={<span class="h-14 border-b border-(--plane-border-subtle) max-md:hidden" />}>
+      <svg
+        viewBox="0 0 100 32"
+        preserveAspectRatio="none"
+        class="h-14 w-full shrink-0 overflow-visible"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stop-color="var(--plane-accent-primary)" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="var(--plane-accent-primary)" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={path().area} fill={`url(#${id})`} />
+        <path d={path().line} fill="none" stroke="var(--plane-accent-primary)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      </svg>
     </Show>
   );
 }
 
 type AccountRow = { source: AnalyticsSource; totals: Totals; previous: Totals };
-
-function PostCover(props: { src: string | undefined }) {
-  const [failed, setFailed] = createSignal(false);
-  return (
-    <Show when={props.src && !failed()}>
-      <img
-        src={props.src}
-        alt=""
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        draggable={false}
-        class="absolute inset-0 size-full object-cover"
-        onError={() => setFailed(true)}
-      />
-    </Show>
-  );
-}
 
 const COLUMN_DRAG_START_PX = 4;
 const COLUMN_GLIDE: KeyframeAnimationOptions = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)", composite: "add" };
@@ -891,19 +615,16 @@ function glideFrom(cell: HTMLElement, shift: number) {
 
 function PostsTable(props: {
   posts: readonly AnalyticsPost[];
+  usual(post: AnalyticsPost): number | undefined;
   onOpen(post: AnalyticsPost): void;
-  limit?: number;
-  title?: string;
-  onSeeAll?(): void;
 }) {
   const [sort, setSort] = createSignal<PostColumn>("views");
   const [drag, setDrag] = createSignal<{ id: PostColumn; ghost: number; drop: number; line: number; lineShown: boolean; lineSlides: boolean } | null>(null);
   const draggingId = createMemo(() => drag()?.id);
   const score = (post: AnalyticsPost) => (sort() === "engagement" ? engagement(post) : post[sort() as AnalyticsMetric]);
   const sorted = createMemo(() => [...props.posts].sort((a, b) => score(b) - score(a)));
-  const shown = () => (props.limit ? sorted().slice(0, props.limit) : sorted());
   const cell = (id: PostColumn) =>
-    `w-20 shrink-0 text-right text-xs tabular-nums transition-opacity motion-reduce:transition-none ${sort() === id ? "text-foreground" : "text-muted-foreground"} ${draggingId() === id ? "opacity-30" : ""}`;
+    `w-20 shrink-0 text-right text-sm tabular-nums transition-opacity motion-reduce:transition-none ${sort() === id ? "font-medium text-(--plane-text-primary)" : "text-(--plane-text-tertiary)"} ${draggingId() === id ? "opacity-30" : ""}`;
   const cellText = (post: AnalyticsPost, id: PostColumn) => (id === "engagement" ? percent(engagement(post)) : compactNumber(post[id]));
 
   let table: HTMLDivElement | undefined;
@@ -1002,26 +723,11 @@ function PostsTable(props: {
   };
 
   return (
-    <section class={`${card} flex min-w-0 flex-col`}>
-      <Show when={props.title}>
-        <div class="flex items-center gap-3 px-4 pt-3.5 pb-3">
-          <h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">{props.title}</h2>
-          <Show when={props.limit && props.onSeeAll && sorted().length > props.limit}>
-            <button
-              type="button"
-              class="flex h-6 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-              onClick={() => props.onSeeAll?.()}
-            >
-              {t("See all {count}", { count: sorted().length })}
-              <Icon name="chevron-right" class="size-4" />
-            </button>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.posts.length} fallback={<p class="py-12 text-center text-xs text-muted-foreground">{t("No posts in this range.")}</p>}>
+    <section class={cx(PANEL, "flex flex-1 flex-col")}>
+      <Show when={props.posts.length} fallback={<p class="grid flex-1 place-items-center py-12 text-center text-xs text-(--plane-text-tertiary)">{t("No posts in this range.")}</p>}>
         <div class="overflow-x-auto">
           <div ref={table} class="relative flex min-w-[40rem] flex-col">
-            <div class="flex items-center gap-3 border-b border-border-strong py-2 pr-4 pl-4 text-xs text-muted-foreground" classList={{ "border-t": !!props.title }}>
+            <div class="flex items-center gap-3 border-b border-(--plane-border-subtle) px-4 py-2 text-xs text-(--plane-text-tertiary) max-md:px-3">
               <span class="flex min-w-0 flex-1 items-center gap-2">
                 {t({ message: "Post", context: "noun" })}
                 <Show when={postColumnsMoved(postColumns())}>
@@ -1071,7 +777,7 @@ function PostsTable(props: {
                   />
                   <span
                     aria-hidden="true"
-                    class={`pointer-events-none absolute ${props.title ? "top-[5px]" : "top-1"} left-0 z-20 flex w-23 justify-end`}
+                    class={`pointer-events-none absolute top-1 left-0 z-20 flex w-23 justify-end`}
                     style={{ transform: `translateX(${state().ghost}px)` }}
                   >
                     <span class="flex h-6 items-center gap-0.5 rounded-md bg-popover px-1.5 text-xs whitespace-nowrap text-foreground shadow-lg ring-1 ring-(--plane-border-strong)">
@@ -1087,39 +793,26 @@ function PostsTable(props: {
                 </>
               )}
             </Show>
-            <For each={shown()}>
+            <For each={sorted()}>
               {(post) => {
-                const item = platform(post.platform);
+                const ratio = () => props.usual(post);
                 return (
                   <button
                     type="button"
-                    class="group flex w-full items-center gap-3 border-b border-border-strong py-2 pr-4 pl-4 text-left last:border-b-0 hover:bg-(--plane-layer-transparent-hover) focus-ring"
+                    class="flex w-full items-center gap-3 px-4 py-1.5 text-left outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring -outline-offset-2 max-md:px-3"
                     onClick={() => props.onOpen(post)}
                   >
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                      <span
-                        class="relative grid h-9 w-14 shrink-0 place-items-center overflow-hidden rounded-md ring-1 ring-inset ring-(--plane-border-subtle)"
-                        style={{
-                          background: `radial-gradient(90% 120% at 30% 0%, color-mix(in srgb, ${item.color} 55%, transparent), color-mix(in srgb, ${item.color} 10%, #0b0b0b))`,
-                        }}
-                      >
-                        <Icon name="play" class="size-4 text-white/80" />
-                        <PostCover src={post.cover} />
-                        {/* YouTube's icon may not sit on a picture, so it goes beside the title instead. */}
-                        <Show when={post.platform !== "youtube"}>
-                          <PlatformLogo id={post.platform} class="absolute bottom-1 left-1 size-3 rounded-sm" />
-                        </Show>
-                      </span>
-                      <Show when={post.platform === "youtube"}>
-                        <PlatformLogo id={post.platform} class="size-4" bare />
-                      </Show>
-                      <div class="flex min-w-0 flex-col">
-                        <span class="truncate text-xs text-foreground">{post.title}</span>
-                        <span class="truncate text-xs text-muted-foreground">
-                          {post.handle ? `${accountLabel(post)}, ` : ""}
-                          {ago(post.postedAt)}
+                      <PostThumb post={post} />
+                      <span class="flex min-w-0 flex-col gap-0.5">
+                        <span class={NAME}>{post.title}</span>
+                        <span class="flex min-w-0 items-center gap-1.5">
+                          <PlatformLogo id={post.platform} class="size-3 rounded-[3px]" />
+                          <span class={FACTS}>
+                            {[post.handle && accountLabel(post), ago(post.postedAt), ratio() !== undefined && usualLabel(ratio()!)].filter(Boolean).join(" · ")}
+                          </span>
                         </span>
-                      </div>
+                      </span>
                     </div>
                     <For each={postColumns()}>
                       {(id) => (
@@ -1139,55 +832,71 @@ function PostsTable(props: {
   );
 }
 
+const NETWORK_BEST = 3;
+
 function PlatformCard(props: {
   row: { platform: AnalyticsPlatform; totals: Totals; previous: Totals; daily: readonly Totals[]; accounts: readonly AccountRow[] };
   share: number | undefined;
   compared: string;
   live: boolean;
+  best: readonly BestPost[];
+  waiting: boolean;
+  onOpen(post: AnalyticsPost): void;
 }) {
-  const handles = () => props.row.accounts.map((account) => accountLabel(account.source)).join(", ");
+  const accounts = () => props.row.accounts;
+  const handle = () => (accounts().length > 1 ? t("{count, plural, one {# account} other {# accounts}}", { count: accounts().length }) : accounts().map((account) => accountLabel(account.source)).join());
+  const quiet = () => !props.row.totals.views && !props.row.totals.likes && !props.row.totals.comments;
+  const stats = () => [
+    { label: t("Likes"), value: compactNumber(props.row.totals.likes) },
+    { label: t("Comments"), value: compactNumber(props.row.totals.comments) },
+    { label: t("Engagement"), value: percent(engagement(props.row.totals), 2) },
+  ];
   /** Only Instagram, Facebook and Threads report followers. */
   const followers = () => {
     const known = props.row.accounts.map((account) => followersOf(account.source.key)).filter((count): count is number => count !== null);
     return known.length ? known.reduce((sum, count) => sum + count, 0) : null;
   };
-  const stat = "flex min-w-0 flex-col";
+  const block = "border-t border-(--plane-border-subtle) p-4 max-md:p-3";
   return (
-    <section class={`${card} flex min-w-0 flex-col gap-3 p-4`}>
-      <div class="flex min-w-0 items-center gap-2">
-        <PlatformLogo id={props.row.platform.id} class="size-5 rounded-md" bare />
-        <h2 class="shrink-0 text-sm font-medium text-foreground">{props.row.platform.name}</h2>
-        <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{handles()}</span>
-        <Show when={followers() !== null}>
-          <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{t("{count} followers", { count: compactNumber(followers()!) })}</span>
-        </Show>
-      </div>
-      <div class="flex items-end gap-2">
-        <span class="text-2xl leading-none font-medium tabular-nums tracking-tight text-foreground">{compactNumber(props.row.totals.views)}</span>
-        <span class="pb-0.5 text-xs text-muted-foreground">{t("views")}</span>
-        <span class="flex-1" />
-        <span title={props.compared}>
-          <Delta value={change(props.row.totals.views, props.row.previous.views)} />
-        </span>
-      </div>
-      <Sparkline values={props.row.daily.map((day) => day.views)} color={props.row.platform.color} live={props.live} />
-      <div class="grid grid-cols-3 gap-3 border-t border-border-strong pt-3">
-        <div class={stat}>
-          <span class="text-xs text-muted-foreground">{t("Likes")}</span>
-          <span class="text-sm tabular-nums text-foreground">{compactNumber(props.row.totals.likes)}</span>
+    <section class={cx(PANEL, "@container flex flex-col")}>
+      <div class="flex flex-col gap-3 p-4 max-md:p-3">
+        <div class="flex min-w-0 items-center gap-2">
+          <PlatformLogo id={props.row.platform.id} class="size-5 rounded-md" />
+          <h2 class="shrink-0 text-sm font-medium text-foreground">{props.row.platform.name}</h2>
+          <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{handle()}</span>
+          <Show when={followers() !== null}>
+            <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{t("{count} followers", { count: compactNumber(followers()!) })}</span>
+          </Show>
         </div>
-        <div class={stat}>
-          <span class="text-xs text-muted-foreground">{t("Comments")}</span>
-          <span class="text-sm tabular-nums text-foreground">{compactNumber(props.row.totals.comments)}</span>
+        <div class="flex items-end gap-2">
+          <span class={cx("text-[26px] leading-none font-medium tracking-[-0.02em] tabular-nums", quiet() ? "text-muted-foreground" : "text-foreground")}>
+            {compactNumber(props.row.totals.views)}
+          </span>
+          <span class="min-w-0 flex-1 truncate text-xs leading-4 tabular-nums text-muted-foreground">
+            {t("views")}
+            <Show when={props.share}>
+              <span class="@max-[17rem]:hidden"> · {t("{percent} of all", { percent: percent(props.share!, 0) })}</span>
+            </Show>
+          </span>
+          <span title={props.compared}>
+            <Delta value={change(props.row.totals.views, props.row.previous.views)} />
+          </span>
         </div>
-        <div class={stat}>
-          <span class="text-xs text-muted-foreground">{t("Engagement")}</span>
-          <span class="text-sm tabular-nums text-foreground">{percent(engagement(props.row.totals), 2)}</span>
-        </div>
+        <Sparkline values={props.row.daily.map((day) => day.views)} live={props.live} />
       </div>
-      <Show when={props.row.accounts.length > 1}>
-        <div class="flex flex-col gap-1.5 border-t border-border-strong pt-3">
-          <For each={props.row.accounts}>
+      <div class={cx(block, "grid grid-cols-3 gap-3 py-3")}>
+        <For each={stats()}>
+          {(stat) => (
+            <div class="flex min-w-0 flex-col">
+              <span class="truncate text-xs text-muted-foreground">{stat.label}</span>
+              <span class={cx("text-sm tabular-nums", quiet() ? "text-muted-foreground" : "text-foreground")}>{quiet() ? "–" : stat.value}</span>
+            </div>
+          )}
+        </For>
+      </div>
+      <Show when={accounts().length > 1}>
+        <div class={cx(block, "flex flex-col gap-1.5 py-3")}>
+          <For each={accounts()}>
             {(account) => (
               <div class="flex items-center gap-2 text-xs">
                 <span class="min-w-0 flex-1 truncate text-foreground">{accountLabel(account.source)}</span>
@@ -1197,14 +906,14 @@ function PlatformCard(props: {
           </For>
         </div>
       </Show>
-      <Show when={props.share !== undefined}>
-        <div class="flex items-center gap-2">
-          <span class="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-(--plane-fill-subtle)">
-            <span class="block h-full rounded-full" style={{ width: `${Math.round(props.share! * 100)}%`, background: props.row.platform.color }} />
-          </span>
-          <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{t("{percent} of views", { percent: percent(props.share!, 0) })}</span>
-        </div>
-      </Show>
+      <div class="flex flex-col border-t border-(--plane-border-subtle) pb-2">
+        <PanelTitle title={t("Best posts")} />
+        <Show when={props.best.length} fallback={<p class="px-4 pb-2 text-xs text-muted-foreground max-md:px-3">{props.waiting ? "" : t("No posts in this range.")}</p>}>
+          <div class="flex flex-col px-2 max-md:px-1">
+            <For each={props.best.slice(0, NETWORK_BEST)}>{(row) => <BestPostRow row={row} onOpen={props.onOpen} logoless />}</For>
+          </div>
+        </Show>
+      </div>
     </section>
   );
 }
@@ -1231,6 +940,7 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
   const auth = useAuth();
   const [metric, setMetric] = createSignal<AnalyticsMetric>("views");
   const [days, setDays] = createSignal<ReadonlyMap<number, Totals>>(new Map());
+  const [audience, setAudience] = createSignal<Audience>();
   const [state, setState] = createSignal<"loading" | "ready" | string>("loading");
   /** TikTok reports a video's totals and nothing per day. */
   const counted = () => props.post.platform === "youtube";
@@ -1239,9 +949,11 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
       () => props.post,
       (post) => {
         setDays(new Map());
+        setAudience(undefined);
         if (!counted()) return;
         if (!post.networkId) {
           setDays(samplePostDays(post));
+          setAudience(sampleAudience(post));
           setState("ready");
           return;
         }
@@ -1249,7 +961,8 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
         loadPostDays(auth.user()?.id, post).then(
           (loaded) => {
             if (props.post !== post) return;
-            setDays(loaded);
+            setDays(loaded.days);
+            setAudience(loaded.audience);
             setState("ready");
           },
           (error: unknown) => {
@@ -1261,8 +974,11 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
   );
   const timeline = createMemo(() => postTimeline(days(), props.post.postedAt));
   const item = () => platform(props.post.platform);
-  const link = () => postLink(props.post);
-  const siblings = createMemo(() => props.peers.filter((post) => post.source === props.post.source).sort((a, b) => a.postedAt - b.postedAt));
+  const siblings = createMemo(() => {
+    const list = props.peers.filter((post) => post.source === props.post.source);
+    // An older post opened from the Overview went out before the range its peers are from.
+    return (list.some((post) => post.id === props.post.id) ? list : [...list, props.post]).sort((a, b) => a.postedAt - b.postedAt);
+  });
   const typical = createMemo(() => {
     const list = props.peers.filter((post) => post.id !== props.post.id && post.platform === props.post.platform);
     if (!list.length) return undefined;
@@ -1270,52 +986,19 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
     const count = list.length;
     return { views: row.views / count, likes: row.likes / count, comments: row.comments / count };
   });
-  const spark = (id: AnalyticsMetric) => {
-    const values = counted() ? timeline().series.map((row) => row[id]) : siblings().map((post) => post[id]);
-    return values.length < 2 ? [values[0] ?? 0, values[0] ?? 0] : values;
-  };
-  const layers = createMemo(() => [
-    {
-      platform: item(),
-      values: timeline().series.map((row) => row[metric()]),
-      total: totals(timeline().series)[metric()],
-    },
-  ]);
   const note = () => {
     const current = state();
     if (current === "loading") return t("Loading its days from {network}", { network: item().name });
     return t(current);
   };
+  const foundShown = () => !!audience()?.sources.length;
   const compared = () => (
     <PostsCompared post={props.post} posts={siblings()} metric={metric()} network={item().name} onOpen={props.onOpen} />
   );
 
   return (
-    <div class="@container flex w-full flex-col gap-4 px-6 pt-6 pb-16">
-      <div class="flex min-w-0 items-center gap-2">
-        <PlatformLogo id={props.post.platform} class="size-5 rounded-md" bare />
-        <h1 class="min-w-0 truncate text-[22px] leading-7 font-medium tracking-[-0.02em] text-foreground">{props.post.title}</h1>
-        <span class="shrink-0 pt-1 text-xs text-muted-foreground">
-          {props.post.handle ? `${accountLabel(props.post)}, ` : ""}
-          {ago(props.post.postedAt)}
-        </span>
-        <span class="flex-1" />
-        <Show when={link()}>
-          {(href) => (
-            <a
-              href={href()}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-            >
-              {t("Open on {network}", { network: item().name })}
-              <Icon name="external-link" class="size-3.5" />
-            </a>
-          )}
-        </Show>
-      </div>
-
-      <KpiStrip
+    <div class="@container flex min-h-full w-full flex-col gap-px">
+      <NumberStrip
         cells={[
           ...ANALYTICS_METRICS.map((entry) => ({
             id: entry.id,
@@ -1323,49 +1006,72 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
             value: props.post[entry.id],
             format: compactNumber,
             delta: typical() ? change(props.post[entry.id], typical()![entry.id]) : undefined,
-            spark: spark(entry.id),
           })),
           {
             id: "engagement",
             label: t("Engagement"),
             value: engagement(props.post),
+            still: true,
             format: (value: number) => (props.post.views ? percent(value, 2) : "—"),
-            delta: typical() && props.post.views ? change(engagement(props.post), engagement(typical()!)) : undefined,
-            spark: counted() ? timeline().series.map(engagement) : siblings().map(engagement),
+            delta: typical() ? engagementChange(props.post, typical()!) : undefined,
             title: t("Likes and comments for every view"),
           },
         ]}
         selected={metric()}
         onSelect={(id) => setMetric(id as AnalyticsMetric)}
         compared={t("Compared with your other {network} posts in this range", { network: item().name })}
-        live={counted() && timeline().live}
       />
 
-      <div class="grid gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div class={cx(PANELS, "min-h-90 grid-cols-1 border-t border-(--plane-border-subtle) @4xl:grid-cols-[minmax(0,1fr)_20rem]")}>
         <Show when={counted()} fallback={compared()}>
-          <section class={`${card} flex min-w-0 flex-col`}>
-            <div class="flex items-center gap-3 px-4 pt-3.5">
-              <h2 class="text-sm font-medium text-foreground">{t(SINCE_POSTED[metric()])}</h2>
+          <section class={cx(PANEL, "flex flex-col")}>
+            <PanelTitle title={t(SINCE_POSTED[metric()])}>
               <Show when={state() !== "ready"}>
-                <span class="text-xs text-muted-foreground">{note()}</span>
+                <span class="pr-2 text-xs text-(--plane-text-tertiary)">{note()}</span>
               </Show>
-            </div>
-            <TrendChart
+            </PanelTitle>
+            <div class="relative min-h-75 flex-1"><div class="absolute inset-0"><TrendChart
+              label={t(POST_COLUMN_LABELS[metric()])}
               empty={state() === "ready" ? t("Nothing counted yet") : undefined}
               buckets={timeline().buckets}
               live={timeline().live}
-              layers={layers()}
+              values={timeline().series.map((row) => row[metric()])}
               axisLabel={(bucket, before) => axisLabel(bucket, timeline().interval, before)}
               tooltipLabel={(bucket, last) =>
                 last && timeline().live ? t("{date}, so far", { date: tooltipLabel(bucket, timeline().interval) }) : tooltipLabel(bucket, timeline().interval)
               }
-            />
+            /></div></div>
           </section>
         </Show>
         <PostCard post={props.post} />
       </div>
 
-      <Show when={counted()}>{compared()}</Show>
+      <Show when={counted()}>
+        <div class={cx(PANELS, "flex-1 grid-cols-1", foundShown() && "@4xl:grid-cols-[minmax(0,1fr)_28rem]")}>
+          <Show when={audience()?.curve.length ? audience() : undefined} fallback={state() === "loading" ? <div class={cx(PANEL, "min-h-75")} /> : compared()}>
+            {(watched) => (
+              <section class={cx(PANEL, "flex flex-col pb-3")}>
+                <PanelTitle title={t("Where people stop watching")}>
+                  <Show when={watched().watched}>
+                    <span class="shrink-0 pr-2 text-xs text-(--plane-text-tertiary)">
+                      {rich("<figure>{percent}</figure> watched on average", { percent: percent(watched().watched!, 0), figure: (text) => <span class="text-(--plane-text-primary)">{text}</span> })}
+                    </span>
+                  </Show>
+                </PanelTitle>
+                <div class="relative min-h-75 flex-1"><div class="absolute inset-0"><WatchCurve audience={watched()} /></div></div>
+              </section>
+            )}
+          </Show>
+          <Show when={foundShown()}>
+            <section class={cx(PANEL, SPLIT, "md:pb-12")}>
+              <FoundBy title={t("How people found it")} found={[audience()!]} />
+              <Show when={audience()!.searches.length}>
+                <SearchedFor found={[audience()!]} shown={8} />
+              </Show>
+            </section>
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -1373,22 +1079,14 @@ function PostAnalytics(props: { post: AnalyticsPost; peers: readonly AnalyticsPo
 function PostCard(props: { post: AnalyticsPost }) {
   const item = () => platform(props.post.platform);
   return (
-    <section class={`${card} flex min-w-0 flex-col overflow-hidden`}>
-      <div
-        class="relative grid min-h-56 flex-1 place-items-center overflow-hidden border-b border-border-strong"
-        style={{
-          background: `radial-gradient(90% 120% at 30% 0%, color-mix(in srgb, ${item().color} 45%, transparent), color-mix(in srgb, ${item().color} 8%, #0b0b0b))`,
-        }}
-      >
-        <Icon name="play" class="size-6 text-white/70" />
-        <PostCover src={props.post.cover} />
-      </div>
+    <section class={cx(PANEL, "flex flex-col")}>
+      <PostThumb post={props.post} class="m-3 mb-0 min-h-56 flex-1 rounded-lg" />
       <div class="flex flex-col gap-3 px-4 pt-3 pb-3.5">
         <p class="line-clamp-3 text-sm text-foreground">{props.post.title}</p>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs">
           <dt class="text-muted-foreground">{t("Account")}</dt>
           <dd class="flex min-w-0 items-center gap-1.5 text-foreground">
-            <PlatformLogo id={props.post.platform} class="size-3.5 shrink-0 rounded-sm" bare />
+            <PlatformLogo id={props.post.platform} class="size-3.5 shrink-0 rounded-sm" />
             <span class="truncate">{accountLabel(props.post) || item().name}</span>
           </dd>
           <dt class="text-muted-foreground">{t("Posted")}</dt>
@@ -1422,19 +1120,18 @@ function PostsCompared(props: {
   const height = (amount: number) => `${(amount / top()) * 100}%`;
 
   return (
-    <section class={`${card} flex min-w-0 flex-col`}>
-      <div class="flex items-center gap-3 px-4 pt-3.5">
-        <h2 class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{t(POST_BY_POST[props.metric])}</h2>
+    <section class={cx(PANEL, "flex flex-1 flex-col")}>
+      <PanelTitle title={t(POST_BY_POST[props.metric])}>
         <Show when={others().length}>
-          <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+          <span class="shrink-0 pr-2 text-xs text-(--plane-text-tertiary) tabular-nums">
             {t("#{rank} of {count}", { rank: rank(), count: props.posts.length })}
             <Show when={ratio() !== undefined}>
               {" · "}
-              {t("{ratio}× your average", { ratio: ratio()!.toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) })}
+              {t("{ratio}× your average", { ratio: times(ratio()!) })}
             </Show>
           </span>
         </Show>
-      </div>
+      </PanelTitle>
       <Show
         when={others().length}
         fallback={
@@ -1483,258 +1180,56 @@ function PostsCompared(props: {
   );
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-const hourLabel = (hour: number) => `${pad(hour)}:00`;
-/** The posting queue counts weekdays from Sunday, like `Date`; Best times counts from Monday. */
-const queueWeekday = (day: number) => (day + 1) % 7;
-
-function BestTimesSummary(props: { posts: readonly AnalyticsPost[]; onOpen(): void }) {
-  const times = createMemo(() => postingTimes(props.posts));
-  const enough = () => times().posts >= ENOUGH_POSTS;
-  const top = () => times().slots.slice(0, 5);
-  const best = () => Math.max(1, ...top().map((slot) => slot.medianViews));
-
-  return (
-    <section class={`${card} flex min-w-0 flex-col`}>
-      <div class="flex items-center gap-3 px-4 pt-3.5 pb-3">
-        <h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">{t("Best times")}</h2>
-        <button
-          type="button"
-          class="flex h-6 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring"
-          onClick={() => props.onOpen()}
-        >
-          {t("More")}
-          <Icon name="chevron-right" class="size-4" />
-        </button>
-      </div>
-      <Show
-        when={enough()}
-        fallback={
-          <p class="border-t border-border-strong px-4 py-6 text-xs text-muted-foreground">
-            {times().posts
-              ? t(
-                  "With {count, plural, one {# post} other {# posts}} so far, there's not enough to compare. A few more and your best times show here.",
-                  { count: times().posts },
-                )
-              : t("Once you've posted a few times, your best days and hours show here.")}
-          </p>
-        }
-      >
-        <div class="flex flex-col border-t border-border-strong">
-          <For each={top()}>
-            {(slot) => (
-              <div class="flex items-center gap-3 border-b border-border-strong px-4 py-2.5 last:border-b-0">
-                <span class="w-24 shrink-0 text-xs text-foreground">
-                  {t(WEEKDAY_SHORT[slot.day])} {hourLabel(slot.hour)}
-                </span>
-                <span class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-(--plane-fill-subtle)">
-                  <span class="block h-full rounded-full bg-primary" style={{ width: `${Math.round((slot.medianViews / best()) * 100)}%` }} />
-                </span>
-                <span class="w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={t("The middle post's views")}>
-                  {compactNumber(slot.medianViews)}
-                </span>
-              </div>
-            )}
-          </For>
-        </div>
-      </Show>
-    </section>
-  );
-}
-
-function WeekGrid(props: { slots: readonly (SlotStats & { day: number; hour: number })[] }) {
-  const [hover, setHover] = createSignal<{ day: number; hour: number } | null>(null);
-  const cells = createMemo(() => {
-    const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => null as (SlotStats & { day: number; hour: number }) | null));
-    for (const slot of props.slots) grid[slot.day]![slot.hour] = slot;
-    return grid;
-  });
-  const max = () => Math.max(1, ...props.slots.map((slot) => slot.medianViews));
-  const best = () => props.slots[0];
-  const readout = (): JSX.Element => {
-    const at = hover();
-    const slot = at ? cells()[at.day]![at.hour] : null;
-    if (at && !slot) return t("{day} {time}: no posts then", { day: t(WEEKDAY_SHORT[at.day]), time: hourLabel(at.hour) });
-    const shown = slot ?? best();
-    if (!shown) return t("No posts yet");
-    const figures = (text: string) => <span class="text-foreground">{text}</span>;
-    return slot
-      ? rich("{day} {time}: <figures>{views} typical views from {count, plural, one {# post} other {# posts}}</figures>", {
-          day: t(WEEKDAY_SHORT[shown.day]),
-          time: hourLabel(shown.hour),
-          views: compactNumber(shown.medianViews),
-          count: shown.posts,
-          figures,
-        })
-      : rich("Best: <figures>{day} around {time}, {views} typical views from {count, plural, one {# post} other {# posts}}</figures>", {
-          day: t(WEEKDAY_NAMES[shown.day]),
-          time: hourLabel(shown.hour),
-          views: compactNumber(shown.medianViews),
-          count: shown.posts,
-          figures,
-        });
-  };
-
-  return (
-    <section class={`${card} flex min-w-0 flex-col gap-3 p-4`}>
-      <h2 class="text-sm font-medium text-foreground">{t("Best time to post")}</h2>
-      <div
-        class="grid grid-cols-[1.75rem_repeat(24,minmax(0,1fr))] grid-rows-[repeat(7,1.75rem)_auto] gap-[3px]"
-        onPointerLeave={() => setHover(null)}
-      >
-        <For each={cells()}>
-          {(row, day) => (
-            <>
-              <span class="flex items-center text-[11px] leading-none text-muted-foreground">{t(WEEKDAY_SHORT[day()])}</span>
-              <For each={row}>
-                {(slot, hour) => {
-                  const hovered = () => hover()?.day === day() && hover()?.hour === hour();
-                  const strength = () => (slot ? slot.medianViews / max() : 0);
-                  return (
-                    <span
-                      class="rounded-sm transition-transform"
-                      classList={{ "scale-125 ring-1 ring-(--plane-text-secondary)": hovered() }}
-                      style={{
-                        background: slot
-                          ? `color-mix(in srgb, var(--primary) ${Math.round(18 + strength() ** 0.8 * 82)}%, var(--plane-fill-faint))`
-                          : "var(--plane-fill-faint)",
-                      }}
-                      onPointerEnter={() => setHover({ day: day(), hour: hour() })}
-                    />
-                  );
-                }}
-              </For>
-            </>
-          )}
-        </For>
-        <span />
-        <For each={[0, 6, 12, 18]}>
-          {(value) => <span class="col-span-6 pt-1 text-[11px] leading-none text-muted-foreground">{hourLabel(value)}</span>}
-        </For>
-      </div>
-      <div class="flex items-center gap-3 border-t border-border-strong pt-3">
-        <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{readout()}</p>
-        <span class="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
-          {t("Fewer views")}
-          <span
-            class="h-1.5 w-14 rounded-full"
-            style={{ background: "linear-gradient(90deg, color-mix(in srgb, var(--primary) 18%, var(--plane-fill-faint)), var(--primary))" }}
-          />
-          {t("More")}
-        </span>
-      </div>
-    </section>
-  );
-}
-
 function BestTimes(props: { posts: readonly AnalyticsPost[] }) {
-  const auth = useAuth();
-  createEffect(() => loadQueueSlots(auth.ownerId()));
-  const times = createMemo(() => postingTimes(props.posts));
-  const enough = () => times().posts >= ENOUGH_POSTS;
-  const bestDay = () => [...times().weekdays].filter((slot) => slot.posts).sort((a, b) => b.medianViews - a.medianViews)[0];
-  const bestHour = () => [...times().hours].filter((slot) => slot.posts).sort((a, b) => b.medianViews - a.medianViews)[0];
-  const slots = () => times().slots.slice(0, 5);
-
-  const queued = (slot: { day: number; hour: number }) =>
-    queueSlots().some((entry) => entry.weekday === queueWeekday(slot.day) && entry.time === hourLabel(slot.hour));
-  const add = (slot: { day: number; hour: number }) => {
-    const userId = auth.ownerId();
-    if (!userId) return;
-    if (addQueueSlots(userId, [queueWeekday(slot.day)], hourLabel(slot.hour))) toast.success(t("Added to Auto-schedule"));
-    else toast.error(t("Auto-schedule is full"));
-  };
+  const reading = createMemo(() => postingTimes(props.posts));
+  const slots = createMemo(() => bestSlots(props.posts));
+  const enough = () => slots().length > 0;
+  const top = <T extends { posts: number; medianViews: number }>(rows: readonly T[]) => [...rows].filter((row) => row.posts).sort((a, b) => b.medianViews - a.medianViews)[0];
+  const bestDay = () => top(reading().weekdays);
+  const bestHour = () => top(reading().hours);
+  const text = (value: string | undefined) => () => (enough() && value ? value : t("Not yet"));
 
   return (
     <Show
-      when={times().posts}
+      when={props.posts.length}
       fallback={
-        <div class={`${card} px-4 py-12 text-center text-xs text-muted-foreground`}>
+        <div class={cx(PANEL, "grid flex-1 place-items-center px-4 py-12 text-center text-xs text-(--plane-text-tertiary)")}>
           {t("No posts in the last six months yet. Once you've posted a few times, this shows which days and hours do best.")}
         </div>
       }
     >
-      <KpiStrip
+      <NumberStrip
         cells={[
-          {
-            id: "day",
-            label: t("Best day"),
-            value: 0,
-            format: () => (enough() && bestDay() ? t(WEEKDAY_NAMES[bestDay()!.day]!) : t("Not yet")),
-            delta: undefined,
-            spark: [],
-          },
-          {
-            id: "hour",
-            label: t("Best hour"),
-            value: 0,
-            format: () => (enough() && bestHour() ? hourLabel(bestHour()!.hour) : t("Not yet")),
-            delta: undefined,
-            spark: [],
-          },
+          { id: "day", label: t("Best day"), value: 0, format: text(bestDay() && t(WEEKDAY_NAMES[bestDay()!.day]!)) },
+          { id: "hour", label: t("Best hour"), value: 0, format: text(bestHour() && hourLabel(bestHour()!.hour)) },
           {
             id: "median",
             label: t("Typical views then"),
             value: enough() ? (bestDay()?.medianViews ?? 0) : 0,
             format: (value) => (enough() ? compactNumber(value) : "–"),
-            delta: undefined,
-            spark: [],
             title: t("The middle post's views on your best day: half did better, half did worse"),
           },
           {
             id: "posts",
             label: t("Posts read"),
-            value: times().posts,
+            value: props.posts.length,
             format: (value) => fullNumber(Math.round(value)),
-            delta: undefined,
-            spark: [],
             title: t("Your posts from the last six months, in your time zone"),
           },
         ]}
       />
 
-      <WeekGrid slots={times().slots} />
+      <Show when={enough()} fallback={<p class={cx(PANEL, "grid flex-1 place-items-center px-6 py-12 text-center text-xs text-(--plane-text-tertiary)")}>{tooSoon(props.posts)}</p>}>
+        <section class={cx(PANEL, "flex flex-col")}>
+          <PanelTitle title={t("Best time to post")} />
+          <WeekGrid slots={slots()} />
+        </section>
 
-      <section class={`${card} flex min-w-0 flex-col`}>
-        <div class="px-4 pt-3.5 pb-3">
-          <h2 class="text-sm font-medium text-foreground">{t("Your best slots")}</h2>
-        </div>
-        <div class="flex flex-col border-t border-border-strong">
-          <For each={slots()}>
-            {(slot) => (
-              <div class="flex items-center gap-3 border-b border-border-strong px-4 py-2 last:border-b-0">
-                <span class="flex min-w-0 flex-1 items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-0.5">
-                  <span class="w-36 shrink-0 text-xs text-foreground max-sm:w-auto">
-                    {t("{day} at {time}", { day: t(WEEKDAY_NAMES[slot.day]), time: hourLabel(slot.hour) })}
-                  </span>
-                  <span class="min-w-0 flex-1 text-xs tabular-nums text-muted-foreground">
-                    {t("{views} views, {count, plural, one {# post} other {# posts}}", { views: compactNumber(slot.medianViews), count: slot.posts })}
-                  </span>
-                </span>
-                <Show
-                  when={!queued(slot)}
-                  fallback={
-                    <span class="flex h-7 shrink-0 items-center gap-1 px-2 text-xs text-muted-foreground">
-                      <Icon name="confirm-check" class="size-4" />
-                      {t("In Auto-schedule")}
-                    </span>
-                  }
-                >
-                  <button
-                    type="button"
-                    disabled={!auth.ownerId()}
-                    class="h-7 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground disabled:opacity-50 focus-ring"
-                    onClick={() => add(slot)}
-                  >
-                    {t("Add to Auto-schedule")}
-                  </button>
-                </Show>
-              </div>
-            )}
-          </For>
-        </div>
-      </section>
+        <section class={cx(PANEL, "flex flex-1 flex-col pb-3 md:pb-14")}>
+          <PanelTitle title={t("Your best slots")} />
+          <For each={slots().slice(0, 5)}>{(slot) => <SlotRow slot={slot} long />}</For>
+        </section>
+      </Show>
     </Show>
   );
 }
-
