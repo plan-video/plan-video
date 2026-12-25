@@ -42,9 +42,16 @@ export const NETWORK_PREVIEWS: readonly NetworkPreview[] = [
 
 type Rect = { x: number; y: number; width: number; height: number };
 
+/** Clear of every full-screen app's buttons at once, or of the player's for a wide video. */
+export function sharedSafeZone(wide: boolean): Insets {
+  const zones = NETWORK_PREVIEWS.filter((preview) => (wide ? preview.chrome === "youtube" : preview.group === "screen")).map((preview) => preview.safe);
+  const most = (side: keyof Insets) => Math.max(...zones.map((zone) => zone[side]));
+  return { top: most("top"), right: most("right"), bottom: most("bottom"), left: most("left") };
+}
+
 /** How far a post reaches past its video on each side, in units of `previewUnit`. */
 export function postFrame(preview: NetworkPreview): Insets {
-  if (preview.chrome === "pin") return { top: 0, right: 0, bottom: 15, left: 0 };
+  if (preview.chrome === "pin") return { top: 0, right: 0, bottom: 19, left: 0 };
   // X, Threads and Bluesky indent the media under the name; Facebook and LinkedIn run it edge to edge.
   const indented = preview.network === "x" || preview.network === "threads" || preview.network === "bluesky";
   return indented ? { top: 16, right: 4, bottom: 12, left: 16 } : { top: 22, right: 4, bottom: 12, left: 4 };
@@ -59,8 +66,52 @@ export function previewUnit(video: Rect, preview: NetworkPreview): number {
   return Math.max(video.width, video.height) * 0.0075;
 }
 
+/** An iPhone's front in hundredths of its screen's width, which is 402 points across and 874 tall. */
+export const PHONE = { height: (874 / 402) * 100, status: 15, header: 11, tabs: 20.6, rim: 3.46, edge: 4.4 } as const;
+
+/** Full-screen apps play from the top edge, under the clock, down to their tabs. */
+const PLAYER_HEIGHT = PHONE.height - PHONE.tabs;
+
+/** A taller screen zooms a 9:16 video to fill it, trimming its sides; past this share it fits the whole video instead. */
+const MOST_TRIMMED = 0.15;
+
+export const hasHeader = (preview: NetworkPreview) => preview.screen === null;
+
+const isPlayer = (preview: NetworkPreview) => preview.group === "screen" && preview.chrome !== "story";
+
+/** What the app draws the video in on a phone. Narrower than the video where the phone trims it. */
+export function phoneApp(video: Rect, preview: NetworkPreview): Rect {
+  if (!isPlayer(preview)) return previewBounds(video, preview);
+  const [less, more] = [video.width / 100, video.height / PLAYER_HEIGHT].sort((a, b) => a - b) as [number, number];
+  const unit = less / more >= 1 - MOST_TRIMMED ? less : more;
+  const width = unit * 100;
+  const height = unit * PLAYER_HEIGHT;
+  return { x: video.x + (video.width - width) / 2, y: video.y + (video.height - height) / 2, width, height };
+}
+
+/** The phone's screen around the app: as wide as the app, or wider when a tall post would run under the tabs. */
+export function phoneScreen(video: Rect, preview: NetworkPreview): Rect {
+  const app = phoneApp(video, preview);
+  const above = isPlayer(preview) ? 0 : PHONE.status + (hasHeader(preview) ? PHONE.header : 0);
+  const width = Math.max(app.width, (app.height * 100) / (PLAYER_HEIGHT - above));
+  return { x: app.x + (app.width - width) / 2, y: app.y - (above * width) / 100, width, height: (width * PHONE.height) / 100 };
+}
+
+/** The same strip of buttons and words, on a player that is taller and starts under the clock. */
+export function phoneSafe(preview: NetworkPreview): Insets {
+  if (!isPlayer(preview)) return preview.safe;
+  const tall = 100 / VERTICAL;
+  const { top, right, bottom, left } = preview.safe;
+  return { top: (top * tall + PHONE.status - 3) / PLAYER_HEIGHT, right, bottom: (bottom * tall) / PLAYER_HEIGHT, left };
+}
+
 /** Everything the preview draws, to fit the view to. */
-export function previewBounds(video: Rect, preview: NetworkPreview): Rect {
+export function previewBounds(video: Rect, preview: NetworkPreview, phone = false): Rect {
+  if (phone) {
+    const screen = phoneScreen(video, preview);
+    const edge = (screen.width * PHONE.edge) / 100;
+    return { x: screen.x - edge, y: screen.y - edge, width: screen.width + edge * 2, height: screen.height + edge * 2 };
+  }
   if (preview.screen !== null) return previewScreen(video, preview.screen);
   const frame = postFrame(preview);
   const unit = previewUnit(video, preview);
