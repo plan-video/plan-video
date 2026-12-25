@@ -7,7 +7,7 @@
 
 import { createSignal } from "solid-js";
 
-import { site, type ChangelogNote } from "./site";
+import { site, type ChangelogDay } from "./site";
 
 const KEY = "plan.video.changelog-seen";
 
@@ -53,7 +53,7 @@ export function watchChangelog() {
 }
 
 const RECENT = 12;
-const [recent, setRecent] = createSignal<ChangelogNote[]>();
+const [recent, setRecent] = createSignal<ChangelogDay[]>();
 
 /** Undefined until loaded, and always without the site. */
 export const recentChangelog = recent;

@@ -176,7 +176,7 @@ export function AssistantLauncher(props: {
   const [seenBefore, setSeenBefore] = createSignal<string | null>(null);
   createEffect(() => {
     if (!reading()) return setSeenBefore(null);
-    const newest = recentChangelog()?.[0]?.id;
+    const newest = recentChangelog()?.[0]?.entries[0]?.id;
     const seen = untrack(changelogSeenId);
     if (!newest || seen === newest) return;
     setSeenBefore(seen);

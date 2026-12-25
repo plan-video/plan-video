@@ -24,19 +24,26 @@ export type Site = {
   removeHeroShell: (unless?: string) => void;
   /** For the dot on the Assistant's corner button. */
   newestChangelog: () => Promise<string | undefined>;
-  /** Newest first, in English like the What's new page. */
-  recentChangelog: (count: number) => Promise<ChangelogNote[]>;
+  /** Whole days, newest first, until there are at least `count` updates. In English like the What's new page. */
+  recentChangelog: (count: number) => Promise<ChangelogDay[]>;
 };
 
 export type ScreenRect = { x: number; y: number; width: number; height: number };
 
 export type ChangelogNote = {
   id: string;
-  /** YYYY-MM-DD */
-  date: string;
   kind: "new" | "improved" | "fixed";
   title: string;
   body: string[];
+  href?: string;
+};
+
+export type ChangelogDay = {
+  /** YYYY-MM-DD */
+  date: string;
+  /** `image`: drawn at /site/changelog/<name>-<theme>.webp. */
+  release?: { title: string; summary: string; image?: { name: string; width: number; height: number } };
+  entries: ChangelogNote[];
 };
 
 const found = import.meta.glob<Site>("../../site/src/index.tsx", { eager: true });
