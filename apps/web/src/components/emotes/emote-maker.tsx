@@ -233,7 +233,7 @@ export function DashboardEmotesView() {
               />
               <Button
                 type="submit"
-                class="size-[34px] shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-3) disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none"
+                class="size-[34px] shrink-0 rounded-full p-0 disabled:bg-(--plane-layer-3) disabled:bg-none disabled:text-(--plane-text-placeholder) disabled:opacity-100 disabled:shadow-none"
                 disabled={!link().trim() || fetching()}
                 aria-label={t("Create emote")}
                 title={t("Create emote")}
