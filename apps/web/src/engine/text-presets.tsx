@@ -3,11 +3,12 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Animation, ColorStop, LinearGradientPaint, Shadow, Stroke, Text } from '@plan.video/reconciler';
-import { Computed, getActiveEntity, getNextName, isScene, loadWebFont, store, TEXT_LOOKS } from '@plan.video/runtime';
+import { Computed, getNextName, loadWebFont, store, TEXT_LOOKS } from '@plan.video/runtime';
 
 import { msg, t } from '@/lib/i18n';
 
 import { getDocumentEditor } from './editor';
+import { openScene } from './new-scene';
 
 import type { AnimationType } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
@@ -299,8 +300,8 @@ export function textStyleWords(style: TextLook, text: string): string {
 const r = (value: number) => Math.round(value);
 
 function target(world: World) {
-	const scene = getActiveEntity(world);
-	if (!scene || !isScene(scene)) return null;
+	const scene = openScene(world);
+	if (!scene) return null;
 
 	const computed = store(world, Computed);
 	const width = r(computed.width[scene.id()] || 1920);
@@ -311,11 +312,11 @@ function target(world: World) {
 }
 
 export async function addTextBox(world: World): Promise<Entity | null> {
-	const at = target(world);
-	if (!at) return null;
-
 	// Measured in the face the scene draws with, so the box fits its words.
 	await loadWebFont(world, 'Inter').catch(() => {});
+
+	const at = target(world);
+	if (!at) return null;
 
 	// The text tool's size, a 22.5th of the scene's height, centred on it.
 	const font: Font = { family: 'Inter', weight: 400, size: Math.max(8, r(at.height / 22.5)) };
@@ -339,17 +340,29 @@ export async function addTextBox(world: World): Promise<Entity | null> {
 	return entity ?? null;
 }
 
-export async function addTextStyle(world: World, style: MovingTextStyle): Promise<Entity | null> {
-	const at = target(world);
-	if (!at) return null;
+/** The style's own name in the middle, from the playhead, unless told otherwise. `y` is the text's middle. */
+export type StyledText = { text: string; start: number; end: number; y?: number };
 
+export async function addTextStyle(world: World, style: MovingTextStyle, own?: StyledText): Promise<Entity | null> {
 	await loadWebFont(world, style.font).catch(() => {});
 
-	const size = Math.max(8, r((Math.min(at.width, at.height) / 1080) * EM * style.size));
+	const found = target(world);
+	if (!found) return null;
+	const at = own ? { ...found, start: own.start, end: own.end } : found;
+
+	let size = Math.max(8, r((Math.min(at.width, at.height) / 1080) * EM * style.size));
 	const em = (value: number) => Math.round(value * size * 100) / 100;
 	const font: Font = { family: style.font, weight: style.weight, italic: style.italic, size, letterSpacing: em(style.letterSpacing ?? 0) };
-	const label = t(style.sample);
-	const box = measure(textStyleWords(style, label), font);
+	const label = own?.text ?? t(style.sample);
+	let box = measure(textStyleWords(style, label), font);
+	// Words of the person's own can be longer than the frame is wide.
+	const room = at.width * 0.9;
+	if (own && box.width > room) {
+		size = Math.max(8, Math.floor((size * room) / box.width));
+		font.size = size;
+		font.letterSpacing = em(style.letterSpacing ?? 0);
+		box = measure(textStyleWords(style, label), font);
+	}
 	const name = getNextName(world, t(style.name));
 	const fill = style.fill;
 
@@ -358,7 +371,7 @@ export async function addTextStyle(world: World, style: MovingTextStyle): Promis
 		<Text
 			name={name}
 			x={r((at.width - box.width) / 2)}
-			y={r((at.height - box.height) / 2)}
+			y={r((own?.y ?? at.height / 2) - box.height / 2)}
 			start={at.start}
 			end={at.end}
 			fontFamily={style.font}
