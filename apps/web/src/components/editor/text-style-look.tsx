@@ -90,6 +90,14 @@ function draw(ctx: CanvasRenderingContext2D, style: LookSample, words: string, w
   const top = y - metrics.fontBoundingBoxAscent;
   const boxHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
 
+  if (style.box) {
+    // Around the ink, as the renderer's is: some faces sit low or high in their line box.
+    ctx.fillStyle = style.box;
+    ctx.beginPath();
+    ctx.roundRect(x - metrics.actualBoundingBoxLeft - em(0.3), (height - boxHeight) / 2 - em(0.02), metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight + em(0.6), boxHeight + em(0.04), em(0.22));
+    ctx.fill();
+  }
+
   for (const shadow of style.shadows ?? []) {
     ctx.save();
     ctx.shadowColor = shadow.color;

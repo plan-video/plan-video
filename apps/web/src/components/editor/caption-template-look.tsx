@@ -134,6 +134,15 @@ function draw(
     x += advance + space;
   }
 
+  if (look.box) {
+    // Around the ink, as in text-style-look.tsx.
+    const left = xs[0]! - metrics.actualBoundingBoxLeft;
+    ctx.fillStyle = look.box;
+    ctx.beginPath();
+    ctx.roundRect(left - em(0.3), (height - boxHeight) / 2 - em(0.02), metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight + em(0.6), boxHeight + em(0.04), em(0.22));
+    ctx.fill();
+  }
+
   const spokenX = xs[frame.spoken]!;
   const spokenWidth = advances[frame.spoken]!;
   if (template.preset === "box") {

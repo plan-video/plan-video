@@ -4,36 +4,98 @@
 
 import { SUBTLE_STYLE_NAMES } from "@plan.video/runtime";
 
-import type { CaptionPreset, TextLookName } from "@plan.video/jsx";
+import { msg } from "@/lib/i18n";
 
-/** A look worn over a motion, as `<Captions look preset colors>`; `colors` fills the motion's slots. A Subtle style has no look: it is its own. */
+import type { CaptionPreset, TextLookName, WrittenLook } from "@plan.video/jsx";
+import type { Entity } from "koota";
+import type { DocumentEditor } from "@/engine/editor";
+
+/** A look worn over a motion, as `<Captions look preset colors>`; `colors` fills the motion's slots. A style that draws itself has no look. */
 export type CaptionTemplate = {
-  look?: TextLookName;
+  look?: TextLookName | WrittenLook;
   preset: CaptionPreset;
   colors?: string[];
 };
 
-/** In the Captions tab's order, two to a row. Each look + motion pair appears once, which is how a caption finds its tile. */
-export const CAPTION_TEMPLATES: CaptionTemplate[] = [
-  { look: "commentary", preset: "classic" },
-  { look: "commentary", preset: "spotlight", colors: ["#FFE14D"] },
-  { look: "plain", preset: "box", colors: ["#000000"] },
-  { look: "hook", preset: "pop" },
-  { look: "commentary", preset: "deep" },
-  { look: "commentary", preset: "box", colors: ["#FF2D87"] },
-  { look: "cinema", preset: "box", colors: ["#7C3AED"] },
-  { look: "punch", preset: "rise" },
-  { look: "commentary", preset: "marker", colors: ["#D946EF"] },
-  { look: "yellow", preset: "pop" },
-  { look: "neon", preset: "focus" },
-  { look: "comic", preset: "classic" },
-  { look: "sticker", preset: "rise" },
-  { look: "gold", preset: "deep" },
-  { look: "handwritten", preset: "focus" },
-  { look: "bubblegum", preset: "rise" },
-  ...SUBTLE_STYLE_NAMES.map((preset): CaptionTemplate => ({ preset })),
+type CaptionKind = "professional" | "gaming" | "funny";
+export type CaptionFilter = CaptionKind | "all" | "popular";
+
+export const CAPTION_FILTERS: { id: CaptionFilter; label: string }[] = [
+  { id: "all", label: msg("All") },
+  { id: "popular", label: msg("Popular") },
+  { id: "professional", label: msg("Professional") },
+  { id: "gaming", label: msg("Gaming") },
+  { id: "funny", label: msg("Funny") },
+];
+
+type CaptionTile = CaptionTemplate & { kind: CaptionKind };
+
+const LOOKS: CaptionTile[] = [
+  { look: "commentary", preset: "classic", kind: "professional" },
+  { look: "commentary", preset: "spotlight", colors: ["#FFE14D"], kind: "professional" },
+  { look: "plain", preset: "box", colors: ["#000000"], kind: "professional" },
+  { look: "hook", preset: "pop", kind: "gaming" },
+  { look: "commentary", preset: "deep", kind: "professional" },
+  { look: "commentary", preset: "box", colors: ["#FF2D87"], kind: "gaming" },
+  { look: "cinema", preset: "box", colors: ["#7C3AED"], kind: "gaming" },
+  { look: "punch", preset: "rise", kind: "gaming" },
+  { look: "commentary", preset: "marker", colors: ["#D946EF"], kind: "gaming" },
+  { look: "yellow", preset: "pop", kind: "gaming" },
+  { look: "neon", preset: "focus", kind: "gaming" },
+  { look: "comic", preset: "classic", kind: "funny" },
+  { look: "sticker", preset: "rise", kind: "funny" },
+  { look: "gold", preset: "deep", kind: "gaming" },
+  { look: "handwritten", preset: "focus", kind: "funny" },
+  { look: "bubblegum", preset: "rise", kind: "funny" },
+];
+
+/** The styles that draw themselves, in the tab's order. One left out here shows as professional, last. */
+const DRAWN: [CaptionKind, CaptionPreset[]][] = [
+  ["professional", ["keynote", "interview", "documentary", "lower", "money", "luxe", "poster", "underline"]],
+  ["gaming", ["arcade", "dialogue", "boss", "victory", "glitch", "hud", "combo", "health", "achievement"]],
+  ["gaming", ["chat", "live", "alert", "train", "neonsign", "voice"]],
+  ["funny", ["meme", "jelly", "wobbly", "ransom", "burst", "bubble", "rage"]],
+  ["gaming", ["hype", "impact", "punch", "terminal"]],
+  ["funny", ["hop", "stack", "sticker"]],
+];
+const PLACED = new Set(DRAWN.flatMap(([, presets]) => presets));
+
+/** Each look + motion pair appears once, which is how a caption finds its tile. */
+export const CAPTION_TEMPLATES: CaptionTile[] = [
+  ...LOOKS,
+  ...DRAWN.flatMap(([kind, presets]) => presets.map((preset): CaptionTile => ({ preset, kind }))),
+  ...SUBTLE_STYLE_NAMES.filter((name) => !PLACED.has(name)).map((preset): CaptionTile => ({ preset, kind: "professional" })),
 ];
 
 export function captionTemplateOf(look: string | undefined, preset: string): CaptionTemplate | null {
   return CAPTION_TEMPLATES.find((template) => template.look === look && template.preset === preset) ?? null;
+}
+
+/** Picked by hand: the looks short videos wear most. Each is under its own kind too. */
+const POPULAR: [look: TextLookName | undefined, preset: CaptionPreset][] = [
+  ["commentary", "spotlight"],
+  ["hook", "pop"],
+  ["commentary", "box"],
+  ["yellow", "pop"],
+  ["plain", "box"],
+  ["commentary", "classic"],
+  ["comic", "classic"],
+  ["neon", "focus"],
+  [undefined, "impact"],
+  [undefined, "underline"],
+  [undefined, "meme"],
+  ["commentary", "marker"],
+];
+
+export function captionTemplatesFor(filter: CaptionFilter): CaptionTemplate[] {
+  if (filter === "all") return CAPTION_TEMPLATES;
+  if (filter === "popular") return POPULAR.flatMap(([look, preset]) => captionTemplateOf(look, preset) ?? []);
+  return CAPTION_TEMPLATES.filter((template) => template.kind === filter);
+}
+
+/** In one task, so one undo step. */
+export function wearCaptionTemplate(editor: DocumentEditor, captions: Entity, template: CaptionTemplate): void {
+  editor.editProperty(captions, "look", template.look ?? false);
+  editor.editProperty(captions, "preset", template.preset === "classic" ? false : template.preset);
+  editor.editProperty(captions, "colors", template.colors ?? false);
 }

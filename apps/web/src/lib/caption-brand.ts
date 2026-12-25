@@ -38,7 +38,7 @@ let loadedKey: string | undefined;
 export const captionBrandStyle = () => items().find((item) => item.id === BRAND_ID);
 
 // A workspace's styles are written by whoever's in it, and an unknown tag would be built as HTML in everyone's editor.
-function isLayer(value: unknown): value is AuthoredTree {
+export function isLayer(value: unknown): value is AuthoredTree {
   if (!value || typeof value !== "object") return false;
   const row = value as Partial<AuthoredTree>;
   return typeof row.tag === "string" && /^[A-Za-z][A-Za-z0-9]*$/.test(row.tag) && !!row.props && typeof row.props === "object" && Array.isArray(row.children) && row.children.every(isLayer);
