@@ -48,7 +48,7 @@ export function ProgressBarPanel() {
 
   const add = () => {
     const bar = addProgressBar(world, { ...options });
-    if (!bar) toast(t("Nothing to add it to"), { description: t("Open a scene first.") });
+    if (!bar) toast(t("Add a video first"));
   };
 
   return (

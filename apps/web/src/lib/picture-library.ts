@@ -12,8 +12,8 @@ import { msg } from "@/lib/i18n";
 const valorant = import.meta.glob<string>("../../../../assets/pictures/valorant/*.webp", { eager: true, import: "default", query: "?url" });
 const deadlock = import.meta.glob<string>("../../../../assets/pictures/deadlock/*.webp", { eager: true, import: "default", query: "?url" });
 
-/** `name` is a character's own name, or for a reaction its emoji, which reads aloud in any language; `words` are what a search finds a reaction by. */
-export type LibraryPicture = { id: string; name: string; url: string; emoji?: string; words?: string; group?: string };
+/** `name` is a character's own name, or for a reaction its emoji, which reads aloud in any language; `words` are what a search finds a reaction by, `thumb` a lighter copy for the picker. */
+export type LibraryPicture = { id: string; name: string; url: string; thumb?: string; emoji?: string; words?: string; group?: string };
 
 export type PictureShelf = {
   id: "reactions" | "valorant" | "deadlock";
@@ -65,7 +65,7 @@ const REACTIONS: [group: string, pictures: [words: string, emoji: string][]][] =
     ["Large purple circle", "🟣"], ["Medium black circle", "⚫"], ["Medium white circle", "⚪"], ["Heavy plus sign", "➕"], ["Heavy minus sign", "➖"], ["Multiply", "✖️"],
     ["Heavy division sign", "➗"], ["Permanent paper sign", "♾️"], ["Dollar sign", "💲"], ["Trade mark sign", "™️"],
   ]],
-  [msg("Hands and people"), [
+  [msg("People"), [
     ["Handshake", "🤝"], ["Heart hands", "🫶"], ["Waving hand sign", "👋"], ["Raised back of hand", "🤚"], ["Raised hand", "✋"], ["Vulcan salute", "🖖"], ["Ok hand sign", "👌"],
     ["Pinched fingers", "🤌"], ["Pinching hand", "🤏"], ["Victory hand", "✌️"], ["Crossed fingers", "🤞"], ["Finger heart", "🫰"], ["I love you hand sign", "🤟"], ["Sign of the horns", "🤘"],
     ["Call me hand", "🤙"], ["Pointing left", "👈"], ["Pointing right", "👉"], ["Pointing up", "👆"], ["Pointing down", "👇"], ["Index up", "☝️"], ["Pointing at you", "🫵"], ["Raised fist", "✊"],
@@ -113,7 +113,7 @@ const REACTIONS: [group: string, pictures: [words: string, emoji: string][]][] =
     ["Cup with straw", "🥤"], ["Bubble tea", "🧋"], ["Sake bottle and cup", "🍶"], ["Beer mug", "🍺"], ["Clinking beer mugs", "🍻"], ["Clinking glasses", "🥂"], ["Wine glass", "🍷"],
     ["Tumbler glass", "🥃"], ["Cocktail glass", "🍸"], ["Tropical drink", "🍹"], ["Champagne", "🍾"], ["Ice cube", "🧊"], ["Glass of milk", "🥛"], ["Baby bottle", "🍼"],
   ]],
-  [msg("Animals and nature"), [
+  [msg("Nature"), [
     ["Dog face", "🐶"], ["Cat face", "🐱"], ["Mouse face", "🐭"], ["Hamster face", "🐹"], ["Rabbit face", "🐰"], ["Fox face", "🦊"], ["Bear face", "🐻"], ["Panda face", "🐼"],
     ["Polar bear", "🐻‍❄️"], ["Koala", "🐨"], ["Tiger face", "🐯"], ["Lion face", "🦁"], ["Cow face", "🐮"], ["Pig face", "🐷"], ["Frog face", "🐸"], ["Monkey face", "🐵"], ["Chicken", "🐔"],
     ["Penguin", "🐧"], ["Bird", "🐦"], ["Baby chick", "🐤"], ["Duck", "🦆"], ["Eagle", "🦅"], ["Owl", "🦉"], ["Bat", "🦇"], ["Wolf face", "🐺"], ["Boar", "🐗"], ["Horse face", "🐴"],
@@ -144,7 +144,7 @@ function characters(id: PictureShelf["id"], files: Record<string, string>): Libr
 
 const reactionShelf = (): LibraryPicture[] =>
   REACTIONS.flatMap(([group, pictures]) =>
-    pictures.map(([words, emoji]) => ({ id: `reactions/${words}`, name: emoji, url: appleEmojiUrl(emoji), emoji, words, group })),
+    pictures.map(([words, emoji]) => ({ id: `reactions/${words}`, name: emoji, url: appleEmojiUrl(emoji), thumb: appleEmojiUrl(emoji, 64), emoji, words, group })),
   );
 
 export const PICTURE_SHELVES: PictureShelf[] = [

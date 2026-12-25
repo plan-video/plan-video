@@ -4,12 +4,13 @@
 
 import type { Component } from "solid-js";
 
+import { LOOKS, type LookInfo } from "@/lib/chat-art";
 import { msg } from "@/lib/i18n";
 import { CodKillfeedCover, CodKillfeedPanel, PubgKillfeedCover, PubgKillfeedPanel, RustKillfeedCover, RustKillfeedPanel } from "@/components/sidebar-left/bar-killfeed-panel";
 import { Cs2KillfeedCover, Cs2KillfeedPanel } from "@/components/sidebar-left/cs2-killfeed-panel";
-import { TikTokChatCover, TikTokChatPanel, TwitchChatCover, TwitchChatPanel } from "@/components/sidebar-left/chat-panel";
+import { chatCover, chatPanel } from "@/components/sidebar-left/chat-panel";
 import { CutoutCover, CutoutPanel } from "@/components/sidebar-left/cutout-panel";
-import { KillfeedCover, KillfeedPanel } from "@/components/sidebar-left/killfeed-panel";
+import { KillfeedPanel, KillfeedSample } from "@/components/sidebar-left/killfeed-panel";
 import { ProgressBarCover, ProgressBarPanel } from "@/components/sidebar-left/progress-bar-panel";
 
 import { CUTOUT_EXTENSION, openExtensionId } from "./state";
@@ -29,42 +30,40 @@ export type Extension = {
   unlisted?: boolean;
 };
 
+const CHAT_SITES: Record<LookInfo["site"], string> = { twitch: "Twitch", kick: "Kick", youtube: "YouTube", tiktok: "TikTok", discord: "Discord", instagram: "Instagram", x: "X" };
+
+const chatExtension = (look: LookInfo): Extension => ({
+  id: `chat-${look.id}`,
+  name: look.name,
+  tag: CHAT_SITES[look.site],
+  summary: msg("Write messages and comments that look like the app's own, and put them on your video."),
+  author: "plan.video",
+  Cover: chatCover(look.id),
+  Panel: chatPanel(look.id),
+});
+
+export const CHATS = LOOKS.filter((look) => look.kind === "chat").map(chatExtension);
+export const COMMENTS = LOOKS.filter((look) => look.kind === "comments").map(chatExtension);
 
 export const EXTENSIONS: Extension[] = [
   {
     id: CUTOUT_EXTENSION,
     name: msg("Remove background"),
-    summary: msg("Take the background out of a picture on this device, then drop the cutout onto your scene."),
+    summary: msg("Take the background out of a picture on this device, then drop the cutout onto your video."),
     author: "plan.video",
     Cover: CutoutCover,
     Panel: CutoutPanel,
     unlisted: true,
   },
-  {
-    id: "twitch-chat",
-    name: msg("Chat"),
-    tag: "Twitch",
-    summary: msg("Chat messages the way they look on Twitch, with name colors and badges, dropped onto your clip."),
-    author: "plan.video",
-    Cover: TwitchChatCover,
-    Panel: TwitchChatPanel,
-  },
-  {
-    id: "tiktok-chat",
-    name: msg("Chat"),
-    tag: "TikTok",
-    summary: msg("Comments the way they look on TikTok LIVE, with profile pictures and badges, dropped onto your clip."),
-    author: "plan.video",
-    Cover: TikTokChatCover,
-    Panel: TikTokChatPanel,
-  },
+  ...CHATS,
+  ...COMMENTS,
   {
     id: "valorant-killfeed",
     name: msg("Killfeed"),
     tag: "Valorant",
     summary: msg("Kills the way they look in game, dropped onto your clip."),
     author: "plan.video",
-    Cover: KillfeedCover,
+    Cover: KillfeedSample,
     Panel: KillfeedPanel,
   },
   {
@@ -112,6 +111,8 @@ export const EXTENSIONS: Extension[] = [
     Panel: ProgressBarPanel,
   },
 ];
+
+export const isChat = (extension: Extension): boolean => CHATS.includes(extension) || COMMENTS.includes(extension);
 
 /** Undefined: the market shows. */
 export const openExtension = (): Extension | undefined => EXTENSIONS.find((extension) => extension.id === openExtensionId());

@@ -5,6 +5,7 @@
 import { For, Show, createSignal, type JSX } from "solid-js";
 import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { cx } from "@/lib/cva";
@@ -56,7 +57,8 @@ export function Segmented<T extends string | number>(props: {
   );
 }
 
-export function Toggle(props: { label: string; icon?: string; swatch?: string; on: boolean; onChange: (on: boolean) => void }) {
+/** `silhouette` for a white icon, which turns dark on the light theme. */
+export function Toggle(props: { label: string; icon?: string; silhouette?: boolean; swatch?: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"
@@ -64,12 +66,12 @@ export function Toggle(props: { label: string; icon?: string; swatch?: string; o
       class="flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-md border px-2 text-xs transition-colors focus-ring"
       classList={{
         "border-primary/60 bg-primary/15 font-450 text-foreground": props.on,
-        "border-border-input text-muted-foreground hover:text-foreground": !props.on,
+        "border-transparent bg-accent text-muted-foreground hover:text-foreground": !props.on,
       }}
       onClick={() => props.onChange(!props.on)}
     >
       <Show when={props.icon}>
-        {(icon) => <img src={icon()} alt="" draggable={false} class="size-3.5 object-contain" classList={{ "opacity-60": !props.on }} />}
+        {(icon) => <img src={icon()} alt="" draggable={false} class="size-3.5 object-contain" classList={{ "opacity-60": !props.on, "invert dark:invert-0": props.silhouette }} />}
       </Show>
       <Show when={props.swatch}>
         {(swatch) => <span class="size-2 rounded-full" style={{ background: swatch(), opacity: props.on ? 1 : 0.6 }} />}
@@ -103,17 +105,17 @@ export function MoreOptions(props: { children: JSX.Element }) {
 export function AddButton(props: { label?: string; busy?: boolean; disabled?: boolean; class?: string; onClick: () => void }) {
   return (
     <div class={cx("shrink-0 border-t border-border p-3", props.class)}>
-      <button
+      <Button
         type="button"
-        class="flex h-8 w-full min-w-0 items-center justify-center gap-1 rounded-md bg-primary px-2 text-xs font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring disabled:opacity-60"
+        class="h-8 w-full min-w-0 gap-1"
         disabled={props.busy || props.disabled}
         onClick={() => props.onClick()}
       >
         <Show when={props.busy}>
           <Icon name="spinner-loader" class="-ml-1 size-5 shrink-0 animate-spin" />
         </Show>
-        <span class="min-w-0 truncate">{props.label ?? t("Add to scene")}</span>
-      </button>
+        <span class="min-w-0 truncate">{props.label ?? t("Add to video")}</span>
+      </Button>
     </div>
   );
 }
@@ -214,6 +216,8 @@ export function PickRow(props: {
   label?: string;
   value: string;
   icon?: string;
+  /** At the end of the row, such as the picked weapon. */
+  picture?: JSX.Element;
   title?: string;
   dim?: boolean;
   anchor?: () => HTMLElement | undefined;
@@ -242,6 +246,7 @@ export function PickRow(props: {
           <span class="min-w-0 flex-1 truncate text-left font-450 text-foreground" classList={{ "opacity-50": props.dim }}>
             {props.value}
           </span>
+          {props.picture}
           <Icon name="chevron-down" class={open() ? "shrink-0 rotate-180 text-muted-foreground transition-transform" : "shrink-0 text-muted-foreground transition-transform"} />
         </PopoverTrigger>
       }
@@ -298,33 +303,35 @@ export function OptionList<T extends string>(props: {
 
 export function PictureList(props: { options: { id: string; label: string; url: string }[]; value?: string; onChange: (id: string) => void; label?: string }) {
   return (
-    <div class="grid max-h-56 grid-cols-6 gap-1 overflow-y-auto" role="listbox" aria-label={props.label}>
-      <For each={props.options}>
-        {(option) => (
-          <button
-            type="button"
-            role="option"
-            title={option.label}
-            aria-label={option.label}
-            aria-selected={props.value === option.id}
-            class="relative aspect-square min-w-0 overflow-hidden rounded-md border focus-ring"
-            classList={{
-              "border-primary ring-1 ring-primary": props.value === option.id,
-              "border-transparent hover:border-border-strong": props.value !== option.id,
-            }}
-            onClick={() => props.onChange(option.id)}
-          >
-            <img src={option.url} alt="" draggable={false} loading="lazy" class="pointer-events-none absolute inset-0 size-full object-cover object-top" />
-          </button>
-        )}
-      </For>
+    <div class="max-h-56 overflow-y-auto">
+      <div class="grid grid-cols-6 gap-1" role="listbox" aria-label={props.label}>
+        <For each={props.options}>
+          {(option) => (
+            <button
+              type="button"
+              role="option"
+              title={option.label}
+              aria-label={option.label}
+              aria-selected={props.value === option.id}
+              class="relative aspect-square min-w-0 overflow-hidden rounded-md border focus-ring"
+              classList={{
+                "border-primary ring-1 ring-primary": props.value === option.id,
+                "border-transparent hover:border-border-strong": props.value !== option.id,
+              }}
+              onClick={() => props.onChange(option.id)}
+            >
+              <img src={option.url} alt="" draggable={false} loading="lazy" class="pointer-events-none absolute inset-0 size-full object-cover object-top" />
+            </button>
+          )}
+        </For>
+      </div>
     </div>
   );
 }
 
-export function ToggleGrid(props: { children: JSX.Element; count: number }) {
+export function ToggleGrid(props: { children: JSX.Element; count: number; /** Most across; 2 unless they're short. */ across?: number }) {
   return (
-    <div class="grid gap-1.5" style={{ "grid-template-columns": `repeat(${Math.min(2, Math.max(1, props.count))}, minmax(0, 1fr))` }}>
+    <div class="grid gap-1.5" style={{ "grid-template-columns": `repeat(${Math.min(props.across ?? 2, Math.max(1, props.count))}, minmax(0, 1fr))` }}>
       {props.children}
     </div>
   );

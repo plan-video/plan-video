@@ -288,7 +288,7 @@ async function doStep(world: World, workflow: Workflow, id: WorkflowStepId, cont
 
 		case 'progressBar': {
 			editor.activate(scene);
-			if (!addProgressBar(world, { ...steps.progressBar! })) throw new Error(t('The scene has no length yet'));
+			if (!addProgressBar(world, { ...steps.progressBar! })) throw new Error(t('Add a video first'));
 			return;
 		}
 
