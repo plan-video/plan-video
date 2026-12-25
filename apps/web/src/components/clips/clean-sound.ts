@@ -6,44 +6,15 @@
 
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 
+import { cleanOffPage } from "@/lib/clean-sound-off-page";
 import { encodeWav, readStretch } from "@/lib/clip-audio";
 import { cleaningOf, clipPostOptions, type ClipEdit } from "@/lib/clip-studio";
-import { t } from "@/lib/i18n";
 
 import type { CleanSettings } from "@/lib/clean-sound";
-import type { CleanAnswer, CleanRequest } from "@/lib/clean-sound-worker";
 import type { ClipMedia } from "./clip-media";
 
 /** `from`: the file's time at the first sample. */
 export type CleanedSound = { channels: Float32Array[]; sampleRate: number; from: number };
-
-let worker: Worker | null = null;
-let nextId = 0;
-const waiting = new Map<number, { resolve(channels: Float32Array[]): void; reject(error: Error): void }>();
-
-function cleanOffPage(channels: Float32Array[], sampleRate: number, settings: CleanSettings): Promise<Float32Array[]> {
-  if (!worker) {
-    worker = new Worker(new URL("../../lib/clean-sound-worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (event: MessageEvent<CleanAnswer>) => {
-      const pending = waiting.get(event.data.id);
-      waiting.delete(event.data.id);
-      if (event.data.channels) pending?.resolve(event.data.channels);
-      else pending?.reject(new Error(event.data.error ?? t("The clip's sound couldn't be cleaned up.")));
-    };
-    worker.onerror = (event) => {
-      for (const pending of waiting.values()) pending.reject(new Error(event.message || t("The clip's sound couldn't be cleaned up.")));
-      waiting.clear();
-      worker?.terminate();
-      worker = null;
-    };
-  }
-  const id = nextId++;
-  const request: CleanRequest = { id, channels, sampleRate, settings };
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    worker!.postMessage(request, { transfer: channels.map((channel) => channel.buffer) });
-  });
-}
 
 const files = new WeakMap<Blob, number>();
 let nextFile = 0;

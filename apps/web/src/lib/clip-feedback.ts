@@ -56,7 +56,8 @@ function videoOf(id: string): { source: FeedbackRow["source"]; video: string } |
   return SAFE_VIDEO.test(video) ? { source, video } : null;
 }
 
-const found = (clip: Pick<ClipEdit, "from" | "id"> & { viewer?: unknown; file?: unknown }) => clip.from === "found" && !clip.viewer && !clip.file && SAFE_ID.test(clip.id);
+/** Found in the stream it's listed in: a copy in a project says nothing about a scan. */
+const found = (clip: Pick<ClipEdit, "from" | "id"> & { viewer?: unknown; file?: unknown; video?: unknown }) => clip.from === "found" && !clip.viewer && !clip.file && !clip.video && SAFE_ID.test(clip.id);
 const round = (value: number) => Math.round(value * 10) / 10;
 const scoreOf = (score: number | null) => (typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : null);
 

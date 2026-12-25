@@ -2,8 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { createSignal } from "solid-js";
+
 import { isKept, keepMedia, keptMedia, MOST_KEPT_BYTES, type KeptMedia } from "@/lib/clip-media-store";
-import { uploadedFile } from "@/lib/clip-uploads";
+import { needsVideo, uploadedFile } from "@/lib/clip-uploads";
+import { t } from "@/lib/i18n";
 import { ClipsRefused, fetchStretch, readyStretch, type StreamVideo } from "@/lib/stream-clips";
 
 import type { ClipEdit } from "@/lib/clip-studio";
@@ -39,6 +42,16 @@ export type ClipStrip = (ImageBitmap | null)[];
 const keyOf = (video: StreamVideo, clip: ClipEdit) => `${video.id}:${clip.file ?? ""}:${clip.range.start}:${clip.range.end}`;
 const savedKeyOf = (video: StreamVideo, clip: ClipEdit, preview = false) => `${keyOf(video, clip)}${preview ? ":low" : ""}`;
 
+/** How much of each full picture on its way to an open clip is here, in whole hundredths. */
+const [arriving, setArriving] = createSignal<Readonly<Record<string, number>>>({});
+function arrived(key: string, share: number) {
+  const whole = Math.floor(share * 100) / 100;
+  setArriving((now) => (now[key] === whole ? now : { ...now, [key]: whole }));
+}
+const landed = (key: string) => setArriving((now) => (key in now ? Object.fromEntries(Object.entries(now).filter(([other]) => other !== key)) : now));
+/** From 0 to 1 while the clip's video downloads; undefined when it isn't, such as once it's on the device. */
+export const clipShare = (video: StreamVideo, clip: ClipEdit): number | undefined => arriving()[keyOf(video, clip)];
+
 /** A download saving a clip to the device before it's opened; `joined` once an opened clip waits on it. */
 type Saving = { key: string; stop: AbortController; done: Promise<KeptMedia>; joined: boolean; share: number };
 /** A save this far along finishes rather than starting over: the rest costs the open clip less than all of it would again. */
@@ -63,6 +76,7 @@ function wake() {
 /** The clip's range as a file, and where in it the range starts. An upload is its own file, on the clip's clock. */
 async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal, preview = false, onPlay?: (url: string, offset: number) => void): Promise<KeptMedia> {
   if (clip.file) return { file: await uploadedFile(clip.file), offset: clip.range.start };
+  if (needsVideo(video, clip)) throw new Error(t("Add a video to this project first."));
   const key = savedKeyOf(video, clip, preview);
   // Looked for on both sides of the read: a save can finish, or start, while it runs.
   let joined = joinSaving(key);
@@ -87,11 +101,12 @@ async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal
   signal.throwIfAborted();
   // The scrub copy only helps scrubbing: the open clip already plays without it.
   if (!preview) {
+    arrived(key, 0);
     opening += 1;
     if (saving && !saving.joined && saving.share < MOSTLY_SAVED) saving.stop.abort(PAUSED);
   }
   try {
-    const fetched = await fetchStretch(video, clip.range.start, clip.range.end, { preview, signal, onPlay });
+    const fetched = await fetchStretch(video, clip.range.start, clip.range.end, { preview, signal, onPlay, onProgress: preview ? undefined : (received, total) => arrived(key, total ? received / total : 0) });
     void keepMedia(key, video.id, fetched);
     return fetched;
   } finally {
@@ -105,6 +120,7 @@ async function stretchOf(video: StreamVideo, clip: ClipEdit, signal: AbortSignal
 function joinSaving(key: string): Promise<KeptMedia> | null {
   if (saving?.key !== key) return null;
   saving.joined = true;
+  arrived(key, saving.share);
   return saving.done;
 }
 
@@ -120,10 +136,15 @@ function load(cache: Map<string, Loading>, key: string, video: StreamVideo, clip
   }));
   const entry: Loading = { stop, settled: false, holders: 0, held: false, media, play: Promise.race([early, media]) };
   entry.play.catch(() => {});
+  const settle = () => {
+    entry.settled = true;
+    // Dropped and opened again, it's the newer download that's on its way.
+    if ((cache.get(key) ?? entry) === entry && !preview) landed(key);
+  };
   entry.media.then(
-    () => (entry.settled = true),
+    settle,
     () => {
-      entry.settled = true;
+      settle();
       if (cache.get(key) === entry) cache.delete(key);
     },
   );
@@ -259,7 +280,10 @@ export async function saveAhead(videoOf: (clip: ClipEdit) => StreamVideo, open: 
       const stop = new AbortController();
       let kept = true;
       let entry!: Saving;
-      const onProgress = (received: number, total: number) => (entry.share = total ? received / total : 0);
+      const onProgress = (received: number, total: number) => {
+        entry.share = total ? received / total : 0;
+        if (entry.joined) arrived(key, entry.share);
+      };
       const done = fetchStretch(video, clip.range.start, clip.range.end, { signal: stop.signal, onProgress }).then(async (fetched) => {
         kept = await keepMedia(key, video.id, fetched);
         return fetched;

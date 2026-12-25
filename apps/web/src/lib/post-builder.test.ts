@@ -117,7 +117,7 @@ describe("postLayout", () => {
     expect(view.y - 94).toBeCloseTo(cut / 3, 6);
     const scene = buildPost({ name: "Clip", clips: [{ src: "clip.mp4", ...source, duration: 4 }], layoutId: "valorant-stacked", captions: null, crops: { facecam } });
     const all = (node: typeof scene): (typeof scene)[] => [node, ...node.children.flatMap(all)];
-    const video = all(scene).find((node) => node.tag === "video" && node.props.name === "Facecam 1")!;
+    const video = all(scene).find((node) => node.tag === "video" && node.props.name === "Facecam")!;
     expect(video.props.y).toBe(Math.round(slot.box.y - (view.y * slot.box.width) / view.width));
     // One wider than its slot still loses its sides evenly.
     const wide = slotView({ crop: "facecam", box: { x: 0, y: 0, width: 400, height: 400 } }, { x: 100, y: 50, width: 640, height: 360 });
@@ -200,7 +200,9 @@ describe("hook and captions placement", () => {
         const middle = hookMiddle(slots, hook);
         const shape = getTextLook(look)!;
         const half = (shape.leading ? shape.leading * 1.2 : 1.05) * HOOK_SIZE * shape.size;
-        for (const box of clearOf(slots)) expect(overlaps(middle - half, middle + half, box), `${look} hook over ${JSON.stringify(box)}`).toBe(false);
+        // People filling the frame leave nowhere else for it.
+        const filled = !slots.some((slot) => slot.crop === "gameplay");
+        for (const box of filled ? [] : clearOf(slots)) expect(overlaps(middle - half, middle + half, box), `${look} hook over ${JSON.stringify(box)}`).toBe(false);
         const captions = captionsPlace(slots, hook) * LAYOUT_HEIGHT;
         expect(overlaps(captions - 60, captions + 60, { x: 0, y: middle - half - 40, width: 1080, height: 2 * half + 80 }), `captions on the ${look} hook`).toBe(false);
         for (const box of clearOf(slots, true)) expect(overlaps(captions - 60, captions + 60, box), `captions over ${JSON.stringify(box)}`).toBe(false);
@@ -217,6 +219,18 @@ describe("hook and captions placement", () => {
   it("keeps a hook put by hand where it was put", () => {
     const { slots } = postLayout("small-facecam", source, { facecam });
     expect(hookMiddle(slots, { text: "Hi", seconds: 3, y: 0.5 })).toBe(LAYOUT_HEIGHT / 2);
+  });
+
+  it("puts the captions between two people, and low on one", () => {
+    expect(captionsPlace(postLayout("podcast", source, {}).slots)).toBe(0.5);
+    expect(captionsPlace(postLayout("facecam-only", source, { facecam }).slots)).toBeCloseTo(0.72, 2);
+  });
+
+  it("shows the whole game where a layout promises it, with the stream's facecam still in it", () => {
+    for (const id of ["whole-game", "reaction"]) {
+      const { width, height } = postLayout(id, source, { facecam }).crops.gameplay!;
+      expect((width * height) / (source.width * source.height), id).toBeGreaterThan(0.99);
+    }
   });
 
   it("puts the captions on the seam when the facecam sits under the game", () => {

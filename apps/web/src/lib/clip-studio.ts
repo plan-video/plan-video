@@ -25,6 +25,7 @@ import type { CleanSettings } from "@/lib/clean-sound";
 import { pictureStyleOf, type PictureStyle } from "@/lib/clip-pictures";
 import type { ClipTag } from "@/lib/clip-tag";
 import type { ClipChat, ClipChatLook } from "@/lib/clip-chat-messages";
+import { captionTemplateOf, type CaptionTemplate } from "@/lib/caption-templates";
 import { voiceoverWords, type CaptionVoice, type ClipSoundEffect, type HookVoice } from "@/lib/clip-sound-effects";
 
 import { NEUTRAL_GRADE, getTextLook, gradePrimitives, type GradeValues, type TextLook } from "@plan.video/runtime";
@@ -34,7 +35,7 @@ import { writtenLook, type OwnStyle, type TextFont } from "@/lib/text-styles";
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CamSpots, type Crops, type LinePlaces } from "@/lib/stream-layouts";
 import type { PostOptions } from "@/projects/post";
-import type { ChannelClip, Heard, HeardWord, Listened, ScanFind, ScanRange, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
+import type { ChannelClip, ChatPace, Heard, HeardWord, Listened, ScanFind, ScanRange, StreamMoment, StreamVideo, ViewerClip, ViralityMarks, ViralityParts } from "@/lib/stream-clips";
 import { reportClips, type ClipWhy } from "@/lib/clip-feedback";
 
 export type ClipCaptionStyle = {
@@ -69,7 +70,21 @@ export const CLIP_CAPTION_STYLES: ClipCaptionStyle[] = [
 
 export const CAPTION_COLORS = ["#FFFFFF", "#FFE14D", "#4ADE80", "#38BDF8", "#F472B6", "#FB923C"];
 
-export const captionStyle = (id: string): ClipCaptionStyle => CLIP_CAPTION_STYLES.find((style) => style.id === id) ?? CLIP_CAPTION_STYLES[0]!;
+const EDITOR_STYLE = "editor:";
+/** The id of a caption style from the editor's library, for a clip to start in. */
+export const editorCaptionStyle = (template: CaptionTemplate) => `${EDITOR_STYLE}${template.look ?? ""}/${template.preset}`;
+
+export function findCaptionStyle(id: string): ClipCaptionStyle | undefined {
+  if (!id.startsWith(EDITOR_STYLE)) return CLIP_CAPTION_STYLES.find((style) => style.id === id);
+  const [look, preset = ""] = id.slice(EDITOR_STYLE.length).split("/");
+  const template = captionTemplateOf(look || undefined, preset);
+  if (!template) return;
+  // Sized as in the editor, where a style leaves the size a clip starts with alone.
+  const { size, words } = CLIP_CAPTION_STYLES[0]!;
+  return { ...template, id, label: "", size, words };
+}
+
+export const captionStyle = (id: string): ClipCaptionStyle => findCaptionStyle(id) ?? CLIP_CAPTION_STYLES[0]!;
 
 /** The caption style id for one the person made, which the captions then carry in `own`. */
 export const OWN_CAPTIONS = "own";
@@ -98,23 +113,47 @@ export function captionStyleOf(captions: Pick<ClipEdit["captions"], "style" | "o
   return { ...style, look: inFont(getTextLook(style.look) ?? PLAIN_CAPTIONS, captions.font) };
 }
 
-/** Two to a row in the Hook tab; looks without a gradient, so the preview draws them as the video does. */
+/**
+ * Clean ones first, then serif, tall, boxed and loud. None has a gradient, so the preview draws them as the video does,
+ * and no two share a face, colours, case and box: that's how the Hook tab tells which one is on.
+ */
 export const HOOK_LOOKS: { look: TextLookName; label: string }[] = [
   { look: "italic", label: msg("Italic") },
+  { look: "headline", label: msg("Headline") },
+  { look: "social", label: msg("Social") },
+  { look: "modern", label: msg("Modern") },
+  { look: "commentary", label: msg("Clean") },
+  { look: "wide", label: msg("Wide") },
+  { look: "editorial", label: msg("Editorial") },
+  { look: "story", label: msg("Story") },
+  { look: "magazine", label: msg("Magazine") },
+  { look: "elegant", label: msg("Elegant") },
+  { look: "note", label: msg("Handwritten") },
+  { look: "trailer", label: msg("Trailer") },
+  { look: "documentary", label: msg("Documentary") },
+  { look: "poster", label: msg("Poster") },
+  { look: "yellow-poster", label: msg("Yellow poster") },
+  { look: "sport", label: msg("Sport") },
+  { look: "cinema", label: msg("Cinema") },
+  { look: "block", label: msg("Block") },
   { look: "white-box", label: msg("White box") },
   { look: "black-box", label: msg("Black box") },
   { look: "red-box", label: msg("Red box") },
   { look: "yellow-box", label: msg("Yellow box") },
-  { look: "hook", label: msg("Gaming") },
+  { look: "blue-box", label: msg("Blue box") },
+  { look: "green-box", label: msg("Green box") },
+  { look: "pink-box", label: msg("Pink box") },
+  { look: "news-box", label: msg("News") },
+  { look: "cream-box", label: msg("Cream box") },
+  { look: "typewriter-box", label: msg("Typewriter") },
   { look: "heavy", label: msg("Bold") },
-  { look: "cinema", label: msg("Cinema") },
   { look: "punch", label: msg("Punch") },
-  { look: "comic", label: msg("Comic") },
   { look: "yellow", label: msg("Yellow") },
+  { look: "hook", label: msg("Gaming") },
+  { look: "comic", label: msg("Comic") },
   { look: "alert", label: msg("Alert") },
   { look: "neon", label: msg("Neon") },
   { look: "sticker", label: msg("Sticker") },
-  { look: "commentary", label: msg("Clean") },
 ];
 
 export const HOOK_MOTIONS: { id: HookMotion; label: string }[] = [
@@ -212,10 +251,12 @@ export type ClipEdit = {
   images?: ClipImage[];
   /** The look new caption pictures start with: the one last used on all of them. */
   pictureStyle?: PictureStyle;
-  /** The project last made from this clip, what it was made from, the stream's frame rate, and the layers it was made with. */
-  project?: { key: string; made: string; fps?: number | null; sources?: string[] };
+  /** The project last made from this clip, what it was made from and its title then, the stream's frame rate, and the layers it was made with. */
+  project?: { key: string; made: string; title?: string; fps?: number | null; sources?: string[] };
   scheduled?: boolean;
   downloaded?: boolean;
+  /** Changed by hand since it was found, so finding clips again keeps it. */
+  edited?: true;
   /** Seconds it has played in the clip editor, in all. */
   watched?: number;
   /** Left out of the list until it's shown again; kept, so finding clips again doesn't bring the moment back. */
@@ -323,10 +364,14 @@ export const placedKills = (clip: ClipEdit): boolean => {
 
 export type ClipStream = {
   video: StreamVideo;
+  /** Opened to watch, with no clips looked for in it yet; a scan's result replaces the stream without it. */
+  unscanned?: true;
   note?: string;
   listened?: Listened;
   /** How many clips chat asked for with a chat command. */
   chatAsked?: number;
+  /** How busy chat was through the stream, for its timeline. */
+  chatPace?: ChatPace;
   /** Everything transcribed of the stream so far, for searching it. Streams found before it was kept have none. */
   heard?: Heard;
   /** Asked once, on leaving a stream without taking any of its clips. */
@@ -481,6 +526,10 @@ function heardWord(word: TranscriptWord): HeardWord {
   return tuple;
 }
 
+/** The moment that shows best what a clip is: its last kill, or its middle. */
+export const pictureMoment = (clip: Pick<ClipEdit, "start" | "end" | "killTimes">): number =>
+  clip.killTimes?.findLast((at) => at >= clip.start && at < clip.end) ?? (clip.start + clip.end) / 2;
+
 /** The words the transcript says were said in [start, end), on the broadcast's timeline. */
 export const heardWords = (heard: Heard, start: number, end: number): TranscriptWord[] =>
   heard.words.filter(([, a]) => a >= start && a < end).map(wordOf);
@@ -495,14 +544,14 @@ export function heardOf(stream: ClipStream): Heard {
 
 /**
  * A stream's clips after finding them again: found clips of the kind and stretch looked in are found afresh,
- * unless they were made, scheduled, downloaded or hidden. New moments mostly inside a clip that stays are left out.
+ * unless they were edited, made, scheduled, downloaded or hidden. New moments mostly inside a clip that stays are left out.
  */
 export function foundAgain(before: ClipEdit[], found: ClipEdit[], looked: { find?: ScanFind; range?: ScanRange }): ClipEdit[] {
   const { find = "both", range } = looked;
   const redone = (clip: ClipEdit) =>
     clip.from === "found" &&
     !clip.viewer && !clip.file && !clip.video &&
-    !clip.project && !clip.scheduled && !clip.downloaded && !clip.hidden &&
+    !clip.edited && !clip.project && !clip.scheduled && !clip.downloaded && !clip.hidden &&
     (find === "both" || (find === "highlights") === !!clip.kills) &&
     (!range || (range.from <= (clip.start + clip.end) / 2 && (clip.start + clip.end) / 2 <= range.to));
   const kept = before.filter((clip) => !redone(clip));
@@ -609,6 +658,27 @@ export function trimmed(clip: ClipEdit, start: number, end: number): { start: nu
   if (b - a > most) b = a + most;
   a = Math.min(a, b - LEAST_CLIP_SECONDS);
   return { start: round(a), end: round(b) };
+}
+
+/**
+ * What a trim to [start, end] of a stream `seconds` long changes, which can go past what the clip was fetched with.
+ * Its words come along, as corrected; `heard` fills in the new parts, and where nothing was heard yet the whole clip
+ * is listened to when it's made.
+ */
+export function retrimmed(clip: ClipEdit, start: number, end: number, heard: Heard, seconds: number): Pick<ClipEdit, "start" | "end" | "range" | "words" | "heard" | "captions"> {
+  const { range } = clip;
+  const inside = start >= range.start && end <= range.end;
+  const around = inside ? range : rangeAround(start, end, seconds);
+  const said = heardWords(heard, around.start, around.end);
+  const words = clip.heard
+    ? [...clip.words.filter((word) => word.start >= around.start && word.start < around.end), ...said.filter((word) => word.start < range.start || word.start >= range.end)].sort((a, b) => a.start - b.start)
+    : said;
+  // As in the clip editor, a found clip is heard as far as it was fetched; one added by hand only where it is.
+  const own: [number, number][] = clip.heard ? [clip.from === "found" ? [range.start, range.end] : [clip.start, clip.end]] : [];
+  const known = mergeHeard(heard, { words: [], spans: own }).spans;
+  const speakers = new Set(words.map((word) => word.speaker));
+  const off = [...new Set([...(clip.captions.off ?? []), ...(heard.quiet ?? []).filter((speaker) => speakers.has(speaker) && !clip.words.some((word) => word.speaker === speaker))])];
+  return { start: round(start), end: round(end), range: around, words, heard: covered(known, start, end), captions: { ...clip.captions, ...(off.length ? { off } : {}) } };
 }
 
 /** `y`: where the word's caption was moved on its own, as a share of the height; unset, it sits with the rest. */
@@ -736,6 +806,35 @@ export function clipPostOptions(clip: ClipEdit, offset: number): PostOptions {
   };
 }
 
+/** One video of several clips, one after another, each cut and framed as it is. Its looks and hook are the first's. */
+export function joinedPostOptions(clips: { clip: ClipEdit; offset: number }[]): PostOptions {
+  const each = clips.map(({ clip, offset }) => ({ clip, options: clipPostOptions(clip, offset) }));
+  const [first] = each;
+  if (!first) throw new Error("No clips to join.");
+  // Words heard for only some of them would leave the rest without: then the whole video is listened to.
+  const captioned = first.options.captions && clips.every(({ clip }) => clip.heard);
+  let at = 0;
+  const transcript = each.flatMap(({ clip }) => {
+    const shift = at;
+    at += clipLength(clip);
+    return clipTranscript(clip).map((line) => ({ ...line, words: line.words.map((word) => ({ ...word, start: round(word.start + shift), end: round(word.end + shift) })) }));
+  });
+  return {
+    name: first.options.name,
+    layoutId: first.options.layoutId,
+    captions: first.options.captions,
+    hook: first.options.hook,
+    lines: first.options.lines,
+    crops: first.options.crops,
+    ...(first.options.picture ? { picture: first.options.picture } : {}),
+    ...(first.options.camSpots ? { camSpots: first.options.camSpots } : {}),
+    ...(captioned ? { transcript } : {}),
+    trims: each.map(({ clip, options }) =>
+      (options.trims?.flat() ?? []).flatMap((piece) => (piece ? [{ ...piece, layoutId: piece.layoutId ?? clip.layout, framed: { crops: clip.crops, picture: clip.picture, camSpots: clip.camSpots } }] : [])),
+    ),
+  };
+}
+
 /** Kept while switched off, so switching back on brings them back as they were. Saved before `on` was, width 0 was off. */
 export type ClipLines = PostLines & { on?: boolean };
 
@@ -772,6 +871,9 @@ export const GAME_LINES: ClipLines = { on: true, width: 4, color: "#FFFFFF" };
 /** What the project depends on, so an unchanged clip reuses the project it already made. */
 export const clipMade = (clip: ClipEdit): string =>
   JSON.stringify([clip.start, clip.end, clipCuts(clip), clip.layout, ...(layoutParts(clip).length ? [layoutParts(clip)] : []), clip.crops, ...(clip.camSpots ? [{ camSpots: clip.camSpots }] : []), clip.captions, clip.hook, clip.title, clip.heard ? clipWords(clip) : null, clipKills(clip), killMotion(clip), ...(placedKills(clip) ? [{ killPlace: killPlace(clip) }] : []), ...(clip.picture ? [clip.picture] : []), ...(clipLines(clip) ? [clipLines(clip)] : []), ...(clip.images?.length ? [clip.images.map(({ blob: _blob, ...image }) => image)] : []), ...(soundOf(clip) !== 1 ? [{ sound: soundOf(clip) }] : []), ...(cleaningOf(clip) ? [{ clean: cleaningOf(clip) }] : []), ...(clip.music ? [clip.music] : []), ...(clip.tag?.on ? [{ tag: clip.tag }] : []), ...(clip.effects?.length ? [{ effects: clip.effects }] : []), ...(clip.visuals?.length ? [{ visuals: clip.visuals }] : []), ...(postGrade(clip) ? [{ grade: postGrade(clip) }] : []), ...(clip.chats?.length ? [{ chats: clip.chats, look: clip.chatLook }] : []), ...(clip.texts?.length ? [{ texts: clip.texts }] : [])]);
+
+/** Whether the clip's project still shows it as it is. Its title only names the project, so another one changes nothing. */
+export const madeStill = (clip: ClipEdit): boolean => !!clip.project && clip.project.made === clipMade({ ...clip, title: clip.project.title ?? clip.title });
 
 /**
  * A picture added to a clip, kept with it on this device. `at` is the broadcast time of its caption line's first word,
@@ -992,8 +1094,15 @@ function database(userId: string): Promise<ClipsDB> {
   return open;
 }
 
+export const openedStream = (video: StreamVideo, now = Date.now()): ClipStream => ({ video, unscanned: true, clips: [], createdAt: now, updatedAt: now });
+/** Opened and nothing more: neither searched for clips nor given any by hand. */
+export const isUntouched = (stream: Pick<ClipStream, "unscanned" | "clips">) => !!stream.unscanned && !stream.clips.length;
+
+/** A guest's, for this visit only. */
+const visit = new Map<string, ClipStream>();
+
 export async function loadStreams(userId: string | undefined): Promise<ClipStream[]> {
-  if (!userId) return [];
+  if (!userId) return structuredClone([...visit.values()]).sort((a, b) => b.updatedAt - a.updatedAt);
   try {
     const all = await (await database(userId)).getAll("streams");
     return all.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1003,7 +1112,7 @@ export async function loadStreams(userId: string | undefined): Promise<ClipStrea
 }
 
 export async function saveStream(userId: string | undefined, stream: ClipStream): Promise<void> {
-  if (!userId) return;
+  if (!userId) return void visit.set(stream.video.id, structuredClone(stream));
   const tx = (await database(userId)).transaction("streams", "readwrite");
   const saved = tx.store.put(structuredClone(stream));
   // Committed at once, so a save made as the page goes isn't dropped with it.
@@ -1013,7 +1122,7 @@ export async function saveStream(userId: string | undefined, stream: ClipStream)
 }
 
 export async function deleteStream(userId: string | undefined, vod: string): Promise<void> {
-  if (!userId) return;
+  if (!userId) return void visit.delete(vod);
   await (await database(userId)).delete("streams", vod);
 }
 

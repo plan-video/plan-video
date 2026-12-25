@@ -17,11 +17,13 @@ import { TAG_ANIMATIONS, TAG_LOGOS, TAG_LOOKS, type ClipTag } from "@/lib/clip-t
 
 import type { KillfeedAnimation } from "@/engine/killfeed";
 import type { ChatIn, ClipChatLook } from "@/lib/clip-chat-messages";
-import { CLIP_CAPTION_STYLES, HOOK_LOOKS, KILL_SIZE, OWN_CAPTIONS, killPlace, ownCaptionStyle, placedKills, type ClipEdit, type ClipLines, type KillNames } from "@/lib/clip-studio";
+import { CLIP_CAPTION_STYLES, findCaptionStyle, HOOK_LOOKS, KILL_SIZE, OWN_CAPTIONS, killPlace, ownCaptionStyle, placedKills, type ClipEdit, type ClipLines, type KillNames } from "@/lib/clip-studio";
+import { isProjectLook, type ProjectLook } from "@/lib/project-look";
 import { isOwnStyle, type OwnStyle } from "@/lib/text-styles";
 import type { ChatPlatform } from "@/lib/live-chat";
-import type { HookMotion, PictureLoop } from "@/lib/post-builder";
+import { HOOK_SECONDS, HOOK_SIZE, type HookMotion, type PictureLoop } from "@/lib/post-builder";
 import type { SoundFxId } from "@/lib/sound-fx";
+import type { ScanFind } from "@/lib/stream-clips";
 import type { Box, CropId, Crops } from "@/lib/stream-layouts";
 
 /** How a clip looks, without what's that clip's own: words, title, times, where the facecam is. */
@@ -46,6 +48,9 @@ export type ClipLook = {
 
 export type ClipTemplate = ClipLook & { id: string; name: string; createdAt: string; updatedAt: string };
 
+/** Saved from a project in the editor. Its clip look is only there for copies of the app that know no other. */
+export type ProjectTemplate = ClipTemplate & { project: ProjectLook };
+
 /** Which template new clips start with: one of the person's, or one of plan.video's. */
 type NewClipsRow = { id: typeof NEW_CLIPS; template: string; updatedAt: string };
 
@@ -53,11 +58,11 @@ type NewClipsRow = { id: typeof NEW_CLIPS; template: string; updatedAt: string }
 export type TextStyleRow = { id: string; kind: "text-style"; name?: string; style: OwnStyle; createdAt: string; updatedAt: string };
 
 /**
- * What the person last chose in Find clips, for the next scan. `streamer` is the name they gave the channel
- * `channel`. `language` is a language's code, empty for the stream's own. `captions` and `title` are a style's
- * id, `none`, or `own:` and a text style's id; empty leaves new clips as they'd start.
+ * What the person last chose in Find clips, for the next scan. `streamer` is the name of the channel `channel`,
+ * and `writing`, `language` and `about` were saved while Find clips asked for them, and are no longer sent. `captions` and `title` are the styles last put on a clip: a style's id, `none`,
+ * or `own:` and a text style's id; empty leaves new clips as they'd start.
  */
-export type ScanSettings = { streamer: string; channel: string; about: string; writing: string; language: string; captions: string; title: string };
+export type ScanSettings = { streamer: string; channel: string; about: string; writing: string; language: string; captions: string; title: string; find?: ScanFind };
 type ScanSettingsRow = ScanSettings & { id: typeof SCAN_SETTINGS; updatedAt: string };
 
 /** Kept as rows so the account merges them like the rest. */
@@ -72,7 +77,7 @@ export const MOST_TEMPLATE_LETTERS = 40;
 
 export const clipTemplatesKey = (owner: string) => `plan.video.clip-templates.${owner}`;
 
-const usesFacecam = (layout: string) => !!findStreamLayout(layout)?.crops.some((crop) => crop.id === "facecam");
+export const usesFacecam = (layout: string) => !!findStreamLayout(layout)?.crops.some((crop) => crop.id === "facecam");
 
 /** The boxes a layout has besides the facecam, which is looked for in every clip. */
 function otherCrops(layout: string, crops: Crops): Crops {
@@ -308,12 +313,13 @@ export function isClipTemplateRow(value: unknown): value is ClipTemplateRow {
   if (row.id === SCAN_SETTINGS) return isScanSettings(row);
   if ("kind" in row) return row.kind === "text-style" && typeof row.createdAt === "string" && (row.name === undefined || isText(row.name, MOST_TEMPLATE_LETTERS)) && isOwnStyle(row.style);
   const template = row as ClipTemplate;
-  return isText(template.name, MOST_TEMPLATE_LETTERS) && !!template.name.trim() && typeof template.createdAt === "string" && isClipLook(template);
+  return isText(template.name, MOST_TEMPLATE_LETTERS) && !!template.name.trim() && typeof template.createdAt === "string" && isClipLook(template) && (!("project" in template) || isProjectLook(template.project));
 }
 
 const [rows, setRows] = createSignal<ClipTemplateRow[]>([]);
 let loadedKey: string | undefined;
 
+const isProjectTemplate = (row: ClipTemplateRow): row is ProjectTemplate => isTemplate(row) && "project" in row;
 const isTemplate = (row: ClipTemplateRow): row is ClipTemplate => row.id !== NEW_CLIPS && row.id !== SCAN_SETTINGS && !("kind" in row);
 const isTextStyle = (row: ClipTemplateRow): row is TextStyleRow => "kind" in row && row.kind === "text-style";
 
@@ -327,14 +333,21 @@ function isScanSettings(value: unknown): value is ScanSettings {
     isText(row.writing, SCAN_LETTERS.writing) &&
     isText(row.language, 8) &&
     isText(row.captions, 80) &&
-    isText(row.title, 80)
+    isText(row.title, 80) &&
+    (row.find === undefined || row.find === "both" || row.find === "viral" || row.find === "highlights")
   );
 }
 
 /** Oldest first, so a new one lands at the end. */
 export const myClipTemplates = (): ClipTemplate[] =>
   rows()
-    .filter(isTemplate)
+    .filter((row): row is ClipTemplate => isTemplate(row) && !isProjectTemplate(row))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+/** Oldest first, so a new one lands at the end. */
+export const myProjectTemplates = (): ProjectTemplate[] =>
+  rows()
+    .filter(isProjectTemplate)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 
 /** The id of the template new clips start with, when one was picked. */
@@ -390,6 +403,34 @@ export function saveClipTemplate(name: string, clip: ClipEdit): ClipTemplate | u
   write((current) => [...current, template]);
   return template;
 }
+
+const plainLook = (): ClipLook => {
+  const { id, size, words } = CLIP_CAPTION_STYLES[0]!;
+  return {
+    layout: null,
+    crops: {},
+    captions: { on: true, style: id, size, color: null, words, y: null },
+    hook: { on: true, seconds: HOOK_SECONDS, size: HOOK_SIZE, y: null },
+    killfeed: { names: "players", animation: "slide", vibrate: false, shine: false },
+  };
+};
+
+/** Over the template with that name, if there is one. Undefined when the name is empty, there are too many, or nothing is loaded to save it to. */
+export function saveProjectTemplate(name: string, project: ProjectLook): ProjectTemplate | undefined {
+  const clean = cleanName(name);
+  if (!loadedKey || !clean) return;
+  const now = new Date().toISOString();
+  const before = projectTemplateNamed(clean);
+  if (!before && myProjectTemplates().length >= MOST_CLIP_TEMPLATES) return;
+  const template: ProjectTemplate = { ...plainLook(), id: crypto.randomUUID(), createdAt: now, ...before, name: clean, updatedAt: now, project: structuredClone(project) };
+  write((current) => [...current.filter((row) => row.id !== template.id), template]);
+  return template;
+}
+
+export const projectTemplateNamed = (name: string): ProjectTemplate | undefined => {
+  const wanted = cleanName(name).toLowerCase();
+  return myProjectTemplates().find((template) => template.name.toLowerCase() === wanted);
+};
 
 /** Saves the clip's look over the template's, keeping its name. */
 export function updateClipTemplate(id: string, clip: ClipEdit) {
@@ -469,10 +510,14 @@ export function saveScanSettings(settings: ScanSettings) {
     language: settings.language,
     captions: settings.captions,
     title: settings.title,
+    ...(settings.find ? { find: settings.find } : {}),
   };
   if (JSON.stringify(clean) === JSON.stringify(scanSettings())) return;
   write((current) => [...current.filter((row) => row.id !== SCAN_SETTINGS), { ...clean, id: SCAN_SETTINGS, updatedAt: new Date().toISOString() }]);
 }
+
+/** Keeps a style put on a clip for new ones to start with; a template picked for new clips goes before it. */
+export const rememberStyle = (pick: Partial<Pick<ScanSettings, "captions" | "title">>) => saveScanSettings({ ...scanSettings(), ...pick });
 
 /** `own:` and a text style's id, as scan settings keep one. */
 export const OWN_PICK = "own:";
@@ -487,7 +532,7 @@ export const pickedTextStyle = (pick: string): TextStyleRow | undefined => (pick
 export function applyStylePicks(clip: ClipEdit, picks: { captions?: string; title?: string }): ClipEdit {
   const captions = picks.captions ?? "";
   const ownCaptions = pickedTextStyle(captions)?.style;
-  const builtIn = CLIP_CAPTION_STYLES.find((style) => style.id === captions);
+  const builtIn = findCaptionStyle(captions);
   if (captions === "none") clip.captions.on = false;
   else if (ownCaptions || builtIn) {
     const style = ownCaptions ? ownCaptionStyle(ownCaptions) : builtIn!;

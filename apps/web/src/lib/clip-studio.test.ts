@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- the same module as solid-js/store, without a declaration file of its own
 import * as browserStore from "solid-js/store/dist/store.js";
 
-import { FREE_PICTURE_SECONDS, addFreePicture, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, mergeHeard, readClock, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, HOOK_LOOKS, addFreePicture, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, joinedPostOptions, madeStill, mergeHeard, readClock, retrimmed, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+
+import { getTextLook } from "@plan.video/runtime";
 
 import { DEFAULT_KILLFEED } from "./killfeed";
 import { clipLength, toClipTime } from "./clip-cuts";
@@ -38,6 +40,15 @@ const moment: StreamMoment = {
 };
 
 describe("clip studio", () => {
+  it("keeps every title style apart from the others in what the Hook tab reads back", () => {
+    const read = HOOK_LOOKS.map(({ look }) => {
+      const { font, weight, italic, textCase, fill, box, leading, strokes = [], shadows = [] } = getTextLook(look)!;
+      expect(typeof fill).toBe("string");
+      return JSON.stringify([font, weight, italic, textCase, fill, box, leading, [...strokes, ...shadows].map((edge) => edge.color)]);
+    });
+    expect(new Set(read).size).toBe(HOOK_LOOKS.length);
+  });
+
   it("lets a found clip grow past what was picked, to the stretch heard and a little more", () => {
     const clip = clipFromMoment(moment, video);
     expect(clip.range).toEqual({ start: 985, end: 1075 });
@@ -71,6 +82,29 @@ describe("clip studio", () => {
     expect(clipOfViewer({ ...viewer, title: " ranked grind !discord" }, stream, "Clip").hook.on).toBe(false);
   });
 
+  it("trims a clip past what it was fetched with, keeping its words as corrected", () => {
+    const found = clipFromMoment(structuredClone(moment), video);
+    found.words[2]!.text = "WAY";
+    const texts = (clip: { words: { text: string }[] }) => clip.words.map((word) => word.text);
+    const heard: Heard = { words: [["way!", 1011, 1011.6], ["earlier", 960, 960.5], ["later", 1200, 1200.5]], spans: [[940, 990], [1000, 1060]] };
+
+    const inside = retrimmed(found, 1005, 1050, heard, 3600);
+    expect([inside.start, inside.end, inside.range, inside.heard, texts(inside)]).toEqual([1005, 1050, found.range, true, ["before", "no", "WAY", "after"]]);
+
+    const longer = retrimmed(found, 950, 1035, heard, 3600);
+    expect(longer.range.start).toBeLessThanOrEqual(950);
+    expect(longer.range.end - longer.range.start).toBeLessThanOrEqual(120);
+    expect([longer.heard, texts(longer)]).toEqual([true, ["earlier", "before", "no", "WAY"]]);
+    // Nobody has listened before 940 yet.
+    expect(retrimmed(found, 930, 1035, heard, 3600).heard).toBe(false);
+
+    const added = withHeard(addedClip(1010, 20, video, "Mine"), heard);
+    expect([added.heard, retrimmed(added, 1010, 1064, heard, 3600).heard]).toEqual([true, false]);
+    // Heard since it was added.
+    const unheard = addedClip(945, 20, video, "Mine");
+    expect([unheard.heard, retrimmed(unheard, 945, 966, heard, 3600).heard, texts(retrimmed(unheard, 945, 966, heard, 3600))]).toEqual([false, true, ["earlier"]]);
+  });
+
   it("captions only the words inside the clip, timed from its start", () => {
     const clip = { ...clipFromMoment(moment, video), start: 1001, end: 1012 };
     expect(clipWords(clip).map((word) => [word.text, word.start, word.end])).toEqual([
@@ -78,6 +112,27 @@ describe("clip studio", () => {
       ["no", 9.2, 9.5],
       ["way!", 10, 10.6],
     ]);
+  });
+
+  it("joins clips one after another, each framed its own way and its words after the one before", () => {
+    const first = { ...clipFromMoment(moment, video), layout: "split", crops: { facecam: { x: 0, y: 0, width: 0.2, height: 0.2 } } };
+    const second = { ...first, id: "second", layout: "blurred", crops: {}, cuts: [[1010.6, 1010.9]] as [number, number][] };
+    const joined = joinedPostOptions([{ clip: first, offset: 4.5 }, { clip: second, offset: 1 }]);
+    expect(joined.trims).toEqual([
+      [{ start: 4.5, duration: 25, layoutId: "split", framed: { crops: first.crops } }],
+      [{ start: 1, duration: 0.6, layoutId: "blurred", framed: { crops: {} } }, { start: 1.9, duration: 24.1, layoutId: "blurred", framed: { crops: {} } }],
+    ]);
+    expect(joined.transcript?.flatMap((line) => line.words.map((word) => [word.text, word.start]))).toEqual([["no", 0.2], ["way!", 1], ["no", 25.2], ["way!", 25.7]]);
+    // Heard for one only, the captions are left to listen to the whole video.
+    expect(joinedPostOptions([{ clip: first, offset: 0 }, { clip: { ...second, heard: false }, offset: 0 }]).transcript).toBeUndefined();
+  });
+
+  it("keeps a clip's project through a new title, not through a new trim", () => {
+    const clip = clipFromMoment(moment, video);
+    const made = { ...clip, project: { key: "p", made: clipMade(clip), title: clip.title } };
+    expect(madeStill({ ...made, title: "Another name" })).toBe(true);
+    expect(madeStill({ ...made, start: made.start + 1 })).toBe(false);
+    expect(madeStill(clip)).toBe(false);
   });
 
   it("makes the project from the trim and the words heard, and leaves unheard clips to transcribe", () => {
@@ -209,7 +264,7 @@ describe("clip studio", () => {
 
   it("finding clips again finds afresh the found clips not used yet, of the kind and stretch looked in", () => {
     const made = { ...clipFromMoment(moment, video), id: "made", project: { key: "p", made: "x" } };
-    const unused = { ...clipFromMoment({ ...moment, start: 1500, end: 1520 }, video), id: "unused", title: "Renamed" };
+    const unused = { ...clipFromMoment({ ...moment, start: 1500, end: 1520 }, video), id: "unused" };
     const highlight = { ...clipFromMoment({ ...moment, start: 1600, end: 1620, kills: 3 }, video), id: "highlight" };
     const outside = { ...clipFromMoment({ ...moment, start: 3000, end: 3020 }, video), id: "outside" };
     const added = { ...addedClip(1700, 20, video, "Mine"), id: "added" };
@@ -222,6 +277,8 @@ describe("clip studio", () => {
     expect(foundAgain([], [fresh], {}).map((clip) => clip.id)).toEqual(["fresh"]);
     const hidden = { ...unused, id: "hidden", hidden: true as const };
     expect(foundAgain([hidden], [{ ...unused, id: "again" }], {}).map((clip) => clip.id)).toEqual(["hidden"]);
+    const edited = { ...unused, id: "edited", edited: true as const };
+    expect(foundAgain([edited], [{ ...unused, id: "again" }], {}).map((clip) => clip.id)).toEqual(["edited"]);
   });
 
   it("only makes a new project when something the video shows changed", () => {

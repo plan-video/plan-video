@@ -11,7 +11,7 @@ export function clipLook(clip: ClipEdit) {
   const effects = clip.effects ?? [];
   const voiceovers = effects.filter(isVoiceover).length;
   return {
-    source: clip.viewer ? "viewer" : clip.file ? "upload" : clip.video ? "chat" : clip.from,
+    source: clip.viewer ? "viewer" : clip.file ? "upload" : clip.typed && clip.video ? "chat" : clip.from,
     length: Math.round(clipLength(clip)),
     layout: clip.layout,
     captions: clip.captions.on ? clip.captions.style : "off",

@@ -8,7 +8,7 @@ import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputForm
 import { toast } from "somoto";
 
 import { findProject } from "@/components/publish/project-picker";
-import { getDefaultExportTemplate, type ExportConfig } from "@/components/sidebar-right/inspector/export-templates";
+import { clipExportSettings } from "@/components/sidebar-right/inspector/export-templates";
 import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { soundStretch } from "@/lib/clip-audio";
 import { clipEffects, isSpoken } from "@/lib/clip-sound-effects";
@@ -16,15 +16,16 @@ import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 import { chatBoxBand, chatLookOf, chatMotion, chatPlaces, chatStackSpans, clipChats, drawChat, paintChatBox, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { clipLength } from "@/lib/clip-cuts";
-import { clipPictures, clipMade, clipPostOptions, hookImages, killMotion, killPlace, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
+import { clipPictures, clipMade, duplicateClip, madeStill, clipPostOptions, hookImages, joinedPostOptions, killMotion, killPlace, musicFade, musicSeconds, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { clipTagOf, tagIn, tagPng, tagWindow } from "@/lib/clip-tag";
-import { uploadedFile } from "@/lib/clip-uploads";
+import { emptyProject, needsVideo, uploadedFile } from "@/lib/clip-uploads";
 import { frameRateOf } from "@/lib/facecam-find";
+import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import type { StreamVideo } from "@/lib/stream-clips";
-import { projectKey, setProjectMaker, type MarkSide, type ProjectInfo } from "@/projects";
+import { duplicateProject, keepDraft, projectKey, renameProject, setProjectMaker, type MarkSide, type ProjectInfo } from "@/projects";
 import { carryEditorAdditions, compositionSources } from "@/projects/carry-over";
-import { createPostProject, type PostOptions } from "@/projects/post";
+import { createEmptyPost, createPostProject, type PostOptions } from "@/projects/post";
 import { exportProjectVideo } from "@/projects/post-export";
 
 import { cleanSoundFile } from "./clean-sound";
@@ -34,18 +35,15 @@ import { clipMedia } from "./clip-media";
 import { madeCaptionVoice, madeHookVoice, madeTextVoices } from "./clip-voice";
 import { movingFiles } from "./moving-pictures";
 
-export type ClipProject = { project: ProjectInfo; key: string; fps: number | null };
+/** Seconds. */
+const CAPTIONED_UNASKED = 180;
 
-/** Gameplay moves fast: a 60 fps stream keeps its 60 frames a second. */
-export function clipExportSettings(fps: number | null): ExportConfig | undefined {
-  if (!fps || fps < 45) return undefined;
-  const standard = getDefaultExportTemplate();
-  return { ...standard, video: { ...standard.video, fps: 60 } };
-}
+export type ClipProject = { project: ProjectInfo; key: string; fps: number | null };
 
 /**
  * The clip's project: the one made before while the clip hasn't changed since, or a new one from the
- * video the editor plays, trimmed to the clip. `remember` keeps which project the clip made.
+ * video the editor plays, trimmed to the clip. `remember` keeps which project the clip made; `draft`, that it's
+ * only being looked at so far.
  */
 export async function clipProject(
   video: StreamVideo,
@@ -53,13 +51,21 @@ export async function clipProject(
   remember: (made: NonNullable<ClipEdit["project"]>) => void,
   signal?: AbortSignal,
   markSide: MarkSide = "right",
+  draft = false,
 ): Promise<ClipProject> {
   const made = clipMade(clip);
   const last = clip.project ? await findProject(clip.project.key) : null;
-  if (last && clip.project?.made === made) {
+  if (last && clip.project && madeStill(clip)) {
     // Older projects never named their maker, and the mark's corner follows what the preview showed last.
     await setProjectMaker(last.dir, "clip-studio", markSide);
+    if (!draft) await keepDraft(last.dir);
     return { project: last, key: clip.project.key, fps: clip.project.fps ?? null };
+  }
+  if (needsVideo(video, clip)) {
+    const project = await createEmptyPost({ name: clip.title, madeIn: "clip-studio", draft });
+    if (!project) throw new Error(t("Your projects folder couldn't be opened."));
+    remember({ key: projectKey(project), made, title: clip.title, sources: await compositionSources(project.dir) });
+    return { project, key: projectKey(project), fps: null };
   }
   const loaded = await clipMedia(video, clip);
   signal?.throwIfAborted();
@@ -80,7 +86,9 @@ export async function clipProject(
   const captionVoice = await madeCaptionVoice(clip);
   signal?.throwIfAborted();
   const voiced = { ...clip, ...(hookVoice ? { hook: { ...clip.hook, voice: hookVoice } } : {}), ...(texts ? { texts } : {}), ...(captionVoice ? { captions: { ...clip.captions, voice: captionVoice } } : {}) };
-  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), madeIn: "clip-studio", kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(voiced), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
+  // Making them uses caption time, so a long video only being looked at waits to be asked. A guest would be asked for an account.
+  const uncaptioned = draft && !clip.heard && (inGuestMode() || clipLength(clip) > CAPTIONED_UNASKED);
+  const project = await createPostProject([file], { ...clipPostOptions(clip, offset), ...(uncaptioned ? { captions: null } : {}), madeIn: "clip-studio", draft: draft && (!last || !!last.draft), kills, killMotion: killMotion(clip), killPlace: killPlace(clip), images: [...(await clipImageFiles(clip)), ...(await clipTagFile(clip, video)), ...(await clipChatFiles(clip))], effects: await clipEffectFiles(voiced), ...(music ? { music } : {}), ...(soundTrack ? { soundTrack } : {}) });
   if (!project) throw new Error(t("Your projects folder couldn't be opened."));
   await setProjectMaker(project.dir, "clip-studio", markSide);
   const key = projectKey(project);
@@ -91,8 +99,46 @@ export async function clipProject(
     if (carried > 0) toast(t("Kept what you added in the editor"), { description: t("Your last version is still in Projects.") });
     else if (carried < 0) toast.error(t("What you added in the editor couldn't be brought over"), { description: t("Your last version is still in Projects.") });
   }
-  remember({ key, made, fps, sources });
+  remember({ key, made, title: clip.title, fps, sources });
   return { project, key, fps };
+}
+
+/** A project of several clips, one after another, and the Clip Studio project it shows as. */
+export async function joinClips(clips: { video: StreamVideo; clip: ClipEdit }[], signal?: AbortSignal): Promise<{ made: ClipProject; clip: ClipEdit }> {
+  const files: File[] = [];
+  const placed: { clip: ClipEdit; offset: number }[] = [];
+  let fps: number | null = null;
+  // One at a time: each can be a hundred megabytes.
+  for (const { video, clip } of clips) {
+    const loaded = await clipMedia(video, clip, signal);
+    signal?.throwIfAborted();
+    files.push(loaded.file);
+    placed.push({ clip, offset: loaded.at(clip.start) });
+    fps = Math.max(fps ?? 0, (await frameRateOf(loaded.file)) ?? 0) || null;
+  }
+  signal?.throwIfAborted();
+  const project = await createPostProject(files, { ...joinedPostOptions(placed), madeIn: "clip-studio" });
+  if (!project) throw new Error(t("Your projects folder couldn't be opened."));
+  const clip: ClipEdit = { ...emptyProject(), title: clips[0]!.clip.title, caption: clips[0]!.clip.caption, edited: true };
+  const key = projectKey(project);
+  clip.project = { key, made: clipMade(clip), title: clip.title, fps, sources: await compositionSources(project.dir) };
+  return { made: { project, key, fps }, clip };
+}
+
+/** Names the clip's project as the clip. */
+export async function renameClipProject(clip: ClipEdit, title: string): Promise<void> {
+  const project = clip.project && (await findProject(clip.project.key));
+  if (project) await renameProject(project.dir, title);
+}
+
+/** The clip again, with a copy of its project when it was worked on in the editor. */
+export async function copyClip(clip: ClipEdit, title: string): Promise<ClipEdit> {
+  const copy: ClipEdit = { ...duplicateClip(clip), title, edited: true };
+  const project = clip.project && madeStill(clip) ? await findProject(clip.project.key) : null;
+  if (!project || project.draft) return copy;
+  const { dir } = await duplicateProject(project.dir);
+  const named = await renameProject(dir, title);
+  return { ...copy, project: { ...clip.project!, key: projectKey(named), title: clip.project!.title ?? clip.title } };
 }
 
 /** The stretch of the music the clip plays, its fades already in it. */

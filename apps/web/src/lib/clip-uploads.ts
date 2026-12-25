@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Clips people upload themselves: listed together as one "stream", each read from its own file kept on this device.
+// Projects: clips edited on their own rather than in a stream, listed together as one "stream". Each is read from its own
+// file kept on this device, or from the stream its clip was found in; a new one has neither until a video is picked.
 
 import { openDB, type IDBPDatabase } from "idb";
 
@@ -22,14 +23,57 @@ export const MOST_UPLOAD_SECONDS = 10 * 60;
 
 const THUMB_WIDTH = 320;
 
+const round = (value: number) => Math.round(value * 100) / 100;
+
 export function uploadsStream(): ClipStream {
   const video: StreamVideo = { id: UPLOADS_ID, title: "", seconds: 0, channel: "", login: "", game: "", storyboard: null };
   const now = Date.now();
   return { video, clips: [], createdAt: now, updatedAt: now };
 }
 
+/** Set up like any clip before it has a video, on a clock of this many seconds. */
+const EMPTY_SECONDS = 15;
+
+export const emptyProject = (): ClipEdit => addedClip(0, EMPTY_SECONDS, { ...uploadsStream().video, seconds: EMPTY_SECONDS }, "");
+
+/** Whether a clip is a project still without its video; `video` is what it's read from, as `videoOf` tells it. */
+export const needsVideo = (video: Pick<StreamVideo, "id">, clip: ClipEdit): boolean => isUploads(video.id) && !clip.file;
+
+/** What `now` holds that `was` doesn't. */
+function chosen<T extends object>(now: T, was: T): Partial<T> {
+  return Object.fromEntries(Object.entries(now).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(was[key as keyof T]))) as Partial<T>;
+}
+
+/** Puts `source`, an upload or a copy of a found clip, in a project without a video, under everything already set up in it. */
+export function filledProject(project: ClipEdit, source: ClipEdit): ClipEdit {
+  const blank = emptyProject();
+  const set = chosen(project, blank);
+  const moved = <T extends { at: number }>(list: T[] | undefined): T[] => (list ?? []).map((item) => ({ ...item, at: round(item.at + source.start - project.start) }));
+  const timed = {
+    texts: [...(source.texts ?? []), ...moved(project.texts)],
+    images: [...(source.images ?? []), ...moved(project.images)],
+    effects: [...(source.effects ?? []), ...moved(project.effects)],
+    visuals: [...(source.visuals ?? []), ...moved(project.visuals)],
+    chats: [...(source.chats ?? []), ...moved(project.chats)],
+  };
+  // An upload already framed is a portrait one, which only fits filling the frame.
+  const layout = !(source.file && source.looked) && set.layout;
+  const { sound, music, reduceNoise, evenLoudness, tag, grade, chatLook, pictureStyle, lines, caption, edited } = set;
+  const kept = Object.fromEntries(Object.entries({ sound, music, reduceNoise, evenLoudness, tag, grade, chatLook, pictureStyle, lines, caption, edited }).filter(([, value]) => value !== undefined));
+  return {
+    ...source,
+    ...kept,
+    ...Object.fromEntries(Object.entries(timed).filter(([, list]) => list.length)),
+    ...(layout ? { layout } : {}),
+    id: project.id,
+    title: project.title || source.title,
+    captions: { ...source.captions, ...chosen(project.captions, blank.captions) },
+    hook: { ...source.hook, ...chosen(project.hook, blank.hook) },
+  };
+}
+
 /** A song in the person's music, its file kept under `id` like an upload's. */
-export type SavedMusic = { id: string; name: string; seconds: number; addedAt: number; link?: string };
+export type SavedMusic = { id: string; name: string; seconds: number; addedAt: number; link?: string; shape?: number[] };
 
 // Files stay out of the clips' own store: that one is written again on every edit, and a video would be copied each time.
 type FilesDB = IDBPDatabase<{ files: { key: string; value: { id: string; file: File } }; music: { key: string; value: SavedMusic } }>;
@@ -87,6 +131,31 @@ export async function keepMusic(music: SavedMusic, file: File): Promise<void> {
   heldMusic.set(music.id, music);
   const userId = await owner();
   if (userId) await (await database(userId)).put("music", music);
+}
+
+const SHAPE_BARS = 48;
+let reading: Promise<unknown> = Promise.resolve();
+
+/** The song's waveform, read once and kept with it. One song at a time; empty when it can't be read. */
+export function musicShape(id: string): Promise<number[]> {
+  const read = reading.then(async () => {
+    const userId = await owner();
+    const db = userId ? await database(userId) : null;
+    const find = async () => (db ? await db.get("music", id) : heldMusic.get(id));
+    const known = (await find())?.shape;
+    if (known) return known;
+    const { soundShape } = await import("@/lib/clip-audio");
+    const shape = (await soundShape(await uploadedFile(id), SHAPE_BARS)) ?? [];
+    // Read again: it may have been removed meanwhile.
+    const song = await find();
+    if (song) {
+      heldMusic.set(id, { ...song, shape });
+      if (db) await db.put("music", { ...song, shape });
+    }
+    return shape;
+  });
+  reading = read.catch(() => {});
+  return read;
 }
 
 /** Off the list; its file goes once no clip uses it either. */
@@ -154,8 +223,6 @@ function portraitCrop(width: number, height: number): Crops {
   const box = aspect > tall ? { width: tall / aspect, height: 1 } : { width: 1, height: aspect / tall };
   return { gameplay: { x: (1 - box.width) / 2, y: (1 - box.height) / 2, ...box } };
 }
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The whole upload as a clip. A portrait video already fits the post, so it fills the frame instead of looking for a facecam. */
 export function clipOfUpload(fileId: string, info: UploadInfo, title: string): ClipEdit {

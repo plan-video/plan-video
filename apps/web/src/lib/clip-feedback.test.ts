@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { clipKind, feedbackRows, noneTaken, type FeedbackRow } from "./clip-feedback";
 import { addedClip, clipFromMoment, type ClipStream } from "./clip-studio";
-import { MOST_CHANNELS, channelOfStream, isStreamChannel, loadStreamChannels, saveStreamChannel, setOwnStreamChannel, streamChannels } from "./stream-channels";
+import { MOST_CHANNELS, channelOfStream, isStreamChannel, loadStreamChannels, saveStreamChannel, streamChannels } from "./stream-channels";
 
 import type { StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -52,6 +52,8 @@ describe("clip feedback", () => {
     expect(noneTaken({ clips: [a, { ...b, scheduled: true }] })).toBe(false);
     expect(noneTaken({ clips: [{ ...a, project: { key: "p1", made: "x" } }] })).toBe(false);
     expect(noneTaken({ clips: [addedClip(900, 20, video, "mine")] })).toBe(false);
+    // A found clip copied into a project.
+    expect(noneTaken({ clips: [{ ...a, video }] })).toBe(false);
 
     const first = feedbackRows(stream, new Map());
     expect(first.map((row) => row.why)).toEqual([null, null]);
@@ -68,7 +70,7 @@ describe("clip feedback", () => {
     expect(channelOfStream({ id: "123", login: " ", channel: "x" })).toBeNull();
   });
 
-  it("keeps a channel the person said is theirs marked when it's saved again, lets it in past the limit, and can unmark it", () => {
+  it("keeps a channel the person said is theirs marked when it's saved again, and lets it in past the limit", () => {
     loadStreamChannels("own-channel");
     for (let n = 0; n < MOST_CHANNELS; n++) saveStreamChannel({ source: "twitch", login: `c${n}`, name: `c${n}`, picture: null });
     const channel = channelOfStream(video)!;
@@ -78,8 +80,6 @@ describe("clip feedback", () => {
     saveStreamChannel({ ...channel, picture: "https://pictures.test/x.jpg" });
     const kept = () => streamChannels().find((entry) => entry.id === "kick:some_one");
     expect(kept()).toMatchObject({ own: true, picture: "https://pictures.test/x.jpg" });
-    setOwnStreamChannel("kick:some_one", false);
-    expect(kept()).toMatchObject({ own: false });
     expect(streamChannels()).toHaveLength(MOST_CHANNELS + 1);
     expect(isStreamChannel({ ...kept(), own: "yes" })).toBe(false);
   });

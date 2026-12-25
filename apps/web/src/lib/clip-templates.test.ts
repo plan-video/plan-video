@@ -9,10 +9,10 @@ vi.mock("@/lib/guest", () => ({ ownerOf: (userId?: string) => userId }));
 const stored = new Map<string, string>();
 vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) });
 
-const { addedClip, clipFromMoment } = await import("./clip-studio");
+const { addedClip, clipFromMoment, editorCaptionStyle } = await import("./clip-studio");
 const templates = await import("./clip-templates");
 const { applyLook, clipTemplatesKey, deleteClipTemplate, hasLook, isClipTemplateRow, loadClipTemplates, lookOf, myClipTemplates, newClipsTemplate, preferredLayout } = templates;
-const { renameClipTemplate, restoreClipTemplateRows, saveClipTemplate, startNewClipsWith, styledLook, updateClipTemplate } = templates;
+const { myProjectTemplates, renameClipTemplate, restoreClipTemplateRows, saveClipTemplate, saveProjectTemplate, startNewClipsWith, styledLook, updateClipTemplate } = templates;
 
 import type { ClipEdit } from "./clip-studio";
 import type { ClipLook } from "./clip-templates";
@@ -72,6 +72,20 @@ describe("clip templates", () => {
     restoreClipTemplateRows(gone);
     expect(myClipTemplates()[0]?.name).toBe("B");
     expect(newClipsTemplate()).toBe(template.id);
+  });
+
+  it("from the editor replace the one with their name, stay out of the clips' list, and drop one that can't be read", () => {
+    loadClipTemplates("u5");
+    const size = { width: 1080, height: 1920 };
+    const first = saveProjectTemplate("Mine", { size, camera: "pushIn" })!;
+    const second = saveProjectTemplate(" mine ", { size, camera: "pullOut" })!;
+    expect(second.id).toBe(first.id);
+    expect(myProjectTemplates()).toEqual([second]);
+    expect(myClipTemplates()).toEqual([]);
+    // A copy of the app from before these still takes the row for one of its own.
+    const { project: _project, ...old } = second;
+    expect(isClipTemplateRow(old)).toBe(true);
+    expect(isClipTemplateRow({ ...second, project: { size, captions: { props: {}, children: [{ tag: "a b", props: {}, children: [] }] } } })).toBe(false);
   });
 
   it("refuse an empty name", () => {
@@ -235,7 +249,7 @@ describe("clip templates", () => {
     const { getTextLook } = await import("@plan.video/runtime");
     const { postCaptions, postHook } = await import("./clip-studio");
     const { NEW_OWN_STYLE, ownLook } = await import("./text-styles");
-    const { applyStylePicks, deleteTextStyle, myTextStyles, saveScanSettings, saveTextStyle, scanSettings } = templates;
+    const { applyStylePicks, deleteTextStyle, myTextStyles, rememberStyle, saveScanSettings, saveTextStyle, scanSettings } = templates;
     loadClipTemplates("u6");
     const mine = { ...NEW_OWN_STYLE, font: "Anton" as const, weight: 400, lit: "#00FF88", glow: { color: "#FF00AA", size: 60 } };
     const row = saveTextStyle(mine)!;
@@ -276,6 +290,21 @@ describe("clip templates", () => {
     // A style picked for a clip whose captions and title are off, as a template can leave them, turns them on.
     applyStylePicks(clip, { captions: "yellow", title: "comic" });
     expect([clip.captions.on, clip.hook.on]).toEqual([true, true]);
+
+    // What to find is kept too, and a style picked in the editor changes nothing but that style; a kind that isn't one, from storage, is refused.
+    saveScanSettings({ ...scanSettings(), find: "highlights" });
+    // One from the editor's library starts new clips as it looks there, without a look of its own too.
+    for (const template of [{ look: "commentary", preset: "box", colors: ["#FF2D87"] }, { preset: "accent" }] as const) {
+      const id = editorCaptionStyle(template as never);
+      const picked = applyStylePicks(clipFromMoment(moment, video), { captions: id });
+      expect(picked.captions.style).toBe(id);
+      expect(postCaptions(picked)).toMatchObject(template);
+    }
+    rememberStyle({ captions: "yellow" });
+    templates.reloadClipTemplates("u6");
+    expect(scanSettings()).toMatchObject({ find: "highlights", language: "de", captions: "yellow", title: `own:${row.id}` });
+    const rows = JSON.parse(stored.get(clipTemplatesKey("u6"))!) as { find?: string }[];
+    expect(rows.filter((entry) => entry.find).map((entry) => isClipTemplateRow({ ...entry, find: "everything" }))).toEqual([false]);
   });
 
   it("keep a text style in a font from a file all the way to the export, and refuse a font name that isn't one", async () => {

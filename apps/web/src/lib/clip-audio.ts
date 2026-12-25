@@ -99,6 +99,37 @@ export async function readSound(file: Blob): Promise<number | null> {
   }
 }
 
+/** How much of each stretch is listened to: enough to tell quiet from loud, without decoding an hour-long mix. */
+const SHAPE_SECONDS = 0.3;
+
+/** How loud the sound is in each of `bars` equal stretches, 0–1 of its loudest; null when it can't be read. */
+export async function soundShape(file: Blob, bars: number): Promise<number[] | null> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track || !(await track.canDecode())) return null;
+    const step = (await input.computeDuration()) / bars;
+    const sink = new AudioBufferSink(track);
+    const shape: number[] = [];
+    for (let bar = 0; bar < bars; bar++) {
+      let sum = 0;
+      let count = 0;
+      for await (const { buffer } of sink.buffers(bar * step, bar * step + Math.min(step, SHAPE_SECONDS))) {
+        const samples = buffer.getChannelData(0);
+        for (const sample of samples) sum += sample * sample;
+        count += samples.length;
+      }
+      shape.push(count ? Math.sqrt(sum / count) : 0);
+    }
+    const most = Math.max(...shape) || 1;
+    return shape.map((loudness) => Math.round((loudness / most) * 100) / 100);
+  } catch {
+    return null;
+  } finally {
+    input.dispose();
+  }
+}
+
 /**
  * `seconds` of the file from `from`, placed by their timestamps, in up to two channels: its main track, or the
  * 1-based `tracks` mixed together at the first one's rate. Null when none has audio this browser can play.

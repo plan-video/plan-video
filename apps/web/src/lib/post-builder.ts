@@ -98,7 +98,11 @@ export type PostClip = {
   sourceIn?: number;
   /** Shown in this layout in place of the post's own. */
   layoutId?: string;
+  /** Framed its own way in place of the post's, when clips of different streams follow each other. */
+  framed?: PostFraming;
 };
+
+export type PostFraming = { crops?: Crops; picture?: Box; camSpots?: CamSpots };
 
 export type PostCaptions = {
   preset: CaptionPreset;
@@ -300,7 +304,8 @@ function layoutFor(layoutId: string, clip: { width: number; height: number }, fo
     // Only a layout showing the facecam keeps it out of the gameplay; elsewhere it's the only view of the streamer.
     const camIn = (slots: Slot[]) => slots.find((slot) => slot.crop === "facecam" && !slot.blur);
     const band = camIn(slots);
-    const cam = band && found.facecam ? withRoom(found.facecam, clip) : undefined;
+    const whole = layout.crops.some((spec) => spec.id === "gameplay" && spec.whole);
+    const cam = band && found.facecam && !whole ? withRoom(found.facecam, clip) : undefined;
     const beside = ({ box }: Slot) => gameplayBeside(cam, (box.width / box.height) * (clip.height / clip.width), picture);
     let best = beside(gameIn(slots)!);
     const facecam = crops.facecam;
@@ -418,7 +423,11 @@ export type PostMovedCaptions = { y: number; src: string; starts: number[] };
 export function buildPost(spec: PostSpec): PostNode {
   const layout = getStreamLayout(spec.layoutId);
   const layoutOf = (clip: PostClip) => clip.layoutId ?? spec.layoutId;
-  const perClip = spec.clips.map((clip) => layoutFor(layoutOf(clip), clip, spec.crops, spec.picture, spec.camSpots));
+  const framed = (layoutId: string, clip: PostClip) => {
+    const { crops, picture, camSpots } = clip.framed ?? spec;
+    return layoutFor(layoutId, clip, crops, picture, camSpots);
+  };
+  const perClip = spec.clips.map((clip) => framed(layoutOf(clip), clip));
   const slotCount = Math.max(0, ...perClip.map((entry) => entry.slots.length));
   // Kill flashes go right over the game's own box, under any cam floating on it.
   const gameAt = perClip.map((entry) => entry.slots.findIndex((slot) => slot.crop === "gameplay" && !slot.blur));
@@ -443,7 +452,7 @@ export function buildPost(spec: PostSpec): PostNode {
         const main = Math.max(0, gameAt[i]!);
         const own = slot.blur ? t("Background") : t(cropLabel(layoutOf(clip), slot.crop));
         label ||= own;
-        videos.push(slotVideo(clip, slot, crops[slot.crop]!, starts[i]!, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, `${own} ${i + 1}`));
+        videos.push(slotVideo(clip, slot, crops[slot.crop]!, starts[i]!, s === main && !spec.soundTrack ? (spec.sound ?? 1) : 0, spec.clips.length > 1 ? `${own} ${i + 1}` : own));
       }
     });
     if (videos.length) tracks.push(node("sequence", { name: label || t(layout.label) }, videos));
@@ -467,7 +476,7 @@ export function buildPost(spec: PostSpec): PostNode {
   const children = spec.visuals?.length || spec.grade ? [node("group", { name: t("Video") }, picture), ...visualNodes(spec.visuals ?? [])] : picture;
   const captions = spec.captions;
   // Words and kills sit where the post's own layout wants them, whichever part is playing.
-  const first = spec.clips[0] ? layoutFor(spec.layoutId, spec.clips[0], spec.crops, spec.picture, spec.camSpots) : undefined;
+  const first = spec.clips[0] ? framed(spec.layoutId, spec.clips[0]) : undefined;
   const firstSlots = first?.slots ?? [];
   const hookShown = spec.hook?.text.trim() ? { ...spec.hook, y: hookMiddle(firstSlots, spec.hook) / LAYOUT_HEIGHT } : null;
   const boxes = spec.kills?.length
@@ -856,7 +865,7 @@ export function captionsPlace(slots: Slot[], hook: PostHook | null = null): numb
 /** From the hook's foot to the captions' middle: half a two-line caption and a gap. */
 const HOOK_CLEARANCE = 150;
 
-/** Where the captions' middle goes: on the seam with a facecam band, just under a game band, or low on a full frame; clear of the hook and of boxes floating over the game. */
+/** Where the captions' middle goes: on the seam with a facecam band or between two people, just under a game band, or low on a full frame; clear of the hook and of boxes floating over the game. */
 function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null {
   let at = layoutCaptionsAt(slots);
   if (at === null) return null;
@@ -881,9 +890,10 @@ function captionsAt(slots: Slot[], hook: PostHook | null = null): number | null 
 const CAPTION_HALF = 90;
 
 function layoutCaptionsAt(slots: Slot[]): number | null {
-  const game = slots.find((slot) => slot.crop === "gameplay" && !slot.blur);
-  if (!game) return null;
-  const { y, height } = game.box;
+  const shown = slots.filter((slot) => !slot.blur);
+  const main = shown.find((slot) => slot.crop === "gameplay") ?? shown[0];
+  if (!main) return null;
+  const { y, height } = main.box;
   if (height >= LAYOUT_HEIGHT - 40) return Math.round(LAYOUT_HEIGHT * 0.72);
   const band = (edge: (box: Box) => number, at: number) => slots.some((slot) => slot.crop.startsWith("facecam") && !slot.float && Math.abs(edge(slot.box) - at) < 2);
   if (band((box) => box.y + box.height, y)) return y;
@@ -949,7 +959,7 @@ function lookText(name: string, text: string, look: TextLook, size: number, fill
 }
 
 /** The hook in its look, its box wide enough for two lines. */
-function hookText(hook: PostHook): PostNode {
+export function hookText(hook: PostHook): PostNode {
   const look = getTextLook(hook.look) ?? getTextLook("hook")!;
   const size = Math.round((hook.size ?? HOOK_SIZE) * look.size);
   const height = Math.round(size * 3.9);
@@ -1120,7 +1130,7 @@ function musicNodes(music: PostMusic, length: number): PostNode[] {
 }
 
 /** The drop's swish as the hook starts, and its whoosh timed to end as the hook leaves. */
-function hookSoundNodes(hook: PostHook, sounds: HookSounds): PostNode[] {
+export function hookSoundNodes(hook: PostHook, sounds: HookSounds): PostNode[] {
   const share = hook.volume ?? HOOK_SOUND_VOLUME;
   if (share <= 0) return [];
   const volume = decibels(share);

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { addedClip, trimmed } from "./clip-studio";
-import { clipOfUpload } from "./clip-uploads";
+import { UPLOADS_ID, clipOfUpload, emptyProject, filledProject, needsVideo } from "./clip-uploads";
 
 import type { StreamVideo } from "./stream-clips";
 
@@ -38,5 +38,34 @@ describe("clipOfUpload", () => {
     const game = clipOfUpload("f4", info(20, 1920, 1080), "Game");
     expect(game.layout).toBe("blurred");
     expect(game.looked).toBe(false);
+  });
+});
+
+describe("filledProject", () => {
+  const text = { id: "t", text: "wait", at: 3, seconds: 2, x: 0.5, y: 0.5, width: 0.8, size: 80, look: "comic", motion: "pop" } as NonNullable<ReturnType<typeof emptyProject>["texts"]>[number];
+
+  it("puts a found clip under what was set up, moved to where the clip sits in its stream", () => {
+    const video: StreamVideo = { id: "7", title: "Stream", seconds: 9000, channel: "a", login: "a", game: "" };
+    const found = { ...addedClip(4000, 20, video, "He clutched it"), video, splits: [4005], layout: "blurred" };
+    found.captions = { ...found.captions, style: "comic", off: ["speaker 2"] };
+    found.hook = { ...found.hook, on: true, text: "He clutched it" };
+    const project = { ...emptyProject(), texts: [text], music: { file: "m", name: "Song", seconds: 60, from: 0, volume: 0.3, fadeIn: 0, fadeOut: 1 }, layout: "fullscreen", edited: true as const };
+    project.hook = { ...project.hook, look: "neon" };
+
+    const filled = filledProject(project, found);
+    expect(filled).toMatchObject({ id: project.id, title: "He clutched it", start: 4000, end: 4020, video, splits: [4005], layout: "fullscreen", music: { name: "Song" } });
+    expect(filled.texts).toEqual([{ ...text, at: 4003 }]);
+    // Only what was changed in the project goes over the clip's own.
+    expect(filled.captions).toMatchObject({ style: "comic", off: ["speaker 2"] });
+    expect(filled.hook).toMatchObject({ on: true, text: "He clutched it", look: "neon" });
+    expect(needsVideo(video, filled)).toBe(false);
+  });
+
+  it("takes an upload whole, keeps a name already given, and leaves a portrait video filling the frame", () => {
+    const project = { ...emptyProject(), title: "Montage", layout: "blurred" };
+    expect(needsVideo({ id: UPLOADS_ID }, project)).toBe(true);
+    const filled = filledProject({ ...project, layout: "stacked" }, clipOfUpload("f5", info(42, 1080, 1920), "IMG 1"));
+    expect(filled).toMatchObject({ id: project.id, title: "Montage", file: "f5", start: 0, end: 42, range: { start: 0, end: 42 }, layout: "fullscreen", looked: true });
+    expect(needsVideo({ id: UPLOADS_ID }, filled)).toBe(false);
   });
 });

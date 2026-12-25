@@ -49,7 +49,7 @@ vi.mock("@/lib/stream-clips", () => {
 });
 
 const upload = new File(["y"], "mine.mp4");
-vi.mock("@/lib/clip-uploads", () => ({ uploadedFile: async () => upload }));
+vi.mock("@/lib/clip-uploads", () => ({ uploadedFile: async () => upload, needsVideo: () => false }));
 
 const kept = new Map<string, { file: File; offset: number }>();
 let diskFull = false;
@@ -64,7 +64,7 @@ vi.mock("@/lib/clip-media-store", () => ({
   },
 }));
 
-const { clipMedia, clipPlay, clipProxy, saveAhead } = await import("./clip-media");
+const { clipMedia, clipPlay, clipProxy, clipShare, saveAhead } = await import("./clip-media");
 
 const video = { id: "v1" } as StreamVideo;
 const clip = (start: number) => ({ range: { start, end: start + 30 } }) as ClipEdit;
@@ -194,11 +194,17 @@ describe("saveAhead", () => {
   it("opens a clip being saved from that same download", async () => {
     const saved = save(null, [clip(2100)]);
     await settle();
+    progress.get(2100)!(30, 100);
+    expect(clipShare(video, clip(2100))).toBeUndefined();
     const opened = clipMedia(video, clip(2100));
     await settle();
     expect(signals.get(2100)?.aborted).toBe(false);
+    expect(clipShare(video, clip(2100))).toBe(0.3);
+    progress.get(2100)!(60, 100);
+    expect(clipShare(video, clip(2100))).toBe(0.6);
     await release(2100);
     await opened;
+    expect(clipShare(video, clip(2100))).toBeUndefined();
     await saved;
     expect(asked).toEqual([2100]);
   });
@@ -282,9 +288,12 @@ describe("clips opened one after another", () => {
     expect(signals.get(6000)?.aborted).toBe(true);
     expect(signals.get(6100)?.aborted).toBe(false);
     await expect(opened[0]).rejects.toThrow();
+    expect(clipShare(video, clip(6000))).toBeUndefined();
     const again = clipMedia(video, clip(6000));
     await settle();
     expect(asked.filter((start) => start === 6000)).toHaveLength(2);
+    progress.get(6000)!(456, 1000);
+    expect(clipShare(video, clip(6000))).toBe(0.45);
     for (const release of held.values()) release();
     await again;
     await Promise.allSettled(opened);

@@ -41,8 +41,8 @@ export async function clipsOfFiles(files: File[]): Promise<ClipEdit[]> {
   return clips;
 }
 
-/** Opens the file picker; `box` sits in the link box, mirroring its send button; `header` beside the open clip's actions. */
-export function UploadClipsButton(props: { look: "box" | "list"; busy: boolean; onFiles(files: File[]): void }) {
+/** Opens the file picker; `box` sits in the link box, mirroring its send button; `words` says what it does. */
+export function UploadClipsButton(props: { look: "box" | "list" | "words" | "main"; busy: boolean; onFiles(files: File[]): void }) {
   let input!: HTMLInputElement;
   return (
     <>
@@ -58,21 +58,33 @@ export function UploadClipsButton(props: { look: "box" | "list"; busy: boolean; 
           if (files.length) props.onFiles(files);
         }}
       />
-      <Show
-        when={props.look === "list"}
-        fallback={
-          <Button
-            variant="ghost"
-            disabled={props.busy}
-            class="size-8 shrink-0 rounded-full p-0 text-muted-foreground"
-            aria-label={t("Add your own videos")}
-            title={t("Add your own videos")}
-            onClick={() => input.click()}
-          >
-            <Icon name={props.busy ? "spinner-loader" : "plus-add"} class={props.busy ? "size-5 animate-spin" : "size-5"} />
-          </Button>
-        }
-      >
+      <Show when={props.look === "words"}>
+        <Button variant="secondary" disabled={props.busy} class="h-8 gap-1.5 px-2.5 text-[11px]!" onClick={() => input.click()}>
+          <Icon name={props.busy ? "spinner-loader" : "upload"} class={props.busy ? "size-3.5 animate-spin" : "size-3.5"} />
+          <span class="max-sm:sr-only">{t("Upload a video")}</span>
+        </Button>
+      </Show>
+      <Show when={props.look === "main"}>
+        <Button disabled={props.busy} class="h-8 gap-1.5 px-3" onClick={() => input.click()}>
+          <Show when={props.busy}>
+            <Icon name="spinner-loader" class="size-4 animate-spin" />
+          </Show>
+          {t("Upload a video")}
+        </Button>
+      </Show>
+      <Show when={props.look === "box"}>
+        <Button
+          variant="ghost"
+          disabled={props.busy}
+          class="size-8 shrink-0 rounded-full p-0 text-muted-foreground"
+          aria-label={t("Add your own videos")}
+          title={t("Add your own videos")}
+          onClick={() => input.click()}
+        >
+          <Icon name={props.busy ? "spinner-loader" : "plus-add"} class={props.busy ? "size-5 animate-spin" : "size-5"} />
+        </Button>
+      </Show>
+      <Show when={props.look === "list"}>
         <button type="button" disabled={props.busy} class={LIST_TOOL} aria-label={t("Add your own videos")} title={t("Add your own videos")} onClick={() => input.click()}>
           <Icon name={props.busy ? "spinner-loader" : "upload"} class={props.busy ? "size-4 animate-spin" : "size-4"} />
         </button>
@@ -123,7 +135,7 @@ export function DropHint() {
     <div class="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-background/85">
       <span class="flex flex-col items-center gap-2 text-sm text-foreground">
         <Icon name="upload" class="size-6 text-primary" />
-        {t("Drop videos to add them to your uploads")}
+        {t("Drop videos to add them to your projects")}
       </span>
     </div>
   );
