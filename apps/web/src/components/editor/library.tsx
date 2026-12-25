@@ -6,6 +6,9 @@ import AppWindowIcon from "lucide-solid/icons/app-window";
 import BookmarkIcon from "lucide-solid/icons/bookmark";
 import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import ChevronLeftIcon from "lucide-solid/icons/chevron-left";
+import GifIcon from "lucide-solid/icons/image-play";
+import MemeIcon from "lucide-solid/icons/face-grinning";
+import StickerIcon from "lucide-solid/icons/sticker";
 import SocialIcon from "lucide-solid/icons/at-sign";
 import GamepadIcon from "lucide-solid/icons/gamepad-2";
 import MessagesIcon from "lucide-solid/icons/messages-square";
@@ -15,6 +18,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, o
 import { Dynamic } from "solid-js/web";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
+import type { Asset, AssetLibrary } from "@plan.video/assets";
 
 import { setSidebarTab } from "@/agent-chat";
 import { linkedFile } from "@/components/clips/clip-images";
@@ -26,18 +30,24 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { PresetGrid } from "@/components/ui/preset-tile";
 import { importFiles, insertAssetAtPlayhead, pickAndImport } from "@/engine/asset-actions";
+import { keptAsset } from "@/engine/generated-asset";
+import { insertAsset, stillTiming } from "@/engine/insert-asset";
 import { LIBRARY_PICTURE_DRAG_TYPE, insertLibraryPicture, libraryPictureAsset } from "@/engine/library-picture";
 import { useLibrary } from "@/engine/library";
+import { keptSequence, loopedVideo } from "@/engine/moving-asset";
 import { insertTarget } from "@/engine/new-scene";
 import { CHATS, COMMENTS, EXTENSIONS, isChat, openExtension, setOpenExtension, type Extension } from "@/extensions";
 import { cx } from "@/lib/cva";
 import { gifLink, type GifLink } from "@/lib/gif-links";
 import { msg, t } from "@/lib/i18n";
+import { klipyFile, klipyOn, klipyUsed, type KlipyItem, type KlipyKind } from "@/lib/klipy";
 import { playEnter, playTabEnter } from "@/lib/motion";
 import { PICTURE_SHELVES, searchShelf, type LibraryPicture } from "@/lib/picture-library";
 import { SOCIAL_STICKERS, STICKER_NETWORKS } from "@/lib/social-stickers";
 
 import { libraryPlace, openLibrary, type LibraryPlace } from "./editor-view";
+import { KlipyMark } from "./klipy-mark";
+import { KlipyTiles } from "./klipy-tiles";
 import { NearEnd } from "./near-end";
 import { ProjectTemplates } from "./project-templates";
 import { FoundStickers, SocialStickers } from "./social-stickers";
@@ -64,12 +74,25 @@ const PLACES: Branch[] = [
     ],
   },
   { id: "social", label: msg("Social stickers"), icon: SocialIcon },
+  ...(klipyOn
+    ? [
+        { id: "gifs" as const, label: msg("GIFs"), icon: GifIcon },
+        { id: "memes" as const, label: msg("Memes"), icon: MemeIcon },
+        { id: "stickers" as const, label: msg("Stickers"), icon: StickerIcon },
+      ]
+    : []),
   { id: "emojis", label: msg("Emojis"), icon: SmileIcon },
   { id: "overlays", label: msg("Overlays"), icon: AppWindowIcon },
 ];
 
 /** Something in the library that goes on the timeline as it is. */
 type Item = { picture: LibraryPicture };
+
+/** The open place when its search asks KLIPY; everywhere else looks through what's built in. */
+const klipyPlace = (): KlipyKind | null => {
+  const place = libraryPlace();
+  return place === "gifs" || place === "memes" || place === "stickers" ? place : null;
+};
 
 // Kept while another tab is open.
 const [query, setQuery] = createSignal("");
@@ -84,6 +107,28 @@ function socialFound(wanted: string) {
   const rest = typed.filter((word) => !named.some((network) => network.label.toLowerCase() === word)).join(" ");
   const stickers = rest ? SOCIAL_STICKERS.filter((sticker) => matches(rest, `${t(sticker.label)} ${t("Social stickers")} ${t("Follow")} ${t("Subscribe")}`)) : SOCIAL_STICKERS;
   return { stickers, networks: named.map((network) => network.id) };
+}
+
+/** Of the frame's shorter side. */
+const KLIPY_SIZE = { gifs: 0.8, memes: 0.8, stickers: 0.4 } satisfies Record<KlipyKind, number>;
+/** A sticker's frames are drawn no bigger than this, in px. */
+const STICKER_SIDE = 480;
+
+async function klipyAsset(library: AssetLibrary, item: KlipyItem): Promise<Asset> {
+  const key = JSON.stringify({ type: "klipy", kind: item.kind, slug: item.slug });
+  const name = item.title.replace(/[/\\:]/g, " ").trim() || item.slug;
+  if (item.kind === "gifs") return keptAsset(library, key, async () => loopedVideo(await klipyFile(item), name));
+  let file: Promise<Blob> | undefined;
+  const read = () => (file ??= klipyFile(item));
+  if (item.kind === "stickers") {
+    const fit = Math.min(1, STICKER_SIDE / Math.max(item.width, item.height));
+    const moving = await keptSequence(library, key, { id: `sticker-${item.slug}`, name, width: Math.round(item.width * fit), height: Math.round(item.height * fit) }, read);
+    if (moving) return moving;
+  }
+  return keptAsset(library, key, async () => {
+    const blob = await read();
+    return new File([blob], `${name}.${blob.type.split("/")[1] ?? "png"}`, { type: blob.type });
+  });
 }
 
 export function useAddItem() {
@@ -112,11 +157,33 @@ export function useAddItem() {
     }
   };
 
-  return { add };
+  const addKlipy = async (item: KlipyItem) => {
+    const lib = library();
+    if (!lib) return void toast(t("Open a project first."));
+    const target = insertTarget(world);
+    const { start } = target;
+    const search = query();
+    try {
+      const asset = await klipyAsset(lib, item);
+      if (!("width" in asset)) return;
+      const scene = target.scene();
+      if (!scene) return;
+      const { width, height } = target.size;
+      const scale = Math.min(...(item.kind === "stickers" ? [(Math.min(width, height) * KLIPY_SIZE.stickers) / Math.max(asset.width, asset.height)] : [(width * KLIPY_SIZE[item.kind]) / asset.width, (height * KLIPY_SIZE[item.kind]) / asset.height]));
+      // Like a still, it stops where the video does rather than make it longer.
+      const end = stillTiming(world, scene, start).end;
+      const part = "duration" in asset && end !== undefined ? { from: 0, seconds: Math.min(asset.duration, end - start) } : undefined;
+      insertAsset(world, asset, { parent: scene, start, width: asset.width * scale, height: asset.height * scale, ...(part ? { part } : {}) });
+      klipyUsed(item, search);
+    } catch (error) {
+      toast.error(t("Couldn't add {name}", { name: item.title }), { description: (error as Error).message });
+    }
+  };
+  return { add, addKlipy };
 }
 
 export function Library() {
-  const { add } = useAddItem();
+  const { add, addKlipy } = useAddItem();
   const [scroller, setScroller] = createSignal<HTMLElement>();
   let page!: HTMLDivElement;
 
@@ -136,7 +203,7 @@ export function Library() {
 
   const found = createMemo(() => {
     const wanted = words();
-    if (!wanted) return null;
+    if (!wanted || klipyPlace()) return null;
     const extensions = LISTED.filter((extension) => matches(wanted, `${t(extension.name)} ${extension.tag ?? ""} ${t(extension.summary)}`));
     return {
       killfeeds: extensions.filter((extension) => KILLFEEDS.includes(extension)),
@@ -190,6 +257,9 @@ export function Library() {
                     </Match>
                     <Match when={libraryPlace() === "social"}>
                       <Shelf><SocialStickers /></Shelf>
+                    </Match>
+                    <Match when={klipyPlace()}>
+                      {(kind) => <Shelf><KlipyTiles kind={kind()} search={link() ? "" : query()} onAdd={addKlipy} /></Shelf>}
                     </Match>
                     <Match when={libraryPlace() === "emojis"}>
                       <Shelf><PictureTiles pictures={picturesOf("reactions").filter((picture) => !emojiGroup() || picture.group === emojiGroup())} onAdd={add} /></Shelf>
@@ -265,7 +335,7 @@ function LibraryBar(props: { link: GifLink | null }) {
         <input
           type="text"
           value={query()}
-          placeholder={t("Search or paste a GIF link")}
+          placeholder={klipyPlace() ? t("Search KLIPY") : t("Search or paste a GIF link")}
           aria-label={t("Search the library")}
           autocomplete="off"
           spellcheck={false}
@@ -277,6 +347,9 @@ function LibraryBar(props: { link: GifLink | null }) {
             if (event.key === "Escape") setQuery("");
           }}
         />
+        <Show when={klipyPlace()}>
+          <KlipyMark class="mr-1.5 ml-2 h-4 w-auto shrink-0 text-muted-foreground" />
+        </Show>
         <Show when={query()}>
           <button type="button" aria-label={t("Clear search")} class="grid size-6 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-ring" onClick={() => setQuery("")}>
             <Icon name="close-remove-small" />
@@ -323,11 +396,12 @@ function TreeBranch(props: { branch: Branch }) {
   const [open, setOpen] = createSignal(true);
   const place = () => ("id" in props.branch ? props.branch : null);
   const go = (id: LibraryPlace) => {
+    const fromKlipy = klipyPlace();
     setEmojiGroup(null);
     openLibrary(id);
-    setQuery("");
+    if (!fromKlipy || !klipyPlace()) setQuery("");
   };
-  const here = (id: LibraryPlace) => libraryPlace() === id && !query().trim();
+  const here = (id: LibraryPlace) => libraryPlace() === id && (!!klipyPlace() || !query().trim());
   const places = () => ("places" in props.branch ? props.branch.places : []);
   const emojisOpen = () => here("emojis") && open();
   const pressEmojis = () => {

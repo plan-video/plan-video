@@ -69,6 +69,7 @@ import { msg, t } from "@/lib/i18n";
 import { KEYMAPS, formatKeys, keymapId, setKeymap, shortcutLabel, type KeyCommand } from "@/lib/keymap";
 import { PRESET_CATEGORIES } from "@/lib/layout-presets";
 import { NETWORK_PREVIEWS } from "@/lib/network-previews";
+import { klipyOn } from "@/lib/klipy";
 import { PICTURE_SHELVES } from "@/lib/picture-library";
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
@@ -191,6 +192,13 @@ const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
   { id: "templates", name: msg("Templates"), also: "saved look preset reuse my style" },
   { id: "killfeeds", name: msg("Killfeeds"), also: "kill feed games valorant cs2" },
   { id: "social", name: msg("Social stickers"), also: "twitch youtube kick tiktok instagram twitter discord follow subscribe button handle channel name tag animated" },
+  ...(klipyOn
+    ? [
+        { id: "gifs" as const, name: msg("GIFs"), also: "gif klipy giphy tenor reaction moving" },
+        { id: "memes" as const, name: msg("Memes"), also: "meme klipy funny pictures" },
+        { id: "stickers" as const, name: msg("Stickers"), also: "sticker klipy animated" },
+      ]
+    : []),
   { id: "emojis", name: msg("Emojis"), also: "reactions stickers" },
   { id: "overlays", name: msg("Overlays"), also: "progress bar extensions widgets" },
   { id: "valorant", name: "Valorant", also: "agents characters" },
