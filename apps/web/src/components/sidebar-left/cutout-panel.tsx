@@ -11,6 +11,7 @@ import { GENERATED_DIR, assetName, basename } from "@plan.video/assets";
 import { setSidebarTab } from "@/agent-chat";
 import { CHECKERBOARD, CutoutMeta, CutoutStage, CutoutTabs, pngSize, type CutoutMode } from "@/components/cutout/cutout-stage";
 import { AssetThumbnail } from "@/components/ui/asset-thumbnail";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { droppedFiles, pickFiles } from "@/engine/asset-actions";
 import { insertAsset } from "@/engine/insert-asset";
@@ -225,7 +226,7 @@ export function CutoutPanel() {
       if (kind === "add") {
         const scene = targetScene(world);
         const placed = scene ? insertAsset(world, asset, { parent: scene }) : insertAssetsInNewScene(world, [asset]);
-        if (!placed) toast(t("Couldn't place the cutout"), { description: t("It is in your assets: drag it onto a scene.") });
+        if (!placed) toast(t("Couldn't place the cutout"), { description: t("It is in your assets: drag it onto the timeline.") });
       } else toast.success(t("Saved to assets"), { description: assetName(asset), action: { label: t("Show"), onClick: () => setSidebarTab("assets") } });
     } catch (error) {
       toast.error(kind === "add" ? t("Couldn't add the cutout") : t("Couldn't save the cutout"), { description: (error as Error).message });
@@ -317,7 +318,7 @@ export function CutoutPanel() {
                     <img src={result()?.url ?? current().url} alt="" draggable={false} class="size-full object-contain" />
                   </span>
                   <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span class="truncate text-[12px] text-foreground" title={name(current())}>
+                    <span class="truncate text-xs text-foreground" title={name(current())}>
                       {name(current())}
                     </span>
                     <Status />
@@ -377,7 +378,7 @@ export function CutoutPanel() {
       <div class="grid shrink-0 grid-cols-2 gap-2 border-t border-border px-4 py-3">
         <button
           type="button"
-          class="flex h-8 items-center justify-center gap-1 rounded-md bg-secondary text-[12px] font-450 text-foreground transition-colors hover:bg-secondary-hover focus-ring disabled:opacity-50"
+          class="flex h-7 items-center justify-center gap-1 rounded-md bg-secondary text-xs font-450 text-foreground transition-colors hover:bg-secondary-hover focus-ring disabled:opacity-50"
           disabled={!result() || saved() || busy() !== null}
           onClick={() => void act("save")}
         >
@@ -389,17 +390,17 @@ export function CutoutPanel() {
           </Show>
           {saved() ? t("In assets") : t("Save to assets")}
         </button>
-        <button
+        <Button
           type="button"
-          class="flex h-8 items-center justify-center gap-1 rounded-md bg-primary text-[12px] font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+          class="gap-1"
           disabled={!result() || busy() !== null}
           onClick={() => void act("add")}
         >
           <Show when={busy() === "add"} fallback={<Icon name="plus-add-small" class="-ml-1 size-5" />}>
             <Icon name="spinner-loader" class="-ml-1 size-5 animate-spin" />
           </Show>
-          {t("Add to scene")}
-        </button>
+          {t("Add to video")}
+        </Button>
       </div>
 
       <Show when={dragging()}>
@@ -452,7 +453,7 @@ export function DropZone(props: { onChoose(): void }) {
     >
       <CheckerGlyph />
       <span class="flex flex-col gap-0.5">
-        <span class="text-[12px] font-450 text-foreground">{t("Drop a picture, or click to choose")}</span>
+        <span class="text-xs font-450 text-foreground">{t("Drop a picture, or click to choose")}</span>
         <span class="text-[11px] leading-4 text-muted-foreground">{t(CUTOUT_FORMATS)}</span>
       </span>
     </button>
@@ -480,14 +481,14 @@ export function FailureCard(props: { failure: Failure; onRetry(): void; onChoose
           <Icon name="alert-warning" class="size-4" />
         </span>
         <div class="flex flex-col gap-1">
-          <p class="text-[12px] font-450 text-foreground">{t("Couldn't remove the background")}</p>
+          <p class="text-xs font-450 text-foreground">{t("Couldn't remove the background")}</p>
           <p class="text-[11px] leading-4 text-muted-foreground">{props.failure.message}</p>
         </div>
         <div class="flex gap-1.5">
           <Show when={props.failure.retry}>
             <button
               type="button"
-              class="h-7 rounded-md bg-secondary px-2.5 text-[12px] font-450 text-foreground transition-colors hover:bg-secondary-hover focus-ring"
+              class="h-7 rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground transition-colors hover:bg-secondary-hover focus-ring"
               onClick={() => props.onRetry()}
             >
               {t("Try again")}
@@ -495,7 +496,7 @@ export function FailureCard(props: { failure: Failure; onRetry(): void; onChoose
           </Show>
           <button
             type="button"
-            class="h-7 rounded-md px-2.5 text-[12px] font-450 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
+            class="h-7 rounded-md px-2.5 text-xs font-450 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring"
             onClick={() => props.onChoose()}
           >
             {t("Choose another")}

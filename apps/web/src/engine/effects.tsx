@@ -39,6 +39,8 @@ import {
 	AUTO_ZOOM_NAME,
 	DEFAULT_AUTO_ZOOM,
 	autoZoomTarget,
+	coversPicture,
+	frameOf,
 	layersOver,
 	pivotOf,
 	siblingBefore,
@@ -46,8 +48,10 @@ import {
 	type AutoZoomOptions,
 	type ZoomStrength,
 } from './auto-zoom';
+import { clipsInStep } from './clips-in-step';
 import { getDocumentEditor } from './editor';
 import { findKeyframeTrack } from './keyframes';
+import { openScene } from './new-scene';
 import { authoredTime, editTime } from './timing';
 
 import type { AnimatableProperty, Easing } from '@plan.video/jsx';
@@ -185,8 +189,8 @@ export type FoundEffect = {
 type Place = { start: number; anchor: Entity | undefined };
 
 /** Auto zoom listens to the clip first, so it has its own `addAutoZoom`. */
-export function addEffect(world: World, kind: Exclude<EffectKind, 'autoZoom'>): EffectResult {
-	const options = { ...effectDefaults[kind] };
+export function addEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: World, kind: K, chosen?: EffectOptions[K]): EffectResult {
+	const options = { ...(chosen ?? effectDefaults[kind]) };
 	switch (kind) {
 		case 'flash':
 			return drawFlash(world, options as EffectOptions['flash'], undefined, selectedHost(world));
@@ -203,10 +207,10 @@ export function addEffect(world: World, kind: Exclude<EffectKind, 'autoZoom'>): 
 		default: {
 			const host = selectedHost(world);
 			if (host && isLook(kind)) return addLook(world, host, kind, options as never);
-			if (host) return drawLayer(world, kind, options as never, host, undefined, true);
+			if (host) return drawLayer(world, kind, options as never, host, undefined, 'inside');
 			const target = autoZoomTarget(world);
 			if (!target) return { ok: false, reason: 'no-clip' };
-			return drawLayer(world, kind, options as never, slotOf(target));
+			return drawLayer(world, kind, options as never, slotOf(target), undefined, coversPicture(world, target) ? 'all' : 'clip');
 		}
 	}
 }
@@ -217,9 +221,7 @@ export function updateEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: W
 	const entity = found.entity;
 
 	if (found.kind === 'slowMotion') {
-		const stretch = slowStretch(world, entity);
-		if (!stretch) return { ok: false, reason: 'no-clip' };
-		return writeSlowMotion(world, entity, options as EffectOptions['slowMotion'], stretch);
+		return changeSlowMotion(world, entity, options as EffectOptions['slowMotion']);
 	}
 
 	const place: Place = { start: Math.round(entity.get(Computed)?.start ?? 0), anchor: nextSibling(entity) };
@@ -235,13 +237,14 @@ export function updateEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: W
 	const host = hostOf(entity);
 	const clip = host ?? siblingBefore(entity);
 	if (!clip) return { ok: false, reason: 'no-clip' };
+	const reach: Reach = host ? 'inside' : entity.has(AdjustsAll) ? 'all' : 'clip';
 	editor.remove(entity);
-	return drawLayer(world, found.kind as LayerKind, options as never, host ?? slotOf(clip), place, host !== null);
+	return drawLayer(world, found.kind as LayerKind, options as never, host ?? slotOf(clip), place, reach);
 }
 
 /** Adds a layer that every clip beneath it takes the effects of, for as long as it lasts. */
 export function addAdjustmentLayer(world: World): EffectResult {
-	const scene = activeScene(world);
+	const scene = openScene(world);
 	if (!scene) return { ok: false, reason: 'no-scene' };
 
 	const fps = fpsOf(world);
@@ -311,8 +314,7 @@ export function removeEffect(world: World, found: FoundEffect): void {
 	const editor = getDocumentEditor(world);
 	if (found.kind !== 'slowMotion') return void editor.remove(found.entity);
 
-	const stretch = slowStretch(world, found.entity);
-	if (stretch) writeSlowMotion(world, found.entity, null, stretch);
+	changeSlowMotion(world, found.entity, null);
 }
 
 type OverlayKind = 'flash' | 'bars' | 'fade' | 'lightLeak' | 'vignette';
@@ -330,7 +332,7 @@ type Room = { parent: Entity; width: number; height: number; start: number; end:
 
 /** Where an overlay goes: inside the adjustment layer and timed against it, so it ends and is deleted with it, else over the scene. */
 function overlayRoom(world: World, place: Place | undefined, host: Entity | null): Room | null {
-	const scene = activeScene(world);
+	const scene = openScene(world);
 	if (!scene) return null;
 	const { width, height } = sceneSize(world, scene);
 	const computed = store(world, Computed);
@@ -346,8 +348,14 @@ function overlayRoom(world: World, place: Place | undefined, host: Entity | null
 
 type LayerKind = 'zoomIn' | 'slowZoom' | 'shake' | 'blur' | 'zoomBlur' | 'handheld' | 'pulse' | 'glitch' | 'rgbSplit' | 'glow' | 'blackWhite' | 'motionBlur';
 
-/** `inside`: `slot` is an adjustment layer and the effect goes in it, timed against it, so it moves and ends with it. */
-function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place, inside = false): EffectResult {
+/**
+ * `all`: on everything beneath, up to and with `slot`. `inside`: `slot` is an adjustment layer and the effect goes in it,
+ * timed against it, so it moves and ends with it.
+ */
+type Reach = 'clip' | 'all' | 'inside';
+
+function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place, reach: Reach = 'clip'): EffectResult {
+	const inside = reach === 'inside';
 	const parent = inside ? slot : getParentNode(slot);
 	if (!parent) return { ok: false, reason: 'no-clip' };
 
@@ -363,11 +371,12 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 	if (end - start < 2) return { ok: false, reason: 'too-short' };
 
 	const seconds = (end - start) / fps;
-	const pivot = pivotOf(world, slot, parent);
+	const pivot = reach === 'all' ? frameOf(world, parent) : pivotOf(world, slot, parent);
 	const short = Math.min(pivot.width, pivot.height);
 	const origin = computed.origin[parent.id()] ?? 0;
 	const props = {
 		name: EFFECT_NAMES[kind],
+		...(reach === 'all' ? { scope: 'all' as const } : {}),
 		start: round((start - origin) / fps),
 		end: round((end - origin) / fps),
 		width: pivot.width,
@@ -821,7 +830,22 @@ function addSlowMotion(world: World, options: EffectOptions['slowMotion']): Effe
 	const clipEnd = computed.end[target.id()] ?? 0;
 	const playhead = playheadOf(world);
 	const at = playhead >= clipStart && playhead < clipEnd ? playhead : clipStart;
-	return writeSlowMotion(world, target, options, null, getSourceFrameAt(target, at));
+	const from = getSourceFrameAt(target, at);
+	return slowInStep(world, target, (clip) => writeSlowMotion(world, clip, options, null, from));
+}
+
+function changeSlowMotion(world: World, clip: Entity, options: EffectOptions['slowMotion'] | null): EffectResult {
+	return slowInStep(world, clip, (each) => {
+		const stretch = slowStretch(world, each);
+		return stretch ? writeSlowMotion(world, each, options, stretch) : { ok: false, reason: 'no-clip' };
+	});
+}
+
+/** Slowed alone, a gameplay would leave its facecam behind. `clip` goes last, so it ends up selected. */
+function slowInStep(world: World, clip: Entity, write: (clip: Entity) => EffectResult): EffectResult {
+	const [, ...others] = clipsInStep(world, clip);
+	for (const other of others) write(other);
+	return write(clip);
 }
 
 /**
@@ -869,8 +893,7 @@ function writeSlowMotion(world: World, clip: Entity, options: EffectOptions['slo
 	}
 
 	if (authoredTime(world, clip, 'end') !== undefined && authoredTime(world, clip, 'sourceOut') === undefined) {
-		const next: SpeedCurve = { base: curve.base, keys };
-		const end = (computed.origin[clip.id()] ?? 0) + timelineOffsetAtSource(next, sourceEnd);
+		const end = (computed.origin[clip.id()] ?? 0) + timelineOffsetAtSource(readSpeedCurve(clip), sourceEnd);
 		editTime(world, clip, 'end', Math.round(end) - getTimelineOrigin(clip));
 	}
 
@@ -909,7 +932,9 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 		const clip = effectClip(entity);
 		const span = (): number | 'clip' =>
 			clip !== null && Math.abs((computed.end[entity.id()] ?? 0) - (computed.end[slotOf(clip).id()] ?? 0)) <= 1 ? 'clip' : length;
-		const short = clip ? Math.min(...Object.values(pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip))) : 1080;
+		const parent = getParentNode(entity);
+		const box = entity.has(AdjustsAll) && parent ? frameOf(world, parent) : clip ? pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip) : null;
+		const short = box ? Math.min(box.width, box.height) : 1080;
 		/** The first effect's value, or its keys' highest, back on a frame whose short side is 1080. */
 		const effectAmount = (keyed: boolean) => {
 			const effect = (entity.get(Cache)?.effects ?? [])[0];
@@ -980,7 +1005,6 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 				if (!effect) return null;
 				const values = trackValues(world, effect, 'value');
 				const times = trackTimes(world, effect, 'value');
-				const short = clip ? Math.min(...Object.values(pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip))) : 1080;
 				const amount = (Math.max(0, ...values) * 1080) / short;
 				const ramp = times.length > 1 ? (times[times.length - 1]! - times[0]!) / fps : length;
 				return {
@@ -1070,10 +1094,10 @@ function nearest<K extends string>(table: Record<K, number>, value: number): K {
 	return (Object.keys(table) as K[]).reduce((best, key) => (Math.abs(table[key] - value) < Math.abs(table[best] - value) ? key : best));
 }
 
-type TrackKey = [time: number, value: number, easing?: Easing];
+export type TrackKey = [time: number, value: number, easing?: Easing];
 
 /** `[seconds, value, easing]` triples. */
-function Track(props: { property: 'scale' | 'x' | 'y' | 'rotation' | 'value' | 'opacity' | 'height'; keys: TrackKey[] }) {
+export function Track(props: { property: 'scale' | 'x' | 'y' | 'rotation' | 'value' | 'opacity' | 'height'; keys: TrackKey[] }) {
 	return (
 		<KeyframeTrack property={props.property}>
 			{props.keys.map(([time, value, easing]) => <Keyframe time={round(time)} value={value} easing={easing} />)}

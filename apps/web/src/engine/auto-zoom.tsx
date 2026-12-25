@@ -4,6 +4,8 @@
 
 import { AdjustmentLayer, Keyframe, KeyframeTrack, authoredElement } from '@plan.video/reconciler';
 import {
+	AdjustmentLayer as AdjustmentLayerTrait,
+	AdjustsAll,
 	AssetId,
 	Audio,
 	Cache,
@@ -31,10 +33,13 @@ import {
 	Sequential,
 } from '@plan.video/runtime';
 
+import { Or } from 'koota';
+
 import { extractSpeechWav } from '@/lib/clip-audio';
 import { evenPunchIns, findPunchIns, mergePunchIns, type PunchIn } from '@/lib/punch-ins';
 
 import { getDocumentEditor } from './editor';
+import { clipAtPlayhead } from './transitions';
 
 import type { Easing } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
@@ -73,24 +78,44 @@ export function autoZoomTarget(world: World): Entity | null {
 		if (entity.has(Geometry) || entity.has(Group)) return entity;
 	}
 
-	const scene = getActiveEntity(world);
-	if (!scene || !isScene(scene)) return null;
+	return clipAtPlayhead(world);
+}
+
+/**
+ * Whether an effect on `target` is for the whole picture: nothing is picked and more pictures show beneath it,
+ * like a facecam and its gameplay, or all of those are picked, or a layer over them all is.
+ */
+export function coversPicture(world: World, target: Entity): boolean {
+	const picked = [...world.query(Selected, Or(Geometry, Group, AdjustmentLayerTrait))].filter((entity) => !isScene(entity));
+	if (picked.length === 1) return isAdjustmentLayer(picked[0]!) && picked[0]!.has(AdjustsAll);
+
+	const slot = slotOf(target);
 	const computed = store(world, Computed);
-	const frame = computed.localTime[scene.id()] ?? 0;
-	const children = scene.get(Cache)?.children ?? [];
-	for (let i = children.length - 1; i >= 0; i--) {
-		const child = children[i]!;
-		if (!child.has(Geometry) && !child.has(Group)) continue;
-		if (child.has(Hidden) || !hasPicture(world, child)) continue;
-		const start = computed.start[child.id()] ?? 0;
-		const end = computed.end[child.id()] ?? 0;
-		if (frame >= start && frame < end) return child;
-	}
-	return null;
+	const scene = getActiveEntity(world);
+	const frame = scene ? (computed.localTime[scene.id()] ?? 0) : 0;
+	const siblings = getParentNode(slot)?.get(Cache)?.children ?? [];
+	const beneath = siblings.slice(0, siblings.indexOf(slot)).filter((entity) =>
+		(entity.has(Geometry) || entity.has(Group))
+		&& !entity.has(Hidden)
+		&& frame >= (computed.start[entity.id()] ?? 0)
+		&& frame < (computed.end[entity.id()] ?? 0)
+		&& hasPicture(world, entity));
+	const slots = picked.map(slotOf);
+	return beneath.length > 0 && (!slots.length || beneath.every((entity) => slots.includes(entity)));
 }
 
 /** With no voice to follow, the zooms keep a steady beat instead. */
-export async function addAutoZoom(world: World, target: Entity, options: AutoZoomOptions): Promise<AutoZoomResult> {
+export async function addAutoZoom(world: World, target: Entity, options: AutoZoomOptions, whole = false): Promise<AutoZoomResult> {
+	const slot = slotOf(target);
+	const computed = store(world, Computed);
+	const start = computed.start[slot.id()] ?? 0;
+	const end = computed.end[slot.id()] ?? 0;
+	if (end <= start) return { ok: false, reason: 'no-clip' };
+	return drawAutoZoom(world, target, options, await voicePunchIns(world, slot, start, end, GAPS[options.frequency]), whole);
+}
+
+/** `heard`: where the voice lands, or null to zoom on a steady beat. */
+export function drawAutoZoom(world: World, target: Entity, options: AutoZoomOptions, heard: PunchIn[] | null, whole = false): AutoZoomResult {
 	const slot = slotOf(target);
 	const parent = getParentNode(slot);
 	if (!parent) return { ok: false, reason: 'no-clip' };
@@ -107,14 +132,14 @@ export async function addAutoZoom(world: World, target: Entity, options: AutoZoo
 
 	const gap = GAPS[options.frequency];
 	const ramp = options.motion === 'snap' ? 1 / fps : SMOOTH_RAMP;
-	const heard = await voicePunchIns(world, slot, start, end, gap);
 	const punches = mergePunchIns(heard ?? evenPunchIns(duration, gap), gap, ramp + 1 / fps)
 		.filter((punch) => punch.end + ramp <= duration);
 	if (punches.length === 0) return { ok: false, reason: 'nothing-found' };
 
 	const keys = zoomKeyframes(punches, SCALES[options.strength], options.motion, ramp, fps);
 	const parentOrigin = computed.origin[parent.id()] ?? 0;
-	const pivot = pivotOf(world, slot, parent);
+	const all = whole || replacing?.has(AdjustsAll) === true;
+	const pivot = all ? frameOf(world, parent) : pivotOf(world, slot, parent);
 
 	const editor = getDocumentEditor(world);
 	if (replacing) editor.remove(replacing);
@@ -125,6 +150,7 @@ export async function addAutoZoom(world: World, target: Entity, options: AutoZoo
 		() => (
 			<AdjustmentLayer
 				name={AUTO_ZOOM_NAME}
+				{...(all ? { scope: 'all' as const } : {})}
 				start={round((start - parentOrigin) / fps)}
 				end={round((end - parentOrigin) / fps)}
 				width={pivot.width}
@@ -293,6 +319,11 @@ export function pivotOf(world: World, slot: Entity, parent: Entity): { width: nu
 	if (width > 0 && height > 0 && centerX > 0 && centerY > 0) {
 		return { width: Math.round(centerX * 2), height: Math.round(centerY * 2) };
 	}
+	return frameOf(world, parent);
+}
+
+export function frameOf(world: World, parent: Entity): { width: number; height: number } {
+	const computed = store(world, Computed);
 	return {
 		width: Math.round(computed.width[parent.id()] || 1920),
 		height: Math.round(computed.height[parent.id()] || 1080),
