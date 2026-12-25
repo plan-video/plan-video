@@ -248,11 +248,18 @@ export async function movingFiles(image: ClipImage, seconds: number): Promise<{ 
     });
     return { file, moving: { ...size, ...(image.moving.sound ? {} : { muted: true }) } };
   }
-  const decoded = await decodeGif(image.blob, () => size);
-  if (!decoded) throw new Error(t("A GIF on this clip couldn't be read. Remove it and add it again."));
+  const made = await gifSequence(image.blob, size, { seconds: () => seconds });
+  if (!made) throw new Error(t("A GIF on this clip couldn't be read. Remove it and add it again."));
+  return { file: made.frames[0]!, moving: { ...size, ...made } };
+}
+
+/** A GIF as numbered PNG frames, playing over for as long as `seconds` says from one pass's length. Null for a still, or a browser that can't take it apart. */
+export async function gifSequence(blob: Blob, size: { width: number; height: number }, options: { seconds(pass: number): number; rate?: number }): Promise<{ frames: File[]; frameRate: number } | null> {
+  const decoded = await decodeGif(blob, () => size);
+  if (!decoded) return null;
   try {
-    const rate = gifRate(decoded.timing);
-    const shows = gifFrames(decoded.timing, seconds, rate);
+    const rate = options.rate ?? gifRate(decoded.timing);
+    const shows = gifFrames(decoded.timing, options.seconds(decoded.timing.seconds), rate);
     const pngs = new Map<number, Promise<Blob>>();
     const png = (frame: number) => {
       let made = pngs.get(frame);
@@ -265,7 +272,7 @@ export async function movingFiles(image: ClipImage, seconds: number): Promise<{ 
     };
     const digits = String(shows.length).length;
     const frames = await Promise.all(shows.map(async (frame, i) => new File([await png(frame)], `frame-${String(i + 1).padStart(digits, "0")}.png`, { type: "image/png" })));
-    return { file: frames[0]!, moving: { ...size, frames, frameRate: rate } };
+    return { frames, frameRate: rate };
   } finally {
     decoded.frames.forEach((frame) => frame.close());
   }

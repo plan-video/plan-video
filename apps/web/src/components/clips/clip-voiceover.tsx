@@ -197,7 +197,6 @@ export function HookVoiceField(props: VoiceProps) {
           >
             {/* Picking plays the voice's free sample; the hook's own words are made only on the button, or on export. */}
             <VoicePicker
-              compact
               value={current().voice}
               onChange={(id) => {
                 rememberVoice(id);
@@ -352,7 +351,6 @@ export function TextVoiceField(props: {
             }
           >
             <VoicePicker
-              compact
               value={current().voice}
               onChange={(id) => {
                 rememberVoice(id);
@@ -517,7 +515,6 @@ export function CaptionVoiceField(props: VoiceProps) {
             }
           >
             <VoicePicker
-              compact
               value={current().voice}
               onChange={(id) => {
                 rememberVoice(id);
@@ -655,7 +652,6 @@ export function AiVoicePage(props: VoiceProps & { onAdded(): void }) {
       </FieldGroup>
       <FieldGroup label={t("Voice")}>
         <VoicePicker
-          compact
           value={voice()}
           onChange={(id) => {
             setVoice(id);

@@ -25,10 +25,10 @@ type RecordProps = {
 };
 
 /** Shorter than this is a click on the button, not something said. */
-const LEAST_SECONDS = 0.3;
+export const LEAST_SECONDS = 0.3;
 
 /** The recording as a WAV, which every browser and the editor read; it also gives its exact length. */
-async function wavOf(blob: Blob): Promise<{ file: File; seconds: number }> {
+export async function wavOf(blob: Blob): Promise<{ file: File; seconds: number }> {
   const context = new AudioContext();
   try {
     const decoded = await context.decodeAudioData(await blob.arrayBuffer());
@@ -36,6 +36,20 @@ async function wavOf(blob: Blob): Promise<{ file: File; seconds: number }> {
     return { file: new File([encodeWav(channels, decoded.sampleRate)], "voice.wav", { type: "audio/wav" }), seconds: decoded.duration };
   } finally {
     void context.close();
+  }
+}
+
+/** Asks for the microphone; null once the person is told why there isn't one. */
+export async function openMicrophone(): Promise<MediaStream | null> {
+  try {
+    // Echo cancellation keeps the video's own sound, playing from the speakers, out of the recording.
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (error) {
+    const denied = (error as Error)?.name === "NotAllowedError";
+    toast(denied ? t("Allow the microphone to record your voice") : t("No microphone was found"), {
+      description: denied ? t("Your browser asked for it. Allow it in the address bar, then press Record again.") : t("Plug one in, or pick it in your computer's sound settings."),
+    });
+    return null;
   }
 }
 
@@ -65,16 +79,8 @@ export function RecordVoice(props: RecordProps) {
 
   const start = async () => {
     if (recording() || saving()) return;
-    try {
-      // Echo cancellation keeps the clip's own sound, playing from the speakers, out of the recording.
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (error) {
-      const denied = (error as Error)?.name === "NotAllowedError";
-      toast(denied ? t("Allow the microphone to record your voice") : t("No microphone was found"), {
-        description: denied ? t("Your browser asked for it. Allow it in the address bar, then press Record again.") : t("Plug one in, or pick it in your computer's sound settings."),
-      });
-      return;
-    }
+    stream = await openMicrophone();
+    if (!stream) return;
     const clipId = props.clip.id;
     const at = startAt();
     const chunks: Blob[] = [];

@@ -7,6 +7,7 @@ import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { fieldControl } from "@/components/publish/controls";
 import { Segmented } from "@/components/sidebar-left/extension-ui";
+import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { CHAT_BOX_SECONDS, CHAT_INS, CHAT_LOOK, CHAT_LOOPS, CHAT_SECONDS, CHAT_SOUNDS, CHAT_STYLES, chatLookOf, drawChat, type ChatStyle, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
@@ -130,15 +131,15 @@ export function ChatTab(props: ChatTabProps) {
             }
           }}
         />
-        <button
+        <Button
           type="button"
           disabled={!draft().trim()}
-          class="flex h-8 w-full min-w-0 items-center justify-center gap-1 rounded-md bg-primary px-2 text-xs font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring disabled:opacity-60"
+          class="h-8 w-full min-w-0 gap-1"
           onClick={add}
         >
           <Icon name="plus" class="size-3.5 shrink-0" />
           <span class="min-w-0 truncate">{t("Add at {time}", { time: clock(Math.max(0, at() - props.clip.start), true) })}</span>
-        </button>
+        </Button>
       </div>
 
       <Show when={hasChatReplay(props.video.id) && !inGuestMode()}>

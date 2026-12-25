@@ -7,7 +7,7 @@ import { Dynamic } from "solid-js/web";
 
 import { ExtensionCard, TagBadge } from "@/components/sidebar-left/extension-card";
 import { FieldGroup } from "@/components/publish/controls";
-import { TwitchChatCover } from "@/components/sidebar-left/chat-panel";
+import { chatCover } from "@/components/sidebar-left/chat-panel";
 import { KillfeedCover } from "@/components/sidebar-left/killfeed-panel";
 import { Icon } from "@/components/ui/icon";
 import { msg, t } from "@/lib/i18n";
@@ -52,7 +52,7 @@ const CLIP_EXTENSIONS: ClipExtension[] = [
     id: CHAT_EXTENSION,
     name: msg("Chat"),
     summary: msg("Pick messages from the stream's chat, or type your own, and they pop up on your clip."),
-    Cover: TwitchChatCover,
+    Cover: chatCover("twitch"),
     Tab: ChatTab,
   },
   {

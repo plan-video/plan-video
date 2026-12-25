@@ -38,10 +38,13 @@ const value = (text: string) => <span class="text-xs tabular-nums text-foregroun
 const looksLikeLink = (text: string) => /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\/\S+$/i.test(text.trim());
 
 const [saved, setSaved] = createSignal<SavedMusic[]>([]);
+/** False until the list has been read once, so an empty one isn't shown as empty too soon. */
+const [listed, setListed] = createSignal(false);
 const refresh = () =>
   musicList()
     .then(setSaved)
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => setListed(true));
 
 function pickMusic(onPicked: (files: File[]) => void) {
   const input = document.createElement("input");
@@ -110,12 +113,6 @@ function useTryOut() {
 }
 
 export function MusicPage(props: MusicProps) {
-  onMount(refresh);
-  const [adding, setAdding] = createSignal(false);
-  const [link, setLink] = createSignal("");
-  const [fetching, setFetching] = createSignal(false);
-  const [over, setOver] = createSignal(false);
-  const tryOut = useTryOut();
   const music = () => props.clip.music;
   const setMusic = (change: Partial<ClipMusic>) =>
     props.update((clip) => {
@@ -139,86 +136,6 @@ export function MusicPage(props: MusicProps) {
       };
     });
   };
-
-  /** Keeps the file in the person's music, or finds it there already; null when it can't be music. */
-  const keep = async (file: File, name: string, from?: string): Promise<SavedMusic | null> => {
-    if (file.size > MOST_BYTES) {
-      toast(t("That file is too big"), { description: t("Pick one under 100 MB.") });
-      return null;
-    }
-    const seconds = await readSound(file);
-    if (!seconds) {
-      toast(t("That file can't be used as music"), { description: t("Try an MP3, WAV or M4A.") });
-      return null;
-    }
-    const rounded = Math.round(seconds * 100) / 100;
-    const known = saved().find((song) => song.name === name && Math.abs(song.seconds - rounded) < 0.05);
-    if (known) return known;
-    const song: SavedMusic = { id: newImageId(), name, seconds: rounded, addedAt: Date.now(), ...(from ? { link: from } : {}) };
-    await keepMusic(song, file);
-    setSaved((list) => [song, ...list]);
-    return song;
-  };
-
-  const addFiles = async (files: File[]) => {
-    const audio = files.filter((file) => file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm)$/i.test(file.name));
-    if (!audio.length) return void toast(t("That file can't be used as music"), { description: t("Try an MP3, WAV or M4A.") });
-    const clipId = props.clip.id;
-    setAdding(true);
-    try {
-      let first: SavedMusic | null = null;
-      for (const file of audio) {
-        const song = await keep(file, file.name.replace(/\.[^.]+$/, "").trim() || t("Music"));
-        first ??= song;
-      }
-      if (first) use(first, clipId);
-    } catch (error) {
-      toast.error(t("The music couldn't be added"), { description: (error as Error).message });
-    } finally {
-      setAdding(false);
-    }
-  };
-
-  let linkAbort: AbortController | undefined;
-  onCleanup(() => linkAbort?.abort());
-  const addLink = async (text: string) => {
-    if (!looksLikeLink(text) || fetching()) return;
-    linkAbort?.abort();
-    const own = (linkAbort = new AbortController());
-    const clipId = props.clip.id;
-    setFetching(true);
-    try {
-      const found = await linkedMusic(text, own.signal);
-      const song = await keep(found.file, found.title, text.trim());
-      if (song) {
-        use(song, clipId);
-        setLink("");
-      }
-    } catch (error) {
-      if (!own.signal.aborted) toast(t("That link can't be added"), { description: error instanceof Error ? error.message : undefined });
-    } finally {
-      if (linkAbort === own) setFetching(false);
-    }
-  };
-
-  const remove = async (song: SavedMusic) => {
-    if (tryOut.playing() === song.id) tryOut.stop();
-    setSaved((list) => list.filter((entry) => entry.id !== song.id));
-    await forgetMusic(song.id).catch(() => {});
-    toast(t("Removed from your music"), {
-      description: music()?.file === song.id ? t("It stays on this clip.") : undefined,
-      action: {
-        label: t("Undo"),
-        onClick: () =>
-          void uploadedFile(song.id)
-            .then((file) => keepMusic(song, file))
-            .then(refresh)
-            .catch(() => {}),
-      },
-    });
-  };
-
-  const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
 
   return (
     <>
@@ -255,121 +172,255 @@ export function MusicPage(props: MusicProps) {
         )}
       </Show>
       <Section title={music() ? t("Change song") : undefined}>
-        <div
-          class="-m-1.5 flex flex-col gap-3 rounded-lg p-1.5 transition-shadow"
-          classList={{ "ring-1 ring-primary bg-primary/5": over() }}
-          onDragEnter={(event) => hasFiles(event) && setOver(true)}
-          onDragOver={(event) => {
-            if (!hasFiles(event)) return;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        <MusicPicker
+          used={music()?.file}
+          useLabel={t("Use on this clip")}
+          target={() => {
+            const id = props.clip.id;
+            return (song) => use(song, id);
           }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
-          }}
-          onDrop={(event) => {
-            if (!hasFiles(event)) return;
-            event.preventDefault();
-            setOver(false);
-            void addFiles([...(event.dataTransfer?.files ?? [])]);
-          }}
-        >
-          <Button variant="secondary" class="h-9 w-full gap-2" disabled={adding()} title={t("Upload music, or drop it here")} onClick={() => pickMusic((files) => void addFiles(files))}>
-            <Show when={!adding()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
-              <Icon name="upload" class="size-4" />
-            </Show>
-            {t("Upload music")}
-          </Button>
-          <div class="flex items-center gap-3 text-xxs text-muted-foreground" aria-hidden="true">
-            <span class="h-px flex-1 bg-(--plane-border-subtle)" />
-            {t("or")}
-            <span class="h-px flex-1 bg-(--plane-border-subtle)" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <div class="flex gap-1.5">
-              <input
-                class={`${fieldControl} h-9 min-w-0 flex-1`}
-                type="url"
-                inputmode="url"
-                placeholder={t("YouTube or SoundCloud link")}
-                aria-label={t("Paste a YouTube or SoundCloud link")}
-                value={link()}
-                disabled={fetching()}
-                onInput={(event) => setLink(event.currentTarget.value)}
-                onPaste={(event) => {
-                  const text = event.clipboardData?.getData("text") ?? "";
-                  if (looksLikeLink(text)) queueMicrotask(() => void addLink(text));
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void addLink(link());
-                }}
-              />
-              <Button variant={looksLikeLink(link()) || fetching() ? "default" : "secondary"} class="h-9 shrink-0 px-3" disabled={fetching() || !looksLikeLink(link())} onClick={() => void addLink(link())}>
-                <Show when={!fetching()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
-                  {t("Add")}
-                </Show>
-              </Button>
-            </div>
-            <Show when={fetching()}>
-              <p class="text-xxs text-muted-foreground" aria-live="polite">
-                {t("Getting the music… A long song takes a few seconds.")}
-              </p>
-            </Show>
-          </div>
-          <Show when={saved().length}>
-            <FieldGroup label={t("Your music")} class="mt-1 gap-2">
-              <ul class="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
-                <For each={saved()}>
-                  {(song) => {
-                    const inUse = () => music()?.file === song.id;
-                    return (
-                      <li class="group flex h-8 shrink-0 items-center gap-1 rounded-md pr-1 pl-0.5" classList={{ "bg-(--plane-layer-1)": inUse(), "hover:bg-(--plane-layer-1)": !inUse() }}>
-                        <button
-                          type="button"
-                          class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-ring"
-                          aria-label={tryOut.playing() === song.id ? t("Pause") : t("Play")}
-                          title={tryOut.playing() === song.id ? t("Pause") : t("Play")}
-                          onClick={() => void tryOut.toggle(song.id)}
-                        >
-                          <Show when={tryOut.playing() === song.id} fallback={<Play class="size-3.5 fill-current" aria-hidden="true" />}>
-                            <Pause class="size-3.5 fill-current" aria-hidden="true" />
-                          </Show>
-                        </button>
-                        <button
-                          type="button"
-                          class="flex h-full min-w-0 flex-1 items-center gap-2 rounded text-left text-xs outline-none focus-ring"
-                          aria-pressed={inUse()}
-                          title={inUse() ? song.name : t("Use on this clip")}
-                          onClick={() => use(song)}
-                        >
-                          <span class="min-w-0 flex-1 truncate" classList={{ "text-foreground": inUse(), "text-muted-foreground group-hover:text-foreground": !inUse() }}>
-                            {song.name}
-                          </span>
-                          <Show when={inUse()} fallback={<span class="shrink-0 text-xxs tabular-nums text-muted-foreground">{clock(song.seconds)}</span>}>
-                            <span class="shrink-0 text-foreground" title={t("On this clip")}>
-                              <Icon name="confirm-check" class="size-3.5" />
-                            </span>
-                          </Show>
-                        </button>
-                        <button
-                          type="button"
-                          class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-(--plane-layer-transparent-hover) hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
-                          aria-label={t("Remove from your music")}
-                          title={t("Remove from your music")}
-                          onClick={() => void remove(song)}
-                        >
-                          <Icon name="trash" class="size-3.5" />
-                        </button>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
-            </FieldGroup>
-          </Show>
-        </div>
+        />
       </Section>
     </>
+  );
+}
+
+type MusicSource = {
+  /** The song in use, ticked in the list. */
+  used?: string;
+  /** Asked as a file or link starts to load: what to do with the song once it's here. */
+  target(): (song: SavedMusic) => void;
+};
+
+/** The person's own music, and the ways to add to it: a file, a drop or a link. */
+export function createMyMusic(props: MusicSource) {
+  onMount(refresh);
+  const [adding, setAdding] = createSignal(false);
+  const [link, setLink] = createSignal("");
+  const [fetching, setFetching] = createSignal(false);
+  const [over, setOver] = createSignal(false);
+  const tryOut = useTryOut();
+
+  /** Keeps the file in the person's music, or finds it there already; null when it can't be music. */
+  const keep = async (file: File, name: string, from?: string): Promise<SavedMusic | null> => {
+    if (file.size > MOST_BYTES) {
+      toast(t("That file is too big"), { description: t("Pick one under 100 MB.") });
+      return null;
+    }
+    const seconds = await readSound(file);
+    if (!seconds) {
+      toast(t("That file can't be used as music"), { description: t("Try an MP3, WAV or M4A.") });
+      return null;
+    }
+    const rounded = Math.round(seconds * 100) / 100;
+    const known = saved().find((song) => song.name === name && Math.abs(song.seconds - rounded) < 0.05);
+    if (known) return known;
+    const song: SavedMusic = { id: newImageId(), name, seconds: rounded, addedAt: Date.now(), ...(from ? { link: from } : {}) };
+    await keepMusic(song, file);
+    setSaved((list) => [song, ...list]);
+    return song;
+  };
+
+  const addFiles = async (files: File[]) => {
+    const audio = files.filter((file) => file.type.startsWith("audio/") || /\.(mp3|wav|m4a|aac|ogg|opus|flac|webm)$/i.test(file.name));
+    if (!audio.length) return void toast(t("That file can't be used as music"), { description: t("Try an MP3, WAV or M4A.") });
+    const use = props.target();
+    setAdding(true);
+    try {
+      let first: SavedMusic | null = null;
+      for (const file of audio) {
+        const song = await keep(file, file.name.replace(/\.[^.]+$/, "").trim() || t("Music"));
+        first ??= song;
+      }
+      if (first) use(first);
+    } catch (error) {
+      toast.error(t("The music couldn't be added"), { description: (error as Error).message });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  let linkAbort: AbortController | undefined;
+  onCleanup(() => linkAbort?.abort());
+  const addLink = async (text: string) => {
+    if (!looksLikeLink(text) || fetching()) return;
+    linkAbort?.abort();
+    const own = (linkAbort = new AbortController());
+    const use = props.target();
+    setFetching(true);
+    try {
+      const found = await linkedMusic(text, own.signal);
+      const song = await keep(found.file, found.title, text.trim());
+      if (song) {
+        use(song);
+        setLink("");
+      }
+    } catch (error) {
+      if (!own.signal.aborted) toast(t("That link can't be added"), { description: error instanceof Error ? error.message : undefined });
+    } finally {
+      if (linkAbort === own) setFetching(false);
+    }
+  };
+
+  const remove = async (song: SavedMusic) => {
+    if (tryOut.playing() === song.id) tryOut.stop();
+    setSaved((list) => list.filter((entry) => entry.id !== song.id));
+    await forgetMusic(song.id).catch(() => {});
+    toast(t("Removed from your music"), {
+      description: props.used === song.id ? t("It stays on this clip.") : undefined,
+      action: {
+        label: t("Undo"),
+        onClick: () =>
+          void uploadedFile(song.id)
+            .then((file) => keepMusic(song, file))
+            .then(refresh)
+            .catch(() => {}),
+      },
+    });
+  };
+
+  const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
+  /** For the element songs can be dropped on. */
+  const drop = {
+    onDragEnter: (event: DragEvent) => void (hasFiles(event) && setOver(true)),
+    onDragOver: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: (event: DragEvent & { currentTarget: HTMLElement }) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setOver(false);
+      void addFiles([...(event.dataTransfer?.files ?? [])]);
+    },
+  };
+  const linkField = {
+    type: "url",
+    inputmode: "url",
+    get value() {
+      return link();
+    },
+    get disabled() {
+      return fetching();
+    },
+    onInput: (event: InputEvent & { currentTarget: HTMLInputElement }) => setLink(event.currentTarget.value),
+    onPaste: (event: ClipboardEvent) => {
+      const text = event.clipboardData?.getData("text") ?? "";
+      if (looksLikeLink(text)) queueMicrotask(() => void addLink(text));
+    },
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === "Enter") void addLink(link());
+    },
+  } as const;
+
+  return {
+    songs: saved,
+    listed,
+    adding,
+    upload: () => pickMusic((files) => void addFiles(files)),
+    linkReady: () => looksLikeLink(link()),
+    fetching,
+    addLink: () => void addLink(link()),
+    linkField,
+    remove,
+    tryOut,
+    over,
+    drop,
+  };
+}
+
+export function MusicPicker(props: MusicSource & { useLabel: string }) {
+  const { songs, adding, upload, linkReady, fetching, addLink, linkField, remove, tryOut, over, drop } = createMyMusic(props);
+
+  return (
+    <div class="-m-1.5 flex flex-col gap-3 rounded-lg p-1.5 transition-shadow" classList={{ "ring-1 ring-primary bg-primary/5": over() }} {...drop}>
+      <Button variant="secondary" class="h-9 w-full gap-2" disabled={adding()} title={t("Upload music, or drop it here")} onClick={upload}>
+        <Show when={!adding()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
+          <Icon name="upload" class="size-4" />
+        </Show>
+        {t("Upload music")}
+      </Button>
+      <div class="flex items-center gap-3 text-xxs text-muted-foreground" aria-hidden="true">
+        <span class="h-px flex-1 bg-border" />
+        {t("or")}
+        <span class="h-px flex-1 bg-border" />
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <div class="flex gap-1.5">
+          <input
+            class={`${fieldControl} h-9 min-w-0 flex-1`}
+            placeholder={t("YouTube or SoundCloud link")}
+            aria-label={t("Paste a YouTube or SoundCloud link")}
+            {...linkField}
+          />
+          <Button variant={linkReady() || fetching() ? "default" : "secondary"} class="h-9 shrink-0 px-3" disabled={fetching() || !linkReady()} onClick={addLink}>
+            <Show when={!fetching()} fallback={<Icon name="spinner-loader" class="size-4 animate-spin" />}>
+              {t("Add")}
+            </Show>
+          </Button>
+        </div>
+        <Show when={fetching()}>
+          <p class="text-xxs text-muted-foreground" aria-live="polite">
+            {t("Getting the music… A long song takes a few seconds.")}
+          </p>
+        </Show>
+      </div>
+      <Show when={songs().length}>
+        <FieldGroup label={t("Your music")} class="mt-1 gap-2">
+          <ul class="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+            <For each={songs()}>
+              {(song) => {
+                const inUse = () => props.used === song.id;
+                return (
+                  <li class="group flex h-8 shrink-0 items-center gap-1 rounded-md pr-1 pl-0.5" classList={{ "bg-accent": inUse(), "hover:bg-accent": !inUse() }}>
+                    <button
+                      type="button"
+                      class="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-ring"
+                      aria-label={tryOut.playing() === song.id ? t("Pause") : t("Play")}
+                      title={tryOut.playing() === song.id ? t("Pause") : t("Play")}
+                      onClick={() => void tryOut.toggle(song.id)}
+                    >
+                      <Show when={tryOut.playing() === song.id} fallback={<Play class="size-3.5 fill-current" aria-hidden="true" />}>
+                        <Pause class="size-3.5 fill-current" aria-hidden="true" />
+                      </Show>
+                    </button>
+                    <button
+                      type="button"
+                      class="flex h-full min-w-0 flex-1 items-center gap-2 rounded text-left text-xs outline-none focus-ring"
+                      aria-pressed={inUse()}
+                      title={inUse() ? song.name : props.useLabel}
+                      onClick={() => props.target()(song)}
+                    >
+                      <span class="min-w-0 flex-1 truncate" classList={{ "text-foreground": inUse(), "text-muted-foreground group-hover:text-foreground": !inUse() }}>
+                        {song.name}
+                      </span>
+                      <Show when={inUse()} fallback={<span class="shrink-0 text-xxs tabular-nums text-muted-foreground">{clock(song.seconds)}</span>}>
+                        <span class="shrink-0 text-foreground" title={t("On this clip")}>
+                          <Icon name="confirm-check" class="size-3.5" />
+                        </span>
+                      </Show>
+                    </button>
+                    <button
+                      type="button"
+                      class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-secondary-pressing hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-ring [@media(hover:none)]:opacity-100"
+                      aria-label={t("Remove from your music")}
+                      title={t("Remove from your music")}
+                      onClick={() => void remove(song)}
+                    >
+                      <Icon name="trash" class="size-3.5" />
+                    </button>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </FieldGroup>
+      </Show>
+    </div>
   );
 }
 

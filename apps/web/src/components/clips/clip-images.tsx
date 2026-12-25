@@ -68,7 +68,7 @@ function openFile(onPicked: (image: Picked) => void, still: boolean) {
 const MOST_LINKED_BYTES = 300 * 1024 * 1024;
 
 /** The file a pasted link points at. Throws a message to show when it can't be had. */
-async function linkedFile(link: GifLink, signal: AbortSignal): Promise<File> {
+export async function linkedFile(link: GifLink, signal: AbortSignal): Promise<File> {
   const url = "tenor" in link ? await tenorFile(link.tenor, signal) : link.url;
   const unread = () => new Error(t("That link couldn't be read. Copy the GIF's own link, or save it and add it from your computer."));
   const response = await fetch(url, { credentials: "omit", signal }).catch((error: unknown) => {
@@ -254,7 +254,7 @@ export function PictureLibrary(props: { game?: string | null; still?: boolean; p
                     {/* Character art is cut flat at its edges, so it fills a tile where those cuts land on the tile's own edges. */}
                     <span class="grid aspect-square w-full place-items-center overflow-hidden" classList={{ "rounded-md bg-(--plane-layer-2)": current().labelled }}>
                       <img
-                        src={picture.url}
+                        src={picture.thumb ?? picture.url}
                         alt=""
                         loading="lazy"
                         decoding="async"

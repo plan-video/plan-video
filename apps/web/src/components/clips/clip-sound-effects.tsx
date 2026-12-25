@@ -12,10 +12,11 @@ import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, isSpoken, nextEffectAt, soundFxSeco
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { keepFile } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
-import { SOUND_FX, renderSoundFx, type SoundFxId } from "@/lib/sound-fx";
+import { SOUND_FX, type SoundFxId } from "@/lib/sound-fx";
 
 import { tryEffect } from "./effect-sounds";
 import { VolumeRow } from "./inspector-parts";
+import { SoundShape } from "./sound-shape";
 
 type EffectsProps = {
   clip: ClipEdit;
@@ -35,40 +36,6 @@ function pickSound(onPicked: (file: File) => void) {
     if (file) onPicked(file);
   };
   input.click();
-}
-
-const BARS = 28;
-const shapes = new Map<SoundFxId, number[]>();
-
-/** The loudest moment in each of `BARS` stretches of a made sound, 0–1. */
-function soundShape(id: SoundFxId): number[] {
-  let shape = shapes.get(id);
-  if (!shape) {
-    const [left] = renderSoundFx(id);
-    const size = left.length / BARS;
-    shape = Array.from({ length: BARS }, (_, bar) => {
-      let peak = 0;
-      for (let i = Math.floor(bar * size); i < Math.floor((bar + 1) * size); i++) peak = Math.max(peak, Math.abs(left[i]!));
-      return peak;
-    });
-    const most = Math.max(...shape) || 1;
-    shape = shape.map((peak) => peak / most);
-    shapes.set(id, shape);
-  }
-  return shape;
-}
-
-function SoundShape(props: { id: SoundFxId }) {
-  return (
-    <svg viewBox={`0 0 ${BARS} 20`} preserveAspectRatio="none" class="size-full" aria-hidden="true">
-      <For each={soundShape(props.id)}>
-        {(peak, bar) => {
-          const height = Math.max(1, peak * 16);
-          return <rect x={bar() + 0.25} width={0.5} y={10 - height / 2} height={height} rx={0.25} fill="currentColor" />;
-        }}
-      </For>
-    </svg>
-  );
 }
 
 /** Sounds to drop at the playhead, after any already there: a click adds one and plays it; its shape plays it without adding. */

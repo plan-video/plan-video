@@ -51,8 +51,9 @@ import {
   type ClipLines,
 } from "@/lib/clip-studio";
 import { learnCaptionWord } from "@/lib/caption-words";
-import { applyStylePicks, ownPickOf, type ClipLook } from "@/lib/clip-templates";
+import { applyStylePicks, ownPickOf, rememberStyle, type ClipLook } from "@/lib/clip-templates";
 import { toClipTime, withCuts, wordsCut } from "@/lib/clip-cuts";
+import { needsVideo } from "@/lib/clip-uploads";
 import { cx } from "@/lib/cva";
 import { voiceTrack } from "@/lib/track-words";
 import { msg, t } from "@/lib/i18n";
@@ -451,7 +452,7 @@ function FacecamSection(props: InspectorProps & { pick(layout: StreamLayout): vo
             </button>
           }
         />
-        <Button variant="secondary" class="h-8 w-full gap-1.5 text-xs" disabled={props.finding} onClick={() => props.onFindFacecam()}>
+        <Button variant="secondary" class="h-8 w-full gap-1.5 text-xs" disabled={props.finding || needsVideo(props.video, props.clip)} onClick={() => props.onFindFacecam()}>
           <Icon name={props.finding ? "spinner-loader" : "scan-face"} class={props.finding ? "size-4 animate-spin" : "size-4"} />
           {props.finding ? t("Looking…") : t("Find facecam")}
         </Button>
@@ -550,7 +551,7 @@ function lookOf(style: ClipCaptionStyle): TextLook | null {
 }
 
 /** The look in CSS, close enough to choose by, at `size` px to the em. */
-export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProperties {
+function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProperties {
   if (!look) return { "font-family": "Montserrat", "font-weight": "500", color: "#FFFFFF", "font-size": `${size * 0.82}px` };
   const stroke = look.strokes?.at(-1);
   const shadow = look.shadows?.[0];
@@ -561,6 +562,7 @@ export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProp
     "text-transform": look.textCase === "upper" ? "uppercase" : "none",
     color: typeof look.fill === "string" ? look.fill : look.fill.from,
     "font-size": `${size * look.size}px`,
+    "letter-spacing": look.letterSpacing ? `${look.letterSpacing}em` : undefined,
     "-webkit-text-stroke": stroke ? `${stroke.width * size}px ${stroke.color}` : undefined,
     "paint-order": "stroke fill",
     "text-shadow": shadow ? `${(shadow.x ?? 0) * size}px ${(shadow.y ?? 0) * size}px ${shadow.blur * size}px rgba(0,0,0,${shadow.opacity ?? 1})` : undefined,
@@ -570,16 +572,13 @@ export function tileStyle(look: TextLook | null, size = STYLE_SIZE): JSX.CSSProp
 
 const TILE_SIZE = 12.5;
 
-/** `class` sizes the tile and `size` its words; `backdrop` is a picture to show them over. */
-export type TileLook = { class?: string; label?: string; size?: number; backdrop?: string | null };
-
-export function StyleTile(props: { style: ClipCaptionStyle; active: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
+export function StyleTile(props: { style: ClipCaptionStyle; active: boolean; onPick(): void }) {
   const look = () => lookOf(props.style);
   const accent = () => props.style.colors?.[0] ?? "#FFE14D";
   const words = () => [t("Best"), t("clip")];
   return (
-    <Tile label={t(props.style.label)} active={props.active} class={props.tile?.class} labelClass={props.tile?.label} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
-      <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), props.tile?.size ?? TILE_SIZE)}>
+    <Tile label={t(props.style.label)} active={props.active} onPick={props.onPick}>
+      <span class="flex max-w-[92%] items-center gap-[0.25em] leading-none whitespace-nowrap" style={tileStyle(look(), TILE_SIZE)}>
         <span>{words()[0]}</span>
         <span
           class="rounded-[3px] px-[0.12em]"
@@ -923,7 +922,7 @@ function CaptionsTab(props: InspectorProps) {
           </FieldGroup>
         </Show>
         <Show when={!props.clip.heard}>
-          <Button variant="secondary" class="w-full gap-1.5" disabled={props.captioning} onClick={() => props.onCaption()}>
+          <Button variant="secondary" class="w-full gap-1.5" disabled={props.captioning || needsVideo(props.video, props.clip)} onClick={() => props.onCaption()}>
             <Show when={props.captioning}>
               <Icon name="spinner-loader" class="size-3.5 animate-spin" />
             </Show>
@@ -935,7 +934,10 @@ function CaptionsTab(props: InspectorProps) {
             for="captions"
             picked={props.clip.captions.own && style().id === OWN_CAPTIONS ? ownPickOf(props.clip.captions.own) : style().id}
             picture={still()}
-            onPick={(captions) => props.update((clip) => void applyStylePicks(clip, { captions }))}
+            onPick={(captions) => {
+              props.update((clip) => void applyStylePicks(clip, { captions }));
+              rememberStyle({ captions });
+            }}
           />
           <FontField
             look={styleLook(captionStyleOf({ ...props.clip.captions, font: undefined }))}
@@ -1365,10 +1367,10 @@ function LineRow(props: {
   );
 }
 
-export function HookTile(props: { look: TextLook; label: string; active?: boolean; tile?: TileLook; onHover?(on: boolean): void; onPick(): void }) {
+export function HookTile(props: { look: TextLook; label: string; active?: boolean; onPick(): void }) {
   return (
-    <Tile label={t(props.label)} active={props.active} class={props.tile?.class ?? "h-14"} labelClass={props.tile?.label} backdrop={props.tile?.backdrop} onHover={props.onHover} onPick={props.onPick}>
-      <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, props.tile?.size ?? 15)}>
+    <Tile label={t(props.label)} active={props.active} class="h-14" onPick={props.onPick}>
+      <span class="max-w-[92%] leading-none whitespace-nowrap" style={tileStyle(props.look, 15)}>
         {t("Wait for it")}
       </span>
     </Tile>
@@ -1418,7 +1420,10 @@ function HookTab(props: InspectorProps) {
             class="grid-cols-2 pt-1"
             picked={props.clip.hook.own ? ownPickOf(props.clip.hook.own) : hookLookOf(props.clip.hook)}
             picture={still()}
-            onPick={(title) => props.update((clip) => void applyStylePicks(clip, { title }))}
+            onPick={(title) => {
+              props.update((clip) => void applyStylePicks(clip, { title }));
+              rememberStyle({ title });
+            }}
           />
         </FieldGroup>
         <FontField

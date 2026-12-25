@@ -36,7 +36,7 @@ import {
   type TwitchChannel,
 } from "@/lib/twitch-live";
 
-import { PopoverHeading } from "./channels";
+import { PopoverHeading, START_BOX } from "./channels";
 import { SourceMark } from "./source-mark";
 
 const failed = (error: unknown) => toast.error(error instanceof ClipsRefused ? error.message : t("Twitch isn't available right now."));
@@ -433,6 +433,27 @@ export function LiveBotButton() {
         </PopoverPortal>
       </Popover>
     </Show>
+  );
+}
+
+/** From chat before its first clip: what to type, and Connect Twitch or the bot's status. */
+export function ChatStartBox() {
+  const { busy, connect } = useConnection();
+  return (
+    <div class={cx(START_BOX, "min-h-14 gap-3 border-(--plane-border-subtle-1) bg-(--plane-layer-2) py-2")}>
+      <ChannelPicture channel={twitchChannel()} class="size-8" />
+      <p class="min-w-0 flex-1 text-[15px] leading-5 text-muted-foreground">
+        {rich("Type <b>{command}</b> in chat while you're live", {
+          command: chatCommands()[0]?.text ?? "!clip",
+          b: (text) => <span class="text-foreground">{text}</span>,
+        })}
+      </p>
+      <Show when={twitchChannel() === null} fallback={<LiveBotButton />}>
+        <Button type="button" class="-mr-0.5 h-9 shrink-0 rounded-lg px-3.5 text-sm" disabled={busy()} onClick={() => void connect()}>
+          {t("Connect Twitch")}
+        </Button>
+      </Show>
+    </div>
   );
 }
 

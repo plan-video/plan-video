@@ -9,6 +9,7 @@ import { MARK_BOX, MARK_PATH } from "@/components/brand/logo";
 import { CutoutMeta, CutoutStage, CutoutTabs, pngSize, type CutoutMode } from "@/components/cutout/cutout-stage";
 import { FieldGroup } from "@/components/publish/controls";
 import { DropZone, FailureCard, IconButton, type Failure } from "@/components/sidebar-left/cutout-panel";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { droppedFiles, pickFiles } from "@/engine/asset-actions";
 import {
@@ -233,9 +234,9 @@ export function CutoutTab(props: Props) {
               <IconButton label={t("Download PNG {size}", { size: pngSize(result()?.blob) })} icon="download" disabled={!result()} onClick={download} />
               <IconButton label={t("Close picture")} icon="close-remove" onClick={clear} />
             </div>
-            <button
+            <Button
               type="button"
-              class="flex h-8 items-center justify-center gap-1 rounded-md bg-primary text-[12px] font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring disabled:opacity-50"
+              class="h-8 gap-1"
               disabled={!result() || busy()}
               onClick={() => void place()}
             >
@@ -243,7 +244,7 @@ export function CutoutTab(props: Props) {
                 <Icon name="spinner-loader" class="-ml-1 size-5 animate-spin" />
               </Show>
               {replacing() ? t("Use on the clip") : t("Add to clip")}
-            </button>
+            </Button>
           </div>
         )}
       </Show>

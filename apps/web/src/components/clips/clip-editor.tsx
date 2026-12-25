@@ -15,18 +15,19 @@ import VolumeX from "lucide-solid/icons/volume-x";
 import LetterT from "lucide-solid/icons/letter-t";
 import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
-import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type Resource } from "solid-js";
+import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX, type Resource } from "solid-js";
 
-import { NetworkPreviewPicker, PreviewScreen } from "@/components/canvas/network-preview";
+import { NetworkPreviewPicker, PreviewScreen, inPhone } from "@/components/canvas/network-preview";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Segmented } from "@/components/publish/controls";
+import { clipExportSettings } from "@/components/sidebar-right/inspector/export-templates";
 import { handOffWords } from "@/components/publish/handoff";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "somoto";
-import { appRoute, projectRoute, useReturnHere } from "@/hooks/use-project-route";
+import { appRoute } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { clipLook } from "@/lib/clip-analytics";
 import { cx } from "@/lib/cva";
@@ -52,6 +53,7 @@ import { layoutAt } from "@/lib/clip-layouts";
 import { postLayout } from "@/lib/post-builder";
 import { KILL_SIZE, clipKills, clipTimeline, clock, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, type TrackHeard, hookMotionOf, hookVolumeOf, hookYOf, insideClip, killPlace, placeCaptionWords, restoreTimeline, soundOf, trimmed, type ClipEdit, type ClipTimeline } from "@/lib/clip-studio";
 import { preferredLayout, styledLook, type ClipLook } from "@/lib/clip-templates";
+import { needsVideo } from "@/lib/clip-uploads";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
@@ -69,10 +71,11 @@ import { isInputTarget } from "@/utils";
 import { SliderRow } from "@/components/ui/slider-row";
 import { unwrap } from "solid-js/store";
 
-import { clipExportSettings, clipProject, downloadClip, downloadOriginal } from "./clip-actions";
+import { clipProject, downloadClip, downloadOriginal } from "./clip-actions";
 import { CHAT_BOX, CHAT_STACK, KILLFEED_ID, TAG_ID, TEXT_BOX, killAnchor, captionLook, captionsDrawn, drawClip, drawClipChats, drawClipImages, drawClipTag, hookDrawn, hookLook, pictureAt, pictureCorner, textLook, useFont } from "./clip-canvas";
 import { addTextAt, editingText, setEditingText } from "./clip-text-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
+import { firstLook } from "./first-look";
 import { TAG_EXTENSION, tagPanelOpen } from "./clip-tag-tab";
 import { playHookSounds } from "./hook-sounds";
 import { playEffects, stopEffects } from "./effect-sounds";
@@ -95,7 +98,7 @@ import { ClipLanes, ClipMarks, KillPins } from "./clip-lanes";
 
 import type { StreamVideo } from "@/lib/stream-clips";
 
-type Busy = { kind: "schedule" | "download" | "open"; progress: number | null };
+type Busy = { kind: "schedule" | "download"; progress: number | null };
 
 /** What the page header shows and does for the open clip. */
 export type ClipActions = {
@@ -106,7 +109,6 @@ export type ClipActions = {
   schedule(): void;
   download(): void;
   downloadOriginal(): void;
-  openInEditor(): void;
 };
 
 type ClipEditorProps = {
@@ -118,6 +120,8 @@ type ClipEditorProps = {
   /** `gone` is the editor's own actions, cleared as it closes. */
   onActions(actions: ClipActions | null, gone?: ClipActions): void;
   onBack(): void;
+  /** Over the preview of a project without a video yet: the ways to give it one. */
+  empty?: JSX.Element;
 };
 
 type Stage = "preview" | "crop";
@@ -166,7 +170,6 @@ export function RemoveWatermark(props: { class?: string }) {
 
 export function ClipEditor(props: ClipEditorProps) {
   const navigate = useNavigate();
-  const returnHere = useReturnHere();
   let canvas!: HTMLCanvasElement;
   let player!: HTMLVideoElement;
   let low!: HTMLVideoElement;
@@ -176,9 +179,15 @@ export function ClipEditor(props: ClipEditorProps) {
   const [busy, setBusy] = createSignal<Busy | null>(null);
   /** Broadcast seconds dragged out on the frames. */
   const [selection, setSelection] = createSignal<Cut | null>(null);
+  /** A change made by hand rather than by looking or listening. */
+  const edit = (change: (clip: ClipEdit) => void) =>
+    props.update((clip) => {
+      change(clip);
+      clip.edited = true;
+    });
   const splits = () => props.clip.splits ?? [];
   const setSplits = (next: number[]) =>
-    props.update((clip) => {
+    edit((clip) => {
       if (next.length) clip.splits = [...next];
       else delete clip.splits;
     });
@@ -191,7 +200,9 @@ export function ClipEditor(props: ClipEditorProps) {
   // Opening another clip lets go of this one's downloads, so they don't hold up the next.
   const shut = new AbortController();
   onCleanup(() => shut.abort());
-  const opening = () => ({ id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end });
+  /** A project without a video: everything put on the clip can be set up, and nothing plays. The editor opens afresh once it has one. */
+  const empty = needsVideo(props.video, props.clip);
+  const opening = () => !empty && { id: props.clip.id, start: props.clip.range.start, end: props.clip.range.end };
   const [fetched, { refetch: fetchMediaAgain }] = createResource(opening, () => clipMedia(props.video, props.clip, shut.signal));
   const [fetchedPlay, { refetch: fetchPlayAgain }] = createResource(opening, () => clipPlay(props.video, props.clip, shut.signal));
   const fetchAgain = () => {
@@ -359,14 +370,14 @@ export function ClipEditor(props: ClipEditorProps) {
     if (editingPicture() === id) setEditingPicture(null);
     if (TEXT_BOX + editingText() === id) setEditingText(null);
     const before = structuredClone(unwrap({ tag: props.clip.tag, chats: props.clip.chats, images: props.clip.images, texts: props.clip.texts }));
-    props.update((clip) => {
+    edit((clip) => {
       if (id === TAG_ID) clip.tag = { ...clipTagOf(clip.tag), on: false };
       else if (id.startsWith(CHAT_BOX)) clip.chats = clip.chats?.filter((entry) => CHAT_BOX + entry.id !== id);
       else if (id.startsWith(TEXT_BOX)) clip.texts = clip.texts?.filter((entry) => TEXT_BOX + entry.id !== id);
       else clip.images = clip.images?.filter((entry) => entry.id !== id);
     });
     const restore = () =>
-      props.update((clip) => {
+      edit((clip) => {
         if (id === TAG_ID) clip.tag = before.tag;
         else if (id.startsWith(CHAT_BOX)) clip.chats = before.chats;
         else if (id.startsWith(TEXT_BOX)) clip.texts = before.texts;
@@ -510,7 +521,7 @@ export function ClipEditor(props: ClipEditorProps) {
       const y = Math.round((pivot.y / LAYOUT_HEIGHT) * 1000) / 1000;
       const place = killPlace(props.clip);
       if (place.size !== next || place.x !== x || place.y !== y)
-        props.update((clip) => {
+        edit((clip) => {
           if (clip.killfeed) Object.assign(clip.killfeed, { size: next, x, y });
         });
       return;
@@ -522,7 +533,7 @@ export function ClipEditor(props: ClipEditorProps) {
       // Pinned where it is, so it grows from its middle rather than from its place above the captions.
       const x = Math.round((middle.x / LAYOUT_WIDTH) * 1000) / 1000;
       const y = Math.round((middle.y / LAYOUT_HEIGHT) * 1000) / 1000;
-      props.update((clip) => {
+      edit((clip) => {
         if (id === TAG_ID) {
           // A tag often sits against an edge: the corner across from the one pulled stays put.
           const grown = next / size;
@@ -556,7 +567,7 @@ export function ClipEditor(props: ClipEditorProps) {
       const spot = Math.hypot(x - home.x, y - home.y) < 24 ? null : { x: Math.round((x / LAYOUT_WIDTH) * 1000) / 1000, y: Math.round((y / LAYOUT_HEIGHT) * 1000) / 1000 };
       const now = props.clip.camSpots?.[crop];
       if (spot ? now?.x !== spot.x || now?.y !== spot.y : now)
-        props.update((clip) => {
+        edit((clip) => {
           const { [crop]: _old, ...others } = clip.camSpots ?? {};
           const spots = spot ? { ...others, [crop]: spot } : others;
           if (Object.keys(spots).length) clip.camSpots = spots;
@@ -569,7 +580,7 @@ export function ClipEditor(props: ClipEditorProps) {
       // Back near where Auto puts it, it places itself again.
       const y = Math.abs(middle - movedHook.auto) < 16 ? null : Math.round(Math.min(0.95, Math.max(0.05, middle / LAYOUT_HEIGHT)) * 1000) / 1000;
       if (hookYOf(props.clip.hook) !== y)
-        props.update((clip) => {
+        edit((clip) => {
           clip.hook.y = y;
         });
       return;
@@ -580,9 +591,9 @@ export function ClipEditor(props: ClipEditorProps) {
       // Back near Auto, all of them follow the layout again; one back near the rest rejoins them.
       const y = snap !== null && Math.abs(middle - snap * LAYOUT_HEIGHT) < 16 ? null : Math.round(Math.min(0.95, Math.max(0.05, middle / LAYOUT_HEIGHT)) * 1000) / 1000;
       if (one) {
-        if (one.y !== (y ?? undefined)) props.update((clip) => placeCaptionWords(clip, one.from, one.to, (one.y = y ?? undefined)));
+        if (one.y !== (y ?? undefined)) edit((clip) => placeCaptionWords(clip, one.from, one.to, (one.y = y ?? undefined)));
       } else if (props.clip.captions.y !== y)
-        props.update((clip) => {
+        edit((clip) => {
           clip.captions.y = y;
         });
       return;
@@ -599,7 +610,7 @@ export function ClipEditor(props: ClipEditorProps) {
     const middle = at.x - dx;
     const x = Math.abs(middle - LAYOUT_WIDTH / 2) < 16 ? 0.5 : Math.min(1, Math.max(0, middle / LAYOUT_WIDTH));
     const y = Math.min(1, Math.max(0, (at.y - dy) / LAYOUT_HEIGHT));
-    props.update((clip) => {
+    edit((clip) => {
       if (id === KILLFEED_ID) {
         if (clip.killfeed) Object.assign(clip.killfeed, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
         return;
@@ -771,28 +782,31 @@ export function ClipEditor(props: ClipEditorProps) {
   createEffect(
     on(canPlay, (can) => {
       if (!can || props.clip.looked) return;
-      void findFacecam(playable(), false);
+      void lookFirst(playable()!);
     }),
   );
 
-  // Per clip, not per stream: streamers move their camera mid-stream.
-  async function findFacecam(loaded: (ClipPlay & { file?: File }) | undefined = playable(), byHand = true) {
+  async function lookFirst(loaded: ClipPlay & { file?: File }) {
+    setFinding(true);
+    props.update(await firstLook(props.video, props.clip, loaded));
+    setFinding(false);
+  }
+
+  async function findFacecam() {
+    const loaded: (ClipPlay & { file?: File }) | undefined = playable();
     if (!loaded) return;
     setFinding(true);
     try {
       const found = await findStreamLook(loaded.file ?? loaded.url, loaded.at(props.clip.start), loaded.at(props.clip.end), { category: props.video.game });
-      // A clip opened for the first time takes the new clips' template's layout; one looked at again keeps its own.
-      const wanted = byHand ? preferredLayout(props.clip, templateForNewClips()) : { layout: templateForNewClips()?.layout, crops: templateForNewClips()?.crops };
+      const wanted = preferredLayout(props.clip, templateForNewClips());
       const look = styledLook(found, wanted.layout, wanted.crops);
-      if (byHand) {
-        // Say what happened, and keep the layout someone chose when no one is there.
-        if (!found.crops.facecam && !found.crops.gameplay) {
-          toast(t("No facecam found"), { description: t("Drag the Facecam box onto it instead.") });
-          return;
-        }
-        toast(t("Facecam found"));
+      // Say what happened, and keep the layout someone chose when no one is there.
+      if (!found.crops.facecam && !found.crops.gameplay) {
+        toast(t("No facecam found"), { description: t("Drag the Facecam box onto it instead.") });
+        return;
       }
-      props.update((clip) => {
+      toast(t("Facecam found"));
+      edit((clip) => {
         clip.layout = look.layout;
         clip.crops = look.crops;
         if (look.picture) clip.picture = look.picture;
@@ -801,7 +815,7 @@ export function ClipEditor(props: ClipEditorProps) {
       });
     } catch (error) {
       console.warn("[clips] facecam not found", error);
-      if (byHand) toast.error(t("The facecam couldn't be looked for"), { description: (error as Error).message });
+      toast.error(t("The facecam couldn't be looked for"), { description: (error as Error).message });
       props.update((clip) => {
         clip.looked = true;
       });
@@ -813,7 +827,7 @@ export function ClipEditor(props: ClipEditorProps) {
   const trim = (start: number, end: number) => {
     const next = trimmed(props.clip, start, end);
     setSelection(null);
-    props.update((clip) => {
+    edit((clip) => {
       clip.start = next.start;
       clip.end = next.end;
     });
@@ -829,7 +843,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   const setCuts = (cuts: Cut[]) => {
     const at = toBroadcast(props.clip, time());
-    props.update((clip) => {
+    edit((clip) => {
       clip.cuts = cuts;
     });
     setSelection(null);
@@ -859,7 +873,7 @@ export function ClipEditor(props: ClipEditorProps) {
   const moveCut = (cut: Cut, next: Cut) => {
     const cuts = resizedCuts(props.clip, cut, next);
     if (!cuts) return false;
-    props.update((clip) => {
+    edit((clip) => {
       clip.cuts = cuts;
     });
     return true;
@@ -868,7 +882,7 @@ export function ClipEditor(props: ClipEditorProps) {
   const split = () => setSplits(liveSplits(props.clip, [...splits(), toBroadcast(props.clip, time())]));
   const addTextHere = () => {
     player.pause();
-    addTextAt(props.clip, props.update, toBroadcast(props.clip, time()));
+    addTextAt(props.clip, edit, toBroadcast(props.clip, time()));
   };
 
   /** A click moves the playhead, and picks the part it lands in when a split bounds it. */
@@ -947,7 +961,7 @@ export function ClipEditor(props: ClipEditorProps) {
     setFrom(list.slice(0, -1));
     travelling = true;
     try {
-      props.update((clip) => restoreTimeline(clip, to));
+      edit((clip) => restoreTimeline(clip, to));
     } finally {
       travelling = false;
     }
@@ -1021,7 +1035,7 @@ export function ClipEditor(props: ClipEditorProps) {
     if (next.join() === on.join()) return;
     try {
       let done = !props.clip.heard || on.includes(track);
-      props.update((clip) => {
+      edit((clip) => {
         if (!clip.heard) {
           clip.captions.tracks = next;
           delete clip.captions.track;
@@ -1084,6 +1098,7 @@ export function ClipEditor(props: ClipEditorProps) {
     else if ((event.key === "Delete" || event.key === "Backspace") && selection()) cutPicked();
     else if (event.key === "Escape" && chosenBox()) setChosenBox(null);
     else if (event.key === "Escape" && selection()) setSelection(null);
+    else if (empty && "xsio[]".includes(key)) return;
     else if (key === "x") cutPicked();
     else if (key === "s") split();
     else if (key === "t") addTextHere();
@@ -1138,7 +1153,7 @@ export function ClipEditor(props: ClipEditorProps) {
 
   // One clip_closed per clip opened, whether it's closed, swapped or the tab goes away; `outcome` is what was last made.
   const openedAt = performance.now();
-  let outcome: "none" | "downloaded" | "scheduled" | "editor" = "none";
+  let outcome: "none" | "downloaded" | "scheduled" = "none";
   let closed = false;
   const finished = (made: typeof outcome, event: string, extra?: Record<string, boolean>) => {
     outcome = made;
@@ -1191,13 +1206,6 @@ export function ClipEditor(props: ClipEditorProps) {
       finished("downloaded", "clip_downloaded", { original: true });
     });
 
-  const openInEditor = () =>
-    run("open", async (signal) => {
-      const made = await clipProject(props.video, props.clip, remember, signal, markSide);
-      finished("editor", "clip_opened_in_editor");
-      navigate(projectRoute(made.key), { state: returnHere() });
-    });
-
   const busyText = () => {
     const now = busy();
     if (!now) return "";
@@ -1205,12 +1213,12 @@ export function ClipEditor(props: ClipEditorProps) {
     return t("Making the clip…");
   };
 
-  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, downloadOriginal: original, openInEditor };
+  const actions: ClipActions = { clip: props.clip.id, busy, busyText, cancel: () => work?.abort(), schedule, download, downloadOriginal: original };
   props.onActions(actions);
   onCleanup(() => props.onActions(null, actions));
 
   const setCrop = (id: CropId, box: Box) =>
-    props.update((clip) => {
+    edit((clip) => {
       clip.crops = { ...clip.crops, [id]: box };
     });
   const cropping = () => stage() === "crop";
@@ -1218,7 +1226,7 @@ export function ClipEditor(props: ClipEditorProps) {
   // The clip and the app drawn around it, in hundredths of the width of the box holding both.
   const framed = createMemo(() => {
     const shown = preview();
-    const bounds = shown ? previewBounds(CLIP, shown) : CLIP;
+    const bounds = shown ? previewBounds(CLIP, shown, inPhone(shown, CLIP)) : CLIP;
     const scale = 100 / bounds.width;
     return {
       aspect: bounds.width / bounds.height,
@@ -1287,7 +1295,7 @@ export function ClipEditor(props: ClipEditorProps) {
                   variant="ghost"
                   class="h-7 px-2 text-xs"
                   onClick={() =>
-                    props.update((clip) => {
+                    edit((clip) => {
                       clip.crops = {};
                     })
                   }
@@ -1295,7 +1303,7 @@ export function ClipEditor(props: ClipEditorProps) {
                   {t("Reset")}
                 </Button>
               </Show>
-              <Button variant="ghost" class="h-7 gap-1.5 px-2 text-xs" disabled={finding()} onClick={() => void findFacecam()}>
+              <Button variant="ghost" class="h-7 gap-1.5 px-2 text-xs" disabled={finding() || empty} onClick={() => void findFacecam()}>
                 <Icon name={finding() ? "spinner-loader" : "scan-face"} class={finding() ? "size-3.5 animate-spin" : "size-3.5"} />
                 {finding() ? t("Looking…") : t("Find facecam")}
               </Button>
@@ -1319,7 +1327,7 @@ export function ClipEditor(props: ClipEditorProps) {
             }
           >
           <div
-            class="absolute overflow-hidden rounded-lg bg-black shadow-sm"
+            class={cx("absolute overflow-hidden bg-black", !inPhone(preview(), CLIP) && "rounded-lg shadow-sm")}
             style={{ left: cqw(framed().video.x), top: cqw(framed().video.y), width: cqw(framed().video.width), height: cqw(framed().video.height) }}
           >
             <video
@@ -1371,7 +1379,10 @@ export function ClipEditor(props: ClipEditorProps) {
                 else toggle();
               }}
             />
-            <Show when={!playable() || (fetched.loading && !settled(fetchedPlay)) || framing()}>
+            <Show when={empty}>
+              <div class="absolute inset-0 grid place-items-center">{props.empty}</div>
+            </Show>
+            <Show when={!empty && (!playable() || (fetched.loading && !settled(fetchedPlay)) || framing())}>
               <span class={cx("absolute inset-0 grid place-items-center overflow-hidden bg-black", !framing() && "pointer-events-none")}>
                 {/* The clip's first frame, from the stream's seek-bar pictures, until its own picture and layout are in. */}
                 <StoryboardThumb
@@ -1430,7 +1441,7 @@ export function ClipEditor(props: ClipEditorProps) {
           <Show when={preview()}>
             {(shown) => (
               <div class="pointer-events-none absolute inset-0 select-none" aria-hidden="true">
-                <PreviewScreen preview={shown()} video={framed().video} length={cqw} class="rounded-lg" />
+                <PreviewScreen preview={shown()} video={framed().video} length={cqw} class="rounded-lg" around="var(--plane-surface-2)" />
               </div>
             )}
           </Show>
@@ -1456,7 +1467,7 @@ export function ClipEditor(props: ClipEditorProps) {
                 <Scissors class={GLYPH} aria-hidden="true" />
                 <span class="max-md:sr-only">{t(CUT)}</span>
               </Button>
-              <Button variant="ghost" class={TOOL} title={t("Add text at the playhead (T)")} aria-label={t("Add text")} disabled={!ready()} onClick={addTextHere}>
+              <Button variant="ghost" class={TOOL} title={t("Add text at the playhead (T)")} aria-label={t("Add text")} disabled={!ready() && !empty} onClick={addTextHere}>
                 <LetterT class={GLYPH} aria-hidden="true" />
                 <span class="max-md:sr-only">{t("Text")}</span>
               </Button>
@@ -1559,7 +1570,7 @@ export function ClipEditor(props: ClipEditorProps) {
             start={props.clip.start}
             end={props.clip.end}
             at={playhead()}
-            frames={failed() ? [] : strip()}
+            frames={failed() || empty ? [] : strip()}
             framesAt={(times) => clipFramesAt(props.video, props.clip, times)}
             peaks={settled(fetchedPeaks)}
             words={heardWords()}
@@ -1574,8 +1585,8 @@ export function ClipEditor(props: ClipEditorProps) {
             onRestore={restore}
             onMoveCut={moveCut}
             api={(api) => setBar(() => api)}
-            above={(view) => <LayoutStrip view={view} clip={props.clip} splits={shownSplits()} at={playhead()} update={props.update} onSeek={seekTo} />}
-            lanes={(view) => <ClipLanes view={view} video={props.video} clip={props.clip} update={props.update} onSeek={seekTo} />}
+            above={(view) => <LayoutStrip view={view} clip={props.clip} splits={shownSplits()} at={playhead()} update={edit} onSeek={seekTo} />}
+            lanes={(view) => <ClipLanes view={view} video={props.video} clip={props.clip} update={edit} onSeek={seekTo} />}
             marks={(view) => <ClipMarks view={view} video={props.video} clip={props.clip} />}
             ruler={(view) => <KillPins view={view} clip={props.clip} />}
           />
@@ -1586,7 +1597,7 @@ export function ClipEditor(props: ClipEditorProps) {
         <ClipInspector
           video={props.video}
           clip={props.clip}
-          update={props.update}
+          update={edit}
           everyClip={props.everyClip}
           source={ready() ? player : null}
           at={playhead()}

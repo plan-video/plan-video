@@ -25,6 +25,7 @@ import { t } from "@/lib/i18n";
 import { CHAT_EXTENSION } from "./clip-chat-tab";
 import { openExtension, openedExtension } from "./clip-extensions";
 import { KILLFEED_EXTENSION } from "./clip-killfeed-tab";
+import { KillMark } from "./kill-mark";
 import { openAudioPage } from "./clip-audio-tab";
 import { inspectorTab, showInspectorTab } from "./clip-inspector";
 import { TAG_EXTENSION } from "./clip-tag-tab";
@@ -117,11 +118,11 @@ export function KillPins(props: { view: TrimView; clip: ClipEdit }) {
     <For each={killsOf(props.clip)}>
       {(kill) => (
         <span
-          class={cx("pointer-events-none absolute -bottom-1 grid size-3.5 -translate-x-1/2 place-items-center rounded-full bg-rose-500 text-white", kill.off && "opacity-40")}
+          class={cx("pointer-events-none absolute -bottom-1 -translate-x-1/2", kill.off && "opacity-40")}
           style={{ left: `${props.view.at(kill.at)}%` }}
           aria-hidden="true"
         >
-          <Crosshair class="size-2.5" stroke-width={3} />
+          <KillMark />
         </span>
       )}
     </For>

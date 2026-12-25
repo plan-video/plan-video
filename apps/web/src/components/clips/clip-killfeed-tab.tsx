@@ -163,8 +163,8 @@ export function KillfeedTab(props: TabProps) {
           {busy()
             ? t("Reading the video… {percent}%", { percent: Math.round((reading()?.progress ?? 0) * 100) })
             : props.clip.killfeed?.looked
-              ? t("Find kills again")
-              : t("Find kills in the video")}
+              ? t("Detect kills again")
+              : t("Auto-detect kills")}
         </span>
       </button>
 

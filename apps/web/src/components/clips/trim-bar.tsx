@@ -703,7 +703,7 @@ export function TrimBar(props: TrimBarProps) {
                   style={{ left: `${at(pillAt(picked()))}%` }}
                   onPointerDown={(event) => event.stopPropagation()}
                 >
-                  <Button class="gap-1 pl-1.5 shadow-md" title={t("Cut (X)")} onClick={() => props.onCut()}>
+                  <Button class="gap-1 pl-1.5" title={t("Cut (X)")} onClick={() => props.onCut()}>
                     <Scissors class="size-3.5" aria-hidden="true" />
                     {t("Cut {seconds} s", { seconds: (picked()[1] - picked()[0]).toFixed(1) })}
                   </Button>

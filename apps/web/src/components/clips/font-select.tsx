@@ -21,7 +21,7 @@ const WEB_FONTS = Object.keys(WebFonts);
 const ADD = "\u0000add";
 
 /** A face to set text in, each shown in itself: the person's own fonts first, then the web fonts, under a row that adds one from a file. */
-export function FontSelect(props: { value: TextFont; weight(font: TextFont): number; italic?: boolean; onChange(font: TextFont): void; onOpen?(): void }) {
+export function FontSelect(props: { value: TextFont; weight(font: TextFont): number; italic?: boolean; class?: string; /** Without the outline, among the editor's filled controls. */ plain?: boolean; onChange(font: TextFont): void; onOpen?(): void }) {
   // A font from another device isn't in the list here, but stays the one shown.
   const options = createMemo(() => [ADD, ...new Set([...ownFonts(), props.value, ...WEB_FONTS])]);
   const face = (font: TextFont) => ({ "font-family": `"${font}", Inter`, "font-weight": String(props.weight(font)), "font-style": props.italic ? "italic" : "normal" });
@@ -31,6 +31,7 @@ export function FontSelect(props: { value: TextFont; weight(font: TextFont): num
     });
   return (
     <Select<TextFont>
+      class={props.class}
       options={options()}
       value={props.value}
       onChange={(font) => {
@@ -60,7 +61,7 @@ export function FontSelect(props: { value: TextFont; weight(font: TextFont): num
         )
       }
     >
-      <SelectTrigger aria-label={t("Font")} class="border border-(--border-input) focus-ring">
+      <SelectTrigger aria-label={t("Font")} class={props.plain ? undefined : "border border-(--border-input) focus-ring"}>
         <SelectValue<TextFont>>{(state) => <span style={face(state.selectedOption())}>{state.selectedOption()}</span>}</SelectValue>
       </SelectTrigger>
       <SelectPortal>
