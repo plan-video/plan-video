@@ -13,7 +13,7 @@ Everything that needs a secret runs on your server as a small Node.js service. E
 | `linkedin` | 8795 | `/api/linkedin` | Starts LinkedIn sign-ins |
 | `x` | 8797 | `/api/x/` | Starts X sign-ins |
 | `mcp` | 8791 | `/mcp` | The MCP server AI agents connect to |
-| `agent` | 8796 | `/api/agent` | The dashboard's Assistant and the editor's caption tools, with Claude |
+| `agent` | 8796 | `/api/agent` | The Assistant in the dashboard and the editor, and the editor's caption tools, with Claude |
 | `transcribe` | 8792 | `/api/transcribe` | Auto-captions and voiceovers, with ElevenLabs speech-to-text and text-to-speech; Clip Studio's listening with Whisper on DeepInfra, when its key is set |
 | `twitch` | 8801 | `/api/twitch/` | Clip Studio's live chat bot: clips on Twitch when chat types a command, and replies. See [Twitch app](/docs/twitch-app). |
 | `billing` | 8799 | `/api/billing/` | Paid plans, with Stripe |

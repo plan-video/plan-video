@@ -2,32 +2,152 @@ plan.video's video editor runs in your browser, with nothing to install. It need
 
 ## Projects
 
-Your videos live under **Projects** in the dashboard. Click **New project** to start one, and sort them into folders with **New folder**. A project you delete stays in **Trash** for 30 days, and **Restore** brings it back.
+Your videos live in [Clip Studio](/docs/clip-studio), under **Projects**. Click **New project** to start one, and sort them into the folders on the left, or make your own with **+** beside **Folders**. A project you delete stays in **Trash** for 30 days, and **Restore** brings it back.
+
+A clip from [Clip Studio](/docs/clip-studio) opens in this same editor, with its layout, title and captions already on it. **Clip Studio** at the top left takes you back to your clips.
+
+## Around the editor
+
+- **At the top:** where the video is kept and its name (click the name to change it), the four pages of tools, **Export** and **Schedule post**.
+- **On the left:** **Properties** of what's selected, and the **Library** of things to add. In **Media**, your project's **Files** are here too. Each page opens the one that suits it.
+- **In the middle:** the tools of the page you're on: **Media**, **Text & captions**, **Effects** or **Audio**.
+- **On the right:** the preview. Under it are loop, play with buttons to go to the start and the end, a phone button that shows the video [the way each network does](#see-it-on-each-network) once there's something to show, and [**Assistant**](#assistant). A wide video gets its preview above the timeline instead.
+- **At the bottom:** the timeline. **Add** above it puts something new in at the playhead.
 
 ## Add to your video
 
-A new project opens on **Drop media here**. Drop a video onto it, click **Import media**, or choose **Start with an empty scene** to begin with text or shapes.
+A new project opens on **Media**, on **Twitch clips**. One with a clip from your stream in it opens on **Stream clips**. Drop a video onto it, or click **Import media** in **Files** on the left. **Files** lists your project's files, and **Import** there brings in more, from your computer or your [media library](/docs/media-library). Move the mouse across a video to skim through it. Drag a file onto the timeline or the canvas, or hover it and click **+** to add it at the playhead. A check on a file or clip means it's in your video already.
 
-The tabs on the editor's rail hold what you can add:
+| Page | Tab | What's in it |
+| --- | --- | --- |
+| **Media** | **Stream clips** | The clips [Clip Studio](/docs/clip-studio) found in your latest stream, best first. Choose another stream at the top. Click a clip to watch it large, and **Add to timeline** there, or **+** on the clip, adds it at the playhead. |
+| **Media** | **Twitch clips** | The most watched clips on Twitch. Choose a category, a time and a language, or start typing a streamer's name and pick them from the list to see only theirs. Click a clip to watch it large, and **Add to timeline** there, or **+** on the clip, adds it at the playhead. Each search shows up to 100 clips. Ask the streamer before you post someone else's clip. |
+| **Text & captions** | **Captions** | **Auto-caption the whole video** writes captions from the speech, and then everything said is listed here: click a line to go to it, or search for a word. See [Captions](/docs/captions). |
+| **Text & captions** | **Caption styles** | Click one to put it on your video's captions, or to pick it before you make them. |
+| **Text & captions** | **Hook** | The big words over the first seconds of the video. Type what it says and click a style: a new hook goes in at the start, and one that's there changes its look. **Create a style** makes [one of your own](/docs/captions#your-own-styles). **Comes in** picks how it arrives, and **Drop** can play a swish and a whoosh. Its color, font, size and place are in **Properties**. **Camera** moves the picture behind the words. See [Hook camera](#hook-camera). |
+| **Text & captions** | **Text** | **Add a text box** and **Add a big title** put words on the video at the playhead. Or click a style to add words in that look: many float, pulse, wiggle or flicker for as long as the text is on screen. |
+| **Effects** | **Effects** | Ten, in **Moments** and **Looks**: **Flash**, **Glitch**, **Glow**, **Vignette** and more. With nothing selected they go on the whole picture, a facecam and its gameplay together. Select a clip first to put one on that clip only. Point at one to see it on your own video, and click to add it. Its settings then show in **Properties**. |
+| **Effects** | **Transitions** | Sixteen, in **Basic**, **Movement**, **Zoom** and **Stylized**: **Dissolve**, **Whip**, **Light leak**, **Glitch** and more, on a clip, between two clips or on every cut. Click one to add it to the selected clip, or to the clip under the playhead (with its facecam, if it has one). Point at one to see it on your own video first. |
+| **Effects** | **Color** | The colors of the selected clip, or of the one at the playhead. **Looks** has ready-made ones and your saved grades, drawn on your own picture. **Adjust** has exposure, contrast, temperature and more, and **Wheels** tint the shadows, midtones and highlights. The eye hides the grade so you can compare. |
+| **Effects** | **Animate** | Nine camera moves: **Auto zoom**, **Handheld**, **Slow motion**, **Motion blur** and more. They move the whole picture, or only the clip you select. **Slow motion** always keeps a facecam in step with its gameplay. Point at one to see it on your own video, and click to add it. Select a text, picture or clip to also choose how it comes in and goes out. **Motion blur** blurs along the movement, like a camera shutter: the clip's own (a zoom, a shake, a slide in) and what moves inside the footage (fast pans and flicks, a car crossing the shot). Still parts such as a game's HUD stay sharp. It needs a browser with WebGL2, which every current one has. |
+| **Audio** | **Music** | Paste a YouTube or SoundCloud link to a song (up to 15 minutes, once you're signed in), or upload or drop in your own files. Every song you add stays here on this device, for all your projects: click one to hear it, and **+** to add it from the playhead to the end of the video, quiet enough to talk over and with a fade out. The bin next to its name takes it off the list. Only use music you're allowed to: networks can mute a post with music they recognise. |
+| **Audio** | **Sound effects** | Click one to hear it, and **+** to add it at the playhead. |
+| **Audio** | **Voiceover** | Type what a voice should say, tap a voice to hear it, and click **Add at the playhead**. The voice goes on the timeline as an audio clip, and **Add captions** shows its words as it speaks. If the video has captions already, **Redo captions** in **Text & captions** → **Captions** adds the voiceover's words to them. |
+| **Audio** | **Mix** | How loud everything plays: **Original audio** is your videos' own sound, and every sound you added is listed under it. **Reduce noise** takes out hum and hiss, and **Even out loudness** makes your videos as loud as others. Both work on files up to 10 minutes long. |
 
-| Tab | What's in it |
-| --- | --- |
-| **Assets** | Your project's files. **Add media** brings in more, and **From library** uses your [media library](/docs/media-library). Drag a file onto the timeline or the canvas, or hover it and click **+** to add it at the playhead. |
-| **Text** | **Add a text box**, or a ready-made style. Many styles move: they float, pulse, wiggle or flicker for as long as the text is on screen. Hover a style to see it move. |
-| **Captions** | Caption styles that play as you look at them. Pick one, then **Generate captions** writes captions from the scene's speech. See [Captions](/docs/captions). |
-| **Voiceover** | Type what a voice should say, tap a voice to hear it, and click **Add at the playhead**. The voice goes on the timeline as an audio clip, and **Add captions** shows its words as it speaks. If the scene has captions already, **Redo captions** in the **Captions** tab adds the voiceover's words to them. |
-| **Transitions** | Sixteen, in **Basic**, **Movement**, **Zoom** and **Stylized**: **Dissolve**, **Whip**, **Light leak**, **Glitch** and more, on a clip, between two clips or on every cut. Click one to add it to the selected clip, or to the clip under the playhead. Hover one to see it play. |
-| **Effects** | Nineteen, in **Camera**, **Moments** and **Looks**: **Auto zoom**, **Handheld**, **Motion blur**, **Glitch**, **Glow**, **Vignette** and more, for the selected clip or the one at the playhead. Its settings then show in the inspector. **Motion blur** blurs along the movement, like a camera shutter: the clip's own (a zoom, a shake, a slide in) and what moves inside the footage (fast pans and flicks, a car crossing the shot). Still parts such as a game's HUD stay sharp. It needs a browser with WebGL2, which every current one has. |
-| **Layout** | Scene sizes like **Short-form 9:16** and **Square video 1:1** |
-| **Extensions** | Add-ons like **Progress bar**, **Killfeed** and **Chat** |
+### The library
 
-In the **Valorant** killfeed, **Find kills in the video** reads the killfeed in the top right of your clip and lists your kills and deaths, with the player names, agents, weapon and headshots it shows. Click a kill to change it; rename yourself once and every kill follows. To show only the agents, set **Names** to **Agents** under **More options**. **Add kills where they happen** then puts each one on the frame it came in on. It works on clips where Valorant's own killfeed is visible, such as full-screen recordings. In every killfeed, **Effects** under **More options** has **Vibrate**, which keeps each kill shaking slightly, **Shine**, which runs a line of light across each kill once as it lands, and **Kill flash**, which flashes the picture white for a split second as each of your kills comes in, under the killfeed (your deaths don't flash).
+Open **Library** on the left to add something ready-made. Click a picture to put it at the playhead.
 
-**Chat** draws messages the way they look in **Twitch** chat or in **TikTok LIVE** comments. Type a username and a message, pick a name color and badges, or add your own badge with **+**. On TikTok you can also add a profile picture. Add up to seven messages, and they come in one second apart, under each other. Drag them onto the video, or click **Add to scene** to put them at the playhead. **More options** turns the background off or changes the animation.
+- **Layouts:** **Arrange** splits the picture into gameplay and facecam, and looks for the facecam for you. See [Facecam and gameplay](#facecam-and-gameplay). **Size** has frame sizes like **Short-form 9:16** and **Square video 1:1**.
+- **Templates:** the looks you saved, to put on another video in one click. See [Templates](#templates).
+- **Games:** Valorant and Deadlock characters, and **Killfeeds**.
+- **Social stickers:** your name with a network's logo, animated or still. See [Social stickers](#social-stickers).
+- **Emojis**.
+- **Overlays** such as **Progress bar**.
+- **Chat message**, the button at the bottom of the list: chat messages and comments you write yourself, drawn the way Twitch, YouTube, TikTok and other apps show them. See [Chats and comments](#chats-and-comments).
+
+Search at the top looks through everything but the layouts and templates. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.
+
+### On the timeline
+
+The buttons above the timeline cut and add without leaving it. **Split** cuts the clip in two at the playhead, and **Delete** removes what's selected. **Add** puts a **Text**, a **Shape**, a **Solid color** over the whole frame or an **Adjustment layer** at the playhead, or an **Empty layer** on top. **Record** records your voice from the playhead as the video plays; press **Stop**, or let the video end. To cut away everything before or after the playhead, right-click a clip. **More options**, on the right, turns **Snap** and **Close gaps** on or off.
+
+With **Close gaps** on, deleting a clip from the middle of the video moves everything after it up, so no black hole is left. Captions, text and sounds that sat only on that clip go with it, while the hook stays and the music plays on. Turn it off to delete clips without moving anything else.
+
+A project opens with the whole video in view. Use the slider at the right to zoom in, and **Fit** to see all of it again.
+
+### Hook camera
+
+Open **Text & captions** → **Hook** and pick how the picture moves while the hook's words are up. It plays from the start so you can see it, and the words stay still.
+
+- **Push in:** a slow zoom that cuts back to the whole picture as the words go.
+- **Punch in:** two hard cuts closer, then back.
+- **Pull out:** starts close, then glides out to the whole picture.
+
+It closes in on your face when the layout gives the facecam its own part of the screen, such as **Split**, and the gameplay stays as it is. Without one it closes in on the middle. **None** keeps the picture still.
+
+### Facecam and gameplay
+
+Add a landscape video with a facecam to a vertical project, and a small note offers to split the screen between the two. Click **Split screen**, or leave it and nothing changes.
+
+To choose what each part shows, pick a layout in **Library** → **Layouts**, or select the video and click **Adjust framing** in **Properties**. The whole video opens with a **Facecam** box and a **Gameplay** box where they are now, and the finished picture beside it. Each box shows exactly what ends up in the video. Drag or resize a box, or click the layout's name at the top to pick another one, then click **Apply layout**. Boxes snap into line unless you hold `Alt` (`Option` on a Mac). The bar under the video has the controls for the part you pick: **Find facecam** puts the box on the camera for you, the menu beside it changes the shape, and the bin takes the part out. Click its name again to bring it back. Going on to another tool keeps what you changed; **Cancel** drops it.
+
+A few to start from:
+
+- **Split** puts the camera over the game, and **Corner facecam** or **Corner circle** sets it on a full-screen game.
+- **Whole game** shows the game uncropped under the camera, so nothing at its sides is lost.
+- **Reaction** puts the whole video on top and your camera under it.
+- **Podcast** stacks two people, for a call or an interview.
+- **Facecam only** fills the frame with the camera, for a part where you're just talking.
+
+To move a camera that floats over the gameplay, such as the one in **Circle facecam**, drag it on the preview. It stays there for the whole video, also where you cut it.
+
+### Killfeeds
+
+In the **Valorant** killfeed, **Auto-detect kills** reads the killfeed in the top right of your clip and lists your kills and deaths, with the player names, agents, weapon and headshots it shows. Click a kill to change it; rename yourself once and every kill follows. To show only the agents, set **Names** to **Agents** under **More options**. **Add kills where they happen** then puts each one on the frame it came in on. It works on clips where Valorant's own killfeed is visible, such as full-screen recordings. In every killfeed, **Effects** under **More options** has **Vibrate**, which keeps each kill shaking slightly, **Shine**, which runs a line of light across each kill once as it lands, and **Kill flash**, which flashes the picture white for a split second as each of your kills comes in, under the killfeed (your deaths don't flash).
+
+### Social stickers
+
+Show viewers where to find you: open **Social stickers** in the library, type your name and pick a network. Every sticker is drawn with them: name tags, follow and subscribe buttons, profile cards, link lists and more. Point at one to see it move, and click it to put it at the playhead.
+
+- **Networks:** Twitch, YouTube, Kick, TikTok, Instagram, X, Facebook, Threads, Discord, Bluesky, Pinterest and LinkedIn. Pick several and their logos stand side by side.
+- **Name:** it starts as the name of your own channel or a connected account, when there is one. What you type is kept for the workspace.
+- **Animated:** it comes in, stays and leaves again in five seconds, or sooner when the video ends before that.
+- **Still:** it doesn't move and stays until the video ends, to keep your name up all the way through. Drag its ends on the timeline to change when it shows.
+- **Place and size:** drag it anywhere on the video, or pull a corner to resize it.
+
+To change the name on a sticker that's on your video already, delete it and add it again.
+
+### Chats and comments
+
+**Chat message** at the bottom of the library's list draws messages and comments the way each app shows them, so you can put a viewer's reaction on your video:
+
+- **Chat:** Twitch, Kick, YouTube live chat, TikTok LIVE and Discord.
+- **Comments:** YouTube, TikTok, Instagram, and replies on X.
+
+Pick an app with the icons at the top, type a username and what they say, and the preview at the top shows it as you type. Depending on the app you can also pick a name color and badges, add your own badge with **+**, add a profile picture, or set the likes, replies and time. **+** under the preview adds another message, up to seven, and in Discord and comments it can reply to the one above. Switching to another app keeps what you wrote, so you can try it in each.
+
+Click **Add to video** to put it at the playhead, or drag it onto the video. Chat messages come in one second apart, under each other, each on its own layer. Comments, Discord messages and a **Chat box** go on as one picture. **More options** has the light theme, the background, the width and the animation. To change the words after adding, change them in **Chat message**, add it again and delete the old one.
+
+### Templates
+
+Save how a video looks once, and put it on the next one in one click. A template keeps the layout, the caption style, the hook, its camera move and your social sticker. It doesn't keep the footage, what the captions say, or your cuts.
+
+- **Save one:** open **Library** → **Templates** and click **Save this video's look**, or choose **Save as template** in the project menu. Give it the name of one you have to replace that one.
+- **Use one:** click it. The layout looks for the facecam in the new video for you, and if it finds none, the layout stays as it was. If the video has no captions yet, they get the template's style when you add them.
+- **Rename or delete one:** click **⋯** next to its name.
+
+A video that has a hook keeps its words and takes the template's style. One without gets the template's words, for you to change. **Undo** takes a whole template off again.
+
+## Find anything
+
+Click **Search** at the top of the editor, or press <kbd>⌘</kbd> <kbd>K</kbd> or <kbd>⌘</kbd> <kbd>F</kbd> (Ctrl on Windows), and type what you're looking for. You don't need its exact name: "transparent" finds **Opacity**.
+
+- **Settings:** picking one selects a layer that has it, opens the panel it's in and points it out.
+- **Actions, panels and preferences:** split, add a text box, export, open **Transitions**, switch the theme or show the safe zone. Each shows its shortcut, or whether it's on.
+- **Effects, transitions, animations, looks, caption and text styles, hook camera moves, layouts, your templates, sound effects and emojis:** picking one uses it straight away.
+- **What's in this video:** its layers and files, and, once it has captions, the words said in it.
+
+Press <kbd>↵</kbd> to use the first result, or <kbd>↑</kbd> <kbd>↓</kbd> to choose another. With **Premiere Pro** keys, <kbd>⌘</kbd> <kbd>K</kbd> still splits, so use <kbd>⌘</kbd> <kbd>F</kbd>.
+
+## Assistant
+
+Click **Assistant** under the preview and the chat opens to the right of it. Type what you want in your own words. It makes the edit for you, or answers your question.
+
+- **Ask for an edit:** "cut the long pauses", "add captions in yellow", "zoom in when I say best wave", "put a title at the start", "make it square for Instagram". It can cut, trim, move and split clips, add text, captions, effects, hook camera moves, transitions, social stickers and your project's files, and change color, sound and size.
+- **Ask a question:** about your video, or how something in plan.video works.
+- **"This" and "here"** mean what you've selected, or what's at the playhead. The box shows the name of what's selected.
+
+Don't like what it did? **Undo** under its answer takes all of it back at once, until you change something else. **Stop** ends what it's doing.
+
+Your chats are saved. Open a project again and its last chat is there to carry on. The clock at the top of the chat, **Earlier chats**, lists the others, from this project and your other ones: click one to open it, or point at it and click the bin to delete it. **New chat** starts over, but the Assistant still remembers what you said in earlier chats. Tell it once how you like your titles, or ask for "captions like last time". It forgets a chat when you delete it.
+
+It can't export, post, record a voice, or make new pictures or music. Captions it adds count towards your [monthly captions](/docs/captions). Your 100 newest chats are kept, counting the ones in the dashboard's [Assistant](/docs/assistant), and only you can see them. It shares its daily limit with the dashboard's [Assistant](/docs/assistant#limits). To answer, it sends Anthropic what you type, what was said in earlier chats, what's on your timeline, what's said if there are captions, and a few still pictures of the video when it needs to look.
 
 ## Change what's selected
 
-Select something, and the inspector shows what it can do:
+Select something, and **Properties** shows what it can do:
 
 - **Position, size, speed and volume**, with a keyframe control on the rows that can change over time.
 - **Add animation**, **Add effect**, **Add mask** and **Add transition**. The animations under **Loop**, like **Float** and **Pulse**, repeat from the clip's start to its end.
@@ -35,21 +155,26 @@ Select something, and the inspector shows what it can do:
 - **Font**, for text: the web fonts, your installed fonts once you allow it, and **Your fonts**, where **Add a font…** adds one from a file (see [Preferences](/docs/preferences#your-fonts)).
 - **Captions**, with their own tools. See [Captions](/docs/captions) and [Cut the transcript](/docs/cut-the-transcript).
 
-Looking for one setting? Click the search icon at the top of the inspector and type its name, like "opacity" or "volume". Only the matching sections stay.
+Looking for one setting? Click the search icon at the top of **Properties** and type its name, like "opacity" or "volume". Only the matching sections stay.
 
-A bar at the bottom of the canvas changes with your selection too: **Auto-Captions**, **Remove background** and **Fit scene to video**. Undo and redo sit in the timeline's bar, next to the tools.
+**Source** has what you can do to the file itself: **Remove background** for a picture, and **Fit frame to video**, which gives the frame the video's own size.
 
 ## Adjustment layers
 
-An adjustment layer puts effects on every clip under it, for as long as it lasts. Click **Add adjustment layer** at the top of the **Effects** tab, or in **Timeline options** in the timeline's bar. It goes on the top row from the playhead, five seconds long. Drag its ends to change how long it lasts. It changes every row below it and leaves the rows above it alone: to choose which, drag it up or down onto another row. While it's selected, the part of each clip it changes is shaded on the timeline, and its bar lists what's on it.
+An adjustment layer puts effects on every clip under it, for as long as it lasts. Click **Add** → **Adjustment layer** above the timeline. It goes on the top row from the playhead, five seconds long. Drag its ends to change how long it lasts. It changes every row below it and leaves the rows above it alone: to choose which, drag it up or down onto another row. While it's selected, the part of each clip it changes is shaded on the timeline, and its bar lists what's on it.
 
-With it selected, pick effects in the **Effects** tab and they go on the layer. Looks like **Glow** and **Black and white** show in the inspector under **Effects**. Moves like **Shake** and **Zoom in**, and overlays like **Flash**, **Vignette** and **Light leak**, go inside it: click the arrow on its row to see them, the way you open a group. Add as many as you like. Everything on the layer moves and stops with it. **Slow motion** changes the clip itself, so it stays on the clip. The inspector also has **Add color grade**, and the layer's position, size and rotation, with keyframes. To take an effect off, select it and press <kbd>Delete</kbd>. Deleting the layer deletes everything inside it too.
+With it selected, pick effects in **Effects** and they go on the layer. Looks like **Glow** and **Black and white** show in **Properties** under **Effects**. Moves like **Shake** and **Zoom in**, and overlays like **Flash**, **Vignette** and **Light leak**, go inside it: click the arrow on its row to see them, the way you open a group. Add as many as you like. Everything on the layer moves and stops with it. **Slow motion** changes the clip itself, so it stays on the clip. **Properties** also has **Add color grade**, and the layer's position, size and rotation, with keyframes. To take an effect off, select it and press <kbd>Delete</kbd>. Deleting the layer deletes everything inside it too.
 
 ## See it on each network
 
-The phone button next to the zoom shows your scene the way a network shows it. **Full screen** has **TikTok**, **Instagram Reels**, **Instagram Stories**, **YouTube Shorts** and **Facebook Reels**. **In the feed** has a YouTube player and a post on Facebook, X, Threads, LinkedIn, Bluesky or Pinterest. The app's buttons, name and caption sit over your video, and a dashed line marks the safe zone: keep text and faces inside it so nothing covers them. Choose **Safe zone** in the same menu to hide the line, or show it again. A video that's the wrong shape for the app shows with the black bars it would get.
+Click the phone button under the preview and pick a network to see your video the way it shows it, on an iPhone with the network's own buttons, name and caption over it. It's also in the logo's menu at the top left, under **View** → **Preview on a network**.
 
-You can keep editing while it's on. Choose **Turn off preview** to hide it. Nothing is added to your video.
+Your video's shape decides the rest. An upright video shows as a Short on **YouTube** and a Reel on **Facebook**; a wide one shows in YouTube's player, or as a post. A wide video in a feed shows without the phone, so it stays big enough to edit. A tall phone zooms an upright video in a little to fill the screen, so a thin strip on each side is cut off, like in YouTube Shorts. A video that's the wrong shape for the app shows with the black bars it would get.
+
+- **Safe zone** draws a dashed line that's clear of every button: keep text and faces inside it. Without a network picked, it's clear of all of them at once.
+- **Scroll the feed** shows how your video feels to someone scrolling. The phone starts on another video: scroll over it, drag it or press the down arrow, and yours comes up and plays from the start. Scroll on to leave it, or back to see it again. The safe zone is hidden meanwhile, until you turn it on.
+
+You can keep editing while it's on. Choose **Turn off** in the same menu to hide it. Nothing is added to your video.
 
 ## Post or save it
 
@@ -58,7 +183,8 @@ You can keep editing while it's on. Choose **Turn off preview** to hide it. Noth
 
 ## Find your way around
 
-A scene's name shows over the canvas while you point at the scene. To keep the names up, open the menu at the top of the rail and choose **View** → **Always show scene names**. For a quieter timeline, open **Timeline options** in the timeline's bar and turn on **Simple clips**: each clip becomes a plain coloured bar with its name, without pictures or waveforms.
+The preview always shows the whole video. To look closer, pinch on a trackpad, press <kbd>⌘</kbd> <kbd>+</kbd> and <kbd>⌘</kbd> <kbd>-</kbd>, or use **View** in the logo's menu, then scroll to move around. <kbd>⌘</kbd> <kbd>1</kbd> shows all of it again. A layer you drag past the edge of the video stays in it, and the part outside isn't shown. An older project with several scenes keeps a tab for each above the timeline, and the preview shows the one you have open.
 
+For a quieter timeline, open **More options** above it and turn on **Hide pictures and waveforms**: each clip becomes a plain coloured bar with its name.
 
-Press <kbd>⌘</kbd> <kbd>Z</kbd> to undo, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> to redo, and <kbd>⌘</kbd> <kbd>B</kbd> to split at the playhead. The pieces of a split clip share a row: drag one in front of another and the others move along to make room. Drag a clip, or several selected ones, up or down to put them on another row; a line shows where they will land, and they keep their order and their times. The menu at the top of the rail lists every shortcut under **Keybinds**, and **Help** → **Take the tour** walks you through the editor. To move and resize the editor's sections, see [Editor layout](/docs/preferences#editor-layout).
+Press <kbd>⌘</kbd> <kbd>Z</kbd> to undo, <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd> to redo, and <kbd>⌘</kbd> <kbd>B</kbd> to split at the playhead. The pieces of a split clip share a row: drag one in front of another and the others move along to make room. Drag a clip, or several selected ones, up or down to put them on another row; a line shows where they will land, and they keep their order and their times. The logo's menu lists every shortcut under **Keybinds**, and **Help** → **Take the tour** walks you through the editor. To move and resize the editor's sections, see [Editor layout](/docs/preferences#editor-layout).

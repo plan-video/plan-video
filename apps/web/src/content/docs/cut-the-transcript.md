@@ -1,4 +1,4 @@
-Edit your video by editing its words. Once your video has captions, select them and find **Transcript** in the inspector.
+Edit your video by editing its words. Once your video has captions, select them and find **Transcript** in **Properties**.
 
 ## Remove pauses
 
