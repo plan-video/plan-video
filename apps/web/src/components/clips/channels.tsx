@@ -352,7 +352,7 @@ export function StreamThumb(props: { item: Pick<ChannelStream, "thumb" | "source
 
 export { CardAction };
 
-/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found, so it steps back behind the ones still to do. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
+/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found or its videos made, so it steps back behind the ones still to do, with `doneIcon` (a tick) by its badge. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
 export function ChannelCard(props: {
   item: ChannelStream;
   detail: JSX.Element[];
@@ -361,6 +361,7 @@ export function ChannelCard(props: {
   accent?: boolean;
   live?: boolean;
   done?: boolean;
+  doneIcon?: "confirm-check" | "eye-off";
   corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
   list: boolean;
   active?: boolean;
@@ -399,7 +400,7 @@ export function ChannelCard(props: {
                 )}
               >
                 <Show when={props.done && !props.live}>
-                  <Icon name="confirm-check" class="size-3 text-[#b0ec9c]" />
+                  <Icon name={props.doneIcon ?? "confirm-check"} class={cx("size-3", props.doneIcon !== "eye-off" && "text-[#b0ec9c]")} />
                 </Show>
                 {props.badge}
               </span>
@@ -433,7 +434,7 @@ export function ChannelCard(props: {
               <span class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />
             </Show>
             <Show when={props.done && !props.live}>
-              <Icon name="confirm-check" class="mr-1 inline-block size-3 align-[-2px]" />
+              <Icon name={props.doneIcon ?? "confirm-check"} class="mr-1 inline-block size-3 align-[-2px]" />
             </Show>
             <span class={props.live ? "text-destructive" : undefined}>{props.badge}</span>
             {props.badge && props.item.game ? " · " : ""}

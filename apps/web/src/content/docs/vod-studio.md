@@ -16,7 +16,7 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Publish a stream
 
-**Streams** lists the channel's past broadcasts on Twitch. Each card says what's waiting in it, such as **2 to publish**, and warns you when Twitch is about to delete the stream. Press one to open it: the stream plays with its timeline under it, and its **Videos**, **Moments** and **Chat** are on the right. To go to another stream, press the open one's name at the top: the ones that need you come first, and **All streams** goes back to the cards.
+**Streams** lists the channel's past broadcasts on Twitch. Each card says what's waiting in it, such as **2 to publish**, and warns you when Twitch is about to delete the stream. A stream you're done with is darker, with a tick and how many videos you made of it, or **Dismissed** if you didn't want any. Press one to open it: the stream plays with its timeline under it, and its **Videos**, **Moments** and **Chat** are on the right. To go to another stream, press the open one's name at the top: the ones that need you come first, and **All streams** goes back to the cards.
 
 A stream that hasn't been split yet starts with **Split this stream** (see [Split and cut a stream](#split-and-cut-a-stream)). Once it has videos, point at one to play it, or press it to open it. Move away from the list and what you had open plays on. **Publish** opens it in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 

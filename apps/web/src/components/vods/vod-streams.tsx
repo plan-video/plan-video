@@ -7,6 +7,7 @@ import { For, Match, Show, Switch, createMemo, mapArray, untrack, type JSX, type
 import Film from "lucide-solid/icons/film";
 
 import { CARD_GRID, ChannelCard, viewCount } from "@/components/clips/channels";
+import { Icon } from "@/components/dashboard/dashboard-icon";
 import { StreamCardsSkeleton } from "@/components/dashboard/page-skeleton";
 import { MediaNotice } from "@/components/sidebar-left/media-tile";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { clockOf, daysLeft, momentsLeft, type TwitchBroadcast, type TwitchChanne
 import { countParts, streamRows, type StreamRow } from "@/lib/vod-workspace";
 
 import { createHearingLeft, heardShare } from "./vod-moments";
+import { statusOf } from "./vod-parts";
 import { agoOf, dayName, useVods } from "./vod-shared";
 
 /** Twitch deletes a stream this soon, in days: from here on its row says so. */
@@ -37,7 +39,12 @@ export function createStreamRows(listing: Listing) {
 /** By id, so a refresh doesn't make every row again. */
 const createStreamIds = (rows: () => StreamRow[]) => createMemo(() => rows().map((row) => row.vod), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
 
-/** Where a stream is up to, in a few words: `strong` when it wants something of the person. */
+/** `strong`: it wants something of the person. `done`: nothing is left to do in it, its videos `made` or all `dismissed`. */
+type Note = { text: string; strong: boolean; done?: "made" | "dismissed" };
+
+const DONE_ICON = { made: "confirm-check", dismissed: "eye-off" } as const;
+
+/** Where a stream is up to, in a few words. */
 function createNote(vod: string) {
   const vods = useVods();
   const heard = createMemo(() => vods.streams().find((one) => one.vod === vod && one.channel_id === vods.channel()?.id));
@@ -46,20 +53,25 @@ function createNote(vod: string) {
     return one && one.state !== "ready" && one.state !== "failed" ? one : undefined;
   };
   const left = createHearingLeft(listening);
-  const count = createMemo(() => countParts(vod, vods.parts().filter((part) => part.channel_id === vods.channel()?.id)));
-  const note = (row: StreamRow): { text: string; strong: boolean } | null => {
+  const mine = createMemo(() => vods.parts().filter((part) => part.vod === vod && part.channel_id === vods.channel()?.id));
+  const count = createMemo(() => countParts(vod, mine()));
+  const unsent = createMemo(() => mine().some((part) => part.state === "done" && statusOf(part).failed));
+  const note = (row: StreamRow): Note | null => {
     const now = listening();
     if (now) {
       if (now.state === "waiting") return { text: t("Next in line"), strong: false };
       if (now.state === "finding") return { text: t("Picking the moments"), strong: false };
       return { text: left() ? `${t("Listening")} · ${t("{count} min left", { count: left()! })}` : t("Listening"), strong: false };
     }
-    const { ready, going, sent } = count();
+    const { ready, going, sent, dismissed } = count();
     if (ready) return { text: t("{count} to publish", { count: ready }), strong: true };
+    if (unsent()) return { text: t("Didn't go out"), strong: true };
     if (going) return { text: t("{count} on the way", { count: going }), strong: false };
-    if (sent) return { text: t("All sent"), strong: false };
-    if (heard()?.state === "failed") return { text: t("Couldn't be heard"), strong: false };
+    // A stream still live goes on past the videos made of it so far.
+    if (sent) return { text: t("{count, plural, one {# video} other {# videos}}", { count: sent }), strong: false, done: row.live ? undefined : "made" };
     const moments = heard() ? momentsLeft(heard()!, vods.moments(), vods.parts()).length : 0;
+    if (dismissed && !moments && !row.live) return { text: t("Dismissed"), strong: false, done: "dismissed" };
+    if (heard()?.state === "failed") return { text: t("Couldn't be heard"), strong: false };
     if (moments) return { text: t("{count, plural, one {# moment} other {# moments}}", { count: moments }), strong: true };
     const days = daysLeft(row.facts.expiresAt);
     return days !== null && days <= SOON ? { text: t("{count, plural, one {# day left} other {# days left}}", { count: days }), strong: true } : null;
@@ -120,7 +132,12 @@ function StreamsMenuList(props: { rows: StreamRow[]; open: string }) {
             <span class="block truncate text-[10px] leading-4 text-muted-foreground tabular-nums first-letter:uppercase">{[dayName(entry.row().facts.createdAt), entry.row().facts.game].filter(Boolean).join(" · ")}</span>
           </span>
           <Show when={entry.note()}>
-            {(says) => <span class={cx("shrink-0 pr-1 text-[10px] tabular-nums", says().strong ? "font-medium text-foreground" : "text-muted-foreground")}>{says().text}</span>}
+            {(says) => (
+              <span class={cx("flex shrink-0 items-center gap-1 pr-1 text-[10px] tabular-nums", says().strong ? "font-medium text-foreground" : "text-muted-foreground")}>
+                <Show when={says().done}>{(how) => <Icon name={DONE_ICON[how()]} class="size-3" />}</Show>
+                {says().text}
+              </span>
+            )}
           </Show>
         </DropdownMenuItem>
       )}
@@ -188,13 +205,16 @@ function StreamCard(props: { row: StreamRow }) {
   const vods = useVods();
   const { note } = createNote(untrack(() => props.row.vod));
   const facts = () => props.row.facts;
+  const says = createMemo(() => note(props.row));
   return (
     <ChannelCard
       item={{ id: props.row.vod, source: "twitch", title: quietTitle(facts().title || t("Stream")), thumb: facts().thumb ?? null, seconds: facts().seconds ?? 0, game: facts().game ?? "", createdAt: facts().createdAt ?? null }}
       list={false}
       action={t("Open")}
-      badge={props.row.live ? t("Live") : note(props.row)?.text}
-      accent={props.row.live || note(props.row)?.strong}
+      badge={props.row.live ? t("Live") : says()?.text}
+      accent={props.row.live || says()?.strong}
+      done={!!says()?.done}
+      doneIcon={says()?.done && DONE_ICON[says()!.done!]}
       corners={{
         topLeft: facts().seconds ? clockOf(facts().seconds!) : undefined,
         bottomLeft: typeof props.row.listed?.views === "number" ? viewCount(props.row.listed.views) : undefined,

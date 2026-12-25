@@ -25,14 +25,15 @@ export function streamRows(listed: readonly TwitchBroadcast[], parts: readonly V
   return [...rows.values()].sort((a, b) => Number(BigInt(b.vod) - BigInt(a.vod)));
 }
 
-/** A stream's videos: ready to send (`ready`), cut or waiting for it (`going`), and with a post (`sent`). */
-export function countParts(vod: string, parts: readonly Pick<VodPart, "vod" | "state">[]): { ready: number; going: number; sent: number } {
-  const count = { ready: 0, going: 0, sent: 0 };
+/** A stream's videos: ready to send (`ready`), cut or waiting for it (`going`), with a post (`sent`), and not wanted (`dismissed`). */
+export function countParts(vod: string, parts: readonly Pick<VodPart, "vod" | "state">[]): { ready: number; going: number; sent: number; dismissed: number } {
+  const count = { ready: 0, going: 0, sent: 0, dismissed: 0 };
   for (const part of parts) {
     if (part.vod !== vod) continue;
     if (part.state === "suggested" || part.state === "failed") count.ready += 1;
     else if (part.state === "waiting" || part.state === "cutting") count.going += 1;
     else if (part.state === "done") count.sent += 1;
+    else if (part.state === "dismissed") count.dismissed += 1;
   }
   return count;
 }

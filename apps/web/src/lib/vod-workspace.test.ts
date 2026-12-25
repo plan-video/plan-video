@@ -34,7 +34,7 @@ describe("streamRows", () => {
 
 it("counts a video that failed as one still to publish", () => {
   const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2")];
-  expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1 });
+  expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1, dismissed: 1 });
 });
 
 describe("splitting", () => {
