@@ -3,6 +3,8 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { assetSystem, renderSystem, transformSystem, playbackSystem, motionSystem, AudioEngine, createRuntimeWorld, focusRect, Geometry, getCameraMatrix, Mode, PreviewQuality, RenderSurface, setCameraMatrix, Time, ChildOf, syncInteractiveState, DefaultBackground, Generating, GeneratingPulse, onVideoFrame, panCamera, Playback } from '@plan.video/runtime';
+import './clip-sound';
+import { keepFitting } from './camera';
 import { hudSystem } from './hud';
 import { createSignal, type Accessor, type Setter } from 'solid-js';
 import { AssetSelection, EditorTheme, Hud, Keys, MODIFIER_KEYS, Pointer, PointerEvents, ProjectConfig, SceneNames, SnapLines } from './traits';
@@ -264,6 +266,7 @@ class Engine {
 		this.canvas.style.height = `${height}px`;
 
 		this.world.set(RenderSurface, { resolution: dpr });
+		keepFitting(this.world);
 
 		this.runSystems();
 		this.wake();

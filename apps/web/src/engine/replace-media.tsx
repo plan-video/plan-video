@@ -18,6 +18,8 @@ import {
 	getNextName,
 	getSourceDuration,
 	getTimelineOrigin,
+	readSpeedCurve,
+	timelineOffsetAtSource,
 	isCaption,
 } from '@plan.video/runtime';
 import { assetName } from '@plan.video/assets';
@@ -115,8 +117,7 @@ function replaceOne(world: World, clip: Entity, asset: Asset): boolean {
 	if (authoredTime(world, clip, 'sourceOut') !== undefined) editTime(world, clip, 'sourceOut', null);
 	const seconds = getSourceDuration(source, asset);
 	const fps = world.get(FrameRate)?.value ?? 30;
-	const rate = computed?.playbackRate || 1;
-	const fits = seconds === null ? length : Math.max(1, Math.floor((seconds * fps) / rate));
+	const fits = seconds === null ? length : Math.max(1, Math.floor(timelineOffsetAtSource(readSpeedCurve(clip), seconds * fps)));
 	editTime(world, clip, 'end', start - getTimelineOrigin(clip) + Math.min(length, fits));
 
 	renameAfter(world, clip, before, asset);

@@ -8,6 +8,7 @@ import { getActiveEntity } from "@plan.video/runtime";
 import { t } from "@/lib/i18n";
 import { insertAsset } from "./insert-asset";
 import { insertAssetsInNewScene } from "./new-scene";
+import { offerSplit } from "./stream-layout";
 import { forgetAssetMedia } from "./timeline/media";
 import { forgetAssetPeaks } from "./timeline/peaks";
 
@@ -64,9 +65,9 @@ export async function replaceAssetSource(library: AssetLibrary, asset: Asset): P
 
 /** With no scene open there is no playhead to insert at: the asset opens a scene of its own, as dropping it on the canvas does. */
 export function insertAssetAtPlayhead(world: World, asset: Asset): void {
-  const placed = getActiveEntity(world) ? insertAsset(world, asset) : insertAssetsInNewScene(world, [asset]);
-  if (!placed) {
-    toast(t("Nothing to insert into"), { description: t("Open a project first.") });
-  }
+  const inScene = !!getActiveEntity(world);
+  const placed = inScene ? insertAsset(world, asset) : insertAssetsInNewScene(world, [asset]);
+  if (!placed) toast(t("Nothing to insert into"), { description: t("Open a project first.") });
+  else if (inScene) void offerSplit(world, [placed]);
 }
 

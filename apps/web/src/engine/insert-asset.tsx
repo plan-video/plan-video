@@ -24,6 +24,10 @@ export interface InsertAssetOptions {
 	height?: number;
 	/** In seconds; defaults to the playhead. */
 	start?: number;
+	/** The part of a video to show, in its own seconds; the rest stays there to drag back in. */
+	part?: { from: number; seconds: number };
+	/** How an audio file plays, its volume in decibels. */
+	sound?: { volume?: number; fadeOut?: number };
 }
 
 export const AUDIO_SIZE = { width: 500, height: 150 } as const;
@@ -42,7 +46,11 @@ export function insertAsset(world: World, asset: Asset, options: InsertAssetOpti
 		? { width: Math.round(options.width), height: Math.round(options.height) }
 		: own;
 	const position = size ? placement(world, parent, size, options) : {};
-	const timing = asset.type === 'IMAGE' ? stillTiming(world, parent, start) : start > 0 ? { start } : {};
+	const { part } = options;
+	const timing = asset.type === 'IMAGE' ? stillTiming(world, parent, start) : {
+		...(start > 0 ? { start } : {}),
+		...(part ? { end: seconds(start + part.seconds), ...(part.from > 0 ? { sourceIn: seconds(part.from) } : {}) } : {}),
+	};
 
 	const [entity] = editor.insertElement(parent, () => {
 		switch (asset.type) {
@@ -60,7 +68,7 @@ export function insertAsset(world: World, asset: Asset, options: InsertAssetOpti
 					</Rect>
 				);
 			case 'AUDIO':
-				return <Audio name={name} src={src} {...position} {...size} {...timing} />;
+				return <Audio name={name} src={src} {...position} {...size} {...timing} {...options.sound} />;
 			case 'TRANSCRIPT':
 				return <Captions src={src} look="commentary" {...timing} />;
 			default:

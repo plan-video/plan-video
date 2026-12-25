@@ -4,10 +4,10 @@
 
 import { createEffect, createMemo, createRenderEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { useQuery, useTrait, useWorld } from "@plan.video/koota-solid";
-import { ChildOf, Library, MIN_CAMERA_ZOOM, RenderSurface, Root, setCamera, Source } from "@plan.video/runtime";
+import { ChildOf, Library, MIN_CAMERA_ZOOM, Root, setCamera, Source } from "@plan.video/runtime";
+import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import FilmIcon from "lucide-solid/icons/film";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,18 +22,16 @@ import {
 import {
   PRESET_CATEGORIES,
 } from "@/lib/layout-presets";
-import { fitPadding, setEmptyFrame, useCamera, useEditor } from "@/engine";
+import { fitPadding, setEmptyFrame, useCamera } from "@/engine";
 import { droppedFiles, importFiles, pickAndImport } from "@/engine/asset-actions";
-import { createScene, insertAssetsInNewScene, sceneFrame } from "@/engine/new-scene";
+import { FIRST_FORMAT, emptyFormat, insertAssetsInNewScene, sceneFrame, setEmptyFormat } from "@/engine/new-scene";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
-import { msg, t } from "@/lib/i18n";
+import { dropMade } from "./made-drop";
+import { t } from "@/lib/i18n";
 
 import type { Rect } from "@plan.video/runtime";
-import type { LayoutPreset } from "@/lib/layout-presets";
 
 
-const DEFAULT_NAME: string = msg("New Scene");
-const DEFAULT_PRESET: LayoutPreset = { label: msg("Long-form 16:9"), width: 1920, height: 1080 };
 
 // Not via `focusRect`: the canvas reports no viewport until the engine has mounted, and the placeholder shows before that.
 function frameInView(world: ReturnType<typeof useWorld>, rect: Rect, view: { width: number; height: number }): boolean {
@@ -56,15 +54,12 @@ function frameInView(world: ReturnType<typeof useWorld>, rect: Rect, view: { wid
 
 export function SceneInitOverlay() {
   const world = useWorld();
-  const editor = useEditor();
   const root = world.get(Root)!;
   const source = useTrait(root, Source);
   const children = useQuery(ChildOf(root));
   const camera = useCamera();
 
-  const [editing, setEditing] = createSignal(false);
-  const [selectedPreset, setSelectedPreset] = createSignal<LayoutPreset>(DEFAULT_PRESET);
-  const [sceneName, setSceneName] = createSignal(DEFAULT_NAME);
+  setEmptyFormat(FIRST_FORMAT);
   const [dropping, setDropping] = createSignal(false);
   const [overlayEl, setOverlayEl] = createSignal<HTMLDivElement>();
   const [overlaySize, setOverlaySize] = createSignal({ width: 0, height: 0 });
@@ -73,13 +68,12 @@ export function SceneInitOverlay() {
 
   let overlayRef: HTMLDivElement | undefined;
   let frameRef: HTMLDivElement | undefined;
-  let framedPreset: LayoutPreset | undefined;
 
   const showOverlay = createMemo(() => source()?.value && children().length === 0);
 
   const frame = createMemo(() => {
     const { a = 1, b = 0, c = 0, d = 1, e = 0, f = 0 } = camera() ?? {};
-    const rect = sceneFrame(selectedPreset());
+    const rect = sceneFrame(emptyFormat());
     const scale = Math.hypot(a, b) || 1;
     return {
       left: e + a * rect.x + c * rect.y,
@@ -101,79 +95,30 @@ export function SceneInitOverlay() {
 
   createRenderEffect(() => {
     const showing = showOverlay();
-    const preset = selectedPreset();
+    const preset = emptyFormat();
     const { width, height } = overlaySize();
     if (!showing) {
       setEmptyFrame(null);
-      framedPreset = undefined;
       setPlaced(false);
       return;
     }
 
     const rect = sceneFrame(preset);
     setEmptyFrame(rect);
-    // Already framed this format: a zoom or a resize must not pull it back.
-    if (framedPreset === preset) return;
     if (width <= 0 || height <= 0) return;
     if (!frameInView(world, rect, { width, height })) return;
 
-    framedPreset = preset;
     setPlaced(true);
   });
 
-  // The placeholder covers the canvas, so wheel gestures never reach the camera controller: hand it the same event.
+  // The placeholder covers the canvas, which otherwise keeps a pinch from zooming the whole page.
   createEffect(() => {
     const el = overlayEl();
     if (!el) return;
-
-    const handleWheel = (event: WheelEvent) => {
-      const canvas = world.get(RenderSurface)?.canvas;
-      if (!(canvas instanceof HTMLCanvasElement)) return;
-      event.preventDefault();
-      canvas.dispatchEvent(new WheelEvent('wheel', {
-        deltaX: event.deltaX,
-        deltaY: event.deltaY,
-        deltaMode: event.deltaMode,
-        clientX: event.clientX,
-        clientY: event.clientY,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        bubbles: false,
-        cancelable: true,
-      }));
-    };
-
-    el.addEventListener('wheel', handleWheel, { passive: false });
-    onCleanup(() => el.removeEventListener('wheel', handleWheel));
+    const stop = (event: WheelEvent) => event.preventDefault();
+    el.addEventListener('wheel', stop, { passive: false });
+    onCleanup(() => el.removeEventListener('wheel', stop));
   });
-
-  const handleFocus = (e: FocusEvent) => {
-    setEditing(true);
-    const el = e.currentTarget as HTMLElement;
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const sel = window.getSelection();
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-  };
-
-  const handleBlur = (e: FocusEvent) => {
-    const el = e.currentTarget as HTMLElement;
-    // The default name is shown in the app's language but kept in English, which is what tells it apart.
-    const typed = el.textContent?.trim();
-    const text = !typed || typed === t(DEFAULT_NAME) ? DEFAULT_NAME : typed;
-    setSceneName(text);
-    el.textContent = text === DEFAULT_NAME ? t(DEFAULT_NAME) : text;
-    setEditing(false);
-  };
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Enter' || e.key === 'Escape') {
-      e.preventDefault();
-      (e.currentTarget as HTMLElement).blur();
-    }
-  };
 
   // A dropped asset's scene may not share the placeholder's aspect ratio, so it is fitted inside the frame, not stretched.
   const focusPlaceholder = (rect: Rect) => {
@@ -189,15 +134,9 @@ export function SceneInitOverlay() {
   };
 
   const sceneOptions = () => ({
-    ...(sceneName() != DEFAULT_NAME ? { name: sceneName() } : {}),
-    format: selectedPreset(),
+    format: emptyFormat(),
     focus: focusPlaceholder,
   });
-
-  const handleInitializeScene = () => {
-    const scene = createScene(world, selectedPreset(), sceneOptions());
-    if (scene) editor.select(scene);
-  };
 
   const handleImport = async () => {
     const library = world.get(Library);
@@ -212,7 +151,8 @@ export function SceneInitOverlay() {
     event.stopPropagation();
     setDropping(false);
 
-    const assets = await droppedAssets(event);
+    const [assets, made] = await Promise.all([droppedAssets(event), dropMade(world, event.dataTransfer)]);
+    if (made) return;
     if (!assets.length) return;
 
     insertAssetsInNewScene(world, assets, sceneOptions());
@@ -267,25 +207,23 @@ export function SceneInitOverlay() {
             visibility: placed() ? "visible" : "hidden",
           }}
         >
-          <div class="absolute left-0 right-0 bottom-full mb-0.5 flex items-center justify-between">
-            <div
-              contentEditable
-              onFocus={handleFocus}
-              onBlur={handleBlur}
-              onKeyDown={handleKeyDown}
-              class="whitespace-nowrap text-xs h-4.5 font-450 flex items-center text-muted-foreground justify-center leading-none focus-ring outline-none px-0.5 rounded-sm box-content"
-              classList={{ 'text-foreground': editing() }}
-            >
-              {sceneName() === DEFAULT_NAME ? t(DEFAULT_NAME) : sceneName()}
-            </div>
-            <DropdownMenu placement="right">
+          <div
+            ref={frameRef}
+            class="flex size-full flex-col items-center justify-center gap-3 overflow-hidden rounded-lg bg-accent px-4 text-center outline -outline-offset-1 outline-border transition-colors"
+            classList={{ 'outline-2 outline-primary!': dropping() }}
+          >
+            <FilmIcon class="size-7 text-muted-foreground" stroke-width={1.5} />
+            <span class="text-[13px] font-medium text-foreground">{t("Drop media here")}</span>
+            {/* Quiet on purpose: the Files panel beside it holds the one blue Import button on this screen. */}
+            <Button variant="secondary" class="px-3" onClick={handleImport}>{t("Import media")}</Button>
+            <DropdownMenu placement="bottom">
               <DropdownMenuTrigger
                 as="button"
                 type="button"
-                class="flex items-center cursor-pointer bg-transparent border-none p-0 text-xs font-450 text-muted-foreground outline-none"
+                class="flex items-center gap-1 rounded-sm text-xs whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring"
               >
-                <span>{t(selectedPreset().label)}</span>
-                <Icon name="chevron-down" class="size-6" />
+                <span>{t(emptyFormat().label)}</span>
+                <ChevronDownIcon class="size-3" stroke-width={2} />
               </DropdownMenuTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuContent class="w-60">
@@ -299,7 +237,7 @@ export function SceneInitOverlay() {
                           <DropdownMenuGroupLabel>{t(category.label)}</DropdownMenuGroupLabel>
                           <For each={category.items}>
                             {(item) => (
-                              <DropdownMenuItem onSelect={() => setSelectedPreset(item)}>
+                              <DropdownMenuItem onSelect={() => setEmptyFormat(item)}>
                                 <span class="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
                                   {t(item.label)}
                                 </span>
@@ -316,24 +254,6 @@ export function SceneInitOverlay() {
                 </DropdownMenuContent>
               </DropdownMenuPortal>
             </DropdownMenu>
-          </div>
-          <div
-            ref={frameRef}
-            class="flex size-full flex-col items-center justify-center gap-3 overflow-hidden bg-black px-4 text-center outline -outline-offset-1 outline-white/8 transition-colors"
-            classList={{ 'outline-2 outline-primary!': dropping() }}
-          >
-            {/* Black in both themes, as the scene it becomes is: the text here keeps to light-on-dark. */}
-            <FilmIcon class="size-7 text-white/45" stroke-width={1.5} />
-            <span class="text-[13px] font-medium text-white/90">{t("Drop media here")}</span>
-            {/* Quiet on purpose: the Assets panel beside it holds the one blue Import button on this screen. */}
-            <Button variant="secondary" class="px-3 bg-white/10! text-white! hover:bg-white/15! active:bg-white/20!" onClick={handleImport}>{t("Import media")}</Button>
-            <button
-              type="button"
-              class="rounded-sm text-xs text-white/50 underline-offset-2 outline-none hover:text-white/90 hover:underline focus-ring"
-              onClick={handleInitializeScene}
-            >
-              {t("Start with an empty scene")}
-            </button>
           </div>
         </div>
 
