@@ -5,8 +5,9 @@
 // The analytics tool on the server: each account's numbers read through the publisher with the agent's own token,
 // as lib/analytics-sync reads them in the tab, then the same answer.
 
-import { analyticsAccounts, analyticsAnswer, type AnalyticsArgs } from "@/lib/analytics-answer";
-import { DAY_MS, HISTORY_DAYS, postingDayNumbers, withSyncedNumbers, youtubeNumbers, type PostTotals, type SyncedNumbers } from "@/lib/social-analytics";
+import { analyticsAccounts, analyticsAnswer, analyticsSpan, type AnalyticsArgs } from "@/lib/analytics-answer";
+import type { Found } from "@/lib/analytics-audience";
+import { DAY_MS, HISTORY_DAYS, dayKeyOf, postingDayNumbers, withSyncedNumbers, youtubeNumbers, type PostTotals, type SyncedNumbers } from "@/lib/social-analytics";
 import { inTimeZone } from "@/lib/time-zone";
 
 import type { AgentAccount, AgentContext } from "./posts";
@@ -16,7 +17,7 @@ export interface NetworkReads {
   network<T>(scope: AgentContext, route: string, body: object): Promise<T>;
 }
 
-type Answer = { youtube: Parameters<typeof youtubeNumbers>[0] } | { posts: PostTotals[]; followers?: number | null; perPost: boolean };
+type Answer = { youtube: Parameters<typeof youtubeNumbers>[0]; found?: Found } | { posts: PostTotals[]; followers?: number | null; perPost: boolean };
 
 const META = new Set(["instagram", "facebook", "threads"]);
 const FAILED = "Couldn't load its numbers. Try again later.";
@@ -32,11 +33,16 @@ const numbersAccount = (account: AgentAccount) => ({
   ...(account.ready ? { [account.platform]: account.platform === "linkedin" ? (account.page ? { organizationId: "page" } : {}) : {} } : {}),
 });
 
-async function load(reads: NetworkReads, scope: AgentContext, account: AgentAccount, now: number): Promise<Answer | null> {
+async function load(reads: NetworkReads, scope: AgentContext, account: AgentAccount, days: { startDate: string; endDate: string }, now: number): Promise<Answer | null> {
   const connectionId = account.id;
   if (!account.ready) return null;
   if (account.platform === "youtube") {
-    return { youtube: await reads.network(scope, "youtube/analytics", { connectionId, startDate: isoDay(now - HISTORY_DAYS * DAY_MS), endDate: isoDay(now) }) };
+    const [youtube, counted] = await Promise.all([
+      reads.network<Parameters<typeof youtubeNumbers>[0]>(scope, "youtube/analytics", { connectionId, startDate: isoDay(now - HISTORY_DAYS * DAY_MS), endDate: isoDay(now) }),
+      // The numbers are worth having without it.
+      reads.network<Partial<Found>>(scope, "youtube/analytics", { connectionId, ...days, counted: true }).catch(() => undefined),
+    ]);
+    return { youtube, found: { sources: counted?.sources ?? [], searches: counted?.searches ?? [] } };
   }
   if (account.platform === "tiktok") {
     if (!account.scope.split(/[,\s]+/).includes("video.list")) throw new Error("Disconnect TikTok in Connections and connect it again, so plan.video can read its numbers.");
@@ -54,11 +60,15 @@ export async function readAnalytics(reads: NetworkReads, scope: AgentContext, ar
   const accounts = analyticsAccounts(args, scope.connections.map(numbersAccount));
   const answers = new Map<string, Answer>();
   const states = new Map<string, string>();
+  const days = inTimeZone(scope.timeZone, () => {
+    const span = analyticsSpan(args, now);
+    return { startDate: dayKeyOf(span.start), endDate: dayKeyOf(span.end) };
+  });
   await Promise.all(
     accounts.map(async (account) => {
       const key = `${account.platform}:${account.id}`;
       try {
-        const found = await load(reads, scope, scope.connections.find((item) => item.id === account.id)!, now);
+        const found = await load(reads, scope, scope.connections.find((item) => item.id === account.id)!, days, now);
         if (found) answers.set(key, found);
       } catch (error) {
         states.set(key, error instanceof Error && error.message ? error.message : FAILED);
@@ -76,6 +86,10 @@ export async function readAnalytics(reads: NetworkReads, scope: AgentContext, ar
           : { days: postingDayNumbers(found.posts), posts: found.posts, ...(found.perPost ? { followers: found.followers ?? null } : {}) },
       );
     }
-    return withSyncedNumbers(numbers, () => analyticsAnswer(args, accounts, (key) => states.get(key), now));
+    const foundOf = (key: string) => {
+      const answer = answers.get(key);
+      return answer && "youtube" in answer ? answer.found : undefined;
+    };
+    return withSyncedNumbers(numbers, () => analyticsAnswer(args, accounts, (key) => states.get(key), foundOf, now));
   });
 }

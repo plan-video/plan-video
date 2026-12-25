@@ -24,7 +24,7 @@ export const analytics = defineTool({
   name: "analytics",
   title: "Analytics",
   description:
-    "Read the person's numbers from the Analytics page: views, likes and comments for each connected account that reports them (TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages), how posts did by the weekday and hour they went out, and their top posts. Call this before picking days or times from how their posts perform, or when they ask how they're doing. Days and hours are in the dashboard time zone. A post's numbers are its totals so far, so the newest posts have had less time.",
+    "Read the person's numbers from the Analytics page: views, likes and comments for each connected account that reports them (TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages), how posts did by the weekday and hour they went out, and their top posts. For YouTube it also says how people found the channel, what they searched for and how many subscribed. Call this before picking days or times from how their posts perform, or when they ask how they're doing. Days and hours are in the dashboard time zone. A post's numbers are its totals so far, so the newest posts have had less time.",
   input: z.object({
     platform: z.enum(["tiktok", "youtube", "instagram", "facebook", "threads", "linkedin"]).optional().describe("One network. Omit for every account that reports numbers."),
     account: z.string().optional().describe("One account id, from social_accounts."),
@@ -43,6 +43,12 @@ export const analytics = defineTool({
         totals: Numbers,
         previous: Numbers.describe("The same number of days just before."),
         posts: z.int(),
+        newSubscribers: z.int().optional().describe("YouTube only, less those who left. Counted a day or two late."),
+        foundBy: z.array(z.object({ from: z.string(), views: z.int() })).optional().describe("YouTube only: what brought people to its videos, most views first."),
+        searches: z
+          .array(z.object({ words: z.string(), views: z.int() }))
+          .optional()
+          .describe("YouTube only: what people searched for and then watched. Good subjects for the next video, unless it's the channel's own name."),
       }),
     ),
     noNumbers: z.array(z.string()).describe("Connected accounts whose network doesn't send plan.video its numbers."),
