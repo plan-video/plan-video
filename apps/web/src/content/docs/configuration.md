@@ -17,6 +17,7 @@ The website takes its settings when it's built. Each service reads its files fro
 | `VITE_PUBLISHER_URL` | | Where the dev server sends `/api/publisher`. Default `VITE_APP_URL`, else `https://plan.video`. Only the dev server reads it. |
 | `VITE_AGENT_CHAT_URL` | | An agent chat host for the editor. Without it, the editor's agent chat stays off. |
 | `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` | | Adds files from Google Drive. Off unless both are set. See [Google Drive](#google-drive). |
+| `VITE_KLIPY_KEY` | | A [KLIPY](https://partner.klipy.com) key, for the GIFs, memes and stickers in the editor's library, which leaves them out without it. The editor saves the ones people add into their project, and KLIPY's rules ask for its written approval before an app keeps copies: write to developers@klipy.com first. |
 
 Keys with the `VITE_` prefix are built into the browser bundle, so `apps/web/.env` holds nothing else: the dev server and the build stop if it does.
 
