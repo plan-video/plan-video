@@ -103,6 +103,8 @@ export type StreamPlayer = {
   play(from?: number, until?: number): void;
   pause(): void;
   toggle(): void;
+  /** Remembers what's playing, or where it's paused, and gives the way back to it. */
+  hold(): () => void;
   attach(element: HTMLVideoElement): void;
 };
 
@@ -279,6 +281,15 @@ export function createStreamPlayer(shownVideo: Accessor<StreamVideo>, at = 0): S
     else play(position() >= total() - 0.5 ? 0 : undefined, until ?? undefined);
   };
 
+  const hold = () => {
+    const kept = { at: position(), until, playing: playing() };
+    return () => {
+      // Also when it was paused: Play then still stops where it would have.
+      play(kept.at, kept.until ?? undefined);
+      if (!kept.playing) pause();
+    };
+  };
+
   /** Follows the picture while it plays, and moves on to the next minute at the end of this one. */
   const follow = () => {
     if (!file || !player || jump !== null || loading() || player.seeking || !playing()) return;
@@ -332,7 +343,7 @@ export function createStreamPlayer(shownVideo: Accessor<StreamVideo>, at = 0): S
     stream.clear();
   });
 
-  return { position, playing, loading: () => loading() || stalled(), shown, failed, muted, setMuted, volume, setVolume, speed, setSpeed, seek, play, pause, toggle, attach };
+  return { position, playing, loading: () => loading() || stalled(), shown, failed, muted, setMuted, volume, setVolume, speed, setSpeed, seek, play, pause, toggle, hold, attach };
 }
 
 /** The picture, with the stream's own still until a frame of it is there. */

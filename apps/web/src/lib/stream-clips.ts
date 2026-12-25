@@ -88,6 +88,17 @@ export const quietTitle = (title: string) =>
     .replace(/\s+/g, " ")
     .replace(/^[\s|·•-]+|[\s|·•-]+$/g, "") || title;
 
+/** The part of a title that says what the stream was: "TH @name | RANK 1 GRIND | duo with…" is "RANK 1 GRIND". */
+export function shortTitle(title: string, channel?: string | null): string {
+  const parts = quietTitle(title).split(/\s*[|｜]\s*/).filter(Boolean);
+  const name = channel?.toLowerCase();
+  const onlyNames = (part: string) => !!name && part.toLowerCase().includes(name) && part.toLowerCase().replace(name, "").replace(/[^\p{L}\p{N}]/gu, "").length < 4;
+  const telling = parts.filter((part) => !onlyNames(part));
+  const [first = "", ...rest] = telling.length ? telling : parts;
+  // "DAY 12" alone says too little, so it keeps what follows.
+  return rest.reduce((shown, part) => (shown.length < 10 ? `${shown} | ${part}` : shown), first);
+}
+
 /** YouTube's 1280-wide picture, which older videos lack: YouTube then sends a 120-wide grey one in its place. */
 const YOUTUBE_PICTURE = /^(https:\/\/i\.ytimg\.com\/vi\/[\w-]+\/)mqdefault\.jpg$/;
 export const sharpPicture = (url: string, width: number): string => streamPicture(url, width)!.replace(YOUTUBE_PICTURE, "$1maxresdefault.jpg");
@@ -109,14 +120,21 @@ export type HeardWord = [text: string, start: number, end: number, speaker?: str
 /** What has been transcribed of a broadcast: its words and the stretches heard, on its timeline, and which speakers are quiet. */
 export type Heard = { words: HeardWord[]; spans: [number, number][]; quiet?: string[] };
 
+/** How many messages chat sent in each `every` seconds of a broadcast, from its start. */
+export type ChatPace = { every: number; counts: number[] };
+
 /** `chatAsked`: how many moments chat asked for with a chat command. */
 /** `id` is the scan's place in the person's queue, cleared once its clips are saved. */
-export type ScanResult = { id?: string; video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; note?: string };
+export type ScanResult = { id?: string; video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; chatPace?: ChatPace; note?: string };
+
+/** A clip the scan is sure of, shown while the rest are looked for; its title can still change, and its words come with the result. */
+export type EarlyClip = { start: number; end: number; score: number; title: string; reason?: string; thumb?: string };
 
 type Line =
   | { type: "scan"; id: string }
   | { type: "video"; video: StreamVideo }
   | ({ type: "step" } & ScanStep)
+  | { type: "clip"; clip: EarlyClip }
   | ({ type: "done" } & ScanResult)
   | { type: "error"; id?: string; status: number; error: string };
 
@@ -147,6 +165,31 @@ export async function refusal(response: Response): Promise<ClipsRefused> {
   const out = response.status === 402 ? showClipsOut(body) : null;
   if (out) return new ClipsRefused(clipsOutTitle(out), out, response.status);
   return new ClipsRefused(body?.error || t("Finding clips failed ({status})", { status: response.status }), null, response.status);
+}
+
+const MOST_STILLS = 200;
+const stills = new Map<string, Promise<string>>();
+/** The broadcast's picture at `seconds`, sharp, as an object URL. */
+export function streamStill(vod: string, seconds: number): Promise<string> {
+  const at = seconds.toFixed(1);
+  const key = `${vod}:${at}`;
+  let still = stills.get(key);
+  if (!still) {
+    still = (async () => {
+      if (inGuestMode()) throw new ClipsRefused(t("Sign in to find clips."));
+      const response = await fetch(`/api/clips/frame?${new URLSearchParams({ vod, at })}`, { headers: { Authorization: `Bearer ${await token()}` } });
+      if (!response.ok) throw await refusal(response);
+      return URL.createObjectURL(await response.blob());
+    })();
+    still.catch(() => stills.delete(key));
+    stills.set(key, still);
+    const oldest = stills.keys().next().value!;
+    if (stills.size > MOST_STILLS) {
+      void stills.get(oldest)!.then(URL.revokeObjectURL, () => {});
+      stills.delete(oldest);
+    }
+  }
+  return still;
 }
 
 /** Stops the person's running scan on the server, which moves on to the next in their queue; leaving the page doesn't. With `id`, only while that scan is still the one running. */
@@ -207,7 +250,7 @@ export async function lookUpStream(link: string, { signal }: { signal?: AbortSig
   return ((await response.json()) as { video: StreamVideo }).video;
 }
 
-/** Reads the broadcast on the server and calls `onVideo` and `onStep` as it goes, after `onAccepted` once the server takes it. */
+/** Reads the broadcast on the server and calls `onVideo`, `onStep` and `onClip` as it goes, after `onAccepted` once the server takes it. */
 export async function scanStream(
   link: string,
   {
@@ -215,6 +258,7 @@ export async function scanStream(
     onScan,
     onVideo,
     onStep,
+    onClip,
     signal,
     again = false,
     clipWords = [],
@@ -231,6 +275,7 @@ export async function scanStream(
     onScan?: (id: string) => void;
     onVideo?: (video: StreamVideo) => void;
     onStep?: (step: ScanStep) => void;
+    onClip?: (clip: EarlyClip) => void;
     signal?: AbortSignal;
     again?: boolean;
     clipWords?: string[];
@@ -277,26 +322,34 @@ export async function scanStream(
   }
   onAccepted?.();
 
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffered = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffered += value;
-    let newline: number;
-    while ((newline = buffered.indexOf("\n")) !== -1) {
-      const text = buffered.slice(0, newline);
-      buffered = buffered.slice(newline + 1);
-      if (!text.trim()) continue;
-      const line = JSON.parse(text) as Line;
-      if (line.type === "scan") onScan?.(line.id);
-      else if (line.type === "video") onVideo?.(line.video);
-      else if (line.type === "step") onStep?.(line);
-      else if (line.type === "error") throw new ClipsRefused(line.error, null, line.status, line.id);
-      else if (line.type === "done") return { id: line.id, video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, note: line.note };
-    }
-  }
+  let result: ScanResult | undefined;
+  await readLines<Line>(response.body, (line) => {
+    if (line.type === "scan") onScan?.(line.id);
+    else if (line.type === "video") onVideo?.(line.video);
+    else if (line.type === "step") onStep?.(line);
+    else if (line.type === "clip") onClip?.(line.clip);
+    else if (line.type === "error") throw new ClipsRefused(line.error, null, line.status, line.id);
+    else if (line.type === "done") result = { id: line.id, video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, chatPace: line.chatPace, note: line.note };
+  });
+  if (result) return result;
   throw new ClipsRefused(t("The connection closed before the clips were found. Try again."));
+}
+
+/** Hands each line of an ndjson answer to `onLine` as it comes; one that throws ends the reading. */
+export async function readLines<T>(body: ReadableStream<Uint8Array<ArrayBuffer>>, onLine: (line: T) => void): Promise<void> {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffered = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const lines = (buffered + value).split("\n");
+      buffered = lines.pop()!;
+      for (const line of lines) if (line.trim()) onLine(JSON.parse(line) as T);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
 }
 
 /** Words fixed by hand before, for the transcription to listen for. */

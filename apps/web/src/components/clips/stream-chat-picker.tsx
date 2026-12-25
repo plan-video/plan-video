@@ -6,6 +6,7 @@ import { For, Match, Show, Switch, createMemo, createResource, createSignal } fr
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { fieldControl, SwitchRow } from "@/components/publish/controls";
+import { Button } from "@/components/ui/button";
 import { clipCuts } from "@/lib/clip-cuts";
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
@@ -204,15 +205,15 @@ export function StreamChatPicker(props: PickerProps) {
               </For>
             </ul>
           </Show>
-          <button
+          <Button
             type="button"
             disabled={!chosen().length}
-            class="flex h-8 w-full min-w-0 items-center justify-center gap-1 rounded-md bg-primary px-2 text-xs font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring disabled:opacity-60"
+            class="h-8 w-full min-w-0 gap-1"
             onClick={add}
           >
             <Icon name="plus" class="size-3.5 shrink-0" />
             <span class="min-w-0 truncate">{chosen().length ? t("{count, plural, one {Add # message} other {Add # messages}}", { count: chosen().length }) : t("Pick messages to add")}</span>
-          </button>
+          </Button>
         </Match>
       </Switch>
     </Section>

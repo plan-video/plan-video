@@ -8,7 +8,7 @@ vi.mock("@/lib/guest", () => ({ askForAccount: () => {}, inGuestMode: () => fals
 vi.mock("@/lib/clips-allowance", () => ({ clipsOutTitle: () => "", showClipsOut: () => null }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: { access_token: "token" } } }) } } }));
 
-const { ClipsRefused, fetchStretch, readyStretch, scanStream, stopScanning, streamPicture } = await import("./stream-clips");
+const { ClipsRefused, fetchStretch, readyStretch, scanStream, shortTitle, stopScanning, streamPicture } = await import("./stream-clips");
 
 const video = { id: "123", login: "someone" } as Parameters<typeof fetchStretch>[0];
 
@@ -193,5 +193,19 @@ describe("streamPicture", () => {
   it("leaves pictures that come in one size alone", () => {
     for (const fixed of ["https://i.ytimg.com/vi/abc/maxresdefault.jpg", "https://stream.kick.com/x/media/thumbnails/thumb1.jpg", "https://example.com/a-1280x720.jpg"]) expect(streamPicture(fixed, 1920)).toBe(fixed);
     expect(streamPicture(null, 1920)).toBeNull();
+  });
+});
+
+describe("shortTitle", () => {
+  it("keeps the part that tells one stream from another", () => {
+    expect(shortTitle("🏆 TH @hiroaims | #10 RADIANT --> #1 RADIANT | duo with @benjyfishy 🏆 SUB = NO ADS", "hiroaims")).toBe("#10 RADIANT --> #1 RADIANT");
+    expect(shortTitle("🔴 RANK 1 GRIND | #33 -> #? | w/ jamelinho | !discord !sens", "hiroaims")).toBe("RANK 1 GRIND");
+    expect(shortTitle("DAY 12 | ELDEN RING | !socials", "someone")).toBe("DAY 12 | ELDEN RING");
+  });
+
+  it("keeps a title that is about the streamer, or is nothing but their name", () => {
+    expect(shortTitle("Lirik finally beats Malenia | Elden Ring", "LIRIK")).toBe("Lirik finally beats Malenia");
+    expect(shortTitle("@hiroaims", "hiroaims")).toBe("@hiroaims");
+    expect(shortTitle("VALORANT LOVER?", "benzerraval")).toBe("VALORANT LOVER?");
   });
 });
