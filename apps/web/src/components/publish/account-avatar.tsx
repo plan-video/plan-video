@@ -4,10 +4,10 @@
 
 // YouTube's brand rules forbid its icon in a corner over a picture, so a channel shows the icon alone.
 
-import { Match, Show, Switch } from "solid-js";
+import { Show } from "solid-js";
 
 import { tileViewBox } from "@/components/brand/tile-box";
-import { YouTubeBare, YouTubeSlot, YouTubeWhiteTile } from "@/components/brand/youtube-icon";
+import { YouTubeBare, YouTubeWhiteTile } from "@/components/brand/youtube-icon";
 import { AvatarPhoto } from "@/hooks/use-avatar";
 import { cx } from "@/lib/cva";
 import { socialPlatform, type PlatformId } from "@/lib/social";
@@ -41,7 +41,6 @@ export function AccountAvatar(props: {
   account: Pick<SocialConnection, "platform" | "avatarUrl">;
   logoOnly?: boolean;
   compact?: boolean;
-  bare?: boolean;
   class?: string;
 }) {
   const logo = (class_: string) => <Logo platform={props.account.platform} class={class_} />;
@@ -60,16 +59,11 @@ export function AccountAvatar(props: {
         </span>
       }
     >
-      <Switch fallback={<YouTubeSlot class={cx("size-4", props.class)} />}>
-        <Match when={props.bare}>
-          <YouTubeBare class={cx("size-4", props.class)} />
-        </Match>
-        <Match when={props.compact}>
-          <span class={cx("relative inline-block size-4 shrink-0", props.class)}>
-            <YouTubeWhiteTile fill class="size-full rounded-[25%]" />
-          </span>
-        </Match>
-      </Switch>
+      <Show when={props.compact} fallback={<YouTubeBare class={cx("size-4", props.class)} />}>
+        <span class={cx("relative inline-block size-4 shrink-0", props.class)}>
+          <YouTubeWhiteTile fill class="size-full rounded-[25%]" />
+        </span>
+      </Show>
     </Show>
   );
 }

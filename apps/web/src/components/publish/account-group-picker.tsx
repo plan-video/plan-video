@@ -22,14 +22,14 @@ import { CheckMark, PlatformLogo } from "./controls";
 
 const chipClass = (on: boolean) =>
   cx(
-    "flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-full border pl-1.5 pr-2.5 text-xs press focus-ring disabled:cursor-not-allowed disabled:opacity-40",
-    on ? "border-primary/70 bg-primary/10 text-foreground" : "border-(--border-input) text-muted-foreground hover:bg-accent hover:text-foreground",
+    "flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-md border pl-1.5 pr-2.5 text-xs press focus-ring disabled:cursor-not-allowed disabled:opacity-40",
+    on ? "border-primary/70 bg-primary/10 text-foreground" : "border-transparent bg-accent text-muted-foreground hover:bg-(--plane-layer-transparent-active) hover:text-foreground",
   );
 
 const MORE_CLASS = "gap-1 pr-1.5 pl-2.5";
 
 const NEW_GROUP_CLASS =
-  "flex h-7 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-1.5 text-xs text-muted-foreground press hover:bg-accent hover:text-foreground focus-ring";
+  "flex h-7 shrink-0 items-center gap-1 rounded-md pr-2.5 pl-1.5 text-xs text-muted-foreground press hover:bg-accent hover:text-foreground focus-ring";
 
 const LABEL_CLASS =
   "-ml-1 flex h-7 shrink-0 items-center gap-0.5 rounded-md pr-0.5 pl-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring data-[expanded]:bg-accent data-[expanded]:text-foreground";
@@ -60,6 +60,8 @@ export function AccountGroupPicker(props: {
   accounts: AccountChoices;
   available?: readonly PlatformId[];
   onPick(platforms: PlatformId[], accounts: AccountChoices): void;
+  /** Every group behind one "Groups" menu, for a title row. */
+  menu?: boolean;
   class?: string;
 }) {
   const auth = useAuth();
@@ -230,6 +232,19 @@ export function AccountGroupPicker(props: {
           >
             {t("Manage groups")}
           </button>
+          <Show when={props.menu}>
+            <button
+              type="button"
+              class="ml-auto flex items-center gap-1 rounded-md px-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-ring"
+              onClick={() => {
+                closeList();
+                setEditing("new");
+              }}
+            >
+              <Icon name="plus-add-small" class="size-4" />
+              {t("New group")}
+            </button>
+          </Show>
         </div>
       </PopoverContent>
     </PopoverPortal>
@@ -247,7 +262,7 @@ export function AccountGroupPicker(props: {
             {groupList()}
           </Popover>
         </Show>
-        <For each={shown()}>
+        <For each={props.menu ? [] : shown()}>
           {(group) => {
             const selection = () => selectionOf(group);
             return (
@@ -265,7 +280,7 @@ export function AccountGroupPicker(props: {
             );
           }}
         </For>
-        <Show when={hidden().length}>
+        <Show when={!props.menu && hidden().length}>
           <Popover placement="bottom-start" open={listFrom() === "more"} onOpenChange={(next) => openList("more", next)}>
             <PopoverTrigger type="button" title={hiddenActive()?.name} class={cx(chipClass(!!hiddenActive()), MORE_CLASS)}>
               {t("{count, plural, one {# more} other {# more}}", { count: hidden().length })}
@@ -274,12 +289,14 @@ export function AccountGroupPicker(props: {
             {groupList()}
           </Popover>
         </Show>
-        <button type="button" class={NEW_GROUP_CLASS} onClick={() => setEditing("new")}>
-          <Icon name="plus-add-small" class="size-4" />
-          {t("New group")}
-        </button>
+        <Show when={!props.menu}>
+          <button type="button" class={NEW_GROUP_CLASS} onClick={() => setEditing("new")}>
+            <Icon name="plus-add-small" class="size-4" />
+            {t("New group")}
+          </button>
+        </Show>
       </div>
-      <div class="h-0 overflow-hidden" aria-hidden="true">
+      <div class="h-0 overflow-hidden" classList={{ hidden: props.menu }} aria-hidden="true">
         <div ref={setRuler} class="invisible flex w-max items-center gap-1.5">
           <span class={cx(chipClass(false), MORE_CLASS)}>
             {t("{count, plural, one {# more} other {# more}}", { count: accountGroups().length })}

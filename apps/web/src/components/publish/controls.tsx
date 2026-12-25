@@ -3,10 +3,10 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useSearchParams } from "@solidjs/router";
-import { For, Show, createSignal, type JSX } from "solid-js";
+import { For, Show, createSignal, onCleanup, type JSX } from "solid-js";
 
 import { tileViewBox } from "@/components/brand/tile-box";
-import { YouTubeBare, YouTubeSlot, YouTubeWhiteTile } from "@/components/brand/youtube-icon";
+import { YouTubeBare, YouTubeWhiteTile } from "@/components/brand/youtube-icon";
 import { AccountAvatar } from "@/components/publish/account-avatar";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,7 +23,7 @@ export const fieldControl = `h-7 ${fieldControlBase}`;
 
 const MARK_BOX = tileViewBox("0 0 24 24", 0.62);
 
-export function PlatformLogo(props: { id: PlatformId; class?: string; compact?: boolean; bare?: boolean }) {
+export function PlatformLogo(props: { id: PlatformId; class?: string; compact?: boolean }) {
   const platform = () => socialPlatform(props.id);
   // Branches in the markup, not early returns: a component runs once, so a return would keep the first `id`'s look.
   return (
@@ -44,28 +44,27 @@ export function PlatformLogo(props: { id: PlatformId; class?: string; compact?: 
         </span>
       }
     >
-      <Show when={!props.bare} fallback={<YouTubeBare title={platform().name} class={cx("size-5", props.class)} />}>
-        <Show when={props.compact} fallback={<YouTubeSlot title={platform().name} class={props.class} />}>
-          <YouTubeWhiteTile fill class={cx("size-5 rounded-md", props.class)} />
-        </Show>
+      <Show
+        when={props.compact}
+        fallback={
+          <span title={platform().name} class={cx("block size-5 shrink-0", props.class)}>
+            <YouTubeBare class="block size-full" />
+          </span>
+        }
+      >
+        <YouTubeWhiteTile fill class={cx("size-5 rounded-md", props.class)} />
       </Show>
     </Show>
   );
 }
 
-export function PlatformLogos(props: { ids: readonly PlatformId[]; max?: number; class?: string; logoClass?: string; compact?: boolean; bare?: boolean }) {
+export function PlatformLogos(props: { ids: readonly PlatformId[]; max?: number; class?: string; logoClass?: string; compact?: boolean }) {
   const shown = () => props.ids.slice(0, props.max ?? props.ids.length);
   const extra = () => props.ids.length - shown().length;
   return (
     <span class={cx("flex items-center gap-0.5", props.class)}>
       <For each={shown()}>
-        {(id) =>
-          props.compact && !props.bare && id === "youtube" ? (
-            <YouTubeWhiteTile fill class={cx("rounded-md", props.logoClass ?? "size-4")} />
-          ) : (
-            <PlatformLogo id={id} bare={props.bare} class={props.logoClass ?? "size-4"} />
-          )
-        }
+        {(id) => <PlatformLogo id={id} compact={props.compact} class={props.logoClass ?? "size-4"} />}
       </For>
       <Show when={extra() > 0}>
         <span class="pl-0.5 text-xs text-muted-foreground">+{extra()}</span>
@@ -426,7 +425,7 @@ export function PlatformPicker(props: {
                   classList={{ "border-primary/70 bg-primary/10": on(), "border-transparent hover:bg-accent": !on() }}
                   onClick={() => toggle(platform.id)}
                 >
-                  <PlatformLogo id={platform.id} bare class="size-6" />
+                  <PlatformLogo id={platform.id} class="size-6" />
                 </button>
               );
             }}
@@ -448,7 +447,7 @@ export function PlatformPicker(props: {
         <For each={choosing()}>
           {(platform) => (
             <div class="flex items-center gap-2 px-1.5 py-0.5">
-              <PlatformLogo id={platform.id} bare class="size-4" />
+              <PlatformLogo id={platform.id} class="size-4" />
               <AccountSelect
                 platform={platform.id}
                 value={props.accounts?.[platform.id]}
@@ -654,6 +653,8 @@ export function TagInput(props: {
   const commit = () => {
     if (add(draft())) setDraft("");
   };
+  // Escape can close the box around the field with a word still in it, and no blur comes.
+  onCleanup(commit);
 
   return (
     <div
@@ -706,7 +707,7 @@ export function TagInput(props: {
           if (add(draft() + text)) setDraft("");
         }}
         onKeyDown={(event) => {
-          event.stopPropagation();
+          if (event.key !== "Escape") event.stopPropagation();
           if (event.key === "Enter") {
             event.preventDefault();
             commit();
@@ -734,11 +735,15 @@ export function CharCount(props: { count: number; limit: number; class?: string 
   );
 }
 
-export function FormSection(props: { title: string; hint?: string; action?: JSX.Element; children: JSX.Element }) {
+/** A panel of the post form. */
+export const formPanel = "rounded-lg border border-transparent bg-(--plane-layer-1) transition-colors";
+
+/** `field` lights the whole panel up while its words are being written, since they have no box of their own. `grow` takes the height left in the form. */
+export function FormSection(props: { title: string; hint?: string; action?: JSX.Element; field?: boolean; grow?: boolean; class?: string; children: JSX.Element }) {
   return (
-    <section class="flex flex-col gap-3">
-      <div class="flex min-h-6 items-center gap-2">
-        <h2 class="shrink-0 text-sm font-medium text-foreground">{props.title}</h2>
+    <section class={cx(formPanel, "flex flex-col", props.grow && "flex-1", props.field && "focus-within:border-(--plane-border-strong)", props.class)}>
+      <div class="flex min-h-10 items-center gap-2 px-3">
+        <h2 class="shrink-0 text-sm font-semibold text-foreground">{props.title}</h2>
         <Show when={props.hint}>
           <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{props.hint}</span>
         </Show>
@@ -747,58 +752,48 @@ export function FormSection(props: { title: string; hint?: string; action?: JSX.
         </Show>
         {props.action}
       </div>
-      {props.children}
+      <div class="flex flex-1 flex-col gap-3 px-3 pb-3 empty:hidden">{props.children}</div>
     </section>
   );
 }
 
 export const dropZoneAction = cx(buttonVariants({ variant: "secondary" }), "button-type gap-1 px-3");
 
+const dropSurface = "rounded-lg bg-(--plane-layer-2) text-xs text-foreground transition-colors hover:bg-(--plane-layer-2-active) focus-ring";
+
+/** Another place media can come from, under the drop area. Its icon shows only where there's room for it. */
+export const dropZoneSource = cx(
+  dropSurface,
+  "button-type flex h-8 min-w-0 items-center justify-center gap-1.5 px-1 whitespace-nowrap data-[expanded]:bg-(--plane-layer-2-active) [&_svg]:hidden @sm:[&_svg]:block",
+);
+
 export function DropZone(props: {
   title: string;
-  hint: string;
-  icon?: string;
-  /** `compact` drops the icon and the tall padding, for a zone that sits among other sections. */
-  variant?: "default" | "compact";
+  hint?: string;
   dragging: boolean;
   onPick(): void;
-  pickLabel: string;
-  pickIcon?: string;
-  actions?: JSX.Element;
-  class?: string;
-  handlers?: {
-    onDragOver(event: DragEvent): void;
-    onDragEnter(event: DragEvent): void;
-    onDragLeave(event: DragEvent): void;
-    onDrop(event: DragEvent): void;
-  };
+  /** `dropZoneSource` buttons, which share the row evenly. */
+  sources: JSX.Element;
+  handlers: ReturnType<typeof createDropHandlers>;
 }) {
   return (
-    <div
-      class={cx(
-        "flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 text-center transition-colors",
-        props.variant === "compact" ? "py-6" : "py-10",
-        props.dragging ? "border-primary bg-primary/5" : "border-(--border-input)",
-        props.class,
-      )}
-      {...props.handlers}
-    >
-      <Show when={props.variant !== "compact"}>
-        <span class="grid size-10 place-items-center rounded-full bg-accent text-muted-foreground">
-          <Icon name={props.icon ?? "video"} class="size-6" />
-        </span>
-      </Show>
-      <div class="flex flex-col gap-1">
-        <p class="text-sm text-foreground">{props.title}</p>
-        <p class="text-xs text-muted-foreground">{props.hint}</p>
-      </div>
-      <div class="flex flex-wrap items-center justify-center gap-1.5">
-        <button type="button" class={dropZoneAction} onClick={() => props.onPick()}>
-          <Show when={props.pickIcon}>{(icon) => <Icon name={icon()} class="-ml-1.5 size-5" />}</Show>
-          <span class="cap-centered">{props.pickLabel}</span>
-        </button>
-        {props.actions}
-      </div>
+    <div class="@container flex flex-1 flex-col gap-2" {...props.handlers}>
+      <button
+        type="button"
+        class={cx(
+          dropSurface,
+          "flex min-h-28 flex-1 flex-col items-center justify-center gap-2 border border-dashed px-4 py-3 text-center",
+          props.dragging ? "border-primary bg-primary/5" : "border-transparent",
+        )}
+        onClick={() => props.onPick()}
+      >
+        <Icon name="upload" class="size-7 text-muted-foreground" />
+        <span class="text-[13px] font-medium text-balance">{props.title}</span>
+        <Show when={props.hint}>
+          <span class="text-balance text-muted-foreground">{props.hint}</span>
+        </Show>
+      </button>
+      <div class="grid auto-cols-fr grid-flow-col gap-2">{props.sources}</div>
     </div>
   );
 }
