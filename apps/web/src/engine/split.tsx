@@ -9,22 +9,18 @@ import {
 	Computed,
 	Geometry,
 	Group,
-	Host,
 	Selected,
 	getActiveEntity,
-	getNextName,
 	getParentEntity,
-	handOffDecoders,
 	isGroup,
 	isSequence,
 	store,
 } from '@plan.video/runtime';
 import { Or } from 'koota';
 
-import { t } from '@/lib/i18n';
-
+import { cutApart } from './cut-apart';
 import { getDocumentEditor } from './editor';
-import { cloneFramesForSplit, clonePeaksForSplit } from './timeline';
+import { clipName } from './timeline';
 import { trimIn, trimOut } from './timing';
 
 import type { Entity, World } from 'koota';
@@ -65,12 +61,23 @@ function splitUnits(world: World, targets: Entity[], frame: number): Entity[] {
 	return [...units];
 }
 
-export function splitAtPlayhead(world: World): Entity[] {
+/** The selected clips the playhead is over, or with none selected, every clip it is over. */
+function unitsAtPlayhead(world: World): { units: Entity[]; frame: number } {
 	const scene = getActiveEntity(world);
-	if (scene === null) return [];
-
+	if (scene === null) return { units: [], frame: 0 };
 	const frame = store(world, Computed).localTime[scene.id()] ?? 0;
-	const units = splitUnits(world, splitTargets(world, scene), frame);
+	return { units: splitUnits(world, splitTargets(world, scene), frame), frame };
+}
+
+/** Cuts away what plays before the playhead, or after it. */
+export function trimToPlayhead(world: World, edge: 'start' | 'end'): Entity[] {
+	const { units, frame } = unitsAtPlayhead(world);
+	for (const entity of units) (edge === 'start' ? trimIn : trimOut)(world, entity, frame);
+	return units;
+}
+
+export function splitAtPlayhead(world: World): Entity[] {
+	const { units, frame } = unitsAtPlayhead(world);
 	if (units.length === 0) return [];
 
 	const editor = getDocumentEditor(world);
@@ -78,23 +85,16 @@ export function splitAtPlayhead(world: World): Entity[] {
 	const pairs = editor.duplicateInPlace(units);
 
 	for (const { original, copy } of pairs) {
-		trimOut(world, original, frame);
-		trimIn(world, copy, frame);
-		handOffDecoders(world, original, copy);
-		clonePeaksForSplit(original.id(), copy.id());
-		cloneFramesForSplit(original.id(), copy.id());
-		// A cut is not an end: transitions stay at the head and tail, and none plays at the cut until one is put there.
-		if (original.get(Host)?.props.transition !== undefined) editor.editProperty(original, 'transition', false);
-		if (copy.get(Host)?.props.transitionIn !== undefined) editor.editProperty(copy, 'transitionIn', false);
+		cutApart(world, original, copy, frame);
 	}
 
 	// Two clips side by side under a scene are two layers, so the halves are wrapped to read as one clip.
-	// A group or sequence parent (every sequence is a group) already does that.
+	// A group or sequence parent (every sequence is a group) already does that. The row keeps the clip's name.
 	for (const { original, copy } of pairs) {
 		const parent = getParentEntity(original);
 		if (parent === null || isGroup(parent)) continue;
 
-		editor.wrap([original, copy], () => <Sequence name={getNextName(world, t('Sequence'))} />);
+		editor.wrap([original, copy], () => <Sequence name={clipName(world, original)} />);
 	}
 
 	const copies = pairs.map(({ copy }) => copy);

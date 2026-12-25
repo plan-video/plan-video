@@ -7,15 +7,18 @@
 // wins: siblings it covers are trimmed, removed, or split in two. A moved clip doesn't
 // cut anything; its siblings make room (`makeRoomInSequences`).
 
-import { ChildOf, Computed, Geometry, Group, Sequential, getParentNode, getTimelineOrigin, isGroup, store } from '@plan.video/runtime';
+import { AdjustmentLayer, ChildOf, Computed, Geometry, Group, Sequential, getParentNode, getTimelineOrigin, isGroup, store } from '@plan.video/runtime';
 import { Or } from 'koota';
 
+import { cutApart } from './cut-apart';
 import { getDocumentEditor } from './editor';
 import { makeRoom } from './sequence-room';
 import { authoredTime, moveEntityTo, trimIn, trimOut } from './timing';
 
 import type { DocumentEditor } from './editor';
 import type { Entity, World } from 'koota';
+
+const NODES = Or(Geometry, Group, AdjustmentLayer);
 
 /** `dragged` is authoritative: those clips keep what they are and never trim or remove each other. */
 export function resolveSequentialOverlaps(world: World, dragged: Entity[]): void {
@@ -35,7 +38,7 @@ export function resolveSequentialOverlaps(world: World, dragged: Entity[]): void
 
 		// Snapshot first: resolving changes the live query, and a split's copy is the other half
 		// of a sibling already dealt with, not another one.
-		const siblings = [...world.query(Or(Geometry, Group), ChildOf(parent))]
+		const siblings = [...world.query(NODES, ChildOf(parent))]
 			.filter((sibling) => !ignore.has(sibling));
 
 		for (const sibling of siblings) {
@@ -51,7 +54,7 @@ export function makeRoomInSequences(world: World, moved: Entity[]): void {
 	const sequences = new Set(moved.map(getParentNode).filter((parent): parent is Entity => parent !== null && parent.has(Sequential)));
 
 	for (const sequence of sequences) {
-		const children = [...world.query(Or(Geometry, Group), ChildOf(sequence))];
+		const children = [...world.query(NODES, ChildOf(sequence))];
 		const spans = children.map((child) => ({
 			start: computed.start[child.id()] ?? 0,
 			end: computed.end[child.id()] ?? 0,
@@ -77,7 +80,7 @@ export function resolveNewSequenceOverlaps(world: World, sequence: Entity): void
 	const editor = getDocumentEditor(world);
 	const computed = store(world, Computed);
 
-	const children = [...world.query(Or(Geometry, Group), ChildOf(sequence))]
+	const children = [...world.query(NODES, ChildOf(sequence))]
 		.sort((a, b) => (computed.start[a.id()] ?? 0) - (computed.start[b.id()] ?? 0));
 
 	const ignore = new Set<Entity>();
@@ -123,13 +126,13 @@ function resolveEntityOverlap(
 			return;
 		}
 
-		const children = [...world.query(Or(Geometry, Group), ChildOf(entity))]
+		const children = [...world.query(NODES, ChildOf(entity))]
 			.filter((child) => !ignore.has(child));
 		for (const child of children) {
 			resolveEntityOverlap(world, editor, child, occStart, occEnd, ignore);
 		}
 
-		if (world.query(Or(Geometry, Group), ChildOf(entity)).length === 0) {
+		if (world.query(NODES, ChildOf(entity)).length === 0) {
 			editor.remove(entity);
 		}
 		return;
@@ -145,10 +148,8 @@ function resolveEntityOverlap(
 	} else if (startCovered && !endCovered) {
 		trimIn(world, entity, occEnd);
 	} else {
-		// Copied before either half is trimmed, so the copy is spelled from the whole clip.
 		const [pair] = editor.duplicateInPlace([entity]);
-
-		trimOut(world, entity, occStart);
-		if (pair) trimIn(world, pair.copy, occEnd);
+		if (pair) cutApart(world, entity, pair.copy, occStart, occEnd);
+		else trimOut(world, entity, occStart);
 	}
 }

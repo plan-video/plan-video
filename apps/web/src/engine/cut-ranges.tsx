@@ -10,18 +10,13 @@
 import { Sequence } from '@plan.video/reconciler';
 import {
 	AdjustmentLayer,
-	Animation,
-	AnimationPhase,
 	ChildOf,
 	Computed,
 	Geometry,
 	Group,
 	findGeometryAsset,
-	Host,
-	getNextName,
 	getParentEntity,
 	getTimelineOrigin,
-	handOffDecoders,
 	isCaption,
 	isGroup,
 	isMask,
@@ -30,10 +25,9 @@ import {
 } from '@plan.video/runtime';
 import { Or } from 'koota';
 
-import { t } from '@/lib/i18n';
-
+import { cutApart } from './cut-apart';
 import { getDocumentEditor } from './editor';
-import { cloneFramesForSplit, clonePeaksForSplit } from './timeline';
+import { clipName } from './timeline';
 import { authoredTime, editTime, trimIn, trimOut } from './timing';
 
 import type { Entity, World } from 'koota';
@@ -45,19 +39,27 @@ const NODES = Or(Geometry, Group, AdjustmentLayer);
 
 const TIMED_ASSETS: ReadonlySet<string> = new Set(['VIDEO', 'AUDIO', 'SEQUENCE']);
 
+export type CutOptions = {
+	/** Left as they are when a range starts under them. */
+	stays?: (entity: Entity) => boolean;
+	/** Sounds that play on across a range, and only end sooner. */
+	playsOn?: (entity: Entity) => boolean;
+};
+
 // Ranges may come in any order but must not overlap. Worked last to first, so
 // each is still where it was said to be: a cut only moves what is after it.
-export function cutSceneRanges(world: World, scene: Entity, ranges: ReadonlyArray<FrameRange>): void {
+export function cutSceneRanges(world: World, scene: Entity, ranges: ReadonlyArray<FrameRange>, options: CutOptions = {}): void {
 	const ordered = ranges.filter(([from, to]) => to > from).sort((a, b) => b[0] - a[0]);
-	for (const [from, to] of ordered) cutRange(world, scene, from, to);
+	for (const [from, to] of ordered) cutRange(world, scene, from, to, options);
 }
 
-function cutRange(world: World, scene: Entity, from: number, to: number): void {
+function cutRange(world: World, scene: Entity, from: number, to: number, { stays, playsOn }: CutOptions): void {
 	const computed = store(world, Computed);
 	const length = to - from;
 
 	const timed = (entity: Entity): boolean => {
 		if (isScene(entity)) return true;
+		if (playsOn?.(entity)) return false;
 		const type = findGeometryAsset(world, entity)?.type;
 		return type !== undefined && TIMED_ASSETS.has(type);
 	};
@@ -68,7 +70,7 @@ function cutRange(world: World, scene: Entity, from: number, to: number): void {
 		if (isMask(entity)) return;
 		const start = computed.start[entity.id()] ?? 0;
 		const end = computed.end[entity.id()] ?? 0;
-		if (end <= from) return;
+		if (end <= from || (start < to && stays?.(entity))) return;
 
 		if (isCaption(entity)) {
 			followWords(world, entity, from, to);
@@ -123,29 +125,13 @@ function splitAcross(world: World, entity: Entity, from: number, to: number): vo
 	}
 	const { copy } = pair;
 
-	trimOut(world, entity, from);
-	trimIn(world, copy, to);
+	cutApart(world, entity, copy, from, to);
 	shift(world, copy, -(to - from));
-	handOffDecoders(world, entity, copy);
-	clonePeaksForSplit(entity.id(), copy.id());
-	cloneFramesForSplit(entity.id(), copy.id());
-
-	// A cut is not an edge: the way in stays at the head, the way out at the tail,
-	// transitions only at the first half's start and the second half's end.
-	dropAnimations(world, entity, AnimationPhase.OUT);
-	dropAnimations(world, copy, AnimationPhase.IN);
-	if (entity.get(Host)?.props.transition !== undefined) editor.editProperty(entity, 'transition', false);
-	if (copy.get(Host)?.props.transitionIn !== undefined) editor.editProperty(copy, 'transitionIn', false);
 
 	const parent = getParentEntity(entity);
 	if (parent !== null && !isGroup(parent)) {
-		editor.wrap([entity, copy], () => <Sequence name={getNextName(world, t('Sequence'))} />);
+		editor.wrap([entity, copy], () => <Sequence name={clipName(world, entity)} />);
 	}
-}
-
-function dropAnimations(world: World, entity: Entity, phase: AnimationPhase): void {
-	const doomed = [...world.query(Animation, ChildOf(entity))].filter((animation) => animation.get(Animation)?.phase === phase);
-	if (doomed.length > 0) getDocumentEditor(world).remove(doomed);
 }
 
 function shift(world: World, entity: Entity, delta: number): void {
