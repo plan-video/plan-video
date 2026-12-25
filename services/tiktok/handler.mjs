@@ -361,6 +361,9 @@ export function explain(error) {
   ) {
     return "TikTok isn't taking more posts from this account right now. Try again later.";
   }
+  if (error?.code === "spam_risk_too_many_pending_share") {
+    return "TikTok has too many unfinished posts from this account. Post or delete the drafts waiting in the TikTok app, or wait a day, then post this again.";
+  }
   if (error?.code === "scope_not_authorized") {
     return "Disconnect TikTok in Connections and connect it again, so plan.video has the access it needs.";
   }

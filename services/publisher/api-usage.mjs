@@ -119,7 +119,7 @@ export function saysLimited(network, status, text) {
     const error = parse(text)?.error;
     return META_LIMITED.has(Number(error?.code)) || Number(error?.error_subcode) === META_PUBLISH_LIMIT;
   }
-  if (network === "tiktok") return /rate_limit_exceeded|spam_risk_too_many_posts/.test(text);
+  if (network === "tiktok") return /rate_limit_exceeded|spam_risk_too_many_posts|spam_risk_too_many_pending_share/.test(text);
   return false;
 }
 

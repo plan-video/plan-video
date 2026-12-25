@@ -168,3 +168,11 @@ test("a video upload TikTok turns down isn't tried again, and neither is a busy 
     (error) => error instanceof PublishError && error.retry === false,
   );
 });
+
+test("too many unfinished TikTok uploads is said in plain words, not TikTok's code", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "spam_risk_too_many_pending_share", message: "" } }, { status: 403 }), { times: 1 });
+  await assert.rejects(
+    createTikTok().send({ post: post(), session: { accessToken: "a" }, files: [VIDEO], media, delivery: { user_id: "u1" }, progress: async () => {} }),
+    (error) => error instanceof PublishError && !error.retry && !/spam_risk/.test(error.message) && /TikTok app/.test(error.message),
+  );
+});
