@@ -475,8 +475,6 @@ type DashboardCardButtonProps = {
   onDoubleClick?(): void;
   onEscape?(): void;
   onDelete?(): void;
-  draggable?: boolean;
-  onDragStart?(event: DragEvent): void;
   children: JSX.Element;
   class?: string;
 };
@@ -527,8 +525,6 @@ export function DashboardCardButton(props: DashboardCardButtonProps) {
       onClick={props.onClick}
       onDblClick={props.onDoubleClick}
       onKeyDown={handleKeyDown}
-      draggable={props.draggable || undefined}
-      onDragStart={props.onDragStart}
       class={cx(
         "depth-card depth-unlit flex min-w-0 flex-col gap-3 rounded-xl px-2 pt-2 pb-3 text-left outline-none focus-ring group",
         props.active && "bg-primary/15 ring-1 ring-inset ring-primary",
@@ -621,6 +617,7 @@ type DashboardCardPreviewProps = {
 export function DashboardCardPreview(props: DashboardCardPreviewProps) {
   return (
     <div
+      data-slot="card-preview"
       class={cx(
         "bg-canvas relative aspect-video w-full overflow-hidden rounded-md border border-border transition-colors group-hover:border-(--border-input)",
         props.class,

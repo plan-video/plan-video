@@ -44,8 +44,6 @@ type DashboardProjectCardProps = {
   onChanged: () => void;
   /** `null` takes the cards out of their folder. */
   onMove?: (folder: ProjectFolder | "new" | null) => void;
-  draggable?: boolean;
-  onDragStart?: (event: DragEvent) => void;
 };
 
 export function DashboardProjectCard(props: DashboardProjectCardProps) {
@@ -154,8 +152,6 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
           onDoubleClick={handleOpen}
           onEscape={props.onDeselect}
           onDelete={props.onDelete}
-          draggable={props.draggable && !renaming()}
-          onDragStart={props.onDragStart}
         >
           <DashboardCardPreview class="bg-(--plane-layer-2)">
             <DashboardProjectThumbnail whole cover={props.project.cover} cacheKey={props.project.dir} fallback={<EmptyProjectCover />} />

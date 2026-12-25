@@ -174,7 +174,7 @@ type DashboardSidebarNavProps = {
 export function DashboardSidebarNav(props: DashboardSidebarNavProps) {
   return (
     <div class="relative z-[1] flex min-h-0 flex-1 flex-col">
-      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-2 pt-3 pb-2">{props.children}</div>
+      <div data-sidebar-scroll class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-2 pt-3 pb-2">{props.children}</div>
       <div class="shrink-0 px-2">{props.footer}</div>
     </div>
   );

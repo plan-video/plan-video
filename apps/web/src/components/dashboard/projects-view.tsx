@@ -20,14 +20,14 @@ import {
   DashboardViewSection,
   EachProject,
   createNewProject,
-  setCardPileDragImage,
 } from "./shared";
 import { DeleteProjectDialog } from "./delete-project-dialog";
 import { DashboardProjectCard } from "./project-card";
 import { parseTimestamp } from "./utils";
 import { DashboardSearchPanel } from "./search-bar";
 import { createProjectMarquee } from "./project-marquee";
-import { PROJECTS_DRAG_TYPE, moveIntoFolder, startNewFolder } from "./sidebar-folders";
+import { createProjectDrag, glideCards } from "./project-drag";
+import { moveIntoFolder, startNewFolder } from "./sidebar-folders";
 import { projectRoute, useReturnHere } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { msg, t } from "@/lib/i18n";
@@ -190,10 +190,6 @@ export function DashboardProjectsView() {
       replaceSelection(next, dirs[dirs.length - 1] ?? anchorBeforeDrag);
     },
     onRevert: (previous) => replaceSelection(previous, anchorBeforeDrag),
-    grabs: (index) => {
-      const project = visibleProjects()[Number(index)];
-      return !!project && selected().has(project.dir);
-    },
   });
 
   const movingWith = (project: ProjectInfo) => {
@@ -208,21 +204,29 @@ export function DashboardProjectsView() {
     else moveProjectsToFolder(keys, null);
   };
 
-  const startDrag = (project: ProjectInfo, event: DragEvent) => {
-    if (!event.dataTransfer) return;
-    event.dataTransfer.effectAllowed = "move";
-    const moving = movingWith(project);
-    event.dataTransfer.setData(PROJECTS_DRAG_TYPE, JSON.stringify(moving.map(projectKey)));
-
-    const card = event.currentTarget as HTMLElement;
-    const grid = card.closest('[data-slot="card-grid"]');
-    const visible = visibleProjects();
-    const others = moving
-      .filter((entry) => entry.dir !== project.dir)
-      .map((entry) => grid?.querySelector<HTMLElement>(`[data-marquee-index="${visible.findIndex((shown) => shown.dir === entry.dir)}"]`))
-      .filter((element): element is HTMLElement => !!element);
-    setCardPileDragImage(event, [card, ...others], moving.length);
-  };
+  let section: HTMLElement | undefined;
+  const drag = createProjectDrag({
+    moving: (index) => {
+      const visible = visibleProjects();
+      const project = visible[Number(index)];
+      if (!project) return;
+      const going = movingWith(project);
+      const cards = [project, ...going.filter((entry) => entry.dir !== project.dir)].flatMap(
+        (entry) => section?.querySelector<HTMLElement>(`[data-marquee-index="${visible.findIndex((shown) => shown.dir === entry.dir)}"]`) ?? [],
+      );
+      return { cards, count: going.length };
+    },
+    accepts: (index, id) => {
+      const project = visibleProjects()[Number(index)];
+      const inside = projectFolder(id)?.projects;
+      return !!project && !!inside && movingWith(project).some((entry) => !inside.includes(projectKey(entry)));
+    },
+    onDrop: (index, id) => {
+      const project = visibleProjects()[Number(index)];
+      const target = projectFolder(id);
+      if (project && target) glideCards(section, () => moveProjects(project, target));
+    },
+  });
 
   createEffect(on([normalizedSearch, () => folder()?.id], () => clearSelection(), { defer: true }));
 
@@ -352,7 +356,10 @@ export function DashboardProjectsView() {
         empty={!!projects.latest && !normalizedSearch() && visibleProjects().length + uploads().length === 0}
         class="pt-1! pb-4"
         selecting={marquee.rect() !== null}
-        onPointerDown={marquee.onPointerDown}
+        onPointerDown={(event) => {
+          section = event.currentTarget as HTMLElement;
+          if (!drag.onPointerDown(event)) marquee.onPointerDown(event);
+        }}
         onBackgroundClick={clearSelection}
       >
         <Show when={projects.latest}>
@@ -413,8 +420,6 @@ export function DashboardProjectsView() {
                     onDelete={() => requestDelete(project().dir)}
                     onChanged={refetchProjects}
                     onMove={(target) => moveProjects(project(), target)}
-                    draggable={inSelection()}
-                    onDragStart={(event) => startDrag(project(), event)}
                   />
                 );
               }}

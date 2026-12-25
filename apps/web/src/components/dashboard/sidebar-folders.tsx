@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { toast } from "somoto";
 
 import {
@@ -20,15 +20,15 @@ import {
   createProjectFolder,
   deleteProjectFolder,
   moveProjectsToFolder,
+  projectFolder,
   projectFolders,
   renameProjectFolder,
   restoreProjectFolder,
   type ProjectFolder,
 } from "@/lib/project-folders";
 
+import { openFolder } from "./project-drag";
 import { DashboardSidebarSection, dashboardNavItemClass, navIconClass } from "./sidebar";
-
-export const PROJECTS_DRAG_TYPE = "application/x-planvideo-projects";
 
 const [editing, setEditing] = createSignal<string | null>(null);
 
@@ -82,15 +82,12 @@ export function DashboardSidebarFolders(props: { activeId?: string; onOpen(id: s
           </button>
         }
       >
-        <For each={projectFolders()}>
-          {(folder) => (
-            <FolderRow
-              folder={folder}
-              active={props.activeId === folder.id}
-              onOpen={() => props.onOpen(folder.id)}
-              onDelete={() => remove(folder)}
-            />
-          )}
+        {/* By id: a change makes new objects, and a row drawn again would skip its folder closing. */}
+        <For each={projectFolders().map((folder) => folder.id)}>
+          {(id) => {
+            const folder = createMemo<ProjectFolder>((last) => projectFolder(id) ?? last, projectFolder(id)!);
+            return <FolderRow folder={folder()} active={props.activeId === id} onOpen={() => props.onOpen(id)} onDelete={() => remove(folder())} />;
+          }}
         </For>
       </Show>
     </DashboardSidebarSection>
@@ -98,32 +95,9 @@ export function DashboardSidebarFolders(props: { activeId?: string; onOpen(id: s
 }
 
 function FolderRow(props: { folder: ProjectFolder; active: boolean; onOpen(): void; onDelete(): void }) {
-  const [dropping, setDropping] = createSignal(false);
+  const open = () => openFolder()?.id === props.folder.id;
+  const dropping = () => open() && !openFolder()?.landing;
   const renaming = () => editing() === props.folder.id;
-
-  const carriesProjects = (event: DragEvent) => !!event.dataTransfer?.types.includes(PROJECTS_DRAG_TYPE);
-
-  const handleDragOver = (event: DragEvent) => {
-    if (!carriesProjects(event)) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-    setDropping(true);
-  };
-
-  const handleDrop = (event: DragEvent) => {
-    setDropping(false);
-    if (!carriesProjects(event)) return;
-    event.preventDefault();
-    let keys: unknown;
-    try {
-      keys = JSON.parse(event.dataTransfer?.getData(PROJECTS_DRAG_TYPE) || "[]");
-    } catch {
-      return;
-    }
-    if (!Array.isArray(keys)) return;
-    const projects = keys.filter((key): key is string => typeof key === "string");
-    if (projects.length) moveIntoFolder(projects, props.folder);
-  };
 
   let cancelled = false;
   const finish = (input: HTMLInputElement) => {
@@ -134,14 +108,7 @@ function FolderRow(props: { folder: ProjectFolder; active: boolean; onOpen(): vo
   };
 
   return (
-    <div
-      class="group/folder relative"
-      onDragOver={handleDragOver}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
-      }}
-      onDrop={handleDrop}
-    >
+    <div class="group/folder relative" data-project-folder={props.folder.id}>
       <Show
         when={!renaming()}
         fallback={
@@ -190,7 +157,7 @@ function FolderRow(props: { folder: ProjectFolder; active: boolean; onOpen(): vo
           )}
         >
           <span class="flex min-w-0 items-center gap-2 py-px">
-            <PlaneIcon name="folder" class={cx("size-4 transition-colors", navIconClass(props.active || dropping()))} />
+            <FolderIcon open={open()} class={navIconClass(props.active || open())} />
             <span class="min-w-0 truncate text-sm leading-5 font-medium">{props.folder.name}</span>
           </span>
         </button>
@@ -218,5 +185,28 @@ function FolderRow(props: { folder: ProjectFolder; active: boolean; onOpen(): vo
         </DropdownMenu>
       </Show>
     </div>
+  );
+}
+
+/** The `folder` icon in two parts, so its front can tip open. */
+function FolderIcon(props: { open: boolean; class?: string }) {
+  const part = "absolute inset-0 size-full";
+  return (
+    <span data-folder-icon class={cx("relative size-4 shrink-0 transition-colors", props.class)} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class={part}>
+        <path d="M2.25 12V6A2.25 2.25 0 0 1 4.5 3.75h4.879a1.5 1.5 0 0 1 1.06.44l2.122 2.12a1.5 1.5 0 0 0 1.06.44H19.5A2.25 2.25 0 0 1 21.75 9v3" />
+      </svg>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+        class={cx(part, "origin-[50%_84%] overflow-visible transition-transform duration-200 ease-out motion-reduce:transition-none")}
+        style={{ transform: props.open ? "perspective(40px) rotateX(-50deg)" : "perspective(40px) rotateX(0deg)" }}
+      >
+        <path d="M4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v6a2.25 2.25 0 0 1-2.25 2.25h-15A2.25 2.25 0 0 1 2.25 18v-6A2.25 2.25 0 0 1 4.5 9.75Z" />
+      </svg>
+    </span>
   );
 }
