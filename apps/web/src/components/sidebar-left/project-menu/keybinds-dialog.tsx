@@ -18,7 +18,7 @@ type Keybind = { label: string; commands?: KeyCommand[]; keys?: string };
 type KeybindGroup = { title: string; items: Keybind[] };
 
 /** Only shortcuts the editor actually runs; unbound menu labels are left out. */
-const GROUPS: KeybindGroup[] = [
+export const KEYBIND_GROUPS: KeybindGroup[] = [
   {
     title: msg("Playback"),
     items: [
@@ -33,8 +33,6 @@ const GROUPS: KeybindGroup[] = [
     title: msg("Tools"),
     items: [
       { label: msg("Move"), commands: ["moveTool"] },
-      { label: msg("Hand"), commands: ["handTool"] },
-      { label: msg("Frame"), commands: ["frameTool"] },
       { label: msg("Text"), commands: ["textTool"] },
       { label: msg("Rectangle"), commands: ["rectTool"] },
     ],
@@ -52,7 +50,6 @@ const GROUPS: KeybindGroup[] = [
       { label: msg("Split at playhead"), commands: ["split"] },
       { label: msg("Group"), commands: ["group"] },
       { label: msg("Ungroup"), commands: ["ungroup"] },
-      { label: msg("Wrap in scene"), commands: ["wrapInScene"] },
       { label: msg("Wrap in sequence"), commands: ["wrapInSequence"] },
       { label: msg("Unwrap sequence"), commands: ["unwrapSequence"] },
       { label: msg("Hide"), commands: ["hide"] },
@@ -79,6 +76,7 @@ const GROUPS: KeybindGroup[] = [
       { label: msg("Zoom to selection"), commands: ["zoomSelection"] },
       { label: msg("Preview quality, full"), commands: ["previewFull"] },
       { label: msg("Preview quality, 50%"), commands: ["previewHalf"] },
+      { label: msg("Search the editor"), commands: ["search"] },
       { label: msg("Go to dashboard"), keys: formatKeys(["d", "mod", "shift"]) },
     ],
   },
@@ -107,7 +105,7 @@ const GROUPS: KeybindGroup[] = [
   {
     title: msg("File"),
     items: [
-      { label: msg("Export scene"), keys: formatKeys(["e", "mod"]) },
+      { label: msg("Export video"), keys: formatKeys(["e", "mod"]) },
       { label: msg("Export current frame"), keys: formatKeys(["e", "mod", "shift"]) },
       { label: msg("Import assets"), keys: formatKeys(["i", "mod"]) },
       { label: msg("New folder"), keys: formatKeys(["n", "mod", "shift"]) },
@@ -137,7 +135,7 @@ export function KeybindsDialog(props: { open: boolean; onOpenChange: (open: bool
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto pr-1">
             <div class="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-              <For each={GROUPS}>
+              <For each={KEYBIND_GROUPS}>
                 {(group) => (
                   <section>
                     <h3 class="mb-1.5 text-xs text-muted-foreground">{t(group.title)}</h3>

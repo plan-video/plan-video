@@ -15,7 +15,6 @@ const DEFAULT_KEYS = {
   duplicate: [["d", "mod", "!shift"]],
   group: [["g", "mod", "!shift"]],
   ungroup: [["g", "mod", "shift"]],
-  wrapInScene: [["enter", "mod", "!shift", "!alt"]],
   wrapInSequence: [["enter", "mod", "alt", "!shift"]],
   unwrapSequence: [["enter", "mod", "alt", "shift"]],
   split: [["b", "mod"]],
@@ -32,8 +31,6 @@ const DEFAULT_KEYS = {
   previewFull: [["j", "mod", "!shift"]],
   previewHalf: [["j", "mod", "shift"]],
   moveTool: [["v", "!mod"]],
-  handTool: [["h", "!mod"]],
-  frameTool: [["f", "!mod"]],
   textTool: [["t", "!mod"]],
   rectTool: [["r", "!mod"]],
   previousFrame: [["a", "!mod"]],
@@ -63,6 +60,7 @@ const DEFAULT_KEYS = {
   nudgeFastUp: [["arrowup", "shift"]],
   nudgeFastDown: [["arrowdown", "shift"]],
   play: [[" "]],
+  search: [["k", "mod", "!shift"], ["f", "mod", "!shift"]],
 } satisfies Record<string, readonly KeyCombo[]>;
 
 export type KeyCommand = keyof typeof DEFAULT_KEYS;
@@ -107,6 +105,7 @@ const KEYMAP_KEYS = {
   premiere: {
     ...ARROW_KEYS,
     split: [["k", "mod"], ["b", "mod"]],
+    search: [["f", "mod", "!shift"]],
     deselect: [["a", "mod", "shift"], ["escape"]],
   },
 } satisfies Record<string, KeyOverrides>;
