@@ -10,7 +10,7 @@ vi.mock("@/lib/account-sync-bus", () => ({ queueAccountSync: () => {} }));
 vi.mock("@/lib/guest", () => ({ ownerOf: (id: string | undefined) => id }));
 vi.mock("@/lib/workspaces", () => ({ workspaceKey: (base: string, user: string) => `${base}.${user}.${scope.workspace}` }));
 
-import { addQueueSlots, clearQueueSlots, firstOpenBySlot, loadQueueSlots, openQueueTimes, queueSlots, reloadQueueSlots, type QueueSlot } from "./queue-slots";
+import { addQueueSlots, clearQueueSlots, firstOpenBySlot, listWeekdays, loadQueueSlots, openQueueTimes, queueSlots, reloadQueueSlots, type QueueSlot } from "./queue-slots";
 import { clockAt, dayKeyAt } from "./time-zone";
 
 const USER = "user";
@@ -26,6 +26,12 @@ const openDays = (taken: (day: string, time: string) => boolean) => {
   const day = (id: string) => first.get(id) && dayKeyAt(first.get(id)!);
   return { monday: day("monday"), tuesday: day("tuesday-nine") };
 };
+
+it("lists weekdays from Monday, with three or more in a row as a range", () => {
+  expect(listWeekdays([5, 1, 3])).toBe("Mon, Wed, Fri");
+  expect(listWeekdays([1, 2])).toBe("Mon, Tue");
+  expect(listWeekdays([0, 5, 6, 2])).toBe("Tue, Fri–Sun");
+});
 
 describe("filling the queue", () => {
   it("takes the times on one day in order, then the same times a week later", () => {

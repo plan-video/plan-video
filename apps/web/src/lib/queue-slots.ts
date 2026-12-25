@@ -160,6 +160,21 @@ export function firstOpenBySlot(times: readonly Date[], list: readonly QueueSlot
 /** Joins weekdays as the language does; en-GB's has no comma before "and". */
 const DAY_LIST = localized((locale) => new Intl.ListFormat(locale, { type: "conjunction" }), "en-GB");
 
+const SHORT_LIST = localized((locale) => new Intl.ListFormat(locale, { type: "unit", style: "short" }), "en-GB");
+
+/** The days in week order, three or more in a row as a range: "Mon–Wed, Fri". */
+export function listWeekdays(weekdays: readonly number[]): string {
+  const runs: string[][] = [];
+  let last = -2;
+  QUEUE_WEEKDAYS.forEach((day, index) => {
+    if (!weekdays.includes(day.weekday)) return;
+    if (last === index - 1) runs.at(-1)!.push(t(day.short));
+    else runs.push([t(day.short)]);
+    last = index;
+  });
+  return SHORT_LIST().format(runs.flatMap((run) => (run.length > 2 ? [`${run[0]}–${run.at(-1)}`] : run)));
+}
+
 export function describeQueue(list: readonly QueueSlot[] = slots()): string {
   if (!list.length) return t("No times yet");
   const byTime = new Map<string, number[]>();

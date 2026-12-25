@@ -11,7 +11,7 @@ import "@/components/calendar/calendar.css";
 import { chipClass } from "@/components/calendar/post-chip";
 import { dateFromKey, minutesToTime, placeTimes, shiftDay } from "@/components/calendar/utils";
 import { formPanel } from "@/components/publish/controls";
-import { TimeList, TimePicker } from "@/components/publish/date-time-picker";
+import { TimeList } from "@/components/publish/date-time-picker";
 import { nextQueueTimes } from "@/components/publish/queue";
 import { QUEUE_RETURN_LABELS, useQueueSlots } from "@/components/publish/queue-slots";
 import { timeZoneName } from "@/components/publish/save";
@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/compon
 import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { localized, msg, t } from "@/lib/i18n";
-import { MAX_QUEUE_SLOTS, QUEUE_WEEKDAYS, addQueueSlots, clearQueueSlots, firstOpenBySlot, queueSlots, removeQueueSlot, type QueueSlot } from "@/lib/queue-slots";
+import { MAX_QUEUE_SLOTS, QUEUE_WEEKDAYS, addQueueSlots, clearQueueSlots, firstOpenBySlot, listWeekdays, queueSlots, removeQueueSlot, type QueueSlot } from "@/lib/queue-slots";
 import { clockAt, dayKeyAt, zonedParts } from "@/lib/time-zone";
 
 import { Icon } from "./dashboard-icon";
@@ -85,6 +85,12 @@ function AddForm(props: { onAdded?(): void }) {
   const toggleDay = (weekday: number) =>
     setWeekdays((current) => (current.includes(weekday) ? current.filter((day) => day !== weekday) : [...current, weekday]));
 
+  const label = () => {
+    const days = weekdays();
+    if (!days.length) return t("Add");
+    return days.length === 7 ? t("Add every day at {time}", { time: time() }) : t("Add {days} at {time}", { days: listWeekdays(days), time: time() });
+  };
+
   return (
     <div class="flex flex-col gap-2">
       <div class="grid grid-cols-7 gap-1">
@@ -97,10 +103,8 @@ function AddForm(props: { onAdded?(): void }) {
                 aria-pressed={on()}
                 aria-label={t(day.name)}
                 class={cx(
-                  "grid h-8 min-w-0 place-items-center rounded-md border text-xs font-medium press focus-ring",
-                  on()
-                    ? "border-primary/70 bg-primary/10 text-foreground"
-                    : "border-transparent bg-accent text-muted-foreground hover:bg-(--plane-layer-transparent-active) hover:text-foreground",
+                  "grid h-8 min-w-0 place-items-center rounded-md text-xs font-medium transition-colors focus-ring",
+                  on() ? "bg-foreground/18 text-foreground" : "bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground",
                 )}
                 onClick={() => toggleDay(day.weekday)}
               >
@@ -110,22 +114,58 @@ function AddForm(props: { onAdded?(): void }) {
           }}
         </For>
       </div>
-      <div class="flex items-center gap-2">
-        <div class="min-w-0 flex-1">
-          <TimePicker value={time()} zone={timeZoneName()} label={t("Time")} onChange={setTime} />
-        </div>
-        <Button
-          class="shrink-0 px-4"
-          disabled={!weekdays().length}
-          onClick={() => {
-            addSlots(weekdays(), time());
-            props.onAdded?.();
+      <TimeTile value={time()} onChange={setTime} />
+      <Button
+        class="h-9 w-full"
+        disabled={!weekdays().length}
+        onClick={() => {
+          addSlots(weekdays(), time());
+          props.onAdded?.();
+        }}
+      >
+        {label()}
+      </Button>
+    </div>
+  );
+}
+
+function TimeTile(props: { value: string; onChange(time: string): void }) {
+  const [open, setOpen] = createSignal(false);
+  let show: (() => void) | undefined;
+
+  return (
+    <Popover placement="bottom-end" open={open()} onOpenChange={setOpen}>
+      <PopoverTrigger
+        type="button"
+        class="flex h-9 w-full items-center justify-between rounded-md bg-foreground/5 pr-1.5 pl-3 text-xs transition-colors hover:bg-foreground/10 focus-ring data-[expanded]:bg-foreground/10"
+      >
+        <span class="text-muted-foreground">{t("Time")}</span>
+        <span class="flex items-center font-medium tabular-nums text-foreground">
+          {props.value}
+          <Icon name="chevron-down" class="size-6 text-muted-foreground" />
+        </span>
+      </PopoverTrigger>
+      <PopoverPortal>
+        <PopoverContent
+          class="z-[10000] w-auto rounded-xl border-white/10 p-0"
+          onOpenAutoFocus={(event: Event) => {
+            event.preventDefault();
+            show?.();
           }}
         >
-          {t("Add")}
-        </Button>
-      </div>
-    </div>
+          <TimeList
+            ref={(fn) => (show = fn)}
+            class="max-h-72"
+            value={props.value}
+            onPick={(time) => {
+              props.onChange(time);
+              setOpen(false);
+            }}
+          />
+          <p class="border-t border-border-strong px-3 py-2 text-xs text-muted-foreground">{t("{zone} time", { zone: timeZoneName() })}</p>
+        </PopoverContent>
+      </PopoverPortal>
+    </Popover>
   );
 }
 
@@ -139,6 +179,7 @@ function AddTimes(props: { class?: string }) {
       </PopoverTrigger>
       <PopoverPortal>
         <PopoverContent class="z-[10000] w-80 rounded-xl border-white/10 p-3">
+          <h2 class="pb-3 text-sm font-semibold text-foreground">{t("When do you want to post?")}</h2>
           <AddForm onAdded={() => setOpen(false)} />
         </PopoverContent>
       </PopoverPortal>
@@ -414,8 +455,6 @@ export function DashboardQueueView() {
     if (userId) toast(t("Times cleared"), { action: { label: t("Undo"), onClick: clearQueueSlots(userId) } });
   };
 
-  const hint = () => t("Pick the days and times you want to post. New posts can then fill the next free time automatically.");
-
   return (
     <div class="@container flex min-h-0 flex-1 flex-col">
       <DashboardPageHeader>
@@ -445,16 +484,11 @@ export function DashboardQueueView() {
         </div>
       </DashboardPageHeader>
 
-      <Show when={queueSlots().length}>
-        <p class="shrink-0 px-4 pb-2 text-sm text-(--plane-text-tertiary) @4xl:hidden">{hint()}</p>
-      </Show>
-
       <div class="flex min-h-0 flex-1 gap-2 px-2 pb-2">
         <aside class="hidden w-[300px] shrink-0 flex-col gap-2 @4xl:flex">
           <section class={cx(formPanel, "flex shrink-0 flex-col")}>
-            <h2 class="flex h-10 items-center px-3 text-sm font-semibold text-foreground">{t("Add times")}</h2>
-            <div class="flex flex-col gap-3 px-3 pb-3">
-              <p class="text-xs leading-4 text-muted-foreground">{hint()}</p>
+            <h2 class="flex h-10 items-center px-3 text-sm font-semibold text-foreground">{t("When do you want to post?")}</h2>
+            <div class="px-3 pb-3">
               <AddForm />
             </div>
           </section>
@@ -469,7 +503,7 @@ export function DashboardQueueView() {
                 <div class="flex h-full flex-col items-center justify-center gap-4 px-4 text-center">
                   <SquirrelAsleep width={72} class="text-(--plane-text-tertiary) opacity-70" />
                   <span class="text-sm text-(--plane-text-tertiary) @max-4xl:hidden">{t("No times yet")}</span>
-                  <span class="max-w-80 text-sm text-(--plane-text-tertiary) @4xl:hidden">{hint()}</span>
+                  <h2 class="text-sm font-semibold text-foreground @4xl:hidden">{t("When do you want to post?")}</h2>
                   <div class="w-full max-w-80 @4xl:hidden">
                     <AddForm />
                   </div>
