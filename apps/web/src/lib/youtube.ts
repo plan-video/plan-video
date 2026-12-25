@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import type { Audience, Found } from "@/lib/analytics-audience";
 import { appOrigins, atThisSite } from "@/lib/app-url";
 import { t } from "@/lib/i18n";
 import { keepForLogin, takeFromLogin } from "@/lib/login-handoff";
@@ -68,25 +69,34 @@ export async function exchangeYouTubeCode(code: string): Promise<YouTubeSession 
 }
 
 /** `date` is YYYY-MM-DD, as YouTube counts days. */
-export type YouTubeDay = { date: string; views: number; likes: number; comments: number };
+export type YouTubeDay = { date: string; views: number; likes: number; comments: number; subscribers?: number };
 
 export type YouTubeVideoStats = { id: string; title: string; postedAt: number; cover?: string; views: number; likes: number; comments: number };
 
-/** With `videoId`, that one video's days, and no videos. */
+/** With `videoId`, that one video's days and audience, and no videos. */
 export async function loadYouTubeAnalytics(
   accountId: string,
   startDate: string,
   endDate: string,
   videoId?: string,
-): Promise<{ days: YouTubeDay[]; videos: YouTubeVideoStats[] }> {
+): Promise<{ days: YouTubeDay[]; videos: YouTubeVideoStats[]; audience?: Audience }> {
   await loginReady(accountId);
-  const result = await askYouTube<{ days?: YouTubeDay[]; videos?: YouTubeVideoStats[] }>("youtube/analytics", {
+  const result = await askYouTube<{ days?: YouTubeDay[]; videos?: YouTubeVideoStats[]; audience?: Audience }>("youtube/analytics", {
     connectionId: accountId,
     startDate,
     endDate,
     ...(videoId ? { videoId } : {}),
   });
-  return { days: result.days ?? [], videos: result.videos ?? [] };
+  return { days: result.days ?? [], videos: result.videos ?? [], audience: result.audience };
+}
+
+export type YouTubeCounted = { id: string; views: number; likes: number; comments: number; watched?: number | null };
+
+/** What each video drew in these days alone, and how people found them. Null from a publisher too old to say. */
+export async function loadYouTubeCounted(accountId: string, startDate: string, endDate: string): Promise<{ counted: YouTubeCounted[]; found: Found } | null> {
+  await loginReady(accountId);
+  const result = await askYouTube<{ counted?: YouTubeCounted[] } & Partial<Found>>("youtube/analytics", { connectionId: accountId, startDate, endDate, counted: true });
+  return result.counted ? { counted: result.counted, found: { sources: result.sources ?? [], searches: result.searches ?? [] } } : null;
 }
 
 /** Null when the login can't read the channel. */

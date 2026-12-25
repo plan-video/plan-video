@@ -8,9 +8,10 @@
 import { DapiError, type analyticsTool } from "@plan.video/dapi";
 import type { z } from "zod";
 
-import { postingTimes, WEEKDAY_NAMES } from "@/lib/posting-times";
+import { FOUND_LABELS, foundBy, searchedFor, type Found } from "@/lib/analytics-audience";
+import { postingTimes, tellsTimes, WEEKDAY_NAMES } from "@/lib/posting-times";
 import { PLATFORM_IDS, socialPlatform, type PlatformId } from "@/lib/social";
-import { analyticsReport, analyticsSources, dayKeyOf, reportsNumbers, type Totals } from "@/lib/social-analytics";
+import { analyticsReport, analyticsSources, dayKeyOf, reportsNumbers, subscribersIn, type Totals } from "@/lib/social-analytics";
 import { timeZone, zonedParts, zonedTime } from "@/lib/time-zone";
 
 export type AnalyticsArgs = z.output<typeof analyticsTool.input>;
@@ -43,17 +44,36 @@ export function analyticsAccounts<T extends Account>(args: AnalyticsArgs, accoun
   return picked;
 }
 
-/** With each account's numbers in. `stateOf` says why an account's didn't come. Reads days and hours in timeZone(). */
-export function analyticsAnswer(args: AnalyticsArgs, accounts: readonly Account[], stateOf: (key: string) => string | undefined, now = Date.now()): Output {
+/** Reads days in timeZone(). */
+export function analyticsSpan(args: AnalyticsArgs, now = Date.now()) {
   const today = zonedParts(now);
-  const days = args.days ?? 90;
-  const span = { start: zonedTime(today.year, today.month, today.date - (days - 1)), end: now };
+  return { start: zonedTime(today.year, today.month, today.date - ((args.days ?? 90) - 1)), end: now };
+}
+
+/** With each account's numbers in. `stateOf` says why an account's didn't come, `foundOf` how people found it. Reads days and hours in timeZone(). */
+export function analyticsAnswer(
+  args: AnalyticsArgs,
+  accounts: readonly Account[],
+  stateOf: (key: string) => string | undefined,
+  foundOf: (key: string) => Found | undefined,
+  now = Date.now(),
+): Output {
+  const span = analyticsSpan(args, now);
   const sources = analyticsSources(accounts);
   // Whole months keep the chart's buckets few: only the totals and posts are read.
   const report = analyticsReport(span, "month", sources, now);
   const posts = report.posts;
 
   const times = postingTimes(posts);
+  const audience = (source: (typeof sources)[number]) => {
+    const found = foundOf(source.key);
+    const joined = subscribersIn(report.buckets, [source], now);
+    return {
+      ...(joined ? { newSubscribers: joined.reduce((sum, value) => sum + value, 0) } : {}),
+      ...(found?.sources.length ? { foundBy: foundBy([found]).map((row) => ({ from: FOUND_LABELS[row.id], views: row.views })) } : {}),
+      ...(found?.searches.length ? { searches: searchedFor([found]) } : {}),
+    };
+  };
   const stamp = (time: number) => {
     const parts = zonedParts(time);
     return `${dayKeyOf(time)} ${pad(parts.hours)}:${pad(parts.minutes)}, ${WEEKDAYS[parts.weekday]}`;
@@ -64,6 +84,8 @@ export function analyticsAnswer(args: AnalyticsArgs, accounts: readonly Account[
     note = "No connected account sends its numbers. plan.video reads TikTok, YouTube, Instagram, Facebook Pages, Threads and LinkedIn Pages: they can connect one in Connections.";
   } else if (posts.length < ENOUGH_POSTS) {
     note = `Only ${posts.length} ${posts.length === 1 ? "post" : "posts"} went out in these days: too few to tell which days or hours do best. Look further back with days, or say so.`;
+  } else if (!tellsTimes(posts)) {
+    note = "These posts drew too few views to tell which days or hours do best. Say so rather than name one.";
   }
 
   return {
@@ -78,6 +100,7 @@ export function analyticsAnswer(args: AnalyticsArgs, accounts: readonly Account[
       totals: numbers(report.totals[source.key]),
       previous: numbers(report.previous[source.key]),
       posts: posts.filter((post) => post.source === source.key).length,
+      ...audience(source),
     })),
     noNumbers: accounts.filter((account) => !reportsNumbers(account)).map((account) => `${platformName(account.platform)} @${account.handle}`),
     // Monday first, as the calendar has it.

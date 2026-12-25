@@ -94,6 +94,8 @@ export type SyncedNumbers = {
   days: ReadonlyMap<number, Totals>;
   posts: readonly (Totals & { id: string; title: string; postedAt: number; cover?: string; url?: string })[];
   followers?: number | null;
+  /** Gained less lost, by day number. Only YouTube says. */
+  subscribers?: ReadonlyMap<number, number>;
 };
 
 const [synced, setSynced] = createSignal<ReadonlyMap<string, SyncedNumbers>>(new Map());
@@ -114,7 +116,7 @@ export function withSyncedNumbers<T>(numbers: ReadonlyMap<string, SyncedNumbers>
   }
 }
 
-type DayRow = { date: string; views: number; likes: number; comments: number };
+type DayRow = { date: string; views: number; likes: number; comments: number; subscribers?: number };
 export type PostTotals = Totals & { id: string; title: string; postedAt: number; cover?: string; url?: string };
 
 /** For networks that report each post's totals: they count on the day it went out. */
@@ -136,7 +138,8 @@ export function postingDayNumbers(posts: readonly (Totals & { postedAt: number }
 export function youtubeNumbers(found: { days?: readonly DayRow[]; videos?: readonly PostTotals[] }): SyncedNumbers {
   const days = new Map<number, Totals>();
   for (const row of found.days ?? []) days.set(dayOfKey(row.date), { views: row.views, likes: row.likes, comments: row.comments });
-  return { days, posts: found.videos ?? [] };
+  const subscribers = (found.days ?? []).flatMap((row) => (row.subscribers === undefined ? [] : [[dayOfKey(row.date), row.subscribers] as const]));
+  return { days, posts: found.videos ?? [], ...(subscribers.length ? { subscribers: new Map(subscribers) } : {}) };
 }
 
 /** Null when its network didn't say. */
@@ -198,7 +201,7 @@ const TITLES = [
   msg("Captions, start to finish"),
 ];
 
-const COVERS = ["creator", "surf", "sunset", "vlogger", "wave", "ride", "golden", "shore"].map((name) => `/site/${name}.webp`);
+const COVERS = ["stream-clip", "surf", "sunset", "vlogger", "wave", "ride", "golden", "shore"].map((name) => `/site/${name}.webp`);
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
@@ -264,7 +267,7 @@ export function defaultInterval(span: Span): Interval {
 }
 
 /** 0 to 1, deterministic. */
-function noise(...parts: (string | number)[]) {
+export function noise(...parts: (string | number)[]) {
   let hash = 2166136261;
   for (const char of parts.join(":")) {
     hash ^= char.charCodeAt(0);
@@ -488,6 +491,49 @@ export function analyticsReport(span: Span, interval: Interval, sources: readonl
   return { sample, interval, buckets, live, series, totals: whole, previous, posts: posts(sources, clipped, today) };
 }
 
+/** The same buckets, their own count of days earlier. */
+export function earlierBuckets(buckets: readonly Span[]): Span[] {
+  const first = buckets[0];
+  const last = buckets.at(-1);
+  if (!first || !last) return [];
+  const days = dayNumber(new Date(last.end - 1)) - dayNumber(new Date(first.start)) + 1;
+  const back = (time: number) => {
+    const parts = zonedParts(time);
+    const start = zonedTime(parts.year, parts.month, parts.date);
+    return zonedTime(parts.year, parts.month, parts.date - days) + (time - start);
+  };
+  return buckets.map((bucket) => ({ start: back(bucket.start), end: back(bucket.end) }));
+}
+
+/** Each bucket's numbers the same count of days earlier, to draw under the chart's own. */
+export function earlierSeries(buckets: readonly Span[], sources: readonly AnalyticsSource[], now = Date.now()): Totals[] {
+  const today = dayNumber(new Date(now));
+  return earlierBuckets(buckets).map((bucket) => round(sum(sources.map((source) => spanTotals(source, bucket, today)))));
+}
+
+function daySubscribers(source: AnalyticsSource, day: number, today: number) {
+  if (fromNetwork(source)) return synced().get(source.key)?.subscribers?.get(day) ?? 0;
+  return Math.round(dayStats(source, day, today).views * 0.004 * (0.5 + noise(source.key, day, "subscribers")));
+}
+
+/** New subscribers less those who left, bucket by bucket. Null when none of the accounts' networks says. */
+export function subscribersIn(buckets: readonly Span[], sources: readonly AnalyticsSource[], now = Date.now()): number[] | null {
+  const telling = sources.filter((source) => (fromNetwork(source) ? synced().get(source.key)?.subscribers : source.platform === "youtube"));
+  if (!telling.length) return null;
+  const today = dayNumber(new Date(now));
+  return buckets.map((bucket) => {
+    let total = 0;
+    for (let day = dayNumber(new Date(bucket.start)); day <= dayNumber(new Date(bucket.end - 1)); day++) {
+      for (const source of telling) total += daySubscribers(source, day, today);
+    }
+    return total;
+  });
+}
+
+export function postsBetween(sources: readonly AnalyticsSource[], span: Span, now = Date.now()): AnalyticsPost[] {
+  return posts(sources, span, dayNumber(new Date(now)));
+}
+
 export type PostTimeline = {
   interval: Interval;
   buckets: readonly Span[];
@@ -531,9 +577,17 @@ export function engagement(row: Totals) {
   return row.views ? (row.likes + row.comments) / row.views : 0;
 }
 
-/** As a fraction. Undefined with nothing to compare. */
+export function engagementChange(current: Totals, before: Totals) {
+  const enough = change(current.likes + current.comments, before.likes + before.comments) !== undefined;
+  return enough && current.views && before.views ? engagement(current) / engagement(before) - 1 : undefined;
+}
+
+/** Under this many, one more like reads as a leap. */
+const ENOUGH_TO_COMPARE = 10;
+
+/** Of two counts, as a fraction. Undefined with too little to compare. */
 export function change(current: number, before: number) {
-  return before ? (current - before) / before : undefined;
+  return before >= ENOUGH_TO_COMPARE ? (current - before) / before : undefined;
 }
 
 const compact = localized((locale) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }), "en");
@@ -545,6 +599,13 @@ export function compactNumber(value: number) {
 
 export function fullNumber(value: number) {
   return whole().format(value);
+}
+
+const signed = localized((locale) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1, signDisplay: "exceptZero" }), "en");
+
+/** `+3`, `-2`, `0`. */
+export function signedNumber(value: number) {
+  return signed().format(Math.round(value));
 }
 
 export function percent(value: number, digits = 1) {

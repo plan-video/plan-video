@@ -10,10 +10,11 @@ import { createSignal } from "solid-js";
 import { t } from "@/lib/i18n";
 import { isMetaNetwork, type MetaNetwork } from "@/lib/meta";
 import { askMeta, askNetwork } from "@/lib/publishing";
-import { DAY_MS, HISTORY_DAYS, postingDayNumbers, setSyncedNumbers, youtubeNumbers, type AnalyticsPost, type PostTotals, type Totals } from "@/lib/social-analytics";
+import type { Audience, Found } from "@/lib/analytics-audience";
+import { DAY_MS, HISTORY_DAYS, dayKeyOf, postingDayNumbers, setSyncedNumbers, youtubeNumbers, type AnalyticsPost, type PostTotals, type Span, type Totals } from "@/lib/social-analytics";
 import { socialConnections, type SocialConnection } from "@/lib/social-connections";
 import { loadTikTokVideos, tiktokAllows } from "@/lib/tiktok";
-import { loadYouTubeAnalytics } from "@/lib/youtube";
+import { loadYouTubeAnalytics, loadYouTubeCounted } from "@/lib/youtube";
 
 /** Asked again when the account reconnects with other permissions, so that clears without a reload. */
 const asked = new Map<string, { scope: string; run: Promise<void> }>();
@@ -68,11 +69,40 @@ async function syncLinkedInPage(account: SocialConnection) {
   keepPostNumbers(`linkedin:${account.id}`, await askNetwork<PostNumbers>("linkedin/analytics", account.id, t("Couldn't load its numbers. Try again later.")));
 }
 
-/** Only YouTube counts a post's days. */
-export async function loadPostDays(userId: string | undefined, post: AnalyticsPost): Promise<ReadonlyMap<number, Totals>> {
+/** Only YouTube counts a post's days, and says who watched. No audience from a publisher too old to ask for it. */
+export async function loadPostDays(userId: string | undefined, post: AnalyticsPost): Promise<{ days: ReadonlyMap<number, Totals>; audience?: Audience }> {
   const account = socialConnections().find((item) => `${item.platform}:${item.id}` === post.source);
   if (!userId || !account?.youtube || !post.networkId) throw new Error(t("This post's account isn't connected anymore."));
-  return youtubeNumbers(await loadYouTubeAnalytics(account.id, isoDay(post.postedAt), isoDay(Date.now()), post.networkId)).days;
+  const answer = await loadYouTubeAnalytics(account.id, isoDay(post.postedAt), isoDay(Date.now()), post.networkId);
+  return { days: youtubeNumbers(answer).days, audience: answer.audience };
+}
+
+type Counted = { videos: ReadonlyMap<string, Totals & { watched?: number | null }>; found: Found };
+const [counted, setCounted] = createSignal<ReadonlyMap<string, Counted>>(new Map());
+const countedAsked = new Map<string, Promise<void>>();
+const countedKey = (account: string, span: Span) => `${account}:${dayKeyOf(span.start)}:${dayKeyOf(span.end - 1)}`;
+
+/** What a YouTube account's videos drew in these days by video id, older ones included, and how people found them. Undefined until it's in. */
+export function countedIn(account: string, span: Span) {
+  return counted().get(countedKey(account, span));
+}
+
+const NOTHING_COUNTED: Counted = { videos: new Map(), found: { sources: [], searches: [] } };
+
+/** Once each. When it fails, the page does without. */
+export function loadCounted(userId: string | undefined, account: string, span: Span): Promise<void> | undefined {
+  const key = countedKey(account, span);
+  if (!userId || countedAsked.has(key)) return countedAsked.get(key);
+  const keep = (answer: Counted) => void setCounted((current) => new Map(current).set(key, answer));
+  const run = loadYouTubeCounted(account, dayKeyOf(span.start), dayKeyOf(span.end - 1)).then(
+    (answer) => keep(answer ? { videos: new Map(answer.counted.map(({ id, ...row }) => [id, row])), found: answer.found } : NOTHING_COUNTED),
+    () => {
+      countedAsked.delete(key);
+      keep(NOTHING_COUNTED);
+    },
+  );
+  countedAsked.set(key, run);
+  return run;
 }
 
 /** Once each. */
