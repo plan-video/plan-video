@@ -9,10 +9,14 @@ import { Icon } from "@/components/ui/icon";
 import { appRoute } from "@/hooks/use-project-route";
 import { t } from "@/lib/i18n";
 
+// Must match the screens .screen-too-small shows on, in index.css.
+const TOO_SMALL = "(max-width: 719px), (max-height: 479px)";
+
+export const isScreenTooSmall = () => window.matchMedia(TOO_SMALL).matches;
+
 /** Holds the editor back on a screen that refuses it. Once mounted it stays, so shrinking a window loses no work. */
 export function UnlessTooSmall(props: { children: JSX.Element }) {
-  // Must match the screens .screen-too-small shows on, in index.css.
-  const query = window.matchMedia("(max-width: 719px), (max-height: 479px)");
+  const query = window.matchMedia(TOO_SMALL);
   const [fits, setFits] = createSignal(!query.matches);
   const onChange = () => {
     if (!query.matches) setFits(true);

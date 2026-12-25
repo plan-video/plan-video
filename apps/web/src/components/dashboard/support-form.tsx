@@ -182,9 +182,9 @@ export function DashboardSupportButton() {
       <PopoverTrigger
         as="button"
         type="button"
-        class="mr-1 flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-(--plane-layer-1) px-2.5 text-[13px] font-medium text-(--plane-text-primary) ring-1 ring-(--plane-border-subtle-1) outline-none press hover:bg-(--plane-layer-1-hover) focus-ring data-expanded:bg-(--plane-layer-transparent-active)"
+        class="group flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-(--plane-text-secondary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring data-expanded:bg-(--plane-layer-transparent-active) data-expanded:text-(--plane-text-primary)"
       >
-        <PlaneIcon name="support" class="size-3.5 text-(--plane-text-secondary)" />
+        <PlaneIcon name="support" class="size-4 text-(--plane-text-tertiary) group-hover:text-(--plane-text-primary)" />
         {t("Support")}
       </PopoverTrigger>
       <PopoverPortal>

@@ -478,7 +478,7 @@ export function createNotifications(open: (view: DashboardView) => void) {
           full ? t("Free up space to save new media and projects.") : t("Clear out media and projects you're done with to keep room for new ones.")
         }`,
         actions: [
-          { label: t("Open Media"), run: () => open("media") },
+          { label: t("Open Library"), run: () => open("media") },
           { label: t("Open Trash"), run: () => open("trash") },
         ],
       },

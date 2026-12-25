@@ -132,7 +132,7 @@ export function DashboardWorkspaceView(props: { onOpen(view: "billing"): void })
           <DashboardSurfaceCard class="flex items-center gap-4">
             <p class="min-w-0 flex-1 text-xs text-muted-foreground">
               {workspaces().length > 1
-                ? t("Removes {workspace} with its accounts, groups, posts, calendars and vault items. Projects are not touched.", {
+                ? t("Removes {workspace} with its accounts, groups, posts, calendars and saved captions. Projects are not touched.", {
                     workspace: shownWorkspaceName(workspace().name),
                   })
                 : t("You need at least one workspace. Make another before deleting this one.")}

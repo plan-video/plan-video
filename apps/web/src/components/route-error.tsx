@@ -5,6 +5,7 @@
 import { onMount } from "solid-js";
 import { useLocation } from "@solidjs/router";
 
+import { Button } from "@/components/ui/button";
 import { appRoute } from "@/hooks/use-project-route";
 import { site } from "@/lib/site";
 import { t } from "@/lib/i18n";
@@ -79,20 +80,21 @@ export function RouteError(props: { error: unknown; reset(): void }) {
           {message()}
         </pre>
         <div class="flex gap-2">
-          <button
+          <Button
             type="button"
-            class="h-7 rounded-md bg-primary px-3 text-xs font-450 text-primary-foreground transition-colors hover:bg-primary-hover focus-ring"
+            class="px-3"
             onClick={() => window.location.reload()}
           >
             {t("Reload")}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            class="h-7 rounded-md bg-secondary px-3 text-xs font-450 text-foreground transition-colors hover:bg-secondary-hover focus-ring"
+            variant="secondary"
+            class="px-3"
             onClick={backToDashboard}
           >
             {t("Back to dashboard")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

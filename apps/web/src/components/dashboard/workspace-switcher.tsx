@@ -311,7 +311,7 @@ export function WorkspaceFormDialog(props: { onClose(): void }) {
     const result = createWorkspace({ name: name(), color: color() });
     if ("error" in result) return setError(result.error);
     toast.success(t("Switched to {name}", { name: name().trim() }), {
-      description: t("A new workspace starts with no accounts, posts or vault items. Give it a logo on the Workspace page."),
+      description: t("A new workspace starts with no accounts, posts or files. Give it a logo on the Workspace page."),
     });
     props.onClose();
   };
@@ -329,7 +329,7 @@ export function WorkspaceFormDialog(props: { onClose(): void }) {
             </div>
             <div class="space-y-4 p-4">
               <p class="text-xs text-muted-foreground">
-                {t("One per brand or client. Its accounts, groups, posts, calendar and vault stay apart from your other workspaces.")}
+                {t("One per brand or client. Its accounts, groups, posts, calendar and files stay apart from your other workspaces.")}
               </p>
               <div class="flex items-end gap-2">
                 <WorkspaceBadge workspace={{ name: name() || "W", color: color() }} class="mb-0.5 size-6 rounded-md text-xs" />

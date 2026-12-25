@@ -10,7 +10,7 @@ import { appRoute } from "@/hooks/use-project-route";
 import { t } from "@/lib/i18n";
 
 // Safari passes the feature test too, but the editor hasn't been tried there yet.
-function canEdit() {
+export function canEdit() {
   if (isServer) return true;
   const uaData = (navigator as { userAgentData?: { brands: { brand: string }[] } }).userAgentData;
   const chromium = uaData?.brands?.some((b) => b.brand === "Chromium") ?? false;

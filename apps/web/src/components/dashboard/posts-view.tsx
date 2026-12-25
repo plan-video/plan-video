@@ -762,12 +762,12 @@ export function SectionHeader(props: { id: string; label: string; note?: string;
   return (
     <>
       <Show when={props.earlier}>
-        <div class="mt-4 border-t border-border-strong" />
+        <div class="mt-4 border-t border-(--plane-border-subtle)" />
       </Show>
       {/* The page's own colour: no band of its own, yet rows still pass under it when it sticks. */}
       <div class="sticky top-0 z-10 flex h-10 items-end gap-2 bg-(--plane-surface-1) px-3 pb-2">
         <h3
-          class="shrink-0 text-sm font-medium"
+          class="shrink-0 text-sm font-semibold"
           classList={{
             "text-meter-yellow": props.id === "past-due",
             "text-destructive": props.id === "failed",
@@ -934,7 +934,7 @@ function PostRow(props: {
         onClick={(event) => props.onOpen(event)}
       />
       <div class="pointer-events-none flex w-18 shrink-0 flex-col max-sm:w-14">
-        <span class="text-sm tabular-nums text-muted-foreground">{time()}</span>
+        <span class="text-xs tabular-nums text-muted-foreground">{time()}</span>
         <Show when={props.showDay}>
           <span class="truncate text-xs text-muted-foreground">{shortDay(props.post.day)}</span>
         </Show>

@@ -2,21 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createEffect, createSignal, on, onCleanup, type JSX } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, type JSX } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowRight from "lucide-solid/icons/arrow-right";
-import History from "lucide-solid/icons/rotate-ccw-clock";
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuGroupLabel,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PlaneIcon, type PlaneIconName } from "@/components/dashboard/plane-icons";
 import { DASHBOARD_PATH, TRY_PATH, isEditorPath } from "@/hooks/use-project-route";
@@ -25,10 +15,10 @@ import { site } from "@/lib/site";
 
 import type { DashboardView } from "./types";
 
-const MAX_RECENT = 8;
+const MAX_RECENT = 6;
 
 const BUTTON =
-  "flex size-7 items-center justify-center rounded-md text-(--plane-text-tertiary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring disabled:pointer-events-none disabled:text-(--plane-text-placeholder) disabled:opacity-60 data-expanded:bg-(--plane-layer-transparent-active) data-expanded:text-(--plane-text-primary)";
+  "flex size-7 items-center justify-center rounded-md text-(--plane-text-tertiary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring disabled:pointer-events-none disabled:text-(--plane-text-placeholder) disabled:opacity-60";
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
@@ -105,7 +95,7 @@ export type RecentProject = {
   open(): void;
 };
 
-type RecentItem = { id: string; label: string; at: number; mark(): JSX.Element; open(): void };
+export type RecentItem = { id: string; label: string; at: number; mark(): JSX.Element; open(): void };
 
 function NavButton(props: { label: string; disabled?: boolean; onClick(): void; children: JSX.Element }) {
   return (
@@ -118,7 +108,7 @@ function NavButton(props: { label: string; disabled?: boolean; onClick(): void; 
   );
 }
 
-type PageHistoryProps = {
+type RecentlyViewedProps = {
   current: DashboardView;
   guest: boolean;
   projects: RecentProject[];
@@ -128,9 +118,8 @@ type PageHistoryProps = {
   onOpen(view: DashboardView): void;
 };
 
-/** Back and forward step through the browser's history, so they agree with the browser's own buttons and keys. */
-export function DashboardPageHistory(props: PageHistoryProps) {
-  const { canBack, canForward } = useHistoryState();
+/** Remembers the pages opened, and lists them with the latest projects for the search. */
+export function useRecentlyViewed(props: RecentlyViewedProps) {
   const key = () => (props.guest ? "plan.dashboard-recent-pages.guest" : "plan.dashboard-recent-pages");
   const [visits, setVisits] = createSignal<Visit[]>([]);
 
@@ -146,7 +135,7 @@ export function DashboardPageHistory(props: PageHistoryProps) {
     }
   });
 
-  const items = (): RecentItem[] => {
+  return (): RecentItem[] => {
     const pages = visits()
       .filter((visit) => visit.view !== props.current && !props.hidden?.(visit.view))
       .map((visit) => {
@@ -155,13 +144,18 @@ export function DashboardPageHistory(props: PageHistoryProps) {
           id: `page:${visit.view}`,
           label: t(page.label),
           at: visit.at,
-          mark: () => <PlaneIcon name={page.icon} class="size-3.5" />,
+          mark: () => <PlaneIcon name={page.icon} class="size-4" />,
           open: () => props.onOpen(visit.view),
         };
       });
     const projects = props.projects.map((project) => ({ ...project, id: `project:${project.key}`, at: project.openedAt }));
     return [...pages, ...projects].sort((a, b) => b.at - a.at).slice(0, MAX_RECENT);
   };
+}
+
+/** Back and forward step through the browser's history, so they agree with the browser's own buttons and keys. */
+export function DashboardPageHistory() {
+  const { canBack, canForward } = useHistoryState();
 
   return (
     <div class="flex shrink-0 items-center gap-0.5">
@@ -171,38 +165,6 @@ export function DashboardPageHistory(props: PageHistoryProps) {
       <NavButton label={t("Forward")} disabled={!canForward()} onClick={() => history.forward()}>
         <ArrowRight class="size-4" stroke-width={1.75} aria-hidden="true" />
       </NavButton>
-      <DropdownMenu placement="bottom-start">
-        <Tooltip placement="bottom" openDelay={120}>
-          <TooltipTrigger<typeof DropdownMenuTrigger>
-            as={(triggerProps: object) => (
-              <DropdownMenuTrigger {...triggerProps} as="button" type="button" aria-label={t("Recently viewed")} class={BUTTON}>
-                <History class="size-4" stroke-width={1.75} aria-hidden="true" />
-              </DropdownMenuTrigger>
-            )}
-          />
-          <TooltipContent>{t("Recently viewed")}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuPortal>
-          <DropdownMenuContent class="w-64 gap-0.5">
-            <DropdownMenuGroup>
-              <DropdownMenuGroupLabel>{t("Recently viewed")}</DropdownMenuGroupLabel>
-              <Show
-                when={items().length}
-                fallback={<p class="px-2 py-1.5 text-sm text-(--plane-text-placeholder)">{t("Pages and projects you open show up here.")}</p>}
-              >
-                <For each={items()}>
-                  {(item) => (
-                    <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => item.open()}>
-                      <span class="grid size-5 shrink-0 place-items-center">{item.mark()}</span>
-                      <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                    </DropdownMenuItem>
-                  )}
-                </For>
-              </Show>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenu>
     </div>
   );
 }

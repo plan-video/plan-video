@@ -2,26 +2,35 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Show, createContext, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from "solid-js";
+import { For, Match, Show, Switch, createContext, createSignal, onCleanup, onMount, useContext, type Accessor, type JSX } from "solid-js";
 
 import { PlaneIcon, type PlaneIconName } from "@/components/dashboard/plane-icons";
+import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { isInputTarget } from "@/utils";
 
-export type DashboardCrumb = { label: string; icon?: PlaneIconName; onClick?(): void };
+/** `menu` is what the page's own crumb opens, to go to another like it: a dropdown's portal and content. */
+export type DashboardCrumb = { label: string; icon?: PlaneIconName; onClick?(): void; menu?(): JSX.Element };
 
 const CrumbsContext = createContext<Accessor<DashboardCrumb[]>>(() => []);
 
 export const DashboardCrumbsProvider = CrumbsContext.Provider;
+
+/** What the hidden sidebar leaves in every page's header: the button that brings it back, and its main action. */
+const SidebarStandInContext = createContext<{ start(): JSX.Element; end(): JSX.Element }>();
+
+export const DashboardSidebarStandInProvider = SidebarStandInContext.Provider;
 
 type DashboardPageHeaderProps = {
   crumbs?: DashboardCrumb[];
   nav?: JSX.Element;
   /** Gives the crumb's room to the page's controls on phones. */
   noPhoneCrumbs?: boolean;
-  /** Over a page of separate panels: no bar of its own, and type as small as theirs. */
+  /** The page's controls name it themselves; phones, which hide those, keep the crumb. */
+  onlyPhoneCrumbs?: boolean;
+  /** Clip Studio's open stream only: no bar of its own, and type as small as its panels'. */
   bare?: boolean;
   children?: JSX.Element;
 };
@@ -29,10 +38,12 @@ type DashboardPageHeaderProps = {
 export function DashboardPageHeader(props: DashboardPageHeaderProps) {
   const fromShell = useContext(CrumbsContext);
   const crumbs = () => props.crumbs ?? fromShell();
+  const standIn = useContext(SidebarStandInContext);
 
   return (
-    <header class={cx("relative z-[18] flex w-full shrink-0 items-center gap-3 max-md:gap-2 max-md:px-3", props.bare ? "h-9 bg-(--plane-canvas) px-1" : "h-11 border-b border-(--plane-border-subtle) bg-(--plane-surface-1) pr-5 pl-[14px]")}>
-      <nav aria-label={t("Breadcrumb")} class={cx("flex min-w-0 items-center gap-0.5 max-md:shrink", !props.bare && "shrink-0", props.noPhoneCrumbs && "max-md:hidden")}>
+    <header class={cx("relative z-[18] flex w-full shrink-0 items-center gap-3 max-md:gap-2 max-md:px-3", props.bare ? "h-9 px-1 bg-(--plane-canvas)" : "h-10 px-2.5 bg-(--plane-surface-1) max-md:h-11")}>
+      {standIn?.start()}
+      <nav aria-label={t("Breadcrumb")} class={cx("flex min-w-0 shrink-0 items-center gap-0.5 max-md:shrink", crumbs().length > 1 && "shrink", props.noPhoneCrumbs && "max-md:hidden", props.onlyPhoneCrumbs && "md:hidden")}>
         <For each={crumbs()}>
           {(crumb, index) => (
             <>
@@ -47,7 +58,10 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
         </For>
       </nav>
       {props.nav}
-      <div class="ml-auto flex min-w-0 items-center justify-end gap-2 max-md:shrink-0">{props.children}</div>
+      <div class="ml-auto flex min-w-0 items-center justify-end gap-2 max-md:shrink-0">
+        {props.children}
+        {standIn?.end()}
+      </div>
     </header>
   );
 }
@@ -55,31 +69,43 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
 function DashboardCrumbItem(props: { crumb: DashboardCrumb; last: boolean; small?: boolean }) {
   const content = () => (
     <>
-      <Show when={props.crumb.icon}>
-        {(icon) => <PlaneIcon name={icon()} class={cx(props.small ? "size-3.5" : "size-4", props.last ? "text-(--plane-text-secondary)" : "text-(--plane-text-tertiary)")} />}
+      <Show when={props.small && props.crumb.icon}>
+        {(icon) => <PlaneIcon name={icon()} class={cx("size-3.5", props.last ? "text-(--plane-text-secondary)" : "text-(--plane-text-tertiary)")} />}
       </Show>
-      <span class={cx("cap-centered truncate", props.small ? "max-w-[480px]" : "max-w-[180px]", props.last ? "text-(--plane-text-primary)" : "text-(--plane-text-secondary)")}>{props.crumb.label}</span>
+      <span class={cx("cap-centered truncate", props.small || props.last ? "max-w-[480px]" : "max-w-[180px]", props.last ? "text-(--plane-text-primary)" : "text-(--plane-text-secondary)")}>{props.crumb.label}</span>
     </>
   );
-  const base = () => cx("flex items-center rounded-md px-1.5 leading-5 font-medium", props.small ? cx("h-6 gap-1.5 text-[11px]", props.last ? "min-w-0" : "shrink-0") : "h-7 gap-2 text-sm");
+  const base = () => cx("flex items-center rounded-md px-1.5 leading-5 font-medium", props.small ? cx("h-6 gap-1.5 text-[11px]", props.last ? "min-w-0" : "shrink-0") : cx("h-7 gap-2 text-sm", props.last ? "min-w-0" : "shrink-0"));
 
   return (
-    <Show
-      when={props.crumb.onClick && !props.last}
+    <Switch
       fallback={
         <span aria-current={props.last ? "page" : undefined} class={base()}>
           {content()}
         </span>
       }
     >
-      <button
-        type="button"
-        class={cx(base(), "outline-none press hover:bg-(--plane-layer-transparent-hover) focus-ring [&:hover_span]:text-(--plane-text-primary)")}
-        onClick={() => props.crumb.onClick?.()}
-      >
-        {content()}
-      </button>
-    </Show>
+      <Match when={props.last && props.crumb.menu}>
+        {(menu) => (
+          <DropdownMenu placement="bottom-start">
+            <DropdownMenuTrigger as="button" type="button" aria-current="page" title={props.crumb.label} class={cx(base(), "outline-none hover:bg-(--plane-layer-transparent-hover) focus-ring data-[expanded]:bg-(--plane-layer-transparent-hover)")}>
+              {content()}
+              <PlaneIcon name="chevron-down" class="size-3.5 shrink-0 text-(--plane-text-placeholder)" />
+            </DropdownMenuTrigger>
+            {menu()()}
+          </DropdownMenu>
+        )}
+      </Match>
+      <Match when={props.crumb.onClick && !props.last}>
+        <button
+          type="button"
+          class={cx(base(), "outline-none press hover:bg-(--plane-layer-transparent-hover) focus-ring [&:hover_span]:text-(--plane-text-primary)")}
+          onClick={() => props.crumb.onClick?.()}
+        >
+          {content()}
+        </button>
+      </Match>
+    </Switch>
   );
 }
 

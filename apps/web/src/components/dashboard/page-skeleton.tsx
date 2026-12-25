@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { For, Match, Switch, type JSX } from "solid-js";
+import { For, Match, Show, Switch, type JSX } from "solid-js";
 
 import { defaultCalendarView, isCalendarView } from "@/components/calendar/default-view";
 import { cx } from "@/lib/cva";
@@ -11,14 +11,17 @@ import { isPhone } from "@/lib/phone";
 
 import type { DashboardView } from "./types";
 
-export type SkeletonKind = "cards" | "list" | "week" | "month" | "settings" | "analytics" | "billing" | "clips" | "vods" | "vod-stream" | "vod-thumbnail";
+export type SkeletonKind = "cards" | "list" | "week" | "month" | "settings" | "analytics" | "billing" | "clips" | "clip-stream" | "vods" | "vod-stream" | "vod-thumbnails" | "vod-thumbnail";
 
-/** `calendarView` is the `?view=` of the calendar or the queue, `stream` and `design` the stream and thumbnail open in VOD Studio. */
-export function skeletonFor(view: DashboardView, calendarView?: string, stream?: string, design?: string): SkeletonKind {
+/** A whole Twitch, Kick or YouTube stream, which Clip Studio opens on a page of its own; a single clip, the uploads and chat's clips aren't. */
+const isWholeStream = (vod: string) => /^(?:\d|kick:|yt:)/.test(vod);
+
+/** `calendarView` is the `?view=` of the calendar or the queue, `vod` the stream open in Clip Studio, `stream` and `design` the stream and thumbnail open in VOD Studio, and `tab` its tab. */
+export function skeletonFor(view: DashboardView, calendarView?: string, vod?: string, stream?: string, design?: string, tab?: string): SkeletonKind {
   if ((view === "calendar" || view === "queue") && isPhone()) return "list";
   if (view === "calendar") return isCalendarView(calendarView) ? calendarView : defaultCalendarView();
-  if (view === "clips") return "clips";
-  if (view === "vods") return stream ? "vod-stream" : design ? "vod-thumbnail" : "vods";
+  if (view === "clips") return vod && isWholeStream(vod) ? "clip-stream" : "clips";
+  if (view === "vods") return stream ? "vod-stream" : design ? "vod-thumbnail" : tab === "thumbnails" ? "vod-thumbnails" : "vods";
   if (view === "projects" || view === "trash" || view === "media" || view === "templates" || view === "vault" || view === "plugs") return "cards";
   if (view === "queue") return calendarView === "list" ? "list" : "month";
   if (view === "notifications" || view === "posts" || view === "scheduled" || view === "posted" || view === "drafts" || view === "failed") return "list";
@@ -26,6 +29,9 @@ export function skeletonFor(view: DashboardView, calendarView?: string, stream?:
   if (view === "billing") return "billing";
   return "settings";
 }
+
+/** VOD Studio's thumbnail templates: a channel has a handful, so they're shown large. */
+export const THUMB_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(480px,100%),1fr))] content-start items-start gap-x-1 gap-y-3";
 
 const BLOCK = "animate-pulse rounded-md bg-(--plane-fill-subtle) motion-reduce:animate-none";
 
@@ -137,7 +143,7 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
           </div>
         </Match>
         <Match when={props.kind === "month"}>
-          <div class="grid h-full grid-cols-7 grid-rows-[2.25rem_repeat(5,minmax(0,1fr))] border-t border-(--plane-border-subtle)">
+          <div class="grid h-full grid-cols-7 grid-rows-[2.25rem_repeat(5,minmax(0,1fr))]">
             <For each={times(7)}>
               {() => (
                 <div class="flex items-center border-r border-b border-(--plane-border-subtle) px-2.5 last:border-r-0">
@@ -157,7 +163,7 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
           </div>
         </Match>
         <Match when={props.kind === "week"}>
-          <div class="grid h-full grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] grid-rows-[3rem_minmax(0,1fr)] border-t border-(--plane-border-subtle)">
+          <div class="grid h-full grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] grid-rows-[2.5rem_minmax(0,1fr)]">
             <div class="border-r border-b border-(--plane-border-subtle)" />
             <For each={times(7)}>
               {() => (
@@ -182,18 +188,18 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
           </div>
         </Match>
         <Match when={props.kind === "analytics"}>
-          <div class="mx-auto flex w-full max-w-6xl flex-col gap-3 px-6 pt-5">
+          <div class="flex h-full w-full flex-col gap-3 px-4 pt-2 max-md:px-3">
             <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
               <For each={times(4)}>
                 {() => (
-                  <div class="flex flex-col gap-3 rounded-xl border border-(--plane-border-subtle) p-4">
+                  <div class="flex h-29 flex-col gap-3 rounded-lg border border-(--plane-border-subtle) p-4">
                     <Bar class="h-2.5 w-16" />
                     <Bar class="h-6 w-24" />
                   </div>
                 )}
               </For>
             </div>
-            <Bar class="h-64 w-full rounded-xl" />
+            <div class="h-74 w-full rounded-lg border border-(--plane-border-subtle)" />
           </div>
         </Match>
         <Match when={props.kind === "billing"}>
@@ -227,8 +233,8 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
         <Match when={props.kind === "clips"}>
           <ClipsSkeleton />
         </Match>
-        <Match when={props.kind === "vod-stream"}>
-          <VodStreamSkeleton />
+        <Match when={props.kind === "clip-stream" || props.kind === "vod-stream"}>
+          <ClipStreamSkeleton vods={props.kind === "vod-stream"} />
         </Match>
         <Match when={props.kind === "vod-thumbnail"}>
           <ThumbnailSkeleton />
@@ -236,6 +242,19 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
         <Match when={props.kind === "vods"}>
           <div class="px-4 pt-3 [scrollbar-gutter:stable] max-md:px-2">
             <StreamCardsSkeleton />
+          </div>
+        </Match>
+        <Match when={props.kind === "vod-thumbnails"}>
+          <div class="px-4 pt-3 [scrollbar-gutter:stable] max-md:px-2">
+            <div aria-hidden="true" class={THUMB_GRID}>
+              <For each={times(2)}>
+                {() => (
+                  <div class="flex min-w-0 flex-col gap-3 rounded-xl px-2 pt-2 pb-3">
+                    <Bar class="aspect-video w-full rounded-lg" />
+                  </div>
+                )}
+              </For>
+            </div>
           </div>
         </Match>
         <Match when={props.kind === "settings"}>
@@ -292,11 +311,13 @@ function ClipsSkeleton() {
   const count = Math.min(Number(shown) || 0, 12);
   const list = storedValue("plan.clips-view") === "list";
   const channels = Number(storedValue(CLIPS_CHANNELS_KEY)) || 0;
-  const onChannel = channels > 0 && (storedValue(CLIPS_TAB_KEY) ?? "recent") !== "recent";
+  const onChannel = channels > 0 && !["recent", "projects"].includes(storedValue(CLIPS_TAB_KEY) ?? "recent");
+  // Beside the sidebar the page has only the streams, with no tabs over them.
+  const beside = !isPhone();
   const alone = shown === null && !channels;
   return (
     <div class="flex h-full flex-col">
-      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", alone && "my-auto pb-28 max-md:pb-20")}>
+      <div class={cx("flex w-full flex-col items-center px-6 pt-16 pb-16 max-md:px-4 max-md:pt-10", beside && !alone && "px-4 pt-12", alone && "my-auto pb-28 max-md:pb-20")}>
         <Bar class="size-10 rounded-xl max-md:size-8" />
         <p class="mt-5 text-center text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-balance max-md:mt-4 max-md:text-[28px]">
           <Words>{t("Turn streams and videos into clips")}</Words>
@@ -306,7 +327,7 @@ function ClipsSkeleton() {
             <p class="min-w-0 flex-1 truncate text-[15px]">
               <Words>{t("Paste a stream link or add a video")}</Words>
             </p>
-            <Bar class="size-8 shrink-0 rounded-full" />
+            <Bar class={cx("shrink-0", beside ? "-mr-0.5 h-9 w-24 rounded-lg" : "size-8 rounded-full")} />
           </div>
           <div class="mx-4 flex min-h-10 items-center gap-3 rounded-b-xl border border-t-0 border-(--plane-border-subtle) bg-(--plane-layer-1) px-2 py-2.5">
             <p class="min-w-0 text-xs">
@@ -317,7 +338,7 @@ function ClipsSkeleton() {
             </span>
           </div>
         </div>
-        {channels ? null : (
+        {beside || channels ? null : (
           <div class="mt-5 flex justify-center">
             <span class="flex h-7 items-center gap-1 pl-1.5 text-xs font-450">
               <Bar class="size-5" />
@@ -325,26 +346,37 @@ function ClipsSkeleton() {
             </span>
           </div>
         )}
-        {shown !== null || channels ? (
-          <section class="mt-16 flex w-full flex-col gap-3 max-md:mt-12">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
-              {channels ? (
-                <div class="flex flex-wrap gap-0.5">
-                  {shown !== null && !onChannel ? <Bar class="h-7 w-18" /> : null}
-                  <For each={times(Math.min(channels, 10))}>{() => <Bar class="h-7 w-24" />}</For>
-                  <Bar class="size-7" />
-                </div>
-              ) : (
-                <p class="text-base font-medium max-sm:w-full">
-                  <Words>{t("Scanned")}</Words>
+        {!alone && (!beside || shown !== null) ? (
+          <section class={cx("flex w-full flex-col gap-3", beside ? "mt-10" : "mt-16 max-md:mt-12")}>
+            {beside ? (
+              <div class="flex min-h-7 items-center gap-2 px-2">
+                <p class="mr-auto text-sm font-medium">
+                  <Words>{t("Streams with clips")}</Words>
                 </p>
-              )}
-              <span class="ml-auto flex gap-2">
-                <Bar class={onChannel ? "h-7 w-32" : "h-7 w-30"} />
-                <Bar class="h-7 w-30" />
+                <Bar class="size-7" />
+                <Bar class="h-7 w-24" />
                 <Bar class="h-7 w-16" />
-              </span>
-            </div>
+              </div>
+            ) : (
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-2">
+                {channels ? (
+                  <div class="flex flex-wrap gap-0.5">
+                    {shown !== null && !onChannel ? <Bar class="h-7 w-18" /> : null}
+                    <For each={times(Math.min(channels, 10))}>{() => <Bar class="h-7 w-24" />}</For>
+                    <Bar class="size-7" />
+                  </div>
+                ) : (
+                  <p class="text-base font-medium max-sm:w-full">
+                    <Words>{t("Scanned")}</Words>
+                  </p>
+                )}
+                <span class="ml-auto flex gap-2">
+                  <Bar class={onChannel ? "h-7 w-32" : "h-7 w-30"} />
+                  <Bar class="h-7 w-30" />
+                  <Bar class="h-7 w-16" />
+                </span>
+              </div>
+            )}
             {list ? (
               <div class="flex flex-col gap-0.5">
                 <For each={times(count)}>
@@ -363,7 +395,7 @@ function ClipsSkeleton() {
                 </For>
               </div>
             ) : (
-              <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1">
+              <div class={cx("grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] content-start items-start gap-x-0.5 gap-y-3 max-sm:grid-cols-1", count > 3 && "grid-cols-[repeat(auto-fit,minmax(300px,1fr))]")}>
                 <For each={times(count)}>
                   {() => (
                     <div class="flex min-w-0 flex-col gap-3 rounded-xl px-2 pt-2 pb-3">
@@ -385,6 +417,12 @@ function ClipsSkeleton() {
 }
 
 const STREAM_PANEL = "rounded-lg bg-(--plane-surface-1) max-lg:rounded-none";
+
+/**
+ * The panel beside a stream open in VOD Studio, in a size container. It takes the width the picture can't use once the
+ * timeline (264px and an 8px gap) has its height, so the picture has no black bars at its sides.
+ */
+export const VOD_SIDE_WIDTH = "w-[max(clamp(264px,16vw,384px),min(100cqw-8px-(100cqh-272px)*16/9,44vw))]";
 
 /** A thumbnail open in VOD Studio: its settings either side of the picture. */
 function ThumbnailSkeleton() {
@@ -415,28 +453,34 @@ function ThumbnailSkeleton() {
   );
 }
 
-/** A stream open in VOD Studio, element for element: the streams, the picture over its timeline, and the videos. */
-function VodStreamSkeleton() {
+/** A stream open in Clip Studio or VOD Studio, element for element: the streams (Clip Studio only), the picture over its timeline, and the clips. */
+function ClipStreamSkeleton(props: { vods?: boolean }) {
+  const streams = Math.max(1, Math.min(Number(storedValue(CLIPS_SHOWN_KEY)) || 0, 12));
   return (
-    <div class="flex h-full gap-2 bg-(--plane-canvas) max-lg:flex-col">
-      <div class={cx(STREAM_PANEL, "flex w-56 shrink-0 flex-col overflow-hidden max-xl:hidden")}>
-        <p class="flex h-10 shrink-0 items-center px-3 text-[11px] font-semibold">
-          <Words>{t("Streams")}</Words>
-        </p>
-        <div class="flex flex-col gap-0.5 p-1.5 pt-0">
-          <For each={times(9)}>
-            {() => (
-              <div class="flex items-center gap-2 p-1.5">
-                <Bar class="aspect-video w-16 shrink-0" />
-                <div class="min-w-0 flex-1">
-                  <Line text="text-[11px] leading-4" bar="h-2.5 w-full" />
-                  <Line text="text-[10px] leading-4" bar="h-2 w-2/3" />
+    <div class={cx("flex h-full gap-2 bg-(--plane-canvas) max-lg:flex-col", props.vods && "lg:[container-type:size]")}>
+      <Show when={!props.vods}>
+        <div class={cx(STREAM_PANEL, "flex w-62 shrink-0 flex-col overflow-hidden max-xl:hidden")}>
+          <p class="flex h-10 shrink-0 items-center px-3 text-[11px] font-semibold">
+            <Words>{t("Streams")}</Words>
+          </p>
+          <div class="flex flex-col gap-0.5 p-1.5 pt-0">
+            <For each={times(streams)}>
+              {() => (
+                <div class="flex items-center gap-2.5 p-1.5">
+                  <Bar class="aspect-video w-16 shrink-0" />
+                  <div class="min-w-0 flex-1">
+                    <Line text="text-[11px] leading-4" bar="h-2.5 w-full" />
+                    <Line text="text-[10px] leading-4" bar="h-2 w-2/3" />
+                  </div>
                 </div>
-              </div>
-            )}
-          </For>
+              )}
+            </For>
+          </div>
+          <div class="mt-auto p-2">
+            <Bar class="h-8 rounded-lg" />
+          </div>
         </div>
-      </div>
+      </Show>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
         <Bar class="aspect-video min-h-0 w-full rounded-lg max-lg:shrink-0 max-lg:rounded-none" />
         <div class={cx(STREAM_PANEL, "@container flex min-h-66 flex-1 basis-0 flex-col max-lg:flex-none")}>
@@ -445,6 +489,9 @@ function VodStreamSkeleton() {
               <Bar class="size-8" />
               <Bar class="h-7 w-10" />
               <Bar class="h-7 w-14" />
+              <Show when={!props.vods}>
+                <Bar class="ml-1 h-7 w-36 @min-[1000px]:w-60 @max-[840px]:hidden" />
+              </Show>
             </div>
             <div class="order-first flex items-center gap-2 @min-[800px]:order-none">
               <Bar class="h-2.5 w-11" />
@@ -460,20 +507,22 @@ function VodStreamSkeleton() {
           </div>
           <div class="flex min-h-0 flex-1 basis-0 flex-col gap-2 p-2 pt-1 max-lg:h-64 max-lg:flex-none max-lg:p-3 max-lg:pt-0">
             <div class="flex shrink-0 items-center justify-between gap-3">
-              <Bar class="h-7 w-full max-w-92 min-w-0" />
-              <Bar class="h-7 w-26 shrink-0" />
+              <Bar class={cx("w-full min-w-0", props.vods ? "h-7 max-w-92" : "my-[11px] h-1.5 rounded-full")} />
+              <Bar class={cx("h-7 shrink-0", props.vods ? "w-26" : "w-14")} />
             </div>
-            <Bar class="h-11 shrink-0" />
+            <Show when={props.vods}>
+              <Bar class="h-11 shrink-0" />
+            </Show>
             <Bar class="min-h-24 flex-1" />
           </div>
         </div>
       </div>
-      <div class={cx(STREAM_PANEL, "flex w-[clamp(264px,16vw,384px)] shrink-0 flex-col overflow-hidden max-lg:w-full")}>
+      <div class={cx(STREAM_PANEL, "@container flex shrink-0 flex-col overflow-hidden max-lg:w-full", props.vods ? VOD_SIDE_WIDTH : "w-[clamp(264px,16vw,384px)]")}>
         <div class="flex h-10 shrink-0 items-center justify-between px-3">
           <Bar class="h-2.5 w-28" />
           <Bar class="h-6 w-22" />
         </div>
-        <div class="flex flex-col gap-2 p-2 pt-0.5">
+        <div class={cx("grid gap-2 p-2 pt-0.5", props.vods && "@min-[500px]:grid-cols-2")}>
           <For each={times(8)}>{() => <Bar class="aspect-video w-full shrink-0 rounded-lg" />}</For>
         </div>
       </div>

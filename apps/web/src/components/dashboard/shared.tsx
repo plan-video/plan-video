@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal } from "@/components/ui/dialog";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { DashboardGroupLabel } from "@/components/dashboard/page-header";
+import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { SkeletonBar } from "@/components/dashboard/page-skeleton";
 import { cx } from "@/lib/cva";
 import { intlLocale, t } from "@/lib/i18n";
@@ -18,6 +19,7 @@ import {
   Show,
   children,
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   onCleanup,
@@ -27,7 +29,7 @@ import { Separator } from "../ui/separator";
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/components/ui/tooltip";
 import { track } from "@/lib/analytics";
 import { generateProjectName } from "@/lib/db";
-import { cachedProjectCover, loadProjectCover } from "@/projects";
+import { cachedProjectCover, isUprightCover, loadProjectCover } from "@/projects";
 import {
   createProject,
   deleteProject,
@@ -699,6 +701,10 @@ type DashboardViewSectionProps = {
   onPointerDown?(event: PointerEvent): void;
   /** Keeps the grid from highlighting text during a selection drag. */
   selecting?: boolean;
+  /** Cards as big as Clip Studio's streams. */
+  big?: boolean;
+  /** No cards: `children` have the whole page to themselves. */
+  empty?: boolean;
 };
 
 export function DashboardViewSection(props: DashboardViewSectionProps) {
@@ -717,7 +723,7 @@ export function DashboardViewSection(props: DashboardViewSectionProps) {
       >
         <div
           data-slot="card-grid"
-          class="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start items-start gap-x-0.5 gap-y-3"
+          class={props.empty ? "flex min-h-full flex-col" : cx("grid content-start items-start gap-x-0.5 gap-y-3", props.big ? "grid-cols-[repeat(auto-fill,minmax(280px,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(220px,1fr))]")}
         >
           {props.children}
         </div>
@@ -726,11 +732,30 @@ export function DashboardViewSection(props: DashboardViewSectionProps) {
   );
 }
 
+/** Every refresh reads the projects as new objects; going by folder keeps the cards on screen instead of drawing them all again. */
+export function EachProject<T extends { dir: string }>(props: { each: T[]; fallback?: JSX.Element; children: (project: () => T, index: () => number) => JSX.Element }) {
+  const byDir = createMemo(() => new Map(props.each.map((project) => [project.dir, project])));
+  return (
+    <For each={props.each.map((project) => project.dir)} fallback={props.fallback}>
+      {(dir, index) => {
+        const project = createMemo<T>((last) => byDir().get(dir) ?? last, byDir().get(dir)!);
+        return props.children(project, index);
+      }}
+    </For>
+  );
+}
+
+/** On a project's card while there's nothing in it to show. */
+export function EmptyProjectCover() {
+  return <PlaneIcon name="project" class="absolute inset-0 m-auto size-6 text-(--plane-text-placeholder)" />;
+}
+
 /** A full canvas shot is scaled down before it shows, so the grid doesn't hitch while the browser decodes it. */
-export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey: string; fallback?: JSX.Element }) {
+export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey: string; fallback?: JSX.Element; /** Shows an upright video from top to bottom, over a blurred copy of itself, instead of a slice of it. */ whole?: boolean }) {
   const [url, setUrl] = createSignal<string | null | undefined>(
     props.cover ? cachedProjectCover(props.cacheKey, props.cover) : null,
   );
+  const apart = () => props.whole && isUprightCover(url() ?? "");
 
   createEffect(() => {
     const blob = props.cover;
@@ -756,10 +781,13 @@ export function DashboardProjectThumbnail(props: { cover: Blob | null; cacheKey:
 
   return (
     <Show when={url()} fallback={url() === null ? props.fallback : undefined}>
+      <Show when={apart()}>
+        <img src={url()!} alt="" class="absolute inset-0 size-full scale-125 object-cover blur-lg brightness-50" draggable={false} />
+      </Show>
       <img
         src={url()!}
         alt=""
-        class="absolute inset-0 size-full object-cover"
+        class={cx("absolute inset-0 size-full", apart() ? "object-contain" : "object-cover")}
         draggable={false}
       />
     </Show>
