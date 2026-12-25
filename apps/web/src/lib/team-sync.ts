@@ -258,7 +258,9 @@ function choose(remote: Copy, local: Slice, last: Copy | null): Slice {
 // reach the owner's account.
 function lostLocally(local: Slice, last: Copy | null, remote: Copy): Slice {
   if (!last) return local;
-  if (!local.library.length && last.slice.library.length) return { ...local, library: remote.slice.library };
+  // The last one put in the Trash leaves it empty too.
+  const trashed = new Set(local.libraryTrash.map((row) => row.id));
+  if (!local.library.length && last.slice.library.some((item) => !trashed.has(item.id))) return { ...local, library: remote.slice.library };
   return local;
 }
 

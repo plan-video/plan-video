@@ -13,7 +13,7 @@ vi.mock("@/lib/account-sync", () => ({
     steps.push("flush");
     return flushes.shift() ?? true;
   },
-  readSlice: async () => ({ connections: [], library: [] }),
+  readSlice: async () => ({ connections: [], library: [], libraryTrash: [] }),
 }));
 vi.mock("@/lib/cloud-storage", () => ({ deleteFromCloud: async () => {}, queueCloud: () => {} }));
 vi.mock("@/lib/guest", () => ({ inGuestMode: () => false }));

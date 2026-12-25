@@ -11,8 +11,9 @@ import { readCalendarSnapshot, writeWorkspaceCalendars, type CalendarRead } from
 import type { Calendar, StoredEvent } from "@/components/calendar/types";
 import { reloadAccountGroups } from "@/lib/account-groups";
 import { t } from "@/lib/i18n";
+import { isFolderRow, isPlaceRow, isTrashRow, readLibraryRows, reloadLibraryFolders, writeLibraryRows, type FolderRow, type PlaceRow, type TrashRow } from "@/lib/library-folders";
 import { readLibrarySnapshot, writeLibrarySnapshot, type LibraryItem } from "@/lib/media-library";
-import { bumpNotifications, onAccountEdited, setAccountApplying, setAccountSyncPending, waitForAccountSync } from "@/lib/account-sync-bus";
+import { bumpNotifications, onAccountEdited, setAccountApplying, setAccountRead, setAccountSyncPending, waitForAccountSync } from "@/lib/account-sync-bus";
 import { reloadPinterestBoards } from "@/lib/pinterest-boards";
 import { reloadPlugs } from "@/lib/plugs";
 import { isProjectFolder, projectFoldersKey, reloadProjectFolders, type ProjectFolder } from "@/lib/project-folders";
@@ -54,8 +55,11 @@ export type Slice = {
   plugs: unknown[];
   captionStyles: unknown[];
   calendars: Calendar[];
-  /** Only items whose files are in cloud storage. */
+  /** Only items whose files are in cloud storage, and not in the Trash. */
   library: LibraryItem[];
+  libraryFolders: FolderRow[];
+  libraryPlaces: PlaceRow[];
+  libraryTrash: TrashRow[];
 };
 
 type Body = {
@@ -83,6 +87,9 @@ const EMPTY_NOTES: Notes = { read: [], cleared: [], seen: {} };
 
 /** From a tab predating library sync. It says nothing about the library, which must not read as every item deleted. */
 const UNKNOWN_LIBRARY: LibraryItem[] = [];
+/** Likewise from before the Library had folders and a Trash: one for all three lists. */
+const UNKNOWN_FILING: never[] = [];
+const FILING = ["libraryFolders", "libraryPlaces", "libraryTrash"] as const;
 /** Likewise from before project folders synced: it must not read as every folder deleted. */
 const UNKNOWN_FOLDERS: ProjectFolder[] = [];
 /** Likewise from before saved grades synced. */
@@ -169,11 +176,13 @@ export function beginAccountSync(userId: string | undefined) {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   setSyncProblem(null);
+  setAccountRead(false);
   if (channel && supabase) void supabase.removeChannel(channel);
   channel = null;
   if (!userId || !supabase) {
     setAccountSyncPending(Promise.resolve());
     ready = true;
+    setAccountRead(true);
     return;
   }
   const person = userId;
@@ -248,6 +257,7 @@ async function reconcile(userId: string): Promise<boolean> {
       const remote = await fetchPayload(userId);
       if (remote === "missing") {
         missing = true;
+        setAccountRead(true);
         return false;
       }
       if (remote === "failed") return failed(userId);
@@ -304,6 +314,7 @@ function synced(userId: string, body: Body): true {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   rememberKnown(userId, body);
+  if (userId === currentUser) setAccountRead(true);
   if (syncProblem()) setSyncProblem(null);
   return true;
 }
@@ -330,16 +341,22 @@ function choose(saved: Payload | null, local: Body, baseline: Payload | null, kn
   return mergeBody(strip(baseline), local, strip(remote));
 }
 
-/** A copy from a tab before library sync says nothing about it: fills in the one known. */
-export function fillLibrary(slice: Slice, known: Slice): Slice {
-  return slice.library === UNKNOWN_LIBRARY ? { ...slice, library: known.library } : slice;
+/** A copy from a tab before library sync, or before its folders, says nothing about them: fills in the ones known. */
+export function fillLibrary(slice: Slice, known: Slice | undefined): Slice {
+  return {
+    ...slice,
+    library: slice.library === UNKNOWN_LIBRARY ? (known?.library ?? []) : slice.library,
+    libraryFolders: slice.libraryFolders === UNKNOWN_FILING ? (known?.libraryFolders ?? []) : slice.libraryFolders,
+    libraryPlaces: slice.libraryPlaces === UNKNOWN_FILING ? (known?.libraryPlaces ?? []) : slice.libraryPlaces,
+    libraryTrash: slice.libraryTrash === UNKNOWN_FILING ? (known?.libraryTrash ?? []) : slice.libraryTrash,
+  };
 }
 
 /** Fills in what an older tab left out with the last ones known. */
 function withLibrary(remote: Payload, known: Body): Payload {
   const slices: Record<string, Slice> = {};
   for (const [id, slice] of Object.entries(remote.slices)) {
-    slices[id] = slice.library === UNKNOWN_LIBRARY ? { ...slice, library: known.slices[id]?.library ?? [] } : slice;
+    slices[id] = fillLibrary(slice, known.slices[id]);
   }
   const projectFolders = remote.projectFolders === UNKNOWN_FOLDERS ? known.projectFolders : remote.projectFolders;
   const gradePresets = remote.gradePresets === UNKNOWN_GRADES ? known.gradePresets : remote.gradePresets;
@@ -414,8 +431,13 @@ export async function writeSlice(userId: string, workspaceId: string, slice: Sli
   writeJson(storageKeyFor("plan.video.plugs", userId, workspaceId), slice.plugs);
   writeJson(storageKeyFor("plan.video.caption-styles", userId, workspaceId), slice.captionStyles);
   const kept = await writeWorkspaceCalendars(userId, workspaceId, slice.calendars, read);
-  await writeLibrarySnapshot(userId, workspaceId, slice.library);
+  writeLibraryRows(userId, workspaceId, { folders: slice.libraryFolders, places: slice.libraryPlaces, trash: slice.libraryTrash });
+  await writeLibrarySnapshot(userId, workspaceId, [...slice.library, ...trashedItems(slice)]);
   return kept;
+}
+
+function trashedItems(slice: Slice): LibraryItem[] {
+  return slice.libraryTrash.flatMap((row) => (row.kind === "media" ? (asLibraryItem(row.item) ?? []) : []));
 }
 
 export function reloadWorkspaceStores(userId: string) {
@@ -425,6 +447,7 @@ export function reloadWorkspaceStores(userId: string) {
   reloadPinterestBoards(userId);
   reloadVault(userId);
   reloadTemplates(userId);
+  reloadLibraryFolders();
   reloadPlugs(userId);
   reloadCaptionStyles(userId);
 }
@@ -479,6 +502,11 @@ export async function readSlice(userId: string, workspaceId: string, reads?: Map
   if (!calendar) throw new Error("Could not read posts");
   reads?.set(workspaceId, calendar.read);
   const posts = onePostsCalendar(calendar.calendars, []);
+  const filing = readLibraryRows(userId, workspaceId);
+  const files = new Map((await readLibrarySnapshot(userId, workspaceId)).map((item) => [item.id, item]));
+  // A file is known here once it's on the account, or from the account when this browser's copy was cleared.
+  const libraryTrash = filing.trash.map((row) => (row.kind === "media" && files.has(row.id) ? { ...row, item: files.get(row.id) } : row));
+  for (const row of filing.trash) files.delete(row.id);
   return {
     connections,
     groups,
@@ -490,7 +518,10 @@ export async function readSlice(userId: string, workspaceId: string, reads?: Map
     plugs,
     captionStyles,
     calendars: posts.calendars,
-    library: await readLibrarySnapshot(userId, workspaceId),
+    library: [...files.values()],
+    libraryFolders: filing.folders,
+    libraryPlaces: filing.places,
+    libraryTrash,
   };
 }
 
@@ -599,6 +630,7 @@ export function sliceHasContent(slice: Slice): boolean {
     slice.plugs.length > 0 ||
     slice.captionStyles.length > 0 ||
     slice.library.length > 0 ||
+    FILING.some((list) => slice[list].length > 0) ||
     slice.calendars.some((calendar) => calendar.id !== "posts") ||
     !!slice.signatureId
   );
@@ -686,6 +718,9 @@ export function unionSlice(remote: Slice, local: Slice, known?: KnownSlice): Sli
     captionStyles: unionKnown(idRows(remote.captionStyles), idRows(local.captionStyles), known?.captionStyles),
     calendars: unionKnown(remote.calendars, local.calendars, known?.calendars),
     library: unionKnown(remote.library, local.library, known?.library),
+    libraryFolders: unionKnown(remote.libraryFolders, local.libraryFolders, known?.libraryFolders),
+    libraryPlaces: unionKnown(remote.libraryPlaces, local.libraryPlaces, known?.libraryPlaces),
+    libraryTrash: unionKnown(remote.libraryTrash, local.libraryTrash, known?.libraryTrash),
   };
 }
 
@@ -704,7 +739,7 @@ function unionKnown<T extends { id: string }>(remote: readonly T[], local: reado
 // Row fingerprints of what this browser and the account last agreed on, shared by every tab:
 // a new tab has no last copy of its own and merges against these.
 
-const KNOWN_LISTS = ["connections", "groups", "queue", "vault", "templates", "plugs", "captionStyles", "calendars", "library"] as const;
+const KNOWN_LISTS = ["connections", "groups", "queue", "vault", "templates", "plugs", "captionStyles", "calendars", "library", ...FILING] as const;
 
 /** Kept for post-sync's first run (legacyKnownPosts). */
 const LEGACY_LISTS = ["events", "media"] as const;
@@ -735,7 +770,7 @@ function rememberKnown(userId: string, body: Body) {
     for (const list of LEGACY_LISTS) if (before?.[workspaceId]?.[list]) lists[list] = before[workspaceId][list];
     for (const list of KNOWN_LISTS) {
       // An older tab's copy that says nothing of the library leaves it unknown.
-      if (list === "library" && slice.library === UNKNOWN_LIBRARY) continue;
+      if (slice[list] === UNKNOWN_LIBRARY || slice[list] === UNKNOWN_FILING) continue;
       lists[list] = Object.fromEntries(idRows<{ id: string }>(slice[list] as unknown[]).map((row) => [row.id, fingerprint(row)]));
     }
     known[workspaceId] = lists;
@@ -774,6 +809,9 @@ export function mergeSlice(base: Slice, local: Slice, remote: Slice): Slice {
     captionStyles: mergeById(idRows(base.captionStyles), idRows(local.captionStyles), idRows(remote.captionStyles)),
     calendars: mergeById(base.calendars, local.calendars, remote.calendars),
     library: mergeById(base.library, local.library, remote.library),
+    libraryFolders: mergeById(base.libraryFolders, local.libraryFolders, remote.libraryFolders),
+    libraryPlaces: mergeById(base.libraryPlaces, local.libraryPlaces, remote.libraryPlaces),
+    libraryTrash: mergeById(base.libraryTrash, local.libraryTrash, remote.libraryTrash),
   };
 }
 
@@ -842,7 +880,7 @@ function idRows<T extends { id: string }>(rows: unknown[]): T[] {
 }
 
 export function emptySlice(): Slice {
-  return { connections: [], groups: [], queue: [], boards: [], vault: [], signatureId: null, templates: [], plugs: [], captionStyles: [], calendars: [], library: [] };
+  return { connections: [], groups: [], queue: [], boards: [], vault: [], signatureId: null, templates: [], plugs: [], captionStyles: [], calendars: [], library: [], libraryFolders: [], libraryPlaces: [], libraryTrash: [] };
 }
 
 function personalWorkspace(): Workspace {
@@ -891,6 +929,9 @@ export function asSlice(value: unknown): Slice {
     captionStyles: Array.isArray(row.captionStyles) ? row.captionStyles : [],
     calendars: Array.isArray(row.calendars) ? row.calendars.filter(isCalendar) : [],
     library: Array.isArray(row.library) ? row.library.map(asLibraryItem).filter((item): item is LibraryItem => !!item) : UNKNOWN_LIBRARY,
+    libraryFolders: Array.isArray(row.libraryFolders) ? row.libraryFolders.filter(isFolderRow) : UNKNOWN_FILING,
+    libraryPlaces: Array.isArray(row.libraryPlaces) ? row.libraryPlaces.filter(isPlaceRow) : UNKNOWN_FILING,
+    libraryTrash: Array.isArray(row.libraryTrash) ? row.libraryTrash.filter(isTrashRow) : UNKNOWN_FILING,
   };
 }
 
@@ -901,10 +942,11 @@ function asLibraryItem(value: unknown): LibraryItem | null {
   const row = value as LibraryItem;
   const cloud = row.cloud;
   if (typeof row.id !== "string" || !cloud || typeof cloud.key !== "string") return null;
-  const kind = row.kind === "image" ? "image" : "video";
+  // By its type first: an older tab writes back every kind it doesn't know as a video.
+  const kind = typeof row.type === "string" && row.type.startsWith("audio/") ? "audio" : row.kind === "image" ? "image" : "video";
   return {
     id: row.id,
-    name: typeof row.name === "string" && row.name ? row.name : kind === "image" ? "picture.jpg" : "video.mp4",
+    name: typeof row.name === "string" && row.name ? row.name : { image: "picture.jpg", audio: "audio.mp3", video: "video.mp4" }[kind],
     kind,
     type: typeof row.type === "string" && row.type ? row.type : kind === "image" ? "image/jpeg" : "video/mp4",
     size: number(row.size),
@@ -996,6 +1038,9 @@ export function canonicalSlice(slice: Slice): Slice {
     captionStyles: byId(idRows(slice.captionStyles)),
     calendars: byId(slice.calendars),
     library: slice.library === UNKNOWN_LIBRARY ? UNKNOWN_LIBRARY : byId(slice.library),
+    libraryFolders: slice.libraryFolders === UNKNOWN_FILING ? UNKNOWN_FILING : byId(slice.libraryFolders),
+    libraryPlaces: slice.libraryPlaces === UNKNOWN_FILING ? UNKNOWN_FILING : byId(slice.libraryPlaces),
+    libraryTrash: slice.libraryTrash === UNKNOWN_FILING ? UNKNOWN_FILING : byId(slice.libraryTrash),
   };
 }
 

@@ -59,5 +59,6 @@ async function forgetOnServer(id: string) {
 async function partsOf(userId: string, id: string): Promise<WorkspaceParts> {
   const [slice, posts] = await Promise.all([readSlice(userId, id), readCalendarSnapshot(userId, id)]);
   if (!posts) throw new Error("Could not read posts");
-  return { connections: slice.connections, library: slice.library, events: posts.events, media: posts.media };
+  const trashed = slice.libraryTrash.filter((row) => row.kind === "media");
+  return { connections: slice.connections, library: [...slice.library, ...trashed], events: posts.events, media: posts.media };
 }

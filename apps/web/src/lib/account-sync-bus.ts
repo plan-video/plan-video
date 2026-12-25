@@ -18,6 +18,10 @@ const [notificationTick, setNotificationTick] = createSignal(0);
 
 export { notificationTick };
 
+const [accountRead, setAccountRead] = createSignal(false);
+/** What's here includes what the account has, so an empty list means there is nothing. `setAccountRead(false)` when someone else signs in. */
+export { accountRead, setAccountRead };
+
 export function bumpNotifications() {
   setNotificationTick((n) => n + 1);
 }
