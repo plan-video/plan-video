@@ -1,4 +1,4 @@
-<a href="https://plan.video"><img src=".github/assets/banner.webp" alt="plan.video: turn your streams into viral clips, then edit and schedule them everywhere" width="100%"></a>
+<a href="https://plan.video"><img src=".github/assets/readme-banner.webp" alt="plan.video: turn your streams into viral clips. Paste a stream link. We find your best moments and schedule them to 8 networks." width="100%"></a>
 
 <p align="center">
   <a href="https://plan.video"><b>Website</b></a> ·
@@ -9,62 +9,58 @@
 
 # plan.video
 
-Turn your streams into viral clips, edit them in a real video editor, and schedule them to 8 networks from one calendar. Pinterest is coming soon.
+Turn your streams into viral clips, edit them in a real video editor, and schedule them to 8 networks from one calendar: YouTube, TikTok, Instagram, Facebook, Threads, X, LinkedIn and Bluesky. Pinterest is coming soon.
 
-**[Start free at plan.video](https://plan.video)**: the hosted version runs this code, plus Clip Studio's clip finding, with the networks' developer apps already registered, so there's nothing to set up.
+**[Start free at plan.video](https://plan.video)**: the hosted version runs this code, plus the part that reads streams for Clip Studio and VOD Studio, with the networks' developer apps already registered, so there's nothing to set up.
 
 ## Clip Studio
 
-<a href="https://plan.video/features/clip-studio">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/cover-clip-studio-dark.jpg">
-    <img src=".github/assets/cover-clip-studio-light.jpg" alt="Clip Studio: it finds the clips for you, ready for TikTok, Shorts and Reels" width="100%">
-  </picture>
-</a>
+<a href="https://plan.video/features/clip-studio"><img src=".github/assets/readme-clip-studio.webp" alt="Clip Studio: it finds the clips for you, from what was said and what chat did" width="100%"></a>
 
-Paste a past stream from Twitch, Kick or YouTube, or drop in a video of your own, and Clip Studio hands back short vertical clips that are ready to post.
+Paste a past stream from Twitch, Kick or YouTube, or drop in a video of your own, and get short vertical clips that are ready to post.
 
-- **It finds the moments for you.** It reads the chat, how loud the stream gets and what viewers clipped, then gives each clip a virality score out of 100. A `!clip` in chat marks the moment too.
-- **Your facecam and game, framed for phones.** Split, small or circle facecam, blurred or fullscreen, plus layouts made for Valorant, Fortnite, League of Legends, Counter-Strike 2, Dota 2 and Deadlock.
-- **Captions, a hook and the extras.** Word-by-word captions in dozens of styles, a hook over the first seconds, zooms and shakes, colour grading, music, sound effects, a voiceover, your channel tag, chat bubbles and a Valorant killfeed.
-- **Straight to the calendar.** Press **Schedule** and the clip goes to New post, or open it in the full editor first.
+- **It finds the moments.** It reads the chat, how loud the stream gets and what viewers clipped, then gives each clip a virality score out of 100. A `!clip` in chat marks the moment too.
+- **It frames them for phones.** Your facecam and gameplay are laid out together, with layouts made for games like Valorant, Fortnite and League of Legends.
+- **It adds the words.** Captions that follow your voice, and a hook over the first seconds.
 
 More in the [Clip Studio docs](apps/web/src/content/docs/clip-studio.md).
 
+## The video editor
+
+<a href="https://plan.video/features/timeline-editor"><img src=".github/assets/readme-editor.webp" alt="The plan.video editor: a clip with its hook, captions and timeline, beside dozens of hook styles" width="100%"></a>
+
+Every clip opens in a full editor in your browser, and so does any video you start yourself.
+
+- **Text and captions:** caption and hook styles, or your own, and every word there to correct.
+- **Effects:** transitions, colour grading, camera moves and motion blur.
+- **Audio:** music, sound effects, voiceover and noise removal.
+- **Library:** layouts, killfeeds, chat messages, GIFs, memes and stickers.
+
+Press **Schedule post** when it's done, or export it in up to 4K. More in the [editor docs](apps/web/src/content/docs/editor.md).
+
 ## The scheduler
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/week-dark.webp">
-  <img src=".github/assets/week-light.webp" alt="The plan.video calendar, with a week of posts across networks" width="100%">
-</picture>
+<a href="https://plan.video/features/content-calendar"><img src=".github/assets/readme-calendar.webp" alt="The plan.video calendar: a whole month of posts, across all eight networks" width="100%"></a>
 
-### What's in it
+Write a post once, see it as each network will show it, and drag it to another day when plans change. **Auto-schedule** fills your regular posting times for you. More in [Scheduling](apps/web/src/content/docs/scheduling.md).
 
-- **A calendar and posting queue** for YouTube, TikTok, X, LinkedIn, Bluesky, Instagram, Facebook and Threads, with Pinterest coming soon.
-- **A video editor in the browser**, with captions, transcript cutting, transitions, effects and colour grading.
-- **Analytics** for what you've posted.
-- **Plugs** that repost a post or reply under it with a link once it goes out.
-- **Workspaces and team members**, with shared posts, comments and client approvals.
-- **AI agents**: connect Claude, Claude Code, Codex, Cursor and others at `plan.video/mcp` and let them schedule posts for you.
+## And the rest
 
 <table>
   <tr>
-    <td width="50%"><a href="https://plan.video/features/content-calendar"><img src=".github/assets/cover-content-calendar.jpg" alt="Your whole month of posts on one calendar, for every network"></a></td>
-    <td width="50%"><a href="https://plan.video/features/cross-posting"><img src=".github/assets/cover-cross-posting.jpg" alt="Write it once and see it as it goes out on each network"></a></td>
+    <td width="50%"><a href="https://plan.video/features/analytics"><img src=".github/assets/readme-analytics.webp" alt="Analytics: see what's working and post more of it"></a></td>
+    <td width="50%"><a href="https://plan.video/features/assistant"><img src=".github/assets/readme-assistant.webp" alt="The Assistant: ask, and it's on the calendar"></a></td>
   </tr>
   <tr>
-    <td width="50%"><a href="https://plan.video/features/timeline-editor"><img src=".github/assets/cover-timeline-editor.jpg" alt="A real video editor inside your scheduler"></a></td>
-    <td width="50%"><a href="https://plan.video/features/analytics"><img src=".github/assets/cover-analytics.jpg" alt="See what's working and post more of it"></a></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="https://plan.video/features/ai-agents"><img src=".github/assets/cover-ai-agents.jpg" alt="Ask, and it's on the calendar, or tell Claude, Codex or Cursor"></a></td>
-    <td width="50%"><a href="https://plan.video/features/plugs"><img src=".github/assets/cover-plugs.jpg" alt="Plug your post once it takes off: a repost, or a reply with your link"></a></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="https://plan.video/features/workspaces"><img src=".github/assets/cover-workspaces.jpg" alt="Every brand in its own workspace, with your team in the ones they work on"></a></td>
-    <td width="50%"><a href="https://plan.video/features/client-links"><img src=".github/assets/cover-client-links.jpg" alt="Sign-off before it goes out: clients approve from a link, no account needed"></a></td>
+    <td width="50%"><a href="https://plan.video/features/ai-agents"><img src=".github/assets/readme-agents.webp" alt="Bring your own AI: Claude, Codex, Cursor and more"></a></td>
+    <td width="50%"><a href="https://plan.video/features/workspaces"><img src=".github/assets/readme-workspaces.webp" alt="Workspaces: every brand in its own workspace, with your team in the ones they work on"></a></td>
   </tr>
 </table>
+
+- **[VOD Studio](apps/web/src/content/docs/vod-studio.md)** sends your full Twitch streams to YouTube, whole or in parts, each with its own title, thumbnail and time.
+- **[AI agents](apps/web/src/content/docs/agents.md)** such as Claude, Codex and Cursor connect at `plan.video/mcp` and schedule posts for you.
+- **Plugs** repost your X or Bluesky post, or reply under it with a link, once it takes off.
+- **[Client links](apps/web/src/content/docs/clients.md)** let clients comment, approve posts and connect their own accounts, with no plan.video account.
 
 ## Run it locally
 
@@ -95,7 +91,7 @@ More in [The repository](apps/web/src/content/docs/repository.md) and [Architect
 
 ## Self-hosting
 
-You can run plan.video yourself: the dashboard and editor, the services that post for you and the database. (plan.video's own homepage and marketing pages aren't part of this repository; your copy opens straight into the dashboard. Nor is Clip Studio's finding of clips in streams, so there Clip Studio works with uploaded videos.) You'll need a Linux server, a Supabase project, a Cloudflare R2 bucket and your own developer app on each network. See [Self-hosting](apps/web/src/content/docs/self-hosting.md).
+You can run plan.video yourself: the dashboard and editor, the services that post for you and the database. (plan.video's own homepage and marketing pages aren't part of this repository; your copy opens straight into the dashboard. Nor is the part that reads streams, so there Clip Studio works with uploaded videos, and VOD Studio isn't available.) You'll need a Linux server, a Supabase project, a Cloudflare R2 bucket and your own developer app on each network. See [Self-hosting](apps/web/src/content/docs/self-hosting.md).
 
 ## Contributing
 
