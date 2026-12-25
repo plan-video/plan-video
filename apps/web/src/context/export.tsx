@@ -9,6 +9,8 @@ import { useWorld } from "@plan.video/koota-solid";
 import { computeOutputSize } from "@plan.video/encoder";
 import { Computed, Library, getActiveEntity } from "@plan.video/runtime";
 import { assert, downloadObject, handOver, isInputTarget, pickSaveFile, saveZip } from "@/utils";
+import { track } from "@/lib/analytics";
+import { clipLook } from "@/lib/clip-analytics";
 import { t } from "@/lib/i18n";
 import { useEngineContext } from "@/engine";
 import { useProject } from "@/context/project";
@@ -24,6 +26,7 @@ import { collectTimeline } from "@/engine/timeline-export";
 import { buildPremiereXml } from "@/lib/timeline-xml";
 import {
   MIME_TYPES,
+  clipExportSettings,
   getDefaultExportTemplate,
 } from "@/components/sidebar-right/inspector/export-templates";
 
@@ -129,6 +132,12 @@ export function ExportProvider(props: { children: JSX.Element }) {
         });
       } else if (result.type === "success") {
         await handOver(target);
+        const clip = project.clip();
+        project.keep();
+        if (clip) {
+          project.changeClip((made) => void (made.downloaded = true));
+          track("clip_downloaded", { ...clipLook(clip), watermark: !!overlay });
+        }
         setSaved({ handle: target, scene, video: videoEnabled, postable: postableExport(config), marked: !!overlay });
       }
     } catch (e) {
@@ -213,9 +222,9 @@ export function ExportProvider(props: { children: JSX.Element }) {
   const exportActiveScene = () => {
     const scene = getActiveEntity(world);
     if (scene === null) {
-      return toast(t("No active scene to export"));
+      return toast(t("Nothing to export"));
     }
-    void exportScene(scene, getDefaultExportTemplate());
+    void exportScene(scene, clipExportSettings(project.clip()?.project?.fps) ?? getDefaultExportTemplate());
   };
 
   // Bound here, not in the engine's shortcut table: export is this provider's command.

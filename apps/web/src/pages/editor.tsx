@@ -3,18 +3,21 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { Show, onMount } from "solid-js";
-import { setSidebarTab } from "@/agent-chat";
+import { setMediaTab, setSidebarTab, sidebarTab } from "@/agent-chat";
 import { FloatingProjectHeader } from "@/components/sidebar-left";
+import { hasStreamClip } from "@/components/sidebar-left/stream-clips-panel";
 import { EditorDock } from "@/components/editor/dock";
 import { EditorTour } from "@/components/tour/editor-tour";
+import { useAuth } from "@/context/auth";
 import { useLayout } from "@/context/layout";
-import { createEffect, onCleanup, untrack } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup, untrack } from 'solid-js';
 import { toast } from 'somoto';
 import { useWorld } from '@plan.video/koota-solid';
 import { mount } from '@plan.video/reconciler';
 import { getActiveEntity, getEntityChildren, Root } from '@plan.video/runtime';
 import { getDocumentEditor } from '@/engine/editor';
 import { getEditHistory } from '@/engine/history';
+import { endTryOut } from '@/engine/try-out';
 import { setInspectEntries } from '@/engine/inspect';
 import { attachLibrary, isLibraryFile } from '@/engine/library';
 import { attachAi } from '@/utils/gen-ai';
@@ -36,15 +39,19 @@ import { t } from "@/lib/i18n";
 import { loadOwnFonts } from "@/lib/own-fonts";
 import { useEngineContext } from "@/engine";
 
+import type { Asset } from '@plan.video/assets';
 import type { Mount } from '@plan.video/reconciler';
 import type { EditWriter } from '@/projects/edits';
 import type { CompileResult } from '@/projects/host';
 
 export function EditorPage() {
-  const { uiVisible } = useLayout();
+  const { uiVisible, hiddenSections } = useLayout();
+  const auth = useAuth();
   const project = useProject();
   const world = useWorld();
   const engine = useEngineContext();
+  /** The project's files as it opened. */
+  const [openedWith, setOpenedWith] = createSignal<Asset[]>();
 
   // Keyed on the folder, not the project: a rename moves it, and the watcher, library and writer all hold a path.
   createEffect(() => {
@@ -95,8 +102,14 @@ export function EditorPage() {
     const library = attachLibrary(world, dir);
     attachAi(world, library);
     const config = attachProjectConfig(world, dir);
+    const [brought, setBrought] = createSignal<number>();
+    createEffect(() => {
+      const before = brought();
+      if (before !== undefined && library.assets().length > before) project.keep();
+    });
 
     const unmount = (): void => {
+      endTryOut(world);
       // Before the entities go: unsaved editor changes are still owed to the file.
       unlisten?.();
       unlisten = undefined;
@@ -123,7 +136,10 @@ export function EditorPage() {
       const editor = getDocumentEditor(world);
       unlisten = editor.onEdit((edit) => {
         writer?.push(edit);
-        if (changesComposition(edit)) scheduleCompositionSave();
+        if (changesComposition(edit)) {
+          scheduleCompositionSave();
+          project.keep();
+        }
       });
       // Edits recorded against the replaced document cannot be replayed against this one.
       getEditHistory(world).reset();
@@ -149,6 +165,8 @@ export function EditorPage() {
       // A text in a font the person added draws in it from the first frame.
       const [{ result, text }] = await Promise.all([compiling, loading, loadOwnFonts().catch(() => {})]);
       if (disposed || current !== generation) return;
+      setBrought((before) => before ?? library.assets().length);
+      setOpenedWith((before) => before ?? library.assets());
 
       if (!result.ok) {
         console.error('[projects] compile failed:', result.error);
@@ -194,6 +212,7 @@ export function EditorPage() {
 
     onCleanup(() => {
       disposed = true;
+      endTryOut(world);
       if (compositionDirty) saveComposition();
       window.removeEventListener('pagehide', onPageHide);
       captureProjectCover(dir, engine.snapshot(coverRect(world) ?? undefined));
@@ -218,10 +237,25 @@ export function EditorPage() {
     paste: () => pasteSelection(world),
     selectAll: () => selectAll(world),
   }));
-  onMount(() => setSidebarTab("assets"));
+  onMount(() => {
+    setMediaTab("clips");
+    setSidebarTab("assets");
+  });
+  // Media opens on Stream clips for a video with one in it, and on Twitch clips for any other.
+  createEffect(on(() => (auth.isLoading() ? undefined : openedWith()), (assets) => {
+    if (!assets) return;
+    let left = false;
+    onCleanup(() => (left = true));
+    void hasStreamClip(auth.user()?.id, project.id(), assets).then((has) => {
+      if (left || has) return;
+      setMediaTab("twitch");
+      // A tab change brings back a hidden panel.
+      if (sidebarTab() === "clips" && !hiddenSections().includes("assets")) setSidebarTab("twitch");
+    });
+  }));
 
   return (
-    <div class={cx("bg-canvas w-full overflow-hidden", inGuestMode() ? "h-full" : "h-screen")}>
+    <div data-editor class={cx("bg-canvas w-full overflow-hidden", inGuestMode() ? "h-full" : "h-screen")}>
       <EditorDock />
       <Show when={!uiVisible()}>
         <FloatingProjectHeader />

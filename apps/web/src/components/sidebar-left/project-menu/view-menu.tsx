@@ -2,6 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { hasSeveralScenes } from "@/engine/scene-list";
 import { For, Show } from "solid-js";
 import {
   DropdownMenuItem,
@@ -13,7 +14,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LayoutMenu } from "@/components/editor/layout-menu";
+import { NetworkPreviewItems } from "@/components/canvas/network-preview";
+import { LayoutMenu, useResetLayout } from "@/components/editor/layout-menu";
 import { Icon } from "@/components/ui/icon";
 import { useWorld } from "@plan.video/koota-solid";
 import { useLayout } from "@/context/layout";
@@ -40,6 +42,7 @@ const THEMES: { value: DashboardTheme; label: string }[] = [
 export function ViewMenu() {
   const world = useWorld();
   const layout = useLayout();
+  const resetLayout = useResetLayout();
   const { nodes } = useSelection();
   const quality = usePreviewQuality();
   const alwaysShowNames = useAlwaysShowNames();
@@ -78,6 +81,14 @@ export function ViewMenu() {
 
       <DropdownMenuGroup>
         <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{t("Preview on a network")}</DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent>
+              <NetworkPreviewItems />
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
+        <DropdownMenuSub>
           <DropdownMenuSubTrigger>{t("Preview quality")}</DropdownMenuSubTrigger>
           <DropdownMenuPortal>
             <DropdownMenuSubContent class="w-40">
@@ -97,17 +108,19 @@ export function ViewMenu() {
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
-        <DropdownMenuItem
-          role="menuitemcheckbox"
-          aria-checked={alwaysShowNames()}
-          closeOnSelect={false}
-          onSelect={() => setAlwaysShowNames(world, !alwaysShowNames())}
-        >
-          {t("Always show scene names")}
-          <Show when={alwaysShowNames()}>
-            <Icon name="confirm-check" class="ml-auto -mr-1 text-foreground" />
-          </Show>
-        </DropdownMenuItem>
+        <Show when={hasSeveralScenes(world)}>
+          <DropdownMenuItem
+            role="menuitemcheckbox"
+            aria-checked={alwaysShowNames()}
+            closeOnSelect={false}
+            onSelect={() => setAlwaysShowNames(world, !alwaysShowNames())}
+          >
+            {t("Always show scene names")}
+            <Show when={alwaysShowNames()}>
+              <Icon name="confirm-check" class="ml-auto -mr-1 text-foreground" />
+            </Show>
+          </DropdownMenuItem>
+        </Show>
       </DropdownMenuGroup>
 
       <DropdownMenuSeparator />
@@ -136,11 +149,13 @@ export function ViewMenu() {
 
       <DropdownMenuGroup>
         <DropdownMenuItem onSelect={layout.toggleUI}>
-          {t("Toggle UI")}
+          {layout.uiVisible() ? t("Hide panels") : t("Show panels")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={layout.toggleTimeline}>
           {t("Toggle timeline")}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={layout.resetTimeline}>{t("Reset timeline")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={resetLayout}>{t("Reset layout")}</DropdownMenuItem>
         <LayoutMenu />
       </DropdownMenuGroup>
     </>

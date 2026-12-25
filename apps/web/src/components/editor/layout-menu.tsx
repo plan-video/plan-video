@@ -22,16 +22,28 @@ import { zoomToFitWhenSettled } from "@/engine/camera";
 import { msg, t } from "@/lib/i18n";
 import { LAYOUT_PRESET_IDS, findLayoutByName, type LayoutPresetId, type SavedLayout } from "./dock-layout";
 
-const PRESET_LABELS: Record<LayoutPresetId, string> = {
+export const PRESET_LABELS: Record<LayoutPresetId, string> = {
   timeline: msg("Timeline focus"),
   canvas: msg("Canvas focus"),
   sidebars: msg("Tall sidebars"),
 };
 
 const [saveOpen, setSaveOpen] = createSignal(false);
+export const askToSaveLayout = (): void => void setSaveOpen(true);
+
+export function useResetLayout(): () => void {
+  const layout = useLayout();
+  const world = useWorld();
+  return () => {
+    const undo = layout.resetLayout();
+    zoomToFitWhenSettled(world);
+    toast(t("Layout reset"), { action: { label: t("Undo"), onClick: () => { undo(); zoomToFitWhenSettled(world); } } });
+  };
+}
 
 export function LayoutMenu() {
   const layout = useLayout();
+  const resetLayout = useResetLayout();
   const world = useWorld();
   const fit = () => zoomToFitWhenSettled(world);
 
@@ -57,7 +69,7 @@ export function LayoutMenu() {
           </Show>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setSaveOpen(true)}>{t("Save current layout…")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => { layout.resetLayout(); fit(); }}>{t("Reset layout")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={resetLayout}>{t("Reset layout")}</DropdownMenuItem>
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
     </DropdownMenuSub>

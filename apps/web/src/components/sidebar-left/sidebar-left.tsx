@@ -2,17 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Assets } from "./assets";
-import { TemplatePanel } from "./templates";
-import { TextPanel } from "./text-presets";
-import { CaptionsPanel } from "./captions-panel";
-import { VoiceoverPanel } from "./voiceover-panel";
-import { ExtensionsPanel } from "./extensions";
-import { TransitionsPanel } from "./transitions-panel";
-import { EffectsPanel } from "./effects-panel";
-import { sidebarTab } from "@/agent-chat";
 import { useLayout } from "@/context/layout";
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 import { toast } from "somoto";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -21,37 +12,6 @@ import { useProject } from "@/context/project";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { Wordmark } from "../brand/logo";
-
-export function SidebarLeft() {
-  return (
-    <div class="flex flex-col h-full overflow-hidden" data-tour="sidebar">
-      <div classList={{ contents: sidebarTab() === "assets", hidden: sidebarTab() !== "assets" }}>
-        <Assets />
-      </div>
-      <Show when={sidebarTab() === "text"}>
-        <TextPanel />
-      </Show>
-      <Show when={sidebarTab() === "captions"}>
-        <CaptionsPanel />
-      </Show>
-      <Show when={sidebarTab() === "voiceover"}>
-        <VoiceoverPanel />
-      </Show>
-      <Show when={sidebarTab() === "transitions"}>
-        <TransitionsPanel />
-      </Show>
-      <Show when={sidebarTab() === "effects"}>
-        <EffectsPanel />
-      </Show>
-      <Show when={sidebarTab() === "templates"}>
-        <TemplatePanel />
-      </Show>
-      <Show when={sidebarTab() === "extensions"}>
-        <ExtensionsPanel />
-      </Show>
-    </div>
-  );
-}
 
 type ProjectNameInputProps = {
   class?: string;
@@ -107,7 +67,7 @@ export function ProjectNameInput(props: ProjectNameInputProps) {
       onBlur={handleBlurNameInput}
       onKeyDown={handleKeyDownNameInput}
       placeholder={t("Project name")}
-      class={cx("w-full bg-transparent focus-ring px-1 h-5 ml-1 rounded text-xs text-muted-foreground font-450 outline-none", props.class)}
+      class={cx("w-full truncate bg-transparent focus-ring px-1 h-5 ml-1 rounded text-xs text-muted-foreground font-450 outline-none", props.class)}
     />
   )
 }

@@ -2,7 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { Show, createSignal } from "solid-js";
+import DownloadIcon from "lucide-solid/icons/download";
+import { Show, createEffect, createSignal, on } from "solid-js";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 import { getActiveEntity, getParentNode } from "@plan.video/runtime";
@@ -13,6 +14,8 @@ import { ExportSettingsDialog } from "@/components/sidebar-right/inspector/expor
 import { useExport } from "@/context/export";
 import { useTimelineIndex } from "@/engine/hooks";
 import { t } from "@/lib/i18n";
+
+import { exportAsked } from "./editor-view";
 
 import type { Entity, World } from "koota";
 
@@ -34,16 +37,17 @@ export function ExportButton() {
 
   let trigger: HTMLElement | undefined;
 
-  const toggle = () => {
+  const open = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
-    if (scene()) return setScene(null);
     const next = exportedScene(world);
     if (!next) {
-      toast(t("Nothing to export"), { description: t("Add a scene first.") });
+      toast(t("Nothing to export"), { description: t("Add something to your video first.") });
       return;
     }
     setScene(next);
   };
+  const toggle = () => (scene() ? setScene(null) : open());
+  createEffect(on(exportAsked, open, { defer: true }));
 
   return (
     <>
@@ -52,18 +56,20 @@ export function ExportButton() {
           as={Button}
           ref={trigger}
           variant="secondary"
-          class="shrink-0 px-2.5"
+          class="h-7 shrink-0 gap-1.5 px-2.5"
+          aria-label={t("Export")}
           disabled={exporting() || !index().root}
           onClick={toggle}
           data-tour="export-button"
         >
-          {t("Export")}
+          <DownloadIcon class="size-3.5" stroke-width={2} />
+          <span class="max-lg:hidden">{t("Export")}</span>
         </TooltipTrigger>
         <TooltipContent>{t("Save the video to your computer")}</TooltipContent>
       </Tooltip>
       <Show when={scene()?.isAlive() && scene()} keyed>
         {(current) => (
-          <ExportSettingsDialog scene={current} anchorRef={trigger?.parentElement ?? undefined} onClose={() => setScene(null)} />
+          <ExportSettingsDialog scene={current} anchorRef={trigger} onClose={() => setScene(null)} />
         )}
       </Show>
     </>

@@ -20,7 +20,6 @@ import {
   ungroupSelection,
   unwrapSequenceSelection,
   useSelection,
-  wrapSelectionInScene,
   wrapSelectionInSequence,
 } from "@/engine";
 import { removeTransitions } from "@/engine/transitions";
@@ -82,13 +81,6 @@ export function ObjectMenu() {
       <DropdownMenuSeparator />
 
       <DropdownMenuGroup>
-        <DropdownMenuItem
-          disabled={!hasSelection()}
-          onSelect={() => wrapSelectionInScene(world)}
-        >
-          {t("Wrap in scene")}
-          <DropdownMenuShortcut>⌘↩︎</DropdownMenuShortcut>
-        </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!hasSelection()}
           onSelect={() => wrapSelectionInSequence(world)}

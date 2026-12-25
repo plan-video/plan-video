@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
+import { saveAsTemplate } from "@/components/editor/project-templates";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { For, Show, createMemo } from "solid-js";
 import { toast } from "somoto";
@@ -26,12 +27,13 @@ import { appRoute, projectRoute } from "@/hooks/use-project-route";
 import { useProject } from "@/context/project";
 import { useExport } from "@/context/export";
 import { getDefaultExportTemplate } from "@/components/sidebar-right/inspector/export-templates";
+import { hasSeveralScenes } from "@/engine/scene-list";
 import { t } from "@/lib/i18n";
 import { mimeTypeToExtension, saveZip } from "@/utils";
 
 import type { Entity } from "koota";
 
-export function FileMenu() {
+export function useProjectActions() {
   const navigate = useNavigate();
   const location = useLocation();
   const project = useProject();
@@ -81,6 +83,13 @@ export function FileMenu() {
     await pickAndImport(lib, "");
   };
 
+  return { handleNewProject, handleDuplicateProject, handleDeleteProject, handleImportFromComputer };
+}
+
+export function FileMenu() {
+  const { handleNewProject, handleDuplicateProject, handleDeleteProject, handleImportFromComputer } = useProjectActions();
+  const world = useWorld();
+
   return (
     <>
       <DropdownMenuGroup>
@@ -89,6 +98,9 @@ export function FileMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={handleDuplicateProject}>
           {t("Duplicate project")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => saveAsTemplate(world)}>
+          {t("Save as template")}
         </DropdownMenuItem>
       </DropdownMenuGroup>
 
@@ -133,7 +145,7 @@ export function FileMenu() {
   );
 }
 
-export function FileAssetMenu() {
+export function useAssetActions() {
   const world = useWorld();
   const library = useLibrary();
   const project = useProject();
@@ -233,6 +245,12 @@ export function FileAssetMenu() {
     }
   };
 
+  return { handleDownloadAll, handleRemoveUnused };
+}
+
+export function FileAssetMenu() {
+  const { handleDownloadAll, handleRemoveUnused } = useAssetActions();
+
   return (
     <>
       <DropdownMenuGroup>
@@ -259,7 +277,7 @@ export function FileExportMenu() {
   const handleExportScene = async () => {
     const scene = getActiveEntity(world);
     if (scene === null) {
-      toast(t("No active scene to export"));
+      toast(t("Nothing to export"));
       return;
     }
     await exportScene(scene, getDefaultExportTemplate());
@@ -269,17 +287,19 @@ export function FileExportMenu() {
     <>
       <DropdownMenuGroup>
         <DropdownMenuItem onSelect={handleExportScene}>
-          {t("Export scene...")}
+          {t("Export video...")}
           <DropdownMenuShortcut>⌘E</DropdownMenuShortcut>
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t("Export specific scene")}</DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent class="w-[172px]">
-              <FileExportSpecificSceneMenu />
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
+        <Show when={hasSeveralScenes(world)}>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{t("Export specific scene")}</DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent class="w-[172px]">
+                <FileExportSpecificSceneMenu />
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        </Show>
       </DropdownMenuGroup>
 
       <DropdownMenuSeparator />

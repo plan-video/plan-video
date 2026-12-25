@@ -33,6 +33,8 @@ export type DockHandle = {
   bSize: number;
   aMin: number;
   bMin: number;
+  /** The side holding the collapsed timeline, which dragging this edge opens again. */
+  folded?: "a" | "b";
 };
 
 export type DockPlacement = {
@@ -53,7 +55,7 @@ const FRAME_EDGE = 16;
 const EDGE_ZONE = 0.3;
 
 const MIN_SIZES: Record<PanelId, Size> = {
-  assets: { width: 200, height: 160 },
+  assets: { width: 240, height: 160 },
   canvas: { width: 320, height: 200 },
   inspector: { width: 260, height: 160 },
   timeline: { width: 420, height: 120 },
@@ -68,8 +70,6 @@ const PREFERRED_SIZES: Record<PanelId, Size> = {
   mixer: { width: 308, height: 234 },
 };
 
-const DEFAULT_TIMELINE_HEIGHT = 234;
-
 const timelineRow = (height: number, mixerWidth = 308): DockNode => ({
   dir: "row",
   size: height,
@@ -79,31 +79,60 @@ const timelineRow = (height: number, mixerWidth = 308): DockNode => ({
   ],
 });
 
-const topRow = (assets: number, inspector: number): DockNode => ({
-  dir: "row",
-  size: 0,
-  children: [
-    { panel: "assets", size: assets },
-    { panel: "canvas", size: 0 },
-    { panel: "inspector", size: inspector },
-  ],
-});
+const clamp = (value: number, low: number, high: number) => Math.round(Math.max(low, Math.min(high, value)));
 
-export const DEFAULT_DOCK: DockNode = {
-  dir: "col",
-  size: 0,
-  children: [topRow(264, 308), timelineRow(DEFAULT_TIMELINE_HEIGHT)],
-};
+const TIMELINE_SHARE = 0.34;
+/** Room for a clip's usual four layers: hook, captions, gameplay and facecam. */
+const FOUR_LAYERS_HEIGHT = 290;
+/** The narrowest side panel that still shows two layouts a row in the Library, where the window has room. */
+const SIDE_WIDTH = 380;
+/** What the playback row and the edges take under and around the video. */
+const PREVIEW_CHROME = { width: 32, height: 84 };
 
-/** The default layout with a taller timeline, for a window with the height to spare. */
-export function defaultDock(timelineHeight: number): DockNode {
-  if (timelineHeight <= DEFAULT_TIMELINE_HEIGHT) return DEFAULT_DOCK;
-  return { ...DEFAULT_DOCK, children: [topRow(264, 308), timelineRow(timelineHeight)] };
-}
+export const autoTimelineHeight = (frame: Size): number =>
+  clamp(frame.height * TIMELINE_SHARE, Math.max(MIN_SIZES.timeline.height, Math.min(FOUR_LAYERS_HEIGHT, frame.height / 2)), 520);
 
-/** A saved copy of the plain default was never a choice, so it can follow the default as it is now. */
-export function isPlainDefault(dock: DockNode): boolean {
-  return dock === DEFAULT_DOCK || JSON.stringify(dock) === JSON.stringify(DEFAULT_DOCK);
+/** What is left of the preview's height once a video of this shape fills its width; negative when the height runs out first. */
+export const spareHeight = (preview: Size, ratio: number): number =>
+  preview.height - PREVIEW_CHROME.height - (preview.width - PREVIEW_CHROME.width) / ratio;
+
+/**
+ * Where everything is until someone moves it. An upright video gets the window's full height at the right;
+ * a wide one would be a stamp there, so it takes the width beside the panels instead, over the timeline.
+ */
+export function autoDock(frame: Size, wide: boolean, timelineHeight?: number): DockNode {
+  if (wide) {
+    const inspector = clamp(frame.width * 0.24, 300, 460);
+    const assets = clamp(frame.width * 0.19, 260, 340);
+    // The timeline takes what a 16:9 video leaves, so the video has the same margin on every side.
+    const left = spareHeight({ width: frame.width - inspector - assets, height: frame.height }, 16 / 9);
+    const height = timelineHeight ?? clamp(left, Math.min(FOUR_LAYERS_HEIGHT, frame.height / 2), frame.height / 2);
+    // On a short window the height runs out first: the width the video can't use goes to the panels beside it.
+    const used = Math.max(MIN_SIZES.canvas.width, ((frame.height - height - PREVIEW_CHROME.height) * 16) / 9 + PREVIEW_CHROME.width);
+    const unused = timelineHeight === undefined ? Math.max(0, frame.width - inspector - assets - used) : 0;
+    const tools: DockNode[] = [
+      { panel: "inspector", size: Math.floor(inspector + unused / 2) },
+      { panel: "assets", size: Math.floor(assets + unused / 2) },
+      { panel: "canvas", size: 0 },
+    ];
+    return { dir: "col", size: 0, children: [{ dir: "row", size: 0, children: tools }, timelineRow(height)] };
+  }
+  const upright = ((frame.height - PREVIEW_CHROME.height) * 9) / 16 + PREVIEW_CHROME.width;
+  const preview = clamp(Math.max(upright, SIDE_WIDTH), MIN_SIZES.canvas.width, Math.max(MIN_SIZES.canvas.width, frame.width * 0.33));
+  const left = Math.max(0, frame.width - preview);
+  const tools: DockNode[] = [
+    { panel: "inspector", size: 0 },
+    // As wide a panel on either side keeps the tools centred under the switch in the top bar.
+    { panel: "assets", size: left - Math.min(preview, Math.floor(left / 2)) },
+  ];
+  return {
+    dir: "row",
+    size: 0,
+    children: [
+      { dir: "col", size: left, children: [{ dir: "row", size: 0, children: tools }, timelineRow(timelineHeight ?? autoTimelineHeight(frame))] },
+      { panel: "canvas", size: preview },
+    ],
+  };
 }
 
 const isLeaf = (node: DockNode): node is DockLeaf => "panel" in node;
@@ -136,7 +165,7 @@ const isFixed = (split: DockSplit, node: DockNode, options: PlaceOptions): boole
   options.foldedHeight !== undefined && split.dir === "col" && foldsToRuler(node);
 
 // One child in every split takes what the others leave, so a window resize goes to the section that uses it best.
-const FLEX_ORDER: PanelId[] = ["canvas", "timeline", "inspector", "assets"];
+const FLEX_ORDER: PanelId[] = ["canvas", "inspector", "assets", "timeline"];
 
 function flexIndex(children: DockNode[], fixed: (node: DockNode) => boolean = () => false): number {
   for (const panel of FLEX_ORDER) {
@@ -214,8 +243,10 @@ export function placeDock(root: DockNode, frame: Size, requested: PlaceOptions =
       offset += extent;
 
       const next = shown[i + 1];
-      if (!next || isFixed(node, child.node, options) || isFixed(node, next.node, options)) return;
+      if (!next) return;
+      const folded = isFixed(node, child.node, options) ? "a" : isFixed(node, next.node, options) ? "b" : undefined;
       handles.push({
+        ...(folded && { folded }),
         path,
         a: child.index,
         b: next.index,
@@ -259,6 +290,22 @@ export function resizeDock(root: DockNode, handle: DockHandle, delta: number): D
     children[handle.b] = { ...children[handle.b]!, size: total - sizeA };
     return { ...split, children };
   });
+}
+
+/** Sets the timeline's height in the innermost column that decides it, leaving every other panel's size alone. */
+export function withTimelineHeight(root: DockNode, height: number): DockNode {
+  const set = (node: DockNode): DockNode | null => {
+    if (isLeaf(node)) return null;
+    const index = node.children.findIndex((child) => contains(child, "timeline"));
+    if (index < 0) return null;
+    const children = [...node.children];
+    const inner = set(children[index]!);
+    if (inner) children[index] = inner;
+    else if (node.dir === "col" && flexIndex(children) !== index) children[index] = { ...children[index]!, size: height };
+    else return null;
+    return { ...node, children };
+  };
+  return set(root) ?? root;
 }
 
 function withoutPanel(node: DockNode, panel: PanelId): DockNode | null {
@@ -403,8 +450,8 @@ function isDock(value: unknown): value is DockNode {
   return valid(value) && seen.size === PANEL_IDS.length;
 }
 
-export function readDock(value: unknown): DockNode {
-  return isDock(value) ? value : DEFAULT_DOCK;
+export function readDock(value: unknown): DockNode | null {
+  return isDock(value) ? value : null;
 }
 
 export const LAYOUT_PRESET_IDS = ["timeline", "canvas", "sidebars"] as const;
@@ -414,17 +461,11 @@ export type LayoutSnapshot = { dock: DockNode; toolbarSlot: string; hidden: Hide
 export type SavedLayout = LayoutSnapshot & { id: string; name: string };
 
 // Sizes come from the window at the moment of choosing, so a preset looks the same on any screen.
-export function presetLayout(id: LayoutPresetId, window: Size): LayoutSnapshot {
+export function presetLayout(id: LayoutPresetId, frame: Size, wide = false): LayoutSnapshot {
   const toolbarSlot = "bottom";
   const hidden: HideablePanel[] = DEFAULT_HIDDEN_PANELS;
-  if (id === "timeline") {
-    const dock: DockNode = { dir: "col", size: 0, children: [topRow(264, 308), timelineRow(Math.round(window.height * 0.55))] };
-    return { dock, toolbarSlot, hidden };
-  }
-  if (id === "canvas") {
-    const dock: DockNode = { dir: "col", size: 0, children: [topRow(248, 260), timelineRow(160, 280)] };
-    return { dock, toolbarSlot, hidden };
-  }
+  if (id === "timeline") return { dock: autoDock(frame, wide, Math.round(frame.height * 0.58)), toolbarSlot, hidden };
+  if (id === "canvas") return { dock: autoDock(frame, true, 180), toolbarSlot, hidden };
   const dock: DockNode = {
     dir: "row",
     size: 0,

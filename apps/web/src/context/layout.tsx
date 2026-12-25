@@ -2,38 +2,28 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createContext, createMemo, createSignal, useContext, type Accessor, type JSX } from 'solid-js';
+import { batch, createContext, createMemo, createSignal, useContext, type Accessor, type JSX } from 'solid-js';
 import { assert } from '@/utils';
 import { createStoredSignal } from '@/lib/store';
 import { store } from '@/init';
-import { DEFAULT_CLIP_HEIGHT, RULER_HEIGHT, SCROLLBAR_LANE, TIMELINE_BAR_HEIGHT } from '@/engine/timeline/config';
 import {
   DEFAULT_HIDDEN_PANELS,
-  defaultDock,
-  isPlainDefault,
+  autoDock,
+  autoTimelineHeight,
   presetLayout,
   readDock,
   readHidden,
   readSavedLayouts,
   withRestoredLayout,
   withSavedLayout,
+  withTimelineHeight,
   type DockNode,
   type HideablePanel,
   type LayoutPresetId,
   type LayoutSnapshot,
   type SavedLayout,
+  type Size,
 } from '@/components/editor/dock-layout';
-
-const TIMELINE_SHARE = 0.3;
-const DEFAULT_TIMELINE_ROWS = [4, 8] as const;
-
-/** About a third of the window, at a height that shows whole rows under the timeline's bar and ruler. */
-function startingDock() {
-  const chrome = TIMELINE_BAR_HEIGHT + RULER_HEIGHT + SCROLLBAR_LANE;
-  const rows = Math.round((window.innerHeight * TIMELINE_SHARE - chrome) / DEFAULT_CLIP_HEIGHT);
-  const [fewest, most] = DEFAULT_TIMELINE_ROWS;
-  return defaultDock(chrome + Math.min(most, Math.max(fewest, rows)) * DEFAULT_CLIP_HEIGHT);
-}
 
 /** The toolbar snaps to one of these when dragged. */
 export const TOOLBAR_SLOTS = ['bottom', 'top', 'top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
@@ -43,13 +33,19 @@ export type ToolbarSlot = (typeof TOOLBAR_SLOTS)[number];
 type LayoutContextValue = {
   uiVisible: Accessor<boolean>;
   timelineMinimized: Accessor<boolean>;
+  setTimelineMinimized(minimized: boolean): void;
   dock: Accessor<DockNode>;
   setDock(dock: DockNode): void;
+  /** The room the panels have, and whether the project is a wide video: a layout nobody changed follows both. */
+  setShape(frame: Size, wide: boolean): void;
   toolbarSlot: Accessor<ToolbarSlot>;
   setToolbarSlot(slot: ToolbarSlot): void;
   toggleUI(): void;
   toggleTimeline(): void;
-  resetLayout(): void;
+  /** Returns a function that puts the layout back as it was. */
+  resetLayout(): () => void;
+  /** Opens the timeline at its starting height, keeping the rest of the layout. */
+  resetTimeline(): void;
   hiddenSections: Accessor<HideablePanel[]>;
   /** Shows every section the tour points at for now, leaving the saved choice alone. */
   setSectionsRevealed(revealed: boolean): void;
@@ -74,12 +70,14 @@ export function LayoutProvider(props: { children: JSX.Element }) {
     store.define<boolean>('layout.uiVisible', true),
   );
 
-  const [dock, setDock] = createStoredSignal(
-    store.define<DockNode>('layout.dock', startingDock(), (saved) => {
-      const dock = readDock(saved);
-      return isPlainDefault(dock) ? startingDock() : dock;
-    }),
-  );
+  const [frame, setFrame] = createSignal<Size>({ width: window.innerWidth, height: window.innerHeight }, { equals: (a, b) => a.width === b.width && a.height === b.height });
+  const [wide, setWide] = createSignal(false);
+  const setShape = (next: Size, isWide: boolean) => batch(() => {
+    setFrame(next);
+    setWide(isWide);
+  });
+  const [ownDock, setDock] = createStoredSignal(store.define<DockNode | null>('layout.sections', null, readDock));
+  const dock = createMemo(() => ownDock() ?? autoDock(frame(), wide()));
   const [timelineMinimized, setTimelineMinimized] = createStoredSignal(
     store.define<boolean>('layout.timelineMinimized', false),
   );
@@ -93,11 +91,15 @@ export function LayoutProvider(props: { children: JSX.Element }) {
   const toggleUI = () => setUiVisible(!uiVisible());
 
   const [savedHidden, setSavedHidden] = createStoredSignal(
-    store.define<HideablePanel[]>('layout.hiddenPanels', DEFAULT_HIDDEN_PANELS, readHidden),
+    store.define<HideablePanel[]>('layout.panelsHidden', DEFAULT_HIDDEN_PANELS, readHidden),
   );
   const [sectionsRevealed, setSectionsRevealed] = createSignal(false);
   const hiddenSections = () => (sectionsRevealed() ? savedHidden().filter((panel) => panel === 'mixer') : savedHidden());
-  const [customizing, setCustomizing] = createSignal(false);
+  const [customizing, setCustomizingOn] = createSignal(false);
+  const setCustomizing = (on: boolean) => batch(() => {
+    if (on) setUiVisible(true);
+    setCustomizingOn(on);
+  });
   const hideSection = (panel: HideablePanel) => setSavedHidden([...savedHidden().filter((id) => id !== panel), panel]);
   const showSection = (panel: HideablePanel) => {
     if (hiddenSections().includes(panel)) setSavedHidden(savedHidden().filter((id) => id !== panel));
@@ -131,9 +133,29 @@ export function LayoutProvider(props: { children: JSX.Element }) {
     setApplied(id ? { id, snapshot: JSON.stringify(snapshot()) } : null);
   };
 
-  const resetLayout = () => applySnapshot({ dock: startingDock(), toolbarSlot: 'bottom', hidden: DEFAULT_HIDDEN_PANELS }, null);
+  const resetLayout = () => {
+    const before = { dock: ownDock(), toolbarSlot: toolbarSlot(), hidden: savedHidden(), minimized: timelineMinimized(), visible: uiVisible(), applied: applied() };
+    batch(() => {
+      applySnapshot({ dock: dock(), toolbarSlot: 'bottom', hidden: DEFAULT_HIDDEN_PANELS }, null);
+      setDock(null);
+    });
+    return () => batch(() => {
+      setDock(before.dock);
+      setToolbarSlot(before.toolbarSlot);
+      setSavedHidden(before.hidden);
+      setTimelineMinimized(before.minimized);
+      setUiVisible(before.visible);
+      setApplied(before.applied);
+    });
+  };
+  const resetTimeline = () => {
+    if (ownDock()) setDock(withTimelineHeight(dock(), autoTimelineHeight(frame())));
+    setSavedHidden(savedHidden().filter((panel) => panel !== 'timeline'));
+    setTimelineMinimized(false);
+    setUiVisible(true);
+  };
   const applyPreset = (id: LayoutPresetId) => {
-    applySnapshot(presetLayout(id, { width: window.innerWidth, height: window.innerHeight }), id);
+    applySnapshot(presetLayout(id, frame(), wide()), id);
   };
   const applySavedLayout = (layout: SavedLayout) => applySnapshot(layout, layout.id);
   const saveLayout = (name: string) => {
@@ -156,13 +178,16 @@ export function LayoutProvider(props: { children: JSX.Element }) {
       value={{
         uiVisible,
         timelineMinimized,
+        setTimelineMinimized,
         dock,
         setDock,
+        setShape,
         toolbarSlot,
         setToolbarSlot,
         toggleUI,
         toggleTimeline,
         resetLayout,
+        resetTimeline,
         hiddenSections,
         setSectionsRevealed,
         hideSection,

@@ -4,12 +4,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_DOCK,
   LAYOUT_PRESET_IDS,
   PANEL_IDS,
-  defaultDock,
+  autoDock,
   dropTargetAt,
-  isPlainDefault,
   movePanel,
   placeDock,
   presetLayout,
@@ -17,8 +15,10 @@ import {
   readHidden,
   readSavedLayouts,
   resizeDock,
+  spareHeight,
   withRestoredLayout,
   withSavedLayout,
+  withTimelineHeight,
   type LayoutSnapshot,
   type DockNode,
   type DockSide,
@@ -28,6 +28,15 @@ import {
 } from "./dock-layout";
 
 const FRAME: Size = { width: 1600, height: 900 };
+/** Panels either side of the canvas, over the timeline. */
+const DEFAULT_DOCK: DockNode = {
+  dir: "col",
+  size: 0,
+  children: [
+    { dir: "row", size: 0, children: [{ panel: "assets", size: 264 }, { panel: "canvas", size: 0 }, { panel: "inspector", size: 308 }] },
+    { dir: "row", size: 234, children: [{ panel: "timeline", size: 0 }, { panel: "mixer", size: 308 }] },
+  ],
+};
 const SIDES: DockSide[] = ["left", "right", "top", "bottom", "center"];
 
 function rectsOf(dock: DockNode, frame: Size = FRAME): Record<PanelId, Rect> {
@@ -70,7 +79,7 @@ describe("placeDock", () => {
     const panels = rectsOf(DEFAULT_DOCK, { width: 850, height: 900 });
     expect(panels.canvas.width).toBe(320);
     expect(panels.assets.width).toBeLessThan(264);
-    expect(panels.assets.width).toBeGreaterThanOrEqual(200);
+    expect(panels.assets.width).toBeGreaterThanOrEqual(240);
     expectTiled(panels, { width: 850, height: 900 });
   });
 
@@ -84,8 +93,16 @@ describe("placeDock", () => {
     expect(panels.timeline).toEqual({ x: 0, y: 860, width: 1600, height: 40 });
     expect(panels.mixer).toBeUndefined();
     expect(panels.canvas!.height).toBe(860);
-    expect(handles.filter((handle) => handle.dir === "col")).toHaveLength(0);
+    expect(handles.filter((handle) => handle.dir === "col")).toEqual([expect.objectContaining({ folded: "b" })]);
     expectTiled(panels, FRAME, 4);
+  });
+
+  it("drags a collapsed timeline open from its edge", () => {
+    const handle = placeDock(DEFAULT_DOCK, FRAME, { foldedHeight: 40 }).handles.find((candidate) => candidate.dir === "col")!;
+    const opened = rectsOf(resizeDock(DEFAULT_DOCK, handle, -260));
+    expect(opened.timeline.height).toBe(300);
+    expect(opened.mixer.height).toBe(300);
+    expectTiled(opened, FRAME);
   });
 
   it("collapses a timeline that sits alone in a column, keeping the mixer", () => {
@@ -130,7 +147,7 @@ describe("resizeDock", () => {
 
   it("stops at both panels' minimum sizes", () => {
     const handle = handleBetween(DEFAULT_DOCK, "assets", "canvas");
-    expect(rectsOf(resizeDock(DEFAULT_DOCK, handle, -9999)).assets.width).toBe(200);
+    expect(rectsOf(resizeDock(DEFAULT_DOCK, handle, -9999)).assets.width).toBe(240);
     expect(rectsOf(resizeDock(DEFAULT_DOCK, handle, 9999)).canvas.width).toBe(320);
   });
 
@@ -175,7 +192,7 @@ describe("movePanel", () => {
   });
 
   it("keeps tiling across a chain of moves", () => {
-    let dock = DEFAULT_DOCK;
+    let dock: DockNode = DEFAULT_DOCK;
     const steps = PANEL_IDS.flatMap((panel, i) => SIDES.map((side, j) => ({
       panel,
       target: PANEL_IDS[(i + j + 1) % PANEL_IDS.length]!,
@@ -275,31 +292,93 @@ describe("readDock", () => {
     ["a negative size", { dir: "row", size: 0, children: [...leaves(["assets", "canvas", "inspector", "timeline"]), { panel: "mixer", size: -5 }] }],
     ["an unknown direction", { dir: "diagonal", size: 0, children: leaves([...PANEL_IDS]) }],
     ["a split of one", { dir: "row", size: 0, children: [{ dir: "col", size: 0, children: leaves([...PANEL_IDS]) }] }],
-  ])("falls back to the default for %s", (_name, saved) => {
-    expect(readDock(saved)).toBe(DEFAULT_DOCK);
+  ])("turns away %s", (_name, saved) => {
+    expect(readDock(saved)).toBeNull();
   });
 });
 
-describe("defaultDock", () => {
-  it("gives a tall window a taller timeline and changes nothing else", () => {
-    const tall = rectsOf(defaultDock(394), { width: 2560, height: 1440 });
-    const plain = rectsOf(DEFAULT_DOCK, { width: 2560, height: 1440 });
-    expect(tall.timeline.height).toBe(394);
-    expect(tall.assets.width).toBe(plain.assets.width);
-    expect(tall.inspector.width).toBe(plain.inspector.width);
-    expect(tall.mixer).toMatchObject({ width: plain.mixer.width, height: 394 });
-    expectTiled(tall, { width: 2560, height: 1440 });
+describe("withTimelineHeight", () => {
+  const colHandle = (dock: DockNode) => placeDock(dock, FRAME).handles.find((handle) => handle.dir === "col")!;
+
+  it("gives a squeezed timeline its height back and leaves the other panels alone", () => {
+    const squeezed = resizeDock(DEFAULT_DOCK, colHandle(DEFAULT_DOCK), 400);
+    expect(rectsOf(squeezed).timeline.height).toBe(120);
+    const panels = rectsOf(withTimelineHeight(squeezed, 300));
+    expect(panels.timeline.height).toBe(300);
+    expect(panels.mixer.height).toBe(300);
+    expect(panels.assets.width).toBe(264);
+    expect(panels.inspector.width).toBe(308);
+    expectTiled(panels, FRAME);
   });
 
-  it("never goes below the plain default", () => {
-    expect(defaultDock(120)).toBe(DEFAULT_DOCK);
+  it("finds the timeline's own column in a layout someone rearranged", () => {
+    const { dock } = presetLayout("sidebars", FRAME);
+    const panels = rectsOf(withTimelineHeight(dock, 300));
+    expect(panels.timeline.height).toBe(300);
+    expect(panels.mixer.height).toBe(234);
+    expect(panels.assets.width).toBe(264);
   });
 
-  it("tells a saved copy of the plain default from a layout someone made", () => {
-    expect(isPlainDefault(JSON.parse(JSON.stringify(DEFAULT_DOCK)))).toBe(true);
-    expect(isPlainDefault(defaultDock(394))).toBe(false);
-    const handle = placeDock(DEFAULT_DOCK, FRAME).handles.find((candidate) => candidate.dir === "col")!;
-    expect(isPlainDefault(resizeDock(DEFAULT_DOCK, handle, 0))).toBe(false);
+  it("leaves a timeline that fills its column as it is", () => {
+    const dock: DockNode = { dir: "row", size: 0, children: [{ panel: "canvas", size: 0 }, { panel: "timeline", size: 500 }] };
+    expect(withTimelineHeight(dock, 300)).toBe(dock);
+  });
+});
+
+describe("autoDock", () => {
+  const frames = [{ width: 1024, height: 640 }, { width: 1440, height: 850 }, { width: 1728, height: 1000 }, { width: 2560, height: 1380 }];
+
+  it("gives an upright video the window's full height, wide enough for it", () => {
+    for (const frame of frames) {
+      const panels = rectsOf(autoDock(frame, false), frame);
+      expect(panels.canvas).toMatchObject({ y: 0, height: frame.height });
+      expect(panels.canvas.x + panels.canvas.width).toBe(frame.width);
+      expect(panels.canvas.width).toBeLessThanOrEqual(Math.max(320, frame.width * 0.33));
+      expect(panels.timeline.width + panels.mixer.width).toBe(frame.width - panels.canvas.width);
+      expectTiled(panels, frame);
+    }
+  });
+
+  it("keeps the tools centred beside an upright video, over a timeline that fits four layers", () => {
+    for (const frame of frames) {
+      const { inspector, canvas, timeline } = placeDock(autoDock(frame, false), frame, { hidden: ["mixer"] }).panels;
+      expect(Math.abs(inspector!.width - canvas!.width)).toBeLessThanOrEqual(1);
+      expect(timeline!.height).toBeGreaterThanOrEqual(290);
+      expect(timeline!.height).toBeLessThan(inspector!.height);
+    }
+  });
+
+  it("gives a wide video the biggest share of the width, over the timeline", () => {
+    for (const frame of frames) {
+      const panels = rectsOf(autoDock(frame, true), frame);
+      expect(panels.canvas.width).toBeGreaterThan(panels.inspector.width);
+      expect(panels.canvas.width).toBeGreaterThan(rectsOf(autoDock(frame, false), frame).canvas.width);
+      expect(panels.timeline.width + panels.mixer.width).toBe(frame.width);
+      expectTiled(panels, frame);
+    }
+  });
+
+  it("fits a 16:9 video to its panel on both sides at once", () => {
+    for (const frame of [...frames, { width: 1728, height: 890 }, { width: 1280, height: 620 }]) {
+      const { canvas, timeline } = rectsOf(autoDock(frame, true), frame);
+      expect(Math.abs(spareHeight(canvas, 16 / 9))).toBeLessThanOrEqual(1.5);
+      expect(timeline.height).toBeGreaterThanOrEqual(290);
+    }
+  });
+
+  it("has Properties and the Library first, then the tools, then the preview", () => {
+    for (const wide of [false, true]) {
+      const { inspector, assets, canvas } = rectsOf(autoDock(FRAME, wide));
+      expect(inspector.x).toBe(0);
+      expect(assets.x).toBe(inspector.width);
+      expect(canvas.x).toBe(assets.x + assets.width);
+    }
+  });
+
+  it("resets the timeline's height beside a full-height canvas too", () => {
+    const panels = rectsOf(withTimelineHeight(autoDock(FRAME, false), 300));
+    expect(panels.timeline.height).toBe(300);
+    expect(panels.canvas.height).toBe(900);
   });
 });
 
@@ -315,15 +394,14 @@ describe("presetLayout", () => {
   it("gives the timeline most of the height in timeline focus, on any screen", () => {
     for (const frame of [FRAME, { width: 2500, height: 1380 }]) {
       const panels = rectsOf(presetLayout("timeline", frame).dock, frame);
-      expect(panels.timeline.height).toBeGreaterThan(panels.canvas.height);
+      expect(panels.timeline.height).toBeGreaterThan(panels.inspector.height);
     }
   });
 
   it("leaves the canvas more room in canvas focus than the default", () => {
     const panels = rectsOf(presetLayout("canvas", FRAME).dock);
-    const standard = rectsOf(DEFAULT_DOCK);
-    expect(panels.canvas.width).toBeGreaterThan(standard.canvas.width);
-    expect(panels.canvas.height).toBeGreaterThan(standard.canvas.height);
+    expect(panels.canvas.width).toBeGreaterThan(rectsOf(autoDock(FRAME, false)).canvas.width);
+    expect(panels.canvas.height).toBeGreaterThan(rectsOf(autoDock(FRAME, true)).canvas.height);
   });
 
   it("runs both sidebars the full height in tall sidebars, and still collapses the timeline", () => {
