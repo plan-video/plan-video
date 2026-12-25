@@ -37,11 +37,12 @@ export function LibraryStorageMeter(props: { onOpen(): void }) {
       {(current) => (
         <button
           type="button"
-          class="mb-3 flex w-full shrink-0 flex-col gap-2 rounded-md border border-(--plane-border-subtle) bg-(--plane-layer-1) p-3 text-left outline-none depth-card hover:border-(--border-input) focus-ring"
+          title={t("Cloud storage for media, posts and projects")}
+          class="group mb-2 flex w-full shrink-0 flex-col gap-2 rounded-md px-2 py-2.5 text-left outline-none focus-ring"
           onClick={() => props.onOpen()}
         >
           <span class="flex items-baseline justify-between gap-2 text-xs">
-            <span class="font-medium text-(--plane-text-primary)">{t("Cloud storage")}</span>
+            <span class="font-medium text-(--plane-text-secondary) group-hover:text-(--plane-text-primary)">{t("Storage")}</span>
             <span class="tabular-nums text-(--plane-text-tertiary)">
               {t("{used} of {limit}", { used: size(current().used), limit: size(current().limit) })}
             </span>

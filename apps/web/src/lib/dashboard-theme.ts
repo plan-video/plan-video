@@ -79,3 +79,26 @@ export function setDashboardRailLabels(next: boolean) {
     // Storage can be off (private windows); the choice then lasts the session.
   }
 }
+
+const SIDEBAR_HIDDEN_KEY = "plan.dashboard-sidebar-hidden";
+
+function storedSidebarHidden(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_HIDDEN_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+const [sidebarHidden, setSidebarHiddenSignal] = createSignal(storedSidebarHidden());
+
+export const dashboardSidebarHidden = sidebarHidden;
+
+export function setDashboardSidebarHidden(next: boolean) {
+  setSidebarHiddenSignal(next);
+  try {
+    localStorage.setItem(SIDEBAR_HIDDEN_KEY, next ? "on" : "off");
+  } catch {
+    // As above.
+  }
+}

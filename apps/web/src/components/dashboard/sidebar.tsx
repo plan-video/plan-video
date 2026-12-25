@@ -36,7 +36,7 @@ type DashboardSidebarItemProps = {
 };
 
 const NAV_ITEM =
-  "group relative flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2 py-1 text-left outline-none focus-ring";
+  "group relative flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2 py-[3px] text-left outline-none focus-ring";
 const NAV_ITEM_ACTIVE = "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)";
 const NAV_ITEM_IDLE =
   "text-(--plane-text-secondary) hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) active:bg-(--plane-layer-transparent-active)";
@@ -49,41 +49,64 @@ export function dashboardNavItemClass(active: boolean) {
   return cx(NAV_ITEM, active ? NAV_ITEM_ACTIVE : NAV_ITEM_IDLE);
 }
 
+/** Undoes a picked account, from the "Accounts" title; gone while every account shows. */
+export function DashboardAllAccounts(props: { onClick(): void }) {
+  return (
+    <button
+      type="button"
+      class="ml-auto h-6 truncate rounded-md px-1.5 text-xs font-medium text-(--plane-text-secondary) outline-none press hover:bg-(--plane-layer-transparent-hover) hover:text-(--plane-text-primary) focus-ring"
+      onClick={props.onClick}
+    >
+      {t("All accounts")}
+    </button>
+  );
+}
+
 export function DashboardIconRailItem(props: {
   icon: PlaneIconName;
   label: string;
   active?: boolean;
   showLabel?: boolean;
-  tooltip?: "bottom" | "right";
+  /** In the side rail (a bar at the bottom on phones), not the top bar. */
+  rail?: boolean;
   onClick(): void;
   children?: JSX.Element;
 }) {
   const showLabel = () => props.showLabel ?? true;
+  // One tile holds the icon and its name; phones and icons alone light up only the icon.
+  const tile = () => props.rail && showLabel();
   return (
-    <Tooltip placement={props.tooltip ?? "bottom"} disabled={showLabel()} openDelay={120}>
+    <Tooltip placement={props.rail ? "right" : "bottom"} disabled={showLabel()} openDelay={120}>
       <TooltipTrigger
         as="button"
         type="button"
         aria-label={showLabel() ? undefined : props.label}
         aria-current={props.active ? "page" : undefined}
         onClick={props.onClick}
-        class="group flex flex-col items-center justify-center gap-0.5 rounded-md outline-none press focus-ring"
+        class={cx(
+          "group flex flex-col items-center justify-center gap-0.5 rounded-md outline-none press focus-ring",
+          tile() && "transition-colors md:w-full md:gap-1 md:pt-1.5 md:pb-2",
+          tile() && (props.active ? "md:bg-(--plane-layer-transparent-active)" : "md:hover:bg-(--plane-layer-transparent-hover)"),
+        )}
       >
       <span
         class={cx(
-          "relative flex size-8 items-center justify-center rounded-md transition-colors max-md:h-7 max-md:w-13 max-md:rounded-full",
+          "relative flex items-center justify-center rounded-md transition-colors max-md:h-7 max-md:w-13 max-md:rounded-full",
+          tile() ? "h-6 w-8 md:bg-transparent!" : props.rail ? "size-9" : "size-8",
           props.active
             ? "bg-(--plane-layer-transparent-active) text-(--plane-text-primary)"
             : "text-(--plane-text-tertiary) group-hover:bg-(--plane-layer-transparent-hover) group-hover:text-(--plane-text-primary) max-md:text-(--plane-text-secondary) max-md:group-hover:bg-transparent",
         )}
       >
-        <PlaneIcon name={props.icon} class="size-5" />
+        {/* Small with a firm line, so the rail stays quiet beside the page. */}
+        <PlaneIcon name={props.icon} class={props.rail ? "size-4.5 stroke-[2.2]" : "size-5"} />
         {props.children}
       </span>
       <Show when={showLabel()}>
         {/* CJK would break a name between any two characters; it wraps between words instead. */}
         <span
           class={cx(
+            tile() && props.label.length > 10 && !props.label.includes(" ") && "md:max-w-full md:hyphens-auto md:break-words md:text-[10px]!",
             "text-center text-xxs leading-[1.1] font-medium [word-break:keep-all] transition-colors max-md:max-w-full max-md:truncate max-md:text-[10px] max-md:leading-3",
             props.active ? "text-(--plane-text-primary)" : "text-(--plane-text-tertiary) group-hover:text-(--plane-text-secondary) max-md:text-(--plane-text-secondary)",
           )}
@@ -151,8 +174,8 @@ type DashboardSidebarNavProps = {
 export function DashboardSidebarNav(props: DashboardSidebarNavProps) {
   return (
     <div class="relative z-[1] flex min-h-0 flex-1 flex-col">
-      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-3 pt-3 pb-0.5">{props.children}</div>
-      <div class="shrink-0 px-3">{props.footer}</div>
+      <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-2 pt-3 pb-2">{props.children}</div>
+      <div class="shrink-0 px-2">{props.footer}</div>
     </div>
   );
 }

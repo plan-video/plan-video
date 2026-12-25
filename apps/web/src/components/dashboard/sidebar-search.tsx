@@ -20,8 +20,15 @@ import { Command as CommandPrimitive, defaultFilter } from "cmdk-solid";
 import { cx } from "@/lib/cva";
 import { isInputTarget } from "@/utils";
 
+import type { RecentItem } from "./page-history";
 import { rankMatches } from "./search-rank";
 import { CLOSED_VIEWS, type DashboardView } from "./types";
+
+const GROUP =
+  "p-0 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:h-8 [&_[cmdk-group-heading]]:items-end [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-(--plane-text-placeholder)";
+const ROW =
+  "group h-8 cursor-default gap-2 rounded-md py-0 pr-2 pl-1 text-sm text-(--plane-text-secondary) data-[selected=true]:bg-(--plane-layer-transparent-hover) data-[selected=true]:text-(--plane-text-primary)";
+const MARK = "grid size-6 shrink-0 place-items-center overflow-clip text-(--plane-text-placeholder) group-data-[selected=true]:text-(--plane-text-secondary)";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -48,9 +55,9 @@ const PAGES: SearchPage[] = [
   { view: "clips", name: "Clip Studio", section: msg("Pages"), icon: "scissors", also: msg("Stream clips") },
   { view: "vods", name: "VOD Studio", section: msg("Pages"), icon: "tv-play", also: msg("VODs, full streams, VOD channel") },
   { view: "emotes", name: msg("Emote Maker"), section: msg("Pages"), icon: "emoji", also: msg("Twitch emotes, 7TV, BTTV") },
-  { view: "media", name: msg("Media"), section: msg("Pages"), icon: "all-media-types" },
-  { view: "templates", name: msg("Templates"), section: msg("Pages"), icon: "document" },
-  { view: "vault", name: msg("Vault"), section: msg("Pages"), icon: "vault" },
+  { view: "media", name: msg("Library"), section: msg("Pages"), icon: "navigation.folder", also: msg("Media, files, music, folders") },
+  { view: "templates", name: msg("Templates"), section: msg("Library"), icon: "document" },
+  { view: "vault", name: msg({ message: "Captions", context: "posts' text, not video subtitles" }), section: msg("Library"), icon: "text", also: msg("Vault, hashtags, signature") },
   { view: "plugs", name: msg("Plugs"), section: msg("Pages"), icon: "link" },
   { view: "analytics", name: msg("Analytics"), section: msg("Pages"), icon: "analytics" },
   { view: "analytics-posts", name: msg("Post analytics"), section: msg("Pages"), icon: "video" },
@@ -84,6 +91,8 @@ function searchValue(page: SearchPage) {
 type DashboardSidebarSearchProps = {
   onNavigate(view: DashboardView): void;
   placeholder?: string;
+  /** Shown until something is typed. */
+  recent: RecentItem[];
 };
 
 export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
@@ -147,7 +156,7 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
   createEffect(
     on(open, (now, before) => {
       if (now) {
-        setPicked(searchValue(OPEN_PAGES[0]!));
+        setPicked(props.recent[0]?.id ?? searchValue(OPEN_PAGES[0]!));
         input?.focus();
       } else if (before) {
         input?.blur();
@@ -163,13 +172,13 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
         type="button"
         aria-label={t("Search")}
         aria-keyshortcuts="Meta+K"
-        class="flex h-7 w-[364px] max-w-[36vw] items-center rounded-md border border-(--plane-border-subtle-1) bg-(--plane-layer-2) p-2 text-left outline-none transition-colors duration-200 hover:bg-(--plane-layer-2-hover) focus-ring max-md:size-9 max-md:justify-center max-md:border-0 max-md:bg-transparent"
+        class="flex h-7 w-80 max-w-[36vw] items-center rounded-md bg-(--plane-surface-1) px-2.5 text-left outline-none transition-colors hover:bg-(--plane-layer-1-hover) focus-ring max-md:size-9 max-md:justify-center max-md:bg-transparent max-md:px-0"
         onClick={show}
       >
         <PlaneIcon name="search" class="mr-2 size-3.5 text-(--plane-text-placeholder) max-md:mr-0 max-md:size-5 max-md:text-(--plane-text-secondary)" />
         <span class="min-w-0 flex-1 truncate text-sm text-(--plane-text-placeholder) max-md:hidden">{props.placeholder ?? t("Search")}</span>
         {/* Each key on its own, so the ⌘ glyph does not run into the letter. */}
-        <Kbd class="h-5 shrink-0 gap-[3px] rounded-md border border-(--plane-border-subtle-1) bg-(--plane-layer-1) px-1.5 text-xxs font-medium text-(--plane-text-tertiary) max-md:hidden">
+        <Kbd class="h-5 shrink-0 gap-[3px] bg-transparent px-0 text-xxs font-medium text-(--plane-text-placeholder) max-md:hidden">
           <Show when={MAC} fallback={<span>Ctrl</span>}>
             <span class="text-xs leading-none">⌘</span>
           </Show>
@@ -218,20 +227,40 @@ export function DashboardSidebarSearch(props: DashboardSidebarSearchProps) {
               </div>
               <CommandList ref={list} class="max-h-none flex-1 scroll-py-2 px-2 pt-1 pb-3">
                 <CommandEmpty class="py-8 text-sm text-(--plane-text-placeholder)">{t("No pages found")}</CommandEmpty>
+                <Show when={!query().trim() && props.recent.length}>
+                  <CommandGroup heading={t("Recently viewed")} class={GROUP}>
+                    <For each={props.recent}>
+                      {(item) => (
+                        <CommandItem
+                          value={item.id}
+                          onSelect={() => {
+                            setOpen(false);
+                            item.open();
+                          }}
+                          class={ROW}
+                        >
+                          <span class={MARK}>{item.mark()}</span>
+                          <span class="min-w-0 flex-1 truncate">{item.label}</span>
+                          <span class="hidden text-xxs text-(--plane-text-placeholder) group-data-[selected=true]:inline">↵</span>
+                        </CommandItem>
+                      )}
+                    </For>
+                  </CommandGroup>
+                </Show>
                 <For each={sections()}>
                   {(group) => (
                     <CommandGroup
                       heading={t(group.label)}
-                      class="p-0 [&_[cmdk-group-heading]]:flex [&_[cmdk-group-heading]]:h-8 [&_[cmdk-group-heading]]:items-end [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-(--plane-text-placeholder)"
+                      class={GROUP}
                     >
                       <For each={group.items}>
                         {(page) => (
                           <CommandItem
                             value={searchValue(page)}
                             onSelect={() => choose(page.view)}
-                            class="group h-8 cursor-default gap-2 rounded-md py-0 pr-2 pl-1 text-sm text-(--plane-text-secondary) data-[selected=true]:bg-(--plane-layer-transparent-hover) data-[selected=true]:text-(--plane-text-primary)"
+                            class={ROW}
                           >
-                            <span class="grid size-6 shrink-0 place-items-center overflow-clip text-(--plane-text-placeholder) group-data-[selected=true]:text-(--plane-text-secondary)">
+                            <span class={MARK}>
                               <Icon name={page.icon} class="size-6" />
                             </span>
                             <span class="min-w-0 flex-1 truncate">{t(page.name)}</span>
