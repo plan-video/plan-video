@@ -37,6 +37,12 @@ const ROUTES: Record<string, string> = {
   "/api/clips/chat": "handleChat",
   "/api/clips/emote": "handleEmote",
   "/api/clips/music": "handleMusic",
+  "/api/clips/sound": "handleSound",
+  "/api/clips/words": "handleWords",
+  "/api/clips/frame": "handleFrame",
+  "/api/clips/top": "handleTop",
+  "/api/clips/categories": "handleCategories",
+  "/api/clips/streamers": "handleStreamers",
 };
 
 function answer(res: ServerResponse, status: number, body: unknown) {
@@ -76,6 +82,7 @@ export function clipsDevPlugin(envDir: string, mode: string): Plugin {
           requireInvite: envFile.VITE_INVITE_ONLY === "true",
           ...scanSetup(envFile, req.headers.host),
           queue: devQueue(envFile, clips.memoryQueue),
+          uncounted: !envFile.SCAN_KEY?.trim(),
           transcribeUrl: `${self}/api/transcribe`,
           agentUrl: `${self}/api/agent/moments`,
           sectionsUrl: `${self}/api/agent/vod-moments`,
