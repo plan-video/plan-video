@@ -406,7 +406,6 @@
 }
 
 :root {
-  --button-raised-shadow: 0 0 #0000;
   --button-secondary-shadow: 0 0 #0000;
   --button-outline-shadow: 0 0 #0000;
 }
@@ -1145,7 +1144,6 @@ html.dashboard-theme body {
 }
 
 html.dashboard-theme {
-  --button-raised-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15), inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.25);
   --button-secondary-shadow: inset 0 0 0 1px var(--plane-border-strong), var(--plane-shadow-raised-100);
   --button-outline-shadow: var(--plane-shadow-raised-100);
   --button-ghost-text: var(--plane-text-secondary);
@@ -1188,7 +1186,7 @@ html.dashboard-theme :is(.text-xl, .text-2xl, .text-3xl, .text-4xl, .text-5xl) {
   letter-spacing: -0.015em;
 }
 
-html.dashboard-theme :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"]) {
+html.dashboard-theme :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"]) {
   gap: 2px;
   padding: 4px;
   border-radius: 6px;
@@ -1196,28 +1194,32 @@ html.dashboard-theme :is([data-slot="dropdown-menu-content"], [data-slot="dropdo
   box-shadow: var(--plane-shadow-overlay-200);
 }
 
-html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]) {
+html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"], [data-slot="context-menu-item"], [data-slot="context-menu-checkbox-item"], [data-slot="context-menu-radio-item"], [data-slot="context-menu-sub-trigger"]) {
   border-radius: 4px;
   background: transparent;
   font-size: 12px;
   color: var(--plane-text-primary);
 }
 
-html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]):is([data-highlighted], [data-expanded]):not([data-variant="destructive"]) {
+html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"], [data-slot="context-menu-item"], [data-slot="context-menu-checkbox-item"], [data-slot="context-menu-radio-item"], [data-slot="context-menu-sub-trigger"]):is([data-highlighted], [data-expanded]):not([data-variant="destructive"]) {
   background: var(--plane-layer-transparent-hover);
   color: var(--plane-text-primary);
 }
 
-html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]):is([data-highlighted], [data-expanded]) svg {
+html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"], [data-slot="context-menu-item"], [data-slot="context-menu-checkbox-item"], [data-slot="context-menu-radio-item"], [data-slot="context-menu-sub-trigger"]):is([data-highlighted], [data-expanded]) svg {
   color: var(--plane-text-primary);
 }
 
-html.dashboard-theme [data-slot="dropdown-menu-item"][data-variant="destructive"] {
+html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"])[data-variant="destructive"] {
   color: var(--plane-danger-text);
 }
 
-html.dashboard-theme [data-slot="dropdown-menu-item"][data-variant="destructive"][data-highlighted] {
+html.dashboard-theme :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"])[data-variant="destructive"][data-highlighted] {
   background: var(--plane-danger-subtle);
+}
+
+html.dashboard-theme [data-slot="context-menu-separator"] {
+  margin-block: 2px;
 }
 
 html.dashboard-theme [data-slot="text-field-input"] {

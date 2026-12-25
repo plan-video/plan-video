@@ -16,7 +16,7 @@ import { capCentered } from "@/components/ui/cap-label"
 import { cva } from "@/lib/cva"
 import { tw } from "@/lib/tw"
 
-/** The finish every blue button wears, over its own background colour. */
+/** The finish every blue or red button wears, over its own background colour. */
 export const glossyButton = tw`bg-linear-to-b from-white/20 to-transparent to-60% font-semibold! shadow-[inset_0_1px_0_rgb(255_255_255/0.25),inset_0_-1px_0_rgb(0_0_0/0.25),0_1px_2px_rgb(0_0_0/0.3)]`
 
 export const buttonVariants = cva({
@@ -35,7 +35,7 @@ export const buttonVariants = cva({
       ghost: tw`text-(color:--button-ghost-text) hover:bg-accent hover:text-(color:--button-ghost-text-hover) active:bg-muted data-[expanded]:bg-accent`,
       link: tw`px-0 bg-transparent text-muted-foreground hover:text-foreground active:text-foreground data-[expanded]:text-foreground`,
       destructive:
-        tw`bg-destructive text-destructive-foreground shadow-(--button-raised-shadow) hover:bg-destructive-hover active:bg-destructive-pressing data-[expanded]:bg-destructive-hover`,
+        tw`${glossyButton} bg-destructive text-destructive-foreground hover:bg-destructive-hover active:bg-destructive-pressing data-[expanded]:bg-destructive-hover`,
       outline: tw`bg-transparent border border-border-input text-foreground shadow-(--button-outline-shadow) hover:bg-input`,
     },
     size: {

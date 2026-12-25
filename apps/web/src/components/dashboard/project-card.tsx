@@ -263,7 +263,7 @@ export function DashboardProjectCard(props: DashboardProjectCardProps) {
             )}
           </Show>
           <ContextMenuSeparator class="my-2" />
-          <ContextMenuItem onSelect={props.onDelete}>{props.deleteLabel ?? t("Delete")}</ContextMenuItem>
+          <ContextMenuItem variant="destructive" onSelect={props.onDelete}>{props.deleteLabel ?? t("Delete")}</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenuPortal>
     </ContextMenu>

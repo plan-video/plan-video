@@ -1411,11 +1411,11 @@ function StreamMenu(props: { stream: ClipStream; count: number; onOpen(id: strin
         <ContextMenuContent class="w-45 gap-0">
           <Show
             when={props.count < 2}
-            fallback={<ContextMenuItem onSelect={() => props.onRemove()}>{t("Remove {count}", { count: props.count })}</ContextMenuItem>}
+            fallback={<ContextMenuItem variant="destructive" onSelect={() => props.onRemove()}>{t("Remove {count}", { count: props.count })}</ContextMenuItem>}
           >
             <ContextMenuItem onSelect={() => props.onOpen(props.stream.video.id)}>{t("Open")}</ContextMenuItem>
             <ContextMenuSeparator class="my-2" />
-            <ContextMenuItem onSelect={() => props.onRemove()}>{removeLabel(props.stream)}</ContextMenuItem>
+            <ContextMenuItem variant="destructive" onSelect={() => props.onRemove()}>{removeLabel(props.stream)}</ContextMenuItem>
           </Show>
         </ContextMenuContent>
       </ContextMenuPortal>

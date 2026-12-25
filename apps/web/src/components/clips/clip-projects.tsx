@@ -107,7 +107,7 @@ function ProjectMenu(props: { onOpen(): void; onDuplicate(): void; onDelete(): v
           <ContextMenuItem onSelect={() => props.onOpen()}>{t("Open")}</ContextMenuItem>
           <ContextMenuItem onSelect={() => props.onDuplicate()}>{t("Duplicate")}</ContextMenuItem>
           <ContextMenuSeparator class="my-2" />
-          <ContextMenuItem onSelect={() => props.onDelete()}>{t("Delete")}</ContextMenuItem>
+          <ContextMenuItem variant="destructive" onSelect={() => props.onDelete()}>{t("Delete")}</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenuPortal>
     </ContextMenu>

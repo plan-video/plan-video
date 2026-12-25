@@ -72,7 +72,7 @@ export const AlertDialogContent = <T extends ValidComponent = "div">(
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         class={cx(
-          "bg-background data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-lg duration-200 sm:max-w-lg",
+          "bg-popover data-[expanded]:animate-in data-[closed]:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-5 rounded-xl border border-border-strong p-5 shadow-lg duration-200 sm:max-w-[400px]",
           local.class,
         )}
         onOpenAutoFocus={(event: Event) => {
@@ -99,7 +99,7 @@ export const AlertDialogHeader = (props: AlertDialogHeaderProps) => {
   return (
     <div
       data-slot="alert-dialog-header"
-      class={cx("flex flex-col gap-2 text-center sm:text-left", props.class)}
+      class={cx("flex flex-col gap-1.5 text-center sm:text-left", props.class)}
       {...rest}
     />
   )
@@ -133,7 +133,7 @@ export const AlertDialogTitle = <T extends ValidComponent = "h2">(
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      class={cx("text-lg font-semibold", props.class)}
+      class={cx("text-[15px] leading-5 font-medium text-foreground", props.class)}
       {...rest}
     />
   )
@@ -150,7 +150,7 @@ export const AlertDialogDescription = <T extends ValidComponent = "p">(
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      class={cx("text-muted-foreground text-sm", props.class)}
+      class={cx("text-[13px] leading-5 text-muted-foreground", props.class)}
       {...rest}
     />
   )
