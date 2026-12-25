@@ -67,7 +67,7 @@ async function call<T>(method: "GET" | "POST", route: string, body?: object, tea
   return payload;
 }
 
-const TYPES: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+const TYPES: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" };
 
 /** Some systems hand over a video with no type at all. */
 function typeOf(target: CloudTarget, blob: Blob) {

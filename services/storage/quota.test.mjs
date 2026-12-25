@@ -145,6 +145,22 @@ test("the link signs the file's size, so R2 takes no other size than the one hel
   assert.equal(link.searchParams.get("X-Amz-Expires"), "900");
 });
 
+test("fonts are stored only as font files, up to 20 MB, on the plan, and listed by their own id", async () => {
+  const user = someone();
+  const list = ROUTES["POST /api/storage/list"];
+  const font = (id, contentType, size) => status(upload(user, { purpose: "fonts", id, contentType, size }, req()));
+  assert.equal(await font("Gilroy_Bold", "text/html", 1000), 400);
+  assert.equal(await font("Gilroy_Bold", "image/svg+xml", 1000), 400);
+  assert.equal(await font("Gilroy_Bold", "font/woff2", 20 * MiB + 1), 400);
+  assert.equal(await font("Gilroy Bold", "font/woff2", 1000), 400);
+  const signed = await upload(user, { purpose: "fonts", id: "Gilroy_Bold", contentType: "font/woff2", size: 1000 }, req());
+  assert.equal(signed.key, `fonts/${user.id}/Gilroy_Bold`);
+  land(signed, 1000);
+  stored(`fonts/${someone().id}/Theirs`, 500);
+  assert.deepEqual((await list(user, { purpose: "fonts" })).files.map((file) => file.id), ["Gilroy_Bold"]);
+  assert.equal((await usage(user)).used, 1000);
+});
+
 test("20 uploads asked for at once: only those that fit are signed", async () => {
   const user = someone();
   const size = 400 * MiB;
@@ -432,4 +448,13 @@ test("the per-address limit counts the hop the proxy appended, and IPv6 by its /
   assert.equal(clientIp(req(undefined, "::ffff:5.6.7.8")), "5.6.7.8");
   assert.equal(clientIp(req("2001:db8:aa:bb:1:2:3:4")), "2001:db8:aa:bb::/64");
   assert.equal(clientIp(req("2001:db8:aa:bb::ffff")), "2001:db8:aa:bb::/64");
+});
+
+test("music goes in the library, up to 100 MB, and never on a post", async () => {
+  const user = someone("pro");
+  const song = (purpose, size, contentType = "audio/mpeg") => status(upload(user, { purpose, id: `song-${purpose}-${size}`, contentType, size }, req()));
+  assert.equal(await song("media", 5 * MiB), 200);
+  assert.equal(await song("media", 5 * MiB, "audio/mp4"), 200);
+  assert.equal(await song("media", 101 * MiB), 400);
+  assert.equal(await song("posts", 5 * MiB), 400);
 });

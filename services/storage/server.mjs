@@ -38,6 +38,7 @@ const QUOTAS = { free: 5 * GB, creator: 50 * GB, pro: 150 * GB, agency: 250 * GB
 const SENT_QUOTAS = { free: 50 * GB, creator: 500 * GB, pro: 500 * GB, agency: 500 * GB };
 const IMAGE_MAX = 8 * MiB;
 const VIDEO_MAX = 500 * MiB;
+const AUDIO_MAX = 100 * MiB;
 const PROJECT_FILE_MAX = 500 * MiB;
 const DELETE_MAX = 200;
 const READ_MAX = 100;
@@ -48,9 +49,14 @@ const MEDIA_TYPES = {
   "image/png": "image",
   "video/mp4": "video",
   "video/quicktime": "video",
+  "audio/mpeg": "audio",
+  "audio/wav": "audio",
+  "audio/mp4": "audio",
 };
 const PROJECT_TYPE = "application/octet-stream";
-const PURPOSES = new Set(["media", "posts", "projects"]);
+const FONT_TYPES = new Set(["font/ttf", "font/otf", "font/woff", "font/woff2"]);
+const FONT_MAX = 20 * MiB;
+const PURPOSES = new Set(["media", "posts", "projects", "fonts"]);
 /** Not a purpose: nobody names it but this server. */
 const SENT = "sent";
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -427,12 +433,18 @@ async function uploadUrl(user, body, req) {
   if (body.purpose === "projects") {
     contentType = PROJECT_TYPE;
     if (size > PROJECT_FILE_MAX) throw new Refused(400, "Project files can be up to 500 MB.");
+  } else if (body.purpose === "fonts") {
+    contentType = body.contentType;
+    if (!FONT_TYPES.has(contentType)) throw new Refused(400, "Use a TTF, OTF, WOFF or WOFF2 font.");
+    if (size > FONT_MAX) throw new Refused(400, "Fonts can be up to 20 MB.");
   } else {
     contentType = body.contentType;
     const kind = MEDIA_TYPES[contentType];
-    if (!kind) throw new Refused(400, "Use a JPG, PNG, MP4, or MOV.");
+    // Music is for the library: no network takes a song as a post.
+    if (!kind || (kind === "audio" && body.purpose !== "media")) throw new Refused(400, "Use a JPG, PNG, MP4, or MOV.");
     if (kind === "image" && size > IMAGE_MAX) throw new Refused(400, "Pictures can be up to 8 MB.");
     if (kind === "video" && size > VIDEO_MAX) throw new Refused(400, "Videos can be up to 500 MB.");
+    if (kind === "audio" && size > AUDIO_MAX) throw new Refused(400, "Music can be up to 100 MB.");
   }
 
   if (sent && (await sentFiles(req, user.id, [body.id])).has(body.id)) key = sentKey(user.id, body.id);
@@ -497,6 +509,10 @@ async function readUrls(user, body) {
 /** Only ever under the asking user's own id. */
 async function list(user, body) {
   limit(`list:${user.id}`, 600, 3600);
+  if (body?.purpose === "fonts") {
+    const prefix = `fonts/${user.id}/`;
+    return { files: (await listKeys(prefix)).map((item) => ({ id: item.key.slice(prefix.length), size: item.size, at: item.at })) };
+  }
   if (body?.purpose !== "projects") throw new Refused(400, "That can't be listed.");
   const prefix = `projects/${user.id}/`;
   const files = [];
@@ -683,7 +699,7 @@ async function agentCopy(body, req) {
       const file = await describe(key);
       if (!file || file.size <= 0) throw new Refused(409, "That file is no longer in cloud storage.");
       const kind = MEDIA_TYPES[file.type];
-      if (!kind || (kind === "image" && file.size > IMAGE_MAX) || (kind === "video" && file.size > VIDEO_MAX)) throw new Refused(400, "That file can't go on a post.");
+      if (!kind || kind === "audio" || (kind === "image" && file.size > IMAGE_MAX) || (kind === "video" && file.size > VIDEO_MAX)) throw new Refused(400, "That file can't go on a post.");
       planned.push({ key, to: `posts/${owner}/${to}`, ...file });
     }
     const room = await projected(owner);
