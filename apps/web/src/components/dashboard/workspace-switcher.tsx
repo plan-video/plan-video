@@ -68,7 +68,7 @@ export function WorkspaceBadge(props: { workspace: BadgeWorkspace; class?: strin
         <svg
           viewBox="0 0 32 32"
           aria-hidden="true"
-          class={cx("size-5 shrink-0 rounded-md bg-(--logo-tile) ring-1 ring-inset ring-(--plane-border-subtle)", props.class, shape())}
+          class={cx("size-5 shrink-0 rounded-md bg-(--logo-tile)", props.class, shape())}
         >
           <g transform="translate(16 16) scale(0.72) translate(-16 -16)">
             <path class="fill-(--logo-ink)" d={MARK_PATH} />
@@ -166,9 +166,12 @@ export function WorkspaceColorPicker(props: { value: string; onChange(color: str
   );
 }
 
-const menuLabel = "mt-1 mb-0.5 px-2 text-xs text-(--plane-text-tertiary)";
-const menuRow = "h-8 min-h-8 gap-2.5 pl-1.5";
-const menuBadge = "size-5 rounded-[5px] text-[10px]";
+const menuLabel = "mt-1.5 mb-1 px-1.5 text-xs text-(--plane-text-tertiary)";
+const menuRow = "h-9 min-h-9 gap-2.5 pr-2.5 pl-1.5 text-[13px]!";
+const menuRowActive = "bg-(--plane-layer-transparent-active)!";
+const menuAction = "h-8 min-h-8 gap-2.5 pr-2.5 pl-1.5 text-(--plane-text-secondary)! data-[highlighted]:text-(--plane-text-primary)!";
+const menuBadge = "size-6 rounded-md text-[11px]";
+const menuLine = "-mx-1 my-0.5 w-auto";
 
 function WorkspaceName(props: { name: string; active: boolean; children?: JSX.Element }) {
   return (
@@ -176,7 +179,7 @@ function WorkspaceName(props: { name: string; active: boolean; children?: JSX.El
       <span class={cx("min-w-0 flex-1 truncate", props.active && "font-medium text-(--plane-text-primary)")}>{props.name}</span>
       {props.children}
       <Show when={props.active}>
-        <PlaneIcon name="check" class="size-3.5 text-(--plane-text-primary)" />
+        <PlaneIcon name="check" class="size-4 text-(--plane-text-primary)" />
       </Show>
     </>
   );
@@ -218,7 +221,7 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
           class="group relative z-30 flex min-w-0 max-w-48 items-center justify-between gap-1 truncate rounded-md p-1 text-left outline-none press hover:bg-(--plane-layer-transparent-hover) focus-ring data-[expanded]:bg-(--plane-layer-transparent-active)"
         >
           <span class="flex min-w-0 flex-grow items-center gap-2 truncate">
-            <WorkspaceBadge workspace={activeWorkspace()} class="size-7 rounded-md text-sm font-medium ring-(--plane-border-subtle)" />
+            <WorkspaceBadge workspace={activeWorkspace()} class="size-7 rounded-md text-sm font-medium" />
             <span class="cap-centered min-w-0 truncate text-sm leading-5 font-medium text-(--plane-text-primary)">{shownWorkspaceName(activeWorkspace().name)}</span>
           </span>
           <PlaneIcon
@@ -227,14 +230,14 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
           />
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
-          <DropdownMenuContent class="w-64">
-            <DropdownMenuGroup class="gap-px">
+          <DropdownMenuContent class="w-60">
+            <DropdownMenuGroup class="gap-0.5">
               <Show when={sharedWorkspaces().length || teamInvites().length}>
                 <DropdownMenuGroupLabel class={menuLabel}>{t("Workspaces")}</DropdownMenuGroupLabel>
               </Show>
               <For each={workspaces()}>
                 {(workspace) => (
-                  <DropdownMenuItem tone="neutral" class={menuRow} onSelect={() => choose(workspace)}>
+                  <DropdownMenuItem tone="neutral" class={cx(menuRow, workspace.id === activeWorkspace().id && menuRowActive)} onSelect={() => choose(workspace)}>
                     <WorkspaceBadge workspace={workspace} class={menuBadge} />
                     <WorkspaceName name={shownWorkspaceName(workspace.name)} active={workspace.id === activeWorkspace().id} />
                   </DropdownMenuItem>
@@ -242,14 +245,14 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
               </For>
             </DropdownMenuGroup>
             <Show when={sharedWorkspaces().length}>
-              <DropdownMenuSeparator class="my-1" />
-              <DropdownMenuGroup class="gap-px">
+              <DropdownMenuSeparator class={menuLine} />
+              <DropdownMenuGroup class="gap-0.5">
                 <DropdownMenuGroupLabel class={menuLabel}>{t("Shared with you")}</DropdownMenuGroupLabel>
                 <For each={sharedWorkspaces()}>
                   {(workspace) => (
                     <DropdownMenuItem
                       tone="neutral"
-                      class={cx(menuRow, workspace.state !== "active" && "text-(--plane-text-tertiary)")}
+                      class={cx(menuRow, workspace.id === activeWorkspace().id && menuRowActive, workspace.state !== "active" && "text-(--plane-text-tertiary)!")}
                       onSelect={() => chooseShared(workspace)}
                     >
                       <WorkspaceBadge workspace={workspace} class={cx(menuBadge, workspace.state !== "active" && "opacity-50")} />
@@ -264,8 +267,8 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
               </DropdownMenuGroup>
             </Show>
             <Show when={teamInvites().length}>
-              <DropdownMenuSeparator class="my-1" />
-              <DropdownMenuGroup class="gap-px">
+              <DropdownMenuSeparator class={menuLine} />
+              <DropdownMenuGroup class="gap-0.5">
                 <DropdownMenuGroupLabel class={menuLabel}>{t("Invites")}</DropdownMenuGroupLabel>
                 <For each={teamInvites()}>
                   {(invite) => (
@@ -278,16 +281,16 @@ export function WorkspaceSwitcher(props: { onSettings(): void }) {
                 </For>
               </DropdownMenuGroup>
             </Show>
-            <DropdownMenuSeparator class="my-1" />
-            <DropdownMenuItem tone="neutral" class={menuRow} onSelect={props.onSettings}>
-              <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center">
-                <PlaneIcon name="settings" class="size-3.5" />
+            <DropdownMenuSeparator class={menuLine} />
+            <DropdownMenuItem tone="neutral" class={menuAction} onSelect={props.onSettings}>
+              <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center">
+                <PlaneIcon name="settings" class="size-4" />
               </span>
               <span class="min-w-0 flex-1 truncate">{t("Workspace settings")}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem tone="neutral" class={menuRow} onSelect={create}>
-              <span aria-hidden="true" class="grid size-5 shrink-0 place-items-center">
-                <PlaneIcon name="plus" class="size-3.5" />
+            <DropdownMenuItem tone="neutral" class={menuAction} onSelect={create}>
+              <span aria-hidden="true" class="grid size-6 shrink-0 place-items-center">
+                <PlaneIcon name="plus" class="size-4" />
               </span>
               <span class="min-w-0 flex-1 truncate">{t("New workspace")}</span>
             </DropdownMenuItem>
