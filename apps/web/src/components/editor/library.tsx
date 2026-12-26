@@ -2,7 +2,6 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import AppWindowIcon from "lucide-solid/icons/app-window";
 import BookmarkIcon from "lucide-solid/icons/bookmark";
 import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import ChevronLeftIcon from "lucide-solid/icons/chevron-left";
@@ -55,7 +54,6 @@ import { FoundStickers, SocialStickers } from "./social-stickers";
 const picturesOf = (id: (typeof PICTURE_SHELVES)[number]["id"]) => PICTURE_SHELVES.find((shelf) => shelf.id === id)!.pictures;
 const LISTED = EXTENSIONS.filter((extension) => !extension.unlisted);
 const KILLFEEDS = LISTED.filter((extension) => extension.id.endsWith("-killfeed"));
-const OVERLAYS = LISTED.filter((extension) => !KILLFEEDS.includes(extension) && !isChat(extension));
 const EMOJI_GROUPS = [...new Set(picturesOf("reactions").map((picture) => picture.group!))];
 
 type Place = { id: LibraryPlace; label: string; icon?: Component<{ class?: string }> };
@@ -82,7 +80,6 @@ const PLACES: Branch[] = [
       ]
     : []),
   { id: "emojis", label: msg("Emojis"), icon: SmileIcon },
-  { id: "overlays", label: msg("Overlays"), icon: AppWindowIcon },
 ];
 
 /** Something in the library that goes on the timeline as it is. */
@@ -208,7 +205,6 @@ export function Library() {
     return {
       killfeeds: extensions.filter((extension) => KILLFEEDS.includes(extension)),
       chats: extensions.filter(isChat),
-      overlays: extensions.filter((extension) => OVERLAYS.includes(extension)),
       characters: searchShelf([...picturesOf("valorant"), ...picturesOf("deadlock")], wanted),
       emojis: searchShelf(picturesOf("reactions"), wanted),
       social: socialFound(wanted),
@@ -252,9 +248,6 @@ export function Library() {
                     <Match when={libraryPlace() === "killfeeds"}>
                       <Shelf><KillfeedRows extensions={KILLFEEDS} /></Shelf>
                     </Match>
-                    <Match when={libraryPlace() === "overlays"}>
-                      <Shelf><ExtensionTiles extensions={OVERLAYS} /></Shelf>
-                    </Match>
                     <Match when={libraryPlace() === "social"}>
                       <Shelf><SocialStickers /></Shelf>
                     </Match>
@@ -273,7 +266,6 @@ export function Library() {
                     <Results title={t("Characters")} when={results().characters.length}><PictureTiles character pictures={results().characters} onAdd={add} /></Results>
                     <Results title={t("Killfeeds")} when={results().killfeeds.length}><KillfeedRows extensions={results().killfeeds} /></Results>
                     <Results title={t("Chats")} when={results().chats.length}><ExtensionTiles extensions={results().chats} /></Results>
-                    <Results title={t("Overlays")} when={results().overlays.length}><ExtensionTiles extensions={results().overlays} /></Results>
                     <Results title={t("Social stickers")} when={results().social.stickers.length}><FoundStickers {...results().social} onNameless={toSocial} /></Results>
                     <Show when={nothing()}>
                       <p class="py-8 text-center text-muted-foreground">{link() ? t("Press Enter to add it.") : t("Nothing matches that.")}</p>

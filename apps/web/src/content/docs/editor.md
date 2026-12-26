@@ -45,7 +45,6 @@ Open **Library** on the left to add something ready-made. Click a picture to put
 - **Social stickers:** your name with a network's logo, animated or still. See [Social stickers](#social-stickers).
 - **GIFs**, **Memes** and **Stickers** from KLIPY: what's popular now, or type in the search box to find one. Point at one to see it move. GIFs and stickers play over and over for about five seconds.
 - **Emojis**.
-- **Overlays** such as **Progress bar**.
 - **Chat message**, the button at the bottom of the list: chat messages and comments you write yourself, drawn the way Twitch, YouTube, TikTok and other apps show them. See [Chats and comments](#chats-and-comments).
 
 Search at the top looks through everything but the layouts and templates, and in **GIFs**, **Memes** and **Stickers** it searches KLIPY. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.

@@ -104,7 +104,7 @@ export const KINDS = [
   { id: "layout", label: msg("Layouts") },
   { id: "template", label: msg("Your templates") },
   { id: "size", label: msg("Frame size") },
-  { id: "overlay", label: msg("Killfeeds, chats and overlays") },
+  { id: "overlay", label: msg("Killfeeds and chats") },
   { id: "sound", label: msg("Sound effects") },
   { id: "emoji", label: msg("Emojis") },
   { id: "character", label: msg("Characters") },
@@ -200,7 +200,6 @@ const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
       ]
     : []),
   { id: "emojis", name: msg("Emojis"), also: "reactions stickers" },
-  { id: "overlays", name: msg("Overlays"), also: "progress bar extensions widgets" },
   { id: "valorant", name: "Valorant", also: "agents characters" },
   { id: "deadlock", name: "Deadlock", also: "heroes characters" },
 ];
@@ -539,7 +538,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       label: extension.tag && !isChat(extension) ? `${t(extension.name)} · ${extension.tag}` : t(extension.name),
       also: `${extension.tag ?? ""} ${t(extension.summary)} overlay${isChat(extension) ? " fake chats message comments tweet reply generator" : ""}`,
       run: () => {
-        openPlace(extension.id.endsWith("-killfeed") ? "killfeeds" : isChat(extension) ? libraryPlace() : "overlays");
+        openPlace(isChat(extension) ? libraryPlace() : "killfeeds");
         setOpenExtension(extension.id);
       },
     })),

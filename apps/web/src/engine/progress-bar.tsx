@@ -23,8 +23,6 @@ export interface ProgressBarOptions {
 	track: boolean;
 }
 
-export const DEFAULT_PROGRESS_BAR: ProgressBarOptions = { position: 'bottom', thickness: 'medium', color: '#FFFFFF', track: false };
-
 /** Height of the bar on a frame whose short side is 1080. */
 const THICKNESS: Record<ProgressThickness, number> = { thin: 6, medium: 10, thick: 16 };
 const TRACK_OPACITY = 0.3;

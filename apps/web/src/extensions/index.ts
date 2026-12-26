@@ -11,7 +11,6 @@ import { Cs2KillfeedCover, Cs2KillfeedPanel } from "@/components/sidebar-left/cs
 import { chatCover, chatPanel } from "@/components/sidebar-left/chat-panel";
 import { CutoutCover, CutoutPanel } from "@/components/sidebar-left/cutout-panel";
 import { KillfeedPanel, KillfeedSample } from "@/components/sidebar-left/killfeed-panel";
-import { ProgressBarCover, ProgressBarPanel } from "@/components/sidebar-left/progress-bar-panel";
 
 import { CUTOUT_EXTENSION, openExtensionId } from "./state";
 
@@ -101,14 +100,6 @@ export const EXTENSIONS: Extension[] = [
     author: "plan.video",
     Cover: RustKillfeedCover,
     Panel: RustKillfeedPanel,
-  },
-  {
-    id: "progress-bar",
-    name: msg("Progress bar"),
-    summary: msg("A bar that fills across the frame as the video plays, so viewers stay to the end."),
-    author: "plan.video",
-    Cover: ProgressBarCover,
-    Panel: ProgressBarPanel,
   },
 ];
 
