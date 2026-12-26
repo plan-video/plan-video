@@ -46,7 +46,7 @@ import { zoomToFitWhenSettled } from "@/engine/camera";
 import { addAdjustmentLayer } from "@/engine/effects";
 import { hasSeveralScenes } from "@/engine/scene-list";
 import { getEditHistory } from "@/engine/history";
-import { saveAsTemplate, useApplyTemplate } from "@/components/editor/project-templates";
+import { saveAsTemplate, templatesOn, useApplyTemplate } from "@/components/editor/project-templates";
 import { HOOK_CAMERAS } from "@/engine/hook-camera";
 import { useAssetSelection } from "@/engine/hooks/use-asset-selection";
 import { runCommand } from "@/engine/input/shortcuts";
@@ -411,7 +411,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Remove unused media..."), () => void files.handleRemoveUnused(), { place: file, also: "clean up delete files" }),
       action(msg("New project"), () => void project.handleNewProject(), { place: file }),
       action(msg("Duplicate project"), () => void project.handleDuplicateProject(), { place: file, also: "copy" }),
-      action(msg("Save as template"), inScene(() => saveAsTemplate(world)), { place: file, also: "look style preset reuse layout captions hook" }),
+      ...(templatesOn ? [action(msg("Save as template"), inScene(() => saveAsTemplate(world)), { place: file, also: "look style preset reuse layout captions hook" })] : []),
       action(msg("Go to dashboard"), () => navigate(appRoute("projects")), { place: file, shortcut: formatKeys(["d", "mod", "shift"]), also: "exit leave close back home projects" }),
       action(msg("Hide panels"), layout.toggleUI, { label: layout.uiVisible() ? t("Hide panels") : t("Show panels"), place: views, also: "toggle ui full screen focus show" }),
       action(msg("Customize layout"), () => layout.setCustomizing(true), { place: views, also: "move panels resize arrange workspace" }),
@@ -524,7 +524,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       ...CAPTION_TEMPLATES.map((template) => captionStyle(`${template.look ?? ""}/${template.preset}/${template.colors ?? ""}`, captionStyleName(template), template, `${template.look ?? ""} ${template.preset}`)),
       ...MOVING_TEXT_STYLES.map((style) => entry("text", { id: style.id, name: style.name, also: "text style title font", run: () => void addText(() => addTextStyle(world, style)) })),
       ...STREAM_LAYOUTS.map((item) => entry("layout", { id: item.id, name: item.label, also: "layout stream facecam gameplay webcam crop template", run: inScene(() => { showPanel("inspector"); openStreamLayout(world, item.id); }) })),
-      ...myProjectTemplates().map((template) => entry("template", { id: template.id, name: template.name, label: template.name, also: "template saved look", run: () => void applyTemplate(template) })),
+      ...(templatesOn ? myProjectTemplates() : []).map((template) => entry("template", { id: template.id, name: template.name, label: template.name, also: "template saved look", run: () => void applyTemplate(template) })),
       ...PRESET_CATEGORIES.flatMap((category) =>
         category.items.map((size) => entry("size", { id: size.label, name: size.label, also: `size aspect ratio resize canvas format vertical horizontal ${size.width}x${size.height}`, place: `${size.width} × ${size.height}`, run: () => applyScenePreset(world, size) })),
       ),

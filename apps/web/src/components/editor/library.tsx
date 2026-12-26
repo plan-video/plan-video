@@ -48,7 +48,7 @@ import { libraryPlace, openLibrary, type LibraryPlace } from "./editor-view";
 import { KlipyMark } from "./klipy-mark";
 import { KlipyTiles } from "./klipy-tiles";
 import { NearEnd } from "./near-end";
-import { ProjectTemplates } from "./project-templates";
+import { ProjectTemplates, TemplatesSoon, templatesOn } from "./project-templates";
 import { FoundStickers, SocialStickers } from "./social-stickers";
 
 const picturesOf = (id: (typeof PICTURE_SHELVES)[number]["id"]) => PICTURE_SHELVES.find((shelf) => shelf.id === id)!.pictures;
@@ -240,7 +240,7 @@ export function Library() {
                       <SceneTemplatePanel />
                     </Match>
                     <Match when={libraryPlace() === "templates"}>
-                      <Shelf><ProjectTemplates /></Shelf>
+                      <Shelf>{templatesOn ? <ProjectTemplates /> : <TemplatesSoon />}</Shelf>
                     </Match>
                     <Match when={libraryPlace() === "valorant" || libraryPlace() === "deadlock"}>
                       <Shelf><PictureTiles character pictures={picturesOf(libraryPlace() as "valorant" | "deadlock")} onAdd={add} /></Shelf>

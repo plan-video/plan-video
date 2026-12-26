@@ -12,7 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
-import { saveAsTemplate } from "@/components/editor/project-templates";
+import { saveAsTemplate, templatesOn } from "@/components/editor/project-templates";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { For, Show, createMemo } from "solid-js";
 import { toast } from "somoto";
@@ -99,9 +99,11 @@ export function FileMenu() {
         <DropdownMenuItem onSelect={handleDuplicateProject}>
           {t("Duplicate project")}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => saveAsTemplate(world)}>
-          {t("Save as template")}
-        </DropdownMenuItem>
+        <Show when={templatesOn}>
+          <DropdownMenuItem onSelect={() => saveAsTemplate(world)}>
+            {t("Save as template")}
+          </DropdownMenuItem>
+        </Show>
       </DropdownMenuGroup>
 
       <DropdownMenuSeparator />

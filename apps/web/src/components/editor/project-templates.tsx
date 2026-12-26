@@ -37,6 +37,9 @@ import { detailsTab, showDetails } from "./editor-view";
 import type { World } from "koota";
 import type { ProjectLook } from "@/lib/project-look";
 
+/** Templates are announced but not open yet: the Library says so, and nothing else offers them. */
+export const templatesOn: boolean = false;
+
 /** The name dialog: for a look about to be saved, or a template being renamed. */
 const [naming, setNaming] = createSignal<{ look: ProjectLook } | { rename: ProjectTemplate } | null>(null);
 
@@ -83,6 +86,15 @@ export function useApplyTemplate() {
 function partsOf({ layout, captions, hook, camera, sticker }: ProjectLook): string {
   const move = HOOK_CAMERAS.find((option) => option.id === camera);
   return [layout && t(getStreamLayout(layout.id).label), captions && t("Captions"), hook && t("Hook"), move && t(move.label), sticker && t("Sticker")].filter(Boolean).join(" · ");
+}
+
+export function TemplatesSoon() {
+  return (
+    <div class="flex flex-col gap-1 px-4 py-5 text-center text-balance">
+      <p class="font-medium text-foreground">{t("Templates are coming soon")}</p>
+      <p class="text-muted-foreground">{t("Ready-made looks in the styles of popular content creators, with the layout, captions and hook done for you. Put one on your video in one click, or save your own.")}</p>
+    </div>
+  );
 }
 
 /** The looks the person saved, one line each: press one to put it on this video. */

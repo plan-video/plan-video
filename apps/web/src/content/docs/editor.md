@@ -40,14 +40,14 @@ A new project opens on **Media**, on **Twitch clips**. One with a clip from your
 Open **Library** on the left to add something ready-made. Click a picture to put it at the playhead.
 
 - **Layouts:** **Arrange** splits the picture into gameplay and facecam, and looks for the facecam for you. See [Facecam and gameplay](#facecam-and-gameplay). **Size** has frame sizes like **Short-form 9:16** and **Square video 1:1**.
-- **Templates:** the looks you saved, to put on another video in one click. See [Templates](#templates).
+- **Templates:** coming soon. See [Templates](#templates).
 - **Games:** Valorant and Deadlock characters, and **Killfeeds**.
 - **Social stickers:** your name with a network's logo, animated or still. See [Social stickers](#social-stickers).
 - **GIFs**, **Memes** and **Stickers** from KLIPY: what's popular now, or type in the search box to find one. Point at one to see it move. GIFs and stickers play over and over for about five seconds.
 - **Emojis**.
 - **Chat message**, the button at the bottom of the list: chat messages and comments you write yourself, drawn the way Twitch, YouTube, TikTok and other apps show them. See [Chats and comments](#chats-and-comments).
 
-Search at the top looks through everything but the layouts and templates, and in **GIFs**, **Memes** and **Stickers** it searches KLIPY. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.
+Search at the top looks through everything but the layouts, and in **GIFs**, **Memes** and **Stickers** it searches KLIPY. Paste a link to a GIF there and press <kbd>Enter</kbd> to add it.
 
 ### On the timeline
 
@@ -112,13 +112,7 @@ Click **Add to video** to put it at the playhead, or drag it onto the video. Cha
 
 ### Templates
 
-Save how a video looks once, and put it on the next one in one click. A template keeps the layout, the caption style, the hook, its camera move and your social sticker. It doesn't keep the footage, what the captions say, or your cuts.
-
-- **Save one:** open **Library** → **Templates** and click **Save this video's look**, or choose **Save as template** in the project menu. Give it the name of one you have to replace that one.
-- **Use one:** click it. The layout looks for the facecam in the new video for you, and if it finds none, the layout stays as it was. If the video has no captions yet, they get the template's style when you add them.
-- **Rename or delete one:** click **⋯** next to its name.
-
-A video that has a hook keeps its words and takes the template's style. One without gets the template's words, for you to change. **Undo** takes a whole template off again.
+Templates are coming soon: ready-made looks in the styles of popular content creators, with the layout, captions and hook done for you. You'll be able to put one on your video in one click, or save your own video's look and use it on the next one.
 
 ## Find anything
 
@@ -126,7 +120,7 @@ Click **Search** at the top of the editor, or press <kbd>⌘</kbd> <kbd>K</kbd> 
 
 - **Settings:** picking one selects a layer that has it, opens the panel it's in and points it out.
 - **Actions, panels and preferences:** split, add a text box, export, open **Transitions**, switch the theme or show the safe zone. Each shows its shortcut, or whether it's on.
-- **Effects, transitions, animations, looks, caption and text styles, hook camera moves, layouts, your templates, sound effects and emojis:** picking one uses it straight away.
+- **Effects, transitions, animations, looks, caption and text styles, hook camera moves, layouts, sound effects and emojis:** picking one uses it straight away.
 - **What's in this video:** its layers and files, and, once it has captions, the words said in it.
 
 Press <kbd>↵</kbd> to use the first result, or <kbd>↑</kbd> <kbd>↓</kbd> to choose another. With **Premiere Pro** keys, <kbd>⌘</kbd> <kbd>K</kbd> still splits, so use <kbd>⌘</kbd> <kbd>F</kbd>.
