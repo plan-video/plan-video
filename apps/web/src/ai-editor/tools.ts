@@ -25,6 +25,7 @@ import {
 
 import { createCapture } from "@/engine/capture";
 import { getDocumentEditor } from "@/engine/editor";
+import { clearEmptiedRows } from "@/engine/emptied-rows";
 import { getEditHistory } from "@/engine/history";
 import { splitAtPlayhead } from "@/engine/split";
 import { moveEntityTo, trimIn, trimOut } from "@/engine/timing";
@@ -241,7 +242,7 @@ export async function runTool(ctx: ToolContext, name: string, input: Record<stri
 
     case "delete_elements": {
       const targets = resolveAll(world, input.ids);
-      const removed = gesture(world, () => editor.remove(targets));
+      const removed = gesture(world, () => clearEmptiedRows(world, () => editor.remove(targets)));
       return { text: `Removed ${removed.length} element(s).` };
     }
 

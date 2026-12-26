@@ -32,6 +32,7 @@ import EyeOffIcon from 'lucide-solid/icons/eye-off';
 import HeadphonesIcon from 'lucide-solid/icons/headphones';
 import Volume2Icon from 'lucide-solid/icons/volume-2';
 import VolumeXIcon from 'lucide-solid/icons/volume-x';
+import { clearEmptiedRows } from '@/engine/emptied-rows';
 import { useDerived, useEditor } from '@/engine/hooks';
 import { MAX_CLIP_HEIGHT, MIN_CLIP_HEIGHT, clipMakesSound, getClipHeight, getClipFallbackName } from '@/engine/timeline';
 import { t } from '@/lib/i18n';
@@ -132,7 +133,7 @@ export function NodeLayer(props: LayerRowProps) {
     if (!(e.target as HTMLElement).closest('button')) startEditing();
   };
 
-  const handleRemove = () => editor.remove(selected() ? [...world.query(Selected)] : entity());
+  const handleRemove = () => clearEmptiedRows(world, () => editor.remove(selected() ? [...world.query(Selected)] : entity()));
 
   // The last child is drawn on top, so "front" is the end of the file and "back" the beginning.
   const handleReorder = (target: 'front' | 'back') => {

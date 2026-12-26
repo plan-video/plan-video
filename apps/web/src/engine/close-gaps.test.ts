@@ -50,7 +50,9 @@ const clip = (name: string, start: number, end: number, props: object = {}) => n
 const text = (name: string, start: number, end: number) => node('text', name, { start, end, width: 400, height: 80 }, name);
 const audio = (name: string, src: string, start: number, end: number) => node('audio', name, { src, start, end });
 
-type Child = { tag: string; props: { name: string; src?: string }; children: []; text?: string };
+const row = (name: string, ...children: Child[]): Child => ({ tag: 'sequence', props: { name }, children });
+
+type Child = { tag: string; props: { name: string; src?: string }; children: Child[]; text?: string };
 
 function project(...children: Child[]) {
 	const world = createRuntimeWorld('close-gaps');
@@ -62,7 +64,7 @@ function project(...children: Child[]) {
 	const editor = getDocumentEditor(world);
 	const [scene] = editor.insertElement(world.get(Root)!, () => renderAuthored({ tag: 'scene', props: { width: 1080, height: 1920 }, children } as unknown as AuthoredTree));
 	// What the runtime does once a layer's file has loaded.
-	const files = new Map(children.flatMap(({ props }) => (props.src ? [[props.name, find(props.src)!.id]] : [])));
+	const files = new Map(children.flatMap((child) => [child, ...child.children]).flatMap(({ props }) => (props.src ? [[props.name, find(props.src)!.id]] : [])));
 	for (const entity of getEntityTree(world, scene!)) {
 		const value = files.get(entity.get(Name)?.value ?? '');
 		if (value && !entity.has(AssetId)) entity.add(AssetId({ value }));
@@ -125,4 +127,26 @@ it('closes nothing with the switch off', async () => {
 	const { world, layer, spans } = project(clip('A', 0, 4), clip('B', 4, 10));
 	await deleting(world, layer, 'A');
 	expect(spans()).toEqual({ B: [4, 10] });
+});
+
+it('takes a row away with its last clip, in one step to undo', async () => {
+	const { world, layer } = project(clip('Whole', 0, 10), row('Facecam 1', clip('Cam A', 0, 4), clip('Cam B', 4, 10)), row('Added empty'));
+	const rows = () => ['Facecam 1', 'Cam A', 'Cam B', 'Added empty'].filter((name) => layer(name));
+	await deleting(world, layer, 'Cam A');
+	expect(rows()).toEqual(['Facecam 1', 'Cam B', 'Added empty']);
+	await deleting(world, layer, 'Cam B');
+	expect(rows()).toEqual(['Added empty']);
+
+	getEditHistory(world).undo();
+	expect(rows()).toEqual(['Facecam 1', 'Cam B', 'Added empty']);
+	getEditHistory(world).redo();
+	expect(rows()).toEqual(['Added empty']);
+});
+
+it('takes a row away when closing the gap cuts what was left in it', async () => {
+	const { world, layer } = project(clip('A', 0, 4), row('Extras', clip('B', 4, 8), text('On B', 8, 10)), clip('B2', 8, 10), clip('C', 10, 15));
+	await deleting(world, layer, 'B', 'B2');
+	expect(layer('On B')).toBeUndefined();
+	expect(layer('Extras')).toBeUndefined();
+	expect(layer('C')).toBeDefined();
 });
