@@ -9,6 +9,7 @@ import { createRoot, createSignal } from "solid-js";
 import { msg } from "@/lib/i18n";
 
 import type { SidebarTab } from "@/agent-chat/store";
+import type { GameId } from "@/lib/picture-library";
 import type { Entity } from "koota";
 
 export type EditorMode = "media" | "text" | "effects" | "audio";
@@ -32,7 +33,7 @@ const besideOf = (tab: SidebarTab): DetailsTab => {
   return mode === "audio" || tab === "color" || tab === "animate" ? "properties" : "library";
 };
 
-export type LibraryPlace = "layouts" | "templates" | "valorant" | "deadlock" | "killfeeds" | "social" | "gifs" | "memes" | "stickers" | "emojis";
+export type LibraryPlace = "layouts" | "templates" | GameId | "killfeeds" | "social" | "gifs" | "memes" | "stickers" | "emojis";
 
 /** A setting to point out in Properties: a section's title, and the label of a row in it. Both as `msg` ids. */
 export type WantedSetting = { section: string; row?: string; at: number };

@@ -3,30 +3,63 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // Pictures ready to put on a clip: reactions for any stream, and each game's characters.
-// Characters are in assets/pictures, one folder per game, each named as the picker shows it.
+// Characters are in assets/pictures, one folder per game, each named as the picker shows it. A game whose art is wide
+// also has a square close-up of each face in its tiles folder, for the picker.
 
 import { appleEmojiUrl } from "@plan.video/runtime";
 
 import { msg } from "@/lib/i18n";
 
-const valorant = import.meta.glob<string>("../../../../assets/pictures/valorant/*.webp", { eager: true, import: "default", query: "?url" });
-const deadlock = import.meta.glob<string>("../../../../assets/pictures/deadlock/*.webp", { eager: true, import: "default", query: "?url" });
+const CHARACTERS = import.meta.glob<string>("../../../../assets/pictures/*/*.webp", { eager: true, import: "default", query: "?url" });
+const TILES = import.meta.glob<string>("../../../../assets/pictures/*/tiles/*.webp", { eager: true, import: "default", query: "?url" });
 
-/** `name` is a character's own name, or for a reaction its emoji, which reads aloud in any language; `words` are what a search finds a reaction by, `thumb` a lighter copy for the picker. */
-export type LibraryPicture = { id: string; name: string; url: string; thumb?: string; emoji?: string; words?: string; group?: string };
+/** `label` is short enough for the editor's Library; `games` are its stream categories, lower case, as Twitch, Kick and YouTube name them. In the order pickers show them. */
+const GAMES = [
+  { id: "valorant", label: "Valorant", games: ["valorant"] },
+  { id: "league", label: "League", games: ["league of legends"] },
+  { id: "fortnite", label: "Fortnite", games: ["fortnite"] },
+  { id: "overwatch", label: "Overwatch", games: ["overwatch", "overwatch 2"] },
+  { id: "rivals", label: "Marvel Rivals", games: ["marvel rivals"] },
+  { id: "apex", label: "Apex Legends", games: ["apex legends"] },
+  { id: "siege", label: "Rainbow Six", games: ["rainbow six siege", "tom clancy's rainbow six siege", "tom clancy's rainbow six siege x"] },
+  { id: "dota", label: "Dota 2", games: ["dota 2"] },
+  { id: "deadlock", label: "Deadlock", games: ["deadlock"] },
+] as const;
+
+export type GameId = (typeof GAMES)[number]["id"];
+
+/** `name` is a character's own name, or for a reaction its emoji, which reads aloud in any language; `words` are what a search finds a reaction by, `thumb` a lighter copy for the picker, `headAt` how far down a square tile looks for the face, in %. */
+export type LibraryPicture = { id: string; name: string; url: string; thumb?: string; emoji?: string; words?: string; group?: string; headAt?: number };
 
 export type PictureShelf = {
-  id: "reactions" | "valorant" | "deadlock";
+  id: "reactions" | GameId;
   label: string;
-  /** Stream categories it fits, lower case, as Twitch, Kick and YouTube name them. */
-  games: string[];
+  /** Stream categories it fits, lower case. */
+  games: readonly string[];
   /** Names shown under each picture: characters' names are the same in every language. */
   labelled: boolean;
   pictures: LibraryPicture[];
 };
 
 /** Where a file's name isn't the name the game spells. */
-const NAMES: Record<string, string> = { Kayo: "KAY/O" };
+const NAMES: Record<string, string> = {
+  Kayo: "KAY/O",
+  Lucio: "Lúcio",
+  "Soldier 76": "Soldier: 76",
+  Torbjorn: "Torbjörn",
+  Capitao: "Capitão",
+  Jager: "Jäger",
+  Nokk: "Nøkk",
+  Skopos: "Skopós",
+  Tubarao: "Tubarão",
+};
+
+/** Characters with a weapon held above their head, which the top of the picture would show instead of them. */
+const HEAD_AT: Record<string, number> = {
+  "dota/Kez": 50,
+  "dota/Sand King": 100,
+  "dota/Witch Doctor": 35,
+};
 
 /** In the order the picker shows them, the ones clips reach for most first in each group. English words a search finds it by, then the emoji. */
 const REACTIONS: [group: string, pictures: [words: string, emoji: string][]][] = [
@@ -135,11 +168,12 @@ const REACTIONS: [group: string, pictures: [words: string, emoji: string][]][] =
 ];
 const fileName = (path: string) => decodeURIComponent(path.split("/").pop()!.replace(/\.webp$/, ""));
 
-function characters(id: PictureShelf["id"], files: Record<string, string>): LibraryPicture[] {
-  return Object.entries(files)
-    .map(([path, url]) => ({ id: `${id}/${fileName(path)}`, file: fileName(path), url }))
+function characters(game: GameId): LibraryPicture[] {
+  return Object.entries(CHARACTERS)
+    .filter(([path]) => path.split("/").at(-2) === game)
+    .map(([path, url]) => ({ file: fileName(path), url, thumb: TILES[path.replace(/[^/]+$/, "tiles/$&")] }))
     .sort((a, b) => a.file.localeCompare(b.file))
-    .map(({ id: key, file, url }) => ({ id: key, name: NAMES[file] ?? file, url }));
+    .map(({ file, url, thumb }) => ({ id: `${game}/${file}`, name: NAMES[file] ?? file, url, thumb, headAt: HEAD_AT[`${game}/${file}`] ?? 0 }));
 }
 
 const reactionShelf = (): LibraryPicture[] =>
@@ -147,11 +181,18 @@ const reactionShelf = (): LibraryPicture[] =>
     pictures.map(([words, emoji]) => ({ id: `reactions/${words}`, name: emoji, url: appleEmojiUrl(emoji), thumb: appleEmojiUrl(emoji, 64), emoji, words, group })),
   );
 
+export const GAME_SHELVES: (PictureShelf & { id: GameId })[] = GAMES.map((game) => ({ ...game, labelled: true, pictures: characters(game.id) }));
+
 export const PICTURE_SHELVES: PictureShelf[] = [
   { id: "reactions", label: msg("Reactions"), games: [], labelled: false, pictures: reactionShelf() },
-  { id: "valorant", label: "Valorant", games: ["valorant"], labelled: true, pictures: characters("valorant", valorant) },
-  { id: "deadlock", label: "Deadlock", games: ["deadlock"], labelled: true, pictures: characters("deadlock", deadlock) },
+  ...GAME_SHELVES,
 ];
+
+/** Fills a square tile with a character's head and shoulders, however tall the whole picture is. */
+export const headShot = (picture: LibraryPicture) => ({ "object-fit": "cover", "object-position": `50% ${picture.headAt ?? 0}%` }) as const;
+
+/** The name as people type it, without its marks: "kaisa" for Kai'Sa, "dva" for D.Va. */
+export const typedName = (picture: LibraryPicture): string => picture.id.split("/")[1]!.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** The shelf of the game the stream was in, if there's one; else the reactions. */
 export const shelfFor = (game: string | null | undefined): PictureShelf =>
@@ -159,7 +200,7 @@ export const shelfFor = (game: string | null | undefined): PictureShelf =>
 
 /** Pictures with a word in their name, or a reaction's English words or emoji, that starts with `search`, ignoring case and accents. */
 export function searchShelf(pictures: LibraryPicture[], search: string): LibraryPicture[] {
-  const plain = (text: string) => ` ${text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[\s/&.-]+/g, " ").trim()}`;
+  const plain = (text: string) => ` ${text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[\s/&.:'’-]+/g, " ").trim()}`;
   const wanted = plain(search);
-  return wanted.trim() ? pictures.filter((picture) => plain(`${picture.name} ${picture.words ?? ""}`).includes(wanted)) : pictures;
+  return wanted.trim() ? pictures.filter((picture) => plain(`${picture.name} ${picture.words ?? ""} ${typedName(picture)}`).includes(wanted)) : pictures;
 }

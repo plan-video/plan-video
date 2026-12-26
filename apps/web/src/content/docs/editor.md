@@ -41,7 +41,7 @@ Open **Library** on the left to add something ready-made. Click a picture to put
 
 - **Layouts:** **Arrange** splits the picture into gameplay and facecam, and looks for the facecam for you. See [Facecam and gameplay](#facecam-and-gameplay). **Size** has frame sizes like **Short-form 9:16** and **Square video 1:1**.
 - **Templates:** coming soon. See [Templates](#templates).
-- **Games:** Valorant and Deadlock characters, and **Killfeeds**.
+- **Games:** characters from Valorant, League of Legends, Fortnite, Overwatch, Marvel Rivals, Apex Legends, Rainbow Six Siege, Dota 2 and Deadlock, and **Killfeeds**.
 - **Social stickers:** your name with a network's logo, animated or still. See [Social stickers](#social-stickers).
 - **GIFs**, **Memes** and **Stickers** from KLIPY: what's popular now, or type in the search box to find one. Point at one to see it move. GIFs and stickers play over and over for about five seconds.
 - **Emojis**.

@@ -70,7 +70,7 @@ import { KEYMAPS, formatKeys, keymapId, setKeymap, shortcutLabel, type KeyComman
 import { PRESET_CATEGORIES } from "@/lib/layout-presets";
 import { NETWORK_PREVIEWS } from "@/lib/network-previews";
 import { klipyOn } from "@/lib/klipy";
-import { PICTURE_SHELVES } from "@/lib/picture-library";
+import { GAME_SHELVES, PICTURE_SHELVES, typedName } from "@/lib/picture-library";
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
 
@@ -200,8 +200,7 @@ const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
       ]
     : []),
   { id: "emojis", name: msg("Emojis"), also: "reactions stickers" },
-  { id: "valorant", name: "Valorant", also: "agents characters" },
-  { id: "deadlock", name: "Deadlock", also: "heroes characters" },
+  ...GAME_SHELVES.map((shelf) => ({ id: shelf.id, name: shelf.label, also: `characters heroes agents champions operators skins ${shelf.games.join(" ")}` })),
 ];
 
 /** Long enough for the panel to have drawn the layer. */
@@ -547,7 +546,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       shelf.pictures.map((picture) => {
         const emoji = shelf.id === "reactions";
         const name = picture.words ?? picture.name;
-        return entry(emoji ? "emoji" : "character", { id: picture.id, name, label: name, also: emoji ? "emoji" : shelf.label, place: emoji ? undefined : shelf.label, picture: picture.thumb ?? picture.url, run: () => void addPicture({ picture }) });
+        return entry(emoji ? "emoji" : "character", { id: picture.id, name, label: name, also: emoji ? "emoji" : `${shelf.label} ${typedName(picture)}`, place: emoji ? undefined : shelf.label, picture: picture.thumb ?? picture.url, run: () => void addPicture({ picture }) });
       }),
     ),
   ];

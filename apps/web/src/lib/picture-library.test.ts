@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { PICTURE_SHELVES, searchShelf, shelfFor } from "./picture-library";
+import { GAME_SHELVES, PICTURE_SHELVES, searchShelf, shelfFor } from "./picture-library";
 
 const shelf = (id: string) => PICTURE_SHELVES.find((entry) => entry.id === id)!;
 
@@ -12,6 +12,9 @@ describe("picture library", () => {
   it("opens on the stream's game, whatever the platform calls it, and on reactions otherwise", () => {
     expect(shelfFor("VALORANT").id).toBe("valorant");
     expect(shelfFor(" Deadlock ").id).toBe("deadlock");
+    expect(shelfFor("League of Legends").id).toBe("league");
+    expect(shelfFor("Overwatch 2").id).toBe("overwatch");
+    expect(shelfFor("Tom Clancy's Rainbow Six Siege X").id).toBe("siege");
     expect(shelfFor("Just Chatting").id).toBe("reactions");
     expect(shelfFor(null).id).toBe("reactions");
   });
@@ -20,6 +23,22 @@ describe("picture library", () => {
     expect(searchShelf(shelf("valorant").pictures, "kay").map((picture) => picture.name)).toEqual(["KAY/O"]);
     expect(searchShelf(shelf("deadlock").pictures, "KRILL").map((picture) => picture.name)).toEqual(["Mo & Krill"]);
     expect(searchShelf(shelf("deadlock").pictures, "  ")).toHaveLength(shelf("deadlock").pictures.length);
+  });
+
+  it("finds characters typed without the marks in their name", () => {
+    const found = (id: string, search: string) => searchShelf(shelf(id).pictures, search).map((picture) => picture.name);
+    expect(found("league", "kaisa")).toEqual(["Kai'Sa"]);
+    expect(found("league", "Kai'Sa")).toEqual(["Kai'Sa"]);
+    expect(found("overwatch", "dva")).toEqual(["D.Va"]);
+    expect(found("overwatch", "soldier: 76")).toEqual(["Soldier: 76"]);
+    expect(found("siege", "nokk")).toEqual(["Nøkk"]);
+  });
+
+  it("has characters for every game, each its own picture", () => {
+    for (const game of GAME_SHELVES) expect(game.pictures.length, game.label).toBeGreaterThan(20);
+    const ids = GAME_SHELVES.flatMap((game) => game.pictures.map((picture) => picture.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(shelf("league").pictures.filter((picture) => !picture.thumb)).toEqual([]);
   });
 
   it("names each reaction by its emoji, so it reads aloud in any language", () => {

@@ -41,7 +41,7 @@ import { gifLink, type GifLink } from "@/lib/gif-links";
 import { msg, t } from "@/lib/i18n";
 import { klipyFile, klipyOn, klipyUsed, type KlipyItem, type KlipyKind } from "@/lib/klipy";
 import { playEnter, playTabEnter } from "@/lib/motion";
-import { PICTURE_SHELVES, searchShelf, type LibraryPicture } from "@/lib/picture-library";
+import { GAME_SHELVES, PICTURE_SHELVES, headShot, searchShelf, type LibraryPicture } from "@/lib/picture-library";
 import { SOCIAL_STICKERS, STICKER_NETWORKS } from "@/lib/social-stickers";
 
 import { libraryPlace, openLibrary, type LibraryPlace } from "./editor-view";
@@ -66,8 +66,7 @@ const PLACES: Branch[] = [
     label: msg("Games"),
     icon: GamepadIcon,
     places: [
-      { id: "valorant", label: "Valorant" },
-      { id: "deadlock", label: "Deadlock" },
+      ...GAME_SHELVES.map(({ id, label }) => ({ id, label })),
       { id: "killfeeds", label: msg("Killfeeds") },
     ],
   },
@@ -205,7 +204,7 @@ export function Library() {
     return {
       killfeeds: extensions.filter((extension) => KILLFEEDS.includes(extension)),
       chats: extensions.filter(isChat),
-      characters: searchShelf([...picturesOf("valorant"), ...picturesOf("deadlock")], wanted),
+      characters: searchShelf(GAME_SHELVES.flatMap((shelf) => shelf.pictures), wanted),
       emojis: searchShelf(picturesOf("reactions"), wanted),
       social: socialFound(wanted),
     };
@@ -242,8 +241,8 @@ export function Library() {
                     <Match when={libraryPlace() === "templates"}>
                       <Shelf>{templatesOn ? <ProjectTemplates /> : <TemplatesSoon />}</Shelf>
                     </Match>
-                    <Match when={libraryPlace() === "valorant" || libraryPlace() === "deadlock"}>
-                      <Shelf><PictureTiles character pictures={picturesOf(libraryPlace() as "valorant" | "deadlock")} onAdd={add} /></Shelf>
+                    <Match when={GAME_SHELVES.find((shelf) => shelf.id === libraryPlace())}>
+                      {(shelf) => <Shelf><PictureTiles character pictures={shelf().pictures} onAdd={add} /></Shelf>}
                     </Match>
                     <Match when={libraryPlace() === "killfeeds"}>
                       <Shelf><KillfeedRows extensions={KILLFEEDS} /></Shelf>
@@ -514,7 +513,7 @@ function PictureTiles(props: { pictures: LibraryPicture[]; character?: boolean; 
               }}
               onClick={() => void props.onAdd({ picture })}
             >
-              <TilePicture src={picture.thumb ?? picture.url} />
+              <TilePicture src={picture.thumb ?? picture.url} style={props.character ? headShot(picture) : undefined} />
             </button>
           )}
         </For>
@@ -527,7 +526,7 @@ function PictureTiles(props: { pictures: LibraryPicture[]; character?: boolean; 
 }
 
 /** Fades in once loaded, unless the browser already has it. */
-function TilePicture(props: { src: string }) {
+function TilePicture(props: { src: string; style?: JSX.CSSProperties }) {
   let image!: HTMLImageElement;
   const [ready, setReady] = createSignal(false);
   onMount(() => image.complete && setReady(true));
@@ -539,6 +538,7 @@ function TilePicture(props: { src: string }) {
       decoding="async"
       draggable={false}
       class="size-full object-contain transition-opacity duration-200 motion-reduce:transition-none"
+      style={props.style}
       classList={{ "opacity-0": !ready() }}
       onLoad={() => setReady(true)}
       onError={() => setReady(true)}

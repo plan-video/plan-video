@@ -9,14 +9,15 @@ import { For, Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { FieldGroup, Segmented, fieldControl } from "@/components/publish/controls";
+import { FieldGroup, fieldControl } from "@/components/publish/controls";
+import { ChoiceSelect } from "@/components/publish/repeat-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { newImageId, readImage, type ClipEdit, type ClipImage } from "@/lib/clip-studio";
 import { gifLink, type GifLink } from "@/lib/gif-links";
 import { HOOK_PICTURES } from "@/lib/post-builder";
 import { t } from "@/lib/i18n";
-import { PICTURE_SHELVES, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
+import { PICTURE_SHELVES, headShot, searchShelf, shelfFor, type LibraryPicture, type PictureShelf } from "@/lib/picture-library";
 import { supabase } from "@/lib/supabase";
 
 import { readMoving } from "./moving-pictures";
@@ -180,11 +181,13 @@ export function PictureLibrary(props: { game?: string | null; still?: boolean; p
     />
   );
   const shelves = (
-    <Segmented
-      options={PICTURE_SHELVES.map((entry) => ({ id: entry.id, label: entry.id === "reactions" ? t(entry.label) : entry.label }))}
+    <ChoiceSelect
+      label={t("Library")}
+      class={props.panel ? "w-full" : "w-40"}
+      options={PICTURE_SHELVES}
       value={shelf()}
       onChange={(id) => {
-        setShelf(id);
+        setShelf(id as PictureShelf["id"]);
         setSearch("");
       }}
     />
@@ -258,8 +261,8 @@ export function PictureLibrary(props: { game?: string | null; still?: boolean; p
                         alt=""
                         loading="lazy"
                         decoding="async"
-                        class="size-full"
-                        classList={{ "object-cover object-top": current().labelled, "object-contain": !current().labelled }}
+                        class="size-full object-contain"
+                        style={current().labelled ? headShot(picture) : undefined}
                       />
                     </span>
                     <Show when={current().labelled && !props.panel}>
