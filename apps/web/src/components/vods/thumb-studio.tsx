@@ -53,8 +53,35 @@ export function ThumbEditor(props: EditorProps): JSX.Element {
   );
 }
 
+type DesignEntry = { id: string; design: VodThumb };
+
+/** A channel's designs, each drawn for the video, to pick one from. */
+export function DesignGrid(props: { designs: DesignEntry[]; current: string | null; input: ThumbInput; onPick(entry: DesignEntry): void; class?: string; children?: JSX.Element }): JSX.Element {
+  return (
+    <div class={cx("grid gap-x-2 gap-y-2.5", props.class)}>
+      <For each={props.designs}>
+        {(entry) => (
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <button
+              type="button"
+              aria-label={designName(entry.design)}
+              aria-pressed={props.current === entry.id}
+              class={cx(CELL, "aspect-video w-full", props.current === entry.id && PICKED)}
+              onClick={() => props.onPick(entry)}
+            >
+              <ThumbnailPreview design={entry.design} input={props.input} class="pointer-events-none block size-full rounded-none" />
+            </button>
+            <span class="truncate text-center text-[10px] leading-4 text-muted-foreground">{designName(entry.design)}</span>
+          </div>
+        )}
+      </For>
+      {props.children}
+    </div>
+  );
+}
+
 /** A thumbnail editor with the channel's designs (see designsOf) to switch between at the top of its left panel: `onSwitch` opens another one, or without it this thumbnail takes it on. */
-export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: string; design: VodThumb }[]; onSwitch?(id: string): void }): JSX.Element {
+export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: DesignEntry[]; onSwitch?(id: string): void }): JSX.Element {
   const current = () => designIdOf(props.design);
   return (
     <ThumbEditor
@@ -63,23 +90,13 @@ export function ThumbStudio(props: Omit<EditorProps, "top"> & { designs: { id: s
         <Show when={props.designs.length > 1}>
           <div class={SECTION}>
             <span class={LABEL}>{t("Template")}</span>
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-x-2 gap-y-2.5">
-              <For each={props.designs}>
-                {(entry) => (
-                  <div class="flex min-w-0 flex-col gap-1.5">
-                    <button
-                      type="button"
-                      aria-pressed={current() === entry.id}
-                      class={cx(CELL, "aspect-video w-full", current() === entry.id && PICKED)}
-                      onClick={() => current() !== entry.id && (props.onSwitch ? props.onSwitch(entry.id) : props.onChange(entry.design))}
-                    >
-                      <ThumbnailPreview design={entry.design} input={props.input} class="pointer-events-none block size-full rounded-none" />
-                    </button>
-                    <span class="truncate text-center text-[10px] leading-4 text-muted-foreground">{designName(entry.design)}</span>
-                  </div>
-                )}
-              </For>
-            </div>
+            <DesignGrid
+              class="grid-cols-[repeat(auto-fill,minmax(68px,1fr))]"
+              designs={props.designs}
+              current={current()}
+              input={props.input}
+              onPick={(entry) => current() !== entry.id && (props.onSwitch ? props.onSwitch(entry.id) : props.onChange(entry.design))}
+            />
           </div>
         </Show>
       }
