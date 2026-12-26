@@ -1442,8 +1442,8 @@ function resetDay() {
 
 function StartTrialLink(props: { trial: boolean }) {
   return (
-    <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
-      {props.trial ? t("Start a free trial") : t("Upgrade to {plan}", { plan: t("Creator") })}
+    <button type="button" class="text-left text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
+      {props.trial ? t("Start a free trial") : t("Upgrade to find more clips")}
     </button>
   );
 }

@@ -16,10 +16,11 @@ export type Site = {
   LoginPanel: Component & { preload: () => Promise<unknown> };
   SiteScrollbar: Component;
   /**
-   * Finished clips drifting by, for the editor tour's welcome. `leaving`: they part and go off both sides, and with a place in `landing` (on the screen, asked every frame) the middle one flies there, as `onFly` hears.
+   * Finished clips drifting by, for the editor tour's welcome. `leaving`: they part and go off both sides, and with a place in `landing` (on the screen, asked every frame) the row first rolls on to the project's own video, which flies there, as `onFly` hears, with the ms until it leaves the row.
+   * `own`: asked once as it leaves, takes that video out of the preview.
    * `onPart` hears where the gap's two sides are, as shares of the wall's width, and how much to show through it, 0 to 1. `onUnavailable`: the browser can't draw them.
    */
-  ClipWall: Component<{ light: boolean; leaving?: boolean; landing?: () => ScreenRect | null; onFly?: () => void; onPart?: (left: number, right: number, shown: number) => void; class?: string; onUnavailable?: () => void }>;
+  ClipWall: Component<{ light: boolean; leaving?: boolean; landing?: () => ScreenRect | null; own?: () => OwnVideo | null; onFly?: (after: number) => void; onPart?: (left: number, right: number, shown: number) => void; class?: string; onUnavailable?: () => void }>;
   /** Once the page the HTML drew a hero for won't show. */
   removeHeroShell: (unless?: string) => void;
   /** For the dot on the Assistant's corner button. */
@@ -29,6 +30,9 @@ export type Site = {
 };
 
 export type ScreenRect = { x: number; y: number; width: number; height: number };
+
+/** The video in the preview as a picture, with its place there empty until it's put back. */
+export type OwnVideo = { picture: HTMLCanvasElement; putBack: () => void };
 
 export type ChangelogNote = {
   id: string;

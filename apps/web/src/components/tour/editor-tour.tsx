@@ -33,6 +33,7 @@ import { TourWelcome } from "./tour-welcome";
 import { store } from "@/init";
 
 import type { Entity, World } from "koota";
+import type { OwnVideo } from "@/lib/site";
 import type { SidebarTab } from "@/agent-chat/store";
 import type { TourSample } from "./tour-sample";
 
@@ -206,13 +207,13 @@ export function EditorTour() {
   let welcomeScreen: HTMLDivElement | undefined;
   let before: { tab: SidebarTab; selection: Entity[] } | null = null;
   let primaryButton: HTMLButtonElement | undefined;
-  /** The welcome was left to take the tour, not skipped. */
-  let starts = false;
+  /** The welcome was left to take the tour, not skipped, and the project has a clip of its own to fly home. */
+  let flies = false;
 
-  /** Where the welcome's clip lands: measured as it flies, as the preview can still be taking its size. */
+  /** Where that clip lands: measured as it flies, as the preview can still be taking its size. */
   const videoOnScreen = (): Rect | null => {
     const canvas = document.querySelector<HTMLElement>('[data-tour="canvas"]');
-    const video = starts && canvas?.offsetWidth ? videoInView(world) : null;
+    const video = flies && canvas?.offsetWidth ? videoInView(world) : null;
     if (!canvas || !video) return null;
     const { x, y, width } = canvas.getBoundingClientRect();
     const scale = width / canvas.offsetWidth;
@@ -222,6 +223,24 @@ export function EditorTour() {
   const projectClip = () => {
     const frame = findFrame(world);
     return frame && findClip(world, frame);
+  };
+
+  /** The project's own video, for the welcome to fly home: nothing else should land on top of it. */
+  const takeVideo = (): OwnVideo | null => {
+    const preview = document.querySelector<HTMLElement>('[data-tour="canvas"]')?.firstElementChild;
+    const at = videoOnScreen();
+    if (!preview || !at) return null;
+    const ratio = window.devicePixelRatio || 1;
+    const picture = Object.assign(document.createElement("canvas"), { width: Math.round(at.width * ratio), height: Math.round(at.height * ratio) });
+    const pen = picture.getContext("2d")!;
+    pen.scale(picture.width / at.width, picture.height / at.height);
+    // The preview can be more than one canvas, on top of each other.
+    for (const layer of preview.querySelectorAll("canvas")) {
+      const { x, y, width, height } = layer.getBoundingClientRect();
+      if (width && height && layer.width && layer.height) pen.drawImage(layer, x - at.x, y - at.y, width, height);
+    }
+    const emptied = preview.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "forwards" });
+    return { picture, putBack: () => emptied.cancel() };
   };
 
   // Settled as the steps begin: the sample would make an empty project look like it has a clip.
@@ -285,7 +304,8 @@ export function EditorTour() {
   const next = () => {
     const state = tour();
     if (state === "welcome") {
-      starts = true;
+      flies = !!projectClip();
+      setSeen(true);
       setTour(0);
     }
     else if (typeof state === "number") {
@@ -388,7 +408,7 @@ export function EditorTour() {
 
   createEffect(() => {
     if (tour() !== "welcome") return;
-    starts = false;
+    flies = false;
     setWelcome(true);
   });
 
@@ -535,7 +555,7 @@ export function EditorTour() {
       </Show>
       <Show when={welcome()}>
         <Portal>
-          <TourWelcome ref={(element) => (welcomeScreen = element)} leaving={arriving()} landing={videoOnScreen} onLeft={() => setWelcome(false)} onStart={next} onSkip={close} />
+          <TourWelcome ref={(element) => (welcomeScreen = element)} leaving={arriving()} landing={videoOnScreen} own={takeVideo} onLeft={() => setWelcome(false)} onStart={next} onSkip={close} />
         </Portal>
       </Show>
     </>
