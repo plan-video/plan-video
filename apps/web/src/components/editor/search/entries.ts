@@ -75,7 +75,7 @@ import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
 
 import { LAYOUT_PRESET_IDS, type HideablePanel } from "../dock-layout";
-import { EDITOR_MODES, askToExport, askToRecord, clearWantedSetting, libraryPlace, openLibrary, showDetails, showSetting, wantedSetting, type LibraryPlace } from "../editor-view";
+import { EDITOR_MODES, askToExport, askToRecord, clearWantedSetting, libraryPlace, openLibrary, setExportMore, showDetails, showSetting, wantedSetting, type LibraryPlace } from "../editor-view";
 import { PRESET_LABELS, askToSaveLayout, useResetLayout } from "../layout-menu";
 import { useAddItem } from "../library";
 import { useSchedulePost } from "../schedule-post-button";
@@ -353,12 +353,13 @@ export function useSearchEntries(openKeybinds: () => void) {
       }),
     ),
     ...EXPORT_SETTINGS.map((setting) =>
-      entry("setting", { id: `export/${setting.name}`, name: setting.name, also: `export download ${setting.also}`, place: t("Export"), run: () => exportVideo(setting.name) }),
+      entry("setting", { id: `export/${setting.name}`, name: setting.name, also: `export download ${setting.also}`, place: t("Export"), run: () => exportVideo(setting.row ?? setting.name) }),
     ),
   ];
 
   const exportVideo = (row?: string) => {
     if (!layout.uiVisible()) layout.toggleUI();
+    if (row) setExportMore(true);
     requestAnimationFrame(() => {
       askToExport();
       if (row) requestAnimationFrame(() => pointOutLabel(document.querySelector("[data-slot=floating-inspector]"), t(row)));

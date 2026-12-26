@@ -101,11 +101,11 @@ export const SETTINGS: SettingEntry[] = [
 ];
 
 /** In the window the Export button opens. */
-export const EXPORT_SETTINGS: { name: string; also: string }[] = [
+export const EXPORT_SETTINGS: { name: string; also: string; /** Its label there, where that isn't its name. */ row?: string }[] = [
   { name: msg("Resolution"), also: "4k 1080p 1440p 720p quality hd size" },
   { name: msg("Bitrate"), also: "quality file size mbps" },
   { name: msg("Frame rate"), also: "fps 60fps 30fps smooth" },
-  { name: msg("Codec"), also: "h264 hevc h265 av1 vp9" },
+  { name: msg("Codec"), also: "h264 hevc h265 av1 vp9", row: msg("Video") },
   { name: msg("Format"), also: "mp4 mov webm wav audio only file type" },
   { name: msg("Sample rate"), also: "audio khz" },
 ];

@@ -46,8 +46,9 @@ const root = createRoot(() => {
   const [wanted, setWanted] = createSignal<WantedSetting | null>(null);
   const [searching, setSearching] = createSignal(false);
   const [exportAsked, setExportAsked] = createSignal(0);
+  const [exportMore, setExportMore] = createSignal(false);
   const [recordAsked, setRecordAsked] = createSignal(0);
-  return { details, setDetails, place, setPlace, asked, setAsked, wanted, setWanted, searching, setSearching, exportAsked, setExportAsked, recordAsked, setRecordAsked };
+  return { details, setDetails, place, setPlace, asked, setAsked, wanted, setWanted, searching, setSearching, exportAsked, setExportAsked, exportMore, setExportMore, recordAsked, setRecordAsked };
 });
 
 export const detailsTab = root.details;
@@ -93,6 +94,9 @@ export const setEditorSearchOpen = (open: boolean): void => void root.setSearchi
 /** Each counts up when something other than its own button asks for it. */
 export const exportAsked = root.exportAsked;
 export const askToExport = (): void => void root.setExportAsked((count) => count + 1);
+/** Whether Export shows more than its quality. */
+export const exportMore = root.exportMore;
+export const setExportMore = root.setExportMore;
 export const recordAsked = root.recordAsked;
 export const askToRecord = (): void => void root.setRecordAsked((count) => count + 1);
 

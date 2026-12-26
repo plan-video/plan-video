@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { A } from "@solidjs/router";
-import { Show, children, createMemo, createResource } from "solid-js";
+import { Show, createMemo, createResource } from "solid-js";
+import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import RotateCcwIcon from "lucide-solid/icons/rotate-ccw";
 import { canEncodeVideo } from "mediabunny";
 import { computeOutputSize } from "@plan.video/encoder";
@@ -14,7 +14,7 @@ import {
   FloatingInspector,
   FloatingInspectorContent,
   FloatingInspectorHeader,
-  FloatingInspectorSeparator,
+  FloatingInspectorTitle,
 } from "@/components/ui/floating-inspector";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -26,9 +26,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch, SwitchControl, SwitchInput, SwitchThumb } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
 import { SliderInput } from "@/components/ui/slider-input";
-import { formatBytes, formatDuration } from "@/utils/formatters";
+import { formatBytes } from "@/utils/formatters";
 import { settled } from "@/utils/signal";
 import { useTrait, useWorld } from "@plan.video/koota-solid";
 import { Computed, FrameRate, Source } from "@plan.video/runtime";
@@ -36,12 +35,13 @@ import { useDerived } from "@/engine/hooks";
 import { useProjectConfig } from "@/engine/project-config";
 import { useExport } from "@/context/export";
 import { useProject } from "@/context/project";
+import { exportMore, setExportMore } from "@/components/editor/editor-view";
 import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { NOT_POSTABLE, postableExport } from "@/lib/social-media";
-import { dashboardRoute } from "@/hooks/use-project-route";
-import { inGuestMode } from "@/lib/guest";
+import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
-import { allowedExport, canExportAt, exportCapped } from "@/lib/paid-tools";
+import { offerCleanExports, offerSharperExports } from "@/lib/watermark";
+import { allowedExport, canExportAt, downloadsMarked } from "@/lib/paid-tools";
 import {
   DEFAULT_EXPORT_TEMPLATE_ID,
   TEMPLATE_BY_ID,
@@ -68,9 +68,11 @@ type ResolutionOption = {
   locked: boolean;
 };
 
+const quality = (resolution: number) => (resolution >= 2160 ? "4K" : `${resolution}p`);
+
 function resolutionTag(option: ResolutionOption): string {
   if (option.locked) return t("Paid plans");
-  return option.native ? t("Original") : `${option.resolution}p`;
+  return option.native ? t("Original") : quality(option.resolution);
 }
 
 function resolutionLabel(option: ResolutionOption | null | undefined): string {
@@ -170,7 +172,8 @@ function useSceneExport(entity: () => Entity) {
 
   const applyTemplate = (id: string) => {
     const next = templateSettings(id);
-    if (next) write(next);
+    // The frame rate is picked beside it, and no preset has one of its own.
+    if (next) write({ ...next, video: { ...next.video, fps: effective().video?.fps } });
   };
 
   const patchSettings = (patch: ExportConfig) => {
@@ -210,7 +213,6 @@ function useSceneExport(entity: () => Entity) {
     selectedResolution,
     exportSupported,
     exporting,
-    durationInSeconds,
     estimatedFileSize,
     applyTemplate,
     patchSettings,
@@ -237,340 +239,241 @@ function ExportActions(props: { scene: SceneExport; onClick?: () => void }) {
   };
   const scheduleBlocked = () => (!props.scene.exportSupported() ? unsupported() : !props.scene.postable() ? t(NOT_POSTABLE) : null);
 
+  const marked = () => downloadsMarked() && props.scene.effective().video?.enabled !== false;
+
   return (
     <div class="flex flex-col gap-2">
-      <Tooltip disabled={props.scene.exportSupported()}>
-        <TooltipTrigger as="div" class="w-full">
-          <Button variant="secondary" class="w-full" onClick={run(props.scene.runExport)} disabled={props.scene.exporting() || !props.scene.exportSupported()}>
-            {t("Save to computer")}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent class="max-w-64">{unsupported()}</TooltipContent>
-      </Tooltip>
       <Tooltip disabled={!scheduleBlocked()}>
         <TooltipTrigger as="div" class="w-full">
-          <Button class="w-full" onClick={run(props.scene.schedule)} disabled={props.scene.exporting() || !!scheduleBlocked()}>
+          <Button class={ACTION} onClick={run(props.scene.schedule)} disabled={props.scene.exporting() || !!scheduleBlocked()}>
             {t("Schedule post")}
+            <Show when={marked()}>
+              <span class={ACTION_NOTE}>{t("No watermark")}</span>
+            </Show>
           </Button>
         </TooltipTrigger>
         <TooltipContent class="max-w-64">{scheduleBlocked()}</TooltipContent>
       </Tooltip>
+      <Tooltip disabled={props.scene.exportSupported()}>
+        <TooltipTrigger as="div" class="w-full">
+          <Button variant="secondary" class={ACTION} onClick={run(props.scene.runExport)} disabled={props.scene.exporting() || !props.scene.exportSupported()}>
+            {t("Save to computer")}
+            <span class={ACTION_NOTE}>{formatBytes(props.scene.estimatedFileSize())}</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent class="max-w-64">{unsupported()}</TooltipContent>
+      </Tooltip>
       <Tooltip>
-        <TooltipTrigger as={Button} variant="ghost" class="w-full text-muted-foreground" onClick={run(props.scene.runTimelineExport)} disabled={props.scene.exporting()}>
+        <TooltipTrigger as={Button} variant="secondary" class={ACTION} onClick={run(props.scene.runTimelineExport)} disabled={props.scene.exporting()}>
           {t("Open in Premiere Pro or Resolve")}
         </TooltipTrigger>
         <TooltipContent class="max-w-64">{t("Saves a timeline file with the clips' media, to keep editing in another app.")}</TooltipContent>
       </Tooltip>
+      <Show when={marked()}>
+        <p class="pt-1 text-center text-xxs leading-4 text-balance text-muted-foreground">
+          {t("Saved videos have a watermark.")}{" "}
+          <button type="button" class="rounded-[2px] text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={run(offerCleanExports)}>
+            {t("Remove it")}
+          </button>
+        </p>
+      </Show>
     </div>
   );
 }
 
+const ACTION = "h-9 w-full justify-between gap-3 px-3";
+const ACTION_NOTE = "shrink-0 font-normal opacity-75 tabular-nums";
+const LABEL = "w-20";
+
+/** Export's settings, then what to do with the video. */
 export function ExportSettingsDialog(props: { scene: Entity; anchorRef: HTMLElement | undefined; onClose: () => void }) {
   const scene = useSceneExport(() => props.scene);
-
-  return (
-    <ExportInspector
-      settings={scene.effective()}
-      resolutionOptions={scene.resolutionOptions()}
-      selectedResolution={scene.selectedResolution()}
-      anchorRef={props.anchorRef}
-      onClose={props.onClose}
-      onSelectTemplate={scene.applyTemplate}
-      onPatch={scene.patchSettings}
-      onReset={scene.settings() ? scene.reset : undefined}
-      footer={
-        <div class="flex flex-col gap-2">
-          <div class="flex justify-between items-center h-5 px-2">
-            <span class="text-base text-muted-foreground">
-              {t("Duration {duration}", { duration: formatDuration(scene.durationInSeconds()) })}
-            </span>
-            <span class="text-base text-muted-foreground">
-              {t("File size {size}", { size: formatBytes(scene.estimatedFileSize()) })}
-            </span>
-          </div>
-          <ExportActions scene={scene} onClick={props.onClose} />
-        </div>
-      }
-    />
-  );
-}
-
-type ExportInspectorProps = {
-  settings: ProjectExportConfig;
-  resolutionOptions: ResolutionOption[];
-  selectedResolution: ResolutionOption | null;
-  anchorRef: HTMLElement | undefined;
-  onClose: () => void;
-  onSelectTemplate: (id: string) => void;
-  onPatch: (patch: ExportConfig) => void;
-  onReset?: () => void;
-  footer?: JSX.Element;
-};
-
-const templateLocked = (id: string) => !canExportAt(TEMPLATE_BY_ID.get(id)?.video?.resolution ?? 0);
-
-function ExportInspector(props: ExportInspectorProps) {
-  const config = () => props.settings;
-  const templateId = () => {
-    const id = props.settings.template ?? "";
-    return templateLocked(id) ? "" : id;
+  const config = scene.effective;
+  const write = scene.patchSettings;
+  const noVideo = () => config().video?.enabled === false;
+  const noAudio = () => config().audio?.enabled === false;
+  /** The preset while the file is still its kind and size. */
+  const preset = () => {
+    const template = TEMPLATE_BY_ID.get(config().template ?? "");
+    const same = template?.format === config().format && template?.video?.resolution === config().video?.resolution;
+    return same ? template : undefined;
   };
-
-  const write = props.onPatch;
-  // Resolved once: a JSX prop is built anew on every read.
-  const footer = children(() => props.footer);
+  const offer = () => {
+    props.onClose();
+    offerSharperExports();
+  };
 
   return (
     <FloatingInspector open below anchorRef={props.anchorRef} width={288}>
-      <FloatingInspectorHeader class="items-center justify-between px-2">
-        <Select
-          value={templateId()}
-          options={Array.from(TEMPLATE_BY_ID.keys())}
-          optionDisabled={templateLocked}
-          onChange={(value) => value && props.onSelectTemplate(value)}
-          itemComponent={(itemProps) => {
-            const template = TEMPLATE_BY_ID.get(itemProps.item.rawValue);
-            return <SelectItem item={itemProps.item}>{template?.name}</SelectItem>;
-          }}
-        >
-          <SelectTrigger>
-            <SelectValue>
-              {TEMPLATE_BY_ID.get(templateId())?.name ?? t("Custom")}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPortal>
-            <SelectContent />
-          </SelectPortal>
-        </Select>
+      <FloatingInspectorHeader class="h-12 justify-between pr-2 pl-4">
+        <FloatingInspectorTitle class="font-medium">{t("Export")}</FloatingInspectorTitle>
         <div class="flex items-center">
-          <Show when={props.onReset}>
-            {(reset) => (
-              <Tooltip>
-                <TooltipTrigger
-                  as={Button}
-                  size="icon"
-                  variant="ghost"
-                  class="text-muted-foreground"
-                  onClick={() => reset()()}
-                >
-                  <RotateCcwIcon class="size-3.5" stroke-width={2} />
-                </TooltipTrigger>
-                <TooltipContent>{t("Reset to default")}</TooltipContent>
-              </Tooltip>
-            )}
+          <Show when={scene.settings()}>
+            <Tooltip>
+              <TooltipTrigger as={Button} size="icon" variant="ghost" class="text-muted-foreground" aria-label={t("Reset to default")} onClick={() => scene.reset()}>
+                <RotateCcwIcon class="size-3.5" stroke-width={2} />
+              </TooltipTrigger>
+              <TooltipContent>{t("Reset to default")}</TooltipContent>
+            </Tooltip>
           </Show>
-          <Tooltip>
-            <TooltipTrigger
-              as={Button}
-              size="icon"
-              variant="ghost"
-              class="text-muted-foreground"
-              onClick={() => props.onClose()}
-            >
-              <Icon name="close-remove" />
-            </TooltipTrigger>
-            <TooltipContent>{t("Close")}</TooltipContent>
-          </Tooltip>
+          <Button size="icon" variant="ghost" class="text-muted-foreground" aria-label={t("Close")} onClick={() => props.onClose()}>
+            <Icon name="close-remove" />
+          </Button>
         </div>
       </FloatingInspectorHeader>
-      <FloatingInspectorSeparator />
-      <FloatingInspectorContent class="p-4">
-        <div class="flex flex-col gap-2">
-          <ControlRow labelClass="w-20" label={t("Video")}>
-            <Switch
-              checked={config().video?.enabled != false}
-              onChange={(checked) => write({ video: { enabled: checked } })}
-            >
-              <SwitchInput />
-              <SwitchControl variant="compact">
-                <SwitchThumb variant="compact" />
-              </SwitchControl>
-            </Switch>
-          </ControlRow>
-          <div
-            class="flex flex-col gap-2 transition-opacity"
-            classList={{
-              "opacity-50": config().video?.enabled == false,
-              "pointer-events-none": config().video?.enabled == false,
+      <FloatingInspectorContent class="flex flex-col gap-2 px-4 pt-0 pb-4">
+        <ControlRow labelClass={LABEL} label={t("Quality")}>
+          <Select
+            value={preset()?.id ?? ""}
+            placeholder={t("Custom")}
+            options={TEMPLATE_IDS}
+            optionTextValue={(id) => TEMPLATE_BY_ID.get(id)?.name ?? ""}
+            onChange={(id) => id && (templateLocked(id) ? offer() : scene.applyTemplate(id))}
+            itemComponent={(itemProps) => {
+              const id = itemProps.item.rawValue;
+              const template = TEMPLATE_BY_ID.get(id);
+              return (
+                <SelectItem item={itemProps.item}>
+                  <Tagged tag={templateLocked(id) ? t("Paid plans") : quality(template?.video?.resolution ?? 0)}>{template?.name}</Tagged>
+                </SelectItem>
+              );
             }}
           >
-            <ControlRow labelClass="w-20" label={t("Resolution")}>
-              <Select<ResolutionOption>
-                value={props.selectedResolution ?? undefined}
-                options={props.resolutionOptions}
-                optionValue="resolution"
-                optionTextValue={resolutionLabel}
-                optionDisabled="locked"
-                onChange={(value) => value && write({ video: { resolution: value.resolution } })}
-                itemComponent={(itemProps) => {
-                  const option = itemProps.item.rawValue;
-                  return (
-                    <SelectItem item={itemProps.item}>
-                      <div class="flex min-w-0 flex-1 items-center">
-                        <span>{option.width}×{option.height}</span>
-                        <span class="ml-auto pl-3 text-xxs text-muted-foreground group-[[data-highlighted]]:text-[inherit]">
-                          {resolutionTag(option)}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  );
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue<ResolutionOption>>
-                    <Show when={props.selectedResolution}>
-                      {(selected) => (
-                        <>
-                          <span>{selected().width}×{selected().height}</span>
-                          <span class="ml-auto text-xxs text-muted-foreground">
-                            {resolutionTag(selected())}
-                          </span>
-                        </>
-                      )}
-                    </Show>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
-            <Show when={exportCapped()}>
-              <p class="text-xxs leading-4 text-muted-foreground">
-                {t("Exports above 1080p come with a paid plan.")}{" "}
-                <Show when={!inGuestMode()}>
-                  <A href={dashboardRoute("billing")} class="text-foreground underline underline-offset-2">
-                    {t("See plans")}
-                  </A>
-                </Show>
-              </p>
-            </Show>
-            <ControlRow labelClass="w-20" label={t("Bitrate")}>
-              <SliderInput
-                value={(config().video?.bitrate ?? 10e6) / 1e6}
-                onChange={(value) => write({ video: { bitrate: value * 1e6 } })}
-                min={0.1}
-                max={120}
-                step={1}
-              />
-            </ControlRow>
-            <ControlRow labelClass="w-20" label={t("Codec")}>
-              <Select
-                value={config().video?.codec ?? "avc"}
-                options={codecsFor(config().format).video}
-                onChange={(value) => value && write({ video: { codec: value } })}
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{itemProps.item.rawValue.toUpperCase()}</SelectItem>
-                )}
-              >
-                <SelectTrigger>
-                  <SelectValue>{(config().video?.codec ?? "avc").toUpperCase()}</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
-            <ControlRow labelClass="w-20" label={t("Format")}>
-              <Select
-                value={config().format ?? "mp4"}
-                options={[...VIDEO_FORMAT_OPTIONS]}
-                onChange={(value) => value && write({ format: value })}
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{itemProps.item.rawValue.toUpperCase()}</SelectItem>
-                )}
-              >
-                <SelectTrigger>
-                  <SelectValue>{(config().format ?? "mp4").toUpperCase()}</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
-            <ControlRow labelClass="w-20" label={t("Frame rate")}>
-              <Select
-                value={config().video?.fps ?? 30}
-                options={[...FRAME_RATE_OPTIONS]}
-                onChange={(value) => value && write({ video: { fps: value } })}
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{itemProps.item.rawValue} FPS</SelectItem>
-                )}
-              >
-                <SelectTrigger>
-                  <SelectValue>{config().video?.fps ?? 30} FPS</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
+            <SelectTrigger aria-label={t("Quality")}>
+              <SelectValue>{preset()?.name}</SelectValue>
+            </SelectTrigger>
+            <SelectPortal>
+              <SelectContent />
+            </SelectPortal>
+          </Select>
+        </ControlRow>
+        <ControlRow labelClass={LABEL} label={t("Frame rate")} class={noVideo() ? OFF : undefined}>
+          <Pick label={t("Frame rate")} value={config().video?.fps ?? 30} options={FRAME_RATE_OPTIONS} name={(fps) => `${fps} FPS`} onPick={(fps) => write({ video: { fps } })} />
+        </ControlRow>
+
+        <button
+          type="button"
+          aria-expanded={exportMore()}
+          class="mt-1 -ml-1 flex h-6 items-center gap-1 self-start rounded-md pr-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-ring"
+          onClick={() => setExportMore(!exportMore())}
+        >
+          <ChevronDownIcon class="size-3.5 transition-transform" classList={{ "-rotate-90": !exportMore() }} stroke-width={2} />
+          {t("More options")}
+        </button>
+        {/* Its own gap is inside what folds, so none is left behind. */}
+        <div
+          class="-mt-2 grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
+          classList={{ "grid-rows-[1fr]": exportMore(), "grid-rows-[0fr] opacity-0": !exportMore() }}
+          inert={!exportMore()}
+        >
+          <div class="-mx-1 min-h-0 overflow-hidden px-1">
+            <div class="flex flex-col gap-2 pt-2">
+              <ControlRow labelClass={LABEL} label={t("Resolution")} class={noVideo() ? OFF : undefined}>
+                <Select<ResolutionOption>
+                  value={scene.selectedResolution()}
+                  options={scene.resolutionOptions()}
+                  optionValue="resolution"
+                  optionTextValue={resolutionLabel}
+                  onChange={(value) => value && (value.locked ? offer() : write({ video: { resolution: value.resolution } }))}
+                  itemComponent={(itemProps) => {
+                    const option = itemProps.item.rawValue;
+                    return (
+                      <SelectItem item={itemProps.item}>
+                        <Tagged tag={resolutionTag(option)}>{`${option.width}×${option.height}`}</Tagged>
+                      </SelectItem>
+                    );
+                  }}
+                >
+                  <SelectTrigger aria-label={t("Resolution")}>
+                    <SelectValue<ResolutionOption>>{`${scene.selectedResolution().width}×${scene.selectedResolution().height}`}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPortal>
+                    <SelectContent />
+                  </SelectPortal>
+                </Select>
+              </ControlRow>
+              <ControlRow labelClass={LABEL} label={t("Bitrate")} class={noVideo() ? OFF : undefined}>
+                <SliderInput
+                  value={(config().video?.bitrate ?? 10e6) / 1e6}
+                  onChange={(value) => write({ video: { bitrate: value * 1e6 } })}
+                  format={(value) => `${Math.round(value)} Mbps`}
+                  min={0.1}
+                  max={120}
+                  step={1}
+                />
+              </ControlRow>
+              <ControlRow labelClass={LABEL} label={t("Format")}>
+                <Pick label={t("Format")} value={config().format ?? "mp4"} options={VIDEO_FORMAT_OPTIONS} name={capitals} onPick={(format) => write({ format })} />
+              </ControlRow>
+              <ControlRow labelClass={LABEL} label={t("Video")} contentClass="flex items-center gap-3">
+                <div class={cx("min-w-0 flex-1", noVideo() && OFF)}>
+                  <Pick label={t("Codec")} value={config().video?.codec ?? "avc"} options={codecsFor(config().format).video} name={capitals} onPick={(codec) => write({ video: { codec } })} />
+                </div>
+                <Toggle label={t("Video")} on={!noVideo()} onChange={(enabled) => write({ video: { enabled } })} />
+              </ControlRow>
+              <ControlRow labelClass={LABEL} label={t("Audio")} contentClass="flex items-center gap-3">
+                <div class={cx("min-w-0 flex-1", noAudio() && OFF)}>
+                  <Pick label={t("Codec")} value={config().audio?.codec ?? "aac"} options={codecsFor(config().format).audio} name={capitals} onPick={(codec) => write({ audio: { codec } })} />
+                </div>
+                <Toggle label={t("Audio")} on={!noAudio()} onChange={(enabled) => write({ audio: { enabled } })} />
+              </ControlRow>
+              <ControlRow labelClass={LABEL} label={t("Sample rate")} class={noAudio() ? OFF : undefined}>
+                <Pick label={t("Sample rate")} value={config().audio?.sampleRate ?? 48000} options={SAMPLE_RATE_OPTIONS} name={(rate) => `${rate / 1000} kHz`} onPick={(sampleRate) => write({ audio: { sampleRate } })} />
+              </ControlRow>
+            </div>
           </div>
         </div>
 
-        <Separator class="my-3" />
-
-        <div class="flex flex-col gap-2">
-          <ControlRow labelClass="w-20" label={t("Audio")}>
-            <Switch
-              checked={config().audio?.enabled != false}
-              onChange={(checked) => write({ audio: { enabled: checked } })}
-            >
-              <SwitchInput />
-              <SwitchControl variant="compact">
-                <SwitchThumb variant="compact" />
-              </SwitchControl>
-            </Switch>
-          </ControlRow>
-          <div
-            class="flex flex-col gap-2 transition-opacity"
-            classList={{
-              "opacity-50": config().audio?.enabled == false,
-              "pointer-events-none": config().audio?.enabled == false,
-            }}
-          >
-            <ControlRow labelClass="w-20" label={t("Codec")}>
-              <Select
-                value={config().audio?.codec ?? "aac"}
-                options={codecsFor(config().format).audio}
-                onChange={(value) => value && write({ audio: { codec: value } })}
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{itemProps.item.rawValue.toUpperCase()}</SelectItem>
-                )}
-              >
-                <SelectTrigger>
-                  <SelectValue>{(config().audio?.codec ?? "aac").toUpperCase()}</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
-            <ControlRow labelClass="w-20" label={t("Sample rate")}>
-              <Select
-                value={config().audio?.sampleRate ?? 48000}
-                options={[...SAMPLE_RATE_OPTIONS]}
-                onChange={(value) => value && write({ audio: { sampleRate: value } })}
-                itemComponent={(itemProps) => (
-                  <SelectItem item={itemProps.item}>{itemProps.item.rawValue / 1000} kHz</SelectItem>
-                )}
-              >
-                <SelectTrigger>
-                  <SelectValue>{(config().audio?.sampleRate ?? 48000) / 1000} kHz</SelectValue>
-                </SelectTrigger>
-                <SelectPortal>
-                  <SelectContent />
-                </SelectPortal>
-              </Select>
-            </ControlRow>
-          </div>
+        <div class="mt-2">
+          <ExportActions scene={scene} onClick={props.onClose} />
         </div>
       </FloatingInspectorContent>
-      <Show when={footer()}>
-        <FloatingInspectorSeparator />
-        <div class="p-2">{footer()}</div>
-      </Show>
     </FloatingInspector>
+  );
+}
+
+const TEMPLATE_IDS = Array.from(TEMPLATE_BY_ID.keys());
+const OFF = "pointer-events-none opacity-50";
+const templateLocked = (id: string) => !canExportAt(TEMPLATE_BY_ID.get(id)?.video?.resolution ?? 0);
+const capitals = (value: string) => value.toUpperCase();
+
+function Tagged(props: { tag: string; children: JSX.Element }) {
+  return (
+    <div class="flex min-w-0 flex-1 items-center">
+      <span>{props.children}</span>
+      <span class="ml-auto pl-3 text-xxs text-muted-foreground group-[[data-highlighted]]:text-[inherit]">{props.tag}</span>
+    </div>
+  );
+}
+
+/** `options` as one array that stays: a copy made on every read has the list updating itself without end. */
+function Pick<T extends string | number>(props: { label: string; value: T; options: T[]; name(value: NoInfer<T>): string; onPick(value: T): void }) {
+  return (
+    <Select<T>
+      value={props.value}
+      options={props.options}
+      optionTextValue={(value) => props.name(value)}
+      onChange={(value) => value && props.onPick(value)}
+      itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{props.name(itemProps.item.rawValue)}</SelectItem>}
+    >
+      <SelectTrigger aria-label={props.label}>
+        <SelectValue>{props.name(props.value)}</SelectValue>
+      </SelectTrigger>
+      <SelectPortal>
+        <SelectContent />
+      </SelectPortal>
+    </Select>
+  );
+}
+
+function Toggle(props: { label: string; on: boolean; onChange(on: boolean): void }) {
+  return (
+    <Switch checked={props.on} onChange={props.onChange} aria-label={props.label}>
+      <SwitchInput />
+      <SwitchControl variant="compact">
+        <SwitchThumb variant="compact" />
+      </SwitchControl>
+    </Switch>
   );
 }
 

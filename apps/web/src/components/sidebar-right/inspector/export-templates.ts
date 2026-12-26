@@ -126,7 +126,7 @@ export const EXPORT_TEMPLATE_GROUPS: ExportTemplateGroup[] = [
     items: [
       {
         id: "web-embedding-720p",
-        name: "HD",
+        name: "WebM",
         format: "webm",
         video: { bitrate: 3e6, codec: "vp9", resolution: 720 },
         audio: { codec: "opus" },
