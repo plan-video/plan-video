@@ -67,6 +67,7 @@ export function ProjectNameInput(props: ProjectNameInputProps) {
       onBlur={handleBlurNameInput}
       onKeyDown={handleKeyDownNameInput}
       placeholder={t("Project name")}
+      data-project-name
       class={cx("w-full truncate bg-transparent focus-ring px-1 h-5 ml-1 rounded text-xs text-muted-foreground font-450 outline-none", props.class)}
     />
   )

@@ -12,10 +12,10 @@ import { startEditorTour } from "@/components/tour/editor-tour";
 import { useAuth } from "@/context/auth";
 import { t } from "@/lib/i18n";
 
-export function HelpMenu() {
+export function useCopyUserId() {
   const auth = useAuth();
 
-  const copyUserId = async () => {
+  return async () => {
     const id = auth.user()?.id;
     if (!id) return;
 
@@ -26,6 +26,10 @@ export function HelpMenu() {
       toast(t("Failed to copy"), { description: error instanceof Error ? error.message : t("Unknown error") });
     }
   };
+}
+
+export function HelpMenu() {
+  const copyUserId = useCopyUserId();
 
   return (
     <>

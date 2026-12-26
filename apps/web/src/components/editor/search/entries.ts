@@ -9,15 +9,17 @@ import { useNavigate } from "@solidjs/router";
 import { toast } from "somoto";
 import { assetName } from "@plan.video/assets";
 import { useWorld } from "@plan.video/koota-solid";
-import { Computed, Playback, Root, buildTimelineLayers, getActiveEntity, getEntityChildren, getSceneAncestor, getSelection, isScene, setPlayhead, store } from "@plan.video/runtime";
+import { Computed, Flip, Muted, Playback, Root, Size, Soloed, buildTimelineLayers, getActiveEntity, getEntityChildren, getSceneAncestor, getSelection, isScene, setPlayhead, store } from "@plan.video/runtime";
 
 import { setSidebarTab } from "@/agent-chat";
+import { toggleFullscreen } from "@/components/app-context-menu";
 import { canvasPreview, previewName } from "@/components/canvas/network-preview";
 import { ownStyleName } from "@/components/clips/own-style-editor";
 import { ownCaptionTemplate, useCaptionStyleChoice } from "@/components/sidebar-left/caption-styles";
 import { openTranscriptLine, useCaptionVideo } from "@/components/sidebar-left/captions-panel";
-import { EFFECT_GROUPS, pickEffect } from "@/components/sidebar-left/effects-panel";
+import { EFFECT_GROUPS, effectLabel, pickEffect } from "@/components/sidebar-left/effects-panel";
 import { useAssetActions, useProjectActions } from "@/components/sidebar-left/project-menu/file-menu";
+import { useCopyUserId } from "@/components/sidebar-left/project-menu/help-menu";
 import { KEYBIND_GROUPS } from "@/components/sidebar-left/project-menu/keybinds-dialog";
 import { useHookCamera } from "@/components/sidebar-left/hook-camera";
 import { useAddSoundEffect } from "@/components/sidebar-left/sound-effects-panel";
@@ -30,8 +32,9 @@ import { ANIMATION_GROUPS } from "@/components/sidebar-right/inspector/animation
 import { isGradable } from "@/components/sidebar-right/inspector/grade";
 import { LOOK_OPTIONS } from "@/components/sidebar-right/inspector/grade-looks";
 import { openGradeTab } from "@/components/sidebar-right/inspector/grade-panel";
+import { getDefaultExportTemplate } from "@/components/sidebar-right/inspector/export-templates";
 import { applyScenePreset } from "@/components/sidebar-right/inspector/scene-template";
-import { TRANSITION_GROUPS } from "@/components/sidebar-right/inspector/transition-types";
+import { TRANSITION_GROUPS, TRANSITION_OPTIONS } from "@/components/sidebar-right/inspector/transition-types";
 import { cutClip } from "@/components/timeline/cut-clip";
 import { TIME_FORMAT_OPTIONS, setTimeFormat, timeFormat } from "@/components/timeline/time-format";
 import { HEIGHT_PRESETS, geometryEntities } from "@/components/timeline/timeline-bar";
@@ -40,10 +43,11 @@ import { pointOutLabel, pointOutTile } from "@/components/ui/panel-section";
 import { useExport } from "@/context/export";
 import { useLayout } from "@/context/layout";
 import { useTimeline } from "@/context/timeline";
-import { PREVIEW_QUALITIES, setAlwaysShowNames, setPreviewQuality, useAlwaysShowNames, useEditor, usePreviewQuality } from "@/engine";
+import { PREVIEW_QUALITIES, setAlwaysShowNames, setPreviewQuality, useAlwaysShowNames, useEditor, usePreviewQuality, useSelection } from "@/engine";
 import { addLayer } from "@/engine/add-layer";
-import { zoomToFitWhenSettled } from "@/engine/camera";
-import { addAdjustmentLayer } from "@/engine/effects";
+import { stackSelection } from "@/engine/align";
+import { zoomTo, zoomToFitWhenSettled } from "@/engine/camera";
+import { addAdjustmentLayer, effectOf } from "@/engine/effects";
 import { hasSeveralScenes } from "@/engine/scene-list";
 import { getEditHistory } from "@/engine/history";
 import { saveAsTemplate, templatesOn, useApplyTemplate } from "@/components/editor/project-templates";
@@ -51,6 +55,7 @@ import { HOOK_CAMERAS } from "@/engine/hook-camera";
 import { useAssetSelection } from "@/engine/hooks/use-asset-selection";
 import { runCommand } from "@/engine/input/shortcuts";
 import { useLibrary } from "@/engine/library";
+import { syncKeyframe } from "@/engine/keyframes";
 import { fitSceneToClip } from "@/engine/scene-size";
 import { addShape, addSolid } from "@/engine/solid";
 import { closeStreamLayout, openStreamLayout } from "@/engine/stream-layout";
@@ -59,13 +64,15 @@ import { captionStyleName, textStyles } from "@/engine/title-styles";
 import { getClipHeight } from "@/engine/timeline/layout";
 import { clipName, clipMakesSound, getClipAsset } from "@/engine/timeline/style";
 import { closesGaps, setClosesGaps, setSimpleClips, setSnapping, simpleClips, snapping } from "@/engine/timeline/simple-clips";
-import { clipAtPlayhead, removeTransitions } from "@/engine/transitions";
+import { applyTransitionEverywhere, clipAtPlayhead, pickedTransition, removeTransitions, sceneJoins } from "@/engine/transitions";
 import { EXTENSIONS, isChat, setOpenExtension } from "@/extensions";
 import { appRoute } from "@/hooks/use-project-route";
 import { CAPTION_TEMPLATES, type CaptionTemplate } from "@/lib/caption-templates";
 import { OWN_PICK, myProjectTemplates, myTextStyles } from "@/lib/clip-templates";
 import { dashboardTheme, setDashboardTheme } from "@/lib/dashboard-theme";
-import { setEditorChatOpen } from "@/lib/editor-chat";
+import { newEditorChat, setEditorChatOpen } from "@/lib/editor-chat";
+import { driveAvailable } from "@/lib/google-drive";
+import { inGuestMode } from "@/lib/guest";
 import { msg, t } from "@/lib/i18n";
 import { KEYMAPS, formatKeys, keymapId, setKeymap, shortcutLabel, type KeyCommand } from "@/lib/keymap";
 import { PRESET_CATEGORIES } from "@/lib/layout-presets";
@@ -74,15 +81,16 @@ import { klipyOn } from "@/lib/klipy";
 import { GAME_SHELVES, PICTURE_SHELVES, typedName } from "@/lib/picture-library";
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
+import { VOICES } from "@/lib/voiceover";
 
 import { LAYOUT_PRESET_IDS, type HideablePanel } from "../dock-layout";
-import { EDITOR_MODES, askToExport, askToRecord, clearWantedSetting, libraryPlace, openLibrary, showDetails, showSetting, wantedSetting, type LibraryPlace } from "../editor-view";
+import { EDITOR_MODES, askFiles, askToExport, askToRecord, askToRename, clearWantedSetting, libraryPlace, openLibrary, showDetails, showSetting, wantedSetting, type FilesTask, type LibraryPlace } from "../editor-view";
 import { PRESET_LABELS, askToSaveLayout, useResetLayout } from "../layout-menu";
 import { useAddItem } from "../library";
 import { useSchedulePost } from "../schedule-post-button";
 import { searchable, type Searchable } from "./match";
 import { putAnimation, wearLook } from "./put";
-import { EXPORT_SETTINGS, SETTINGS, type SettingEntry } from "./settings";
+import { EXPORT_SETTINGS, SETTINGS, TAB_SETTINGS, type SettingEntry } from "./settings";
 
 import type { Entity } from "koota";
 import type { SidebarTab } from "@/agent-chat/store";
@@ -182,16 +190,19 @@ const TAB_WORDS: Partial<Record<SidebarTab, string>> = {
   text: "title words lettering",
   music: "songs background tracks",
   sounds: "sfx noises",
-  voiceover: "text to speech tts ai voice narrator elevenlabs",
+  voiceover: `text to speech tts ai voice narrator elevenlabs ${VOICES.map((voice) => voice.name).join(" ")}`,
   mix: "volume levels mixer",
   color: "grade lut filter correction",
+  hook: "title intro opening text first seconds",
+  effects: "zoom shake glitch blur flash punch",
+  transitions: "between clips fade dissolve wipe swipe",
   animate: "keyframes motion camera zoom",
 };
 
 const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
   { id: "layouts", name: msg("Layouts"), also: "facecam split screen templates arrange" },
   { id: "templates", name: msg("Templates"), also: "saved look preset reuse my style" },
-  { id: "killfeeds", name: msg("Killfeeds"), also: "kill feed games valorant cs2" },
+  { id: "killfeeds", name: msg("Killfeeds"), also: "kill feed games valorant cs2 auto detect kills" },
   { id: "social", name: msg("Social stickers"), also: "twitch youtube kick tiktok instagram twitter discord follow subscribe button handle channel name tag animated" },
   ...(klipyOn
     ? [
@@ -204,6 +215,15 @@ const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
   ...GAME_SHELVES.map((shelf) => ({ id: shelf.id, name: shelf.label, also: `characters heroes agents champions operators skins ${shelf.games.join(" ")}` })),
 ];
 
+/** The editor's panels by the names its own layout menu gives them. */
+const PANELS: { id: HideablePanel; name: string; also: string }[] = [
+  { id: "assets", name: msg("Tools"), also: "left sidebar media panel" },
+  { id: "inspector", name: msg("Properties and library"), also: "right sidebar inspector files panel" },
+  { id: "timeline", name: msg("Timeline"), also: "tracks layers bottom panel" },
+];
+
+const ZOOM_STEP = 0.08;
+
 /** Long enough for the panel to have drawn the layer. */
 const NOT_THERE_MS = 600;
 
@@ -214,6 +234,7 @@ export function useSearchEntries(openKeybinds: () => void) {
   const world = useWorld();
   const navigate = useNavigate();
   const editor = useEditor();
+  const selection = useSelection();
   const layout = useLayout();
   const resetLayout = useResetLayout();
   const timeline = useTimeline();
@@ -223,7 +244,7 @@ export function useSearchEntries(openKeybinds: () => void) {
   const alwaysShowNames = useAlwaysShowNames();
   const project = useProjectActions();
   const files = useAssetActions();
-  const { exportCurrentFrame, exportTimeline } = useExport();
+  const { exportScene, exportCurrentFrame, exportTimeline } = useExport();
   const { captions, caption, captionSelected, writeLines } = useCaptionVideo();
   const wearCaptions = useCaptionStyleChoice();
   const addText = useAddText();
@@ -232,12 +253,15 @@ export function useSearchEntries(openKeybinds: () => void) {
   const { apply: applyTemplate } = useApplyTemplate();
   const { add: addPicture } = useAddItem();
   const schedulePost = useSchedulePost();
+  const copyUserId = useCopyUserId();
   const preview = canvasPreview(world);
 
   const scene = (): Entity | null => {
     const active = getActiveEntity(world);
     return active && (isScene(active) ? active : getSceneAncestor(active));
   };
+
+  const sidebar = () => document.querySelector<HTMLElement>("[data-tour=sidebar]");
 
   const showPanel = (panel: HideablePanel) => {
     if (!layout.uiVisible()) layout.toggleUI();
@@ -272,8 +296,8 @@ export function useSearchEntries(openKeybinds: () => void) {
   const has = (setting: SettingEntry, entity: Entity) => {
     if (!setting.on.includes(classifyNode(entity))) return false;
     if (setting.section === "Audio") return clipMakesSound(world, entity);
-    if (setting.section === "Source") return getClipAsset(world, entity)?.type === "IMAGE";
-    if (setting.row === "Speed" || setting.name === "Replace media") return getClipAsset(world, entity) !== null;
+    if (setting.row === "Remove background") return getClipAsset(world, entity)?.type === "IMAGE";
+    if (setting.row === "Speed" || setting.row === "Fit mode" || setting.name === "Replace media") return getClipAsset(world, entity) !== null;
     if (setting.section === "Color") return isGradable(entity);
     return true;
   };
@@ -282,13 +306,19 @@ export function useSearchEntries(openKeybinds: () => void) {
   const openSetting = (setting: SettingEntry) => {
     closeStreamLayout();
     assets.select(null);
+    if (setting.on.includes("keyframe")) {
+      if (selection.keyframes().length === 0) return void toast(t("Select a keyframe first"));
+      showPanel("inspector");
+      requestAnimationFrame(() => showSetting(setting.section, setting.row));
+      return;
+    }
     const all = layers();
     const active = scene();
     const target = [...getSelection(world), ...all.filter(underPlayhead), ...all, ...(active ? [active] : [])].find((entity) => has(setting, entity));
     if (!target) {
       const words = setting.on.includes("shape") ? "assets" : setting.on.includes("text") ? "text" : "captions";
       openTab(words);
-      toast(t("No layer has this yet"), { description: setting.section === "Source" ? t("Add a picture first.") : words === "captions" ? t("Caption the video first.") : words === "text" ? t("Add some text first.") : t("Add a clip first.") });
+      toast(t("No layer has this yet"), { description: setting.row === "Remove background" ? t("Add a picture first.") : words === "captions" ? t("Caption the video first.") : words === "text" ? t("Add some text first.") : t("Add a clip first.") });
       return;
     }
     goTo(target);
@@ -296,7 +326,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       openGradeTab(setting.row ?? "");
       openTab("color");
       const { row } = setting;
-      if (row) requestAnimationFrame(() => pointOutLabel(document.querySelector("[data-tour=sidebar]"), t(row)));
+      if (row) requestAnimationFrame(() => pointOutLabel(sidebar(), t(row)) || (row === "Strength" && toast(t("Pick a look first"))));
       return;
     }
     showPanel("inspector");
@@ -343,6 +373,33 @@ export function useSearchEntries(openKeybinds: () => void) {
     zoomToFitWhenSettled(world);
   };
 
+  const tabName = (tab: SidebarTab) => {
+    const tabs: readonly { id: SidebarTab; label: string }[] = Object.values(TOOL_TABS).flat();
+    return t(tabs.find((item) => item.id === tab)!.label);
+  };
+
+  /** The settings of an effect are named after it, so each one in the video is an entry of its own. */
+  const effectSettings = (): SearchEntry[] =>
+    layers().flatMap((layer) => {
+      const found = effectOf(world, layer);
+      if (!found) return [];
+      const name = effectLabel(found.kind);
+      return entry("setting", {
+        id: `effect/${layer.id()}`,
+        name,
+        also: "effect settings strength length speed direction zoom motion how often ramp color size remove",
+        place: t("Properties"),
+        run: () => {
+          if (!layer.isAlive()) return;
+          closeStreamLayout();
+          assets.select(null);
+          goTo(layer);
+          showPanel("inspector");
+          requestAnimationFrame(() => showSetting(name));
+        },
+      });
+    });
+
   const settings = (): SearchEntry[] => [
     ...SETTINGS.map((setting) =>
       entry("setting", {
@@ -353,6 +410,22 @@ export function useSearchEntries(openKeybinds: () => void) {
         run: () => openSetting(setting),
       }),
     ),
+    ...TAB_SETTINGS.map((setting) =>
+      entry("setting", {
+        id: `${setting.tab}/${setting.row}`,
+        name: setting.name ?? setting.row,
+        also: setting.also,
+        place: tabName(setting.tab),
+        run: () => {
+          openTab(setting.tab);
+          requestAnimationFrame(() => {
+            // Most of a hook's settings come once there is one.
+            [setting.row, "What the hook says"].some((row) => pointOutLabel(sidebar(), t(row)) || pointOutTile(sidebar(), t(row)));
+          });
+        },
+      }),
+    ),
+    ...effectSettings(),
     ...EXPORT_SETTINGS.map((setting) =>
       entry("setting", { id: `export/${setting.name}`, name: setting.name, also: `export download ${setting.also}`, place: t("Export"), run: () => exportVideo(setting.name) }),
     ),
@@ -364,6 +437,46 @@ export function useSearchEntries(openKeybinds: () => void) {
       askToExport();
       if (row) requestAnimationFrame(() => pointOutLabel(document.querySelector("[data-slot=floating-inspector]"), t(row)));
     });
+  };
+
+  /** The selected layers, else the clip under the playhead. */
+  const picked = (): Entity[] => {
+    const chosen = getSelection(world).filter((entity) => !isScene(entity));
+    const here = chosen.length === 0 && clipAtPlayhead(world);
+    return here ? [here] : chosen;
+  };
+  const onPicked = (run: (entities: Entity[]) => void) => () => {
+    const entities = picked();
+    if (entities.length === 0) toast(t("Select a layer first"));
+    else run(entities);
+  };
+  const flip = (axis: "x" | "y") => onPicked((entities) => {
+    for (const entity of entities) editor.editProperty(entity, axis === "x" ? "flipX" : "flipY", (entity.get(Flip)?.[axis] ?? 1) === 1);
+  });
+  const rotate = onPicked((entities) => {
+    for (const entity of entities) {
+      const degrees = Math.round((store(world, Computed).rotation[entity.id()] ?? 0) + 90) % 360;
+      editor.editProperty(entity, "rotation", degrees || false);
+      syncKeyframe(world, editor, entity, "rotation", degrees);
+    }
+  });
+  const solo = onPicked(([entity]) => {
+    const on = entity!.has(Soloed);
+    for (const other of world.query(Soloed)) other.remove(Soloed);
+    if (!on) entity!.add(Soloed);
+  });
+  const rename = onPicked(([entity]) => {
+    showPanel("timeline");
+    layout.setTimelineMinimized(false);
+    editor.select(entity!);
+    askToRename(entity!);
+    setTimeout(() => askToRename(null), NOT_THERE_MS);
+  });
+  const inFiles = (task: FilesTask) => () => {
+    showPanel("inspector");
+    openTab("assets");
+    askFiles(task);
+    setTimeout(() => askFiles(null), NOT_THERE_MS);
   };
 
   const actions = (): SearchEntry[] => {
@@ -382,15 +495,24 @@ export function useSearchEntries(openKeybinds: () => void) {
     const cutting = t("Timeline");
     const views = t("Layout");
     const help = t("Help");
+    const active = scene();
+    const [layer] = picked();
+    const sounds = !!layer && clipMakesSound(world, layer);
+    const muted = !!layer?.has(Muted);
+    const frame = active?.get(Size);
+    const cuts = active ? sceneJoins(world, active).length : 0;
+    const joined = TRANSITION_OPTIONS.find((option) => option.name === pickedTransition());
+    const timelineAway = layout.timelineMinimized() || !layout.uiVisible();
     return [
       action(msg("Export"), () => exportVideo(), { place: file, also: "download save render mp4 video finish" }),
       action(msg("Schedule post"), () => schedulePost(), { place: file, also: "publish share upload tiktok instagram youtube" }),
-      action(msg("Auto-caption the whole video"), () => { openTab("captions"); caption(); }, { place: t("Captions"), also: "subtitles generate add captions transcribe" }),
+      action(captions() ? msg("Redo captions") : msg("Auto-caption the whole video"), () => { openTab("captions"); caption(); }, { id: "Auto-caption the whole video", place: t("Captions"), also: "subtitles generate add captions transcribe auto again" }),
+      ...(captions() ? [action(msg("Remove captions"), () => { const now = captions(); if (now) editor.remove(now); }, { place: t("Captions"), also: "delete subtitles" })] : []),
       action(msg("Caption only the selected clip"), () => { openTab("captions"); captionSelected(); }, { place: t("Captions"), also: "subtitles generate transcribe one part" }),
       action(msg("Write captions yourself"), () => { openTab("captions"); writeLines(); }, { place: t("Captions"), also: "subtitles manual type add a line" }),
       action(msg("Record your voice"), () => { showPanel("timeline"); requestAnimationFrame(askToRecord); }, { place: t("Audio"), also: "voiceover microphone mic narration speak" }),
       ...commands,
-      action(msg("Add a text box"), () => void addText(() => addTextBox(world)), { place: add, also: "title words write" }),
+      action(msg("Add a text box"), () => void addText(() => addTextBox(world)), { place: add, also: "big title words write" }),
       action(msg("Add a shape"), orNoProject(() => addShape(world)), { place: add, also: "rectangle square box" }),
       action(msg("Add a solid color"), orNoProject(() => addSolid(world)), { place: add, also: "background colour fill block" }),
       action(msg("Add adjustment layer"), orNoProject(() => addAdjustmentLayer(world).ok), { place: add, also: "effects over everything filter" }),
@@ -399,9 +521,36 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Cut away what's after the playhead"), () => cutClip(world, "after"), { place: cutting, also: "trim end delete right" }),
       action(msg("Remove transitions"), onLayer(orSay(() => removeTransitions(world, getSelection(world)))), { place: t("Transitions"), also: "delete none" }),
       ...ALIGNMENT_ACTIONS.map((item) => action(item.label, onLayer(orSay(() => runAlignment(world, item.id), item.id.startsWith("distribute") ? msg("Select three or more layers.") : undefined)), { place: t("Alignment"), also: "center middle position" })),
+      ...(joined && cuts > 0 ? [action(msg("Add {name} to every cut"), () => applyTransitionEverywhere(world, pickedTransition()), { label: t("Add {name} to every cut", { name: t(joined.label) }), place: t("Transitions"), also: "all everywhere" })] : []),
+      ...(sounds
+        ? [
+            action(muted ? msg("Unmute") : msg("Mute"), onPicked((entities) => { for (const entity of entities) editor.editProperty(entity, "muted", !muted); }), { id: "mute", place: t("Layer"), also: "silence sound off on audio volume" }),
+            action(layer.has(Soloed) ? msg("Unsolo") : msg("Solo"), solo, { id: "solo", place: t("Layer"), also: "only this sound listen alone audio" }),
+          ]
+        : []),
+      action(msg("Rename layer"), rename, { place: t("Layer"), also: "name title clip label" }),
+      action(msg("Flip Horizontal"), flip("x"), { place: t("Transform"), also: "mirror reverse" }),
+      action(msg("Flip Vertical"), flip("y"), { place: t("Transform"), also: "mirror upside down" }),
+      action(msg("Rotate 90"), rotate, { place: t("Transform"), also: "turn sideways degrees rotation" }),
+      ...([["left", msg("Left edges in line")], ["center", msg("Centers in line")], ["right", msg("Right edges in line")]] as const).map(([edge, name]) =>
+        action(name, onLayer(orSay(() => stackSelection(world, edge), msg("Select two or more layers."))), { place: t("Stack under each other"), also: "align arrange column" }),
+      ),
+      ...(layout.hiddenSections().includes("timeline") ? [] : [action(msg("Collapse timeline"), layout.toggleTimeline, { label: timelineAway ? t("Show timeline") : t("Collapse timeline"), place: cutting, also: "toggle minimize minimise fold close hide expand open show" })]),
+      ...PANELS.map((panel) => {
+        const away = !layout.uiVisible() || layout.hiddenSections().includes(panel.id);
+        const section = t(panel.name);
+        return action(panel.name, () => (away ? showPanel(panel.id) : layout.hideSection(panel.id)), { id: `toggle-${panel.id}`, label: away ? t("Show {section}", { section }) : t("Hide {section}", { section }), place: views, also: `toggle show hide close open ${panel.also}` });
+      }),
+      action(msg("Zoom in"), inScene(() => timeline.zoomBy(ZOOM_STEP)), { id: "timeline-zoom-in", place: cutting, also: "timeline bigger closer scale" }),
+      action(msg("Zoom out"), inScene(() => timeline.zoomBy(-ZOOM_STEP)), { id: "timeline-zoom-out", place: cutting, also: "timeline smaller scale" }),
+      action(msg("Zoom to 50%"), () => zoomTo(world, 0.5), { place: t("Preview"), also: "canvas scale smaller" }),
+      action(msg("Zoom to 200%"), () => zoomTo(world, 2), { place: t("Preview"), also: "canvas scale bigger" }),
       action(msg("Show the whole video"), inScene(timeline.fit), { place: cutting, also: "fit zoom out timeline" }),
-      action(msg("Adjust framing"), inScene(() => { showPanel("inspector"); openStreamLayout(world); }), { place: t("Layouts"), also: "layout arrange find facecam camera gameplay crop split screen vertical" }),
+      action(msg("Adjust framing"), inScene(() => { showPanel("inspector"); openStreamLayout(world); }), { place: t("Layouts"), also: "layout arrange find detect facecam camera gameplay crop split screen vertical corner rounding" }),
       action(msg("Fit frame to video"), fitScene, { place: t("Frame size"), also: "aspect ratio black bars crop match resize" }),
+      ...(active && frame && frame.width !== frame.height
+        ? [action(frame.width > frame.height ? msg("Switch to vertical") : msg("Switch to horizontal"), () => applyScenePreset(world, { label: "", width: frame.height, height: frame.width }), { id: "orientation", place: t("Frame size"), also: "portrait landscape rotate frame aspect ratio vertical horizontal" })]
+        : []),
       action(msg("Import from computer..."), () => void project.handleImportFromComputer(), { place: file, shortcut: formatKeys(["i", "mod"]), also: "upload add video picture music file" }),
       action(msg("Export current frame as image"), () => void exportCurrentFrame(), { place: file, shortcut: formatKeys(["e", "mod", "shift"]), also: "screenshot thumbnail picture still png" }),
       action(msg("Open in Premiere Pro or Resolve"), () => {
@@ -411,6 +560,16 @@ export function useSearchEntries(openKeybinds: () => void) {
       }, { place: t("Export"), also: "davinci xml timeline export adobe" }),
       action(msg("Download all assets..."), () => void files.handleDownloadAll(), { place: file, also: "save files media" }),
       action(msg("Remove unused media..."), () => void files.handleRemoveUnused(), { place: file, also: "clean up delete files" }),
+      action(msg("From library"), inFiles("library"), { place: t("Import"), also: "add media dashboard uploads files" }),
+      ...(driveAvailable() ? [action(msg("Import from Google Drive"), inFiles("drive"), { place: t("Import"), also: "add media upload files" })] : []),
+      action(msg("Create folder"), inFiles("folder"), { place: t("Files"), shortcut: formatKeys(["n", "mod", "shift"]), also: "new organize media" }),
+      action(msg("Search your media"), inFiles("search"), { place: t("Files"), also: "filter find assets videos pictures sounds" }),
+      ...scenes().map((item) => action(clipName(world, item), () => void exportScene(item, getDefaultExportTemplate()), { id: `export-scene/${item.id()}`, label: clipName(world, item), place: t("Export specific scene"), also: "export one scene download" })),
+      action(msg("Rename project"), () => {
+        if (!layout.uiVisible()) layout.toggleUI();
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-project-name]")?.focus());
+      }, { place: file, also: "name title video" }),
+      action(msg("Move to Trash"), () => void project.handleDeleteProject(), { place: file, also: "delete project remove" }),
       action(msg("New project"), () => void project.handleNewProject(), { place: file }),
       action(msg("Duplicate project"), () => void project.handleDuplicateProject(), { place: file, also: "copy" }),
       ...(templatesOn ? [action(msg("Save as template"), inScene(() => saveAsTemplate(world)), { place: file, also: "look style preset reuse layout captions hook" })] : []),
@@ -427,8 +586,17 @@ export function useSearchEntries(openKeybinds: () => void) {
         if (!layout.uiVisible()) layout.toggleUI();
         setEditorChatOpen(true);
       }, { place: help, also: "ask ai chat agent" }),
+      action(msg("New chat"), () => {
+        if (!layout.uiVisible()) layout.toggleUI();
+        newEditorChat();
+        setEditorChatOpen(true);
+      }, { place: t("Assistant"), also: "ask ai start over conversation" }),
       action(msg("Take the tour"), startEditorTour, { place: help, also: "tutorial learn how guide" }),
       action(msg("Contact support"), () => void window.open(HELP_URL, "_blank", "noopener"), { place: help, also: "discord community problem bug question" }),
+      action(msg("Discord community"), () => void window.open(HELP_URL, "_blank", "noopener"), { place: help, also: "chat server join" }),
+      ...(inGuestMode() ? [] : [action(msg("Copy user id"), () => void copyUserId(), { place: help, also: "account support" })]),
+      action(msg("Fullscreen"), toggleFullscreen, { label: document.fullscreenElement ? t("Exit Fullscreen") : t("Fullscreen"), place: views, shortcut: "F11", also: "full screen whole window" }),
+      action(msg("Reload"), () => window.location.reload(), { place: help, also: "refresh restart page" }),
     ];
   };
 
@@ -454,11 +622,11 @@ export function useSearchEntries(openKeybinds: () => void) {
       entry("preference", { id: "snap", name: msg("Snap"), place: t("Timeline"), also: "snapping magnet stick", on: snapping(), run: () => setSnapping(!snapping()) }),
       entry("preference", { id: "close-gaps", name: msg("Close gaps"), place: t("Timeline"), also: "ripple delete magnetic magnet hole slide clips together", on: closesGaps(), run: () => setClosesGaps(!closesGaps()) }),
       entry("preference", { id: "loop", name: msg("Loop playback"), place: t("Playback"), also: "repeat again", on: !!playback()?.loop, run: inScene(() => scene()?.set(Playback, { loop: !playback()?.loop })) }),
-      entry("preference", { id: "safe-zone", name: msg("Safe zone"), place: t("Preview"), also: "margins guides buttons covered ui area", on: preview.plainZone?.on, run: inScene(() => preview.plainZone?.toggle()) }),
+      entry("preference", { id: "safe-zone", name: msg("Safe zone"), place: t("Preview"), also: "margins guides buttons covered ui area", on: preview.safeZone.on, run: inScene(preview.safeZone.toggle) }),
       entry("preference", { id: "scroll-feed", name: msg("Scroll the feed"), place: t("Preview"), also: "swipe watch shorts tiktok reels iphone simulate", on: preview.feed?.on, run: inScene(() => preview.feed?.toggle()) }),
       entry("preference", { id: "simple-clips", name: msg("Hide pictures and waveforms"), place: t("Timeline"), also: "thumbnails plain simple clips", on: simpleClips(), run: () => setSimpleClips(!simpleClips()) }),
       ...(hasSeveralScenes(world) ? [entry("preference", { id: "scene-names", name: msg("Always show scene names"), place: t("View"), on: alwaysShowNames(), run: () => setAlwaysShowNames(world, !alwaysShowNames()) })] : []),
-      entry("preference", { id: "mixer", name: msg("Audio mixer"), place: t("Layout"), also: "soundboard volume meters levels", on: mixer, run: () => (mixer ? layout.hideSection("mixer") : showPanel("mixer")) }),
+      entry("preference", { id: "mixer", name: msg("Audio mixer"), place: t("Layout"), also: "audio section soundboard volume meters levels show hide", on: mixer, run: () => (mixer ? layout.hideSection("mixer") : showPanel("mixer")) }),
       ...PREVIEW_QUALITIES.map((option) => choice(`quality-${option.value}`, msg("Preview quality"), option.label, "slow lag laggy performance resolution smooth blurry", quality() === option.value, () => setPreviewQuality(world, option.value))),
       ...TIME_FORMAT_OPTIONS.map((option) => choice(`time-${option.value}`, msg("Time format"), option.label, "timecode clock seconds frames", timeFormat() === option.value, () => setTimeFormat(option.value))),
       ...HEIGHT_PRESETS.map((option) =>
@@ -484,7 +652,7 @@ export function useSearchEntries(openKeybinds: () => void) {
     entry("caption", { id, name, label: name, also: `caption subtitles style ${also}`, run: () => {
       wearCaptions(template, pick);
       openTab("caption-styles");
-      requestAnimationFrame(() => pointOutTile(document.querySelector("[data-tour=sidebar]"), name));
+      requestAnimationFrame(() => pointOutTile(sidebar(), name));
       if (!captions()) toast(t("Your captions will look like this"), { description: t("Caption the video first.") });
     } });
 
@@ -554,11 +722,16 @@ export function useSearchEntries(openKeybinds: () => void) {
     ),
   ];
 
-  const inVideo = (): SearchEntry[] => {
+  /** Only when there are several to tell apart. */
+  const scenes = (): Entity[] => {
     const root = world.get(Root);
-    const scenes = root ? getEntityChildren(world, root).filter(isScene) : [];
+    const all = root ? getEntityChildren(world, root).filter(isScene) : [];
+    return all.length > 1 ? all : [];
+  };
+
+  const inVideo = (): SearchEntry[] => {
     return [
-      ...(scenes.length > 1 ? scenes : []).map((item) => entry("scene", {
+      ...scenes().map((item) => entry("scene", {
         id: String(item.id()),
         name: clipName(world, item),
         label: clipName(world, item),

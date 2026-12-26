@@ -15,6 +15,11 @@ import {
 import { editCommands, isTextTarget, type EditCommands } from "@/lib/edit-commands"
 import { t } from "@/lib/i18n"
 
+export const toggleFullscreen = () => {
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void document.documentElement.requestFullscreen()
+}
+
 export function AppContextMenu(props: { children: JSX.Element }) {
   // What was right-clicked: a text field keeps the browser's editing, anything
   // else gets the editor's.
@@ -46,14 +51,6 @@ export function AppContextMenu(props: { children: JSX.Element }) {
     }
   })
   const handleSelectAll = run("selectAll", () => document.execCommand("selectAll"))
-
-  const handleFullscreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen()
-    } else {
-      void document.documentElement.requestFullscreen()
-    }
-  }
 
   const handleReload = () => {
     window.location.reload()
@@ -93,7 +90,7 @@ export function AppContextMenu(props: { children: JSX.Element }) {
             <ContextMenuShortcut>⌘A</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={handleFullscreen}>
+          <ContextMenuItem onSelect={toggleFullscreen}>
             {document.fullscreenElement ? t("Exit Fullscreen") : t("Fullscreen")}
             <ContextMenuShortcut>F11</ContextMenuShortcut>
           </ContextMenuItem>

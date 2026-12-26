@@ -80,6 +80,7 @@ export function StrokesSettings(props: StrokesSettingsProps) {
     <>
       <PanelSection
         title={t("Stroke")}
+        onWanted={() => setPicked(editing() ?? strokes().at(-1))}
         empty={strokes().length === 0}
         subtitle={<MixedTag when={mixed("strokes")} />}
         ref={anchorRef}

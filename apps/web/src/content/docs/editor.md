@@ -119,7 +119,7 @@ Templates are coming soon: ready-made looks in the styles of popular content cre
 Click **Search** at the top of the editor, or press <kbd>⌘</kbd> <kbd>K</kbd> or <kbd>⌘</kbd> <kbd>F</kbd> (Ctrl on Windows), and type what you're looking for. You don't need its exact name: "transparent" finds **Opacity**.
 
 - **Settings:** picking one selects a layer that has it, opens the panel it's in and points it out.
-- **Actions, panels and preferences:** split, add a text box, export, open **Transitions**, switch the theme or show the safe zone. Each shows its shortcut, or whether it's on.
+- **Actions, panels and preferences:** split, add a text box, rename a layer, export, open **Transitions**, collapse the timeline, hide a panel, switch the theme or show the safe zone. Each shows its shortcut, or whether it's on.
 - **Effects, transitions, animations, looks, caption and text styles, hook camera moves, layouts, sound effects and emojis:** picking one uses it straight away.
 - **What's in this video:** its layers and files, and, once it has captions, the words said in it.
 

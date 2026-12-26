@@ -116,6 +116,7 @@ export function AnimationsSettings(props: AnimationsSettingsProps) {
     <>
       <PanelSection
         title={t("Animations")}
+        onWanted={() => setPicked(editing() ?? animations()[0])}
         empty={animations().length === 0}
         subtitle={<MixedTag when={mixed("animations")} />}
         ref={anchorRef}
