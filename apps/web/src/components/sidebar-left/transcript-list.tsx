@@ -4,16 +4,18 @@
 
 // What's said, read like a script: a word is picked by a click, typed over by a double click, and takes a picture.
 
+import CaptionsIcon from "lucide-solid/icons/captions";
+import ChevronDownIcon from "lucide-solid/icons/chevron-down";
 import EllipsisIcon from "lucide-solid/icons/ellipsis";
 import ImagePlusIcon from "lucide-solid/icons/image-plus";
-import PaletteIcon from "lucide-solid/icons/palette";
-import SlidersIcon from "lucide-solid/icons/sliders-horizontal";
+import PlusIcon from "lucide-solid/icons/plus";
 import TrashIcon from "lucide-solid/icons/trash";
-import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type Component, type JSX } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import XIcon from "lucide-solid/icons/x";
+import { For, Index, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import { toast } from "somoto";
 import { assetName, type Asset } from "@plan.video/assets";
 import { useWorld } from "@plan.video/koota-solid";
+import { authoredElement } from "@plan.video/reconciler";
 import { Computed, FrameRate, TextStyle, WebFonts, colorToHex, getSceneAncestor, getSourceFailure, isStyledWord, loadWebFont, parseColor, setPlayhead } from "@plan.video/runtime";
 
 import { FontSelect } from "@/components/clips/font-select";
@@ -36,17 +38,16 @@ import { captionWordSelection, clearCaptionWordSelection, setCaptionWordSelectio
 import { captionOrigin, piecesOf, putPictureOnWords, removePictures, samePictures, scenePictures, showPictureWith, spanOf, takePicturesOffWords, wordRuns, type WordPicture, type WordSpan } from "@/engine/word-pictures";
 import { editWordText, listWords, removeWords, replaceWords, type ListedWord } from "@/lib/caption-edit";
 import { motionOf, moveWord, restyleWords, setWordText, type WordMotion } from "@/lib/caption-word-style";
-import { VOICE_COLORS } from "@/lib/caption-voices";
+import { peopleByName } from "@/lib/caption-voices";
 import { learnCaptionWord } from "@/lib/caption-words";
 import { LINE_COLORS } from "@/lib/clip-studio";
 import { msg, t } from "@/lib/i18n";
 import { searchRows, transcriptRows, type TranscriptRow } from "@/lib/transcript-rows";
 
-import { WordPicturePicker } from "./word-picture-picker";
+import { LineWriter, lineTime, lineWriterOpen, setLineWriterOpen } from "./caption-line-writer";
+import { WordPicturePicker, type PictureTarget } from "./word-picture-picker";
 
 import type { Entity, World } from "koota";
-
-const lineTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(Math.floor((seconds % 60) * 10) / 10).toFixed(1).padStart(4, "0")}`;
 
 const range = ({ first, last }: WordSpan) => Array.from({ length: last - first + 1 }, (_, index) => first + index);
 
@@ -104,7 +105,55 @@ function wordNear(within: HTMLElement, x: number, y: number): number | null {
 
 const DROPPABLE = [LIBRARY_PICTURE_DRAG_TYPE, "Files"];
 
-export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove(): void }) {
+type CaptionActions = {
+  /** How many clips with sound are selected. */
+  selected: number;
+  /** Clips are being listened to, which is shown where the buttons go. */
+  busy: boolean;
+  onRedo(): void;
+  onCaptionSelected(): void;
+};
+
+/** What the start page's buttons do, kept in reach once there are captions. Blue until the whole video has been listened to. */
+function CaptionButtons(props: CaptionActions & { fresh: boolean }) {
+  return (
+    <div class="mx-2 mb-1.5 flex shrink-0 flex-wrap gap-1.5">
+      <DropdownMenu placement="bottom-start">
+        <DropdownMenuTrigger<typeof Button> as={Button} variant={props.fresh ? "default" : "secondary"} class="min-w-max grow basis-[calc(50%-0.1875rem)] gap-1.5">
+          <CaptionsIcon class="size-3.5 shrink-0" />
+          {t("Auto-caption")}
+          <ChevronDownIcon class="size-3.5 shrink-0 opacity-70" />
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent class="w-60">
+            <CaptionChoice label={t("Whole video")} hint={t("Replaces the captions below")} onSelect={props.onRedo} />
+            <CaptionChoice
+              label={props.selected > 1 ? t("Only the selected clips") : t("Only the selected clip")}
+              hint={props.selected > 0 ? t("Keeps the other captions") : t("Select a clip on the timeline first")}
+              dim={props.selected === 0}
+              onSelect={props.onCaptionSelected}
+            />
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenu>
+      <Button variant="secondary" class="min-w-max grow basis-[calc(50%-0.1875rem)] gap-1.5" classList={{ "bg-secondary-hover": lineWriterOpen() }} aria-expanded={lineWriterOpen()} onClick={() => setLineWriterOpen(!lineWriterOpen())}>
+        <PlusIcon class="size-3.5 shrink-0" />
+        {t("Add a line")}
+      </Button>
+    </div>
+  );
+}
+
+const CaptionChoice = (props: { label: string; hint: string; dim?: boolean; onSelect(): void }) => (
+  <DropdownMenuItem class="h-auto py-1.5" onSelect={props.onSelect}>
+    <span class="flex min-w-0 flex-col gap-0.5" classList={{ "opacity-60": props.dim }}>
+      <span class="truncate">{props.label}</span>
+      <span class="text-xxs text-muted-foreground">{props.hint}</span>
+    </span>
+  </DropdownMenuItem>
+);
+
+export function TranscriptList(props: CaptionActions & { entity: Entity; onRemove(): void }) {
   const world = useWorld();
   const editor = useEditor();
   const library = useLibrary();
@@ -127,19 +176,20 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
     const known = new Map(before.map((line) => [JSON.stringify(line), line]));
     return transcriptRows(words()).map((line) => known.get(JSON.stringify(line)) ?? line);
   }, []);
-  /** Those with captions, once more than one has: each with the name and color it goes by. */
-  const talking = createMemo(() => {
-    const named = voices.voices().map((voice, index) => ({ voice, name: voices.voiceName(voice, index + 1), color: VOICE_COLORS[index % VOICE_COLORS.length]! }));
-    const on = named.filter((entry) => !entry.voice.off);
-    return on.length > 1 ? on : [];
+  /** Those with captions, once more than one voice has. */
+  const people = createMemo(() => {
+    const on = voices.voices().map((voice, index) => ({ voice, name: voices.shortName(voice, index + 1) })).filter((entry) => !entry.voice.off);
+    return on.length > 1 ? peopleByName(on) : [];
   });
+  const personBySpeaker = createMemo(() => new Map(people().flatMap((person) => person.voices.map((voice) => [voice.speaker, person] as const))));
+  const personOf = (line: TranscriptRow | undefined) => personBySpeaker().get(words()[line?.first ?? -1]?.speaker ?? "");
   const [only, setOnly] = createSignal<string | null>(null);
-  const [naming, setNaming] = createSignal<string | null>(null);
-  const onlyVoice = createMemo(() => (talking().some((entry) => entry.voice.speaker === only()) ? only() : null));
-  const speakerOf = (line: TranscriptRow) => words()[line.first]?.speaker;
-  const shown = createMemo(() => searchRows(lines(), query()).filter((line) => !onlyVoice() || speakerOf(line) === onlyVoice()));
+  const onlyPerson = createMemo(() => personBySpeaker().get(only() ?? ""));
+  /** The line whose name is being typed. */
+  const [naming, setNaming] = createSignal<number | null>(null);
+  const shown = createMemo(() => searchRows(lines(), query()).filter((line) => !onlyPerson() || personOf(line) === onlyPerson()));
   /** The words in the list while some lines are left out of it. What's done to the list leaves the others alone. */
-  const listed = createMemo(() => (onlyVoice() || query().trim() ? new Set(shown().flatMap(range)) : null));
+  const listed = createMemo(() => (onlyPerson() || query().trim() ? new Set(shown().flatMap(range)) : null));
   const pictures = useWordPictures(() => props.entity, words);
   const [voicesOpen, setVoicesOpen] = createSignal(false);
   let more!: HTMLButtonElement;
@@ -147,6 +197,9 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
     editor.clearSelection();
     voices.pick(voice);
   };
+  /** Subtitles, one clip's words or typed lines: the whole video hasn't been listened to. */
+  const fromFile = useDerived(() => props.entity.isAlive() && !!authoredElement(props.entity)?.props.src);
+  const offset = useDerived(() => (props.entity.isAlive() ? captionOrigin(world, props.entity) / (world.get(FrameRate)?.value ?? 30) : 0));
   const unsure = createMemo(() => words().filter((word) => word.unsure));
 
   const playing = useDerived(() => {
@@ -313,10 +366,10 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
   createEffect(() => {
     if (!menuFor()) return;
     const press = (event: PointerEvent) => {
-      if (!(event.target as Element).closest?.("[data-word-menu], [data-word], [data-slot=select-content]")) setMenuFor(null);
+      if (!(event.target as Element).closest?.("[data-word-menu], [data-word], [data-slot=select-content], [data-slot=dropdown-menu-content]")) setMenuFor(null);
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || (event.target as Element).closest?.("[data-slot=select-content], [data-slot=select-trigger][data-expanded]")) return;
+      if (event.key !== "Escape" || (event.target as Element).closest?.("[data-slot=dropdown-menu-content], [data-slot=select-content], [data-slot=select-trigger][data-expanded]")) return;
       event.stopPropagation();
       setMenuFor(null);
     };
@@ -338,6 +391,16 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
     }, { defer: true }),
   );
 
+  // A line just typed in comes into view, above the writer.
+  const [added, setAdded] = createSignal<number | null>(null);
+  createEffect(() => {
+    const at = added();
+    const line = at !== null && shown().find((entry) => Math.abs(entry.start - at) < 0.05);
+    if (!line) return;
+    setAdded(null);
+    queueMicrotask(() => list.querySelector(`[data-line="${line.first}"]`)?.scrollIntoView({ block: "nearest" }));
+  });
+
   const isPicked = (position: number) => {
     if (swept()) return inSpan(swept(), position);
     const paired = pairedSpan();
@@ -351,54 +414,72 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
       <Show
         when={pairing()}
         fallback={
-          <div class="mx-2 mb-1.5 flex shrink-0 items-center gap-1">
-            <label class="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md bg-input pr-2 pl-1 focus-within:ring-1 focus-within:ring-ring">
-              <Icon name="search" class="text-muted-foreground" />
-              <input
-                type="text"
-                value={query()}
-                onInput={(event) => setQuery(event.currentTarget.value)}
-                onKeyDown={(event) => event.stopPropagation()}
-                placeholder={t("Search what's said")}
-                aria-label={t("Search what's said")}
-                autocomplete="off"
-                class="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </label>
-            <Show when={unsure().length > 0}>
-              <button
-                type="button"
-                class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-ring"
-                title={t("Go to the next word that might be misheard")}
-                onClick={checkNext}
-              >
-                <span class="size-1.5 rounded-full bg-amber-400" />
-                {t("{count} to check", { count: unsure().length })}
-              </button>
+          <>
+            <Show when={!props.busy}>
+              <CaptionButtons {...props} fresh={fromFile()} />
             </Show>
-            <DropdownMenu placement="bottom-end">
-              <DropdownMenuTrigger<typeof Button> ref={more} as={Button} size="icon-square" variant="ghost" class="size-7 text-muted-foreground hover:text-foreground" aria-label={t("More")} title={t("More")}>
-                <EllipsisIcon class="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuPortal>
-                {/* Handing the focus back to the button would close the voices as they open. */}
-                <DropdownMenuContent class="w-44" onCloseAutoFocus={(event) => voicesOpen() && event.preventDefault()}>
-                  <Show when={voices.voices().length > 1}>
-                    <DropdownMenuItem onSelect={() => setVoicesOpen(true)}>{t("Voices")}</DropdownMenuItem>
-                  </Show>
-                  <DropdownMenuItem onSelect={props.onRedo}>{t("Redo captions")}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={props.onRemove}>{t("Remove captions")}</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenuPortal>
-            </DropdownMenu>
-            <Popover open={voicesOpen()} onOpenChange={setVoicesOpen} anchorRef={() => more} placement="bottom-end">
-              <PopoverPortal>
-                <PopoverContent class="max-h-80 w-64 overflow-y-auto rounded-lg p-1.5">
-                  <VoiceList voices={{ ...voices, pick: pickVoice }} />
-                </PopoverContent>
-              </PopoverPortal>
-            </Popover>
-          </div>
+            <div class="mx-2 mb-1.5 flex shrink-0 items-center gap-1">
+              <label class="flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md bg-input pr-2 pl-1 focus-within:ring-1 focus-within:ring-ring">
+                <Icon name="search" class="text-muted-foreground" />
+                <Show when={onlyPerson()}>
+                  {(person) => (
+                    <button
+                      type="button"
+                      class="mr-1 flex h-5 max-w-32 shrink-0 items-center gap-1 rounded bg-foreground/10 pr-1 pl-1.5 text-xs text-foreground outline-none transition-colors hover:bg-foreground/15 focus-ring"
+                      aria-label={`${person().name} · ${t("Clear")}`}
+                      title={t("Clear")}
+                      onClick={() => setOnly(null)}
+                    >
+                      <span class="min-w-0 truncate">{person().name}</span>
+                      <XIcon class="size-3 shrink-0 text-muted-foreground" />
+                    </button>
+                  )}
+                </Show>
+                <input
+                  type="text"
+                  value={query()}
+                  onInput={(event) => setQuery(event.currentTarget.value)}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  placeholder={t("Search what's said")}
+                  aria-label={t("Search what's said")}
+                  autocomplete="off"
+                  class="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
+                />
+              </label>
+              <Show when={unsure().length > 0}>
+                <button
+                  type="button"
+                  class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-ring"
+                  title={t("Go to the next word that might be misheard")}
+                  onClick={checkNext}
+                >
+                  <span class="size-1.5 rounded-full bg-amber-400" />
+                  {t("{count} to check", { count: unsure().length })}
+                </button>
+              </Show>
+              <DropdownMenu placement="bottom-end">
+                <DropdownMenuTrigger<typeof Button> ref={more} as={Button} size="icon-square" variant="ghost" class="size-7 text-muted-foreground hover:text-foreground" aria-label={t("More")} title={t("More")}>
+                  <EllipsisIcon class="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuPortal>
+                  {/* Handing the focus back to the button would close the voices as they open. */}
+                  <DropdownMenuContent class="w-44" onCloseAutoFocus={(event) => voicesOpen() && event.preventDefault()}>
+                    <Show when={voices.voices().length > 1}>
+                      <DropdownMenuItem onSelect={() => setVoicesOpen(true)}>{t("Voices")}</DropdownMenuItem>
+                    </Show>
+                    <DropdownMenuItem onSelect={props.onRemove}>{t("Remove captions")}</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenuPortal>
+              </DropdownMenu>
+              <Popover open={voicesOpen()} onOpenChange={setVoicesOpen} anchorRef={() => more} placement="bottom-end">
+                <PopoverPortal>
+                  <PopoverContent class="max-h-80 w-64 overflow-y-auto rounded-lg p-1.5">
+                    <VoiceList voices={{ ...voices, pick: pickVoice }} />
+                  </PopoverContent>
+                </PopoverPortal>
+              </Popover>
+            </div>
+          </>
         }
       >
         {(asset) => (
@@ -409,57 +490,42 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
           </div>
         )}
       </Show>
-      <Show when={talking().length > 0}>
-        <div role="group" aria-label={t("Voices")} class="mx-2 mb-1.5 flex shrink-0 flex-wrap gap-0.5">
-          <VoiceTab on={!onlyVoice()} onClick={() => setOnly(null)}>{t("Everyone")}</VoiceTab>
-          <For each={talking()}>
-            {({ voice, name, color }) => (
-              <Show
-                when={naming() !== voice.speaker}
-                fallback={
-                  <span class="flex h-6.5 items-center px-2">
-                    <WordInput
-                      label={t("Name")}
-                      text={name}
-                      onDone={(text) => {
-                        setNaming(null);
-                        if (text.trim() !== name) voices.rename(voice, text);
-                      }}
-                      onCancel={() => setNaming(null)}
-                    />
-                  </span>
-                }
-              >
-                <VoiceTab
-                  on={onlyVoice() === voice.speaker}
-                  color={color}
-                  title={t("Double-click to rename")}
-                  onClick={() => setOnly(voice.speaker)}
-                  onRename={() => setNaming(voice.speaker)}
-                >
-                  {name}
-                </VoiceTab>
-              </Show>
-            )}
-          </For>
-        </div>
-      </Show>
       <div ref={list} class="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2 [container-type:size]" onDragLeave={(event) => !list.contains(event.relatedTarget as Node | null) && setOver(null)}>
         <For
           each={shown()}
           fallback={<p class="px-6 pt-6 text-center text-muted-foreground">{query().trim() ? t("Nothing matches.") : transcript() ? t("Nobody speaks in this video.") : failure()}</p>}
         >
-          {(line) => {
+          {(line, index) => {
             const starting = createMemo(() => pictures().find((entry) => entry.first >= line.first && entry.first <= line.last));
             const picture = () => starting() ?? picturesOn(pictures(), line)[0];
-            const voice = () => talking().find((entry) => entry.voice.speaker === speakerOf(line));
+            const person = createMemo(() => personOf(line));
+            const takesOver = () => !!person() && (index() === 0 || personOf(shown()[index() - 1]) !== person());
+            const time = () => (
+              <button
+                type="button"
+                class="rounded text-xxs tabular-nums outline-none focus-ring"
+                classList={{
+                  "text-primary": active() === line,
+                  "text-muted-foreground": active() !== line,
+                  "text-left": people().length === 0,
+                  "text-right": people().length > 0,
+                  "opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100": people().length > 0 && active() !== line,
+                }}
+                aria-label={[lineTime(line.start), person()?.name, line.text].filter(Boolean).join(" ")}
+                onClick={() => pick(line, false)}
+              >
+                {lineTime(line.start)}
+              </button>
+            );
             const highlighted = () => active() === line || inSpan(line, (swept() ?? pickedSpan())?.first ?? -1);
             return (
-              <div class="relative" data-line={line.first}>
+              <div class="relative scroll-mb-12" classList={{ "mt-2": takesOver() && index() > 0 }} data-line={line.first}>
                 <div
                   aria-current={active() === line ? "true" : undefined}
-                  class="group/line relative grid min-h-8.5 select-none grid-cols-[2.25rem_minmax(0,1fr)_1.75rem] items-center gap-2 rounded-md py-0.5 pr-1 pl-2 transition-colors"
+                  class="group/line relative grid select-none items-center gap-2 rounded-md py-0.5 pr-1 pl-2 transition-colors"
                   classList={{
+                    "min-h-8.5 grid-cols-[2.25rem_minmax(0,1fr)_1.75rem]": people().length === 0,
+                    "min-h-7.5 grid-cols-[4rem_minmax(0,1fr)_2.25rem_1.75rem]": people().length > 0,
                     "bg-accent": highlighted(),
                     "hover:bg-accent/60": !highlighted(),
                   }}
@@ -470,17 +536,36 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
                   onDragOver={(event) => dragOver(event, line)}
                   onDrop={(event) => void drop(event, line)}
                 >
-                  <Show when={voice()}>{(said) => <span class="absolute inset-y-2 left-0 w-0.5 rounded-full" style={{ background: said().color }} />}</Show>
-                  <button
-                    type="button"
-                    class="rounded text-left text-xxs tabular-nums outline-none focus-ring"
-                    classList={{ "text-primary": active() === line, "text-muted-foreground": active() !== line }}
-                    aria-label={[lineTime(line.start), voice()?.name, line.text].filter(Boolean).join(" ")}
-                    title={voice()?.name}
-                    onClick={() => pick(line, false)}
-                  >
-                    {lineTime(line.start)}
-                  </button>
+                  <Show when={people().length > 0} fallback={time()}>
+                    <span class="flex min-w-0 items-center [&>input]:max-w-full">
+                      <Show when={takesOver() && person()}>
+                        {(said) => (
+                          <Show
+                            when={naming() !== line.first}
+                            fallback={
+                              <WordInput
+                                label={t("Name")}
+                                text={said().name}
+                                onDone={(text) => {
+                                  setNaming(null);
+                                  if (text.trim() !== said().name) voices.rename(said().voices, text);
+                                }}
+                                onCancel={() => setNaming(null)}
+                              />
+                            }
+                          >
+                            <SpeakerName
+                              name={said().name}
+                              on={onlyPerson() === said()}
+                              active={active() === line}
+                              onClick={() => setOnly(onlyPerson() === said() ? null : said().voices[0]!.speaker)}
+                              onRename={() => setNaming(line.first)}
+                            />
+                          </Show>
+                        )}
+                      </Show>
+                    </span>
+                  </Show>
                   <p class="cursor-default leading-5 text-foreground">
                     <Index each={range(line)}>
                       {(position) => (
@@ -521,6 +606,7 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
                       )}
                     </Index>
                   </p>
+                  <Show when={people().length > 0}>{time()}</Show>
                   <button
                     type="button"
                     class="grid size-7 place-items-center overflow-hidden rounded-md outline-none transition-colors hover:bg-secondary-hover focus-ring"
@@ -538,9 +624,13 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
                 <Show when={inSpan(line, menuLine()) && pickedSpan()}>
                   {(span) => (
                     <WordMenu
+                      several={(picked()?.size ?? 0) > 1}
                       picture={pictures().find((entry) => range(entry).some((position) => picked()?.has(position)))}
                       color={words()[span().first]?.style?.color}
-                      onPicture={(asset, share) => put(picked() ?? [], asset, share)}
+                      pictureTarget={() => {
+                        const positions = [...(picked() ?? [])];
+                        return (asset, share) => put(positions, asset, share);
+                      }}
                       onRemovePicture={() => {
                         if (listed()) takePicturesOffWords(world, props.entity, words(), wordRuns(picked() ?? []));
                         else removePictures(world, picturesOn(pictures(), span()).map((entry) => entry.entity));
@@ -584,6 +674,11 @@ export function TranscriptList(props: { entity: Entity; onRedo(): void; onRemove
             );
           }}
         </For>
+        <Show when={lineWriterOpen()}>
+          <div class="sticky -bottom-2 z-10 -mb-2 bg-background pt-1 pb-2">
+            <LineWriter transcript={transcript() ?? []} offset={offset()} named={people().length > 0} onAdded={setAdded} />
+          </div>
+        </Show>
       </div>
     </>
   );
@@ -598,24 +693,34 @@ export function Thumbnail(props: { asset: Asset; class: string }) {
   );
 }
 
-function VoiceTab(props: { on: boolean; color?: string; title?: string; children: JSX.Element; onClick(): void; onRename?(): void }) {
+/** Who starts talking here. A click waits a moment to be sure it isn't the first of a double click. */
+function SpeakerName(props: { name: string; on: boolean; active: boolean; onClick(): void; onRename(): void }) {
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(waiting));
   return (
     <button
       type="button"
       aria-pressed={props.on}
-      title={props.title}
-      class="flex h-6.5 max-w-40 items-center gap-1.5 rounded-md px-2 text-xs outline-none transition-colors focus-ring"
-      classList={{ "bg-accent text-foreground": props.on, "text-muted-foreground hover:text-foreground": !props.on }}
-      onClick={props.onClick}
-      onDblClick={() => props.onRename?.()}
-      onKeyDown={(event) => {
-        if (event.key !== "F2" || !props.onRename) return;
-        event.preventDefault();
+      title={`${props.name} · ${t("Double-click to rename")}`}
+      class="-ml-1 h-5.5 w-fit max-w-full truncate rounded px-1 text-left text-xs outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-ring"
+      classList={{ "text-foreground": props.active, "text-muted-foreground": !props.active }}
+      onClick={(event) => {
+        clearTimeout(waiting);
+        if (event.detail === 0) props.onClick();
+        else if (event.detail === 1) waiting = setTimeout(props.onClick, 220);
+      }}
+      onDblClick={() => {
+        clearTimeout(waiting);
         props.onRename();
       }}
+      onKeyDown={(event) => {
+        if (event.key !== "F2" && event.key !== "Enter") return;
+        event.preventDefault();
+        if (event.key === "F2") props.onRename();
+        else props.onClick();
+      }}
     >
-      <Show when={props.color}>{(color) => <span class="size-2 shrink-0 rounded-[2px]" style={{ background: color() }} />}</Show>
-      <span class="min-w-0 truncate">{props.children}</span>
+      {props.name}
     </button>
   );
 }
@@ -652,10 +757,17 @@ function WordInput(props: { label?: string; text: string; onDone(text: string): 
   );
 }
 
+const MENU_PAGES = [
+  { id: "picture", label: msg("Picture") },
+  { id: "color", label: msg("Color") },
+  { id: "style", label: msg("Style") },
+] as const;
+
 function WordMenu(props: {
+  several: boolean;
   picture: (WordPicture & WordSpan) | undefined;
   color: number | undefined;
-  onPicture(asset: Asset, share?: number): void;
+  pictureTarget: PictureTarget;
   onRemovePicture(): void;
   /** Null for the captions' own. */
   onColor(color: number | null): void;
@@ -663,34 +775,38 @@ function WordMenu(props: {
   onRemove(): void;
 }) {
   let menu!: HTMLDivElement;
-  const [page, setPage] = createSignal<"picture" | "color" | "style">("picture");
+  const [page, setPage] = createSignal<(typeof MENU_PAGES)[number]["id"]>("picture");
   onMount(() => requestAnimationFrame(() => menu.isConnected && menu.scrollIntoView({ block: "nearest" })));
 
-  const Action = (action: { label: string; icon: Component<{ class?: string }>; on?: boolean; onClick(): void }) => (
-    <button
-      type="button"
-      aria-pressed={action.on}
-      class="flex h-7 min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs outline-none transition-colors focus-ring"
-      classList={{ "bg-secondary-hover text-foreground": action.on, "text-muted-foreground hover:bg-secondary hover:text-foreground": !action.on }}
-      onClick={action.onClick}
-    >
-      <Dynamic component={action.icon} class="size-3.5 shrink-0" />
-      <span class="min-w-0 truncate">{action.label}</span>
-    </button>
-  );
-
   return (
-    <div ref={menu} data-word-menu class="absolute top-full left-10 z-20 mt-1 mb-2 flex max-h-[calc(100cqh-4rem)] w-[min(21rem,calc(100%-2.75rem))] flex-col gap-1.5 rounded-lg bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-foreground/8">
-      <div class="grid shrink-0 grid-cols-4 gap-1">
-        <Action label={t("Picture")} icon={ImagePlusIcon} on={page() === "picture"} onClick={() => setPage("picture")} />
-        <Action label={t("Color")} icon={PaletteIcon} on={page() === "color"} onClick={() => setPage("color")} />
-        <Action label={t("Style")} icon={SlidersIcon} on={page() === "style"} onClick={() => setPage("style")} />
-        <Action label={t("Remove")} icon={TrashIcon} onClick={props.onRemove} />
+    <div ref={menu} data-word-menu class="absolute top-full left-10 z-20 mt-1 mb-2 flex max-h-[calc(100cqh-4rem)] w-[min(21rem,calc(100%-2.75rem))] flex-col gap-2 rounded-lg bg-popover p-2 text-popover-foreground shadow-xl ring-1 ring-foreground/8">
+      <div class="flex shrink-0 items-center gap-0.5">
+        <For each={MENU_PAGES}>
+          {(option) => (
+            <button
+              type="button"
+              aria-pressed={page() === option.id}
+              class="h-7 min-w-0 truncate rounded-md px-2.5 text-xs outline-none transition-colors focus-ring"
+              classList={{ "bg-foreground/10 text-foreground": page() === option.id, "text-muted-foreground hover:text-foreground": page() !== option.id }}
+              onClick={() => setPage(option.id)}
+            >
+              {t(option.label)}
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          class="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-ring"
+          aria-label={props.several ? t("Remove") : t("Remove word")}
+          title={props.several ? t("Remove") : t("Remove word")}
+          onClick={props.onRemove}
+        >
+          <TrashIcon class="size-3.5" />
+        </button>
       </div>
       <Switch>
         <Match when={page() === "picture"}>
-          <Show when={props.picture}>{(picture) => <PictureRow picture={picture()} onRemove={props.onRemovePicture} />}</Show>
-          <WordPicturePicker onPick={props.onPicture} />
+          <WordPicturePicker current={props.picture?.asset} target={props.pictureTarget} onRemove={props.onRemovePicture} />
         </Match>
         <Match when={page() === "color"}>
           <Colors value={props.color} onChange={props.onColor} />
@@ -770,7 +886,7 @@ function WordStyle(props: { entity: Entity; words: ListedWord[]; onChange(restyl
           }}
         />
       </StyleRow>
-      <button type="button" class="h-7 shrink-0 rounded-md text-xs text-muted-foreground outline-none transition-colors hover:bg-secondary hover:text-foreground focus-ring" onClick={props.onMore}>
+      <button type="button" class="ml-20 h-6 w-fit shrink-0 rounded-md text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-ring" onClick={props.onMore}>
         {t("All settings")}
       </button>
     </div>
@@ -799,12 +915,22 @@ export function PictureRow(props: { picture: WordPicture; onRemove(): void; chil
 }
 
 function Colors(props: { value: number | undefined; onChange(color: number | null): void }) {
-  const swatch = "relative grid size-6 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-md outline-none inset-ring-1 inset-ring-foreground/15 focus-ring";
+  const swatch = "relative grid aspect-square w-full cursor-pointer place-items-center overflow-hidden rounded-md outline-none inset-ring-1 inset-ring-foreground/15 focus-ring";
+  const on = "ring-2 ring-primary ring-offset-2 ring-offset-popover";
   const own = () => props.value !== undefined && !LINE_COLORS.some((entry) => parseColor(entry.color) === props.value);
   return (
-    <div class="flex items-center gap-1.5 p-0.5" role="radiogroup" aria-label={t("Color")}>
-      <button type="button" role="radio" aria-checked={props.value === undefined} title={t("Same as captions")} class="h-6 min-w-0 flex-1 truncate rounded-md px-1.5 text-xs outline-none transition-colors focus-ring" classList={{ "bg-secondary-hover text-foreground": props.value === undefined, "bg-secondary text-muted-foreground hover:text-foreground": props.value !== undefined }} onClick={() => props.onChange(null)}>
-        {t("Same as captions")}
+    <div class="grid shrink-0 grid-cols-8 gap-2 p-1" role="radiogroup" aria-label={t("Color")}>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={props.value === undefined}
+        aria-label={t("Same as captions")}
+        title={t("Same as captions")}
+        class={`${swatch} bg-input text-xs font-semibold text-muted-foreground`}
+        classList={{ [on]: props.value === undefined }}
+        onClick={() => props.onChange(null)}
+      >
+        Aa
       </button>
       <For each={LINE_COLORS}>
         {(entry) => (
@@ -815,7 +941,7 @@ function Colors(props: { value: number | undefined; onChange(color: number | nul
             aria-label={t(entry.label)}
             title={t(entry.label)}
             class={swatch}
-            classList={{ "ring-2 ring-primary ring-offset-1 ring-offset-popover": parseColor(entry.color) === props.value }}
+            classList={{ [on]: parseColor(entry.color) === props.value }}
             style={{ "background-color": entry.color }}
             onClick={() => props.onChange(parseColor(entry.color))}
           />
@@ -824,7 +950,7 @@ function Colors(props: { value: number | undefined; onChange(color: number | nul
       <label
         title={t("Custom color")}
         class={swatch}
-        classList={{ "ring-2 ring-primary ring-offset-1 ring-offset-popover": own() }}
+        classList={{ [on]: own() }}
         style={{ background: own() ? colorToHex(props.value!) : "conic-gradient(from 180deg, #E5484F, #C48A22, #3A9558, #2A8498, #5A5EC4, #A84A8E, #E5484F)" }}
       >
         <input type="color" aria-label={t("Custom color")} class="absolute inset-0 size-full cursor-pointer opacity-0" value={colorToHex(props.value ?? 0xffffff)} onInput={(event) => props.onChange(parseColor(event.currentTarget.value))} />

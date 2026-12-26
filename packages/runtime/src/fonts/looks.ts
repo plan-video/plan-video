@@ -27,6 +27,11 @@ export type TextLook = {
 
 const WHITE = '#FFFFFF';
 const BLACK_SHADOW = { color: '#000000', blur: 0.24, y: 0.04, opacity: 0.6 };
+const SOFT_SHADOW = { color: '#000000', blur: 0.22, y: 0.04, opacity: 0.6 };
+const glowing = (color: string, wide = 0.6, tight = 0.18, opacity = 1): NonNullable<TextLook['shadows']> => [
+	{ color, blur: wide, opacity },
+	{ color, blur: tight, opacity },
+];
 
 /** In the order the editor shows them, two to a row. */
 export const TEXT_LOOKS = {
@@ -315,6 +320,175 @@ export const TEXT_LOOKS = {
 		font: 'Bricolage Grotesque', weight: 800, size: 0.95,
 		fill: '#3B0F24',
 		box: '#FFC4DA',
+	},
+	synthwave: {
+		font: 'Lilita One', weight: 400, size: 1.05,
+		fill: { from: '#C7EDFF', to: '#2B4FD8' },
+		strokes: [{ color: '#0B1446', width: 0.14 }],
+		shadows: [{ color: '#4FC3FF', blur: 0.5, opacity: 0.7 }],
+	},
+	'slow-morning': {
+		font: 'Bebas Neue', weight: 400, size: 1.25, textCase: 'upper', letterSpacing: 0.03,
+		fill: '#FFF6E8',
+		shadows: [SOFT_SHADOW],
+	},
+	letterpress: {
+		font: 'Rubik Mono One', weight: 400, size: 0.75, textCase: 'upper',
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.18 }],
+	},
+	doodle: {
+		font: 'Titan One', weight: 400, size: 1,
+		fill: '#9A6BFF',
+		strokes: [{ color: '#3E8BFF', width: 0.16 }],
+	},
+	scorcher: {
+		font: 'Luckiest Guy', weight: 400, size: 1,
+		fill: { from: '#FFE45C', to: '#FF5A00' },
+		strokes: [{ color: '#8A1C00', width: 0.1 }],
+		shadows: [{ color: '#FF6A00', blur: 0.5, opacity: 0.8 }],
+	},
+	goo: {
+		font: 'Luckiest Guy', weight: 400, size: 1.1, italic: true, textCase: 'upper',
+		fill: { from: '#E9FF6B', to: '#36D62B' },
+		strokes: [{ color: '#0A3A0E', width: 0.16 }],
+	},
+	splash: {
+		font: 'Fredoka', weight: 700, size: 1.05, textCase: 'upper',
+		fill: '#5CF6FF',
+		shadows: glowing('#00C8FF', 0.6, 0.16, 0.9),
+	},
+	bronze: {
+		font: 'Playfair Display', weight: 900, size: 1,
+		fill: { from: '#F5C79A', to: '#8A4B1E' },
+		strokes: [{ color: '#2A1407', width: 0.05 }],
+		shadows: [SOFT_SHADOW],
+	},
+	'rough-draft': {
+		font: 'Rubik', weight: 900, size: 0.95, textCase: 'upper',
+		fill: '#F2C6FF',
+		strokes: [{ color: '#B24BFF', width: 0.12 }],
+		shadows: [{ color: '#C05CFF', blur: 0.5, opacity: 0.6 }],
+	},
+	stardust: {
+		font: 'Playfair Display', weight: 500, size: 1.05, italic: true,
+		fill: WHITE,
+		shadows: glowing('#FFFFFF', 0.5, 0.12, 0.7),
+	},
+	puffy: {
+		font: 'Fredoka', weight: 500, size: 1.15,
+		fill: '#3A3E46',
+		strokes: [{ color: '#C9CED8', width: 0.1 }],
+	},
+	memo: {
+		font: 'Source Code Pro', weight: 600, size: 0.8, letterSpacing: 0.04,
+		fill: WHITE,
+		shadows: [SOFT_SHADOW],
+	},
+	invitation: {
+		font: 'Great Vibes', weight: 400, size: 1.45,
+		fill: WHITE,
+		shadows: [SOFT_SHADOW],
+	},
+	scholar: {
+		font: 'Playfair Display', weight: 700, size: 1.05,
+		fill: '#3E7BFF',
+		strokes: [{ color: WHITE, width: 0.12 }],
+	},
+	electric: {
+		font: 'Rubik Mono One', weight: 400, size: 0.8, textCase: 'upper',
+		fill: { from: '#FF3DE0', to: '#5B2BFF' },
+		strokes: [{ color: '#14002E', width: 0.12 }],
+	},
+	fizz: {
+		font: 'Fredoka', weight: 700, size: 1.1,
+		fill: '#8CFF3A',
+		strokes: [{ color: '#0D4F10', width: 0.14 }],
+	},
+	royal: {
+		font: 'Great Vibes', weight: 400, size: 1.45,
+		fill: '#FFF4FB',
+		shadows: glowing('#F3B6FF', 0.6, 0.15),
+	},
+	heartbeat: {
+		font: 'Sacramento', weight: 400, size: 1.7,
+		fill: WHITE,
+		shadows: glowing('#FFFFFF', 0.5, 0.12, 0.8),
+	},
+	roller: {
+		font: 'Lilita One', weight: 400, size: 1.1,
+		fill: { from: '#FFF3DC', to: '#FF9A5C' },
+		shadows: [{ color: '#FF7A3D', blur: 0.5, opacity: 0.7 }],
+	},
+	fuzzy: {
+		font: 'Bebas Neue', weight: 400, size: 1.35,
+		fill: WHITE,
+		shadows: glowing('#FFFFFF', 0.8, 0.25, 0.85),
+	},
+	cupid: {
+		font: 'Great Vibes', weight: 400, size: 1.5,
+		fill: '#FF8CC4',
+		shadows: glowing('#FF4FA0', 0.6, 0.18),
+	},
+	bloom: {
+		font: 'Fredoka', weight: 700, size: 1.1,
+		fill: '#FF5AD9',
+		strokes: [{ color: '#6A0B52', width: 0.1 }],
+		shadows: [{ color: '#FF5AD9', blur: 0.4, opacity: 0.5 }],
+	},
+	'after-hours': {
+		font: 'Bebas Neue', weight: 400, size: 1.25, textCase: 'upper', letterSpacing: 0.02,
+		fill: '#FFE3F1',
+		strokes: [{ color: '#FF2E93', width: 0.04 }],
+		shadows: glowing('#FF2E93'),
+	},
+	'blue-note': {
+		font: 'Titan One', weight: 400, size: 1,
+		fill: '#2F5BFF',
+		strokes: [{ color: '#0A1A66', width: 0.08 }],
+		shadows: [{ color: '#2F5BFF', blur: 0.5, opacity: 0.6 }],
+	},
+	bubble: {
+		font: 'Fredoka', weight: 700, size: 1.1,
+		fill: '#A88BFF',
+		strokes: [{ color: '#EEE6FF', width: 0.12 }],
+	},
+	serious: {
+		font: 'Anton', weight: 400, size: 1.15, textCase: 'upper', letterSpacing: 0.01,
+		fill: WHITE,
+		strokes: [{ color: '#000000', width: 0.18 }],
+	},
+	squish: {
+		font: 'Titan One', weight: 400, size: 1, textCase: 'upper',
+		fill: '#46D65E',
+		strokes: [{ color: '#0B4A1A', width: 0.16 }],
+	},
+	metal: {
+		font: 'Rubik Mono One', weight: 400, size: 0.8, textCase: 'upper',
+		fill: { from: '#FFFFFF', to: '#7B8494' },
+		strokes: [{ color: '#1C2230', width: 0.1 }],
+		shadows: [SOFT_SHADOW],
+	},
+	static: {
+		font: 'Source Code Pro', weight: 700, size: 0.95, textCase: 'upper',
+		fill: '#D6EEFF',
+		shadows: glowing('#3FA9FF'),
+	},
+	'dance-floor': {
+		font: 'Sacramento', weight: 400, size: 1.8,
+		fill: { from: '#FF3B3B', to: '#FFB020' },
+		shadows: [{ color: '#FF3B3B', blur: 0.4, opacity: 0.5 }],
+	},
+	spooky: {
+		font: 'Luckiest Guy', weight: 400, size: 1.05, textCase: 'upper',
+		fill: { from: '#FFC93D', to: '#FF6A00' },
+		shadows: glowing('#FF6A00', 0.6, 0.18, 0.9),
+	},
+	tabloid: {
+		font: 'Bangers', weight: 400, size: 1.25, textCase: 'upper', letterSpacing: 0.03,
+		fill: '#FFE14D',
+		strokes: [{ color: '#000000', width: 0.14 }],
+		shadows: [SOFT_SHADOW],
 	},
 } satisfies Record<string, TextLook>;
 

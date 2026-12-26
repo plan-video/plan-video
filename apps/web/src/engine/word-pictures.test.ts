@@ -32,7 +32,8 @@ const said = (shift = 0): Transcript => ['so i pushed mid', 'one tap'].map((text
 })) as Transcript;
 const picture = (id: string) => ({ id, path: `${id}.png`, type: 'IMAGE', width: 100, height: 50 }) as unknown as Asset;
 const captions = { id: 'captions', path: 'captions.json', type: 'TRANSCRIPT' } as unknown as Asset;
-const files = [captions, picture('fire'), picture('skull')];
+const sticker = { ...picture('sticker'), type: 'SEQUENCE', duration: 2.5, frameRate: 30 } as unknown as Asset;
+const files = [captions, picture('fire'), picture('skull'), sticker];
 
 let world: World;
 let caption: Entity;
@@ -140,6 +141,12 @@ it('leaves while the captions are off the screen, as one row and one undo step',
 	expect(shown()).toEqual([['fire', 0, 4.1], ['fire', 5, 7]]);
 	getEditHistory(world).undo();
 	expect(shown()).toEqual([]);
+});
+
+it('starts a moving picture over at a word when it is shorter than what is said', () => {
+	put(0, 5, 'sticker');
+	expect(shown()).toEqual([['sticker', 0, 2], ['sticker', 2, 4.1], ['sticker', 5, 7.1]]);
+	expect(piecesOf(world, scenePictures(world, caption)[1]!.entity)).toHaveLength(3);
 });
 
 it('stays exactly as long as the captions, also after how long they stay is changed', () => {

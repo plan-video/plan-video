@@ -79,7 +79,13 @@ export function DetailsPanel() {
   createEffect(() => layoutTarget() && !cropsBeside() && showDetails("properties"));
 
   return (
-    <div ref={panel} class="flex size-full flex-col" data-tour="library">
+    <div
+      ref={panel}
+      class="flex size-full flex-col"
+      data-tour="library"
+      // Solid also sends this for the panel's menus and dialogs, which are drawn outside it.
+      onPointerDown={() => (pressedHere = true)}
+    >
       <PanelTabs tabs={inMedia() ? MEDIA_TABS : TABS} value={open()} onChange={showDetails} />
       <div ref={body} class="flex min-h-0 flex-1 flex-col">
         {/* Stays once it's been opened, so its folder and place in the list are still there on coming back. */}

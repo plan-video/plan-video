@@ -11,6 +11,7 @@ import { mergeRanges, type TimeRange } from '@/lib/caption-edit';
 
 import { isClipSound } from './clip-sound';
 import { getDocumentEditor } from './editor';
+import { clearEmptiedRows } from './emptied-rows';
 import { footageIn, type Footage } from './footage';
 import { isHookLayer } from './hook-camera';
 import { closesGaps } from './timeline/simple-clips';
@@ -42,7 +43,7 @@ export async function deleteLayers(world: World, layers: Entity[]): Promise<void
 	const [scene] = scenes;
 	const holes = closesGaps() && scene && scenes.size === 1 ? holesLeftBy(world, scene, layers) : [];
 	if (!scene || holes.length === 0) {
-		getDocumentEditor(world).remove(layers);
+		clearEmptiedRows(world, () => getDocumentEditor(world).remove(layers));
 		return;
 	}
 

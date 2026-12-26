@@ -236,8 +236,8 @@ function guessScore(text: string): number {
 	return Math.min(b.length, 10) / 2 + (SENTENCE_END.test(text) ? 1 : 0);
 }
 
-/** Numbers first, then names, contrast words and counts; one highlight a page, two on pages of five words or more. */
-export function pickEmphasis(pages: SPage[]): void {
+/** Numbers first, then names, contrast words and counts; one highlight a page, two on pages of five words or more. `guess`: a first page with none of those gets its longest telling word. */
+export function pickEmphasis(pages: SPage[], guess = false): void {
 	const flat = pages.flatMap((p) => p.words);
 	const stem = (text: string) => {
 		const b = bare(text);
@@ -251,7 +251,7 @@ export function pickEmphasis(pages: SPage[]): void {
 
 	const seen = new Map<string, number>();
 	let at = 0;
-	let quiet = 1;
+	let quiet = guess ? 2 : 1;
 	for (const page of pages) {
 		const ws = page.words;
 		const slots = ws.length >= 5 ? 2 : 1;

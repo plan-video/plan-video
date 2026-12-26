@@ -69,6 +69,7 @@ export function FillsSettings(props: FillsSettingsProps) {
     <>
       <PanelSection
         title={t("Fill")}
+        onWanted={() => setPicked(editing() ?? fills().at(-1))}
         empty={fills().length === 0}
         ref={anchorRef}
         actions={

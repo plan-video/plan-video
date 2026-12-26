@@ -67,9 +67,12 @@ export function WordPictureSection(props: { entity: Entity; words: ListedWord[];
   const line = createMemo(() => transcriptRows(props.words).find((row) => props.span.first >= row.first && props.span.first <= row.last));
   const wholeLine = (span: WordSpan) => !!line() && span.first <= line()!.first && span.last >= line()!.last;
 
-  const put = (asset: Asset, share?: number) => {
-    setChanging(false);
-    if (!putPictureOnWords(world, props.entity, props.words, props.span, asset, share)) toast(t("Only pictures can go on words"));
+  const target = () => {
+    const { entity, words, span } = props;
+    return (asset: Asset, share?: number) => {
+      setChanging(false);
+      if (!putPictureOnWords(world, entity, words, span, asset, share)) toast(t("Only pictures can go on words"));
+    };
   };
 
   return (
@@ -106,7 +109,7 @@ export function WordPictureSection(props: { entity: Entity; words: ListedWord[];
         )}
       </Show>
       <Show when={changing()}>
-        <WordPicturePicker onPick={put} />
+        <WordPicturePicker target={target} />
       </Show>
     </PanelSection>
   );

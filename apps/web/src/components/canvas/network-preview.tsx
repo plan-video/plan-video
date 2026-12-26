@@ -107,7 +107,7 @@ function isWide(world: World): boolean {
   return !!video && video.width > video.height;
 }
 
-export function canvasPreview(world: World): PreviewChoice {
+export function canvasPreview(world: World): PreviewChoice & { safeZone: { on: boolean; toggle(): void } } {
   const togglePlainZone = () => {
     const on = !plainZone();
     showPreview(world, null);
@@ -126,6 +126,9 @@ export function canvasPreview(world: World): PreviewChoice {
     },
     get plainZone() {
       return { on: plainZone(), toggle: togglePlainZone };
+    },
+    get safeZone() {
+      return currentPreview() ? { on: shownZone(feed()), toggle: () => toggleZone(feed()) } : { on: plainZone(), toggle: togglePlainZone };
     },
     get feed() {
       return { on: feed() && !!currentPreview(), toggle: () => toggleFeed(world) };

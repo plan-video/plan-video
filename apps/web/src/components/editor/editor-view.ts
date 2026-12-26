@@ -38,6 +38,8 @@ export type LibraryPlace = "layouts" | "templates" | GameId | "killfeeds" | "soc
 /** A setting to point out in Properties: a section's title, and the label of a row in it. Both as `msg` ids. */
 export type WantedSetting = { section: string; row?: string; at: number };
 
+export type FilesTask = "folder" | "library" | "drive" | "search";
+
 const root = createRoot(() => {
   const [details, setDetails] = createSignal<DetailsTab>("library");
   const [place, setPlace] = createSignal<LibraryPlace>("layouts");
@@ -48,7 +50,9 @@ const root = createRoot(() => {
   const [exportAsked, setExportAsked] = createSignal(0);
   const [exportMore, setExportMore] = createSignal(false);
   const [recordAsked, setRecordAsked] = createSignal(0);
-  return { details, setDetails, place, setPlace, asked, setAsked, wanted, setWanted, searching, setSearching, exportAsked, setExportAsked, exportMore, setExportMore, recordAsked, setRecordAsked };
+  const [filesAsked, setFilesAsked] = createSignal<FilesTask | null>(null);
+  const [renameAsked, setRenameAsked] = createSignal<Entity | null>(null);
+  return { details, setDetails, place, setPlace, asked, setAsked, wanted, setWanted, searching, setSearching, exportAsked, setExportAsked, exportMore, setExportMore, recordAsked, setRecordAsked, filesAsked, setFilesAsked, renameAsked, setRenameAsked };
 });
 
 export const detailsTab = root.details;
@@ -99,6 +103,13 @@ export const exportMore = root.exportMore;
 export const setExportMore = root.setExportMore;
 export const recordAsked = root.recordAsked;
 export const askToRecord = (): void => void root.setRecordAsked((count) => count + 1);
+
+/** Waits for the project's files to be on screen. They clear it as they start on it. */
+export const filesAsked = root.filesAsked;
+export const askFiles = (task: FilesTask | null): void => void root.setFilesAsked(task);
+/** The layer to rename, until its row on the timeline picks it up. */
+export const renameAsked = root.renameAsked;
+export const askToRename = (layer: Entity | null): void => void root.setRenameAsked(() => layer);
 
 const pairing = createRoot(() => createSignal<Entity | null>(null));
 /** The picture whose words are being picked in Captions. */

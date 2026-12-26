@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { basename, dirname } from "@plan.video/assets";
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from "solid-js";
 import { Button, buttonVariants } from "../ui/button";
 import { Icon } from "../ui/icon";
 import {
@@ -31,6 +31,7 @@ import { LazyAssetItem } from "./asset-item";
 import { FIELD, FIELD_INPUT, MEDIA_GRID, MEDIA_GRID_CLASS, MEDIA_GRID_FEW, MediaNotice } from "./media-tile";
 import { PartialAssetItem } from "./partial-asset-item";
 import { DeleteFolderDialog, FolderItem, deleteFolder, handleFolderDrop, itemsInFolder, isAssetOrFolderDrag, ASSET_DRAG_TYPE, FOLDER_DRAG_TYPE } from "./folder-item";
+import { askFiles, filesAsked } from "@/components/editor/editor-view";
 import { useLibrary } from "@/engine/library";
 import { useAssetSelection, useUsedAssets } from "@/engine/hooks";
 import { droppedFiles, importFiles, pickAndImport } from "@/engine/asset-actions";
@@ -71,6 +72,7 @@ export function Assets() {
   const [pendingFolderDelete, setPendingFolderDelete] = createSignal<{ path: string; count: number } | null>(null);
   const [currentFolder, setCurrentFolder] = createSignal("");
   const [libraryAsked, setLibraryAsked] = createSignal(0);
+  const [emptyLibraryAsked, setEmptyLibraryAsked] = createSignal(0);
   let wantsLibrary = false;
 
   const allAssets = createMemo(() => library()?.list().filter(isFootage) ?? []);
@@ -339,6 +341,21 @@ export function Assets() {
     setRenamingFolder(folder);
   });
 
+  let searchField: HTMLInputElement | undefined;
+  const openLibraryPicker = () => setTimeout(() => (hasContent() ? setLibraryAsked : setEmptyLibraryAsked)((count) => count + 1));
+
+  createEffect(() => {
+    const task = filesAsked();
+    if (!task) return;
+    askFiles(null);
+    untrack(() => {
+      if (task === "folder") handleCreateFolder();
+      else if (task === "drive") void importFromDrive();
+      else if (task === "library") openLibraryPicker();
+      else requestAnimationFrame(() => (searchField ? searchField.focus() : toast(t("Add a clip first."))));
+    });
+  });
+
   // Bound here, not in the engine's shortcut table: these are the library's commands, acting on the folder the panel shows.
   const handleShortcut = (event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || isInputTarget(event)) return;
@@ -378,6 +395,7 @@ export function Assets() {
             <div class={cx(FIELD, "flex-1")}>
               <Icon name="search" class="shrink-0 text-muted-foreground" />
               <input
+                ref={searchField}
                 type="text"
                 value={query()}
                 onInput={(e) => setQuery(e.currentTarget.value)}
@@ -440,7 +458,7 @@ export function Assets() {
                     onCloseAutoFocus={() => {
                       if (!wantsLibrary) return;
                       wantsLibrary = false;
-                      setTimeout(() => setLibraryAsked((count) => count + 1));
+                      openLibraryPicker();
                     }}
                   >
                     <DropdownMenuItem tone="neutral" onSelect={handleImportAssets}>
@@ -544,6 +562,7 @@ export function Assets() {
                   kinds={["video", "image"]}
                   max={LIBRARY_LIMIT}
                   manage={false}
+                  asked={emptyLibraryAsked()}
                   onPick={(files) => void importFromLibrary(files)}
                   class={cx(buttonVariants({ variant: "secondary" }), "w-full")}
                 >

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createMemo, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Show, untrack } from 'solid-js';
 import { useTag, useTrait, useWorld } from '@plan.video/koota-solid';
 import {
   Expanded,
@@ -32,6 +32,8 @@ import EyeOffIcon from 'lucide-solid/icons/eye-off';
 import HeadphonesIcon from 'lucide-solid/icons/headphones';
 import Volume2Icon from 'lucide-solid/icons/volume-2';
 import VolumeXIcon from 'lucide-solid/icons/volume-x';
+import { askToRename, renameAsked } from '@/components/editor/editor-view';
+import { clearEmptiedRows } from '@/engine/emptied-rows';
 import { useDerived, useEditor } from '@/engine/hooks';
 import { MAX_CLIP_HEIGHT, MIN_CLIP_HEIGHT, clipMakesSound, getClipHeight, getClipFallbackName } from '@/engine/timeline';
 import { t } from '@/lib/i18n';
@@ -132,7 +134,7 @@ export function NodeLayer(props: LayerRowProps) {
     if (!(e.target as HTMLElement).closest('button')) startEditing();
   };
 
-  const handleRemove = () => editor.remove(selected() ? [...world.query(Selected)] : entity());
+  const handleRemove = () => clearEmptiedRows(world, () => editor.remove(selected() ? [...world.query(Selected)] : entity()));
 
   // The last child is drawn on top, so "front" is the end of the file and "back" the beginning.
   const handleReorder = (target: 'front' | 'back') => {
@@ -147,6 +149,12 @@ export function NodeLayer(props: LayerRowProps) {
     originalName = name();
     setEditing(true);
   };
+
+  createEffect(() => {
+    if (renameAsked() !== entity()) return;
+    askToRename(null);
+    untrack(startEditing);
+  });
 
   const finishEditing = (input: HTMLInputElement) => {
     if (!editing()) return;

@@ -7,7 +7,7 @@ import { ControlRow } from "@/components/ui/control-group";
 import { Icon } from "@/components/ui/icon";
 import { PanelSection } from "@/components/ui/panel-section";
 import { PresetGrid, PresetTile, usePreviewClock } from "@/components/ui/preset-tile";
-import { TextStyleLook } from "@/components/editor/text-style-look";
+import { LightGround, TextStyleLook, isBlack } from "@/components/editor/text-style-look";
 import { CAPTION_WORD_SECONDS, captionLoopSeconds, captionStillSeconds } from "@/components/editor/caption-template-look";
 import { SubtleTemplateLook } from "@/components/editor/subtle-template-look";
 import {
@@ -155,7 +155,12 @@ export function CaptionSettings(props: CaptionSettingsProps) {
               );
             }
             // A still: made once, not again each time the tile is hovered.
-            const preview = <TextStyleLook style={tile.look} />;
+            const preview = (
+              <>
+                <LightGround when={isBlack(tile.look.box)} />
+                <TextStyleLook style={tile.look} />
+              </>
+            );
             return (
               <PresetTile
                 title={t(tile.look.name)}

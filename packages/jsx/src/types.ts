@@ -188,7 +188,13 @@ export type TextLookName =
   | "headline" | "social" | "modern" | "wide" | "editorial" | "story"
   | "magazine" | "elegant" | "documentary" | "poster" | "yellow-poster" | "sport"
   | "trailer" | "block" | "note" | "news-box" | "cream-box" | "typewriter-box"
-  | "blue-box" | "green-box" | "pink-box";
+  | "blue-box" | "green-box" | "pink-box"
+  | "synthwave" | "slow-morning" | "letterpress" | "doodle" | "scorcher" | "goo"
+  | "splash" | "bronze" | "rough-draft" | "stardust" | "puffy" | "memo"
+  | "invitation" | "scholar" | "electric" | "fizz" | "royal" | "heartbeat"
+  | "roller" | "fuzzy" | "cupid" | "bloom" | "after-hours" | "blue-note"
+  | "bubble" | "serious" | "squish" | "metal" | "static" | "dance-floor"
+  | "spooky" | "tabloid";
 
 /** A look written out in full as JSON (the runtime's `TextLook`), for one someone made rather than a named one. */
 export type WrittenLook = `{${string}`;
@@ -207,6 +213,9 @@ export type CaptionPreset =
   | "deep"
   | "rise"
   | "focus"
+  | DrawnCaptionPreset;
+
+export type DrawnCaptionPreset =
   // Subtle's styles: each draws itself, so `look` and the text props don't apply; font size scales it.
   | "accent"
   | "block"
@@ -266,7 +275,13 @@ export type CaptionPreset =
   | "ransom"
   | "burst"
   | "bubble"
-  | "rage";
+  | "rage"
+  | "violet";
+
+/** What a `<text>` can wear: a caption style that draws itself, or a caption look whose motion marks the word being said. */
+export type TextPreset =
+  | DrawnCaptionPreset
+  | "commentary-spotlight" | "commentary-box" | "commentary-marker" | "plain-box" | "cinema-box";
 
 // Any prop can be animated by a `<keyframeTrack>` child naming it (see `AnimatableProperty`); none
 // takes keyframes inline.
@@ -773,6 +788,8 @@ export type TextProps = CommonProps & Partial<ColorProps> & FontProps & {
   leading?: number;
   /** A rounded box behind each line of the words, any CSS color. */
   box?: string;
+  /** A style that draws the words itself, one after another; only `fontSize`, `textAlign` and `textBaseline` still apply. */
+  preset?: TextPreset;
   /**
    * The text content, required; alongside it, `<TextRange>`, paint,
    * `<Stroke>`, `<Shadow>`, `<Effect>`, `<Animation>` and `<KeyframeTrack>`

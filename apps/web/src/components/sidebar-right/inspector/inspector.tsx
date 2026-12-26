@@ -22,6 +22,7 @@ import {
   isShape,
   isText,
   subtleStyleOf,
+  TextPreset,
 } from "@plan.video/runtime";
 import { clearWantedSetting, wantedSetting } from "@/components/editor/editor-view";
 import { useAssetSelection, useDerived, useSelection } from "@/engine/hooks";
@@ -132,9 +133,10 @@ export function Inspector() {
     return "stage";
   });
 
-  // A Subtle caption style brings its own face, colours and outline.
+  // A caption style that draws itself brings its own face, colours and outline, on captions and on a text.
   const drawsOwnText = useDerived(() => {
     const entity = primary();
+    if (selectionTarget() === "text") return !!entity?.has(TextPreset);
     return selectionTarget() === "caption" && !!entity && subtleStyleOf(entity.get(Caption)?.type) !== null;
   });
 
@@ -274,11 +276,11 @@ export function Inspector() {
               <CaptionWords selection={selection()} />
             </Show>
 
-            <Show when={includesTarget("text", "caption") && !drawsOwnText()}>
+            <Show when={includesTarget("text") || (includesTarget("caption") && !drawsOwnText())}>
               <TextPanel selection={selection()} />
             </Show>
 
-            <Show when={includesTarget("shape", "text", "scene")}>
+            <Show when={includesTarget("shape", "text", "scene") && !drawsOwnText()}>
               <FillsSettings selection={selection()} />
             </Show>
 
@@ -290,7 +292,7 @@ export function Inspector() {
               <StrokesSettings selection={selection()} />
             </Show>
 
-            <Show when={includesTarget("shape", "text", "scene")}>
+            <Show when={includesTarget("shape", "text", "scene") && !drawsOwnText()}>
               <ShadowsSettings selection={selection()} />
             </Show>
 

@@ -4,9 +4,13 @@ Add captions to your video in the editor, style them, and make them your own.
 
 Open **Text & captions** at the top and click **Auto-caption the whole video**. Pick a style first in **Caption styles** beside it if you like. plan.video writes captions from the speech, and only the audio is sent to be transcribed.
 
+To caption part of a video, select a clip on the timeline, or several with Shift, and click **Caption only the selected clip**. Only those clips are listened to, muted ones too, so it uses less of your month's time. In a video that already has captions, click **Auto-caption** above the list and pick **Only the selected clip**: the clip's captions are replaced, and the rest stay as they are.
+
+To type captions in, click **Write captions yourself**, or **Add a line** above the list once there are some. Move the playhead to where a line should start, type it and press <kbd>Enter</kbd>. The playhead moves to the end of the line, ready for the next one. Typed captions don't use your month's time.
+
 Drag a word along the timeline to move just that word. Words in the way get shorter to make room, then move along. Shift-click several words to move them together, or click the faint band around the words (it shows when the captions are on screen) to pick them all. Drag a word's edge to change when that word starts or ends, and drag the end of the faint band to change how long the words stay on screen after they're said.
 
-Once your video has captions, picking another style in the library changes them straight away. In **Text & captions** → **Captions**, everything said is listed like a script: click a word to go to it and change it, or a line's time to pick the whole line. The **⋯** menu beside the search has **Redo captions**, which writes them again from the speech, and **Remove captions**.
+Once your video has captions, picking another style in the library changes them straight away. In **Text & captions** → **Captions**, everything said is listed like a script: click a word to go to it and change it, or a line's time to pick the whole line. To write them all again from the speech, click **Auto-caption** above the list and pick **Whole video**. It replaces the captions there are, typed ones too. The **⋯** menu beside the search has **Remove captions**.
 
 | Plan | Auto-captions a month |
 | --- | --- |
@@ -29,7 +33,7 @@ The styles from **Accent** to **Rage** come with their own font, colours and mot
 
 ### Your own styles
 
-Press **Create a style**, the first tile under **All** in **Caption styles**, to make one yourself, on a paid plan: its font, weight and capitals, then the fill, outlines, a shadow, a glow, a background and a color for the word being said. **Save style** puts it on your captions and keeps it with your account, ahead of plan.video's styles, for every video. The same styles show in the **Hook** tab, which can make them too.
+Press **Create a style**, the first tile under **All** in **Caption styles**, to make one yourself, on a paid plan: its font, weight and capitals, then the fill, outlines, a shadow, a glow, a background and a color for the word being said. **Save style** puts it on your captions and keeps it with your account, ahead of plan.video's styles, for every video. The same styles show in the **Hook** and **Text** tabs, which can make them too.
 
 Point at one of yours and press the pencil to change or delete it. Changing it updates the captions or hook wearing it in the video you have open; other videos keep the look they had.
 
@@ -58,11 +62,11 @@ Find these under **Caption tools** in **Properties** when captions are selected.
 
 ## Pictures on words
 
-Click a word in **Text & captions** → **Captions** and pick a picture under it: an emoji, a character from Valorant or Deadlock, one of **Your files**, or a new one with **Upload**. Drag across several words to pick them all, or click the picture spot at the end of a line for the whole line. When nobody speaks for a moment and the captions leave the screen, the picture leaves with them and comes back with the next words. You can also drag a picture from the **Library** or your computer onto a word or a line.
+Click a word in **Text & captions** → **Captions** and pick a picture under it: an emoji, a character from one of the **Games** such as Valorant, League of Legends or Fortnite, a sticker, a meme, or a picture from your **Library**, which also shows the pictures in this project. The upload button adds a new one. Searching looks through the emojis, characters and your own pictures at once; in **Stickers** and **Memes** it searches those. Drag across several words to pick them all, or click the picture spot at the end of a line for the whole line. When nobody speaks for a moment and the captions leave the screen, the picture leaves with them and comes back with the next words. You can also drag a picture from the **Library** or your computer onto a word or a line.
 
 The picture comes up with its words and stays until the next word is said or the captions leave the screen, and moves along when you change when they're said. When it goes with only part of a line, its words are underlined. It's a layer like any other, so drag it on the video to move or resize it; the next pictures you add go in the same place.
 
-- **Change it:** click the word again to swap or remove the picture. With the word picked, **Shows for** in **Properties** keeps it up for the **Whole caption**.
+- **Change it:** click the word again and pick another picture, or click the outlined one, which is the picture it has now, to take it off. With the word picked, **Shows for** in **Properties** keeps it up for the **Whole caption**.
 - **Start from a picture:** select a picture in the video, press **Pick words** under **Goes with** in **Properties**, then click the words it should come up with.
 
 ## Style one word
@@ -83,7 +87,11 @@ It knows Valorant, League of Legends, Dota 2, Deadlock, Counter-Strike, Overwatc
 
 ## Voices
 
-When more than one person speaks, or your game talks too, open the **⋯** menu in **Text & captions** → **Captions** and press **Voices**. Each voice shows how it starts, and clicking one picks all its words. With more than one switched on, their names are above the list and each line has its voice's color: click a name to list only what they say, so dragging across the lines picks just their words, and double-click it to call them something, like "Me". The same list is in **Properties** when the captions are selected.
+When more than one person speaks, or your game talks too, open the **⋯** menu in **Text & captions** → **Captions** and press **Voices**. Each voice shows how it starts, and clicking one picks all its words. With more than one switched on, the list shows a name where someone starts talking: click it to list only what they say, so dragging across the lines picks just their words, and click it again to see everyone. A line's time shows when you point at it or it's playing.
+
+plan.video can't tell who's who, so people start as "Voice 1", "Voice 2" and so on. Double-click a name to call them something, like "Me", and it changes everywhere in these captions. If one person shows up as two voices, which happens when a video is made of several clips, give both the same name and they count as one. Clear a name to get its number back.
+
+The list under **⋯** is also in **Properties** when the captions are selected.
 
 Auto-captions start with the loudest voices only, which is usually your mic. Quieter voices, like a game's announcer or teammates in voice chat, start switched off. Turn a voice's switch on to add its captions, or off to take them out again.
 

@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { loadWebFont } from "@plan.video/runtime";
 import { useWorld } from "@plan.video/koota-solid";
 
@@ -13,6 +13,13 @@ const ACROSS = 0.8;
 const DOWN = 0.36;
 
 import "./text-style-look.css";
+
+/** Lighter than a tile is, under a style with a black box, which wouldn't show on it. */
+export function LightGround(props: { when?: boolean }) {
+  return <Show when={props.when ?? true}><span class="absolute inset-0 bg-secondary-pressing" /></Show>;
+}
+
+export const isBlack = (color: string | undefined) => color === "#111111" || color === "#000000";
 
 // Drawn in the renderer's order (runtime utils/text.ts) so the tile matches the scene: shadows, outlines widest first, fill.
 // `motion` plays in CSS while the tile previews (preset-tile.css holds it still otherwise).

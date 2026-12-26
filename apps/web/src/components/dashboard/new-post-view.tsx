@@ -3,7 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { For, Match, Show, Switch, batch, type JSX, createEffect, createMemo, createResource, createRoot, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Suspense, Switch, batch, type JSX, createEffect, createMemo, createResource, createRoot, createSignal, lazy, on, onCleanup, onMount } from "solid-js";
+import PencilIcon from "lucide-solid/icons/pencil";
+import PlusIcon from "lucide-solid/icons/plus";
 import { createStore, produce, reconcile, unwrap, type SetStoreFunction } from "solid-js/store";
 import { toast } from "somoto";
 
@@ -100,12 +102,12 @@ import { intlLocale, localized, msg, t } from "@/lib/i18n";
 import { publisherUsage } from "@/lib/publishing";
 import { activeScope, activeWorkspaceId } from "@/lib/workspaces";
 import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
-import { clockOf, fillTemplate, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
+import { quietTitle } from "@/lib/stream-clips";
+import { clockOf, fillTemplate, frameOf, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
-import { designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
+import { designIdOf, designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
-import { PageToggle } from "@/components/dashboard/page-toggle";
 import { hasLink, xLinksUsedUntil } from "@/lib/x-links";
 import { warnBeforeLeaving } from "@/lib/leave-guard";
 import { paidToolsLocked } from "@/lib/paid-tools";
@@ -245,6 +247,8 @@ type VodDraft = {
   /** The template drawn for this part, as an object URL. */
   drawn: string | null;
   upload: { file: File; url: string } | null;
+  /** The stream's frame picked in place of YouTube's own choice, `at` seconds in; `url` once it's loaded. */
+  frame: { at: number; url: string | null } | null;
   /** "YYYY-MM-DD HH:MM" of parts already on their way, which aren't posts yet, so Auto-schedule passes them by. */
   held: string[];
 };
@@ -684,7 +688,8 @@ const longVodChannel = () => {
   return account ? accountLabel(account) : "";
 };
 
-const vodCover = (draft: VodDraft) => (draft.thumb === "upload" ? draft.upload?.url : draft.thumb === "template" ? draft.drawn : null) ?? draft.part.stream.thumb ?? undefined;
+const vodPicture = (draft: VodDraft, thumb: VodDraft["thumb"]) => (thumb === "upload" ? draft.upload?.url : thumb === "template" ? draft.drawn : draft.frame?.url);
+const vodCover = (draft: VodDraft) => vodPicture(draft, draft.thumb) ?? draft.part.stream.thumb ?? undefined;
 
 /** A part's edits, kept for the tab so a reload opens it as it was. A picture of your own can't be kept, so it falls back to the template. */
 type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
@@ -692,6 +697,8 @@ type KeptVod = Pick<Composer, "caption" | "when" | "day" | "time"> & {
   account: string | null;
   template: VodThumb | null;
   thumb: VodDraft["thumb"];
+  /** Seconds into the stream; missing from edits kept before frames could be picked. */
+  frame?: number | null;
 };
 const keptKey = (part: string) => `plan.vod-draft.${part}`;
 
@@ -715,6 +722,7 @@ function keepVod(draft: VodDraft) {
     account: post.accounts.youtube?.[0] ?? null,
     template: draft.template,
     thumb: draft.thumb === "upload" ? (draft.template ? "template" : "none") : draft.thumb,
+    frame: draft.frame?.at ?? null,
   };
   try {
     sessionStorage.setItem(keptKey(draft.part.id), JSON.stringify(kept));
@@ -774,13 +782,65 @@ async function openVodPart(id: string) {
         thumb: kept?.thumb ?? "none",
         drawn: null,
         upload: null,
+        frame: typeof kept?.frame === "number" ? { at: kept.frame, url: null } : null,
         held,
       },
     }),
   );
   setEditing("all");
   savedMark = null;
+  void loadVodFrame();
   await redrawVod();
+}
+
+/** Fetches the picked frame for its card. */
+async function loadVodFrame() {
+  const draft = post.vod;
+  if (!draft?.frame || draft.frame.url) return;
+  const { at } = draft.frame;
+  const url = await frameOf(draft.part.vod, at).catch(() => null);
+  if (url && post.vod?.part.id === draft.part.id && post.vod.frame?.at === at) setPost("vod", "frame", { at, url });
+}
+
+/** Takes the part out of the post, with the words written for it. It stays in VOD Studio. */
+function removeVodPart() {
+  const before = structuredClone(unwrap(post));
+  dropVodPictures();
+  setPost(reconcile({ ...freshComposer([...post.platforms], "video"), accounts: structuredClone(before.accounts), when: before.when, day: before.day, time: before.time }));
+  setEditing("all");
+  savedMark = null;
+  toast(t("{count, plural, =1 {Removed the video} other {Removed # videos}}", { count: 1 }), {
+    action: {
+      label: t("Undo"),
+      onClick: () => {
+        for (const item of [...allMedia(), ...threadMedia()]) releaseMedia(item);
+        dropVodPictures();
+        const { upload, ...vod } = before.vod!;
+        setPost(reconcile({ ...before, vod: { ...vod, drawn: null, upload: upload && { file: upload.file, url: URL.createObjectURL(upload.file) } } }));
+        setEditing("all");
+        void redrawVod();
+        void loadVodFrame();
+      },
+    },
+  });
+}
+
+/** Templates made in VOD Studio since the part was opened. */
+async function refreshVodChannel() {
+  const id = post.vod?.part.id;
+  if (!id) return;
+  const found = await loadPartToPublish(id).catch(() => null);
+  if (found && post.vod?.part.id === id) setPost("vod", "channel", reconcile(found.channel));
+}
+
+/** Gives the open part a design of its own, so changing it here never changes the channel's. */
+function setVodTemplate(design: VodThumb) {
+  const own = structuredClone(unwrap(design));
+  batch(() => {
+    if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
+    setPost("vod", "drawn", null);
+    setPost("vod", "template", reconcile(own));
+  });
 }
 
 const vodInput = (draft: VodDraft): ThumbInput => ({
@@ -812,6 +872,10 @@ async function sendVodPart(draft: VodDraft, at: Date | null): Promise<string> {
     thumbnail = true;
   } else if (draft.thumb === "upload" && draft.upload) {
     await uploadThumbnail(draft.part.id, draft.upload.file);
+    thumbnail = true;
+  } else if (draft.thumb === "none" && draft.frame) {
+    const url = draft.frame.url ?? (await frameOf(draft.part.vod, draft.frame.at));
+    await uploadThumbnail(draft.part.id, await (await fetch(url)).blob());
     thumbnail = true;
   }
   await publishPart(draft.part.id, {
@@ -1129,7 +1193,9 @@ export function DashboardNewPostView() {
   // The part stays in the address while it's open, so a reload opens it again. Not as `vod`: that's Clip Studio's open stream, which stays there from page to page.
   createEffect(on(() => post.vod?.part.id, (id) => setParams({ part: id, ...(id ? {} : { thumbnail: undefined }) }, { replace: true }), { defer: true }));
   onMount(() => {
-    if (post.vod && !params.part) setParams({ part: post.vod.part.id }, { replace: true });
+    if (!post.vod) return;
+    if (!params.part) setParams({ part: post.vod.part.id }, { replace: true });
+    void refreshVodChannel();
   });
   createEffect(() => {
     if (post.vod) keepVod(post.vod);
@@ -1555,6 +1621,7 @@ export function DashboardNewPostView() {
     }
   };
 
+  let submitGroup: HTMLSpanElement | undefined;
   const hasOtherWays = () => !toInbox() && !mustAsk();
   const submitLabel = () => {
     if (mustAsk() || busy() === "approval") return t("Ask for approval");
@@ -1694,7 +1761,8 @@ export function DashboardNewPostView() {
               </Button>
             </Show>
             <span
-              class="inline-flex items-center gap-px"
+              ref={submitGroup}
+              class="inline-flex items-center"
               title={
                 !toInbox() &&
                 post.platforms.includes("tiktok") &&
@@ -1720,14 +1788,14 @@ export function DashboardNewPostView() {
                 <TooltipContent shortcut="⌘↵">{submitLabel()}</TooltipContent>
               </Tooltip>
               <Show when={hasOtherWays()}>
-                <DropdownMenu placement="top-end">
+                <DropdownMenu placement="top-end" gutter={6} getAnchorRect={() => submitGroup?.getBoundingClientRect()}>
                   {/* A time that has passed stops Schedule, not Post now. */}
-                  <DropdownMenuTrigger as={Button} class={cx(footerButton, "w-8 rounded-l-none px-0 max-md:w-7 max-md:px-0")} disabled={!ready()} aria-label={t("More options")}>
+                  <DropdownMenuTrigger as={Button} class={cx(footerButton, "relative w-8 rounded-l-none px-0 before:absolute before:inset-y-2 before:left-0 before:w-px before:bg-current/30 max-md:w-7 max-md:px-0")} disabled={!ready()} aria-label={t("More options")}>
                     <Icon name="chevron-down" class="size-5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuPortal>
-                    <DropdownMenuContent class="w-48">
-                      <DropdownMenuItem tone="neutral" class="h-8 gap-2" disabled={editingSeries()} onSelect={() => void postNow()}>
+                    <DropdownMenuContent class="min-w-(--kb-popper-anchor-width) max-w-60 rounded-[10px]! bg-(--plane-layer-2)">
+                      <DropdownMenuItem tone="neutral" class="h-8 gap-2 rounded-md! pr-3 font-450" disabled={editingSeries()} onSelect={() => void postNow()}>
                         <Icon name="send" class="size-5" />
                         {t("Post now")}
                       </DropdownMenuItem>
@@ -1735,7 +1803,7 @@ export function DashboardNewPostView() {
                         <p class="px-2 pb-1.5 text-xs text-muted-foreground">{t("A repeating post goes out at its times. Saving it here keeps the series.")}</p>
                       </Show>
                       <Show when={canAsk()}>
-                        <DropdownMenuItem tone="neutral" class="h-8 gap-2" disabled={!canSubmit()} onSelect={() => void askApproval()}>
+                        <DropdownMenuItem tone="neutral" class="h-8 gap-2 rounded-md! pr-3 font-450" disabled={!canSubmit()} onSelect={() => void askApproval()}>
                           <Icon name="confirm-check" class="size-5" />
                           {t("Ask for approval")}
                         </DropdownMenuItem>
@@ -1937,37 +2005,184 @@ const VOD_THUMBS = [
   { value: "none" as const, label: msg("YouTube's") },
 ];
 
+const VOD_THUMB_TILE = "flex w-full flex-col gap-1.5 rounded-lg border p-1 pb-2 text-xs font-medium transition-colors focus-ring";
+
+/** The Template tile: picks the template thumbnail and opens the channel's templates to choose from. */
+function VodTemplatePicker(props: { draft: VodDraft; class: string; classList: Record<string, boolean>; children: JSX.Element }) {
+  const [, setParams] = useSearchParams();
+  const [open, setOpen] = createSignal(false);
+  const current = () => (props.draft.template ? designIdOf(props.draft.template) : null);
+  // The one in use is drawn with this video's own changes.
+  const designs = createMemo(() =>
+    designsOf(props.draft.channel.settings).map((entry) => (entry.id === current() ? { id: entry.id, design: props.draft.template! } : entry)),
+  );
+  const input = createMemo(() => vodInput(props.draft));
+  const toggle = (next: boolean) => {
+    setOpen(next);
+    if (!next) return;
+    setPost("vod", "thumb", "template");
+    void refreshVodChannel();
+  };
+  const pick = (id: string, design: VodThumb) => {
+    setOpen(false);
+    if (id === current()) return;
+    setVodTemplate(design);
+    void redrawVod();
+  };
+  return (
+    <Popover placement="bottom-start" gutter={6} open={open()} onOpenChange={toggle}>
+      <PopoverTrigger as="button" type="button" aria-pressed={props.draft.thumb === "template"} class={props.class} classList={props.classList}>
+        {props.children}
+      </PopoverTrigger>
+      <PopoverPortal>
+        <PopoverContent aria-label={t("Template")} class="max-h-[min(26rem,var(--kb-popper-content-available-height))] w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl p-3">
+          <Suspense fallback={<div class="h-20" />}>
+            <DesignGrid class="grid-cols-3" designs={designs()} current={current()} input={input()} onPick={(entry) => pick(entry.id, entry.design)}>
+              <button
+                type="button"
+                class="group flex min-w-0 flex-col gap-1.5 text-muted-foreground outline-none hover:text-foreground"
+                onClick={() => setParams({ dashboard: "vods", tab: "thumbnails", channel: props.draft.channel.id, part: undefined })}
+              >
+                <span class="flex aspect-video w-full items-center justify-center rounded-md bg-foreground/6 transition-colors group-hover:bg-foreground/10 group-focus-visible:ring-2 group-focus-visible:ring-ring">
+                  <PlusIcon class="size-4" />
+                </span>
+                <span class="w-full truncate text-center text-[10px] leading-4">{t("New template")}</span>
+              </button>
+            </DesignGrid>
+          </Suspense>
+        </PopoverContent>
+      </PopoverPortal>
+    </Popover>
+  );
+}
+
 function VodPartCard(props: { draft: VodDraft }) {
   const [, setParams] = useSearchParams();
+  let file!: HTMLInputElement;
   const part = () => props.draft.part;
   const thumbs = () => VOD_THUMBS.filter((option) => option.value !== "template" || props.draft.template);
-  const pick = (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > 2 * 1024 ** 2) {
+  const span = () => (part().start_s ? `${clockOf(part().start_s)} – ${clockOf(part().end_s)}` : "");
+  const pictureOf = (thumb: VodDraft["thumb"]) => vodPicture(props.draft, thumb) ?? (thumb === "upload" ? undefined : part().stream.thumb) ?? undefined;
+  const [picking, setPicking] = createSignal(false);
+  const setFrame = (at: number | null) => {
+    setPicking(false);
+    setPost("vod", "frame", at === null ? null : { at, url: null });
+    void loadVodFrame();
+  };
+  const pick = (picked: File | undefined) => {
+    if (!picked) return;
+    if (picked.size > 2 * 1024 ** 2) {
       toast.error(t("YouTube takes thumbnails under 2 MB."));
       return;
     }
     if (props.draft.upload) URL.revokeObjectURL(props.draft.upload.url);
-    setPost("vod", "upload", { file, url: URL.createObjectURL(file) });
+    batch(() => {
+      setPost("vod", "upload", { file: picked, url: URL.createObjectURL(picked) });
+      setPost("vod", "thumb", "upload");
+    });
   };
+  const choose = (thumb: VodDraft["thumb"]) => {
+    if (thumb === "upload" && !props.draft.upload) return file.click();
+    setPost("vod", "thumb", thumb);
+    if (thumb === "none") setPicking(true);
+  };
+  const tileState = (active: boolean) => ({
+    "border-primary bg-primary/10 text-foreground": active,
+    "border-transparent bg-(--plane-layer-2) text-(--plane-text-secondary) hover:bg-(--plane-layer-2-active) hover:text-foreground": !active,
+  });
+  const face = (option: (typeof VOD_THUMBS)[number]) => (
+    <>
+      <span class="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-md bg-(--plane-fill-subtle)">
+        <Show when={pictureOf(option.value)} fallback={<Icon name={option.value === "upload" ? "upload" : "image"} class="size-6 text-muted-foreground" />}>
+          {(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-full object-cover" draggable={false} />}
+        </Show>
+        <Show when={option.value === "none" && props.draft.frame}>
+          {(frame) => <span class="absolute right-1 bottom-1 rounded bg-black/75 px-1 text-[10px] leading-4 font-medium text-white tabular-nums">{clockOf(frame().at)}</span>}
+        </Show>
+      </span>
+      <span class="flex w-full min-w-0 items-center justify-center px-1">
+        <span class="truncate">{option.value === "none" && props.draft.frame ? t({ message: "Frame", context: "A frame of the stream as the video's thumbnail" }) : t(option.label)}</span>
+        <Show when={option.value !== "upload"}>
+          <Icon name="chevron-down" class="-my-1 -mr-1 size-5 shrink-0" />
+        </Show>
+      </span>
+    </>
+  );
   return (
-    <div class="flex flex-col gap-3">
-      <div class="flex items-start gap-4">
-        <div class="relative aspect-video w-36 shrink-0 overflow-hidden rounded-lg bg-black">
-          <Show when={vodCover(props.draft)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="size-full object-cover" draggable={false} />}</Show>
-          <span class="absolute right-1 bottom-1 rounded-md bg-black/75 px-1 text-xs font-medium text-white tabular-nums">{clockOf(part().end_s - part().start_s)}</span>
-        </div>
-        <div class="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
-          <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <SourceGlyph id="twitch" class="size-3.5" />
-            {[props.draft.channel.twitch_name, props.draft.facts.date].filter(Boolean).join(" · ")}
+    <div class="group/vod flex flex-1 flex-col gap-3">
+      <div class="flex items-start gap-2">
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span class="truncate text-[13px] leading-[18px] font-medium text-foreground" title={props.draft.facts.title}>{quietTitle(props.draft.facts.title)}</span>
+          <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <SourceGlyph id="twitch" class="size-3.5 shrink-0" />
+            <span class="truncate tabular-nums">
+              {[props.draft.channel.twitch_name, props.draft.facts.date, props.draft.facts.part, part().label, span(), lengthOf(part().end_s - part().start_s)].filter(Boolean).join(" · ")}
+            </span>
           </span>
-          <span class="truncate text-sm text-foreground">{props.draft.facts.title}</span>
-          <span class="truncate text-xs text-muted-foreground tabular-nums">
-            {[props.draft.facts.part, part().label, `${clockOf(part().start_s)} – ${clockOf(part().end_s)}`, lengthOf(part().end_s - part().start_s)].filter(Boolean).join(" · ")}
-          </span>
-          <span class="mt-auto text-xs leading-4 text-muted-foreground">{t("Cut from the stream once you send it, usually within half an hour.")}</span>
         </div>
+        <Button variant="ghost" size="icon-square" class="-mt-1 -mr-1 shrink-0 opacity-0 transition-opacity group-hover/vod:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" aria-label={t("Remove video")} onClick={removeVodPart}>
+          <Icon name="trash" class="size-5 text-muted-foreground" />
+        </Button>
+      </div>
+      <div class="mt-auto flex flex-col gap-2">
+        <span class="text-xs font-medium text-foreground">{t("Thumbnail")}</span>
+        <div role="group" aria-label={t("Thumbnail")} class="grid auto-cols-fr grid-flow-col gap-2">
+          <For each={thumbs()}>
+            {(option) => {
+              const active = () => props.draft.thumb === option.value;
+              return (
+                <div class="relative min-w-0">
+                  <Show
+                    when={option.value === "template"}
+                    fallback={
+                      <button type="button" aria-pressed={active()} class={VOD_THUMB_TILE} classList={tileState(active())} onClick={() => choose(option.value)}>
+                        {face(option)}
+                      </button>
+                    }
+                  >
+                    <VodTemplatePicker draft={props.draft} class={VOD_THUMB_TILE} classList={tileState(active())}>
+                      {face(option)}
+                    </VodTemplatePicker>
+                  </Show>
+                  <Show when={active() && option.value !== "none"}>
+                    <button
+                      type="button"
+                      aria-label={option.value === "template" ? t("Edit thumbnail") : t("Change picture")}
+                      title={option.value === "template" ? t("Edit thumbnail") : t("Change picture")}
+                      class="absolute top-2 right-2 flex size-6 items-center justify-center rounded-md bg-black/75 text-white hover:bg-black focus-ring"
+                      onClick={() => (option.value === "template" ? setParams({ thumbnail: "edit" }) : file.click())}
+                    >
+                      <PencilIcon class="size-3" stroke-width={2} />
+                    </button>
+                  </Show>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+        <input
+          ref={file}
+          type="file"
+          accept="image/jpeg,image/png"
+          class="hidden"
+          onChange={(event) => {
+            pick(event.currentTarget.files?.[0]);
+            event.currentTarget.value = "";
+          }}
+        />
+        <Show when={picking()}>
+          <Suspense>
+            <FramePicker
+              vod={part().vod}
+              start={part().start_s}
+              end={part().end_s}
+              at={props.draft.frame?.at ?? null}
+              onPick={setFrame}
+              onAuto={() => setFrame(null)}
+              onClose={() => setPicking(false)}
+            />
+          </Suspense>
+        </Show>
       </div>
       <Show when={longVodState() === "eligible"}>
         <div class="flex flex-wrap items-center gap-2 border-t border-(--plane-border-subtle-1) pt-3">
@@ -1989,39 +2204,19 @@ function VodPartCard(props: { draft: VodDraft }) {
           </Show>
         </div>
       </Show>
-      <div class="flex flex-wrap items-center gap-2 border-t border-(--plane-border-subtle-1) pt-3">
-        <span class="text-xs text-foreground">{t("Thumbnail")}</span>
-        <PageToggle label={t("Thumbnail")} options={thumbs()} value={props.draft.thumb} onChange={(thumb) => setPost("vod", "thumb", thumb)} />
-        <span class="flex-1" />
-        <Show when={props.draft.thumb === "template" && props.draft.template}>
-          <Button variant="secondary" class="button-type" aria-label={t("Edit thumbnail")} onClick={() => setParams({ thumbnail: "edit" })}>
-            {t("Edit")}
-          </Button>
-        </Show>
-        <Show when={props.draft.thumb === "upload"}>
-          <label class={cx(buttonVariants({ variant: "secondary" }), "button-type relative cursor-pointer")}>
-            {props.draft.upload ? t("Change picture") : t("Choose a picture")}
-            <input type="file" accept="image/jpeg,image/png" class="absolute inset-0 cursor-pointer opacity-0" onChange={(event) => pick(event.currentTarget.files?.[0])} />
-          </label>
-        </Show>
-      </div>
     </div>
   );
 }
 
 const ThumbStudio = lazy(() => import("@/components/vods/thumb-studio").then((module) => ({ default: module.ThumbStudio })));
+const FramePicker = lazy(() => import("@/components/vods/frame-picker").then((module) => ({ default: module.FramePicker })));
+const DesignGrid = lazy(() => import("@/components/vods/thumb-studio").then((module) => ({ default: module.DesignGrid })));
 
 /** One video's thumbnail on a page of its own. */
 function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
   const input = createMemo(() => vodInput(props.draft));
   onCleanup(() => void redrawVod());
 
-  const change = (design: VodThumb) =>
-    batch(() => {
-      if (post.vod?.drawn) URL.revokeObjectURL(post.vod.drawn);
-      setPost("vod", "drawn", null);
-      setPost("vod", "template", reconcile(design));
-    });
   const keepPictures = (pictures: ThumbPicture[]) => {
     const channel = props.draft.channel;
     setPost("vod", "channel", "settings", "pictures", pictures);
@@ -2039,7 +2234,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
             suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
             pictures={props.draft.channel.settings.pictures ?? []}
             designs={designsOf(props.draft.channel.settings)}
-            onChange={change}
+            onChange={setVodTemplate}
             onPictures={keepPictures}
             footer={
               <Button class="h-7 min-w-0 px-2 text-[11px]! pointer-coarse:h-9" onClick={() => props.onBack()}>

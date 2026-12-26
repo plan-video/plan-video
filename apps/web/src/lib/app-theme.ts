@@ -80,18 +80,27 @@ function paint(spec: ThemeSpec) {
   style.textContent = css;
 }
 
-function commit(next: ThemeStore) {
-  setStore(next);
-  const spec = savedSpec();
-  paint(spec);
+/** index.html paints the loading screen from this copy, before the app loads. */
+function saveCss(spec: ThemeSpec) {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(next));
     const css = themeCss(spec);
     if (css) localStorage.setItem(CSS_KEY, css);
     else localStorage.removeItem(CSS_KEY);
   } catch {
     // Storage can be off (private windows); the theme then lasts the session.
   }
+}
+
+function commit(next: ThemeStore) {
+  setStore(next);
+  const spec = savedSpec();
+  paint(spec);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+  } catch {
+    // As in saveCss.
+  }
+  saveCss(spec);
 }
 
 export function selectTheme(id: string) {
@@ -134,6 +143,8 @@ export function endThemePreview() {
 
 if (typeof window !== "undefined") {
   paint(savedSpec());
+  // The saved copy may come from an older release.
+  saveCss(savedSpec());
   window.addEventListener("storage", (event) => {
     if (event.key !== STORE_KEY) return;
     setStore(parseStore(event.newValue));

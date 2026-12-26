@@ -6,6 +6,7 @@ import { createContext, createEffect, createSignal, onCleanup, useContext, type 
 import { useQuery, useWorld } from "@plan.video/koota-solid";
 import { ClipDragOrigin, Computed, Expanded, getEntityTree, getTimelineOrigin, isMask, isSequence } from "@plan.video/runtime";
 
+import { clearEmptiedRows } from "@/engine/emptied-rows";
 import { useEditor, useTimelineIndex } from "@/engine/hooks";
 import { useTimeline } from "@/context/timeline";
 import { makeRoomInSequences } from "@/engine/overlap";
@@ -91,7 +92,7 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
     const held = active;
     const drop = target();
     cleanup();
-    if (held !== null && drop !== null) performDrop(held.entity, drop);
+    if (held !== null && drop !== null) clearEmptiedRows(world, () => performDrop(held.entity, drop));
   };
 
   const handleKey = (event: KeyboardEvent): void => {
@@ -285,10 +286,10 @@ export function LayerContextProvider(props: { children: JSX.Element }) {
       return authored === undefined ? (clip.get(Computed)?.start ?? 0) : getTimelineOrigin(clip) + authored;
     });
 
-    moving.forEach((clip, i) => {
+    clearEmptiedRows(world, () => moving.forEach((clip, i) => {
       performDrop(clip, drop);
       if (!isSequence(drop.parent)) moveEntityTo(world, clip, times[i]!);
-    });
+    }));
   };
 
   const handleFollowKey = (event: KeyboardEvent): void => {

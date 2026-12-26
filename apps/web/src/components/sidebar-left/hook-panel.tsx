@@ -7,16 +7,18 @@ import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 import { Chars, getTextLook, setPlayhead } from "@plan.video/runtime";
 
-import { TextStyleLook } from "@/components/editor/text-style-look";
+import { LightGround, TextStyleLook } from "@/components/editor/text-style-look";
+import { TextPresetLook } from "@/components/editor/title-look";
 import { Field, FieldGroup, Segmented, SwitchRow, fieldControlBase } from "@/components/publish/controls";
 import { createOwnStyleEditor, ownStyleName } from "@/components/clips/own-style-editor";
 import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
 import { useAuth } from "@/context/auth";
 import { useProject } from "@/context/project";
 import { sceneOf } from "@/engine/clip-sound";
-import { addHook, addHookSounds, hasHookSounds, hookMotion, removeHookSounds, sceneHook, setHookMotion, showHook, wearHookLook, wornHookLook, type HookLook } from "@/engine/hook";
+import { addHook, addHookSounds, hasHookSounds, hookMotion, removeHookSounds, sceneHook, setHookMotion, showHook, wearHookLook, wornHookLook } from "@/engine/hook";
 import { useDerived, useEditor } from "@/engine/hooks";
 import { useLibrary } from "@/engine/library";
+import { hookStyles, type TitleWear } from "@/engine/title-styles";
 import { HOOK_LOOKS, HOOK_MOTIONS } from "@/lib/clip-studio";
 import { OWN_PICK, loadClipTemplates, myTextStyles, rememberStyle, type TextStyleRow } from "@/lib/clip-templates";
 import { cx } from "@/lib/cva";
@@ -25,16 +27,23 @@ import { ownLook, writtenLook } from "@/lib/text-styles";
 
 import { HookCameraField } from "./hook-camera";
 import { CreateStyleTile, OwnStyleTile } from "./own-style-tiles";
+import { StyleFilter } from "./style-filter";
 
 import type { TextLook } from "@plan.video/runtime";
+import type { CaptionFilter } from "@/lib/caption-templates";
 import type { HookMotion } from "@/lib/post-builder";
 
 const MOST_CHARACTERS = 80;
 const WAIT = msg("Wait for it");
 
-type Choice = { look: HookLook; pick: string };
+type Choice = TitleWear & { pick: string };
 
-const BUILT_IN: Choice[] = HOOK_LOOKS.map(({ look }) => ({ look, pick: look }));
+const pickOf = (wear: TitleWear): string => wear.preset ?? `look ${wear.look}`;
+/** Clip Studio's own looks for a hook: new clips can start in one of these, or in the person's own. */
+const FOR_CLIPS = new Set(HOOK_LOOKS.map(({ look }) => pickOf({ look })));
+
+// Kept while the editor is open, so the tab comes back as it was left.
+const [filter, setFilter] = createSignal<CaptionFilter>("all");
 
 const ownChoice = (row: TextStyleRow): Choice => ({ look: writtenLook(row.style), pick: OWN_PICK + row.id });
 
@@ -53,11 +62,12 @@ export function HookPanel() {
   const sounds = useDerived(() => hasHookSounds(world));
   const [gettingSounds, setGettingSounds] = createSignal(false);
 
-  const choices = createMemo((): Choice[] => [...myTextStyles().map(ownChoice), ...BUILT_IN]);
+  const choices = createMemo((): Choice[] => [...myTextStyles().map(ownChoice), ...hookStyles("all").map((wear) => ({ ...wear, pick: pickOf(wear) }))]);
+  const shown = createMemo(() => hookStyles(filter()));
   const worn = useDerived(() => (hook() ? (wornHookLook(world, hook()!, choices())?.pick ?? null) : null));
 
-  const add = (words: string, look?: HookLook) => {
-    const added = addHook(world, words, look);
+  const add = (words: string, wear?: TitleWear) => {
+    const added = addHook(world, words, wear);
     if (!added) toast(t("Open a project first."));
     return added;
   };
@@ -69,15 +79,18 @@ export function HookPanel() {
   };
 
   const pick = (choice: Choice) => {
-    if (project.clip()) rememberStyle({ title: choice.pick });
+    if (project.clip()) {
+      if (choice.pick.startsWith(OWN_PICK)) rememberStyle({ title: choice.pick });
+      else if (choice.look && FOR_CLIPS.has(choice.pick)) rememberStyle({ title: choice.look });
+    }
     const current = hook();
     if (!current) {
-      const added = add(t("Wait for it"), choice.look);
+      const added = add(t("Wait for it"), choice);
       const scene = sceneOf(world);
       if (added && scene) setPlayhead(world, scene, 30);
       return;
     }
-    wearHookLook(world, current, choice.look, choices());
+    wearHookLook(world, current, choice, choices());
     showHook(world, current);
   };
 
@@ -130,23 +143,40 @@ export function HookPanel() {
       </Show>
       <HookCameraField />
       <FieldGroup label={t("Style")}>
+        <StyleFilter value={filter()} label={t("Style")} onChange={setFilter} />
         <PresetGrid dense>
-          <CreateStyleTile onClick={styles.create} />
-          <For each={myTextStyles()}>
-            {(row) => {
-              const sample = <HookSample look={ownLook(row.style)} />;
+          <Show when={filter() === "all"}>
+            <CreateStyleTile onClick={styles.create} />
+            <For each={myTextStyles()}>
+              {(row) => {
+                const sample = <HookSample look={ownLook(row.style)} />;
+                return (
+                  <OwnStyleTile title={ownStyleName(row)} aspect="16 / 9" selected={worn() === OWN_PICK + row.id} onClick={() => pick(ownChoice(row))} onEdit={() => styles.edit(row)}>
+                    {() => sample}
+                  </OwnStyleTile>
+                );
+              }}
+            </For>
+          </Show>
+          <For each={shown()}>
+            {({ name, ...wear }) => {
+              const choice: Choice = { ...wear, pick: pickOf(wear) };
+              const { preset } = wear;
+              if (preset) {
+                return (
+                  <PresetTile title={name} aspect="16 / 9" selected={worn() === choice.pick} onClick={() => pick(choice)}>
+                    {(playing) => (
+                      <>
+                        <LightGround />
+                        <TextPresetLook preset={preset} words={t(WAIT)} playing={playing} />
+                      </>
+                    )}
+                  </PresetTile>
+                );
+              }
+              const sample = <HookSample look={getTextLook(wear.look)!} />;
               return (
-                <OwnStyleTile title={ownStyleName(row)} aspect="16 / 9" selected={worn() === OWN_PICK + row.id} onClick={() => pick(ownChoice(row))} onEdit={() => styles.edit(row)}>
-                  {() => sample}
-                </OwnStyleTile>
-              );
-            }}
-          </For>
-          <For each={HOOK_LOOKS}>
-            {({ look, label }) => {
-              const sample = <HookSample look={getTextLook(look)!} />;
-              return (
-                <PresetTile title={t(label)} aspect="16 / 9" selected={worn() === look} onClick={() => pick({ look, pick: look })}>
+                <PresetTile title={name} aspect="16 / 9" selected={worn() === choice.pick} onClick={() => pick(choice)}>
                   {() => sample}
                 </PresetTile>
               );
@@ -163,8 +193,7 @@ export function HookPanel() {
 function HookSample(props: { look: TextLook }) {
   return (
     <>
-      {/* Lighter than the other tiles, so a black box shows on it. */}
-      <span class="absolute inset-0 bg-secondary-pressing" />
+      <LightGround />
       <TextStyleLook style={{ ...props.look, name: "", sample: WAIT }} />
     </>
   );

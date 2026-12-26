@@ -58,6 +58,7 @@ export type {
   BlendMode,
   CameraMatrix,
   CaptionPreset,
+  TextPreset,
   TextLookName,
   WrittenLook,
   CaptionsProps,

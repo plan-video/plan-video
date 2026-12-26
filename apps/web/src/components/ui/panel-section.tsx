@@ -32,32 +32,41 @@ function pointOut(element: HTMLElement) {
   element.animate([shown, { ...shown, offset: 0.6 }, { backgroundColor: "transparent", boxShadow: "0 0 0 4px transparent", borderRadius: "4px" }], { duration: 1800, easing: "ease-out" });
 }
 
+/** A field can show a count after its name. */
+const isNamed = (element: HTMLElement, name: string) =>
+  foldSearch(element.textContent ?? "") === name || (element.firstChild instanceof Text && foldSearch(element.firstChild.data) === name);
+
 /** The section's own row holding this label. */
 function rowNamed(body: HTMLElement | undefined, label: string): HTMLElement | undefined {
   const wanted = foldSearch(label);
-  const named = [...(body?.querySelectorAll<HTMLElement>("span, h3, button") ?? [])].find((element) => foldSearch(element.textContent ?? "") === wanted);
+  const named = [...(body?.querySelectorAll<HTMLElement>("span, h3, label, button") ?? [])].find((element) => foldSearch(element.textContent ?? "") === wanted);
   return [...(body?.children ?? [])].find((row): row is HTMLElement => !!named && row.contains(named));
 }
 
-/** Points out the control with this label, in a panel without sections. */
-export function pointOutLabel(panel: HTMLElement | null, label: string) {
+/** Points out the control with this label, in a panel without sections. False when it isn't there. */
+export function pointOutLabel(panel: HTMLElement | null, label: string): boolean {
   const wanted = foldSearch(label);
-  const named = [...(panel?.querySelectorAll<HTMLElement>("span") ?? [])].find((element) => foldSearch(element.textContent ?? "") === wanted);
+  const named = [...(panel?.querySelectorAll<HTMLElement>("span, h3, label") ?? [])].find((element) => isNamed(element, wanted));
   if (named?.parentElement) pointOut(named.parentElement);
+  return !!named;
 }
 
-/** Points out the tile with this name. */
-export function pointOutTile(panel: HTMLElement | null, name: string) {
-  const tile = [...(panel?.querySelectorAll<HTMLElement>("button[title]") ?? [])].find((element) => element.title === name);
+/** Points out the tile or icon button with this name. False when it isn't there. */
+export function pointOutTile(panel: HTMLElement | null, name: string): boolean {
+  const tile = [...(panel?.querySelectorAll<HTMLElement>("button[title], button[aria-label]") ?? [])].find((element) => element.title === name || element.ariaLabel === name);
   if (tile) pointOut(tile);
+  return !!tile;
 }
+
+/** In frames. */
+const ROW_TRIES = 12;
 
 type PanelSectionProps = {
   title: string | JSX.Element;
   subtitle?: JSX.Element;
   /** Words the search finds this section by, beyond what it shows: the options still behind its add button. */
   keywords?: string;
-  /** Brings up a row that isn't there until it's asked for, before it is pointed out. */
+  /** Brings up a row that isn't there until it's asked for, before it is pointed out. A `msg` id. */
   onWanted?(row: string): void;
   actions?: JSX.Element;
   empty?: boolean;
@@ -124,10 +133,19 @@ export function PanelSection(props: PanelSectionProps) {
       setCollapsed(false);
       if (wanted.row) props.onWanted?.(wanted.row);
     });
-    requestAnimationFrame(() => {
-      const element = (wanted.row && rowNamed(bodyEl, t(wanted.row))) || headerEl;
-      if (element?.isConnected) pointOut(element);
+    const row = wanted.row && t(wanted.row);
+    // What a row waits for, such as the captions' words, can take a few frames more.
+    const find = (tries: number) => requestAnimationFrame(() => {
+      if (!headerEl?.isConnected) return;
+      const found = row && rowNamed(bodyEl, row);
+      if (found) return pointOut(found);
+      // The settings of one stroke, shadow or animation open beside the panel.
+      const beside = [...document.querySelectorAll<HTMLElement>("[data-slot=floating-inspector]")].reverse();
+      if (row && beside.some((panel) => pointOutLabel(panel, row) || pointOutTile(panel, row))) return;
+      if (row && tries > 0) find(tries - 1);
+      else pointOut(headerEl);
     });
+    find(ROW_TRIES);
   });
 
   const setHeader = (element: HTMLDivElement) => {

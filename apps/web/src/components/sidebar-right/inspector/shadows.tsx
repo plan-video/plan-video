@@ -90,6 +90,7 @@ export function ShadowsSettings(props: ShadowsSettingsProps) {
     <>
       <PanelSection
         title={t("Shadow")}
+        onWanted={() => setPicked(editing() ?? shadows().at(-1))}
         empty={shadows().length === 0}
         subtitle={<MixedTag when={mixed("shadows")} />}
         ref={anchorRef}

@@ -30,6 +30,9 @@ export const CAPTION_FILTERS: { id: CaptionFilter; label: string }[] = [
 
 type CaptionTile = CaptionTemplate & { kind: CaptionKind };
 
+/** What new captions wear until someone picks or saves a style. */
+export const DEFAULT_CAPTION_TEMPLATE: CaptionTile = { preset: "violet", kind: "gaming" };
+
 const LOOKS: CaptionTile[] = [
   { look: "commentary", preset: "classic", kind: "professional" },
   { look: "commentary", preset: "spotlight", colors: ["#FFE14D"], kind: "professional" },
@@ -58,13 +61,25 @@ const DRAWN: [CaptionKind, CaptionPreset[]][] = [
   ["gaming", ["hype", "impact", "punch", "terminal"]],
   ["funny", ["hop", "stack", "sticker"]],
 ];
-const PLACED = new Set(DRAWN.flatMap(([, presets]) => presets));
+/** The rest of the looks, plain: titles wear them too, so no tab has one the others miss. */
+const MORE_LOOKS: [CaptionKind, TextLookName[]][] = [
+  ["professional", ["italic", "headline", "social", "modern", "wide", "editorial", "story", "magazine", "elegant", "note", "trailer", "documentary", "poster", "cinema", "block", "heavy", "plain", "soft", "chrome", "ink"]],
+  ["professional", ["white-box", "black-box", "blue-box", "news-box", "cream-box", "typewriter-box"]],
+  ["gaming", ["sport", "yellow-poster", "red-box", "yellow-box", "green-box", "glow", "teal", "fire", "alert", "slime", "magenta", "lime", "retro"]],
+  ["funny", ["pink-box", "cute"]],
+  ["gaming", ["synthwave", "letterpress", "scorcher", "goo", "splash", "electric", "fizz", "fuzzy", "after-hours", "blue-note", "metal", "static", "spooky", "tabloid"]],
+  ["funny", ["doodle", "rough-draft", "puffy", "heartbeat", "roller", "cupid", "bloom", "bubble", "squish", "dance-floor"]],
+  ["professional", ["slow-morning", "bronze", "stardust", "memo", "invitation", "scholar", "royal", "serious"]],
+];
+const PLACED = new Set([DEFAULT_CAPTION_TEMPLATE.preset, ...DRAWN.flatMap(([, presets]) => presets)]);
 
 /** Each look + motion pair appears once, which is how a caption finds its tile. */
 export const CAPTION_TEMPLATES: CaptionTile[] = [
+  DEFAULT_CAPTION_TEMPLATE,
   ...LOOKS,
   ...DRAWN.flatMap(([kind, presets]) => presets.map((preset): CaptionTile => ({ preset, kind }))),
   ...SUBTLE_STYLE_NAMES.filter((name) => !PLACED.has(name)).map((preset): CaptionTile => ({ preset, kind: "professional" })),
+  ...MORE_LOOKS.flatMap(([kind, looks]) => looks.map((look): CaptionTile => ({ look, preset: "classic", kind }))),
 ];
 
 export function captionTemplateOf(look: string | undefined, preset: string): CaptionTemplate | null {
@@ -73,6 +88,7 @@ export function captionTemplateOf(look: string | undefined, preset: string): Cap
 
 /** Picked by hand: the looks short videos wear most. Each is under its own kind too. */
 const POPULAR: [look: TextLookName | undefined, preset: CaptionPreset][] = [
+  [undefined, "violet"],
   ["commentary", "spotlight"],
   ["hook", "pop"],
   ["commentary", "box"],

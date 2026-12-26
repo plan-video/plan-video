@@ -3,8 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { blockBox, clamp01, colorMix, easeOut, easeOutBack, easeOutExpo, f30, mix, textWidth, withAlpha, withPose } from '../subtle/engine';
-import { about, chance, clipTo, inkWord, leave, reach, roundBox, setShade, star } from './kit';
+import { about, chance, clipTo, downFill, inkWord, leave, reach, roundBox, setShade, star } from './kit';
 
+import type { Paint, WordBox } from '../subtle/engine';
 import type { SubtleStyle } from '../subtle/style';
 
 const CHATTERS = ['#FF6B6B', '#4DD4AC', '#FFB454', '#6EA8FF', '#D58CFF'];
@@ -315,5 +316,44 @@ export const voice: SubtleStyle = {
 				withPose(ctx, { dx: shift, opacity: mix(0.42, 1, said) }, () => inkWord(ctx, f, word, { fill: page.words[i]!.emphasis ? page.words[i]!.color ?? st.activeColor! : st.color }));
 			});
 		});
+	},
+};
+
+/** White capitals with a close white glow; the last line, or the last word of a single line, glows pink to violet. */
+export const violet: SubtleStyle = {
+	style: {
+		font: { family: 'Montserrat', weight: 900 },
+		case: 'upper',
+		size: 4.7,
+		wideScale: 1.3,
+		lineHeight: 0.92,
+		letterSpacing: 0,
+		color: '#FFFFFF',
+		emphasis: { from: '#F690FF', to: '#8A30FF', glow: '#8B2CFF' },
+		position: { y: 63, marginX: 7 },
+		page: { maxWords: 5, maxCharsPerLine: 15, maxCharsPerLineWide: 18, maxLines: 2, minFrames: 14, maxFrames: 90, gapBreakMs: 350 },
+		anim: {},
+	},
+	paint: ({ ctx, st, f, page, L, ws }) => {
+		const { from, to, glow } = st.emphasis!;
+		const last = L.words.length - 1;
+		const isLit = (box: WordBox, i: number) => (L.lines.length > 1 ? box.line === L.lines.length - 1 : last ? i === last : page.words[i]!.emphasis);
+		const draw = (paint: (box: WordBox, fill: Paint, light: string) => void) => {
+			L.words.forEach((box, i) => {
+				const { since } = ws[i]!;
+				if (since < 0) return;
+				const word = page.words[i]!;
+				const lit = isLit(box, i);
+				const fill = word.color ?? (lit ? downFill(ctx, box, L, from, to) : st.color);
+				const k = easeOutBack(reach(since, f30(6, f.fps)));
+				about(ctx, box, L, { scale: mix(0.8, 1, k), opacity: reach(since, 2) }, () => paint(box, fill, word.color ?? (lit ? glow : st.color)));
+			});
+		};
+		// Every glow goes under every word, or the last line's would stain the one above.
+		draw((box, fill, light) => {
+			inkWord(ctx, f, box, { fill, shadow: { color: 'rgba(0,0,0,0.8)', blur: 0.45, y: 0.03 } });
+			inkWord(ctx, f, box, { fill, shadow: { color: withAlpha(light, 0.75), blur: 0.26 } });
+		});
+		draw((box, fill) => inkWord(ctx, f, box, { fill }));
 	},
 };

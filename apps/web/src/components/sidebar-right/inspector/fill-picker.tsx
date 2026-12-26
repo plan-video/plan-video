@@ -242,6 +242,7 @@ export function FitMenu(props: FitMenuProps) {
                   {...buttonProps}
                   size="icon"
                   variant="ghost"
+                  aria-label={t("Fit mode")}
                   class="text-muted-foreground hover:bg-accent data-expanded:bg-accent"
                 >
                   <Icon name="media-fit-type" class="size-6" />
@@ -293,6 +294,7 @@ function BlendModeMenu(props: BlendModeMenuProps) {
                   {...buttonProps}
                   size="icon"
                   variant="ghost"
+                  aria-label={t("Blend mode")}
                   class="text-muted-foreground"
                 >
                   <Icon

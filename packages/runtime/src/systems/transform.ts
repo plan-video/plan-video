@@ -9,11 +9,12 @@ import {
 	Active, ChildOf, Geometry, Group, Hidden, IsMask, Scene, Sequential, AdjustmentLayer, AdjustsAll,
 	Culled, Flip, Anchor, Computed, Cache, LocalTransform, WorldTransform,
 	WorldBounds, RenderSurface,
-	Root,
+	Root, TextPreset,
 } from '../traits';
 import { getParentNode } from '../queries/hierarchy';
 import { isText } from '../queries/predicates';
 import { measureText } from '../utils/text';
+import { measureTextPreset } from '../media/caption/text-preset';
 import { getViewMatrix } from '../queries/camera';
 
 import {
@@ -339,7 +340,8 @@ export function transformSystem(world: World): void {
 	for (let index = placed.length - 1; index >= 0; index--) {
 		const { entity } = placed[index]!;
 		if (entity.has(Sequential)) continue;
-		if (isText(entity)) measureText(world, entity);
+		if (entity.has(TextPreset)) measureTextPreset(world, entity);
+		else if (isText(entity)) measureText(world, entity);
 		computeGroupBounds(world, entity);
 		computeLocalMatrix(world, entity);
 	}

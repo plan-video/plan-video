@@ -150,6 +150,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
     <>
       <PanelSection
         title={t("Transition")}
+        onWanted={() => setOpen(open() ?? (ends.in().type !== undefined ? "in" : ends.out().type !== undefined ? "out" : null))}
         ref={anchorRef}
         empty={empty()}
         actions={

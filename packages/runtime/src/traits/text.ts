@@ -27,6 +27,9 @@ export const TextStyle = trait({
 /** A rounded box behind each line of the words, in this colour. */
 export const TextBox = trait({ color: 0xFFFFFF });
 
+/** The self-drawn style the words wear (media/caption/text-preset.ts), in place of the text's own font, paints and outlines. */
+export const TextPreset = trait({ style: '' });
+
 // Character range a TextStyle override applies to; end null = to the end.
 export const TextRange = trait({ start: 0, end: null as number | null });
 

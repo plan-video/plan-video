@@ -16,6 +16,7 @@ import {
 
 import { cutSceneRanges, type CutOptions, type FrameRange } from "@/engine/cut-ranges";
 import { getDocumentEditor } from "@/engine/editor";
+import { clearEmptiedRows } from "@/engine/emptied-rows";
 import { getEditHistory } from "@/engine/history";
 import { clearCaptionWordSelection } from "@/engine/timeline/caption-word-selection";
 import { cutTranscript, mergeRanges, type TimeRange } from "@/lib/caption-edit";
@@ -96,8 +97,10 @@ async function cut(world: World, scene: Entity, ranges: ReadonlyArray<TimeRange>
   if (!scene.isAlive()) return null;
 
   // Synchronous from here to the end of the edits: one step of the history.
-  if (remove) getDocumentEditor(world).remove(remove);
-  cutSceneRanges(world, scene, frames, options);
+  clearEmptiedRows(world, () => {
+    if (remove) getDocumentEditor(world).remove(remove);
+    cutSceneRanges(world, scene, frames, options);
+  });
   const writes: { asset: Asset; transcript: Transcript }[] = [];
   for (const { asset, origin: fileOrigin, transcript } of files.values()) {
     if (!transcript) continue;

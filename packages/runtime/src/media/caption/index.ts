@@ -53,6 +53,7 @@ export { SUBTLE_STYLES, SUBTLE_STYLE_NAMES, type SubtleStyleName } from './subtl
 export { paintSubtlePage, loadStyleFonts, type SubtleStyle } from './subtle/style';
 export { subtlePages } from './subtle/style';
 export { pageAt as subtlePageAt } from './subtle/pages';
+export { TEXT_PRESET_NAMES, layoutTextPreset, loadTextPreset, paintTextPreset, textPresetSize, textPresetStyle, type TextPresetName } from './text-preset';
 export type { Frame as SubtleFrame, SPage as SubtlePage } from './subtle/engine';
 export type { TimedWord as SubtleWord } from './subtle/pages';
 

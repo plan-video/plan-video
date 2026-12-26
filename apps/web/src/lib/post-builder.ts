@@ -916,6 +916,12 @@ export function hookColors(look: TextLook, picked: string | null | undefined): {
   return picked ? { fill: inkOn(picked), box: picked } : { fill: own, box: look.box };
 }
 
+/** `span`: the share of the box's height the words take, about its middle, for the colours to run over. */
+const gradientNode = ({ from, to }: { from: string; to: string }, span: number): PostNode => {
+  const edge = Math.round(Math.max(0, (1 - span) / 2) * 100) / 100;
+  return node("linearGradientPaint", { rotation: 90 }, [node("colorStop", { offset: edge, color: from }), node("colorStop", { offset: 1 - edge, color: to })]);
+};
+
 /** Words in a look, in a box `box` px on the frame, from `start` to `end` seconds into the post. */
 function lookText(name: string, text: string, look: TextLook, size: number, fill: string, boxColor: string | undefined, box: Box & { start: number; end: number; align: string }, motion: PostNode[]): PostNode {
   const em = (value: number) => Math.round(value * size);
@@ -943,6 +949,7 @@ function lookText(name: string, text: string, look: TextLook, size: number, fill
     },
     text,
     children: [
+      ...(typeof look.fill !== "string" && fill === look.fill.from ? [gradientNode(look.fill, (1.6 * size) / box.height)] : []),
       ...(look.strokes ?? []).map((stroke) => node("stroke", { color: stroke.color, width: em(stroke.width), join: "round" })),
       ...(look.shadows ?? []).map((shadow) =>
         node("shadow", {
