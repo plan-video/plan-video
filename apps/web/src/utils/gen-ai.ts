@@ -22,7 +22,7 @@ import { assert, mimeTypeToExtension } from "@/utils";
 import { extractSpeechWav, type SpeechWav } from "@/lib/clip-audio";
 import { CaptionsRanOut, placeClipWords, segmentWords, transcribeAudio, TranscriptionRefused } from "@/lib/transcribe";
 import { quietVoices, setVoicesAside, voiceLevels, type VoiceLevel } from "@/lib/caption-voices";
-import { speechClips } from "@/lib/scene-audio";
+import { speechClips, type SpeechClip } from "@/lib/scene-audio";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { trackVoice, voiceTrack, withoutEchoes } from "@/lib/track-words";
 import { uploadBlob } from "@/lib/uploads";
@@ -348,20 +348,8 @@ export class EditorGenAi extends GenAi {
     assert(sceneHasAudio(world, scene), t("No audio found. Add an audio or video clip to generate captions."));
     const clips = await speechClips(world, scene);
     const heard = await Promise.all(tracks.map(async (track) => (await this.heardBefore(scene, seed, track)) ?? (await hearTrack(clips, track))));
-
-    let kept: TranscriptWord[] = [];
-    const segments: Transcript = [];
-    const quiet = new Set<string>();
-    for (const { words, quiet: aside } of heard) {
-      const added = withoutEchoes(kept, words);
-      kept = [...kept, ...added];
-      // Line by line within each track, so two people talking at once don't cut each other's lines into words.
-      segments.push(...segmentWords(added));
-      for (const speaker of aside) quiet.add(speaker);
-    }
-    assert(kept.length > 0, t("No speech found on these audio tracks."));
-    segments.sort((a, b) => (a.words[0]?.start ?? 0) - (b.words[0]?.start ?? 0));
-    const { transcript, aside } = setVoicesAside(segments, [], quiet);
+    assert(heard.some(({ words }) => words.length > 0), t("No speech found on these audio tracks."));
+    const { transcript, aside } = joinTracks(heard);
     assert(transcript.length > 0, t("No speech detected. The audio does not appear to contain recognizable speech."));
 
     const blob = new Blob([JSON.stringify(transcript)], { type: "application/json" });
@@ -682,14 +670,14 @@ const tagTrack = (word: TranscriptWord, track: number): TranscriptWord => {
 };
 
 /** Each clip's audio on one track, as a take of that track alone hears it; its quiet voices are set aside against its own loudest. */
-async function hearTrack(clips: Awaited<ReturnType<typeof speechClips>>, track: number): Promise<TrackHeard> {
+async function hearTrack(clips: SpeechClip[], track: number, tagged = true): Promise<TrackHeard> {
   const levels = new Map<string, VoiceLevel>();
   const words = (
     await Promise.all(clips.map(async (clip, index) => {
       try {
         const extracted = await extractSpeechWav(clip.file, clip.trimStart, clip.trimEnd, track);
         if (!extracted) return [];
-        const voice = (speaker: string) => `${index}:${trackVoice(track, speaker)}`;
+        const voice = (speaker: string) => `${index}:${tagged ? trackVoice(track, speaker) : speaker}`;
         const heard = await hearSpeech(extracted, [clip.name]);
         for (const [speaker, level] of voiceLevels(heard, extracted.envelope)) levels.set(voice(speaker), level);
         return placeClipWords(heard, clip, extracted.mediaStart).map((word) => (word.speaker ? { ...word, speaker: voice(word.speaker) } : word));
@@ -701,6 +689,30 @@ async function hearTrack(clips: Awaited<ReturnType<typeof speechClips>>, track: 
     }))
   ).flat();
   return { words, quiet: quietVoices(levels) };
+}
+
+function joinTracks(heard: TrackHeard[]): { transcript: Transcript; aside: TranscriptWord[] } {
+  let kept: TranscriptWord[] = [];
+  const segments: Transcript = [];
+  const quiet = new Set<string>();
+  for (const { words, quiet: aside } of heard) {
+    const added = withoutEchoes(kept, words);
+    kept = [...kept, ...added];
+    // Line by line within each track, so two people talking at once don't cut each other's lines into words.
+    segments.push(...segmentWords(added));
+    for (const speaker of aside) quiet.add(speaker);
+  }
+  segments.sort((a, b) => (a.words[0]?.start ?? 0) - (b.words[0]?.start ?? 0));
+  return setVoicesAside(segments, [], quiet);
+}
+
+/** What's said in these clips, in seconds of the scene, for captions of part of a video. */
+export async function hearClips(clips: SpeechClip[], tracks: number[]): Promise<{ transcript: Transcript; aside: TranscriptWord[] }> {
+  const { transcript, aside } = joinTracks(await Promise.all(tracks.map((track) => hearTrack(clips, track, tracks.length > 1))));
+  // Its voices are numbered from the first again, as those already in the captions are.
+  const take = Date.now().toString(36);
+  const own = (word: TranscriptWord) => (word.speaker ? { ...word, speaker: `${take}:${word.speaker}` } : word);
+  return { transcript: transcript.map((segment) => ({ ...segment, words: segment.words.map(own) })), aside: aside.map(own) };
 }
 
 async function hearSpeech(speech: SpeechWav, about: string[]): Promise<Transcript> {

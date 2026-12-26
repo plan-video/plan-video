@@ -24,14 +24,20 @@ export interface SpeechClip extends ClipTiming {
   name: string;
 }
 
-/** The origin is the scene time of media time 0, where the picture seeks the same moment. */
-export function speechClips(world: World, scene: Entity): Promise<SpeechClip[]> {
-  return sceneClips(world, scene, "heard");
+/** The origin is the scene time of media time 0, where the picture seeks the same moment. `only`: these clips alone, muted ones too. */
+export function speechClips(world: World, scene: Entity, only?: ReadonlySet<Entity>): Promise<SpeechClip[]> {
+  return sceneClips(world, scene, "heard", only);
+}
+
+/** Where a clip plays, in seconds of the scene. */
+export function clipSpan(clip: ClipTiming): TimeRange {
+  const scene = (media: number) => (clip.at ? clip.at(media) : clip.origin + media / (clip.rate || 1));
+  return [scene(clip.trimStart), scene(clip.trimEnd)];
 }
 
 /** The audio tracks of the heard file with the most, by their recorded names: what captions can pick from. */
-export async function sceneAudioTracks(world: World, scene: Entity): Promise<(string | null)[]> {
-  const files = new Map((await speechClips(world, scene)).map((clip) => [clip.asset, clip.file]));
+export async function sceneAudioTracks(world: World, scene: Entity, only?: ReadonlySet<Entity>): Promise<(string | null)[]> {
+  const files = new Map((await speechClips(world, scene, only)).map((clip) => [clip.asset, clip.file]));
   let most: (string | null)[] = [];
   for (const file of files.values()) {
     const names = await audioTrackNames(file);
@@ -45,15 +51,16 @@ export function pictureClips(world: World, scene: Entity): Promise<SpeechClip[]>
   return sceneClips(world, scene, "seen");
 }
 
-async function sceneClips(world: World, scene: Entity, want: "heard" | "seen"): Promise<SpeechClip[]> {
+async function sceneClips(world: World, scene: Entity, want: "heard" | "seen", only?: ReadonlySet<Entity>): Promise<SpeechClip[]> {
   const fps = world.get(FrameRate)?.value || 30;
   const clips: SourcedClip[] = [];
   const heard = want === "heard";
+  const skipsMuted = heard && !only;
 
   const found = new Set<Entity>();
 
   for (const entity of getEntityTree(world, scene)) {
-    if (entity === scene || entity.has(Hidden) || (heard && entity.has(Muted)) || !entity.has(AssetId)) continue;
+    if (entity === scene || entity.has(Hidden) || (skipsMuted && entity.has(Muted)) || !entity.has(AssetId)) continue;
     const paint = entity.get(Paint)?.value;
     if (heard ? !entity.has(Audio) && paint !== PaintType.VIDEO : paint !== PaintType.VIDEO) continue;
 
@@ -64,7 +71,7 @@ async function sceneClips(world: World, scene: Entity, want: "heard" | "seen"): 
     // the clip on the timeline is what playback hears. Muted or hidden clips aren't heard
     // through their paint either, and each clip is heard once or every word comes back twice.
     const clip = isPaintEntity(entity) ? getParentNode(entity) ?? entity : entity;
-    if (found.has(clip) || (heard && clip.has(Muted)) || clip.has(Hidden)) continue;
+    if (found.has(clip) || (only && !only.has(clip)) || (skipsMuted && clip.has(Muted)) || clip.has(Hidden)) continue;
     found.add(clip);
     const source = getSourceWindow(clip);
     const computed = clip.get(Computed);

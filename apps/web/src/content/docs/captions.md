@@ -4,9 +4,13 @@ Add captions to your video in the editor, style them, and make them your own.
 
 Open **Text & captions** at the top and click **Auto-caption the whole video**. Pick a style first in **Caption styles** beside it if you like. plan.video writes captions from the speech, and only the audio is sent to be transcribed.
 
+To caption part of a video, select a clip on the timeline, or several with Shift, and click **Caption only the selected clip**. Only those clips are listened to, muted ones too, so it uses less of your month's time. In a video that already has captions, click **Auto-caption** above the list and pick **Only the selected clip**: the clip's captions are replaced, and the rest stay as they are.
+
+To type captions in, click **Write captions yourself**, or **Add a line** above the list once there are some. Move the playhead to where a line should start, type it and press <kbd>Enter</kbd>. The playhead moves to the end of the line, ready for the next one. Typed captions don't use your month's time.
+
 Drag a word along the timeline to move just that word. Words in the way get shorter to make room, then move along. Shift-click several words to move them together, or click the faint band around the words (it shows when the captions are on screen) to pick them all. Drag a word's edge to change when that word starts or ends, and drag the end of the faint band to change how long the words stay on screen after they're said.
 
-Once your video has captions, picking another style in the library changes them straight away. In **Text & captions** → **Captions**, everything said is listed like a script: click a word to go to it and change it, or a line's time to pick the whole line. The **⋯** menu beside the search has **Redo captions**, which writes them again from the speech, and **Remove captions**.
+Once your video has captions, picking another style in the library changes them straight away. In **Text & captions** → **Captions**, everything said is listed like a script: click a word to go to it and change it, or a line's time to pick the whole line. To write them all again from the speech, click **Auto-caption** above the list and pick **Whole video**. It replaces the captions there are, typed ones too. The **⋯** menu beside the search has **Remove captions**.
 
 | Plan | Auto-captions a month |
 | --- | --- |

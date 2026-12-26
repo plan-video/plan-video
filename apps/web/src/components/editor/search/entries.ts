@@ -224,7 +224,7 @@ export function useSearchEntries(openKeybinds: () => void) {
   const project = useProjectActions();
   const files = useAssetActions();
   const { exportCurrentFrame, exportTimeline } = useExport();
-  const { captions, caption } = useCaptionVideo();
+  const { captions, caption, captionSelected, writeLines } = useCaptionVideo();
   const wearCaptions = useCaptionStyleChoice();
   const addText = useAddText();
   const addSound = useAddSoundEffect();
@@ -386,6 +386,8 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Export"), () => exportVideo(), { place: file, also: "download save render mp4 video finish" }),
       action(msg("Schedule post"), () => schedulePost(), { place: file, also: "publish share upload tiktok instagram youtube" }),
       action(msg("Auto-caption the whole video"), () => { openTab("captions"); caption(); }, { place: t("Captions"), also: "subtitles generate add captions transcribe" }),
+      action(msg("Caption only the selected clip"), () => { openTab("captions"); captionSelected(); }, { place: t("Captions"), also: "subtitles generate transcribe one part" }),
+      action(msg("Write captions yourself"), () => { openTab("captions"); writeLines(); }, { place: t("Captions"), also: "subtitles manual type add a line" }),
       action(msg("Record your voice"), () => { showPanel("timeline"); requestAnimationFrame(askToRecord); }, { place: t("Audio"), also: "voiceover microphone mic narration speak" }),
       ...commands,
       action(msg("Add a text box"), () => void addText(() => addTextBox(world)), { place: add, also: "title words write" }),

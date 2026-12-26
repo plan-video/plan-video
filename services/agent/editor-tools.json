@@ -393,10 +393,18 @@
   },
   {
     "name": "set_captions",
-    "description": "Caption what's said in the video, or give the captions that are there another style. New captions listen to the video, which uses the person's monthly caption time, and can take a minute or two.",
+    "description": "Caption what's said in the video, or give the captions that are there another style. With clip_ids, caption only those clips: their words join the captions that are there. New captions listen to the video, which uses the person's monthly caption time, and can take a minute or two.",
     "input_schema": {
       "type": "object",
       "properties": {
+        "clip_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only what's said in these clips. Left out: the whole video.",
+          "maxItems": 50
+        },
         "style": {
           "type": "string",
           "enum": [

@@ -36,6 +36,7 @@ import { textStyles } from "@/engine/title-styles";
 import { clipSpots, joinSpot, removeTransitions, sceneJoins, spotAt, clearTransition, spotTransition, TRANSITION_SECONDS, writeTransition } from "@/engine/transitions";
 import { cutByCaption, cutSceneSeconds } from "@/lib/caption-cut";
 import { listWords, mergeRanges, type TimeRange } from "@/lib/caption-edit";
+import { clipsWithSound } from "@/lib/caption-parts";
 import { CAPTION_TEMPLATES, wearCaptionTemplate, type CaptionTemplate } from "@/lib/caption-templates";
 import { captionWritesSettled } from "@/lib/caption-transcript";
 import { msg } from "@/lib/i18n";
@@ -58,8 +59,8 @@ export type AssistantToolContext = {
   /** How many more the chat can hold. */
   picturesLeft: number;
   pastChats(query: { chat?: string; search?: string }): Promise<string>;
-  /** Adds captions to a scene without any. False when it didn't. */
-  captionScene(scene: Entity, template?: CaptionTemplate): Promise<boolean>;
+  /** Adds captions to a scene without any, or with `clips`, what's said in those alone. False when it didn't. */
+  captionScene(scene: Entity, template?: CaptionTemplate, clips?: Entity[]): Promise<boolean>;
 };
 
 export type AssistantToolOutput = { text: string; images?: ImageBlock[] };
@@ -323,6 +324,13 @@ async function setCaptions(ctx: AssistantToolContext, input: Input): Promise<str
   const template = input.style === undefined ? undefined : CAPTION_TEMPLATES.find((option) => captionStyleId(option) === input.style);
   if (input.style !== undefined && !template) throw new Error(`There is no caption style ${JSON.stringify(input.style)}.`);
   const existing = captionsOf(world, scene);
+  const only = Array.isArray(input.clip_ids) && input.clip_ids.length > 0 ? clipsWithSound(world, resolveAll(world, input.clip_ids)) : null;
+  if (only) {
+    if (only.length === 0) throw new Error("None of these clips has sound to caption.");
+    if (!(await ctx.captionScene(scene, template, only))) throw new Error("No captions were added: nobody speaks there, the person backed out, or their caption time for this month is used up. plan.video has told them which.");
+    if (existing?.isAlive() && template) gesture(world, () => wearCaptionTemplate(getDocumentEditor(world), existing, template));
+    return "What's said in these clips is captioned. The rest of the video is as it was.";
+  }
   if (existing) {
     if (!template) throw new Error("The video already has captions. Pass a style to change how they look.");
     gesture(world, () => wearCaptionTemplate(getDocumentEditor(world), existing, template));
