@@ -8,7 +8,9 @@ import { Show, Suspense, createSignal, lazy, type JSX } from "solid-js";
 import { toast } from "somoto";
 
 import { MOST_TEXT_STYLES, OWN_PICK, deleteTextStyle, myTextStyles, restoreClipTemplateRows, saveTextStyle, type TextStyleRow } from "@/lib/clip-templates";
+import { showClipsOut } from "@/lib/clips-allowance";
 import { t } from "@/lib/i18n";
+import { paidToolsLocked } from "@/lib/paid-tools";
 
 import type { OwnStyle } from "@/lib/text-styles";
 import type { StyleFor } from "./text-style-editor";
@@ -73,5 +75,8 @@ export function createOwnStyleEditor(options: {
     </Show>
   );
 
-  return { create: () => open(), edit: open, dialog };
+  // Styles made before a downgrade, or before they were paid, can still be used and changed.
+  const create = () => (paidToolsLocked() ? void showClipsOut({ code: "own_styles" }) : open());
+
+  return { create, edit: open, dialog };
 }

@@ -66,5 +66,8 @@ export const Unsaved = trait();
 /** Drawn while an effect is tried out on the video (see try-out.ts). The timeline leaves it out. */
 export const TriedOut = trait();
 
+/** On the world: only the picture is drawn, without handles, names or guides, for a dialog to copy (components/canvas/stage-lift.tsx). */
+export const Bare = trait();
+
 /** The handle only, attached while a project is open; the values are its own reactive state. */
 export const ProjectConfig = trait(() => null as ProjectConfigStore | null);

@@ -18,6 +18,8 @@ import { SceneInitOverlay } from "./scene-init-overlay";
 import { LayoutCropOverlay } from "./layout-crop-overlay";
 import { SceneDropOverlay } from "./scene-drop-overlay";
 import { NetworkPreviewOverlay, SceneCorners } from "./network-preview";
+import { StageLift } from "./stage-lift";
+import { WatermarkOverlay } from "./watermark-overlay";
 import { ASSET_DRAG_TYPE } from "@/components/sidebar-left/folder-item";
 import { t } from "@/lib/i18n";
 
@@ -125,6 +127,9 @@ export function Canvas() {
         <CanvasSelectionMenu>
           <EngineCanvas />
         </CanvasSelectionMenu>
+        {/* Under the mark and the corners, which stay on its still. */}
+        <StageLift />
+        <WatermarkOverlay />
         <SceneCorners />
         <NetworkPreviewOverlay />
         <SceneDropOverlay />

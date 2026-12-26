@@ -45,7 +45,7 @@ export type PostExportOptions = {
   settings?: ExportConfig;
   onProgress?(percent: number): void;
   signal?: AbortSignal;
-  /** A file to save: on Free, a clip from Clip Studio then carries the plan.video mark. Never for a post. */
+  /** A file to save: on Free it carries the plan.video mark. Never for a post. */
   download?: boolean;
 };
 

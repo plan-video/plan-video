@@ -17,8 +17,8 @@ export const FREE_EXPORT_RESOLUTION = 1080;
 /** A project is its maker's own, so a shared workspace doesn't lift this. A guest is held to it too, or /try would export 4K for free. */
 export const exportCapped = () => onFreePlan() || inGuestMode();
 
-/** Off on every plan while we measure whether Free's downloads come back without it; `onFreePlan() || inGuestMode()` turns it on. */
-export const clipsWatermarked = () => false;
+/** Free's downloads carry the plan.video mark, from Clip Studio and the editor alike. Posts never do: TikTok bars apps from adding one. */
+export const downloadsMarked = exportCapped;
 
 export const canExportAt = (resolution: number) => !exportCapped() || resolution <= FREE_EXPORT_RESOLUTION;
 

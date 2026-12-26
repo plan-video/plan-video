@@ -28,7 +28,7 @@ import { noneTaken } from "@/lib/clip-feedback";
 import { askWhy, forgetLooked, lookedBefore, noteLooked, onWhyAnswered, whyAsked } from "@/lib/clip-why";
 import { addedClip, clipOfViewer, clock, deleteStream, isUntouched, isViewerClip, loadStreams, openedStream, saveStream, viewerClipStream, withHeard, retrimmed, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
-import { clipsOut, showClipsOut } from "@/lib/clips-allowance";
+import { clipsOut, showClipsOut, type WantedScan } from "@/lib/clips-allowance";
 import { billingAccount, syncPlan } from "@/lib/billing";
 import { takeHeldScan } from "@/lib/held-scan";
 import { TRIAL_CLIP_SCANS, TRIAL_DAYS } from "@/lib/plans";
@@ -54,7 +54,8 @@ import { Still } from "./clip-card";
 import { copyClip, downloadOriginal, renameClipProject } from "./clip-actions";
 import { ClipOpening, ClipsJoining } from "./clip-opening";
 import { EmptyProject, ProjectGrid } from "./clip-projects";
-import { ClipEditor, RemoveWatermark, type ClipActions } from "./clip-editor";
+import { RemoveWatermark } from "@/components/remove-watermark";
+import { ClipEditor, type ClipActions } from "./clip-editor";
 import { BUILT_IN_TEMPLATES, templateForNewClips } from "./clip-templates";
 import { saveAhead } from "./clip-media";
 import { ClipList, LIST_TOOL, StoryboardThumb, clipKey, type AnyClip, type ViewerClips } from "./clip-list";
@@ -63,7 +64,7 @@ import { SOURCE_NAMES, linkSource, sourceUrl, vodOf } from "./sources";
 import { ChatStartBox, LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
 import { queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
-import { FindClips, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
+import { FREE_SCANS, FindClips, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
@@ -501,13 +502,24 @@ export function DashboardClipsView() {
     else void openNew(pasted, shown);
   }
 
+  /** Find clips on the start page or Home: with Free's scan used, the offer comes at once rather than after opening a stream. */
+  const findOrOffer = (text: string) => {
+    const link = text.trim();
+    const id = vodOf(link);
+    const has = id && (id === scanVod() || streams().some((stream) => stream.video.id === id));
+    // A link that can't be read is said to be so first.
+    if (!findSpent() || has || (link && !id)) return find(text);
+    offerScans(id ? { link, again: false, find: "both" } : undefined);
+  };
+  const offerScans = (scan?: WantedScan) => void showClipsOut({ code: "clips_free_spent", allowance: FREE_SCANS }, scan);
+
   // A link pasted on Home comes in the address; it waits for the saved streams so a known one just opens.
   createEffect(
     on([() => (typeof params.link === "string" ? params.link : undefined), loaded], ([pasted, ready]) => {
       if (!pasted || !ready) return;
       setParams({ link: undefined }, { replace: true });
       setLink(pasted);
-      find(pasted);
+      findOrOffer(pasted);
     }),
   );
   // Back from Checkout: the plan is read from Stripe now, then the stream they went to pay for is clipped.
@@ -865,7 +877,7 @@ export function DashboardClipsView() {
   const findSpent = () => {
     // Read only once it's in, as reading it before suspends the page; the last answer stands while it's read again.
     const now = askScans.state === "ready" || askScans.state === "refreshing" ? askScans.latest : undefined;
-    return now && !billing.loading && now.left <= 0 && !now.monthly && !now.trial ? { trialDays: trialDays() } : undefined;
+    return !!now && now.left <= 0 && !now.monthly && !now.trial;
   };
   /** Free with a trial still to take: the offer stands where "Find clips again" was, since Free's rescans are mostly used up. */
   const trialDays = () => (auth.isPro() ? 0 : (billing()?.trialDays ?? 0));
@@ -1283,8 +1295,8 @@ export function DashboardClipsView() {
             error={error() || scanFailure()}
             starting={scanStarting()}
             streams={streams().filter((stream) => !isUntouched(stream))}
-            onFind={() => find(link())}
-            onPick={isPhone() || inGuestMode() ? undefined : () => setPicking(true)}
+            onFind={() => findOrOffer(link())}
+            onPick={findSpent() ? () => offerScans() : isPhone() || inGuestMode() ? undefined : () => setPicking(true)}
             onOpen={openStream}
             onRemove={removeStreams}
             onFindStream={findStream}
@@ -1442,8 +1454,8 @@ function resetDay() {
 
 function StartTrialLink(props: { trial: boolean }) {
   return (
-    <button type="button" class="text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
-      {props.trial ? t("Start a free trial") : t("Upgrade to {plan}", { plan: t("Creator") })}
+    <button type="button" class="text-left text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={() => showClipsOut({ code: "clips_free_spent", allowance: TRIAL_CLIP_SCANS })}>
+      {props.trial ? t("Start a free trial") : t("Upgrade to find more clips")}
     </button>
   );
 }
@@ -1535,19 +1547,19 @@ function ScansLeft(props: { trial: boolean | undefined }) {
   return (
     <span class="text-muted-foreground/60">
       <Switch fallback={listeningForClipWords() ? t(WHOLE_STREAM) : t(EACH_STREAM)}>
-        <Match when={scans()?.monthly && scans()!.left > 0 && listeningForClipWords()}>
-          {t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more this month.", { left: minutesOrHours(scans()!.listenLeft) })}
+        <Match when={scans.latest?.monthly && scans.latest!.left > 0 && listeningForClipWords()}>
+          {t("With clip words on, plan.video listens to the whole stream. It can listen to {left} more this month.", { left: minutesOrHours(scans.latest!.listenLeft) })}
         </Match>
-        <Match when={scans()?.monthly && scans()!.left > 0}>
-          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} this month.", { count: scans()!.left })}
+        <Match when={scans.latest?.monthly && scans.latest!.left > 0}>
+          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} this month.", { count: scans.latest!.left })}
         </Match>
-        <Match when={scans()?.monthly}>{t("You've used this month's {count} streams. They come back on {date}.", { count: scans()!.allowance, date: resetDay() })}</Match>
-        <Match when={scans()?.trial && scans()!.left > 0}>
-          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} in your free trial.", { count: scans()!.left })}
+        <Match when={scans.latest?.monthly}>{t("You've used this month's {count} streams. They come back on {date}.", { count: scans.latest!.allowance, date: resetDay() })}</Match>
+        <Match when={scans.latest?.trial && scans.latest!.left > 0}>
+          {t("You can find clips in {count, plural, one {# more stream} other {# more streams}} in your free trial.", { count: scans.latest!.left })}
         </Match>
-        <Match when={scans()?.trial}>{t("Your free trial has no stream scans left. You get your plan's streams when it ends.")}</Match>
-        <Match when={scans() && scans()!.left > 0}>{t("You can find clips in 1 stream for free.")}</Match>
-        <Match when={scans()}>
+        <Match when={scans.latest?.trial}>{t("Your free trial has no stream scans left. You get your plan's streams when it ends.")}</Match>
+        <Match when={scans.latest && scans.latest!.left > 0}>{t("You can find clips in 1 stream for free.")}</Match>
+        <Match when={scans.latest}>
           {t("You've used your free stream scan.")}{" "}
           <Show when={props.trial !== undefined}>
             <StartTrialLink trial={props.trial!} />

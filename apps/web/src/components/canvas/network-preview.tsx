@@ -44,7 +44,7 @@ const [feed, setFeed] = createSignal(false);
 export const inPhone = (preview: NetworkPreview | null, video: Rect) =>
   !!preview && (feed() || (globalThis.innerWidth >= 1024 && (preview.group === "screen" || video.width <= video.height)));
 
-const currentPreview = () => NETWORK_PREVIEWS.find((preview) => preview.id === previewId()) ?? null;
+export const currentPreview = () => NETWORK_PREVIEWS.find((preview) => preview.id === previewId()) ?? null;
 
 export const previewName = (preview: NetworkPreview) => preview.name ?? socialPlatform(preview.network).name;
 
@@ -65,7 +65,7 @@ const TILES: readonly { name: string; upright: NetworkPreview; wide?: NetworkPre
   { name: socialPlatform("pinterest").name, upright: previewById("pinterest-pin") },
 ];
 
-function previewedScene(world: World): Entity | null {
+export function previewedScene(world: World): Entity | null {
   return getActiveEntity(world) ?? getEntityChildren(world, world.get(Root)!).find((entity) => isScene(entity)) ?? null;
 }
 
@@ -301,7 +301,7 @@ function SceneOverlay(props: { preview: NetworkPreview | null }) {
 }
 
 /** Where a scene is on screen, in CSS pixels. */
-function useSceneBox(scene: () => Entity) {
+export function useSceneBox(scene: () => Entity) {
   const camera = useCamera();
   const position = useTrait(scene, Position);
   const size = useTrait(scene, Size);
@@ -315,7 +315,7 @@ function useSceneBox(scene: () => Entity) {
   });
 }
 
-const boxStyle = (box: Rect): JSX.CSSProperties => ({ left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+export const boxStyle = (box: Rect): JSX.CSSProperties => ({ left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
 
 /** What a feed needs from the open scene: its picture, to move it, and to play it when it's scrolled to. */
 function feedVideo(world: World, scene: Entity, video: () => Rect, stage: () => HTMLElement | null): FeedVideo {

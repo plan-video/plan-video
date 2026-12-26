@@ -1,4 +1,4 @@
-Every plan includes the calendar and the built-in video editor. Paid plans add unlimited posts, X, plugs, more accounts and storage, tools for posting in bulk and 4K export.
+Every plan includes the calendar and the built-in video editor. Paid plans add unlimited posts, X, plugs, more accounts and storage, tools for posting in bulk, and 4K downloads without a watermark.
 
 ## Plans
 
@@ -10,6 +10,7 @@ Every plan includes the calendar and the built-in video editor. Paid plans add u
 | Storage | 5 GB | 50 GB | 150 GB | 250 GB |
 | Posts | 10 a month | Unlimited | Unlimited | Unlimited |
 | Export | 1080p | 4K | 4K | 4K |
+| Downloads without the [plan.video mark](/docs/export#the-planvideo-mark) | No | Yes | Yes | Yes |
 | Auto-captions a month | 15 minutes | 10 hours | 20 hours | 40 hours |
 | Voiceover a month | 1 minute | 20 minutes | 50 minutes | 100 minutes |
 | Find clips in streams | 1 stream, once | 30 a month | 100 a month | 200 a month |
@@ -27,11 +28,15 @@ On every plan, an account and its workspaces can keep up to 100,000 posts. A new
 
 - Bulk and CSV scheduling, up to 50 posts at a time
 - Templates and saved captions
+- Making your own caption and hook styles
+- [Opening a project in Premiere Pro or Resolve](/docs/export#keep-editing-in-another-app)
 - Client preview links, which anyone can open and comment on without an account
 - Client connect links, so a client can connect their own accounts to a workspace
 - [Plugs](/docs/bluesky#plugs), which repost a post or reply under it once it takes off
 
-In a workspace someone shared with you, these follow the owner's plan.
+In a workspace someone shared with you, these follow the owner's plan, apart from Premiere Pro and Resolve: a project is your own, so its exports follow yours.
+
+If you move back to Free, templates, saved captions and styles you've made stay and still work. You just can't add new ones.
 
 Every plan has the [Assistant](/docs/assistant), with a daily limit that grows with your plan and is lowest on Free.
 
