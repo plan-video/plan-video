@@ -258,7 +258,7 @@ function ExportActions(props: { scene: SceneExport; onClick?: () => void }) {
       <Tooltip disabled={props.scene.exportSupported()}>
         <TooltipTrigger as="div" class="w-full">
           <Button variant="secondary" class={ACTION} onClick={run(props.scene.runExport)} disabled={props.scene.exporting() || !props.scene.exportSupported()}>
-            {t("Save to computer")}
+            {t("Download")}
             <span class={ACTION_NOTE}>{formatBytes(props.scene.estimatedFileSize())}</span>
           </Button>
         </TooltipTrigger>
@@ -274,7 +274,7 @@ function ExportActions(props: { scene: SceneExport; onClick?: () => void }) {
       </Show>
       <Show when={marked()}>
         <p class="pt-1 text-center text-xxs leading-4 text-balance text-muted-foreground">
-          {t("Saved videos have a watermark.")}{" "}
+          {t("Downloads have a watermark.")}{" "}
           <button type="button" class="rounded-[2px] text-foreground underline-offset-2 outline-none hover:underline focus-ring" onClick={run(offerCleanExports)}>
             {t("Remove it")}
           </button>
@@ -286,7 +286,7 @@ function ExportActions(props: { scene: SceneExport; onClick?: () => void }) {
 
 const ACTION = "h-9 w-full justify-between gap-3 px-3";
 const ACTION_NOTE = "shrink-0 font-normal opacity-75 tabular-nums";
-const LABEL = "w-20";
+const LABEL = "w-24 leading-[14px] whitespace-normal";
 
 /** Export's settings, then what to do with the video. */
 export function ExportSettingsDialog(props: { scene: Entity; anchorRef: HTMLElement | undefined; onClose: () => void }) {
