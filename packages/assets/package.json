@@ -19,8 +19,8 @@
     "media"
   ],
   "dependencies": {
-    "mediabunny": "^1.66.5",
-    "solid-js": "^1.9.20"
+    "mediabunny": "^1.66.7",
+    "solid-js": "^1.9.21"
   },
   "devDependencies": {
     "typescript": "~5.9.3"
