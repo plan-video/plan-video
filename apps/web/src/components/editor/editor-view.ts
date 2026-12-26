@@ -16,7 +16,7 @@ export type EditorMode = "media" | "text" | "effects" | "audio";
 export const EDITOR_MODES: { id: EditorMode; label: string; tabs: SidebarTab[] }[] = [
   { id: "media", label: msg("Media"), tabs: ["clips", "twitch"] },
   { id: "text", label: msg("Text & captions"), tabs: ["captions", "caption-styles", "hook", "text"] },
-  { id: "effects", label: msg("Effects"), tabs: ["effects", "transitions", "color", "animate"] },
+  { id: "effects", label: msg("Effects"), tabs: ["effects", "transitions", "animate", "color"] },
   { id: "audio", label: msg("Audio"), tabs: ["music", "sounds", "voiceover", "mix"] },
 ];
 

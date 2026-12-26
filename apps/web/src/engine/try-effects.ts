@@ -15,7 +15,7 @@ import { playTryOut } from './try-out';
 
 import type { TransitionType as TransitionName } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
-import type { EffectKind } from './effects';
+import type { EffectKind, EffectOptions } from './effects';
 import type { Spot } from './transitions';
 import type { Span } from './try-out';
 
@@ -32,7 +32,7 @@ function clock(world: World, scene: Entity) {
 }
 
 /** Null when a click would find no clip either. */
-export function tryEffect(world: World, kind: EffectKind): (() => void) | null {
+export function tryEffect(world: World, kind: EffectKind, options?: EffectOptions[EffectKind]): (() => void) | null {
 	const scene = sceneOf(world);
 	const host = selectedHost(world);
 	const target = autoZoomTarget(world);
@@ -56,7 +56,7 @@ export function tryEffect(world: World, kind: EffectKind): (() => void) | null {
 			const result = drawAutoZoom(world, target, effectDefaults.autoZoom, [{ start: at + 0.4, end: at + 1.6 }], coversPicture(world, target));
 			return result.ok ? { start, end: Math.min(end, start + 2.4 * fps) } : null;
 		}
-		const result = addEffect(world, kind);
+		const result = addEffect(world, kind, options as never);
 		return result.ok ? from(result.entity) : null;
 	});
 }

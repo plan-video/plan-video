@@ -6,61 +6,71 @@ import { For, Show, createSignal } from "solid-js";
 import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 
-import { EffectIcon } from "@/components/editor/effect-icon";
-import { EffectPreview } from "@/components/editor/effect-preview";
-import { PresetGrid, PresetSection, PresetTile } from "@/components/ui/preset-tile";
-import { addEffect, effectOf, selectedHost, type EffectFailure, type EffectKind } from "@/engine/effects";
+import { EffectTile, ShotGrid } from "@/components/editor/shot-tile";
+import { addEffect, effectDefaults, effectOf, selectedHost, type EffectFailure, type EffectKind, type EffectOptions } from "@/engine/effects";
 import { useDerived, useSelection, useSettled, useTryOut } from "@/engine/hooks";
+import { useOwnShots } from "@/engine/own-shots";
 import { tryEffect } from "@/engine/try-effects";
 import { endTryOut } from "@/engine/try-out";
 import { msg, t } from "@/lib/i18n";
 import { runAutoZoom } from "./auto-zoom-panel";
 
+import type { EffectTileId } from "@/components/editor/effect-draw";
 import type { World } from "koota";
 
-type EffectInfo = { kind: EffectKind; label: string; summary: string };
+type EffectInfo = {
+  id: EffectTileId;
+  kind: EffectKind;
+  label: string;
+  summary: string;
+  /** What it's added with, when that isn't what was last used. */
+  options?: () => EffectOptions[EffectKind];
+};
 
-export const EFFECT_GROUPS: { label: string; colour: string; effects: EffectInfo[] }[] = [
-  {
-    label: msg("Camera"),
-    colour: "bg-[#2f7fd6]",
-    effects: [
-      { kind: "zoomIn", label: msg("Zoom in"), summary: msg("Push in on a moment, then back out.") },
-      { kind: "autoZoom", label: msg("Auto zoom"), summary: msg("Punch in wherever your voice lands, across the whole clip.") },
-      { kind: "slowZoom", label: msg("Slow zoom"), summary: msg("A slow push in or out that keeps a still shot moving.") },
-      { kind: "zoomBlur", label: msg("Zoom blur"), summary: msg("A fast zoom with motion blur, for a hit or a reveal.") },
-      { kind: "shake", label: msg("Shake"), summary: msg("Shake the shot on a hit, a drop or a punchline.") },
-      { kind: "handheld", label: msg("Handheld"), summary: msg("A gentle drift, as if the camera were held by hand.") },
-      { kind: "pulse", label: msg("Pulse"), summary: msg("Bump the shot in time with the beat.") },
-      { kind: "slowMotion", label: msg("Slow motion"), summary: msg("Slow a moment down, then back up to speed.") },
-      { kind: "motionBlur", label: msg("Motion blur"), summary: msg("Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.") },
-    ],
-  },
-  {
-    label: msg("Moments"),
-    colour: "bg-[#d9782d]",
-    effects: [
-      { kind: "flash", label: msg("Flash"), summary: msg("A flash of white or black, on a beat or a cut.") },
-      { kind: "fade", label: msg("Fade"), summary: msg("Fade in from black or white, or fade out to it.") },
-      { kind: "glitch", label: msg("Glitch"), summary: msg("Colour split and jumps, like a broken signal.") },
-      { kind: "blur", label: msg("Blur"), summary: msg("Bring the shot into focus, or let it drift out.") },
-    ],
-  },
-  {
-    label: msg("Looks"),
-    colour: "bg-[#7a5bc4]",
-    effects: [
-      { kind: "rgbSplit", label: msg("RGB split"), summary: msg("Red and blue edges, like a lens that splits colour.") },
-      { kind: "glow", label: msg("Glow"), summary: msg("Soft light around the bright parts of the shot.") },
-      { kind: "lightLeak", label: msg("Light leak"), summary: msg("Warm light that drifts across, like old film.") },
-      { kind: "vignette", label: msg("Vignette"), summary: msg("Darken the edges to draw the eye to the middle.") },
-      { kind: "blackWhite", label: msg("Black and white"), summary: msg("Take the colour out of the shot.") },
-      { kind: "bars", label: msg("Cinematic bars"), summary: msg("Black bars that slide in for a film look.") },
-    ],
-  },
+const effect = (kind: EffectKind, label: string, summary: string): EffectInfo => ({ id: kind, kind, label, summary });
+
+/** Each fills whole rows of ShotGrid. */
+const PICTURE: EffectInfo[] = [
+  effect("flash", msg("Flash"), msg("A flash of white or black, on a beat or a cut.")),
+  effect("fade", msg("Fade"), msg("Fade in from black or white, or fade out to it.")),
+  effect("glitch", msg("Glitch"), msg("Colour split and jumps, like a broken signal.")),
+  effect("blur", msg("Blur"), msg("Bring the shot into focus, or let it drift out.")),
+  effect("rgbSplit", msg("RGB split"), msg("Red and blue edges, like a lens that splits colour.")),
+  effect("glow", msg("Glow"), msg("Soft light around the bright parts of the shot.")),
+  effect("lightLeak", msg("Light leak"), msg("Warm light that drifts across, like old film.")),
+  effect("vignette", msg("Vignette"), msg("Darken the edges to draw the eye to the middle.")),
+  effect("blackWhite", msg("Black and white"), msg("Take the colour out of the shot.")),
+  effect("bars", msg("Cinematic bars"), msg("Black bars that slide in for a film look.")),
+  effect("slowMotion", msg("Slow motion"), msg("Slow a moment down, then back up to speed.")),
+  effect("motionBlur", msg("Motion blur"), msg("Smooth blur on fast movement, in the footage and from zooms and shakes, like a real camera shutter.")),
 ];
 
-export const EFFECTS: EffectInfo[] = EFFECT_GROUPS.flatMap((group) => group.effects);
+const CAMERA: EffectInfo[] = [
+  effect("zoomIn", msg("Zoom in"), msg("Push in on a moment, then back out.")),
+  {
+    id: "zoomOut",
+    kind: "slowZoom",
+    label: msg("Zoom out"),
+    summary: msg("Start close, then pull back to the whole shot."),
+    options: () => ({ direction: "out", strength: "strong", length: 3 }),
+  },
+  effect("autoZoom", msg("Auto zoom"), msg("Punch in wherever your voice lands, across the whole clip.")),
+  { ...effect("slowZoom", msg("Slow zoom"), msg("A slow push in or out that keeps a still shot moving.")), options: () => ({ ...effectDefaults.slowZoom, direction: "in" }) },
+  effect("zoomBlur", msg("Zoom blur"), msg("A fast zoom with motion blur, for a hit or a reveal.")),
+  effect("shake", msg("Shake"), msg("Shake the shot on a hit, a drop or a punchline.")),
+  effect("handheld", msg("Handheld"), msg("A gentle drift, as if the camera were held by hand.")),
+  effect("pulse", msg("Pulse"), msg("Bump the shot in time with the beat.")),
+];
+
+/** By the tab each is in. */
+export const EFFECT_GROUPS: { label: string; effects: EffectInfo[] }[] = [
+  { label: msg("Effects"), effects: PICTURE },
+  { label: msg("Animate"), effects: CAMERA },
+];
+
+const EFFECTS = [...PICTURE, ...CAMERA];
+
+export const effectLabel = (kind: EffectKind): string => EFFECTS.find((info) => info.id === kind)?.label ?? "";
 
 export function effectFailed(reason: EffectFailure) {
   if (reason === "no-scene") toast(t("Open a project first."));
@@ -69,84 +79,68 @@ export function effectFailed(reason: EffectFailure) {
   else toast(t("No clip here"), { description: t("Select a clip, or move the playhead over one.") });
 }
 
-export async function pickEffect(world: World, kind: EffectKind): Promise<void> {
+export async function pickEffect(world: World, { kind, options }: EffectInfo): Promise<void> {
   endTryOut(world);
   if (kind === "autoZoom") return void (await runAutoZoom(world));
-  const result = addEffect(world, kind);
+  const result = addEffect(world, kind, options?.() as never);
   if (!result.ok) effectFailed(result.reason);
 }
 
-/** The camera moves are in Animate; everything else that changes the picture is in Effects. */
-const CAMERA = EFFECT_GROUPS.slice(0, 1);
-const PICTURE = EFFECT_GROUPS.slice(1);
-
+/** Everything that changes the picture but the camera moves, which are in Animate. */
 export function EffectsPanel() {
+  const world = useWorld();
+  const selection = useSelection();
+  const onLayer = useDerived(() => selection.nodes().length > 0 && selectedHost(world) !== null);
+
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto text-sm text-foreground">
-      <EffectTiles groups={PICTURE} adjustment />
+      <Show when={onLayer()}>
+        <p class="px-2 pt-1 pb-2 text-xs text-muted-foreground">{t("Effects you pick go on the selected adjustment layer.")}</p>
+      </Show>
+      <EffectTiles effects={PICTURE} />
     </div>
   );
 }
 
 export function CameraMoves() {
-  return <EffectTiles groups={CAMERA} />;
+  return <EffectTiles effects={CAMERA} />;
 }
 
-function EffectTiles(props: { groups: typeof EFFECT_GROUPS; adjustment?: boolean }) {
+function EffectTiles(props: { effects: EffectInfo[] }) {
   const world = useWorld();
   const selection = useSelection();
+  const shots = useOwnShots();
   const [busy, setBusy] = createSignal(false);
 
-  const current = useSettled(() => {
+  const current = useSettled((): EffectTileId | null => {
     const nodes = selection.nodes();
-    return nodes.length === 1 ? (effectOf(world, nodes[0]!)?.kind ?? null) : null;
+    const found = nodes.length === 1 ? effectOf(world, nodes[0]!) : null;
+    return found?.kind === "slowZoom" && found.options.direction === "out" ? "zoomOut" : (found?.kind ?? null);
   });
-  const onLayer = useDerived(() => selection.nodes().length > 0 && selectedHost(world) !== null);
 
-  const { point, missed } = useTryOut<EffectKind>((kind) => tryEffect(world, kind));
+  const point = useTryOut<EffectInfo>(({ kind, options }) => tryEffect(world, kind, options?.()));
 
-  const handlePick = async (kind: EffectKind) => {
+  const handlePick = async (info: EffectInfo) => {
     if (busy()) return;
     setBusy(true);
-    await pickEffect(world, kind).finally(() => setBusy(false));
+    await pickEffect(world, info).finally(() => setBusy(false));
   };
 
   return (
-    <div class="flex flex-col gap-4 px-2 pt-1 pb-3">
-      <Show when={props.adjustment && onLayer()}>
-        <p class="text-xs text-muted-foreground">{t("Effects you pick go on the selected adjustment layer.")}</p>
-      </Show>
-      <For each={props.groups}>
-        {(group) => (
-          <PresetSection title={t(group.label)}>
-            <PresetGrid dense>
-              <For each={group.effects}>
-                {(effect) => (
-                  <PresetTile
-                    framed
-                    aspect="1 / 0.95"
-                    label={t(effect.label)}
-                    title={t(effect.summary)}
-                    selected={current() === effect.kind}
-                    still={missed() !== effect.kind}
-                    onPoint={(on) => point(effect.kind, on)}
-                    onClick={() => void handlePick(effect.kind)}
-                  >
-                    {(playing) => (
-                      <Show
-                        when={playing}
-                        fallback={<span class="absolute inset-0 grid place-items-center"><EffectIcon kind={effect.kind} class={group.colour} /></span>}
-                      >
-                        <EffectPreview kind={effect.kind} />
-                      </Show>
-                    )}
-                  </PresetTile>
-                )}
-              </For>
-            </PresetGrid>
-          </PresetSection>
+    <ShotGrid>
+      <For each={props.effects}>
+        {(info) => (
+          <EffectTile
+            id={info.id}
+            shots={shots()}
+            label={t(info.label)}
+            title={t(info.summary)}
+            selected={current() === info.id}
+            onPoint={(on) => point(info, on)}
+            onClick={() => void handlePick(info)}
+          />
         )}
       </For>
-    </div>
+    </ShotGrid>
   );
 }

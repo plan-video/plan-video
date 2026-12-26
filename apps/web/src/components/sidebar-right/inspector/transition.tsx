@@ -15,8 +15,9 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { ItemRow } from "@/components/ui/item-row";
 import { PanelSection } from "@/components/ui/panel-section";
-import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
-import { TransitionPreview } from "@/components/editor/transition-preview";
+import { PresetGrid } from "@/components/ui/preset-tile";
+import { useOwnShots } from "@/engine/own-shots";
+import { TransitionTile } from "@/components/editor/shot-tile";
 import { useTrait, useWorld } from "@plan.video/koota-solid";
 import { FrameRate, framesToSeconds } from "@plan.video/runtime";
 import { clipsInStep } from "@/engine/clips-in-step";
@@ -46,6 +47,18 @@ const sameEnd = (a: End, b: End) =>
   a.spot.partner === b.spot.partner &&
   a.type === b.type &&
   a.frames === b.frames;
+
+/** Apart, so the clip's pictures are only made once it's open. */
+function TransitionTiles(props: { current: TransitionOption | null; onPick(option: TransitionOption): void }) {
+  const shots = useOwnShots();
+  return (
+    <PresetGrid dense columns={3}>
+      <For each={TRANSITION_OPTIONS}>
+        {(option) => <TransitionTile option={option} shots={shots()} selected={props.current === option} onClick={() => props.onPick(option)} />}
+      </For>
+    </PresetGrid>
+  );
+}
 
 // The prop is written whole every time (see `writeTransition`): the document merges a partial into the set
 // transition while the file spells only what it was handed, so a partial write would leave the two disagreeing.
@@ -186,19 +199,7 @@ export function TransitionSettings(props: TransitionSettingsProps) {
             <FloatingInspectorSeparator />
             <FloatingInspectorContent class="flex flex-col gap-3 p-3">
               <div class="max-h-[352px] overflow-y-auto">
-                <PresetGrid columns={3}>
-                  <For each={TRANSITION_OPTIONS}>
-                    {(next) => (
-                      <PresetTile
-                        label={t(next.label)}
-                        selected={end().type !== undefined && next.name === option().name}
-                        onClick={() => handleTypeChange(next)}
-                      >
-                        {() => <TransitionPreview type={next.name} />}
-                      </PresetTile>
-                    )}
-                  </For>
-                </PresetGrid>
+                <TransitionTiles current={end().type === undefined ? null : option()} onPick={handleTypeChange} />
               </div>
               <Show when={end().type !== undefined}>
                 <TransitionControls spots={together(end().spot, open()!)} />

@@ -17,7 +17,7 @@ export type TransitionOption = {
 
 export type TransitionGroup = { label: string; options: TransitionOption[] };
 
-/** Each group fills whole rows of the two-column panel. */
+/** Sixteen in all, which fill whole rows of the panel two or four across. */
 export const TRANSITION_GROUPS: TransitionGroup[] = [
   {
     label: msg("Basic"),

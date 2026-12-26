@@ -7,12 +7,12 @@ import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 import { getActiveEntity, isScene } from "@plan.video/runtime";
 
-import { TransitionPreview } from "@/components/editor/transition-preview";
-import { TRANSITION_GROUPS, TRANSITION_OPTIONS, transitionOption } from "@/components/sidebar-right/inspector/transition-types";
-import { PresetGrid, PresetSection, PresetTile } from "@/components/ui/preset-tile";
+import { ShotGrid, TransitionTile } from "@/components/editor/shot-tile";
+import { TRANSITION_OPTIONS, transitionOption } from "@/components/sidebar-right/inspector/transition-types";
 import { clipsInStep } from "@/engine/clips-in-step";
 import { getDocumentEditor } from "@/engine/editor";
 import { useDerived, useSelection, useSettled, useTryOut } from "@/engine/hooks";
+import { useOwnShots } from "@/engine/own-shots";
 import { tryTransition } from "@/engine/try-effects";
 import { endTryOut } from "@/engine/try-out";
 import {
@@ -85,7 +85,8 @@ export function TransitionsPanel() {
   const picked = createMemo(() => (selectedSpots().length > 0 ? current() : pickedTransition()));
   const pickedLabel = createMemo(() => TRANSITION_OPTIONS.find((option) => option.name === pickedTransition())?.label ?? "");
 
-  const { point, missed } = useTryOut<TransitionOption["name"]>((name) => tryTransition(world, name));
+  const shots = useOwnShots();
+  const point = useTryOut<TransitionOption["name"]>((name) => tryTransition(world, name));
 
   const handlePick = (option: TransitionOption) => putTransition(world, selection.nodes(), option);
 
@@ -98,30 +99,20 @@ export function TransitionsPanel() {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col text-sm text-foreground">
       <div class="min-h-0 flex-1 overflow-y-auto">
-        <div class="flex flex-col gap-4 px-2 pt-1 pb-3">
-          <For each={TRANSITION_GROUPS}>
-            {(group) => (
-              <PresetSection title={t(group.label)}>
-                <PresetGrid>
-                  <For each={group.options}>
-                    {(option) => (
-                      <PresetTile
-                        label={t(option.label)}
-                        selected={picked() === option.name}
-                        drag={{ type: TRANSITION_DRAG_TYPE, data: option.name }}
-                        still={missed() !== option.name}
-                        onPoint={(on) => point(option.name, on)}
-                        onClick={() => handlePick(option)}
-                      >
-                        {() => <TransitionPreview type={option.name} />}
-                      </PresetTile>
-                    )}
-                  </For>
-                </PresetGrid>
-              </PresetSection>
+        <ShotGrid>
+          <For each={TRANSITION_OPTIONS}>
+            {(option) => (
+              <TransitionTile
+                option={option}
+                shots={shots()}
+                selected={picked() === option.name}
+                drag={{ type: TRANSITION_DRAG_TYPE, data: option.name }}
+                onPoint={(on) => point(option.name, on)}
+                onClick={() => handlePick(option)}
+              />
             )}
           </For>
-        </div>
+        </ShotGrid>
       </div>
 
       <Show

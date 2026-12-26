@@ -1,0 +1,140 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+// The tiles in Effects, Transitions and Animate: the person's own video with the effect on it, and its name over the foot.
+
+import { createEffect, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { TRANSITION_TYPES } from "@plan.video/reconciler";
+import { TransitionType, drawTransitionCut, posedDraw, transitionLook } from "@plan.video/runtime";
+
+import { PresetTile, usePreviewClock, type PresetTileProps } from "@/components/ui/preset-tile";
+import { t } from "@/lib/i18n";
+import { drawEffect, type EffectTileId } from "./effect-draw";
+
+import type { TransitionOption } from "@/components/sidebar-right/inspector/transition-types";
+import type { Shot, Shots } from "@/engine/own-shots";
+import type { TransitionPainter } from "@plan.video/runtime";
+import type { TransitionType as TransitionName } from "@plan.video/jsx";
+
+/** Seconds: a beat before it, the thing itself, and a beat after. */
+const LOOP = 2.1;
+const FROM = 0.25;
+const EFFECT_LENGTH = 1.6;
+const TRANSITION_LENGTH = 0.9;
+
+/** How far into a transition its tile rests, where that isn't half way. */
+const RESTS: Partial<Record<TransitionName, number>> = {
+  fadeToBlack: 0.35,
+  fadeToWhite: 0.36,
+  blur: 0.42,
+  slideFromRight: 0.3,
+  whip: 0.42,
+  split: 0.45,
+  zoomIn: 0.42,
+  zoomOut: 0.4,
+  crossZoom: 0.36,
+  impact: 0.56,
+  flash: 0.34,
+  lightLeak: 0.42,
+  bloom: 0.3,
+  glitch: 0.47,
+};
+
+/** Room left round the picture, so a blur or a split has something past the tile's edge to draw on. */
+const SPARE = 0.07;
+
+function paintShot(ctx: CanvasRenderingContext2D, { picture, area }: Shot, width: number, height: number) {
+  const scale = Math.max(width / area.width, height / area.height) / (1 - 2 * SPARE);
+  const spare = ctx.filter && ctx.filter !== "none" ? SPARE : 0;
+  const w = (width * (1 + 2 * spare)) / scale;
+  const h = (height * (1 + 2 * spare)) / scale;
+  ctx.drawImage(picture, area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h, -spare * width, -spare * height, width * (1 + 2 * spare), height * (1 + 2 * spare));
+}
+
+type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], time: number | null) => void;
+type TileProps = { shots: Shots | null } & Pick<PresetTileProps, "selected" | "drag" | "onPoint" | "onClick">;
+
+function ShotTile(props: TileProps & { label: string; title?: string; draw: Draw }) {
+  let canvas!: HTMLCanvasElement;
+  const [playing, setPlaying] = createSignal(false);
+  const [size, setSize] = createSignal({ width: 0, height: 0 });
+  const time = usePreviewClock(playing, { loop: LOOP, still: 0 });
+
+  onMount(() => {
+    const resize = new ResizeObserver(() => {
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      setSize({ width: Math.round(canvas.clientWidth * ratio), height: Math.round(canvas.clientHeight * ratio) });
+    });
+    resize.observe(canvas);
+    onCleanup(() => resize.disconnect());
+  });
+
+  createEffect(() => {
+    const { shots } = props;
+    const { width, height } = size();
+    const at = playing() ? time() : null;
+    const ctx = canvas.getContext("2d");
+    if (!shots || !ctx || !width || !height) return;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, width, height);
+    const draw = posedDraw(ctx, { x: 0, y: 0, width, height }, (side) => paintShot(ctx, side ? shots.next : shots.first, width, height));
+    props.draw(ctx, width, height, draw, at);
+  });
+
+  const picture = <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />;
+
+  return (
+    <PresetTile
+      over
+      aspect="1 / 1"
+      label={props.label}
+      title={props.title}
+      selected={props.selected}
+      drag={props.drag}
+      onPoint={(on) => {
+        setPlaying(on);
+        props.onPoint?.(on);
+      }}
+      onClick={(event) => props.onClick?.(event)}
+    >
+      {() => picture}
+    </PresetTile>
+  );
+}
+
+const share = (time: number, length: number) => Math.min(1, Math.max(0, (time - FROM) / length));
+
+export function EffectTile(props: TileProps & { id: EffectTileId; label: string; title: string }) {
+  return (
+    <ShotTile
+      {...props}
+      draw={(ctx, width, height, draw, time) => drawEffect(ctx, width, height, draw, props.id, time === null ? null : share(time, EFFECT_LENGTH))}
+    />
+  );
+}
+
+export function TransitionTile(props: TileProps & { option: TransitionOption }) {
+  return (
+    <ShotTile
+      {...props}
+      label={t(props.option.label)}
+      draw={(ctx, width, height, draw, time) => {
+        const box = { x: 0, y: 0, width, height };
+        const look = transitionLook(TRANSITION_TYPES[props.option.name] ?? TransitionType.DISSOLVE);
+        drawTransitionCut({ ctx, box, frame: box, draw }, look, time === null ? (RESTS[props.option.name] ?? 0.5) : share(time, TRANSITION_LENGTH));
+      }}
+    />
+  );
+}
+
+/** Four across, or two where it's narrow: each of the three pages has a number of tiles both divide. */
+export function ShotGrid(props: { children: JSX.Element }) {
+  return (
+    <div class="@container px-2 pt-1 pb-3">
+      <div class="grid grid-cols-2 gap-1.5 @[420px]:grid-cols-4">{props.children}</div>
+    </div>
+  );
+}

@@ -490,7 +490,7 @@ export function useSearchEntries(openKeybinds: () => void) {
   const styles = (): SearchEntry[] => {
     return [
       ...EFFECT_GROUPS.flatMap((group) =>
-        group.effects.map((effect) => entry("effect", { id: effect.kind, name: effect.label, also: `effect ${t(effect.summary)} ${effect.summary}`, place: t(group.label), run: () => void pickEffect(world, effect.kind) })),
+        group.effects.map((effect) => entry("effect", { id: effect.id, name: effect.label, also: `effect ${t(effect.summary)} ${effect.summary}`, place: t(group.label), run: () => void pickEffect(world, effect) })),
       ),
       ...HOOK_CAMERAS.map((camera) => entry("hook", { id: camera.id, name: camera.label, also: "hook camera zoom intro opening start opener", run: () => { openTab("hook"); putHookCamera(camera); } })),
       ...TRANSITION_GROUPS.flatMap((group) =>

@@ -8,7 +8,7 @@ import { useWorld } from "@plan.video/koota-solid";
 import { ControlRow } from "@/components/ui/control-group";
 import { PanelSection } from "@/components/ui/panel-section";
 import { runAutoZoom } from "@/components/sidebar-left/auto-zoom-panel";
-import { EFFECTS, effectFailed } from "@/components/sidebar-left/effects-panel";
+import { effectFailed, effectLabel } from "@/components/sidebar-left/effects-panel";
 import { siblingBefore } from "@/engine/auto-zoom";
 import { SLOW_SPEEDS, effectOf, removeEffect, updateEffect, type EffectKind, type EffectOptions, type FoundEffect } from "@/engine/effects";
 import { useSettled } from "@/engine/hooks";
@@ -41,8 +41,6 @@ export function EffectSettings(props: { selection: Entity[] }) {
   const found = useSettled(() => (props.selection.length === 1 ? effectOf(world, props.selection[0]) : null), sameFound);
   const [busy, setBusy] = createSignal(false);
 
-  const label = (kind: EffectKind) => EFFECTS.find((effect) => effect.kind === kind)?.label ?? "";
-
   const change = <K extends EffectKind>(kind: K, patch: Partial<EffectOptions[K]>) => {
     const current = found();
     if (!current || current.kind !== kind || busy()) return;
@@ -61,7 +59,7 @@ export function EffectSettings(props: { selection: Entity[] }) {
   return (
     <Show when={found()}>
       {(effect) => (
-        <PanelSection title={t(label(effect().kind))}>
+        <PanelSection title={t(effectLabel(effect().kind))}>
           <Switch>
             <Match when={effect().kind === "zoomIn" && (effect().options as EffectOptions["zoomIn"])}>
               {(options) => (

@@ -42,8 +42,8 @@ const TEXT_TABS = [
 const EFFECTS_TABS = [
   { id: "effects", label: msg("Effects") },
   { id: "transitions", label: msg("Transitions") },
-  { id: "color", label: msg("Color") },
   { id: "animate", label: msg("Animate") },
+  { id: "color", label: msg("Color") },
 ] as const;
 
 const AUDIO_TABS = [
