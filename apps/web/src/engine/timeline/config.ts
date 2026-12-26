@@ -14,9 +14,9 @@ export const MIN_FIT_SECONDS = 3;
 /** Zoomed all the way out, a long video takes half the width it does when fitted, and a short one leaves this much to add to. */
 export const MIN_ZOOMED_OUT_SECONDS = 30;
 export const DEFAULT_TIMELINE_RESOLUTION = 1 / 0.7;
-export const DEFAULT_CLIP_HEIGHT = 40;
+export const DEFAULT_CLIP_HEIGHT = 32;
 /** Room for a video's picture over its sound. */
-export const DEFAULT_VIDEO_HEIGHT = 64;
+export const DEFAULT_VIDEO_HEIGHT = 48;
 
 export const TIMELINE_PADDING_LEFT = 8;
 /** Empty room to add to past the last clip, as a share of what's in view. */

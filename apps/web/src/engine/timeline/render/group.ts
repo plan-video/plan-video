@@ -13,7 +13,7 @@ import type { TimelineSurfaceState } from '../surface';
 
 /** Under the label. */
 const CHILD_TOP = 18;
-const MIN_CHILD_HEIGHT = 12;
+const MIN_CHILD_HEIGHT = 10;
 
 // The caller has clipped to the group's rounded body, so a child reaching past its bounds does not spill out.
 export function renderGroup(
