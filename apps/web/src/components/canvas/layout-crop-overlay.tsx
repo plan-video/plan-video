@@ -344,7 +344,7 @@ export function CropEditor(): JSX.Element {
               class="grid max-h-(--kb-popper-content-available-height) w-148 max-w-[calc(100vw-2rem)] grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-3 overflow-y-auto rounded-lg p-3"
             >
               <For each={layouts}>
-                {(layout) => <LayoutTile label layout={layout} selected={activeLayout().id === layout.id} onClick={() => pickLayout(layout.id)} />}
+                {(layout) => <LayoutTile label="under" layout={layout} selected={activeLayout().id === layout.id} onClick={() => pickLayout(layout.id)} />}
               </For>
             </PopoverContent>
           </PopoverPortal>

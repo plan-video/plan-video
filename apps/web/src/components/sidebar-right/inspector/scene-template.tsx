@@ -89,38 +89,43 @@ export function LayoutGrid() {
   const world = useWorld();
 
   return (
-    <div class="px-4 pb-4">
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-x-2 gap-y-2.5">
+    <div class="@container px-4 pb-4">
+      <div class="grid grid-cols-2 gap-2 @[330px]:grid-cols-3 @[600px]:grid-cols-4 @[760px]:grid-cols-6">
         <For each={STREAM_LAYOUTS}>
-          {(layout) => <LayoutTile layout={layout} label selected={!!layoutTarget() && activeLayoutId() === layout.id} onClick={() => openStreamLayout(world, layout.id)} />}
+          {(layout) => <LayoutTile layout={layout} label="over" selected={!!layoutTarget() && activeLayoutId() === layout.id} onClick={() => openStreamLayout(world, layout.id)} />}
         </For>
       </div>
     </div>
   );
 }
 
-const PICTURE_WIDTH = 540;
-const PICTURE_HEIGHT = 960;
-const GAME_BAR: Box = { x: 120, y: 880, width: 300, height: 78 };
+type Picture = { src: string; width: number; height: number; part: Box };
 
-/** The part of a 540×960 still each crop shows. */
-const PICTURES: Record<CropId, { src: string; part: Box; flip?: boolean }> = {
-  facecam: { src: "/site/stream.webp", part: { x: 120, y: 20, width: 420, height: 278 } },
-  facecam2: { src: "/site/stream-clip.webp", part: { x: 60, y: 6, width: 450, height: 292 }, flip: true },
-  gameplay: { src: "/site/stream.webp", part: { x: 0, y: 345, width: 540, height: 560 } },
-  ui: { src: "/site/stream.webp", part: GAME_BAR },
-  hud: { src: "/site/stream.webp", part: GAME_BAR },
+const cam = (src: string, width: number, height: number): Picture => ({ src, width, height, part: { x: 0, y: 0, width, height } });
+const game = (part: Box): Picture => ({ src: "/site/layout-game.webp", width: 858, height: 810, part });
+const GAME_BAR = game({ x: 218, y: 735, width: 394, height: 73 });
+
+/** The still each crop shows, and the part of it. */
+const PICTURES: Record<CropId, Picture> = {
+  facecam: cam("/site/layout-cam.webp", 960, 720),
+  facecam2: cam("/site/layout-cam-2.webp", 640, 520),
+  gameplay: game({ x: 58, y: 0, width: 724, height: 810 }),
+  ui: GAME_BAR,
+  hud: GAME_BAR,
 };
+/** For a layout that shows the game uncropped: more of it to the sides. */
+const WIDE_GAME = game({ x: 0, y: 60, width: 858, height: 483 });
 
 const pct = (value: number, total: number) => `${total ? (value / total) * 100 : 0}%`;
 
-/** A layout as a finished clip, with its name under it if `label`. */
-export function LayoutTile(props: { layout: StreamLayout; label?: boolean; selected: boolean; onClick: () => void }) {
+/** A layout as a finished clip, with its name under it or over its foot. */
+export function LayoutTile(props: { layout: StreamLayout; label?: "under" | "over"; selected: boolean; onClick: () => void }) {
   const picture = (
     <div class="@container absolute inset-0">
       <For each={thumbnailSlots(props.layout)}>
         {(slot) => {
-          const { src, part, flip } = PICTURES[slot.crop];
+          const wide = slot.crop === "gameplay" && slot.box.width / slot.box.height > 1.5;
+          const { src, width, height, part } = wide ? WIDE_GAME : PICTURES[slot.crop];
           const view = slotView(slot, part);
           return (
             <div
@@ -131,11 +136,10 @@ export function LayoutTile(props: { layout: StreamLayout; label?: boolean; selec
                 width: pct(slot.box.width, LAYOUT_WIDTH),
                 height: pct(slot.box.height, LAYOUT_HEIGHT),
                 "background-image": `url("${src}")`,
-                "background-size": `${pct(PICTURE_WIDTH, view.width)} ${pct(PICTURE_HEIGHT, view.height)}`,
-                "background-position": `${pct(view.x, PICTURE_WIDTH - view.width)} ${pct(view.y, PICTURE_HEIGHT - view.height)}`,
+                "background-size": `${pct(width, view.width)} ${pct(height, view.height)}`,
+                "background-position": `${pct(view.x, width - view.width)} ${pct(view.y, height - view.height)}`,
                 "border-radius": slot.radius ? `${pct(slot.radius, slot.box.width)} / ${pct(slot.radius, slot.box.height)}` : undefined,
-                transform: flip ? "scaleX(-1)" : undefined,
-                filter: slot.blur ? `blur(${(slot.blur / LAYOUT_WIDTH) * 100}cqw) brightness(0.55)` : undefined,
+                filter: slot.blur ? `blur(${(slot.blur / LAYOUT_WIDTH) * 100}cqw) brightness(0.7)` : undefined,
               }}
             />
           );
@@ -145,7 +149,7 @@ export function LayoutTile(props: { layout: StreamLayout; label?: boolean; selec
   );
 
   return (
-    <PresetTile label={props.label ? t(props.layout.label) : undefined} title={t(props.layout.label)} aspect={`${LAYOUT_WIDTH} / ${LAYOUT_HEIGHT}`} selected={props.selected} onClick={() => props.onClick()}>
+    <PresetTile over={props.label === "over"} label={props.label ? t(props.layout.label) : undefined} title={t(props.layout.label)} aspect={`${LAYOUT_WIDTH} / ${LAYOUT_HEIGHT}`} selected={props.selected} onClick={() => props.onClick()}>
       {() => picture}
     </PresetTile>
   );
