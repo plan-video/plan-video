@@ -41,7 +41,7 @@ outline (148.2 long) from the base of the tail, up over the curl, round the head
 chest by 0.7 s; the play button is drawn as the pen rounds the paws. The body then fills in by
 0.9 s, the eye opening with it, and the fill takes the stroke over without the edge moving. It
 holds to 1.3 s, then fades while the outline is wiped away from where it began, once every
-1.8 s. Every move eases in and out. It is white on near-black, or black on white in the light
+1.8 s. Every move eases in and out. It is white on near-black, or black on light grey in the light
 theme; without motion the whole mark stands and breathes. A page never opens partway through
 the drawing: the screen fades out once the whole mark has stood a beat. It lives in
 `apps/web/index.html` (`#boot-splash`), drawn on a canvas by a worker so it keeps moving while

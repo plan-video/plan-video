@@ -384,8 +384,8 @@ export function themeCss(spec: ThemeSpec): string {
     rule('html.editor-theme[data-kb-theme="dark"]:root', editorTokens(dark)),
     rule('html.editor-theme[data-kb-theme="light"]:root', editorTokens(light)),
     rule("html.dashboard-theme:root,html.editor-theme:root", { "--corner-scale": String(dark.cornerScale), "--guest-frame": dark.borderSubtle }),
-    rule('html[data-boot="dark"] #boot-splash', { background: dark.surface }),
-    rule('html[data-boot="light"] #boot-splash', { background: light.surface }),
+    rule('html[data-boot="dark"] #boot-splash', { background: dark.canvas }),
+    rule('html[data-boot="light"] #boot-splash', { background: light.canvas }),
   ];
   if (dark.fontStack) rules.push(rule("html.dashboard-theme:root :is(body,.font-sans),html.editor-theme:root :is(body,.font-sans)", { "font-family": dark.fontStack }));
   return rules.join("");
