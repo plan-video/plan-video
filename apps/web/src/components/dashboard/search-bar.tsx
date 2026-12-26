@@ -11,6 +11,8 @@ type DashboardSearchPanelProps = {
   onChange: (value: string) => void;
   placeholder: string;
   action?: JSX.Element;
+  /** In the header before the search, even while the page is empty. */
+  status?: JSX.Element;
   shown?: number;
   total?: number;
   empty?: boolean;
@@ -21,6 +23,7 @@ export function DashboardSearchPanel(props: DashboardSearchPanelProps) {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <DashboardPageHeader>
+        {props.status}
         <Show when={!props.empty}>
           <DashboardFilterCount shown={props.shown ?? 0} total={props.total ?? 0} />
           <DashboardHeaderSearch value={props.value()} placeholder={props.placeholder} onInput={props.onChange} />

@@ -61,13 +61,13 @@ import { ClipList, LIST_TOOL, StoryboardThumb, clipKey, type AnyClip, type Viewe
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl, vodOf } from "./sources";
 import { ChatStartBox, LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
-import { queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams } from "./background-scan";
+import { queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 import { FindClips, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
 import { ScanOffer, markScanOfferSeen, scanOfferSeen } from "./scan-offer";
 import { justFoundStream, setJustFoundStream } from "./scan-ready";
-import { ScanStrip } from "./scan-queue";
+import { RunningScan, ScanCard, ScanStrip } from "./scan-queue";
 import { NewStreams, createNewStreams } from "./new-streams";
 import { StreamPicker, quietTitle } from "./stream-picker";
 import { ALL_STREAMS, keepSavedStreams, setPageFilled, studioListName } from "./studio";
@@ -1301,7 +1301,8 @@ export function DashboardClipsView() {
             onDuplicateProject={projectDuplicate}
             onDeleteProject={projectDelete}
             trial={billing.loading ? undefined : trialDays() > 0}
-            top={(wide) => <Show when={scan()}>{(now) => <ScanStrip scan={now()} wide={wide} onOpen={openScan} />}</Show>}
+            scan={scan()}
+            onOpenScan={openScan}
           />
         </Match>
       </Switch>
@@ -1589,9 +1590,9 @@ function Start(props: {
   onDeleteProject(id: string): void;
   /** Whether a trial can still be taken; undefined until billing answers. */
   trial: boolean | undefined;
-  /** Over the start, such as the scan under way. */
-  /** The running scan, `wide` over a list. */
-  top?(wide: boolean): JSX.Element;
+  /** The scan under way: a card among the streams, in the header of the other lists, over the start on phones. */
+  scan: Scan | null;
+  onOpenScan(): void;
 }) {
   const auth = useAuth();
   createEffect(() => loadStreamChannels(auth.user()?.id));
@@ -1677,8 +1678,14 @@ function Start(props: {
     remember((next: ChannelOrder) => setChannelOrders((now) => ({ ...now, [of]: next })), orderKey(of), value);
   };
   const dated = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }) : "");
+  const scanId = createMemo(() => (props.list && props.scan ? (props.scan.video?.id ?? vodOf(props.scan.link)) : null));
+  const scanCard = () => {
+    const now = props.list && current() === RECENT ? props.scan : null;
+    return now && (filter() === "all" || (now.video?.source ?? linkSource(now.link)) === filter()) ? now : null;
+  };
   const shown = createMemo(() => {
-    const list = recent().filter((stream) => filter() === "all" || (stream.video.source ?? "twitch") === filter());
+    // A stream searched again is the scan's card until it's done.
+    const list = recent().filter((stream) => stream.video.id !== scanId() && (filter() === "all" || (stream.video.source ?? "twitch") === filter()));
     if (order() === "newest") return list.sort((a, b) => Date.parse(b.video.createdAt ?? "") - Date.parse(a.video.createdAt ?? "") || 0);
     if (order() === "clips") return list.sort((a, b) => b.clips.length - a.clips.length);
     if (order() === "name") return list.sort((a, b) => streamName(a).localeCompare(streamName(b), intlLocale()));
@@ -1783,13 +1790,13 @@ function Start(props: {
   const news = createNewStreams({ on: () => current() === RECENT && !inGuestMode(), streams: () => props.streams });
   const newRow = () => (
     <Show when={current() === RECENT}>
-      <NewStreams news={news} above={shown().length} list={view() === "list"} hold={!recent().length} onFindStream={props.onFindStream} />
+      <NewStreams news={news} above={shown().length + (scanCard() ? 1 : 0)} list={view() === "list"} hold={!recent().length} onFindStream={props.onFindStream} />
     </Show>
   );
 
   const linked = createMemo(() => linkSource(props.link));
   /** Nothing to list, so the page is the way to start. */
-  const alone = () => (props.list ? current() === RECENT && !recent().length : !recent().length && !projects() && !streamChannels().length && !chatOffered());
+  const alone = () => (props.list ? current() === RECENT && !recent().length && !props.scan : !recent().length && !projects() && !streamChannels().length && !chatOffered());
   /** Lists under the link box, or the box on its own in the middle. */
   const listed = () => !!props.list && (!alone() || news.loading() || news.list(1).length > 0);
 
@@ -1942,13 +1949,14 @@ function Start(props: {
         keyed
         fallback={
       <Show
-        when={shown().length}
+        when={shown().length || scanCard()}
         fallback={<p class="px-2 py-12 text-center text-sm text-muted-foreground">{t("No streams from {platform} yet.", { platform: SOURCE_NAMES[filter() as Platform] ?? "" })}</p>}
       >
         <Show
           when={view() === "list"}
           fallback={
-            <div class={cx(CARD_GRID, shown().length > 3 && FILLED_ROW)}>
+            <div class={cx(CARD_GRID, shown().length + (scanCard() ? 1 : 0) > 3 && FILLED_ROW)}>
+              <Show when={scanCard()}>{(now) => <ScanCard scan={now()} list={false} onOpen={props.onOpenScan} />}</Show>
               <For each={shown()}>
                 {(stream, index) => (
                   <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
@@ -1976,6 +1984,7 @@ function Start(props: {
           }
         >
           <div class="flex flex-col gap-0.5">
+            <Show when={scanCard()}>{(now) => <ScanCard scan={now()} list onOpen={props.onOpenScan} />}</Show>
             <For each={shown()}>
               {(stream, index) => (
                 <StreamMenu stream={stream} count={choosing(stream).length} onOpen={props.onOpen} onRemove={() => remove(choosing(stream))}>
@@ -2045,6 +2054,9 @@ function Start(props: {
     <>
     <Show when={props.list}>
       <DashboardPageHeader crumbs={[{ label: title() }]}>
+        <Show when={current() !== RECENT}>
+          <RunningScan onOpen={props.onOpenScan} />
+        </Show>
         <Show when={!alone() && !chatEmpty()}>
           <Show when={onChat() && twitchChannel()}>
             <LiveBotButton />
@@ -2065,14 +2077,14 @@ function Start(props: {
         unpick();
       }}
     >
-      {props.top?.(listed())}
+      <Show when={!props.list && props.scan}>{(now) => <ScanStrip scan={now()} onOpen={props.onOpenScan} />}</Show>
       <Show
         when={!listed()}
         fallback={
           <section data-slot="clip-streams" class="flex w-full flex-1 flex-col gap-3 px-4 pt-2 pb-8">
             <Show when={current() === RECENT}>
               <div class="flex flex-col items-center px-2 pt-10 pb-7">{hero()}</div>
-              <Show when={recent().length}>
+              <Show when={recent().length || props.scan}>
                 <div class="flex min-h-7 items-center gap-2 px-2">
                   <h3 class="mr-auto text-sm font-medium text-foreground">{t("Streams with clips")}</h3>
                   {tools()}

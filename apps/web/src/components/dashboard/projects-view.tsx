@@ -324,6 +324,11 @@ export function DashboardProjectsView() {
       shown={visibleProjects().length + uploads().length}
       total={folderProjects().length + uploads().length}
       empty={folderProjects().length + uploads().length === 0 && !normalizedSearch()}
+      status={
+        <Suspense>
+          <RunningScan onOpen={() => setParams({ dashboard: "clips", vod: undefined, clip: undefined, from: undefined, folder: undefined })} />
+        </Suspense>
+      }
       action={
         <Select<(typeof SORT_OPTIONS)[number]>
           options={SORT_OPTIONS}
@@ -348,9 +353,6 @@ export function DashboardProjectsView() {
         </Select>
       }
     >
-      <Suspense>
-        <RunningScan onOpen={() => setParams({ dashboard: "clips", vod: undefined, clip: undefined, from: undefined, folder: undefined })} />
-      </Suspense>
       <DashboardViewSection
         big
         empty={!!projects.latest && !normalizedSearch() && visibleProjects().length + uploads().length === 0}
