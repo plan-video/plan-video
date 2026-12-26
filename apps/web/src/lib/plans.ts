@@ -18,7 +18,7 @@ export type Plan = {
   builds?: string;
   /**
    * Each kind of line sits at the same index on every plan, as the pricing page sets them side by side:
-   * Clip Studio, VOD Studio, posts, X, accounts, storage, then the rest. A plan lists only what it adds to the one below.
+   * Clip Studio, VOD Studio, the video editor, posts, X, accounts, storage, then the rest. A plan lists only what it adds to the one below.
    */
   features: string[];
   recommended?: boolean;
@@ -120,12 +120,12 @@ export const PLANS: Plan[] = [
     features: [
       msg("Clip Studio, 1 stream to try"),
       msg("VOD Studio, 1 stream to try"),
+      msg("Video editor, with a watermark"),
       msg("10 posts a month"),
       msg("Every network but X"),
       msg("3 social accounts"),
       msg("5 GB storage"),
       msg("Posts, carousels, stories and videos"),
-      msg("Built-in video editor, 1080p export"),
       msg("Multiple accounts per network"),
     ],
   },
@@ -144,12 +144,12 @@ export const PLANS: Plan[] = [
     features: [
       msg("Clip Studio, 30 streams a month"),
       msg("VOD Studio, 30 streams a month"),
+      msg("Video editor, 4K with no watermark"),
       msg("Unlimited posts per month"),
       msg("150 posts to X a month"),
       msg("15 social accounts"),
       msg("50 GB storage"),
       msg("Bulk and CSV scheduling"),
-      msg("4K video export"),
       msg("Templates and saved captions"),
       msg("Client preview links"),
       msg("Client connect links"),

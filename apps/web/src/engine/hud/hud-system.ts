@@ -16,7 +16,7 @@ import {
 import { t } from '@/lib/i18n';
 
 import { hasSeveralScenes } from '../scene-list';
-import { EditorTheme, Hud, Keys, Pointer, SceneNames, SnapLines } from '../traits';
+import { Bare, EditorTheme, Hud, Keys, Pointer, SceneNames, SnapLines } from '../traits';
 import {
 	handleLabelInteraction, handleMaskInteraction, handlePlayInteraction,
 	handleResizeInteraction, handleRotateInteraction, isOpenScene,
@@ -56,7 +56,7 @@ type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export function hudSystem(world: World): void {
 	const ctx = world.get(RenderSurface)?.ctx;
-	if (!ctx) return;
+	if (!ctx || world.has(Bare)) return;
 
 	const resolution = world.get(RenderSurface)?.resolution ?? 1;
 

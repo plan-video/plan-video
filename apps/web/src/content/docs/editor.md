@@ -173,7 +173,7 @@ You can keep editing while it's on. Choose **Turn off** in the same menu to hide
 ## Post or save it
 
 - **Schedule post** opens [New post](/docs/create-a-post) with the project attached. The video is made as a Full HD MP4 while you write the post.
-- **Export** lets you choose the quality, then **Save to computer** or **Schedule post** with it. See [Export](/docs/export).
+- **Export** lets you choose the quality, then **Download** or **Schedule post** with it. See [Export](/docs/export).
 
 ## Find your way around
 

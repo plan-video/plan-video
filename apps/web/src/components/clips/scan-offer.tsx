@@ -211,7 +211,6 @@ export function ScanOffer(props: {
                 price={formatPrice(planPrice(CREATOR, "monthly"))}
                 choice={
                   <TrialChoice
-                    tone="card"
                     pick={pick()}
                     onPick={setPick}
                     // Twitch's ids are plain numbers; Kick's and YouTube's carry their name.

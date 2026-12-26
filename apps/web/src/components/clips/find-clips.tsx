@@ -10,18 +10,15 @@ import CloseIcon from "lucide-solid/icons/x";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { SwitchTabs } from "@/components/editor/panel-tabs";
 import { MediaNotice } from "@/components/sidebar-left/media-tile";
-import { TrialChoice, type TrialPick } from "@/components/trial-choice";
 import { Button } from "@/components/ui/button";
 import { Slider, SliderFill, SliderThumb, SliderTrack } from "@/components/ui/slider";
 import { useAuth } from "@/context/auth";
-import { track } from "@/lib/analytics";
-import { startCheckout } from "@/lib/billing";
 import { clock } from "@/lib/clip-studio";
+import { showClipsOut } from "@/lib/clips-allowance";
 import { loadClipTemplates, saveScanSettings, scanSettings } from "@/lib/clip-templates";
 import { cx } from "@/lib/cva";
-import { holdScan } from "@/lib/held-scan";
 import { msg, t } from "@/lib/i18n";
-import { PLANS, formatPrice } from "@/lib/plans";
+import { PLANS } from "@/lib/plans";
 import { isOwnStream, loadStreamChannels } from "@/lib/stream-channels";
 import { findsHighlights, type ScanFind, type ScanRange, type StreamSource, type StreamVideo } from "@/lib/stream-clips";
 import { lengthOf } from "@/lib/vod-studio";
@@ -33,10 +30,9 @@ export type StreamShown = { title: string; seconds: number; game: string; poster
 export type FindAsk = { link: string; again?: boolean };
 /** `shown` is the stream as the page showed it, for the scan to show until the server names it; `own`, that it's on a channel they once marked as theirs. */
 export type FindChoice = { find: ScanFind; range?: ScanRange; shown?: StreamShown; own?: boolean };
-/** Free's one scan is used, so Creator is offered where the scan would be refused; `trialDays` is 0 once the trial is taken. */
-export type FindSpent = { trialDays: number };
 
-const CREATOR = PLANS.find((plan) => plan.id === "creator")!;
+/** The one that's used up, once it is. */
+export const FREE_SCANS = PLANS.find((plan) => plan.id === "free")!.clipScans;
 
 const PLACES = [
   { id: "whole", label: msg("Whole stream") },
@@ -103,7 +99,8 @@ type FindClipsProps = {
   /** The part to look in, while it isn't the whole stream. */
   part: ScanRange | null;
   onPart(part: ScanRange | null): void;
-  spent?: FindSpent;
+  /** Free's one scan is used, so Creator is offered where the scan would be refused. */
+  spent: boolean;
   /** A scan is under way, so this stream waits its turn behind it. */
   queueing: boolean;
   onFind(ask: FindAsk, choice: FindChoice): void;
@@ -158,41 +155,27 @@ export function FindClips(props: FindClipsProps) {
   };
 
   // Free's one scan is used: Creator is offered in place of the scan, and the stream is scanned once it's taken.
-  const trial = () => (props.spent?.trialDays ?? 0) > 0;
-  const [pick, setPick] = createSignal<TrialPick>("trial");
-  const [opening, setOpening] = createSignal(false);
-  createEffect(on(() => props.open && !!props.spent, (spent) => spent && track("clips_limit_shown", { code: "clips_free_spent", at: "find" })));
-  const startPlan = async () => {
-    const now = trial() && pick() === "now";
-    track("clips_limit_chosen", { code: "clips_free_spent", choice: now ? "start_now" : trial() ? "start_trial" : "upgrade", at: "find" });
-    setOpening(true);
+  const offer = () => {
+    if (!props.open) setFind(scanSettings().find ?? "both");
     save();
-    const userId = auth.user()?.id;
-    if (userId) holdScan(userId, { link: ask().link, again: props.again, trial: trial() && !now, ...choice() });
-    await startCheckout("creator", "monthly", undefined, "clips_limit", "clips", now);
-    setOpening(false);
+    showClipsOut({ code: "clips_free_spent", allowance: FREE_SCANS }, { ...ask(), again: props.again, ...choice() });
+    props.onClose();
   };
-  const spentSays = () =>
-    trial()
-      ? t("Your free scan is used. Try Creator free for {days} days.", { days: props.spent!.trialDays })
-      : t("Your free scan is used. Creator is {price} a month.", { price: formatPrice(CREATOR.price.monthly) });
 
   // Stays up while the slider slides shut.
   const shownPart = createMemo<ScanRange | null>((last) => props.part ?? last, null);
   const says = () => {
     if (props.queued) return t("Up next");
     if (!props.open) return props.again ? t("Find clips again") : t("Find clips");
-    if (props.spent) return trial() && pick() === "trial" ? t("Find clips with a free trial") : t("Find clips with {plan}", { plan: t(CREATOR.name) });
     return props.queueing ? t("Add to queue") : t("Find clips");
   };
   /** How much of the stream it will look through. */
-  const amount = () => (props.open && !props.spent && seconds() >= 2 * STEP ? lengthOf(props.part ? props.part.to - props.part.from : seconds()) : "");
+  const amount = () => (props.open && seconds() >= 2 * STEP ? lengthOf(props.part ? props.part.to - props.part.from : seconds()) : "");
   const settled = () => performance.now() - openedAt >= SETTLE_MS;
   const press = () => {
+    if (props.spent) return offer();
     if (!props.open) return props.onOpen();
-    if (!settled()) return;
-    if (props.spent) void startPlan();
-    else findClips();
+    if (settled()) findClips();
   };
 
   const button = () => (
@@ -201,10 +184,10 @@ export function FindClips(props: FindClipsProps) {
         variant={!props.open && (props.again || props.queued) ? "secondary" : "default"}
         class={cx("min-w-0 flex-1 gap-1.5 rounded-lg transition-colors pointer-coarse:h-10", props.bare ? "h-9 text-xs" : "h-8 text-[11px]!")}
         aria-expanded={props.open}
-        disabled={props.queued || props.starting || opening()}
+        disabled={props.queued || props.starting}
         onClick={press}
       >
-        <Show when={props.starting || opening()} fallback={<Show when={props.open || (props.bare && !props.queued)}>{props.open ? <ArrowRightIcon class="order-last size-3.5" /> : <ScissorsIcon class="size-3.5" />}</Show>}>
+        <Show when={props.starting} fallback={<Show when={props.open || (props.bare && !props.queued)}>{props.open ? <ArrowRightIcon class="order-last size-3.5" /> : <ScissorsIcon class="size-3.5" />}</Show>}>
           <Icon name="spinner-loader" class="size-3.5 animate-spin" />
         </Show>
         <span class="min-w-0 truncate">{says()}</span>
@@ -229,43 +212,30 @@ export function FindClips(props: FindClipsProps) {
   const choices = () => (
     <Fold open={props.open}>
       <div class={cx("text-[11px]", props.bare ? "pt-1.5" : "pb-1.5")}>
-        <Show
-          when={!props.spent}
-          fallback={
-            <div class="flex flex-col gap-2 p-1.5">
-              <p class="leading-4 text-foreground">{spentSays()}</p>
-              <Show when={trial()} fallback={<p class="leading-4 text-muted-foreground">{t("Find clips in {count} streams a month", { count: CREATOR.clipScans })}</p>}>
-                <TrialChoice tone="panel" pick={pick()} onPick={setPick} twitch={(props.video.source ?? "twitch") === "twitch"} />
-              </Show>
-              <p class="leading-4 text-pretty text-muted-foreground">{t("Cancel anytime in Billing. Your stream is scanned as soon as you’re back.")}</p>
-            </div>
-          }
-        >
-          <Show when={seconds() >= 2 * STEP}>
-            <SwitchTabs class={SWITCH} label={t("Where to look")} tabs={PLACES} value={props.part ? "part" : "whole"} onChange={(place) => (place === "whole" ? props.onPart(null) : props.part || setPart([0, halfway()]))} />
-            <Fold open={!!props.part}>
-              <Show when={shownPart()}>
-                {(part) => (
-                  <div class="flex flex-col gap-2 px-2.5 pt-2.5 pb-1.5">
-                    <Slider value={[part().from, part().to]} onChange={setPart} minValue={0} maxValue={seconds()} step={STEP} minStepsBetweenThumbs={1} class="w-full" aria-label={t("Where to look")}>
-                      <SliderTrack class="bg-(--plane-border-strong)">
-                        <SliderFill />
-                        <SliderThumb aria-label={t("Start")} />
-                        <SliderThumb aria-label={t("End")} />
-                      </SliderTrack>
-                    </Slider>
-                    <p class="text-center leading-4 text-muted-foreground tabular-nums">
-                      {clock(part().from)} – {clock(part().to)}
-                    </p>
-                  </div>
-                )}
-              </Show>
-            </Fold>
-          </Show>
-          <Show when={highlights()}>
-            <div aria-hidden="true" class="mx-2 my-1 h-px bg-(--plane-border-subtle)" />
-            <SwitchTabs class={SWITCH} hintSide={props.bare ? "bottom" : "top"} label={t("What to find")} tabs={FINDS} value={find()} onChange={setFind} />
-          </Show>
+        <Show when={seconds() >= 2 * STEP}>
+          <SwitchTabs class={SWITCH} label={t("Where to look")} tabs={PLACES} value={props.part ? "part" : "whole"} onChange={(place) => (place === "whole" ? props.onPart(null) : props.part || setPart([0, halfway()]))} />
+          <Fold open={!!props.part}>
+            <Show when={shownPart()}>
+              {(part) => (
+                <div class="flex flex-col gap-2 px-2.5 pt-2.5 pb-1.5">
+                  <Slider value={[part().from, part().to]} onChange={setPart} minValue={0} maxValue={seconds()} step={STEP} minStepsBetweenThumbs={1} class="w-full" aria-label={t("Where to look")}>
+                    <SliderTrack class="bg-(--plane-border-strong)">
+                      <SliderFill />
+                      <SliderThumb aria-label={t("Start")} />
+                      <SliderThumb aria-label={t("End")} />
+                    </SliderTrack>
+                  </Slider>
+                  <p class="text-center leading-4 text-muted-foreground tabular-nums">
+                    {clock(part().from)} – {clock(part().to)}
+                  </p>
+                </div>
+              )}
+            </Show>
+          </Fold>
+        </Show>
+        <Show when={highlights()}>
+          <div aria-hidden="true" class="mx-2 my-1 h-px bg-(--plane-border-subtle)" />
+          <SwitchTabs class={SWITCH} hintSide={props.bare ? "bottom" : "top"} label={t("What to find")} tabs={FINDS} value={find()} onChange={setFind} />
         </Show>
       </div>
     </Fold>
@@ -296,7 +266,7 @@ export function FindClips(props: FindClipsProps) {
           </>,
         )}
         {/* Centred on the whole panel, so opening the choices doesn't push it down. */}
-        <div class={cx("transition-opacity duration-150 motion-reduce:transition-none lg:pointer-events-none lg:absolute lg:inset-0 [&_p]:text-[11px]", props.open && "max-lg:hidden", props.open && (props.spent ? "opacity-0" : "[@media(max-height:760px)]:opacity-0"))} aria-hidden={props.open}>
+        <div class={cx("transition-opacity duration-150 motion-reduce:transition-none lg:pointer-events-none lg:absolute lg:inset-0 [&_p]:text-[11px]", props.open && "max-lg:hidden", props.open && "[@media(max-height:760px)]:opacity-0")} aria-hidden={props.open}>
           <MediaNotice icon={ScissorsIcon} title={t("No clips yet")} text={t("plan.video can find the best moments, or play the stream and clip your own.")} />
         </div>
       </section>

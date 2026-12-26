@@ -57,11 +57,12 @@ import { needsVideo } from "@/lib/clip-uploads";
 import { findStreamLook, warmFacecamFinder } from "@/lib/facecam-find";
 import { msg, t } from "@/lib/i18n";
 import { NETWORK_PREVIEWS, previewBounds } from "@/lib/network-previews";
-import { clipsWatermarked } from "@/lib/paid-tools";
+import { RemoveWatermark } from "@/components/remove-watermark";
+import { downloadsMarked } from "@/lib/paid-tools";
 import { snapToSpeech } from "@/lib/speech-timing";
 import { CaptionsRanOut, transcribeAudio } from "@/lib/transcribe";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box, type CropId } from "@/lib/stream-layouts";
-import { offerCleanExports, watermarkFont } from "@/lib/watermark";
+import { watermarkFont } from "@/lib/watermark";
 import type { MarkSide } from "@/projects";
 import { PICTURE_SIZE, bakedImagesKey, pictureStyleOf } from "@/lib/clip-pictures";
 import { TAG_SIZE, clipTagOf } from "@/lib/clip-tag";
@@ -152,21 +153,6 @@ const CROP_WIDTH = "min(calc((100cqw - 1rem) * 256 / 337), calc(100cqh * 16 / 9)
 /** The value once there is one, without suspending or throwing. */
 const settled = <T,>(resource: Resource<T>): T | undefined =>
   resource.state === "ready" || resource.state === "refreshing" ? resource.latest : undefined;
-
-/** On Free and in the demo: the offer that makes clips export clean. Phones show it in the page header, where there's room. */
-export function RemoveWatermark(props: { class?: string }) {
-  return (
-    <Show when={clipsWatermarked()}>
-      <button
-        type="button"
-        class={`flex h-7 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring ${props.class ?? ""}`}
-        onClick={offerCleanExports}
-      >
-        {t("Remove watermark")}
-      </button>
-    </Show>
-  );
-}
 
 export function ClipEditor(props: ClipEditorProps) {
   const navigate = useNavigate();
@@ -296,7 +282,7 @@ export function ClipEditor(props: ClipEditorProps) {
       canvas.width = width;
       canvas.height = Math.round((width * 16) / 9);
     }
-    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), ((props.clip.images?.length || props.clip.texts?.some((text) => text.picture)) && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), clipsWatermarked(), outlinedBox());
+    const side = drawClip(ctx, still(), time(), width, shown(), settled(drawnKills), ((props.clip.images?.length || props.clip.texts?.some((text) => text.picture)) && settled(drawnImages)) || undefined, selectedBox(), (props.clip.tag?.on && settled(drawnTag)) || null, (props.clip.chats?.length && settled(drawnChats)) || null, !playing(), downloadsMarked(), outlinedBox());
     if (side) markSide = side;
   };
 
@@ -323,7 +309,7 @@ export function ClipEditor(props: ClipEditorProps) {
     selectedBox();
     outlinedBox();
     playing();
-    clipsWatermarked();
+    downloadsMarked();
     paint();
   });
   onMount(() => void watermarkFont().then(paint));
@@ -1194,7 +1180,7 @@ export function ClipEditor(props: ClipEditorProps) {
       props.update((clip) => {
         clip.downloaded = true;
       });
-      finished("downloaded", "clip_downloaded", { watermark: clipsWatermarked() });
+      finished("downloaded", "clip_downloaded", { watermark: downloadsMarked() });
     });
 
   const original = () =>

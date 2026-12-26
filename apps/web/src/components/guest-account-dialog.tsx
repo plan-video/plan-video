@@ -37,7 +37,9 @@ function reasonText(ask: AccountAsk) {
     case "vods":
       return t("Create a free account to send your Twitch streams to YouTube.");
     case "watermark":
-      return t("Clips from the demo carry the plan.video mark. Create an account and try Creator free to export them clean.");
+      return t("Videos from the demo carry the plan.video mark. Create an account and try Creator free to download them without it.");
+    case "timeline":
+      return t("Opening a project in Premiere Pro or Resolve comes with Creator. Create an account to try it free.");
     case "agent":
       return t("Create a free account to plan and schedule posts with the Assistant.");
     case "editor-agent":

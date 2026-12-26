@@ -7,7 +7,7 @@ import { TAG_LEFT } from "@/lib/clip-tag";
 import { track } from "@/lib/analytics";
 import { showClipsOut } from "@/lib/clips-allowance";
 import { askForAccount, inGuestMode } from "@/lib/guest";
-import { clipsWatermarked } from "@/lib/paid-tools";
+import { downloadsMarked } from "@/lib/paid-tools";
 import { SAFE_TOP } from "@/lib/post-builder";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH, type Box } from "@/lib/stream-layouts";
 import { projectMaker, type MarkSide } from "@/projects/host";
@@ -31,13 +31,18 @@ const setMarkFont = (ctx: CanvasRenderingContext2D, size: number) => {
   ctx.letterSpacing = `${-0.03 * size}px`;
 };
 
-/** Where the mark goes on a frame `width` × `height`, in its pixels; sets its font on `ctx`. */
-function markPlace(ctx: CanvasRenderingContext2D, width: number, height: number, side: MarkSide) {
+/** How big the mark is on a frame `width` × `height` and how far down it stands, in its pixels. */
+export function markSpot(width: number, height: number) {
   const portrait = height > width;
   // In the layout's 1080×1920 units on an upright frame; anything else is scaled by its short side.
   const unit = portrait ? width / LAYOUT_WIDTH : Math.min(width, height) / LAYOUT_WIDTH;
   const size = 39 * unit;
-  const baseline = portrait ? (SAFE_TOP - 16) * unit : height * 0.06 + size;
+  return { unit, size, baseline: portrait ? (SAFE_TOP - 16) * unit : height * 0.06 + size };
+}
+
+/** Where the mark goes on a frame `width` × `height`, in its pixels; sets its font on `ctx`. */
+function markPlace(ctx: CanvasRenderingContext2D, width: number, height: number, side: MarkSide) {
+  const { unit, size, baseline } = markSpot(width, height);
   setMarkFont(ctx, size);
   // The squirrel stands on the text's baseline, one cap high, as in the app's own logo.
   const scale = (size * 0.73 * 1.1) / boxHeight;
@@ -47,13 +52,19 @@ function markPlace(ctx: CanvasRenderingContext2D, width: number, height: number,
   return { size, baseline, scale, squirrel, at, wide };
 }
 
-/** The space the mark takes on the 1080×1920 layout, with room around it. */
-function markBox(ctx: CanvasRenderingContext2D, side: MarkSide): Box {
+/** The space the mark takes on a frame `width` × `height`, in its pixels. */
+export function markBounds(ctx: CanvasRenderingContext2D, width: number, height: number, side: MarkSide): Box {
   ctx.save();
-  const { at, wide, baseline, size } = markPlace(ctx, LAYOUT_WIDTH, LAYOUT_HEIGHT, side);
+  const { at, wide, baseline, size } = markPlace(ctx, width, height, side);
   ctx.restore();
   const top = baseline - size * 0.82;
-  return { x: at - PAD, y: top - PAD, width: wide + 2 * PAD, height: baseline + size * 0.24 - top + 2 * PAD };
+  return { x: at, y: top, width: wide, height: baseline + size * 0.24 - top };
+}
+
+/** The same on the 1080×1920 layout, with room around it. */
+function markBox(ctx: CanvasRenderingContext2D, side: MarkSide): Box {
+  const { x, y, width, height } = markBounds(ctx, LAYOUT_WIDTH, LAYOUT_HEIGHT, side);
+  return { x: x - PAD, y: y - PAD, width: width + 2 * PAD, height: height + 2 * PAD };
 }
 
 const overlap = (a: Box, b: Box) =>
@@ -99,18 +110,33 @@ export function drawWatermark(ctx: CanvasRenderingContext2D, width: number, heig
   ctx.restore();
 }
 
-/** What an export of the project in `dir` draws over its frames: the mark, for a clip Clip Studio made, on Free. */
+/** What a download of the project in `dir` draws over its frames: the mark, on Free. */
 export async function watermarkFor(dir: string): Promise<EncoderOverlay | undefined> {
-  if (!clipsWatermarked()) return undefined;
+  if (!downloadsMarked()) return undefined;
   const made = await projectMaker(dir);
-  if (made?.madeIn !== "clip-studio") return undefined;
   await watermarkFont();
-  return (ctx, width, height) => drawWatermark(ctx, width, height, made.markSide);
+  return (ctx, width, height) => drawWatermark(ctx, width, height, made?.markSide);
 }
 
-/** The way to clips without the mark: a trial or a plan, or an account first in the demo. */
+/** The way to downloads without the mark: a trial or a plan, or an account first in the demo. */
 export function offerCleanExports(): void {
   track("watermark_remove_clicked");
+  offerExports();
+}
+
+/** 1440p and 4K come with the same plans. */
+export function offerSharperExports(): void {
+  track("export_quality_locked_clicked");
+  offerExports();
+}
+
+function offerExports(): void {
   if (inGuestMode()) askForAccount({ reason: "watermark" });
   else showClipsOut({ code: "clips_watermark" });
+}
+
+/** The timeline hands over the project's own media, which would be a way around the mark. */
+export function offerTimelineExport(): void {
+  if (inGuestMode()) askForAccount({ reason: "timeline" });
+  else showClipsOut({ code: "timeline_export" });
 }

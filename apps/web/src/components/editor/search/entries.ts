@@ -78,13 +78,16 @@ import { KEYMAPS, formatKeys, keymapId, setKeymap, shortcutLabel, type KeyComman
 import { PRESET_CATEGORIES } from "@/lib/layout-presets";
 import { NETWORK_PREVIEWS } from "@/lib/network-previews";
 import { klipyOn } from "@/lib/klipy";
+import { downloadsMarked } from "@/lib/paid-tools";
 import { GAME_SHELVES, PICTURE_SHELVES, typedName } from "@/lib/picture-library";
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
+import { TIMELINE_EXPORT } from "@/lib/timeline-xml";
 import { VOICES } from "@/lib/voiceover";
+import { offerCleanExports } from "@/lib/watermark";
 
 import { LAYOUT_PRESET_IDS, type HideablePanel } from "../dock-layout";
-import { EDITOR_MODES, askFiles, askToExport, askToRecord, askToRename, clearWantedSetting, libraryPlace, openLibrary, showDetails, showSetting, wantedSetting, type FilesTask, type LibraryPlace } from "../editor-view";
+import { EDITOR_MODES, askFiles, askToExport, askToRecord, askToRename, clearWantedSetting, libraryPlace, openLibrary, setExportMore, showDetails, showSetting, wantedSetting, type FilesTask, type LibraryPlace } from "../editor-view";
 import { PRESET_LABELS, askToSaveLayout, useResetLayout } from "../layout-menu";
 import { useAddItem } from "../library";
 import { useSchedulePost } from "../schedule-post-button";
@@ -427,12 +430,13 @@ export function useSearchEntries(openKeybinds: () => void) {
     ),
     ...effectSettings(),
     ...EXPORT_SETTINGS.map((setting) =>
-      entry("setting", { id: `export/${setting.name}`, name: setting.name, also: `export download ${setting.also}`, place: t("Export"), run: () => exportVideo(setting.name) }),
+      entry("setting", { id: `export/${setting.name}`, name: setting.name, also: `export download ${setting.also}`, place: t("Export"), run: () => exportVideo(setting.row ?? setting.name) }),
     ),
   ];
 
   const exportVideo = (row?: string) => {
     if (!layout.uiVisible()) layout.toggleUI();
+    if (row) setExportMore(true);
     requestAnimationFrame(() => {
       askToExport();
       if (row) requestAnimationFrame(() => pointOutLabel(document.querySelector("[data-slot=floating-inspector]"), t(row)));
@@ -553,11 +557,11 @@ export function useSearchEntries(openKeybinds: () => void) {
         : []),
       action(msg("Import from computer..."), () => void project.handleImportFromComputer(), { place: file, shortcut: formatKeys(["i", "mod"]), also: "upload add video picture music file" }),
       action(msg("Export current frame as image"), () => void exportCurrentFrame(), { place: file, shortcut: formatKeys(["e", "mod", "shift"]), also: "screenshot thumbnail picture still png" }),
-      action(msg("Open in Premiere Pro or Resolve"), () => {
+      ...(TIMELINE_EXPORT ? [action(msg("Open in Premiere Pro or Resolve"), () => {
         const active = scene();
         if (active) void exportTimeline(active);
         else toast(t("Add a video first"));
-      }, { place: t("Export"), also: "davinci xml timeline export adobe" }),
+      }, { place: t("Export"), also: "davinci xml timeline export adobe" })] : []),
       action(msg("Download all assets..."), () => void files.handleDownloadAll(), { place: file, also: "save files media" }),
       action(msg("Remove unused media..."), () => void files.handleRemoveUnused(), { place: file, also: "clean up delete files" }),
       action(msg("From library"), inFiles("library"), { place: t("Import"), also: "add media dashboard uploads files" }),
@@ -595,6 +599,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Contact support"), () => void window.open(HELP_URL, "_blank", "noopener"), { place: help, also: "discord community problem bug question" }),
       action(msg("Discord community"), () => void window.open(HELP_URL, "_blank", "noopener"), { place: help, also: "chat server join" }),
       ...(inGuestMode() ? [] : [action(msg("Copy user id"), () => void copyUserId(), { place: help, also: "account support" })]),
+      ...(downloadsMarked() ? [action(msg("Remove watermark"), offerCleanExports, { place: t("Export"), also: "logo plan.video mark clean upgrade" })] : []),
       action(msg("Fullscreen"), toggleFullscreen, { label: document.fullscreenElement ? t("Exit Fullscreen") : t("Fullscreen"), place: views, shortcut: "F11", also: "full screen whole window" }),
       action(msg("Reload"), () => window.location.reload(), { place: help, also: "refresh restart page" }),
     ];
