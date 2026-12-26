@@ -73,6 +73,7 @@ import { klipyOn } from "@/lib/klipy";
 import { GAME_SHELVES, PICTURE_SHELVES, typedName } from "@/lib/picture-library";
 import { SOUND_FX } from "@/lib/sound-fx";
 import { STREAM_LAYOUTS } from "@/lib/stream-layouts";
+import { TIMELINE_EXPORT } from "@/lib/timeline-xml";
 
 import { LAYOUT_PRESET_IDS, type HideablePanel } from "../dock-layout";
 import { EDITOR_MODES, askToExport, askToRecord, clearWantedSetting, libraryPlace, openLibrary, setExportMore, showDetails, showSetting, wantedSetting, type LibraryPlace } from "../editor-view";
@@ -402,11 +403,11 @@ export function useSearchEntries(openKeybinds: () => void) {
       action(msg("Fit frame to video"), fitScene, { place: t("Frame size"), also: "aspect ratio black bars crop match resize" }),
       action(msg("Import from computer..."), () => void project.handleImportFromComputer(), { place: file, shortcut: formatKeys(["i", "mod"]), also: "upload add video picture music file" }),
       action(msg("Export current frame as image"), () => void exportCurrentFrame(), { place: file, shortcut: formatKeys(["e", "mod", "shift"]), also: "screenshot thumbnail picture still png" }),
-      action(msg("Open in Premiere Pro or Resolve"), () => {
+      ...(TIMELINE_EXPORT ? [action(msg("Open in Premiere Pro or Resolve"), () => {
         const active = scene();
         if (active) void exportTimeline(active);
         else toast(t("Add a video first"));
-      }, { place: t("Export"), also: "davinci xml timeline export adobe" }),
+      }, { place: t("Export"), also: "davinci xml timeline export adobe" })] : []),
       action(msg("Download all assets..."), () => void files.handleDownloadAll(), { place: file, also: "save files media" }),
       action(msg("Remove unused media..."), () => void files.handleRemoveUnused(), { place: file, also: "clean up delete files" }),
       action(msg("New project"), () => void project.handleNewProject(), { place: file }),

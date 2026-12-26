@@ -4,6 +4,9 @@
 
 // Final Cut Pro 7 XML ("xmeml"): the timeline format Premiere Pro and DaVinci Resolve both import.
 
+/** Whether the editor offers it; docs/export.md had a section on it. */
+export const TIMELINE_EXPORT: boolean = false;
+
 export type TimelineMedia = {
   id: string;
   /** The file's name in the folder's `media/` next to the XML. */

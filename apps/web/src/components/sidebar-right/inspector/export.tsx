@@ -40,6 +40,7 @@ import { useSchedulePost } from "@/components/editor/schedule-post-button";
 import { NOT_POSTABLE, postableExport } from "@/lib/social-media";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
+import { TIMELINE_EXPORT } from "@/lib/timeline-xml";
 import { offerCleanExports, offerSharperExports } from "@/lib/watermark";
 import { allowedExport, canExportAt, downloadsMarked } from "@/lib/paid-tools";
 import {
@@ -263,12 +264,14 @@ function ExportActions(props: { scene: SceneExport; onClick?: () => void }) {
         </TooltipTrigger>
         <TooltipContent class="max-w-64">{unsupported()}</TooltipContent>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger as={Button} variant="secondary" class={ACTION} onClick={run(props.scene.runTimelineExport)} disabled={props.scene.exporting()}>
-          {t("Open in Premiere Pro or Resolve")}
-        </TooltipTrigger>
-        <TooltipContent class="max-w-64">{t("Saves a timeline file with the clips' media, to keep editing in another app.")}</TooltipContent>
-      </Tooltip>
+      <Show when={TIMELINE_EXPORT}>
+        <Tooltip>
+          <TooltipTrigger as={Button} variant="secondary" class={ACTION} onClick={run(props.scene.runTimelineExport)} disabled={props.scene.exporting()}>
+            {t("Open in Premiere Pro or Resolve")}
+          </TooltipTrigger>
+          <TooltipContent class="max-w-64">{t("Saves a timeline file with the clips' media, to keep editing in another app.")}</TooltipContent>
+        </Tooltip>
+      </Show>
       <Show when={marked()}>
         <p class="pt-1 text-center text-xxs leading-4 text-balance text-muted-foreground">
           {t("Saved videos have a watermark.")}{" "}

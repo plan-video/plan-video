@@ -29,12 +29,11 @@ On every plan, an account and its workspaces can keep up to 100,000 posts. A new
 - Bulk and CSV scheduling, up to 50 posts at a time
 - Templates and saved captions
 - Making your own caption and hook styles
-- [Opening a project in Premiere Pro or Resolve](/docs/export#keep-editing-in-another-app)
 - Client preview links, which anyone can open and comment on without an account
 - Client connect links, so a client can connect their own accounts to a workspace
 - [Plugs](/docs/bluesky#plugs), which repost a post or reply under it once it takes off
 
-In a workspace someone shared with you, these follow the owner's plan, apart from Premiere Pro and Resolve: a project is your own, so its exports follow yours.
+In a workspace someone shared with you, these follow the owner's plan.
 
 If you move back to Free, templates, saved captions and styles you've made stay and still work. You just can't add new ones.
 
