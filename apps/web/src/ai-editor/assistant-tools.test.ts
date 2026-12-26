@@ -31,7 +31,7 @@ const { compositionBundle } = await import("@/projects/composition");
 const { getEditHistory } = await import("@/engine/history");
 const { DEFAULT_EFFECTS } = await import("@/engine/effects");
 const { HOOK_CAMERAS } = await import("@/engine/hook-camera");
-const { MOVING_TEXT_STYLES } = await import("@/engine/text-presets");
+const { textStyles } = await import("@/engine/title-styles");
 const { CAPTION_TEMPLATES } = await import("@/lib/caption-templates");
 const { SOCIAL_STICKERS, STICKER_NETWORKS } = await import("@/lib/social-stickers");
 const { ASSISTANT_TOOLS, captionStyleId, effectOptions, fitted, readState, runAssistantTool } = await import("./assistant-tools");
@@ -67,7 +67,7 @@ describe("what the model is offered", () => {
 
   it("names the editor's own styles and effects", () => {
     expect(choices("set_captions", "style").sort()).toEqual(CAPTION_TEMPLATES.map(captionStyleId).sort());
-    expect(choices("add_styled_text", "style").sort()).toEqual(MOVING_TEXT_STYLES.map((style) => style.id).sort());
+    expect(choices("add_styled_text", "style").sort()).toEqual(textStyles("all").map((style) => style.id).sort());
     expect(choices("add_social_sticker", "style")).toEqual(SOCIAL_STICKERS.map((sticker) => sticker.id));
     expect(offered.find((entry) => entry.name === "add_social_sticker")!.input_schema.properties!.networks!.items!.enum).toEqual(STICKER_NETWORKS.map((network) => network.id));
     expect(choices("set_hook_camera", "move")).toEqual([...HOOK_CAMERAS.map((camera) => camera.id), "none"]);

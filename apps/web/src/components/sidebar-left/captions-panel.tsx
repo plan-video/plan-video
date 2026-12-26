@@ -9,15 +9,15 @@ import { TranscriptionRequest, isGenerating } from "@plan.video/runtime";
 
 import { ToolButton } from "@/components/canvas/toolbar";
 import { useAutoCaptions } from "@/components/genai/use-auto-captions";
-import { Segmented } from "@/components/publish/controls";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useDerived, useEditor } from "@/engine/hooks";
-import { CAPTION_FILTERS, captionTemplatesFor, type CaptionFilter } from "@/lib/caption-templates";
+import { captionTemplatesFor, type CaptionFilter } from "@/lib/caption-templates";
 import { t } from "@/lib/i18n";
 
 import { CaptionStyles } from "./caption-styles";
 import { pickedCaptionStyle, useSceneCaptions } from "./scene-captions";
+import { StyleFilter } from "./style-filter";
 import { TranscriptList } from "./transcript-list";
 
 import type { Entity } from "koota";
@@ -76,10 +76,7 @@ export function CaptionStylesPanel() {
   return (
     <div class="flex min-h-0 flex-1 flex-col text-xs text-foreground">
       <div class="shrink-0 px-2 pt-1 pb-2">
-        <Segmented
-          class="max-w-96"
-          fit
-          options={CAPTION_FILTERS}
+        <StyleFilter
           value={filter()}
           label={t("Caption styles")}
           onChange={(next) => {

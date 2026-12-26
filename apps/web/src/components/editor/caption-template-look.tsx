@@ -7,6 +7,7 @@ import { getTextLook, loadWebFont, SUBTLE_STYLES, type SubtleStyleName, type Tex
 import { useWorld } from "@plan.video/koota-solid";
 
 import { SubtleTemplateLook } from "./subtle-template-look";
+import { LightGround, isBlack } from "./text-style-look";
 
 import type { CaptionPreset } from "@plan.video/jsx";
 import type { CaptionTemplate } from "@/lib/caption-templates";
@@ -303,5 +304,10 @@ function LookMotionLook(props: { template: CaptionTemplate; words: string[]; tim
     draw(ctx, look, template, slot, words, frame, canvas.width, canvas.height);
   });
 
-  return <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />;
+  return (
+    <>
+      <LightGround when={isBlack(getTextLook(props.template.look)?.box) || (props.template.preset === "box" && isBlack(props.template.colors?.[0]))} />
+      <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />
+    </>
+  );
 }

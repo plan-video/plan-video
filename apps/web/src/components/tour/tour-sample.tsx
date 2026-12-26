@@ -102,7 +102,7 @@ export function placeTourSample(world: World, scene: Entity | null): TourSample 
   };
 
   const hook = () => {
-    const node = newHook(t("Wait for it"), NEW_HOOK.look, size, clip.seconds);
+    const node = newHook(t("Wait for it"), NEW_HOOK.wear, size, clip.seconds);
     node.props.y = Math.round(clip.y + clip.height * HOOK_AT - (node.props.height as number) / 2);
     return node;
   };

@@ -20,7 +20,7 @@ import {
 	Host,
 	Mode, FrameRate, Playback, Camera, Background, DefaultBackground, DEFAULT_BACKGROUND, RenderSurface,
 	HitRegions,
-	Root,
+	Root, TextPreset,
 } from '../traits';
 import { getParentNode, getSceneAncestor } from '../queries/hierarchy';
 import { getPreviewScale, getViewMatrix } from '../queries/camera';
@@ -29,6 +29,7 @@ import { sortByItemIndex } from '../utils/sort';
 import { FAILED_COLOR, getGeneratingColor, getSourceFailure, isGenerating } from '../utils/generating';
 import { applyStrokeStyle } from '../utils/stroke';
 import { renderText } from '../utils/text';
+import { renderTextPreset } from '../media/caption/text-preset';
 import { getEdgeTransition, getTransitionPartner, getTransitionWindow } from '../utils/transition';
 import { drawTransitionCut, drawTransitionEdge, posedDraw, transitionLook, type TransitionBox, type TransitionLook } from '../utils/transition-draw';
 import { buildEffects, motionBlurAmount } from '../utils/effects';
@@ -584,7 +585,8 @@ function renderShapeNode(world: World, entity: Entity): void {
 }
 
 function renderTextNode(world: World, entity: Entity): void {
-	renderText(world, entity);
+	if (entity.has(TextPreset)) renderTextPreset(world, entity);
+	else renderText(world, entity);
 }
 
 function renderCaptionNode(world: World, entity: Entity): void {

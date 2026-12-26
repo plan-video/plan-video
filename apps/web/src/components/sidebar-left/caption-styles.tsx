@@ -7,12 +7,12 @@ import { Caption, parseColor } from "@plan.video/runtime";
 
 import { createOwnStyleEditor, ownStyleName } from "@/components/clips/own-style-editor";
 import { CaptionTemplateLook, captionLoopSeconds, captionStillSeconds } from "@/components/editor/caption-template-look";
-import { CAPTION_PRESET_OPTIONS, captionPresetOption } from "@/components/sidebar-right/inspector/caption-types";
+import { captionPresetOption } from "@/components/sidebar-right/inspector/caption-types";
 import { PresetGrid, PresetTile } from "@/components/ui/preset-tile";
 import { useAuth } from "@/context/auth";
 import { useProject } from "@/context/project";
 import { useDerived, useEditor } from "@/engine/hooks";
-import { TEXT_STYLES } from "@/engine/text-presets";
+import { captionStyleName } from "@/engine/title-styles";
 import { captionTemplateOf, wearCaptionTemplate, type CaptionTemplate } from "@/lib/caption-templates";
 import { editorCaptionStyle, ownCaptionStyle } from "@/lib/clip-studio";
 import { OWN_PICK, loadClipTemplates, myTextStyles, rememberStyle, type TextStyleRow } from "@/lib/clip-templates";
@@ -35,12 +35,6 @@ function useLoopClock(loop: () => number, still: () => number) {
   });
   onCleanup(() => cancelAnimationFrame(frame));
   return time;
-}
-
-export function captionStyleName(template: CaptionTemplate): string {
-  const look = template.look ? TEXT_STYLES.find((style) => style.id === template.look) : undefined;
-  const motion = CAPTION_PRESET_OPTIONS.find((option) => option.name === template.preset);
-  return [look?.name, motion?.label].filter((name) => name !== undefined).map((name) => t(name)).join(" · ");
 }
 
 /** One of the person's own styles, as captions wear it. */

@@ -14,7 +14,7 @@ import { Computed, Playback, Root, buildTimelineLayers, getActiveEntity, getEnti
 import { setSidebarTab } from "@/agent-chat";
 import { canvasPreview, previewName } from "@/components/canvas/network-preview";
 import { ownStyleName } from "@/components/clips/own-style-editor";
-import { captionStyleName, ownCaptionTemplate, useCaptionStyleChoice } from "@/components/sidebar-left/caption-styles";
+import { ownCaptionTemplate, useCaptionStyleChoice } from "@/components/sidebar-left/caption-styles";
 import { openTranscriptLine, useCaptionVideo } from "@/components/sidebar-left/captions-panel";
 import { EFFECT_GROUPS, pickEffect } from "@/components/sidebar-left/effects-panel";
 import { useAssetActions, useProjectActions } from "@/components/sidebar-left/project-menu/file-menu";
@@ -54,7 +54,8 @@ import { useLibrary } from "@/engine/library";
 import { fitSceneToClip } from "@/engine/scene-size";
 import { addShape, addSolid } from "@/engine/solid";
 import { closeStreamLayout, openStreamLayout } from "@/engine/stream-layout";
-import { MOVING_TEXT_STYLES, addTextBox, addTextStyle } from "@/engine/text-presets";
+import { addTextBox, addTextStyle } from "@/engine/text-presets";
+import { captionStyleName, textStyles } from "@/engine/title-styles";
 import { getClipHeight } from "@/engine/timeline/layout";
 import { clipName, clipMakesSound, getClipAsset } from "@/engine/timeline/style";
 import { closesGaps, setClosesGaps, setSimpleClips, setSnapping, simpleClips, snapping } from "@/engine/timeline/simple-clips";
@@ -521,7 +522,7 @@ export function useSearchEntries(openKeybinds: () => void) {
       })),
       ...myTextStyles().map((row) => captionStyle(OWN_PICK + row.id, ownStyleName(row), ownCaptionTemplate(row), "my own custom", OWN_PICK + row.id)),
       ...CAPTION_TEMPLATES.map((template) => captionStyle(`${template.look ?? ""}/${template.preset}/${template.colors ?? ""}`, captionStyleName(template), template, `${template.look ?? ""} ${template.preset}`)),
-      ...MOVING_TEXT_STYLES.map((style) => entry("text", { id: style.id, name: style.name, also: "text style title font", run: () => void addText(() => addTextStyle(world, style)) })),
+      ...textStyles("all").map((style) => entry("text", { id: style.id, name: style.name, label: style.name, also: "text style title font", run: () => void addText(() => addTextStyle(world, style)) })),
       ...STREAM_LAYOUTS.map((item) => entry("layout", { id: item.id, name: item.label, also: "layout stream facecam gameplay webcam crop template", run: inScene(() => { showPanel("inspector"); openStreamLayout(world, item.id); }) })),
       ...(templatesOn ? myProjectTemplates() : []).map((template) => entry("template", { id: template.id, name: template.name, label: template.name, also: "template saved look", run: () => void applyTemplate(template) })),
       ...PRESET_CATEGORIES.flatMap((category) =>

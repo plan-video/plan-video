@@ -275,6 +275,7 @@ export enum CaptionType {
   BURST,
   BUBBLE,
   RAGE,
+  VIOLET,
 }
 
 export enum CaptionAlign {

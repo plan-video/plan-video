@@ -9,6 +9,7 @@ import { assetName } from '@plan.video/assets';
 
 import { getDocumentEditor } from './editor';
 import { isKillfeedPicture, killfeedPictureSize } from './killfeed-picture';
+import { DEFAULT_CAPTION_TEMPLATE } from '@/lib/caption-templates';
 
 import type { Asset } from '@plan.video/assets';
 import type { Entity, World } from 'koota';
@@ -70,7 +71,7 @@ export function insertAsset(world: World, asset: Asset, options: InsertAssetOpti
 			case 'AUDIO':
 				return <Audio name={name} src={src} {...position} {...size} {...timing} {...options.sound} />;
 			case 'TRANSCRIPT':
-				return <Captions src={src} look="commentary" {...timing} />;
+				return <Captions src={src} preset={DEFAULT_CAPTION_TEMPLATE.preset} {...timing} />;
 			default:
 				return null;
 		}

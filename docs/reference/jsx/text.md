@@ -26,6 +26,7 @@ All [common props](./elements.md#common-props), plus:
 | `textCase` | `"original" \| "upper" \| "lower"` | `"original"` | Casing applied when drawing; the text itself stays as written. |
 | `textAlign` | `"left" \| "center" \| "right"` | `"left"` | Horizontal alignment of glyphs within the box. |
 | `textBaseline` | `"top" \| "middle" \| "bottom" \| "alphabetic"` | `"top"` | Vertical alignment within the box: the block anchored to the top or bottom, centered, or (`"alphabetic"`) the first line's baseline at the top of the box. |
+| `preset` | `TextPreset` | none | A caption style that draws the words itself, such as `"violet"`; only `fontSize`, `textAlign` and `textBaseline` still apply. |
 | `leading` | `number` | `1` | Line height as a multiple of each line's natural height. |
 
 The text-only [animation types](./animations.md) (`"appearWord"`, `"appearChar"`, `"scramble"`) animate the glyphs themselves. `"pop"` and `"bounce"` scale the whole block on the way TikTok captions do.

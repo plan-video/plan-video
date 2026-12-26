@@ -181,11 +181,13 @@ export function setFont(ctx: Ctx, font: FontSpec, fs: number, ls = 0): void {
 	ctx.letterSpacing = `${ls * fs}px`;
 }
 
-export function textWidth(text: string, font: FontSpec, fs: number, ls = 0): number {
+export function textMetrics(text: string, font: FontSpec, fs: number, ls = 0): TextMetrics {
 	const ctx = measureCtx();
 	setFont(ctx, font, fs, ls);
-	return ctx.measureText(text).width;
+	return ctx.measureText(text);
 }
+
+export const textWidth = (text: string, font: FontSpec, fs: number, ls = 0): number => textMetrics(text, font, fs, ls).width;
 
 export function spaceWidth(font: FontSpec, fs: number, ls = 0): number {
 	const ctx = measureCtx();
@@ -288,7 +290,7 @@ export function layoutPage(page: SPage, st: Style, f: Frame, o: LayoutOpts = {})
 	const avail = f.W * (1 - (2 * st.position.marginX) / 100) - 2 * (o.padX ?? 0);
 	const maxLines = o.maxLines ?? Math.max(2, st.page.maxLines ?? 2);
 	let fs = baseFontSize(o.sizePct ?? st.size, st, f);
-	let wordLine = page.words.map((w) => Math.min(w.line, 3));
+	let wordLine = page.words.map((w) => w.line);
 
 	const measure = (size: number) => ({
 		widths: texts.map((t, i) => textWidth(t, fonts[i]!, size * muls[i]!, lss[i]) + (specs[i]!.pad ?? 0) * size),

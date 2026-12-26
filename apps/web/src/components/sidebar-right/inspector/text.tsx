@@ -47,6 +47,7 @@ import {
   Size,
   TextAlign,
   TextBaseline,
+  TextPreset,
   TextStyle,
   Tool,
   ToolType,
@@ -59,10 +60,12 @@ import {
 import { getLocalFonts } from '@/engine/fonts';
 import { loadOwnFonts, ownFonts, pickOwnFont } from '@/lib/own-fonts';
 import { useDerived, useEditor, useTool } from '@/engine/hooks';
+import { titleName } from '@/engine/title-styles';
 import { removeKeyframeTrack, syncKeyframe } from '@/engine/keyframes';
 import { TEXT_MOTION_PRESETS } from './animation-types';
 import { useMixed } from './word-mix';
 
+import type { TextPreset as TextPresetName } from '@plan.video/jsx';
 import type { Entity } from 'koota';
 
 type TextPanelProps = {
@@ -95,6 +98,9 @@ export function TextPanel(props: TextPanelProps) {
   const style = useTrait(entity, TextStyle);
   const chars = useTrait(entity, Chars);
   const hasSize = useHas(entity, Size);
+  // It draws the words in its own face and colours, so only the words, size and place are left to set.
+  const worn = useTrait(entity, TextPreset);
+  const preset = () => (props.words ? undefined : (worn()?.style as TextPresetName | undefined));
 
   const [selectedFamily, setSelectedFamily] = createSignal(entity().get(TextStyle)?.fontFamily ?? 'Inter');
   const [selectedWeight, setSelectedWeight] = createSignal(entity().get(TextStyle)?.fontWeight ?? '400');
@@ -221,41 +227,57 @@ export function TextPanel(props: TextPanelProps) {
         </ControlRow>
       </Show>
 
-      <ControlRow label={t("Font")}>
-        <FontDropdown
-          family={selectedFamily()}
-          label={mixed('fontFamily') ? t('Mixed') : undefined}
-          onPreview={(family) => previewFont({ fontFamily: family })}
-          onFamilyChange={handleFontFamilyChange}
-          onWeightsChange={setAvailableWeights}
-        />
-      </ControlRow>
+      <Show
+        when={preset()}
+        fallback={
+          <ControlRow label={t("Font")}>
+            <FontDropdown
+              family={selectedFamily()}
+              label={mixed('fontFamily') ? t('Mixed') : undefined}
+              onPreview={(family) => previewFont({ fontFamily: family })}
+              onFamilyChange={handleFontFamilyChange}
+              onWeightsChange={setAvailableWeights}
+            />
+          </ControlRow>
+        }
+      >
+        {(name) => (
+          <ControlRow label={t("Style")} contentClass="flex items-center gap-1">
+            <span class="min-w-0 flex-1 truncate">{titleName({ preset: name() })}</span>
+            <Button size="icon" variant="ghost" class="text-muted-foreground" title={t("Remove")} aria-label={t("Remove")} onClick={() => editor.editProperty(entity(), 'preset', false)}>
+              <Icon name="close-remove" class="size-6" />
+            </Button>
+          </ControlRow>
+        )}
+      </Show>
 
       <ControlRow label={t("Sizing")} contentClass="flex gap-2 items-center">
-        <Select
-          class="flex-1 min-w-0"
-          value={selectedWeight()}
-          onChange={v => handleFontWeightChange(v ?? '400')}
-          onOpenChange={(isOpen) => { weightsOpen = isOpen; }}
-          options={weightOptions().map(w => w.value)}
-          itemComponent={itemProps => (
-            <SelectItem
-              item={itemProps.item}
-              onPointerEnter={() => { if (weightsOpen) previewFont({ fontWeight: itemProps.item.rawValue }); }}
-            >
-              {t(weightOptions().find(w => w.value === itemProps.item.rawValue)?.label ?? '')}
-            </SelectItem>
-          )}
-        >
-          <SelectTrigger>
-            <SelectValue>
-              {mixed('fontWeight') ? t('Mixed') : t(weightOptions().find(w => w.value === selectedWeight())?.label ?? '')}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPortal>
-            <SelectContent onCloseAutoFocus={() => previewFont({ fontWeight: selectedWeight() })} />
-          </SelectPortal>
-        </Select>
+        <Show when={!preset()}>
+          <Select
+            class="flex-1 min-w-0"
+            value={selectedWeight()}
+            onChange={v => handleFontWeightChange(v ?? '400')}
+            onOpenChange={(isOpen) => { weightsOpen = isOpen; }}
+            options={weightOptions().map(w => w.value)}
+            itemComponent={itemProps => (
+              <SelectItem
+                item={itemProps.item}
+                onPointerEnter={() => { if (weightsOpen) previewFont({ fontWeight: itemProps.item.rawValue }); }}
+              >
+                {t(weightOptions().find(w => w.value === itemProps.item.rawValue)?.label ?? '')}
+              </SelectItem>
+            )}
+          >
+            <SelectTrigger>
+              <SelectValue>
+                {mixed('fontWeight') ? t('Mixed') : t(weightOptions().find(w => w.value === selectedWeight())?.label ?? '')}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPortal>
+              <SelectContent onCloseAutoFocus={() => previewFont({ fontWeight: selectedWeight() })} />
+            </SelectPortal>
+          </Select>
+        </Show>
 
         <ControlledTextField
           class="flex-1"
@@ -268,38 +290,40 @@ export function TextPanel(props: TextPanelProps) {
         />
       </ControlRow>
 
-      <ControlRow
-        label={t("Flow")}
-        labelClass="opacity-0"
-        contentClass="grid grid-cols-2 gap-2"
-      >
-        <Show when={!props.words}>
+      <Show when={!preset()}>
+        <ControlRow
+          label={t("Flow")}
+          labelClass="opacity-0"
+          contentClass="grid grid-cols-2 gap-2"
+        >
+          <Show when={!props.words}>
+            <ControlledTextField
+              icon={<Icon name="text.line-height" />}
+              value={Math.round(leading() * 100)}
+              onNumber={(v) => editor.editProperty(entity(), 'leading', v === 100 ? false : v / 100)}
+              unit="%"
+              step={1}
+              min={0}
+              max={1200}
+              autoSelect
+              sliderEnabled
+              limitEvents
+            />
+          </Show>
           <ControlledTextField
-            icon={<Icon name="text.line-height" />}
-            value={Math.round(leading() * 100)}
-            onNumber={(v) => editor.editProperty(entity(), 'leading', v === 100 ? false : v / 100)}
-            unit="%"
+            icon={<Icon name="text.letter-spacing" />}
+            value={mixed('letterSpacing') ? t('Mixed') : letterSpacing()}
+            onNumber={(v) => editor.editProperty(entity(), 'letterSpacing', v === 0 ? false : v)}
+            unit="px"
             step={1}
-            min={0}
+            min={-1200}
             max={1200}
             autoSelect
             sliderEnabled
             limitEvents
           />
-        </Show>
-        <ControlledTextField
-          icon={<Icon name="text.letter-spacing" />}
-          value={mixed('letterSpacing') ? t('Mixed') : letterSpacing()}
-          onNumber={(v) => editor.editProperty(entity(), 'letterSpacing', v === 0 ? false : v)}
-          unit="px"
-          step={1}
-          min={-1200}
-          max={1200}
-          autoSelect
-          sliderEnabled
-          limitEvents
-        />
-      </ControlRow>
+        </ControlRow>
+      </Show>
 
       <Show when={textSelected()}>
         <ControlRow label={t("Grow")}>

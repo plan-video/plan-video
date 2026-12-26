@@ -24,6 +24,7 @@ import { useLibrary } from "@/engine/library";
 import { insertTarget } from "@/engine/new-scene";
 import { captionBrandStyle } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
+import { DEFAULT_CAPTION_TEMPLATE } from "@/lib/caption-templates";
 import { t } from "@/lib/i18n";
 import { segmentWords } from "@/lib/transcript-lines";
 import { MOST_VOICE_CHARACTERS, VoiceRefused, lastVoice, rememberVoice, speak, type Spoken } from "@/lib/voiceover";
@@ -51,7 +52,7 @@ async function addCaptions(world: World, editor: ReturnType<typeof useEditor>, l
     name: `${spoken.file.name.replace(/\.[^.]+$/, "")}.json`,
     folder: GENERATED_DIR,
   });
-  const [entity] = editor.insertElement(scene, () => <Captions src={asset.path} look="commentary" words={newCaptionWords(undefined)} />);
+  const [entity] = editor.insertElement(scene, () => <Captions src={asset.path} preset={DEFAULT_CAPTION_TEMPLATE.preset} words={newCaptionWords(DEFAULT_CAPTION_TEMPLATE.preset)} />);
   const brand = captionBrandStyle();
   if (!entity || !brand) return;
   // As Auto-captions does: a style saved before the words setting existed would put one word at a time back.

@@ -31,7 +31,8 @@ import { HOOK_CAMERAS, hasFootage, setHookCamera } from "@/engine/hook-camera";
 import { assetSize, insertAsset } from "@/engine/insert-asset";
 import { resizeScene } from "@/engine/scene-size";
 import { addSocialSticker } from "@/engine/social-sticker";
-import { addTextStyle, MOVING_TEXT_STYLES } from "@/engine/text-presets";
+import { addTextStyle } from "@/engine/text-presets";
+import { textStyles } from "@/engine/title-styles";
 import { clipSpots, joinSpot, removeTransitions, sceneJoins, spotAt, clearTransition, spotTransition, TRANSITION_SECONDS, writeTransition } from "@/engine/transitions";
 import { cutByCaption, cutSceneSeconds } from "@/lib/caption-cut";
 import { listWords, mergeRanges, type TimeRange } from "@/lib/caption-edit";
@@ -483,7 +484,7 @@ function show(world: World, input: Input): string {
 
 async function addText(world: World, input: Input): Promise<string> {
   activeScene(world);
-  const style = MOVING_TEXT_STYLES.find((option) => option.id === input.style);
+  const style = textStyles("all").find((option) => option.id === input.style);
   if (!style) throw new Error(`There is no text style ${JSON.stringify(input.style)}.`);
   const words = text(input.text);
   const start = moment(input.start, "start");

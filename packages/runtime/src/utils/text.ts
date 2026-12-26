@@ -66,6 +66,8 @@ export class Token {
 	public width: number;
 	public height: number;
 	public line = { offsetX: 0, offsetY: 0, baseline: 0, height: 0 };
+	/** Set when it isn't drawn in the text's own font. */
+	public font?: { css: string; spacing: number };
 
 	constructor(options: TokenOptions) {
 		this.offset = options.offset;
@@ -693,7 +695,12 @@ export function textCaretLines(world: World, entity: Entity): CaretLine[] {
 		const start = index;
 
 		for (const token of line) {
-			applyFont(ctx, world, entity, token.ranges);
+			if (token.font) {
+				ctx.font = token.font.css;
+				ctx.letterSpacing = `${token.font.spacing}px`;
+			} else {
+				applyFont(ctx, world, entity, token.ranges);
+			}
 			const left = token.line.offsetX + token.offset;
 			for (let k = 1; k <= token.chars.length; k++) {
 				stops.push(left + ctx.measureText(token.chars.slice(0, k)).width);

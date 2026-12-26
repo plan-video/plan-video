@@ -13,7 +13,7 @@ import {
 	AudioPlayback, Computed,
 	AudioDecoderHandle, AudioBusHandle, Host,
 	Mode, Silent, FrameRate, Time, AudioEngine, FramePromises, Tickers,
-	Root,
+	Root, TextPreset,
 } from '../traits';
 import { getParentNode } from '../queries/hierarchy';
 import { rateAtSource, readSpeedCurve, sourceFrameAtOffset } from '../utils/speed';
@@ -21,7 +21,7 @@ import { getIntrinsicPaint, getSourceWindow } from '../utils/time';
 import { clamp } from '../math/common';
 import { getTransitionPartner, getTransitionWindow } from '../utils/transition';
 import {
-	resolveAudioDecoder, resolveCaptionDecoder, resolveImageDecoder,
+	loadTextPreset, resolveAudioDecoder, resolveCaptionDecoder, resolveImageDecoder,
 	resolveShaderHost, resolveVideoDecoder,
 } from '../media';
 import { whenHtmlReady } from '../media/html';
@@ -271,6 +271,11 @@ function forwardDecoders(world: World, scene: Entity, entity: Entity): void {
 
 	if (entity.has(Caption) && visualsEnabled) {
 		forwardCaptionDecoder(world, scene, entity);
+	}
+
+	if (entity.has(TextPreset) && visualsEnabled) {
+		const fonts = loadTextPreset(entity.get(TextPreset)!.style);
+		if (fonts && !fonts.ready) framePromises(world)?.push(fonts.loaded);
 	}
 
 	if (intrinsicVideo || entity.has(Audio) || paintAudioSource) {

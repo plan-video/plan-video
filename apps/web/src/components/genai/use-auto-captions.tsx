@@ -12,7 +12,7 @@ import { captionsSpent, showCaptionsOut } from "@/lib/caption-allowance";
 import { nextCaptionLook } from "@/components/sidebar-left/scene-captions";
 import { captionBrandStyle, loadCaptionStyles } from "@/lib/caption-brand";
 import { applyCaptionLook } from "@/lib/caption-look";
-import type { CaptionTemplate } from "@/lib/caption-templates";
+import { DEFAULT_CAPTION_TEMPLATE, type CaptionTemplate } from "@/lib/caption-templates";
 import { chooseCaptionTracks } from "@/lib/caption-track";
 import { inGuestMode } from "@/lib/guest";
 import { sceneAudioTracks } from "@/lib/scene-audio";
@@ -33,20 +33,10 @@ export function useAutoCaptions() {
   const insertFresh = (scene: Entity, template: CaptionTemplate | undefined, tracks: number[]): boolean => {
     // Track 1 is written as no choice, so it shares the transcript captions made before tracks could be picked.
     const heard = tracks.length > 1 ? { audioTrack: tracks } : tracks[0]! > 1 ? { audioTrack: tracks[0] } : {};
-    const [entity] = editor.insertElement(scene, () =>
-      template ? (
-        <Captions
-          seed={Date.now()}
-          {...heard}
-          look={template.look}
-          preset={template.preset}
-          colors={template.colors}
-          words={newCaptionWords(template.preset)}
-        />
-      ) : (
-        <Captions seed={Date.now()} {...heard} look="commentary" words={newCaptionWords(undefined)} />
-      ),
-    );
+    const { look, preset, colors } = template ?? DEFAULT_CAPTION_TEMPLATE;
+    const [entity] = editor.insertElement(scene, () => (
+      <Captions seed={Date.now()} {...heard} look={look} preset={preset} colors={colors} words={newCaptionWords(preset)} />
+    ));
     if (!entity) {
       toast.error(t("Could not add captions"), {
         description: t("Open a project first."),

@@ -112,6 +112,7 @@ export const CAPTION_PRESET_OPTIONS: CaptionPresetOption[] = [
   { name: "burst", label: msg({ message: "Comic burst", context: "caption style" }), slots: [] },
   { name: "bubble", label: msg({ message: "Speech bubble", context: "caption style" }), slots: [] },
   { name: "rage", label: msg({ message: "Rage", context: "caption style" }), slots: [] },
+  { name: "violet", label: msg({ message: "Violet", context: "caption style" }), slots: [] },
 ];
 
 // The rest are older self-styled presets, still drawn for the captions that have them, and the styles that draw themselves.

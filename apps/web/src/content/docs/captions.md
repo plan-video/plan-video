@@ -29,7 +29,7 @@ The styles from **Accent** to **Rage** come with their own font, colours and mot
 
 ### Your own styles
 
-Press **Create a style**, the first tile under **All** in **Caption styles**, to make one yourself: its font, weight and capitals, then the fill, outlines, a shadow, a glow, a background and a color for the word being said. **Save style** puts it on your captions and keeps it with your account, ahead of plan.video's styles, for every video. The same styles show in the **Hook** tab, which can make them too.
+Press **Create a style**, the first tile under **All** in **Caption styles**, to make one yourself: its font, weight and capitals, then the fill, outlines, a shadow, a glow, a background and a color for the word being said. **Save style** puts it on your captions and keeps it with your account, ahead of plan.video's styles, for every video. The same styles show in the **Hook** and **Text** tabs, which can make them too.
 
 Point at one of yours and press the pencil to change or delete it. Changing it updates the captions or hook wearing it in the video you have open; other videos keep the look they had.
 
