@@ -79,7 +79,7 @@ function shapeFor(video: { width: number; height: number }, words: number, cropp
 }
 
 /** A dialog that is a video, with its words over the lower part: the open project lifts off the editor, or a sample plays, and what's offered happens on it. */
-export function PictureDialog(props: { moment?: PictureMoment; reason?: string; title: string; text: string; /** `upright`: too narrow for two buttons side by side. */ children(upright: boolean, close: () => void): JSX.Element; onClose(): void }) {
+export function PictureDialog(props: { moment?: PictureMoment; reason?: string; title: string; text?: string; /** `upright`: too narrow for two buttons side by side. */ children(upright: boolean, close: () => void): JSX.Element; onClose(): void }) {
   const still = prefersLessMotion();
   const footage = props.moment && SAMPLES[props.moment];
   const own = footage ? null : stage();
@@ -337,7 +337,9 @@ export function PictureDialog(props: { moment?: PictureMoment; reason?: string; 
                   <DialogTitle class={cx("font-semibold tracking-[-0.035em] text-balance text-[#fff]", upright ? "text-[length:calc(38px*var(--grow))]" : "text-[length:calc(46px*var(--grow))]", "leading-[1.1] max-sm:text-[32px]")}>
                     {props.title}
                   </DialogTitle>
-                  <DialogDescription class="mt-2 text-[15px] leading-[22px] text-balance text-[#fff]/80">{props.text}</DialogDescription>
+                  <Show when={props.text}>
+                    <DialogDescription class="mt-2 text-[15px] leading-[22px] text-balance text-[#fff]/80">{props.text}</DialogDescription>
+                  </Show>
                   {props.children(upright, close)}
                 </div>
               </div>

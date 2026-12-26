@@ -12,12 +12,14 @@ import type { CheckoutFrom } from "@/lib/billing";
 import { CREATOR, createCreatorOffer } from "@/lib/creator-offer";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
-import { START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, TRIAL_VOD_STREAMS, currency, formatPrice, planPrice, trialChargeDate } from "@/lib/plans";
+import { START_BONUS_SCANS, TRIAL_CLIP_SCANS, TRIAL_DAYS, TRIAL_VOD_STREAMS, currency, formatPrice, planPrice, trialChargeDate, type Plan } from "@/lib/plans";
 
 export type PictureOfferOf = "watermark" | "timeline" | "styles" | "clips" | "vods";
 
-/** `bonus`: what paying today adds, on the offers that are about streams. */
-const OFFERS: Record<PictureOfferOf, { moment?: PictureMoment; title: string; text(trial: boolean): string; bonus?(): string; from: CheckoutFrom }> = {
+/** What each way in gives, on the offers that are about streams: during the trial, a month after it, and a month when paid today. */
+type Streams = { trial: number; month: number; now: number; extra(): string };
+
+const OFFERS: Record<PictureOfferOf, { moment?: PictureMoment; title: string; text(trial: boolean): string | undefined; streams?: Streams; from: CheckoutFrom }> = {
   watermark: {
     moment: "watermark",
     title: msg("Lose the watermark"),
@@ -32,27 +34,23 @@ const OFFERS: Record<PictureOfferOf, { moment?: PictureMoment; title: string; te
   clips: {
     moment: "clips",
     title: msg("Find clips in more streams"),
-    text: (trial) =>
-      trial
-        ? t("{trial} streams during the trial, then {count} a month with Creator.", { trial: TRIAL_CLIP_SCANS, count: CREATOR.clipScans })
-        : t("{plan} finds clips in {count} streams a month.", { plan: t(CREATOR.name), count: CREATOR.clipScans }),
-    bonus: () => startBonus(),
+    text: (trial) => (trial ? undefined : t("{plan} finds clips in {count} streams a month.", { plan: t(CREATOR.name), count: CREATOR.clipScans })),
+    streams: clipStreams(CREATOR),
     from: "clips_limit",
   },
   vods: {
     moment: "youtube",
     title: msg("Send more streams to YouTube"),
-    text: (trial) =>
-      trial
-        ? t("{trial} streams during the trial, then {count} a month with Creator.", { trial: TRIAL_VOD_STREAMS, count: CREATOR.vodStreams })
-        : t("{plan} sends {count} streams a month to YouTube.", { plan: t(CREATOR.name), count: CREATOR.vodStreams }),
+    text: (trial) => (trial ? undefined : t("{plan} sends {count} streams a month to YouTube.", { plan: t(CREATOR.name), count: CREATOR.vodStreams })),
     // The streams that come with starting now are for finding clips.
-    bonus: () => t("All {count} streams a month right away", { count: CREATOR.vodStreams }),
+    streams: { trial: TRIAL_VOD_STREAMS, month: CREATOR.vodStreams, now: CREATOR.vodStreams, extra: () => t("Plus {count} extra every month in Clip Studio", { count: START_BONUS_SCANS }) },
     from: "vods_limit",
   },
 };
 
-const startBonus = () => t("Clip {count} more streams a month", { count: START_BONUS_SCANS });
+function clipStreams(plan: Plan): Streams {
+  return { trial: TRIAL_CLIP_SCANS, month: plan.clipScans, now: plan.clipScans + START_BONUS_SCANS, extra: () => t("{count} extra every month for skipping the trial", { count: START_BONUS_SCANS }) };
+}
 
 /** Creator's trial in one step, for something Free doesn't have or has run out of. `reason`: what ran out. */
 export function PictureOffer(props: { of: PictureOfferOf; reason?: string; onChose(choice: string): void; onHold?(trial: boolean): "clips" | undefined; onComparePlans(): void; onClose(): void }) {
@@ -66,12 +64,12 @@ export function PictureOffer(props: { of: PictureOfferOf; reason?: string; onCho
           plan={CREATOR}
           billing="monthly"
           trial={offer.trial()}
-          bonus={about.bonus?.()}
+          streams={about.streams}
           loading={offer.loading()}
           busy={offer.opening()}
           onStart={(now) => void offer.start(now)}
           // Every paid plan has the rest; only the streams differ.
-          onComparePlans={about.bonus && props.onComparePlans}
+          onComparePlans={about.streams && props.onComparePlans}
         />
       )}
     </PictureDialog>
@@ -84,10 +82,10 @@ export function StartOffer(props: { choice: StartChoice; busy?: boolean; onClose
     <PictureDialog
       moment="networks"
       title={t("Start {plan}", { plan: t(props.choice.plan.name) })}
-      text={t("Post to every network, and find clips in {trial} streams during the trial, then {count} a month.", { trial: TRIAL_CLIP_SCANS, count: props.choice.plan.clipScans })}
+      text={t("Post to every network, and find clips in your streams.")}
       onClose={props.onClose}
     >
-      {(upright) => <StartButtons upright={upright} {...props.choice} trial bonus={startBonus()} busy={props.busy} onStart={props.onContinue} />}
+      {(upright) => <StartButtons upright={upright} {...props.choice} trial streams={clipStreams(props.choice.plan)} busy={props.busy} onStart={props.onContinue} />}
     </PictureDialog>
   );
 }
@@ -121,7 +119,7 @@ const NOTE = "text-[13px] leading-[18px] font-normal text-pretty opacity-80";
 const COST = "shrink-0 text-[14px] leading-5 font-medium opacity-85 tabular-nums";
 
 /** The trial, or the plan paid today, each one press from Checkout. */
-function StartButtons(props: StartChoice & { upright: boolean; trial: boolean; bonus?: string; loading?: boolean; busy?: boolean; onStart(now: boolean): void; onComparePlans?(): void }) {
+function StartButtons(props: StartChoice & { upright: boolean; trial: boolean; streams?: Streams; loading?: boolean; busy?: boolean; onStart(now: boolean): void; onComparePlans?(): void }) {
   const yearly = () => props.billing === "yearly";
   const price = () => formatPrice(planPrice(props.plan, props.billing, props.accounts) * (yearly() ? 12 : 1));
   const terms = () => {
@@ -135,34 +133,35 @@ function StartButtons(props: StartChoice & { upright: boolean; trial: boolean; b
   return (
     // Laid out while the account loads, so the dialog doesn't grow under the pointer.
     <div class="transition-[opacity,visibility] duration-200" classList={{ "invisible opacity-0": props.loading }}>
-      <div class={cx("mt-5 grid gap-2", !props.upright && props.trial && "sm:grid-cols-2")}>
-        <Button type="button" class={PRICED} disabled={props.busy || props.loading} onClick={() => props.onStart(false)}>
-          <span class="flex min-w-0 flex-col">
-            <span class={NAME}>{props.trial ? t("Try free for {days} days", { days: TRIAL_DAYS }) : t("Upgrade to {plan}", { plan: t(props.plan.name) })}</span>
-            <Show when={props.trial && props.bonus}>
-              <span class={NOTE}>{t("Nothing to pay until {date}", { date: trialChargeDate() })}</span>
-            </Show>
-          </span>
-          <span class={COST}>{t("{price} today", { price: props.trial ? formatPrice(0) : price() })}</span>
-        </Button>
-        <Show when={props.trial}>
-          <Button
-            type="button"
-            variant="ghost"
-            class={cx(PRICED, "bg-[#fff]/14 text-[#fff] hover:bg-[#fff]/22 hover:text-[#fff] active:bg-[#fff]/18")}
-            disabled={props.busy || props.loading}
-            onClick={() => props.onStart(true)}
-          >
-            <span class="flex min-w-0 flex-col">
-              <span class={NAME}>{t("Skip the trial")}</span>
-              <Show when={props.bonus}>
-                <span class={NOTE}>{props.bonus}</span>
-              </Show>
-            </span>
+      <Show
+        when={props.trial}
+        fallback={
+          <Button type="button" class={cx(PRICED, "mt-5")} disabled={props.busy || props.loading} onClick={() => props.onStart(false)}>
+            <span class={NAME}>{t("Upgrade to {plan}", { plan: t(props.plan.name) })}</span>
             <span class={COST}>{t("{price} today", { price: price() })}</span>
           </Button>
-        </Show>
-      </div>
+        }
+      >
+        <div class={cx("mt-5 grid gap-2", !props.upright && "sm:grid-cols-2")}>
+          <WayIn
+            quiet
+            name={t("Try free for {days} days", { days: TRIAL_DAYS })}
+            cost={formatPrice(0)}
+            streams={props.streams && t("{count} streams", { count: props.streams.trial })}
+            note={props.streams ? t("Then {count} a month from {date}", { count: props.streams.month, date: trialChargeDate() }) : t("Nothing to pay until {date}", { date: trialChargeDate() })}
+            disabled={props.busy || props.loading}
+            onClick={() => props.onStart(false)}
+          />
+          <WayIn
+            name={t("Start now")}
+            cost={price()}
+            streams={props.streams && t("{count} streams a month", { count: props.streams.now })}
+            note={props.streams ? props.streams.extra() : t("Clip {count} more streams a month", { count: START_BONUS_SCANS })}
+            disabled={props.busy || props.loading}
+            onClick={() => props.onStart(true)}
+          />
+        </div>
+      </Show>
       <p class="mt-3.5 text-center text-xs leading-[18px] text-balance text-[#fff]/65">
         {terms()}
         <Show when={props.onComparePlans}>
@@ -173,5 +172,25 @@ function StartButtons(props: StartChoice & { upright: boolean; trial: boolean; b
         </Show>
       </p>
     </div>
+  );
+}
+
+/** One way into the plan, with what it gives as the big line so the two compare at a glance. */
+function WayIn(props: { quiet?: boolean; name: string; cost: string; streams?: string; note: string; disabled?: boolean; onClick(): void }) {
+  return (
+    <Button
+      type="button"
+      variant={props.quiet ? "ghost" : "default"}
+      class={cx(PRICED, "flex-col items-stretch justify-start gap-0", props.streams && "py-3", props.quiet && "bg-[#fff]/14 text-[#fff] hover:bg-[#fff]/22 hover:text-[#fff] active:bg-[#fff]/18")}
+      disabled={props.disabled}
+      onClick={() => props.onClick()}
+    >
+      <span class="flex items-baseline justify-between gap-3">
+        <span class={NAME}>{props.name}</span>
+        <span class={COST}>{t("{price} today", { price: props.cost })}</span>
+      </span>
+      <Show when={props.streams}>{(streams) => <span class="mt-2 text-[24px] leading-[30px] font-semibold tracking-[-0.03em] text-balance tabular-nums">{streams()}</span>}</Show>
+      <span class={NOTE}>{props.note}</span>
+    </Button>
   );
 }
