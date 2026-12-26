@@ -101,9 +101,6 @@ export interface Voice {
 
 const OPENING_WORDS = 8;
 
-/** In the order voices are first heard, then over again. No amber, which marks words to check. */
-export const VOICE_COLORS = ["#6b9bf5", "#5dbb8a", "#d79a5b", "#b48be0", "#e07f96", "#4fb6c4"];
-
 /** In the order they're first heard. Words with no speaker belong to none. */
 export function listVoices(transcript: Transcript, aside: readonly TranscriptWord[] = []): Voice[] {
   const said = new Map<string, { positions: number[]; words: TranscriptWord[] }>();
@@ -137,4 +134,21 @@ export function listVoices(transcript: Transcript, aside: readonly TranscriptWor
     })
     .sort((a, b) => a.first - b.first)
     .map(({ first: _, ...rest }) => rest);
+}
+
+export interface Person {
+  name: string;
+  voices: Voice[];
+}
+
+/** Each clip's voices are numbered on their own, so one person can be several voices: those given the same name are theirs. */
+export function peopleByName(named: ReadonlyArray<{ voice: Voice; name: string }>): Person[] {
+  const people = new Map<string, Person>();
+  for (const { voice, name } of named) {
+    const key = name.toLocaleLowerCase();
+    const person = people.get(key);
+    if (person) person.voices.push(voice);
+    else people.set(key, { name, voices: [voice] });
+  }
+  return [...people.values()];
 }

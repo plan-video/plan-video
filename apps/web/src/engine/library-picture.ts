@@ -36,8 +36,12 @@ async function pictureFile(picture: LibraryPicture): Promise<File> {
 	return new File([blob], `${(picture.words ?? picture.name).replace(/[/\\]/g, '')}.${type}`, { type: blob.type });
 }
 
+const pictureKey = (picture: LibraryPicture) => JSON.stringify({ type: 'library-picture', id: picture.id });
+
 export const libraryPictureAsset = (library: AssetLibrary, picture: LibraryPicture): Promise<Asset> =>
-	keptAsset(library, JSON.stringify({ type: 'library-picture', id: picture.id }), () => pictureFile(picture));
+	keptAsset(library, pictureKey(picture), () => pictureFile(picture));
+
+export const isLibraryPicture = (asset: Asset, picture: LibraryPicture): boolean => asset.generation?.key === pictureKey(picture);
 
 export function insertLibraryPicture(world: World, picture: LibraryPicture, asset: Asset, at: { scene: Entity; start?: number; size?: { width: number; height: number }; center?: { x: number; y: number } }): Entity | null {
 	if (!('width' in asset)) return null;

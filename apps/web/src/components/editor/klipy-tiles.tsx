@@ -16,7 +16,7 @@ const GAP = 6;
 const COLUMN = { gifs: 104, memes: 104, stickers: 72 } satisfies Record<KlipyKind, number>;
 
 /** What's popular, or what matches `search`, a page more each time the end comes near. */
-export function KlipyTiles(props: { kind: KlipyKind; search: string; onAdd(item: KlipyItem): Promise<void> }) {
+export function KlipyTiles(props: { kind: KlipyKind; search: string; column?: number; onAdd(item: KlipyItem): Promise<void> }) {
   let list!: HTMLDivElement;
   const [width, setWidth] = createSignal(0);
   const [items, setItems] = createSignal<KlipyItem[]>([]);
@@ -62,7 +62,7 @@ export function KlipyTiles(props: { kind: KlipyKind; search: string; onAdd(item:
     onCleanup(() => observer.disconnect());
   });
 
-  const count = createMemo(() => Math.max(2, Math.floor((width() + GAP) / (COLUMN[props.kind] + GAP))));
+  const count = createMemo(() => Math.max(2, Math.floor((width() + GAP) / ((props.column ?? COLUMN[props.kind]) + GAP))));
   const columns = createMemo(() => {
     const made = Array.from({ length: count() }, () => ({ items: [] as KlipyItem[], height: 0 }));
     for (const item of items()) {

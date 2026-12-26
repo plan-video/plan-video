@@ -45,7 +45,6 @@ import { GAME_SHELVES, PICTURE_SHELVES, headShot, searchShelf, type LibraryPictu
 import { SOCIAL_STICKERS, STICKER_NETWORKS } from "@/lib/social-stickers";
 
 import { libraryPlace, openLibrary, type LibraryPlace } from "./editor-view";
-import { KlipyMark } from "./klipy-mark";
 import { KlipyTiles } from "./klipy-tiles";
 import { NearEnd } from "./near-end";
 import { ProjectTemplates, TemplatesSoon, templatesOn } from "./project-templates";
@@ -110,7 +109,7 @@ const KLIPY_SIZE = { gifs: 0.8, memes: 0.8, stickers: 0.4 } satisfies Record<Kli
 /** A sticker's frames are drawn no bigger than this, in px. */
 const STICKER_SIDE = 480;
 
-async function klipyAsset(library: AssetLibrary, item: KlipyItem): Promise<Asset> {
+export async function klipyAsset(library: AssetLibrary, item: KlipyItem): Promise<Asset> {
   const key = JSON.stringify({ type: "klipy", kind: item.kind, slug: item.slug });
   const name = item.title.replace(/[/\\:]/g, " ").trim() || item.slug;
   if (item.kind === "gifs") return keptAsset(library, key, async () => loopedVideo(await klipyFile(item), name));
@@ -338,9 +337,6 @@ function LibraryBar(props: { link: GifLink | null }) {
             if (event.key === "Escape") setQuery("");
           }}
         />
-        <Show when={klipyPlace()}>
-          <KlipyMark class="mr-1.5 ml-2 h-4 w-auto shrink-0 text-muted-foreground" />
-        </Show>
         <Show when={query()}>
           <button type="button" aria-label={t("Clear search")} class="grid size-6 place-items-center rounded text-muted-foreground outline-none hover:text-foreground focus-ring" onClick={() => setQuery("")}>
             <Icon name="close-remove-small" />

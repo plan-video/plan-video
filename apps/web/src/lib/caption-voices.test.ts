@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: null }));
 
 const { fixedWord } = await import("@/lib/caption-words");
 const { placeClipWords, segmentWords } = await import("@/lib/transcribe");
-const { bringVoiceBack, listVoices, quietVoices, setVoicesAside, voiceLevels } = await import("@/lib/caption-voices");
+const { bringVoiceBack, listVoices, peopleByName, quietVoices, setVoicesAside, voiceLevels } = await import("@/lib/caption-voices");
 
 import type { Transcript, TranscriptWord } from "@plan.video/assets";
 
@@ -146,5 +146,14 @@ describe("switching voices off and on", () => {
     const fixed = editWordText(bringVoiceBack(off.transcript, off.aside, "0:game"), 1, 0, "Spike");
     const again = setVoicesAside(fixed, off.aside, new Set(["0:game"]));
     expect(again.aside.map((w) => w.text)).toEqual(["Spike", "down"]);
+  });
+
+  it("counts voices given the same name as one person", () => {
+    const [me, game] = listVoices(segmentWords(words));
+    const again = { ...me!, speaker: "1:me" };
+    expect(peopleByName([{ voice: me!, name: "Jake" }, { voice: game!, name: "Voice 2" }, { voice: again, name: "jake" }])).toEqual([
+      { name: "Jake", voices: [me, again] },
+      { name: "Voice 2", voices: [game] },
+    ]);
   });
 });

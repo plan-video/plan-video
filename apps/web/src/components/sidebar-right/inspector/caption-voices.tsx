@@ -64,13 +64,18 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     const current = asset();
     return { ...(current?.type === "TRANSCRIPT" ? current.voiceNames : undefined) };
   });
-  const rename = (voice: Voice, name: string) => {
+  /** Without a name, they go by their numbers again. */
+  const rename = (renamed: Voice[], name: string) => {
     const file = asset();
     const lib = library();
     if (file?.type !== "TRANSCRIPT" || !lib) return;
-    const { [voice.speaker]: _, ...others } = names();
     const wanted = name.trim().replace(/\s+/g, " ").slice(0, 40);
-    lib.update(file, { voiceNames: wanted ? { ...others, [voice.speaker]: wanted } : others });
+    const next = { ...names() };
+    for (const { speaker } of renamed) {
+      if (wanted) next[speaker] = wanted;
+      else delete next[speaker];
+    }
+    lib.update(file, { voiceNames: next });
     setRenames((count) => count + 1);
   };
   const voiceName = (voice: Voice, number: number) => {
@@ -79,6 +84,14 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     const track = voiceTrack(voice.speaker);
     const name = t("Voice {number}", { number });
     return track === undefined ? name : `${trackNames()?.[track - 1] ?? t("Track {number}", { number: track })} · ${name}`;
+  };
+  /** Where there's little room: the track says enough when one voice talks on it, and the number when several do. */
+  const shortName = (voice: Voice, number: number) => {
+    const own = names()[voice.speaker];
+    if (own) return own;
+    const track = voiceTrack(voice.speaker);
+    const alone = track !== undefined && voices().filter((other) => !other.off && voiceTrack(other.speaker) === track).length === 1;
+    return alone ? trackNames()?.[track - 1] ?? t("Track {number}", { number: track }) : t("Voice {number}", { number });
   };
   const picked = (voice: Voice) => {
     const selection = captionWordSelection();
@@ -115,7 +128,7 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     commit(next.transcript, true);
   };
 
-  return { voices, voiceName, rename, picked, pick, turn };
+  return { voices, voiceName, shortName, rename, picked, pick, turn };
 }
 
 export function VoiceList(props: { voices: ReturnType<typeof useCaptionVoices> }) {

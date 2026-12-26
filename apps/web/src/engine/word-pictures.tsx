@@ -127,7 +127,19 @@ export function partsOf(words: readonly ListedWord[], span: WordSpan, shown: Rea
 	return parts;
 }
 
-/** A picture and its other parts, first to last: it's in several when the captions leave the screen in between. */
+/** Splits a span at words, so a moving picture `seconds` long starts over before it runs out. `end` is when the span leaves, in the words' seconds. */
+export function replaysOf(words: readonly ListedWord[], span: WordSpan, end: number, seconds: number): WordSpan[] {
+	const plays: WordSpan[] = [{ first: span.first, last: span.first }];
+	for (let position = span.first + 1; position <= span.last; position++) {
+		const play = plays.at(-1)!;
+		const until = position < span.last ? words[position + 1]!.start : end;
+		if (until - words[play.first]!.start > seconds) plays.push({ first: position, last: position });
+		else play.last = position;
+	}
+	return plays;
+}
+
+/** A picture and its other parts, first to last: it's in several when the captions leave the screen in between, or a moving one starts over. */
 export function piecesOf(world: World, picture: Entity): Entity[] {
 	const asset = pictureOf(world, picture);
 	const parent = asset && getParentEntity(picture);
@@ -187,15 +199,19 @@ function picturesOnWords(world: World, caption: Entity, words: readonly ListedWo
 }
 
 /** Has a picture up with these words and gone while the captions are, all on one row of the timeline. */
-function spread(world: World, caption: Entity, words: readonly ListedWord[], picture: Entity, spans: readonly WordSpan[]): void {
+function spread(world: World, caption: Entity, words: readonly ListedWord[], picture: Entity, spans: readonly WordSpan[], asset = pictureOf(world, picture)): void {
 	const fps = fpsOf(world);
 	const origin = captionOrigin(world, caption);
 	const shown = mergeRanges(resolveCaptionDecoder(world, caption)?.shownSpans(world, caption) ?? []);
 	const clipEnd = store(world, Computed).end[caption.id()] ?? Infinity;
-	const times = spans.flatMap((span) => partsOf(words, span, shown)).map((part) => {
+	const timed = (part: WordSpan) => {
 		const said = words[part.last]!.end;
 		const until = shown.find(([from, to]) => from <= said && to >= said)?.[1] ?? said + LINGER_SECONDS;
 		return timesOf(words, part, origin, fps, Math.min(clipEnd, origin + secondsToFrames(until, fps)));
+	};
+	const times = spans.flatMap((span) => partsOf(words, span, shown)).flatMap((part) => {
+		if (asset?.type !== 'SEQUENCE') return [timed(part)];
+		return replaysOf(words, part, (timed(part).end - origin) / fps, asset.duration).map(timed);
 	});
 	editTimes(world, picture, times[0]!);
 	if (times.length === 1) return;
@@ -271,7 +287,8 @@ export function putPictureOnWords(world: World, caption: Entity, words: readonly
 		const added = insertAsset(world, asset, { parent: scene, start: start / fps, ...size, x: place.x, y: place.y });
 		if (!added) return null;
 		makeWay(world, caption, words, replaced, spans);
-		spread(world, caption, words, added, spans);
+		// The new layer doesn't know its file until it has loaded.
+		spread(world, caption, words, added, spans, asset);
 		// Adding a layer selects it; the words stay picked, for the next thing done to them.
 		if (picked) {
 			editor.clearSelection();
