@@ -17,7 +17,6 @@ describe("sound effects", () => {
   it("lists every recording once, with its credit", () => {
     const ids = Object.keys(SOUNDS);
     expect(wavs(FOLDER)).toEqual(files(ids));
-    expect(files(SOUND_FX.map((sound) => sound.id))).toEqual(files([...new Set([...ids, ...Object.keys(SITE_SOUNDS)])]));
     const credits = readFileSync(new URL("../CREDITS.md", FOLDER), "utf8");
     expect(ids.filter((id) => !credits.includes(`effects/${id}.wav`))).toEqual([]);
   });
@@ -25,6 +24,12 @@ describe("sound effects", () => {
   it.runIf(existsSync(SITE_FOLDER))("lists every one of the site's, each with its file", () => {
     expect(wavs(SITE_FOLDER)).toEqual(files(Object.keys(SITE_SOUNDS)));
     expect(Object.values(SITE_SOUNDS).filter((sound) => !sound.url)).toEqual([]);
+    expect(SOUND_FX.map((sound) => sound.id)).toEqual(Object.keys(SITE_SOUNDS));
+  });
+
+  it("still plays every sound a clip could be saved with before", () => {
+    const before = ["whoosh", "swipe", "pop", "bubble", "click", "shutter", "ding", "chime", "notification", "wrong", "impact", "riser", "bassDrop", "glitch", "heartbeat", "crickets", "typing"];
+    expect(before.filter((id) => !isSoundFxId(id))).toEqual([]);
   });
 
   it("still plays something for a saved sound that was taken down", () => {

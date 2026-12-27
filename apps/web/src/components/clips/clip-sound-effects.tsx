@@ -12,7 +12,7 @@ import { EFFECT_VOLUME, MOST_EFFECT_SECONDS, isSpoken, nextEffectAt, type ClipSo
 import { clock, newImageId, type ClipEdit } from "@/lib/clip-studio";
 import { keepFile } from "@/lib/clip-uploads";
 import { t } from "@/lib/i18n";
-import { SOUND_FX_GROUPS, type SoundFx } from "@/lib/sound-fx";
+import { SOUND_FX, type SoundFx } from "@/lib/sound-fx";
 
 import { tryEffect } from "./effect-sounds";
 import { VolumeRow } from "./inspector-parts";
@@ -83,39 +83,32 @@ export function SoundEffectsPage(props: EffectsProps) {
   return (
     <div class="flex flex-col gap-2">
       <p class="text-xs text-muted-foreground">{t("Click one to add it at {time}.", { time: clock(Math.max(0, nextEffectAt(props.clip, props.at) - props.clip.start), true) })}</p>
-      <For each={SOUND_FX_GROUPS}>
-        {(group) => (
-          <section class="flex flex-col gap-1.5 pt-1">
-            <h3 class="text-xs text-muted-foreground">{t(group.label)}</h3>
-            <div class="grid grid-cols-2 gap-1.5">
-              <For each={group.sounds}>
-                {(entry) => (
-                  <div class="group flex min-w-0 items-center rounded-md bg-(--plane-layer-1) transition-colors hover:bg-accent">
-                    <button
-                      type="button"
-                      class="group/play grid h-8 w-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-ring"
-                      aria-label={t("Play {name}", { name: t(entry.label) })}
-                      title={t("Play")}
-                      onClick={() => tryEffect(entry.id, volume())}
-                    >
-                      <span class="h-3.5 w-5 group-hover:hidden group-focus-visible/play:hidden">
-                        <SoundShape sound={entry} />
-                      </span>
-                      <Play class="hidden size-3 fill-current group-hover:block group-focus-visible/play:block" aria-hidden="true" />
-                    </button>
-                    <button type="button" class={`${chip} flex-1 pr-2 text-left text-foreground`} title={t("Add at the playhead")} onClick={() => addSound(entry)}>
-                      <span class="min-w-0 flex-1 truncate">{t(entry.label)}</span>
-                      <Show when={added() === entry.id}>
-                        <Icon name="confirm-check" class="size-3.5 shrink-0 text-muted-foreground" />
-                      </Show>
-                    </button>
-                  </div>
-                )}
-              </For>
+      <div class="grid grid-cols-2 gap-1.5">
+        <For each={SOUND_FX}>
+          {(entry) => (
+            <div class="group flex min-w-0 items-center rounded-md bg-(--plane-layer-1) transition-colors hover:bg-accent">
+              <button
+                type="button"
+                class="group/play grid h-8 w-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-ring"
+                aria-label={t("Play {name}", { name: t(entry.label) })}
+                title={t("Play")}
+                onClick={() => tryEffect(entry.id, volume())}
+              >
+                <span class="h-3.5 w-5 group-hover:hidden group-focus-visible/play:hidden">
+                  <SoundShape sound={entry} />
+                </span>
+                <Play class="hidden size-3 fill-current group-hover:block group-focus-visible/play:block" aria-hidden="true" />
+              </button>
+              <button type="button" class={`${chip} flex-1 pr-2 text-left text-foreground`} title={t("Add at the playhead")} onClick={() => addSound(entry)}>
+                <span class="min-w-0 flex-1 truncate">{t(entry.label)}</span>
+                <Show when={added() === entry.id}>
+                  <Icon name="confirm-check" class="size-3.5 shrink-0 text-muted-foreground" />
+                </Show>
+              </button>
             </div>
-          </section>
-        )}
-      </For>
+          )}
+        </For>
+      </div>
       <button
         type="button"
         class={`${chip} justify-center border border-dashed border-(--plane-border-strong) px-2 text-muted-foreground hover:border-solid hover:text-foreground disabled:opacity-60`}
