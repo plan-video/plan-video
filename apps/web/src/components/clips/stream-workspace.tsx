@@ -601,9 +601,9 @@ function EarlyClips(props: { clips: Early[]; vod: string | undefined; board: Str
 
 const QUIET = "flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring pointer-coarse:h-8";
 
-/** How the scan is getting on, over the clips it finds: the step under way, and a bar with a part for each step. */
+/** How the scan is getting on, over the clips it finds: the step under way, and one bar for the whole scan. */
 function Progress(props: { scan: Scan; /** No clips are under it yet. */ empty: boolean; onStop(): void; onAnother(): void }) {
-  const { steps, current, detail, leftText, fill } = scanProgress(() => props.scan);
+  const { steps, current, detail, leftText, whole } = scanProgress(() => props.scan);
   return (
     <>
       <section aria-label={t("Finding your clips")} class="shrink-0 px-3 pt-2 pb-3">
@@ -619,14 +619,8 @@ function Progress(props: { scan: Scan; /** No clips are under it yet. */ empty: 
             {t("Stop")}
           </button>
         </div>
-        <div class="mt-1.5 flex gap-1" aria-hidden="true">
-          <For each={steps()}>
-            {(_, index) => (
-              <span class="h-1 flex-1 overflow-hidden rounded-full bg-foreground/10">
-                <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${fill(index()) * 100}%` }} />
-              </span>
-            )}
-          </For>
+        <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
+          <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${whole() * 100}%` }} />
         </div>
         <p class="mt-1.5 min-h-4 text-[10px] leading-4 text-muted-foreground tabular-nums">{leftText()}</p>
       </section>

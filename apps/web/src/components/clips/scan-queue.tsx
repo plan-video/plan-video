@@ -70,10 +70,9 @@ export function scanProgress(scan: () => Scan) {
     },
     { step: -1, share: 0 },
   );
-  const fill = (index: number) => (index < current() ? 1 : index > current() ? 0 : share().share);
   const whole = () => (current() + share().share) / steps().length;
 
-  return { steps, current, detail, leftText, fill, whole };
+  return { steps, current, detail, leftText, whole };
 }
 
 const Thumb = (props: { src?: string | null }) => (
