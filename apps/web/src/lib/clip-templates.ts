@@ -22,7 +22,7 @@ import { isProjectLook, type ProjectLook } from "@/lib/project-look";
 import { isOwnStyle, type OwnStyle } from "@/lib/text-styles";
 import type { ChatPlatform } from "@/lib/live-chat";
 import { HOOK_SECONDS, HOOK_SIZE, type HookMotion, type PictureLoop } from "@/lib/post-builder";
-import type { SoundFxId } from "@/lib/sound-fx";
+import { isSoundFxId } from "@/lib/sound-fx";
 import type { ScanFind } from "@/lib/stream-clips";
 import type { Box, CropId, Crops } from "@/lib/stream-layouts";
 
@@ -224,25 +224,6 @@ const isPictureStyle = (style: PictureStyle) =>
 const CHAT_PLATFORMS: Record<ChatPlatform, true> = { twitch: true, tiktok: true };
 const CHAT_INS: Record<ChatIn, true> = { slide: true, pop: true, bounce: true, fade: true, none: true };
 const CHAT_LOOPS: Record<PictureLoop, true> = { none: true, float: true, pulse: true, wiggle: true, shake: true, breathe: true };
-const SOUNDS: Record<SoundFxId, true> = {
-  whoosh: true,
-  swipe: true,
-  pop: true,
-  bubble: true,
-  click: true,
-  shutter: true,
-  ding: true,
-  chime: true,
-  notification: true,
-  wrong: true,
-  impact: true,
-  riser: true,
-  bassDrop: true,
-  glitch: true,
-  heartbeat: true,
-  crickets: true,
-  typing: true,
-};
 
 const isChatLook = (look: Partial<ClipChatLook>) =>
   !!look &&
@@ -254,7 +235,7 @@ const isChatLook = (look: Partial<ClipChatLook>) =>
   (look.seconds === undefined || (isShare(look.seconds) && look.seconds > 0 && look.seconds <= 60)) &&
   (look.comeIn === undefined || Object.hasOwn(CHAT_INS, look.comeIn)) &&
   (look.loop === undefined || Object.hasOwn(CHAT_LOOPS, look.loop)) &&
-  (look.sound === undefined || look.sound === null || Object.hasOwn(SOUNDS, look.sound)) &&
+  (look.sound === undefined || look.sound === null || (typeof look.sound === "string" && isSoundFxId(look.sound))) &&
   (look.volume === undefined || (isShare(look.volume) && look.volume >= 0 && look.volume <= 1));
 
 const isFont = (value: unknown) => value === undefined || (typeof value === "string" && isFamilyName(value));

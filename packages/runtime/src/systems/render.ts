@@ -14,7 +14,7 @@ import {
 } from '../constants';
 import {
 	AdjustmentLayer, ChildOf, Hidden, Culled, Interactive, IsMask,
-	ClipsContent, Geometry, Group, Paint, Color, Caption, ScaleMode, Shader,
+	ClipsContent, Geometry, Group, Paint, Color, Caption, ScaleMode, Sequential, Shader, Spill,
 	BlendMode, Transition, TransitionIn, MixedCornerRadius,
 	LocalTransform, WorldTransform, Computed, Cache,
 	Host,
@@ -22,7 +22,8 @@ import {
 	HitRegions,
 	Root, TextPreset,
 } from '../traits';
-import { getParentNode, getSceneAncestor } from '../queries/hierarchy';
+import { getEntityTree, getParentNode, getSceneAncestor } from '../queries/hierarchy';
+import { isScene } from '../queries/predicates';
 import { getPreviewScale, getViewMatrix } from '../queries/camera';
 import { colorToHex } from '../utils/color';
 import { sortByItemIndex } from '../utils/sort';
@@ -33,6 +34,7 @@ import { renderTextPreset } from '../media/caption/text-preset';
 import { getEdgeTransition, getTransitionPartner, getTransitionWindow } from '../utils/transition';
 import { drawTransitionCut, drawTransitionEdge, posedDraw, transitionLook, type TransitionBox, type TransitionLook } from '../utils/transition-draw';
 import { buildEffects, motionBlurAmount } from '../utils/effects';
+import { adjustingLayers, restingTransform } from './transform';
 import { gradeFilter } from '../utils/grade';
 import { getIntrinsicPaint } from '../utils/time';
 import { createLinearGradient, createRadialGradient } from './gradients';
@@ -44,7 +46,7 @@ import {
 } from '../media';
 import { blurMotion, type MotionBlurred, type Rect } from '../media/motion-blur';
 import { shutterTransforms } from '../utils/shutter';
-import { multiply2D, scale2D, translate2D, type Mat2D } from '../math';
+import { invert2D, multiply2D, rectToQuad, scale2D, translate2D, type Mat2D } from '../math';
 
 import type { Entity, World } from 'koota';
 import type { Quad } from '../math/aabb';
@@ -611,9 +613,9 @@ function renderTransition(world: World, scene: Entity, left: Entity): void {
 	const ctx = getCtx(world);
 	const box = transitionBox(world, left, right);
 	const frame = { x: 0, y: 0, width: computed.width[parent.id()]!, height: computed.height[parent.id()]! };
-	const draw = posedDraw(ctx, box, (side) => renderNode(world, side === 0 ? left : right));
+	const draw = posedDraw(ctx, box, (side, to) => renderOnto(world, to, side === 0 ? left : right), !holdsHtml(world, left) && !holdsHtml(world, right));
 	const completion = (currentTime - win.start) / (win.end - win.start);
-	drawTransitionCut({ ctx, box, frame, draw }, transitionSettings(world, Transition, left), completion);
+	drawTransitionCut({ ctx, box, frame, picture: pictureIn(world, parent), draw, step: thirtieth(world, win.end - win.start) }, transitionSettings(world, Transition, left), completion);
 
 	// Mark both partners as already drawn this frame so the parent's
 	// children loop skips its plain renderNode pass for them.
@@ -621,7 +623,38 @@ function renderTransition(world: World, scene: Entity, left: Entity): void {
 	computed.visibility[right.id()] = 0;
 }
 
+/** On another canvas of the same size: masks are placed by their own transform, which is the surface's. */
+function renderOnto(world: World, ctx: Ctx2D, clip: Entity): void {
+	const surface = world.get(RenderSurface)!;
+	if (surface.ctx === ctx) return renderNode(world, clip);
+	world.set(RenderSurface, { ...surface, ctx });
+	try {
+		renderNode(world, clip);
+	} finally {
+		world.set(RenderSurface, surface);
+	}
+}
+
+const holdsHtml = (world: World, clip: Entity) => getEntityTree(world, clip).some((entity) => entity.get(Paint)?.value === PaintType.HTML);
+
+const thirtieth = (world: World, frames: number) => (world.get(FrameRate)?.value ?? 30) / 30 / Math.max(1, frames);
+
 /** The union of both boxes through each local transform, so a clip away from the parent's origin still turns about its own middle. */
+/** The whole scene's frame, in the units of what lies inside `parent`; nothing when `parent` is scaled away. */
+export function pictureIn(world: World, parent: Entity): TransitionBox | undefined {
+	const scene = isScene(parent) ? parent : getSceneAncestor(parent);
+	if (!scene) return undefined;
+	const { a, b, c, d, e, f } = store(world, WorldTransform);
+	const placed = (entity: Entity): Mat2D => {
+		const id = entity.id();
+		return { a: a[id]!, b: b[id]!, c: c[id]!, d: d[id]!, e: e[id]!, f: f[id]! };
+	};
+	const computed = store(world, Computed);
+	const [from, , to] = rectToQuad(multiply2D(invert2D(placed(parent)), placed(scene)), computed.width[scene.id()]!, computed.height[scene.id()]!);
+	if (!Number.isFinite(from.x + from.y + to.x + to.y)) return undefined;
+	return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) };
+}
+
 function transitionBox(world: World, ...clips: Entity[]): TransitionBox {
 	const computed = store(world, Computed);
 	const local = store(world, LocalTransform);
@@ -668,9 +701,11 @@ function renderEdgeTransition(world: World, parent: Entity, clip: Entity): void 
 
 	const ctx = getCtx(world);
 	const box = transitionBox(world, clip);
-	const draw = posedDraw(ctx, box, () => renderNode(world, clip));
-	const look = transitionSettings(world, playing.edge === 'in' ? TransitionIn : Transition, clip);
-	drawTransitionEdge({ ctx, box, frame: box, draw }, look, playing.edge, playing.shown);
+	const draw = posedDraw(ctx, box, (_, to) => renderOnto(world, to, clip), !holdsHtml(world, clip));
+	const trait = playing.edge === 'in' ? TransitionIn : Transition;
+	const look = transitionSettings(world, trait, clip);
+	const step = thirtieth(world, store(world, trait).duration[clip.id()] ?? 1);
+	drawTransitionEdge({ ctx, box, frame: box, picture: pictureIn(world, parent), draw, step }, look, playing.edge, playing.shown);
 
 	computed.visibility[clip.id()] = 0;
 }
@@ -692,6 +727,7 @@ export function renderNode(world: World, entity: Entity): void {
 	if (entity.has(AdjustmentLayer)) return renderHeld(world, entity);
 
 	ctx.save();
+	if (spillOf(world, entity) === 'clip') keepToBox(world, entity);
 
 	const local = store(world, LocalTransform);
 	ctx.transform(
@@ -759,7 +795,7 @@ export function renderNode(world: World, entity: Entity): void {
 			ctx.clip();
 		}
 
-		for (const child of children) {
+		for (const child of drawOrder(world, entity, children)) {
 			// A child playing a transition is drawn by its handler, which hides
 			// it (and a partner) from the plain pass below for this frame.
 			if (child.has(Transition)) renderTransition(world, entity, child);
@@ -774,6 +810,73 @@ export function renderNode(world: World, entity: Entity): void {
 	}
 
 	ctx.restore();
+}
+
+/** Of the layers acting on `entity`; over the others wins. */
+function spillOf(world: World, entity: Entity): 'front' | 'clip' | null {
+	let spill: 'front' | 'clip' | null = null;
+	for (const layer of adjustingLayers(world, entity)) spill = spill === 'front' ? spill : layer.get(Spill)?.value ?? spill;
+	return spill;
+}
+
+/** Cuts to the box and masks `entity` has when no adjustment layer moves it; a sequence, to those of the clip now playing. */
+function keepToBox(world: World, entity: Entity): void {
+	const rest = restingTransform(world, entity);
+	if (!rest) return;
+	const ctx = getCtx(world);
+	const local = store(world, LocalTransform);
+	const visibility = store(world, Computed).visibility;
+	const playing = entity.has(Sequential) ? (store(world, Cache).children[entity.id()] ?? []).find((child) => visibility[child.id()] !== 0 && !child.has(Hidden)) : entity;
+	if (!playing) return;
+
+	const cut = (shape: Entity, ...within: Entity[]) => {
+		const before = ctx.getTransform();
+		ctx.transform(rest.a, rest.b, rest.c, rest.d, rest.e, rest.f);
+		for (const each of [...within, shape]) {
+			if (each === entity) continue;
+			const id = each.id();
+			ctx.transform(local.a[id]!, local.b[id]!, local.c[id]!, local.d[id]!, local.e[id]!, local.f[id]!);
+		}
+		drawRectPath(world, shape);
+		ctx.setTransform(before);
+		ctx.clip();
+	};
+	cut(playing);
+	for (const mask of store(world, Cache).masks[playing.id()] ?? []) {
+		if (!mask.has(Hidden) && visibility[mask.id()] !== 0) cut(mask, playing);
+	}
+}
+
+/** Back to front, with what an adjustment layer brings to the front over the videos and shapes that stand beside it. */
+export function drawOrder(world: World, parent: Entity, children: readonly Entity[]): readonly Entity[] {
+	const raised = children.filter((child) => !child.has(AdjustmentLayer) && spillOf(world, child) === 'front');
+	if (!raised.length) return children;
+
+	const order = [...children];
+	for (const child of raised) {
+		const from = order.indexOf(child);
+		let to = from;
+		for (let index = from + 1; index < order.length; index++) {
+			const above = order[index]!;
+			if (above.has(AdjustmentLayer) || above.has(Hidden) || store(world, Computed).visibility[above.id()] === 0) continue;
+			if (!standsBeside(world, parent, above)) break;
+			to = index;
+		}
+		order.splice(from, 1);
+		order.splice(to, 0, child);
+	}
+	return order;
+}
+
+/** A video or a plain shape, such as the line between two of them, that leaves some of the frame free. */
+function standsBeside(world: World, parent: Entity, entity: Entity): boolean {
+	const computed = store(world, Computed);
+	const box = transitionBox(world, entity);
+	const frame = { width: computed.width[parent.id()]!, height: computed.height[parent.id()]! };
+	if (box.x < 2 && box.y < 2 && box.x + box.width > frame.width - 2 && box.y + box.height > frame.height - 2) return false;
+	const paints = getEntityTree(world, entity).map((node) => node.get(Paint)?.value);
+	if (paints.includes(PaintType.VIDEO)) return true;
+	return entity.get(Geometry)?.value === GeometryType.RECT && !entity.has(Caption) && !paints.includes(PaintType.IMAGE);
 }
 
 /** Its grade and effects belong to the clips beneath, so what is drawn inside it (a flash, a vignette) goes over those unfiltered. */

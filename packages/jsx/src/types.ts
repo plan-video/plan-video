@@ -125,7 +125,10 @@ export type TransitionType =
   | "stripes"
   | "clock"
   | "glitch"
-  | "impact";
+  | "impact"
+  | "snap"
+  | "glowZoom"
+  | "filmBurn";
 
 export type TransitionSpec = {
   /** Transition style. Default "dissolve". */
@@ -551,6 +554,12 @@ export type AdjustmentLayerProps =
   & {
     /** `"clip"` (default): the nearest clip beneath. `"all"`: every clip beneath, like an adjustment layer in a desktop editor. */
     scope?: "clip" | "all";
+    /**
+     * What a zoom or a move does past the clip's own box. `"front"`: it goes over the videos and shapes beside it, but not
+     * over text, or anything that fills the frame. `"clip"`: it stays inside the box, so a zoom happens within it.
+     * Without it, the clip grows where it stands in the stack.
+     */
+    spill?: "front" | "clip";
     /** `<Animation>`/`<KeyframeTrack>` children animate the transform; `<Effect>` and `<Grade>` children filter what it acts on; `<AdjustmentLayer>` children act within it; shapes and groups draw over what it acts on. Layers stack. */
     children?: SolidJSX.Element;
   };

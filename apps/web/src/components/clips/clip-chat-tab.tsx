@@ -15,7 +15,7 @@ import { cx } from "@/lib/cva";
 import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
 import { CHAT_BADGES, TIKTOK_NAME_COLOR, type ChatPlatform } from "@/lib/live-chat";
-import { SOUND_FX, type SoundFxId } from "@/lib/sound-fx";
+import { soundFx, type SoundFxId } from "@/lib/sound-fx";
 import { hasChatReplay, nameColor } from "@/lib/stream-chat";
 
 import { tryEffect } from "./effect-sounds";
@@ -312,7 +312,7 @@ export function ChatTab(props: ChatTabProps) {
           <For each={[null, ...CHAT_SOUNDS]}>
             {(sound) => (
               <button type="button" role="radio" aria-checked={look().sound === sound} class={soundTile} classList={{ "ring-2 ring-primary": look().sound === sound }} onClick={() => pickSound(sound)}>
-                <span class="truncate">{sound ? t(SOUND_FX.find((entry) => entry.id === sound)?.label ?? sound) : t("None")}</span>
+                <span class="truncate">{sound ? t(soundFx(sound).label) : t("None")}</span>
               </button>
             )}
           </For>

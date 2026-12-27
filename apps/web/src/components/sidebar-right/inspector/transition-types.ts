@@ -4,7 +4,6 @@
 
 import { TRANSITION_TYPES } from "@plan.video/reconciler";
 
-import { TRANSITION_SECONDS } from "@/engine/transitions";
 import { msg } from "@/lib/i18n";
 
 import type { TransitionType as TransitionName } from "@plan.video/jsx";
@@ -31,28 +30,28 @@ export const TRANSITION_GROUPS: TransitionGroup[] = [
   {
     label: msg("Movement"),
     options: [
-      { name: "slideFromRight", label: msg("Slide from right") },
-      { name: "pushLeft", label: msg("Push") },
       { name: "whip", label: msg("Whip") },
+      { name: "pushLeft", label: msg("Push") },
+      { name: "slideFromRight", label: msg("Slide from right") },
       { name: "split", label: msg("Split open") },
     ],
   },
   {
     label: msg("Zoom"),
     options: [
+      { name: "snap", label: msg("Snap") },
       { name: "zoomIn", label: msg("Zoom in") },
       { name: "zoomOut", label: msg("Zoom out") },
       { name: "crossZoom", label: msg("Cross zoom") },
-      { name: "impact", label: msg("Impact") },
     ],
   },
   {
     label: msg("Stylized"),
     options: [
       { name: "flash", label: msg("Flash") },
-      { name: "lightLeak", label: msg("Light leak") },
+      { name: "glowZoom", label: msg("Glow zoom") },
+      { name: "filmBurn", label: msg("Film burn") },
       { name: "bloom", label: msg("Exposure") },
-      { name: "glitch", label: msg("Glitch") },
     ],
   },
 ];
@@ -68,11 +67,13 @@ const RETIRED_OPTIONS: TransitionOption[] = [
   { name: "stripes", label: msg("Stripes") },
   { name: "clock", label: msg("Clock wipe") },
   { name: "iris", label: msg("Circle") },
+  { name: "impact", label: msg("Impact") },
+  { name: "lightLeak", label: msg("Light leak") },
+  { name: "glitch", label: msg("Glitch") },
 ];
 
-/** What the panel's plus authors: a dissolve as long as the Transitions panel puts on. */
+/** What the panel's plus authors. */
 export const DEFAULT_TRANSITION: TransitionOption = TRANSITION_OPTIONS[0]!;
-export const DEFAULT_TRANSITION_DURATION = TRANSITION_SECONDS;
 
 const BY_TYPE = new Map<TransitionType, TransitionOption>(
   [...TRANSITION_OPTIONS, ...RETIRED_OPTIONS].map((option) => [TRANSITION_TYPES[option.name]!, option]),

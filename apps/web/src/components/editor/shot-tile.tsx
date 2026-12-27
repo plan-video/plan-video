@@ -9,8 +9,9 @@ import { TRANSITION_TYPES } from "@plan.video/reconciler";
 import { TransitionType, drawTransitionCut, posedDraw, transitionLook } from "@plan.video/runtime";
 
 import { PresetTile, usePreviewClock, type PresetTileProps } from "@/components/ui/preset-tile";
+import { transitionSeconds } from "@/engine/transitions";
 import { t } from "@/lib/i18n";
-import { drawEffect, type EffectTileId } from "./effect-draw";
+import { drawEffect, type EffectTileId, type PartPainter } from "./effect-draw";
 
 import type { TransitionOption } from "@/components/sidebar-right/inspector/transition-types";
 import type { Shot, Shots } from "@/engine/own-shots";
@@ -21,30 +22,32 @@ import type { TransitionType as TransitionName } from "@plan.video/jsx";
 const LOOP = 2.1;
 const FROM = 0.25;
 const EFFECT_LENGTH = 1.6;
-const TRANSITION_LENGTH = 0.9;
+/** Slower than it plays in the video, so a few frames can be seen for what they are. */
+const SLOWED = 1.6;
 
 /** How far into a transition its tile rests, where that isn't half way. */
 const RESTS: Partial<Record<TransitionName, number>> = {
   fadeToBlack: 0.35,
   fadeToWhite: 0.36,
   blur: 0.42,
-  slideFromRight: 0.3,
-  whip: 0.42,
+  slideFromRight: 0.2,
+  pushLeft: 0.46,
+  whip: 0.53,
   split: 0.45,
-  zoomIn: 0.42,
-  zoomOut: 0.4,
-  crossZoom: 0.36,
-  impact: 0.56,
-  flash: 0.34,
-  lightLeak: 0.42,
+  snap: 0.505,
+  zoomIn: 0.54,
+  zoomOut: 0.54,
+  crossZoom: 0.54,
+  flash: 0.18,
+  glowZoom: 0.52,
+  filmBurn: 0.74,
   bloom: 0.3,
-  glitch: 0.47,
 };
 
 /** Room left round the picture, so a blur or a split has something past the tile's edge to draw on. */
 const SPARE = 0.07;
 
-function paintShot(ctx: CanvasRenderingContext2D, { picture, area }: Shot, width: number, height: number) {
+function paintShot(ctx: Context, { picture, area }: Shot, width: number, height: number) {
   const scale = Math.max(width / area.width, height / area.height) / (1 - 2 * SPARE);
   const spare = ctx.filter && ctx.filter !== "none" ? SPARE : 0;
   const w = (width * (1 + 2 * spare)) / scale;
@@ -52,7 +55,15 @@ function paintShot(ctx: CanvasRenderingContext2D, { picture, area }: Shot, width
   ctx.drawImage(picture, area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h, -spare * width, -spare * height, width * (1 + 2 * spare), height * (1 + 2 * spare));
 }
 
-type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], time: number | null) => void;
+function fillBox(ctx: Context, { picture, area }: Shot, box: { x: number; y: number; width: number; height: number }) {
+  const scale = Math.max(box.width / area.width, box.height / area.height);
+  const w = box.width / scale;
+  const h = box.height / scale;
+  ctx.drawImage(picture, area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h, box.x, box.y, box.width, box.height);
+}
+
+type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], time: number | null, part: PartPainter) => void;
 type TileProps = { shots: Shots | null } & Pick<PresetTileProps, "selected" | "drag" | "onPoint" | "onClick">;
 
 function ShotTile(props: TileProps & { label: string; title?: string; draw: Draw }) {
@@ -80,8 +91,8 @@ function ShotTile(props: TileProps & { label: string; title?: string; draw: Draw
     if (canvas.height !== height) canvas.height = height;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, width, height);
-    const draw = posedDraw(ctx, { x: 0, y: 0, width, height }, (side) => paintShot(ctx, side ? shots.next : shots.first, width, height));
-    props.draw(ctx, width, height, draw, at);
+    const draw = posedDraw(ctx, { x: 0, y: 0, width, height }, (side, to) => paintShot(to, side ? shots.next : shots.first, width, height));
+    props.draw(ctx, width, height, draw, at, (part, box) => fillBox(ctx, shots[part], box));
   });
 
   const picture = <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />;
@@ -111,7 +122,7 @@ export function EffectTile(props: TileProps & { id: EffectTileId; label: string;
   return (
     <ShotTile
       {...props}
-      draw={(ctx, width, height, draw, time) => drawEffect(ctx, width, height, draw, props.id, time === null ? null : share(time, EFFECT_LENGTH))}
+      draw={(ctx, width, height, draw, time, part) => drawEffect(ctx, width, height, draw, part, props.id, time === null ? null : share(time, EFFECT_LENGTH))}
     />
   );
 }
@@ -124,7 +135,8 @@ export function TransitionTile(props: TileProps & { option: TransitionOption }) 
       draw={(ctx, width, height, draw, time) => {
         const box = { x: 0, y: 0, width, height };
         const look = transitionLook(TRANSITION_TYPES[props.option.name] ?? TransitionType.DISSOLVE);
-        drawTransitionCut({ ctx, box, frame: box, draw }, look, time === null ? (RESTS[props.option.name] ?? 0.5) : share(time, TRANSITION_LENGTH));
+        const length = transitionSeconds(props.option.name);
+        drawTransitionCut({ ctx, box, frame: box, draw, step: 1 / 30 / length }, look, time === null ? (RESTS[props.option.name] ?? 0.5) : share(time, length * SLOWED));
       }}
     />
   );

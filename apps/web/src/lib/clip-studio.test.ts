@@ -16,9 +16,10 @@ import { clipLength, toClipTime } from "./clip-cuts";
 import { PICTURE_STYLE, bakedImagesKey } from "./clip-pictures";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "./stream-layouts";
 import { chatLookOf, chatMotion, chatPlaces, chatStack, chatStackSpans, clipChats } from "./clip-chat-messages";
-import { clipEffects, nextEffectAt, soundFxSeconds } from "./clip-sound-effects";
+import { clipEffects, effectPlays, nextEffectAt } from "./clip-sound-effects";
 import { clipVisuals } from "./clip-visual-effects";
 import { addText, clipTexts } from "./clip-texts";
+import { soundFx } from "./sound-fx";
 
 import type { Heard, StreamMoment, StreamVideo } from "./stream-clips";
 
@@ -403,7 +404,7 @@ describe("clip studio", () => {
   });
   it("adds a sound after the ones already starting at the playhead, across a cut, and never past the clip's end", () => {
     const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
-    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, sound: "pop" as const });
+    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, file: "own", name: "own" });
     clip.effects = [effect("a", 1012, 0.5), effect("b", 1012.5, 0.5), effect("edge", 1019.8, 0.5), effect("last", clip.end - 0.05, 1)];
     expect(nextEffectAt(clip, 1012)).toBe(1013);
     expect(nextEffectAt(clip, 1019.8)).toBe(1022.3);
@@ -416,7 +417,7 @@ describe("clip studio", () => {
   });
   it("plays sound effects and shows chat messages on the clip's own clock, never from a cut or outside the trim", () => {
     const clip = { ...clipFromMoment(moment, video), cuts: [[1020, 1022]] as [number, number][] };
-    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, sound: "pop" as const });
+    const effect = (id: string, at: number, seconds: number) => ({ id, at, seconds, volume: 0.8, file: "own", name: "own" });
     clip.effects = [effect("late", 1030, 0.5), effect("cut", 1021, 0.5), effect("early", 1005, 0.5), effect("start", 1012, 0.5), effect("long", 1034, 4), { ...effect("muted", 1013, 1), volume: 0 }];
     expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
       ["start", 2, 2.5],
@@ -441,16 +442,23 @@ describe("clip studio", () => {
     // Messages come in silent unless a sound is picked; then each one shown plays it, beside the clip's own effects.
     expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["start", "late", "long"]);
     clip.chatLook = { sound: "pop" };
-    expect(soundFxSeconds("pop")).toBe(0.14);
+    const pop = soundFx("pop").seconds;
     expect(clipEffects(clip).map(({ effect, start, end }) => [effect.id, start, end])).toEqual([
-      ["chat-a", 1, 1.14],
+      ["chat-a", 1, expect.closeTo(1 + pop, 5)],
       ["start", 2, 2.5],
-      ["chat-b", 11, 11.14],
+      ["chat-b", 11, expect.closeTo(11 + pop, 5)],
       ["late", 18, 18.5],
       ["long", 22, 23],
     ]);
     clip.chatLook = { sound: null };
     expect(clipEffects(clip).map(({ effect }) => effect.id)).toEqual(["start", "late", "long"]);
+
+    // One saved with the app's older, shorter sound plays the whole of the one it has now, and a sound since dropped plays its stand-in.
+    const saved = { id: "saved", at: 1012, volume: 1, seconds: 0.14 };
+    expect(effectPlays({ ...saved, sound: "whoosh" })).toBe(soundFx("whoosh").seconds);
+    expect(effectPlays({ ...saved, sound: "whoosh", length: 0.1 })).toBe(0.1);
+    expect(effectPlays({ ...saved, sound: "chime" })).toBe(soundFx("ding").seconds);
+    expect(chatLookOf({ chatLook: { sound: "bubble" } }).sound).toBe("pop");
 
     // Messages slide in and hold still unless another way is picked; a saved value this version doesn't know falls back.
     expect(chatMotion(chatLookOf(clip))).toEqual({ in: "slideRight", out: "fade", loop: "none" });

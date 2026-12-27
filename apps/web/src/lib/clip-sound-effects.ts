@@ -2,13 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-// Sound effects dropped on a clip: ones made in the browser, or short sounds of the person's own.
+// Sound effects dropped on a clip: ones that come with the app, or short sounds of the person's own.
 
 import { chatLookOf, clipChats, type ClipChat, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { captionLines, type CaptionClip } from "@/lib/caption-lines";
 import { clipCuts, clipLength, toBroadcast, toClipTime, type CutClip } from "@/lib/clip-cuts";
 import { clipTexts, textVoiceReady, type ClipText } from "@/lib/clip-texts";
-import { SOUND_FX, SOUND_FX_RATE, renderSoundFx, type SoundFxId } from "@/lib/sound-fx";
+import { soundFx, type SavedSoundFxId } from "@/lib/sound-fx";
 import { hideSwears } from "@/lib/swear-words";
 
 import type { VoiceWord } from "@/lib/voiceover";
@@ -21,7 +21,7 @@ import type { VoiceWord } from "@/lib/voiceover";
 export type ClipSoundEffect = { id: string; at: number; volume: number; from?: number; length?: number } & EffectSound;
 
 /** What plays, and for how long. `voice`: typed words a voice reads, which the captions show too. `recorded`: the person's own voice, from their microphone. */
-export type EffectSound = { seconds: number } & ({ sound: SoundFxId } | { file: string; name: string; voice?: SpokenWords; recorded?: true });
+export type EffectSound = { seconds: number } & ({ sound: SavedSoundFxId } | { file: string; name: string; voice?: SpokenWords; recorded?: true });
 
 /** `voice`: the voice's id; `words`: their times from the voice's start. */
 export type SpokenWords = { voice: string; text: string; words: VoiceWord[] };
@@ -52,17 +52,11 @@ type EffectClip = CutClip & { effects?: ClipSoundEffect[]; chats?: ClipChat[]; c
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
-const lengths = new Map<SoundFxId, number>();
-
-/** How long a made sound runs. */
-export function soundFxSeconds(id: SoundFxId): number {
-  let seconds = lengths.get(id);
-  if (seconds === undefined) lengths.set(id, (seconds = round(renderSoundFx(id)[0].length / SOUND_FX_RATE)));
-  return seconds;
-}
+/** How long the whole sound runs; one of the app's own may have been another recording when the clip was saved. */
+export const effectSeconds = (effect: ClipSoundEffect) => ("sound" in effect ? soundFx(effect.sound).seconds : effect.seconds);
 
 /** Seconds it plays: its `length`, or until the sound ends. */
-export const effectPlays = (effect: Pick<ClipSoundEffect, "seconds" | "from" | "length">) => Math.max(0, Math.min(effect.length ?? Infinity, effect.seconds - (effect.from ?? 0)));
+export const effectPlays = (effect: ClipSoundEffect) => Math.max(0, round(Math.min(effect.length ?? Infinity, effectSeconds(effect) - (effect.from ?? 0))));
 
 /** Where a sound added at `at` goes: after the sounds already starting there, so a second one isn't hidden under the first. */
 export function nextEffectAt(clip: CutClip & { effects?: ClipSoundEffect[] }, at: number): number {
@@ -78,14 +72,14 @@ export function nextEffectAt(clip: CutClip & { effects?: ClipSoundEffect[] }, at
   return when;
 }
 
-/** A made sound's label, or the name of a file of one's own. */
-export const effectLabel = (effect: ClipSoundEffect) => ("sound" in effect ? (SOUND_FX.find((entry) => entry.id === effect.sound)?.label ?? effect.sound) : effect.name);
+/** One of the app's sounds' label, or the name of a file of one's own. */
+export const effectLabel = (effect: ClipSoundEffect) => ("sound" in effect ? soundFx(effect.sound).label : effect.name);
 
 /** The sound each chat message comes in with, as an effect at its moment. */
 function chatEffects(clip: EffectClip): ClipSoundEffect[] {
   const { sound, volume } = chatLookOf(clip);
   if (!sound) return [];
-  return clipChats(clip).map(({ chat }) => ({ id: `chat-${chat.id}`, at: chat.at, volume, sound, seconds: soundFxSeconds(sound) }));
+  return clipChats(clip).map(({ chat }) => ({ id: `chat-${chat.id}`, at: chat.at, volume, sound, seconds: soundFx(sound).seconds }));
 }
 
 /** Whether the hook's voice was made for the words the hook now says. */

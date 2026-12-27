@@ -23,7 +23,8 @@ import {
 } from "@plan.video/runtime";
 import { ANIMATION_TYPES, EFFECT_TYPES } from "@plan.video/reconciler";
 
-import { addAutoZoom, autoZoomTarget, coversPicture, DEFAULT_AUTO_ZOOM, type AutoZoomOptions } from "@/engine/auto-zoom";
+import { aimAt } from "@/engine/aim";
+import { addAutoZoom, DEFAULT_AUTO_ZOOM, type AimAt, type AutoZoomOptions } from "@/engine/auto-zoom";
 import { getDocumentEditor } from "@/engine/editor";
 import { addEffect, DEFAULT_EFFECTS, type EffectFailure, type EffectKind } from "@/engine/effects";
 import { getEditHistory } from "@/engine/history";
@@ -33,7 +34,7 @@ import { resizeScene } from "@/engine/scene-size";
 import { addSocialSticker } from "@/engine/social-sticker";
 import { addTextStyle } from "@/engine/text-presets";
 import { textStyles } from "@/engine/title-styles";
-import { clipSpots, joinSpot, removeTransitions, sceneJoins, spotAt, clearTransition, spotTransition, TRANSITION_SECONDS, writeTransition } from "@/engine/transitions";
+import { clipSpots, joinSpot, removeTransitions, sceneJoins, spotAt, clearTransition, spotTransition, transitionSeconds, writeTransition } from "@/engine/transitions";
 import { cutByCaption, cutSceneSeconds } from "@/lib/caption-cut";
 import { listWords, mergeRanges, type TimeRange } from "@/lib/caption-edit";
 import { clipsWithSound } from "@/lib/caption-parts";
@@ -148,7 +149,7 @@ const TAGS: ReadonlySet<string> = new Set([
 const PROPS: ReadonlySet<string> = new Set([
   "name", "x", "y", "offsetX", "offsetY", "width", "height", "keepAspectRatio", "constrainX", "constrainY", "rotation", "scale", "scaleX", "scaleY", "opacity",
   "cornerRadius", "cornerRadiusTopLeft", "cornerRadiusTopRight", "cornerRadiusBottomRight", "cornerRadiusBottomLeft", "blendMode", "hidden",
-  "start", "end", "sourceIn", "sourceOut", "playbackRate", "src", "objectFit", "cropX", "cropY", "cropWidth", "cropHeight", "volume", "muted", "fadeIn", "fadeOut", "reduceNoise", "evenLoudness", "fill", "mask", "scope",
+  "start", "end", "sourceIn", "sourceOut", "playbackRate", "src", "objectFit", "cropX", "cropY", "cropWidth", "cropHeight", "volume", "muted", "fadeIn", "fadeOut", "reduceNoise", "evenLoudness", "fill", "mask", "scope", "spill",
   "color", "fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "textCase", "textAlign", "textBaseline", "leading",
   "look", "preset", "colors", "verticalAlign", "words", "chars", "linger",
   "type", "value", "phase", "duration", "delay", "property", "time", "easing", "offset", "blur", "join", "cap", "miterLimit",
@@ -402,18 +403,21 @@ function addFile(world: World, input: Input): string {
 }
 
 const EFFECT_FAILURES: Record<EffectFailure, string> = {
+  "no-face": "There is no facecam to fill the screen with there: the video has to be in a layout with a facecam and its game first.",
   "no-clip": "There is no clip there to put it on.",
   "no-scene": "There is no video open.",
   "no-video": "There is no video clip there to slow down.",
   "too-short": "There is too little of the clip left there. Start it earlier.",
 };
 
+const AIMS: AimAt[] = ["face", "game", "all"];
+
 /** The effect's own settings, with what was asked for in their place. */
 export function effectOptions(kind: Exclude<EffectKind, "autoZoom">, input: Input): Record<string, unknown> {
   const options: Record<string, unknown> = { ...DEFAULT_EFFECTS[kind] };
   const strength = oneOf(input.strength, ["subtle", "medium", "strong"]);
   const length = number(input.length);
-  const motion = oneOf(input.motion, ["snap", "smooth"]);
+  const motion = oneOf(input.motion, ["snap", "smooth", "quick"]);
   const color = oneOf(input.color, kind === "lightLeak" ? ["warm", "pink"] : ["white", "black"]);
   const set = (name: string, value: unknown) => {
     if (value !== undefined && name in options) options[name] = value;
@@ -422,7 +426,8 @@ export function effectOptions(kind: Exclude<EffectKind, "autoZoom">, input: Inpu
   set("size", strength);
   set("length", length !== undefined && length > 0 ? length : undefined);
   set("motion", motion);
-  set("ramp", motion);
+  set("ramp", motion === "quick" ? undefined : motion);
+  set("on", oneOf(input.on, AIMS));
   set("direction", oneOf(input.direction, ["in", "out"]));
   set("tempo", oneOf(input.tempo, ["slow", "normal", "fast"]));
   set("color", color);
@@ -447,14 +452,15 @@ function putEffect(world: World, input: Input): string {
 
 async function putAutoZoom(world: World, input: Input): Promise<string> {
   activeScene(world);
-  const clip = input.clip_id ? resolve(world, input.clip_id) : autoZoomTarget(world);
-  if (!clip) throw new Error("There is no clip at the playhead. Pass clip_id.");
+  if (input.clip_id) getDocumentEditor(world).select(resolve(world, input.clip_id));
+  const aim = aimAt(world, oneOf(input.on, AIMS) ?? "face");
+  if (!aim) throw new Error("There is no clip at the playhead. Pass clip_id.");
   const options: AutoZoomOptions = {
     strength: oneOf(input.strength, ["subtle", "medium", "strong"]) ?? DEFAULT_AUTO_ZOOM.strength,
     frequency: oneOf(input.frequency, ["fewer", "normal", "more"]) ?? DEFAULT_AUTO_ZOOM.frequency,
     motion: oneOf(input.motion, ["snap", "smooth"]) ?? DEFAULT_AUTO_ZOOM.motion,
   };
-  const result = await addAutoZoom(world, clip, options, !input.clip_id && coversPicture(world, clip));
+  const result = await addAutoZoom(world, aim.slot, options, aim);
   if (!result.ok) throw new Error(result.reason === "no-clip" ? "Auto zoom can't go on that." : "The clip is too short to zoom in and out of.");
   return `Added ${result.count} zooms${result.followedVoice ? " that follow the voice" : " on a steady beat, as no voice was heard"}.`;
 }
@@ -475,9 +481,10 @@ function setTransitions(world: World, input: Input): string {
     return removed ? `Took off ${removed}.` : "There were no transitions there.";
   }
   if (!spots.length) throw new Error("There are no cuts where one clip follows another. Pass clip_ids to put it on a clip's own start or end.");
-  const length = number(input.seconds) ?? TRANSITION_SECONDS;
+  const type = input.type as TransitionType;
+  const length = number(input.seconds);
   gesture(world, () => {
-    for (const spot of spots) writeTransition(world, spot, input.type as TransitionType, length, {});
+    for (const spot of spots) writeTransition(world, spot, type, length ?? transitionSeconds(type, spot), {});
   });
   return `Put it in ${spots.length} place${spots.length === 1 ? "" : "s"}.`;
 }

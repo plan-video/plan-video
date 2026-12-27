@@ -34,6 +34,7 @@ import { saveCaptionTranscript } from '@/lib/caption-transcript';
 import { t } from '@/lib/i18n';
 import { activeSteps, type Workflow, type WorkflowStepId } from '@/lib/workflows';
 
+import { aimAt } from './aim';
 import { addAutoZoom } from './auto-zoom';
 import { zoomToFitWhenSettled } from './camera';
 import { getDocumentEditor } from './editor';
@@ -249,7 +250,9 @@ async function doStep(world: World, workflow: Workflow, id: WorkflowStepId, cont
 		}
 
 		case 'autoZoom': {
-			const result = await addAutoZoom(world, clip, { ...steps.autoZoom! });
+			// In a layout the facecam zooms, not the gameplay that has the sound.
+			const aim = aimAt(world, 'face');
+			const result = await addAutoZoom(world, clip, { ...steps.autoZoom! }, aim?.at === 'face' ? aim : undefined);
 			if (!result.ok) {
 				if (result.reason === 'nothing-found') throw new Skip(t('Nothing to zoom on in this clip'));
 				throw new Error(t('No clip to zoom on'));

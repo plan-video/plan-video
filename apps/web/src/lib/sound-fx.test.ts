@@ -2,33 +2,54 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { SOUND_FX, SOUND_FX_RATE, renderSoundFx } from "./sound-fx";
+import { SITE_SOUNDS, SOUNDS, SOUND_FX, isSoundFxId, soundFx } from "./sound-fx";
 import { encodeWav } from "./wav";
 
-describe("sound effects", () => {
-  for (const { id } of SOUND_FX) {
-    it(`${id} is audible, levelled and starts and ends silent`, () => {
-      const [left, right] = renderSoundFx(id);
-      expect(left.length).toBe(right.length);
-      expect(left.length).toBeGreaterThan(SOUND_FX_RATE * 0.03);
+const FOLDER = new URL("../../../../assets/sounds/effects/", import.meta.url);
+const SITE_FOLDER = new URL("../../site/sounds/", import.meta.url);
+const wavs = (folder: URL) => readdirSync(folder).filter((name) => name.endsWith(".wav")).sort();
+const files = (ids: string[]) => ids.map((id) => `${id}.wav`).sort();
 
-      let peak = 0;
-      for (const channel of [left, right]) {
-        for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
-        expect(channel[0]).toBeCloseTo(0, 3);
-        expect(channel[channel.length - 1]).toBeCloseTo(0, 3);
-      }
-      expect(peak).toBeCloseTo(0.7, 3);
+describe("sound effects", () => {
+  it("lists every recording once, with its credit", () => {
+    const ids = Object.keys(SOUNDS);
+    expect(wavs(FOLDER)).toEqual(files(ids));
+    expect(files(SOUND_FX.map((sound) => sound.id))).toEqual(files([...new Set([...ids, ...Object.keys(SITE_SOUNDS)])]));
+    const credits = readFileSync(new URL("../CREDITS.md", FOLDER), "utf8");
+    expect(ids.filter((id) => !credits.includes(`effects/${id}.wav`))).toEqual([]);
+  });
+
+  it.runIf(existsSync(SITE_FOLDER))("lists every one of the site's, each with its file", () => {
+    expect(wavs(SITE_FOLDER)).toEqual(files(Object.keys(SITE_SOUNDS)));
+    expect(Object.values(SITE_SOUNDS).filter((sound) => !sound.url)).toEqual([]);
+  });
+
+  it("still plays something for a saved sound that was taken down", () => {
+    expect(soundFx("takenDown")).toMatchObject({ id: "pop", seconds: SOUNDS.pop.seconds });
+    expect(isSoundFxId("takenDown")).toBe(false);
+  });
+
+  const sounds = [...Object.entries(SOUNDS).map(([id, sound]) => ({ id, folder: FOLDER, ...sound })), ...Object.entries(SITE_SOUNDS).map(([id, sound]) => ({ id, folder: SITE_FOLDER, ...sound }))];
+  for (const { id, folder, seconds, shape } of sounds) {
+    it(`${folder === SITE_FOLDER ? "the site's " : ""}${id} runs as long and looks as listed, and starts and ends silent`, () => {
+      const file = readFileSync(new URL(`${id}.wav`, folder));
+      const data = file.indexOf("data", 12);
+      expect([file.readUInt16LE(22), file.readUInt32LE(24), file.readUInt16LE(34)]).toEqual([1, 48_000, 16]);
+      const samples = Array.from({ length: file.readUInt32LE(data + 4) / 2 }, (_, i) => file.readInt16LE(data + 8 + i * 2) / 32768);
+
+      expect(samples.length / 48_000).toBeCloseTo(seconds, 2);
+      const peaks = shape.map((_, bar) => samples.slice(Math.floor((bar * samples.length) / shape.length), Math.floor(((bar + 1) * samples.length) / shape.length)).reduce((most, sample) => Math.max(most, Math.abs(sample)), 0));
+      const loudest = Math.max(...peaks);
+      expect(loudest).toBeGreaterThan(0.2);
+      expect(loudest).toBeLessThan(0.9);
+      peaks.forEach((peak, bar) => expect(Math.abs((100 * peak) / loudest - shape[bar]!)).toBeLessThanOrEqual(1));
+      expect(samples[0]).toBeCloseTo(0, 2);
+      expect(samples.at(-1)).toBeCloseTo(0, 2);
     });
   }
-
-  it("renders the same bytes every time, so adding one twice reuses the file", () => {
-    const first = new Uint8Array(encodeWav(renderSoundFx("glitch"), SOUND_FX_RATE));
-    const second = new Uint8Array(encodeWav(renderSoundFx("glitch"), SOUND_FX_RATE));
-    expect(Buffer.compare(first, second)).toBe(0);
-  });
 });
 
 describe("encodeWav", () => {

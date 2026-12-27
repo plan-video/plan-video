@@ -5,22 +5,27 @@
 // How a tile in Effects and Animate draws its effect: one picture that says it all at rest, the effect itself while pointed at.
 
 import type { TransitionPainter, TransitionPose } from "@plan.video/runtime";
-import type { EffectKind } from "@/engine/effects";
 
-export type EffectTileId = EffectKind | "zoomOut";
+export type EffectTileId =
+  | "flash" | "brightHit" | "blurHit" | "blackWhite" | "slowMotion" | "motionBlur" | "fade" | "blur" | "glow" | "vignette" | "bars" | "rgbSplit"
+  | "faceZoom" | "gameZoom" | "punchIn" | "zoomOut" | "slowZoom" | "fullFace" | "autoZoom" | "shake";
+
+type Box = { x: number; y: number; width: number; height: number };
+/** Draws the face or the game of a split screen over the whole of `box`. */
+export type PartPainter = (part: "face" | "game", box: Box) => void;
 
 type Paint = {
   ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
   draw(pose?: TransitionPose): void;
+  part: PartPainter;
 };
 
 const smooth = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
 };
-const swell = (t: number) => Math.sin(Math.PI * t);
 
 function fill({ ctx, width, height }: Paint, style: string | CanvasGradient, alpha = 1, blend: GlobalCompositeOperation = "source-over") {
   ctx.save();
@@ -69,22 +74,6 @@ function framed({ ctx, width, height }: Paint, share: number, inside: () => void
   ctx.restore();
 }
 
-/** Height of the slice, how far down it starts, and how far it jumps. */
-const SLICES: [number, number, number][] = [
-  [0.08, 0.16, 0.09],
-  [0.05, 0.38, -0.12],
-  [0.11, 0.55, 0.07],
-];
-
-function glitch(paint: Paint, strength: number, turn: number) {
-  const { width, height, draw } = paint;
-  draw({ scale: 1.04, split: width * 0.02 * strength });
-  SLICES.forEach(([tall, top, jump], index) => {
-    if ((index + turn) % 3 === 0 && turn) return;
-    draw({ dx: jump * strength * width, scale: 1.06, split: width * 0.02 * strength, clip: (c) => c.rect(-width, height * top, width * 3, height * tall) });
-  });
-}
-
 function glow(paint: Paint, strength: number) {
   const { ctx, width, draw } = paint;
   draw();
@@ -95,13 +84,6 @@ function glow(paint: Paint, strength: number) {
   ctx.restore();
 }
 
-const leak = (paint: Paint, x: number) =>
-  fill(paint, around(paint, paint.width * x, paint.height * 0.22, 0, paint.width * 0.95, [
-    [0, "rgb(255 190 110 / 0.95)"],
-    [0.4, "rgb(255 110 60 / 0.55)"],
-    [1, "rgb(255 60 90 / 0)"],
-  ]), 1, "screen");
-
 function bars({ ctx, width, height }: Paint, share: number) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height * share);
@@ -111,10 +93,74 @@ function bars({ ctx, width, height }: Paint, share: number) {
 function drained(paint: Paint, strength: number) {
   const { ctx, draw } = paint;
   ctx.save();
-  ctx.filter = `grayscale(${strength}) contrast(${1 + 0.12 * strength})`;
+  ctx.filter = `grayscale(${strength}) contrast(${1 + 0.15 * strength}) brightness(${1 - 0.02 * strength})`;
   draw();
   ctx.restore();
 }
+
+/** The share of the tile the face has in a split screen. */
+const BAND = 0.42;
+
+/** The split screen with one part zoomed: the face grows down over the game, the game stays inside its part. */
+function split({ ctx, width, height, part }: Paint, zoom: { face?: number; game?: number } = {}, dim: { face?: number; game?: number } = {}) {
+  const band = height * BAND;
+  const shade = (box: Box, alpha = 0) => {
+    ctx.fillStyle = `rgb(0 0 0 / ${alpha})`;
+    ctx.fillRect(box.x, box.y, box.width, box.height);
+  };
+  const about = (box: Box, scale: number, y: number): Box => ({ x: box.x + (box.width * (1 - scale)) / 2, y: y + (box.y - y) * scale, width: box.width * scale, height: box.height * scale });
+  const game = { x: 0, y: band, width, height: height - band };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(game.x, game.y, game.width, game.height);
+  ctx.clip();
+  part("game", about(game, zoom.game ?? 1, game.y + game.height / 2));
+  shade(game, dim.game);
+  ctx.restore();
+  const face = about({ x: 0, y: 0, width, height: band }, zoom.face ?? 1, 0);
+  part("face", face);
+  shade(face, dim.face);
+}
+
+/** The face over the whole tile. */
+const whole = ({ width, height, part }: Paint) => part("face", { x: 0, y: 0, width, height });
+
+const bezier = (x1: number, y1: number, x2: number, y2: number) => (x: number) => {
+  const at = (a: number, b: number, t: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 18; i++) {
+    const middle = (low + high) / 2;
+    if (at(x1, x2, middle) < x) low = middle;
+    else high = middle;
+  }
+  return at(y1, y2, low);
+};
+const THERE = bezier(0.51, 0, 0.49, 1);
+const BACK = bezier(0.54, 0, 0.31, 1);
+const PULL_OUT = bezier(0.45, 0.02, 0.16, 0.95);
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+/** A quick zoom there and back, at the pace of the real one (engine/effects.tsx); `t` from 0 to 1 is a second of it. */
+const punched = (t: number, scale: number) => 1 + (scale - 1) * (THERE(clamp((t - 0.06) / 0.2)) - BACK(clamp((t - 0.76) / 0.17)));
+
+/** Blurred as far as `zoom` goes in half a frame. */
+function moving(paint: Paint, t: number, zoom: (t: number) => number, draw: (scale: number) => void) {
+  const [from, to] = [zoom(t - 1 / 120), zoom(t + 1 / 120)];
+  const count = Math.min(10, 1 + Math.ceil(Math.abs(to - from) * 90));
+  for (let index = 0; index < count; index++) {
+    paint.ctx.save();
+    paint.ctx.globalAlpha = 1 / (index + 1);
+    draw(from + ((to - from) * (index + 0.5)) / count);
+    paint.ctx.restore();
+  }
+}
+
+/** The value at `t` in a row of `values`, each a thirtieth of a second. */
+const thirtieth = (values: number[], t: number) => {
+  const at = Math.min(values.length - 1, Math.max(0, t * 30));
+  const index = Math.floor(at);
+  return values[index]! + ((values[index + 1] ?? values[index]!) - values[index]!) * (at - index);
+};
 
 /** A voice, loud at the punch-ins. */
 const VOICE = [0.2, 0.35, 0.25, 0.45, 0.95, 0.8, 0.55, 0.3, 0.2, 0.35, 0.5, 1, 0.85, 0.5, 0.25, 0.3, 0.2];
@@ -144,7 +190,6 @@ const AT_REST: Record<EffectTileId, (paint: Paint) => void> = {
     paint.draw();
     fill(paint, across(paint, [[0.08, "#000"], [0.85, "rgb(0 0 0 / 0)"]]));
   },
-  glitch: (paint) => glitch(paint, 1, 0),
   blur: (paint) => {
     const { ctx, width, height, draw } = paint;
     draw();
@@ -162,10 +207,6 @@ const AT_REST: Record<EffectTileId, (paint: Paint) => void> = {
   },
   rgbSplit: ({ width, draw }) => draw({ split: width * 0.022 }),
   glow: (paint) => glow(paint, 1),
-  lightLeak: (paint) => {
-    paint.draw();
-    leak(paint, 0.92);
-  },
   vignette: (paint) => {
     paint.draw();
     fill(paint, around(paint, paint.width / 2, paint.height / 2, paint.width * 0.2, paint.width * 0.72, [[0, "rgb(0 0 0 / 0)"], [1, "rgb(0 0 0 / 0.96)"]]));
@@ -177,7 +218,20 @@ const AT_REST: Record<EffectTileId, (paint: Paint) => void> = {
   },
   slowMotion: (paint) => exposure(paint, steps(4, (t) => ({ scale: 1.16, dx: (t - 0.5) * paint.width * 0.13 }))),
   motionBlur: (paint) => exposure(paint, steps(20, (t) => ({ scale: 1.16, dx: (t - 0.5) * paint.width * 0.14 }))),
-  zoomIn: (paint) => {
+  brightHit: (paint) => {
+    const { ctx, draw } = paint;
+    draw({ brightness: 1.45 });
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.globalAlpha = 0.5;
+    draw({ blur: paint.width * 0.03, brightness: 1.2 });
+    ctx.restore();
+  },
+  blurHit: ({ width, draw }) => draw({ scale: 1.08, blur: width * 0.02, brightness: 1.3 }),
+  faceZoom: (paint) => split(paint, { face: 1.34 }, { game: 0.5 }),
+  gameZoom: (paint) => split(paint, { game: 1.7 }, { face: 0.5 }),
+  fullFace: whole,
+  punchIn: (paint) => {
     paint.draw();
     fill(paint, "#000", 0.55);
     framed(paint, 0.56, () => paint.draw());
@@ -199,39 +253,28 @@ const AT_REST: Record<EffectTileId, (paint: Paint) => void> = {
       framed(paint, share, () => paint.draw(), share === 0.6 ? 0.85 : 0.3);
     }
   },
-  zoomBlur: (paint) => exposure(paint, steps(22, (t) => ({ scale: 1 + t * 0.42 }))),
   shake: (paint) => exposure(paint, [[-0.035, 0.02], [0.03, -0.03], [0.015, 0.03], [-0.02, -0.01]].map(([x, y]) => ({ scale: 1.12, dx: x! * paint.width, dy: y! * paint.height }))),
-  handheld: ({ draw }) => draw({ scale: 1.2, rotate: 0.07 }),
-  pulse: (paint) => {
-    paint.draw({ scale: 1.34 });
-    framed(paint, 0.84, () => paint.draw({ scale: 1.16 }), 0.3);
-    framed(paint, 0.66, () => paint.draw());
-  },
 };
 
 /** `t` runs from 0 to 1 over the effect. */
 const PLAYED: Record<EffectTileId, (paint: Paint, t: number) => void> = {
   flash: (paint, t) => {
     paint.draw();
-    fill(paint, "#fff", swell(t) ** 3);
+    const since = t - 0.12;
+    fill(paint, "#fff", since < 0 ? 0 : since < 1 / 30 ? 0.5 + since * 15 : clamp(1 - (since - 1 / 30) / 0.62) ** 1.9);
   },
   fade: (paint, t) => {
     paint.draw();
     fill(paint, "#000", 1 - smooth(t * 1.2));
   },
-  glitch: (paint, t) => glitch(paint, swell(t) ** 0.6, 1 + Math.floor(t * 12)),
   blur: ({ width, draw }, t) => draw({ blur: width * 0.045 * (1 - smooth(t * 1.2)) }),
   rgbSplit: ({ width, draw }, t) => draw({ split: width * 0.022 * smooth(t * 3) }),
   glow: (paint, t) => glow(paint, smooth(t * 3)),
-  lightLeak: (paint, t) => {
-    paint.draw();
-    leak(paint, -0.5 + 2 * t);
-  },
   vignette: (paint, t) => {
     paint.draw();
     fill(paint, around(paint, paint.width / 2, paint.height / 2, paint.width * 0.2, paint.width * 0.72, [[0, "rgb(0 0 0 / 0)"], [1, "rgb(0 0 0 / 0.96)"]]), smooth(t * 3));
   },
-  blackWhite: (paint, t) => drained(paint, smooth(t * 3)),
+  blackWhite: (paint, t) => drained(paint, t > 0.25 ? 1 : 0),
   bars: (paint, t) => {
     paint.draw();
     bars(paint, 0.15 * smooth(t * 2.4));
@@ -243,25 +286,44 @@ const PLAYED: Record<EffectTileId, (paint: Paint, t: number) => void> = {
     const speed = Math.cos(t * Math.PI * 4) * 0.07;
     exposure(paint, steps(14, (s) => ({ scale: 1.32, dx: (at + (s - 0.5) * speed) * paint.width })));
   },
-  zoomIn: ({ draw }, t) => draw({ scale: 1 + 0.6 * smooth(t * 3) * (1 - smooth((t - 0.7) * 3.3)) }),
-  zoomOut: ({ draw }, t) => draw({ scale: 1.6 - 0.6 * smooth(t * 1.25) }),
+  brightHit: (paint, t) => {
+    const light = thirtieth([1, 1.1, 1.62, 1.74, 1.61, 1.41, 1.23, 1.06, 1], t - 0.1);
+    paint.draw({ brightness: light });
+    paint.ctx.save();
+    paint.ctx.globalCompositeOperation = "screen";
+    paint.ctx.globalAlpha = clamp((light - 1) * 0.9);
+    paint.draw({ blur: paint.width * 0.03, brightness: 1.2 });
+    paint.ctx.restore();
+  },
+  blurHit: ({ width, draw }, t) => {
+    if (t < 0.12) return draw();
+    const blur = thirtieth([1, 0.4, 0.12, 0], t - 0.12);
+    draw({ scale: 1 + 0.09 * blur, blur: width * 0.03 * blur, brightness: thirtieth([1.37, 1.3, 1.2, 1.12, 1.05, 1.02, 1], t - 0.12) });
+  },
+  faceZoom: (paint, t) => moving(paint, t, (at) => punched(at, 1.3), (face) => split(paint, { face })),
+  gameZoom: (paint, t) => moving(paint, t, (at) => punched(at, 1.6), (game) => split(paint, { game })),
+  punchIn: (paint, t) => moving(paint, t, (at) => punched(at, 1.4), (scale) => paint.draw({ scale })),
+  zoomOut: (paint, t) => moving(paint, t, (at) => 1.9 - 0.9 * PULL_OUT(clamp((at - 0.05) / 0.74)), (scale) => paint.draw({ scale })),
+  fullFace: (paint, t) => (t > 0.18 && t < 0.86 ? whole(paint) : split(paint)),
   autoZoom: (paint, t) => {
     paint.draw({ scale: PUNCHES.some(([from, to]) => t >= from && t < to) ? 1.35 : 1 });
     voice(paint, t);
   },
-  slowZoom: ({ draw }, t) => draw({ scale: 1 + 0.28 * t }),
-  zoomBlur: (paint, t) => exposure(paint, steps(18, (s) => ({ scale: 1 + s * 0.6 * swell(t) }))),
-  shake: ({ width, height, draw }, t) => {
-    const left = 1 - smooth((t - 0.5) * 2);
-    draw({ scale: 1 + 0.12 * left, dx: Math.sin(t * 61) * 0.045 * width * left, dy: Math.cos(t * 73) * 0.035 * height * left, rotate: Math.sin(t * 47) * 0.02 * left });
+  slowZoom: ({ draw }, t) => draw({ scale: 1 + (t < 0.94 ? 0.34 * t : 0) }),
+  shake: (paint, t) => {
+    if (t < 0.08 || t > 0.94) return paint.draw();
+    const at = Math.floor(t * 30);
+    const left = 1 - 0.75 * Math.max(0, (t - 0.5) * 2);
+    const place = (frame: number) => ({ dx: Math.sin(frame * 5.3) * 0.016 * left, dy: (frame % 2 ? 1 : -1) * (0.026 + 0.012 * Math.sin(frame * 3.1)) * left });
+    const [from, to] = [place(at), place(at + 1)];
+    const along = (share: number): TransitionPose => ({ scale: 1.16, dx: (from.dx + (to.dx - from.dx) * share) * paint.width, dy: (from.dy + (to.dy - from.dy) * share) * paint.height });
+    exposure(paint, steps(6, (share) => along(0.25 + share * 0.5)));
   },
-  handheld: ({ width, height, draw }, t) => draw({ scale: 1.12, dx: Math.sin(t * Math.PI * 2) * 0.025 * width, dy: Math.sin(t * Math.PI * 4) * 0.015 * height, rotate: Math.sin(t * Math.PI * 2 + 1) * 0.018 }),
-  pulse: ({ draw }, t) => draw({ scale: 1 + 0.16 * (1 - ((t * 4) % 1)) ** 2 }),
 };
 
 /** At rest when `t` is null. */
-export function drawEffect(ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], id: EffectTileId, t: number | null): void {
-  const paint: Paint = { ctx, width, height, draw: (pose) => draw(0, pose) };
+export function drawEffect(ctx: CanvasRenderingContext2D, width: number, height: number, draw: TransitionPainter["draw"], part: PartPainter, id: EffectTileId, t: number | null): void {
+  const paint: Paint = { ctx, width, height, draw: (pose) => draw(0, pose), part };
   if (t === null) AT_REST[id](paint);
   else PLAYED[id](paint, t);
 }

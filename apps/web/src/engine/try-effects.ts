@@ -6,7 +6,8 @@
 
 import { Computed, FrameRate, Playback, getSelection, store } from '@plan.video/runtime';
 
-import { autoZoomTarget, coversPicture, drawAutoZoom, slotOf } from './auto-zoom';
+import { aimAt } from './aim';
+import { autoZoomTarget, drawAutoZoom } from './auto-zoom';
 import { sceneOf } from './clip-sound';
 import { clipsInStep } from './clips-in-step';
 import { addEffect, effectDefaults, selectedHost } from './effects';
@@ -48,12 +49,13 @@ export function tryEffect(world: World, kind: EffectKind, options?: EffectOption
 
 	return playTryOut(world, () => {
 		if (kind === 'autoZoom') {
-			if (!target) return null;
-			const slot = slotOf(target);
+			const aim = aimAt(world, effectDefaults.autoZoom.on ?? 'face');
+			if (!aim) return null;
+			const { slot } = aim;
 			const { start, end } = from(slot);
 			// A real one follows the voice, which takes a while to listen to.
 			const at = (start - span(slot).start) / fps;
-			const result = drawAutoZoom(world, target, effectDefaults.autoZoom, [{ start: at + 0.4, end: at + 1.6 }], coversPicture(world, target));
+			const result = drawAutoZoom(world, aim, effectDefaults.autoZoom, [{ start: at + 0.4, end: at + 1.6 }]);
 			return result.ok ? { start, end: Math.min(end, start + 2.4 * fps) } : null;
 		}
 		const result = addEffect(world, kind, options as never);

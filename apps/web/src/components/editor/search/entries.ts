@@ -197,9 +197,9 @@ const TAB_WORDS: Partial<Record<SidebarTab, string>> = {
   mix: "volume levels mixer",
   color: "grade lut filter correction",
   hook: "title intro opening text first seconds",
-  effects: "zoom shake glitch blur flash punch",
+  effects: "hit blur flash kill bright",
   transitions: "between clips fade dissolve wipe swipe",
-  animate: "keyframes motion camera zoom",
+  animate: "keyframes motion camera zoom face punch shake",
 };
 
 const LIBRARY_PLACES: { id: LibraryPlace; name: string; also: string }[] = [
@@ -386,7 +386,7 @@ export function useSearchEntries(openKeybinds: () => void) {
     layers().flatMap((layer) => {
       const found = effectOf(world, layer);
       if (!found) return [];
-      const name = effectLabel(found.kind);
+      const name = effectLabel(found);
       return entry("setting", {
         id: `effect/${layer.id()}`,
         name,

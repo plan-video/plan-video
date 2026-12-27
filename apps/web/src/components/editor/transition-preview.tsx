@@ -50,7 +50,7 @@ function loadFootage(): Promise<HTMLImageElement[]> {
   return footage;
 }
 
-function cover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, width: number, height: number) {
+function cover(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, image: HTMLImageElement, width: number, height: number) {
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const w = image.naturalWidth * scale;
   const h = image.naturalHeight * scale;
@@ -113,8 +113,8 @@ export function TransitionPreview(props: { type: TransitionName }) {
     ctx.fillRect(0, 0, width, height);
 
     const look = transitionLook(TRANSITION_TYPES[props.type] ?? TransitionType.DISSOLVE);
-    const draw = posedDraw(ctx, box, (side) => cover(ctx, loaded[side]!, width, height));
-    drawTransitionCut({ ctx, box, frame: box, draw }, look, completion);
+    const draw = posedDraw(ctx, box, (side, to) => cover(to, loaded[side]!, width, height));
+    drawTransitionCut({ ctx, box, frame: box, draw, step: 1 / 30 / LENGTH }, look, completion);
   });
 
   return <canvas ref={canvas} aria-hidden="true" class="absolute inset-0 size-full" />;

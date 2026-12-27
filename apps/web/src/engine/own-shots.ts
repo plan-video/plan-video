@@ -13,6 +13,7 @@ import { pickLooks, seamOf, type Look } from '@/lib/shot-looks';
 
 import { autoZoomTarget } from './auto-zoom';
 import { useSettled } from './hooks';
+import { layoutParts } from './stream-layout';
 import { clipAtPlayhead } from './transitions';
 
 import type { ImageAsset, VideoAsset } from '@plan.video/assets';
@@ -22,12 +23,16 @@ type Area = { x: number; y: number; width: number; height: number };
 /** `area` is the part of the picture worth showing. */
 export type Shot = { picture: CanvasImageSource; area: Area };
 /** `next` is the moment least like `first`, so a transition between them reads. */
-export type Shots = { first: Shot; next: Shot };
+type Pair = { first: Shot; next: Shot };
+/** `face` and `game` are the parts of a split screen: the video's own when it is in one, else a sample's. */
+export type Shots = Pair & { face: Shot; game: Shot };
 
 const LOOKED_AT = 9;
 /** Of the shorter side: a tile's, on a sharp screen. */
-const SHOT_SIZE = 400;
+const SHOT_SIZE = 720;
 const LOOK_WIDTH = 32;
+
+const sizeOf = (picture: CanvasImageSource) => [(picture as ImageBitmap).width, (picture as ImageBitmap).height] as const;
 
 function lookAt(picture: CanvasImageSource, { x, y, width, height }: Area): Look {
 	const canvas = new OffscreenCanvas(LOOK_WIDTH, Math.max(1, Math.round((LOOK_WIDTH * height) / width)));
@@ -38,7 +43,7 @@ function lookAt(picture: CanvasImageSource, { x, y, width, height }: Area): Look
 	return { width: canvas.width, height: canvas.height, light: Float32Array.from({ length: data.length / 4 }, (_, i) => 0.3 * data[i * 4]! + 0.59 * data[i * 4 + 1]! + 0.11 * data[i * 4 + 2]!) };
 }
 
-async function videoShots(asset: VideoAsset, from: number, to: number): Promise<Shots | null> {
+async function videoShots(asset: VideoAsset, from: number, to: number): Promise<Pair | null> {
 	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(await getAssetFile(asset)) });
 	try {
 		const track = await input.getPrimaryVideoTrack();
@@ -85,16 +90,23 @@ async function pictureShot(file: Blob, area?: Area): Promise<Shot> {
 /** The gameplay in the sample clip, clear of its counters. */
 const SAMPLE_AREA = { x: 0, y: 0.36, width: 1, height: 0.56 };
 
-let sample: Promise<Shots> | undefined;
+let sample: Promise<Pair> | undefined;
 const sampleShots = () => (sample ??= Promise.all(['/site/stream.webp', '/site/stream-clip.webp'].map(async (url) => pictureShot(await (await fetch(url)).blob(), SAMPLE_AREA)))
 	.then(([first, next]) => ({ first: first!, next: next! })));
+
+const FACE_AREA = { x: 0.1, y: 0, width: 0.8, height: 0.84 };
+const GAME_AREA = { x: 0, y: 0.16, width: 1, height: 0.7 };
+
+let sampleParts: Promise<{ face: Shot; game: Shot }> | undefined;
+const standIns = () => (sampleParts ??= Promise.all(([['/site/layout-cam.webp', FACE_AREA], ['/site/layout-game.webp', GAME_AREA]] as const).map(async ([url, area]) => pictureShot(await (await fetch(url)).blob(), area)))
+	.then(([face, game]) => ({ face: face!, game: game! })));
 
 type Found = { clip: Entity; asset: ImageAsset | VideoAsset };
 
 const KEPT = 6;
-const made = new Map<string, Promise<Shots | null>>();
+const made = new Map<string, Promise<Pair | null>>();
 
-function shotsOf(world: World, { clip, asset }: Found): Promise<Shots | null> {
+function shotsOf(world: World, { clip, asset }: Found): Promise<Pair | null> {
 	const kept = made.get(asset.id);
 	if (kept) return kept;
 	const load = async () => {
@@ -131,14 +143,32 @@ export function useOwnShots(): () => Shots | null {
 		(a, b) => a?.asset.id === b?.asset.id,
 	);
 
+	/** Where the face and the game are in the video itself. */
+	const crops = useSettled(
+		() => {
+			const parts = layoutParts(world);
+			return parts && findGeometryAsset(world, parts.face.clip)?.id === found()?.asset.id ? { face: parts.face.crop, game: parts.game.crop } : null;
+		},
+		(a, b) => JSON.stringify(a) === JSON.stringify(b),
+	);
+
 	const [shots, setShots] = createSignal<Shots | null>(null);
 	createEffect(() => {
 		const of = found();
+		const own = crops();
 		let gone = false;
 		onCleanup(() => (gone = true));
 		void (async () => {
-			const ready = (of && (await shotsOf(world, of))) ?? (await sampleShots().catch(() => null));
-			if (!gone && ready) setShots(ready);
+			const mine = of && (await shotsOf(world, of));
+			const pair = mine ?? (await sampleShots().catch(() => null));
+			if (gone || !pair) return;
+			const cut = ({ x, y, width, height }: Area): Shot => {
+				const { picture } = pair.first;
+				const [w, h] = sizeOf(picture);
+				return { picture, area: { x: x * w, y: y * h, width: width * w, height: height * h } };
+			};
+			const parts = mine && own ? { face: cut(own.face), game: cut(own.game) } : await standIns().catch(() => ({ face: pair.first, game: pair.next }));
+			if (!gone) setShots({ ...pair, ...parts });
 		})();
 	});
 	return shots;

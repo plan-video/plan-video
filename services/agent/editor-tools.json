@@ -620,7 +620,7 @@
   },
   {
     "name": "add_effect",
-    "description": "Put a ready-made effect on the video from a moment. zoomIn is a punch-in, slowZoom a slow push, bars are cinema bars. Moves and blurs (zoomIn, slowZoom, zoomBlur, shake, handheld, pulse, glitch, blur, rgbSplit, glow, blackWhite, motionBlur, slowMotion) go on one clip, for no longer than it lasts; flash, fade, lightLeak, vignette and bars cover the whole picture. To take one off again, delete its element.",
+    "description": "Put a ready-made effect on the video from a moment. zoomIn punches in and comes back, zoomOut starts close and pulls back, slowZoom creeps in, fullFace fills the screen with the facecam, shake is for a hit. flash, brightHit (the game lights up, for a kill) and blurHit each last under a second. When the video is in a layout with a facecam and its game, pass on to choose which one moves. These go on the clips for no longer than they last; flash, fade, vignette and bars (cinema bars) cover the whole picture. Use them on moments that call for one, not on every cut. To take one off again, delete its element.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -628,23 +628,22 @@
           "type": "string",
           "enum": [
             "zoomIn",
+            "zoomOut",
             "slowZoom",
-            "zoomBlur",
+            "fullFace",
             "shake",
-            "handheld",
-            "pulse",
-            "slowMotion",
             "flash",
-            "fade",
-            "glitch",
-            "blur",
-            "rgbSplit",
-            "glow",
-            "lightLeak",
-            "vignette",
+            "brightHit",
+            "blurHit",
             "blackWhite",
+            "slowMotion",
+            "motionBlur",
+            "fade",
+            "blur",
+            "glow",
+            "vignette",
             "bars",
-            "motionBlur"
+            "rgbSplit"
           ],
           "description": "Which effect."
         },
@@ -655,6 +654,15 @@
         "clip_id": {
           "type": "string",
           "description": "The clip it goes on. The top clip at that moment when left out."
+        },
+        "on": {
+          "type": "string",
+          "enum": [
+            "face",
+            "game",
+            "all"
+          ],
+          "description": "For zoomIn, zoomOut, slowZoom, shake, brightHit and blurHit, in a layout with a facecam and its game: the facecam, which grows over the game, the game, which zooms inside its part, or everything. Left out: everything for zoomIn, zoomOut and blurHit, the face for slowZoom, the game for shake and brightHit."
         },
         "length": {
           "type": "number",
@@ -681,19 +689,18 @@
           "type": "string",
           "enum": [
             "white",
-            "black",
-            "warm",
-            "pink"
+            "black"
           ],
-          "description": "White or black for flash and fade, warm or pink for lightLeak."
+          "description": "For flash and fade."
         },
         "motion": {
           "type": "string",
           "enum": [
-            "snap",
-            "smooth"
+            "quick",
+            "smooth",
+            "snap"
           ],
-          "description": "For zoomIn and slowMotion: at once, or eased."
+          "description": "quick and snap (at once) for zoomIn and fullFace, smooth for zoomIn, smooth or snap for slowMotion."
         },
         "speed": {
           "type": "string",
@@ -703,15 +710,6 @@
             "0.75"
           ],
           "description": "For slowMotion."
-        },
-        "tempo": {
-          "type": "string",
-          "enum": [
-            "slow",
-            "normal",
-            "fast"
-          ],
-          "description": "For pulse."
         }
       },
       "required": [
@@ -729,6 +727,15 @@
         "clip_id": {
           "type": "string",
           "description": "The clip. The top clip at the playhead when left out."
+        },
+        "on": {
+          "type": "string",
+          "enum": [
+            "face",
+            "game",
+            "all"
+          ],
+          "description": "In a layout with a facecam and its game, which of them zooms. The face when left out."
         },
         "strength": {
           "type": "string",
@@ -772,21 +779,21 @@
             "fadeToBlack",
             "fadeToWhite",
             "blur",
-            "slideFromRight",
-            "pushLeft",
             "whip",
+            "pushLeft",
+            "slideFromRight",
             "split",
+            "snap",
             "zoomIn",
             "zoomOut",
             "crossZoom",
-            "impact",
             "flash",
-            "lightLeak",
+            "glowZoom",
+            "filmBurn",
             "bloom",
-            "glitch",
             "none"
           ],
-          "description": "Which transition; none takes it off."
+          "description": "Which transition; none takes it off. snap is a very quick zoom through the cut, glowZoom a zoom that glows, filmBurn an orange burn, bloom an overexposure."
         },
         "clip_ids": {
           "type": "array",
@@ -807,7 +814,7 @@
         },
         "seconds": {
           "type": "number",
-          "description": "How long. Half a second when left out."
+          "description": "How long. The style's own length when left out."
         }
       },
       "required": [

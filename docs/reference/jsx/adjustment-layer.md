@@ -55,6 +55,28 @@ With `scope="all"` it acts on **every** sibling beneath it, not only the nearest
 </scene>
 ```
 
+## Growing past the box
+
+Zooming one clip of several, such as a facecam above its gameplay, makes it larger than its place in the frame. `spill` says what happens there:
+
+- `"front"`: it goes over the videos and plain shapes beside it for as long as the layer lasts, and back to its place after. Text, images, groups and anything that fills the frame stay over it.
+- `"clip"`: it stays inside the box it has without the layer, rounded corners and masks included, so the zoom happens within it.
+
+Without `spill` it grows where it stands in the stack: over what is beneath it, under what is above.
+
+```tsx
+<scene name="Clip" width={1080} height={1920}>
+  <video name="Facecam" src="stream.mp4" width={1080} height={640} />
+  <adjustmentLayer name="Face zoom" spill="front" start={2} end={4} width={1080} height={1} scale={1.25} />
+  <video name="Gameplay" src="stream.mp4" y={640} width={1080} height={1280} />
+  <adjustmentLayer name="Game zoom" spill="clip" start={5} end={6} width={1080} height={2560} scale={1.4} />
+</scene>
+```
+
+The box of the first is one pixel tall, so the facecam grows down from its top edge.
+
+## Holding other layers
+
 An adjustment layer can hold other adjustment layers. They act on whatever their host acts on, and only while the host lasts; their `start`/`end` run on the host's clock, so they move with it. The editor puts the moves from its Effects tab inside a selected layer this way.
 
 Shapes and groups inside it are drawn where the layer sits in the stack, over the clips it acts on and under anything above it, while the layer lasts. Its own grade and effects don't filter them. The editor puts its overlays (a flash, a vignette, a light leak) inside a selected layer this way, so deleting the layer deletes them too.
@@ -86,6 +108,7 @@ Inside a [`<sequence>`](./sequences.md) the layer acts on what sits below the *s
 | `scaleX`, `scaleY` | `number` | `1` | Per-axis scale. |
 | `width`, `height` | `number` | `1920` × `1080` | **Never drawn**: the box the transform pivots around. Set them to the scene's own size on a frame shaped otherwise, so `rotation` and `scale` turn about its middle. |
 | `scope` | `"clip" \| "all"` | `"clip"` | `"clip"`: the nearest clip beneath. `"all"`: every clip beneath. |
+| `spill` | `"front" \| "clip"` | absent | Where a clip that grows past its own box goes: over the videos and shapes beside it, or no further than the box. See below. |
 | `hidden` | `boolean` | absent | Excludes the layer without removing it: the clip below is left alone and the layer keeps its place in the timeline. |
 | `start`, `end` | `Time` | see [timing.md](./timing.md) | When the layer acts. A layer is sourceless, so with no `end` it takes the 16-second default. |
 | `id`, `name` | `string` | see [elements.md](./elements.md#common-props) | Address and label. |

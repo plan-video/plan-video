@@ -181,6 +181,9 @@ export enum TransitionType {
   CLOCK,
   GLITCH,
   IMPACT,
+  SNAP,
+  GLOW_ZOOM,
+  FILM_BURN,
 }
 
 /** Which way a transition that moves goes: AUTO is the style's own way. */

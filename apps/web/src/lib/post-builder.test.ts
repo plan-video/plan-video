@@ -766,8 +766,8 @@ describe("the post's effects", () => {
     expect(rest[4]!.props.name).toBe("Hook");
     for (const layer of rest.slice(0, 3)) expect(layer.props).toMatchObject({ width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT });
     // A punch in is held for its whole stretch; a zoom in eases in and back out.
-    expect(rest[1]!.props.scale).toBe(1.25);
-    expect(rest[0]!.children[0]!.children.map((key) => key.props.value)).toEqual([1, 1.25, 1.25, 1]);
+    expect(rest[1]!.props.scale).toBe(1.2);
+    expect(rest[0]!.children[0]!.children.map((key) => key.props.value)).toEqual([1, 1.2, 1.2, 1]);
     expect(rest[2]!.children).toEqual([{ tag: "effect", props: { type: "grayscale", value: 1 }, children: [] }]);
 
     // A grade colours that same picture, and only it: the words over it keep their colours.
@@ -779,23 +779,34 @@ describe("the post's effects", () => {
   });
 
   it("starts and ends every move at rest, and the preview poses the picture as the project keys it", () => {
-    for (const kind of ["zoomIn", "slowZoom", "zoomBlur", "shake", "pulse", "flash"] as const) {
+    for (const kind of ["zoomIn", "slowZoom", "zoomBlur", "pulse", "flash"] as const) {
       const tracks = visualTracks(kind, "strong", 1.3);
       for (const [track, keys] of Object.entries({ ...tracks.moves, ...(tracks.blur ? { blur: tracks.blur } : {}), ...(tracks.flash ? { flash: tracks.flash } : {}) })) {
         const rest = track === "scale" ? 1 : 0;
-        expect(keys.at(-1), `${kind} ${track}`).toMatchObject({ time: 1.3, value: kind === "slowZoom" ? 1.2 : rest });
+        expect(keys.at(-1), `${kind} ${track}`).toMatchObject({ time: 1.3, value: kind === "slowZoom" ? 1.3 : rest });
         if (kind !== "flash" && kind !== "pulse") expect(keys[0]!.value, `${kind} ${track}`).toBe(rest);
       }
     }
     const visuals = [visual("zoomIn", 2, 4), visual("shake", 3, 4)];
     expect(visualPose(visuals, 1.99)).toBeNull();
-    expect(visualPose(visuals, 2.5)!.moves).toEqual([{ scale: 1.25, x: 0, y: 0, rotation: 0 }]);
+    expect(visualPose(visuals, 2.5)!.moves).toEqual([{ scale: 1.2, x: 0, y: 0, rotation: 0 }]);
     // Both up: the zoom, then the shake over it, as the layers stack.
     const both = visualPose(visuals, 3.5)!.moves;
     expect(both).toHaveLength(2);
-    expect(both[1]!.scale).toBe(1.07);
+    expect(both[1]!.scale).toBe(1.14);
+    // Never so far that the punch in stops hiding the frame's edges, on an odd length too.
+    for (const strength of ["subtle", "medium", "strong"] as const) {
+      const { scale, moves } = visualTracks("shake", strength, 1.313);
+      for (const [track, side] of [["x", 1080], ["y", 1920]] as const) {
+        const turned = (Math.max(...moves.rotation!.map((key) => Math.abs(key.value))) * Math.PI) / 180;
+        const across = track === "x" ? 1920 : 1080;
+        const reach = Math.max(...moves[track]!.map((key) => Math.abs(key.value))) + (Math.sin(turned) * across * scale!) / 2;
+        expect(reach, `${strength} ${track}`).toBeLessThan((side * (scale! - 1)) / 2);
+        expect(moves[track]!.at(-1)!.time).toBeLessThanOrEqual(1.313);
+      }
+    }
     expect(visualPose(visuals, 4)).toBeNull();
-    expect(visualPose([visual("flash", 0, 0.5)], 2 / 30)!.flash).toBeCloseTo(0.8);
+    expect(visualPose([visual("flash", 0, 0.6)], 1 / 30)!.flash).toBeCloseTo(0.8, 2);
   });
 
   it("veils only the gameplay in white on a kill's first frames, under the cams and words, and fades it out in a quarter second", () => {

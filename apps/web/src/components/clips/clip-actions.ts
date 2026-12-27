@@ -12,7 +12,7 @@ import { clipExportSettings } from "@/components/sidebar-right/inspector/export-
 import { bakedPng, pictureMotion, pictureStyleOf } from "@/lib/clip-pictures";
 import { soundStretch } from "@/lib/clip-audio";
 import { clipEffects, isSpoken } from "@/lib/clip-sound-effects";
-import { soundFxFile, type SoundFxId } from "@/lib/sound-fx";
+import { soundFxFile } from "@/lib/sound-fx";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 import { chatBoxBand, chatLookOf, chatMotion, chatPlaces, chatStackSpans, clipChats, drawChat, paintChatBox, type ClipChatLook } from "@/lib/clip-chat-messages";
 import { clipLength } from "@/lib/clip-cuts";
@@ -175,7 +175,6 @@ async function clipImageFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["
 /** The clip's sound effects as files for its project, on the post's clock; one file per sound. */
 async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions["effects"]>> {
   const files = new Map<string, Promise<File>>();
-  const made = (sound: SoundFxId) => Promise.resolve(soundFxFile(sound));
   const own = (id: string, voice: boolean) =>
     uploadedFile(id).catch(() => {
       throw new Error(voice ? t("A voiceover on this clip isn't on this device any more. Make it again in the Audio tab.") : t("A sound effect on this clip isn't on this device any more. Add it again in the Audio tab."));
@@ -184,7 +183,7 @@ async function clipEffectFiles(clip: ClipEdit): Promise<NonNullable<PostOptions[
   return Promise.all(
     clipEffects(clip).map(async ({ effect, start, end }) => {
       const voice = isSpoken(effect) || effect.id === "hook-voice" || /^(text|caption)-voice:/.test(effect.id);
-      const file = await ("sound" in effect ? fileOf(`fx:${effect.sound}`, () => made(effect.sound)) : fileOf(effect.file, () => own(effect.file, voice)));
+      const file = await ("sound" in effect ? fileOf(`fx:${effect.sound}`, () => soundFxFile(effect.sound)) : fileOf(effect.file, () => own(effect.file, voice)));
       return { file, start, end, volume: effect.volume, ...(voice ? { name: t("Voiceover") } : {}), ...(effect.from ? { sourceIn: effect.from } : {}) };
     }),
   );

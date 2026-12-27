@@ -17,7 +17,9 @@ import {
 	FrameRate,
 	Geometry,
 	Keyframe as KeyframeTrait,
+	findGeometryAsset,
 	getActiveEntity,
+	getEntityTree,
 	getParentNode,
 	getSourceFrameAt,
 	getTimelineOrigin,
@@ -37,19 +39,23 @@ import {
 
 import {
 	AUTO_ZOOM_NAME,
+	AUTO_ZOOM_SCALES,
 	DEFAULT_AUTO_ZOOM,
 	autoZoomTarget,
-	coversPicture,
 	frameOf,
 	layersOver,
-	pivotOf,
+	pivotOn,
 	siblingBefore,
 	slotOf,
+	wholeAim,
+	type Aim,
+	type AimAt,
 	type AutoZoomOptions,
-	type ZoomStrength,
 } from './auto-zoom';
+import { aimAt, aimOfLayer, aimedAt } from './aim';
 import { clipsInStep } from './clips-in-step';
 import { getDocumentEditor } from './editor';
+import { footageIn } from './footage';
 import { findKeyframeTrack } from './keyframes';
 import { openScene } from './new-scene';
 import { authoredTime, editTime } from './timing';
@@ -58,9 +64,12 @@ import type { AnimatableProperty, Easing } from '@plan.video/jsx';
 import type { Entity, World } from 'koota';
 
 export type EffectKind =
-	| 'zoomIn' | 'slowZoom' | 'autoZoom' | 'zoomBlur' | 'shake' | 'handheld' | 'pulse' | 'slowMotion'
+	| 'zoomIn' | 'zoomOut' | 'fullFace' | 'brightHit' | 'blurHit' | 'slowZoom' | 'autoZoom' | 'zoomBlur' | 'shake' | 'handheld' | 'pulse' | 'slowMotion'
 	| 'flash' | 'fade' | 'glitch' | 'blur'
 	| 'rgbSplit' | 'glow' | 'lightLeak' | 'vignette' | 'blackWhite' | 'bars' | 'motionBlur';
+
+/** No longer offered, but still in videos that have them. */
+export const RETIRED_EFFECTS = ['zoomBlur', 'handheld', 'pulse', 'glitch', 'lightLeak'] as const satisfies readonly EffectKind[];
 
 export type Strength = 'subtle' | 'medium' | 'strong';
 export type Tempo = 'slow' | 'normal' | 'fast';
@@ -68,10 +77,14 @@ export type Tempo = 'slow' | 'normal' | 'fast';
 type Span = number | 'clip';
 
 export interface EffectOptions {
-	zoomIn: { strength: Strength; motion: 'snap' | 'smooth'; length: number };
-	slowZoom: { direction: 'in' | 'out'; strength: Strength; length: number | 'clip' };
+	zoomIn: { on: AimAt; strength: Strength; motion: 'quick' | 'smooth' | 'snap'; length: number };
+	zoomOut: { on: AimAt; strength: Strength; length: number };
+	fullFace: { motion: 'snap' | 'quick'; length: number };
+	slowZoom: { on: AimAt; direction: 'in' | 'out'; strength: Strength; length: number | 'clip' };
 	autoZoom: AutoZoomOptions;
-	shake: { strength: Strength; length: number };
+	shake: { on: AimAt; strength: Strength; length: number };
+	brightHit: { on: AimAt; strength: Strength };
+	blurHit: { on: AimAt; strength: Strength };
 	flash: { color: 'white' | 'black'; length: number };
 	blur: { direction: 'in' | 'out'; strength: Strength; length: number };
 	slowMotion: { speed: number; length: number; ramp: 'snap' | 'smooth' };
@@ -90,11 +103,15 @@ export interface EffectOptions {
 }
 
 export const DEFAULT_EFFECTS: EffectOptions = {
-	zoomIn: { strength: 'medium', motion: 'smooth', length: 2 },
-	slowZoom: { direction: 'in', strength: 'medium', length: 'clip' },
+	zoomIn: { on: 'all', strength: 'medium', motion: 'quick', length: 2 },
+	zoomOut: { on: 'all', strength: 'medium', length: 0.8 },
+	fullFace: { motion: 'snap', length: 2 },
+	slowZoom: { on: 'face', direction: 'in', strength: 'medium', length: 3 },
 	autoZoom: { ...DEFAULT_AUTO_ZOOM },
-	shake: { strength: 'medium', length: 1 },
-	flash: { color: 'white', length: 0.5 },
+	shake: { on: 'game', strength: 'medium', length: 1 },
+	brightHit: { on: 'game', strength: 'medium' },
+	blurHit: { on: 'all', strength: 'medium' },
+	flash: { color: 'white', length: 0.6 },
 	blur: { direction: 'in', strength: 'medium', length: 1 },
 	slowMotion: { speed: 0.5, length: 2, ramp: 'smooth' },
 	bars: { size: 'medium', length: 'scene' },
@@ -116,9 +133,13 @@ export const [effectDefaults, setEffectDefaults] = createStore<EffectOptions>(st
 /** `effectOf` recognises effects by these timeline names. */
 export const EFFECT_NAMES: Record<Exclude<EffectKind, 'slowMotion'>, string> = {
 	zoomIn: 'Zoom in',
+	zoomOut: 'Zoom out',
+	fullFace: 'Full face',
 	slowZoom: 'Slow zoom',
 	autoZoom: AUTO_ZOOM_NAME,
 	shake: 'Shake',
+	brightHit: 'Bright hit',
+	blurHit: 'Blur hit',
 	flash: 'Flash',
 	blur: 'Blur',
 	bars: 'Cinematic bars',
@@ -135,15 +156,44 @@ export const EFFECT_NAMES: Record<Exclude<EffectKind, 'slowMotion'>, string> = {
 	motionBlur: 'Motion blur',
 };
 
-const ZOOM_SCALES: Record<Strength, number> = { subtle: 1.12, medium: 1.25, strong: 1.45 };
-const SLOW_ZOOM_SCALES: Record<Strength, number> = { subtle: 1.06, medium: 1.12, strong: 1.2 };
-/** Must match engine/auto-zoom's scales. */
-const AUTO_ZOOM_SCALES: Record<ZoomStrength, number> = { subtle: 1.1, medium: 1.2, strong: 1.35 };
-/** `move` is a share of the short side; `scale` zooms in enough to hide the edges. */
-const SHAKES: Record<Strength, { move: number; turn: number; scale: number }> = {
-	subtle: { move: 0.008, turn: 0.4, scale: 1.04 },
-	medium: { move: 0.016, turn: 0.8, scale: 1.07 },
-	strong: { move: 0.03, turn: 1.5, scale: 1.12 },
+/** A zoom is named after what it zooms; one from before there was a choice is called what `EFFECT_NAMES` says. */
+const ZOOM_NAMES: Record<AimAt, string> = { face: 'Face zoom', game: 'Game zoom', all: 'Punch in' };
+
+const ZOOM_SCALES: Record<AimAt, Record<Strength, number>> = {
+	face: { subtle: 1.15, medium: 1.25, strong: 1.5 },
+	game: { subtle: 1.25, medium: 1.4, strong: 1.9 },
+	all: { subtle: 1.1, medium: 1.2, strong: 1.42 },
+};
+const ZOOM_OUT_SCALES: Record<Strength, number> = { subtle: 1.2, medium: 1.35, strong: 2 };
+const SLOW_ZOOM_SCALES: Record<AimAt, Record<Strength, number>> = {
+	face: { subtle: 1.2, medium: 1.4, strong: 1.6 },
+	game: { subtle: 1.15, medium: 1.3, strong: 1.5 },
+	all: { subtle: 1.08, medium: 1.15, strong: 1.3 },
+};
+/** In thirtieths of a second. */
+type Ramp = { frames: number; easing: Easing };
+const QUICK: Ramp = { frames: 4, easing: 'cubicBezier(0.06,0,0.64,1)' };
+/** Further to go, so it winds up as well. */
+const QUICK_FAR: Ramp = { frames: 6, easing: 'cubicBezier(0.51,0,0.49,1)' };
+const QUICK_BACK: Ramp = { frames: 5, easing: 'cubicBezier(0.54,0,0.31,1)' };
+const SMOOTH: Ramp = { frames: 15, easing: 'cubicBezier(0.32,0.22,0.19,0.82)' };
+const SMOOTH_BACK: Ramp = { frames: 12, easing: 'cubicBezier(0.45,0.02,0.16,0.95)' };
+const PULL_OUT: Easing = 'cubicBezier(0.45,0.02,0.16,0.95)';
+/** A 180° shutter, open only while the camera moves: over a hold it would blur the footage itself. */
+const SHUTTER = 0.5;
+/** Each thirtieth of a second of a hit. */
+const BRIGHT_HIT = [1.1, 1.62, 1.74, 1.61, 1.41, 1.23, 1.06, 1];
+const BRIGHT_GLOW = [2, 12, 14, 11, 8, 4, 0, 0];
+const BLUR_HIT_BLUR = [1, 0.4, 0.12, 0];
+const BLUR_HIT_LIGHT = [1.37, 1.3, 1.2, 1.12, 1.05, 1.02, 1];
+const BRIGHT_HITS: Record<Strength, number> = { subtle: 0.55, medium: 1, strong: 1.5 };
+/** Blur radius on a frame whose short side is 1080. */
+const BLUR_HITS: Record<Strength, number> = { subtle: 9, medium: 18, strong: 30 };
+/** `x` and `y` are shares of what shakes, mostly up and down as a hit does; `scale` is the punch that hides the edges. */
+const SHAKES: Record<Strength, { x: number; y: number; turn: number; scale: number }> = {
+	subtle: { x: 0.004, y: 0.011, turn: 0.15, scale: 1.08 },
+	medium: { x: 0.008, y: 0.021, turn: 0.35, scale: 1.14 },
+	strong: { x: 0.016, y: 0.03, turn: 0.6, scale: 1.22 },
 };
 /** Blur radius on a frame whose short side is 1080. */
 const BLURS: Record<Strength, number> = { subtle: 8, medium: 18, strong: 36 };
@@ -174,19 +224,19 @@ const MOTION_BLURS: Record<Strength, number> = { subtle: 0.25, medium: 0.5, stro
 const LEAKS: Record<'warm' | 'pink', [string, string]> = { warm: ['#FF8A3D', '#FF4D6D'], pink: ['#FF5C8A', '#9D5CFF'] };
 const LEAK_NAMES: Record<'warm' | 'pink', string> = { warm: 'Warm light', pink: 'Pink light' };
 export const SLOW_SPEEDS = [0.25, 0.5, 0.75];
-const RAMP = 0.35;
 const BAR_RAMP = 0.5;
 /** In seconds of footage. */
 const SPEED_RAMP = 0.3;
 
-export type EffectFailure = 'no-clip' | 'no-scene' | 'no-video' | 'too-short';
+export type EffectFailure = 'no-face' | 'no-clip' | 'no-scene' | 'no-video' | 'too-short';
 export type EffectResult = { ok: true; entity: Entity } | { ok: false; reason: EffectFailure };
 
 export type FoundEffect = {
 	[K in EffectKind]: { kind: K; entity: Entity; options: EffectOptions[K] };
 }[EffectKind];
 
-type Place = { start: number; anchor: Entity | undefined };
+/** Without an `anchor` it goes where a new one would. */
+type Place = { start: number; anchor?: Entity | undefined };
 
 /** Auto zoom listens to the clip first, so it has its own `addAutoZoom`. */
 export function addEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: World, kind: K, chosen?: EffectOptions[K]): EffectResult {
@@ -207,10 +257,10 @@ export function addEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: Worl
 		default: {
 			const host = selectedHost(world);
 			if (host && isLook(kind)) return addLook(world, host, kind, options as never);
-			if (host) return drawLayer(world, kind, options as never, host, undefined, 'inside');
-			const target = autoZoomTarget(world);
-			if (!target) return { ok: false, reason: 'no-clip' };
-			return drawLayer(world, kind, options as never, slotOf(target), undefined, coversPicture(world, target) ? 'all' : 'clip');
+			if (host) return drawLayer(world, kind, options as never, { ...wholeAim(world, host), scope: 'inside' });
+			const aim = aimAt(world, kind === 'fullFace' ? 'face' : ((options as { on?: AimAt }).on ?? 'all'));
+			if (!aim) return { ok: false, reason: 'no-clip' };
+			return drawLayer(world, kind, options as never, aim);
 		}
 	}
 }
@@ -235,11 +285,12 @@ export function updateEffect<K extends Exclude<EffectKind, 'autoZoom'>>(world: W
 	}
 
 	const host = hostOf(entity);
-	const clip = host ?? siblingBefore(entity);
-	if (!clip) return { ok: false, reason: 'no-clip' };
-	const reach: Reach = host ? 'inside' : entity.has(AdjustsAll) ? 'all' : 'clip';
+	const on = (options as { on?: AimAt }).on;
+	const moved = !host && on !== undefined && on !== aimedAt(entity);
+	const aim: LayerAim | null = host ? { ...wholeAim(world, host), scope: 'inside' } : aimOfLayer(world, entity, moved ? on : undefined);
+	if (!aim) return { ok: false, reason: 'no-clip' };
 	editor.remove(entity);
-	return drawLayer(world, found.kind as LayerKind, options as never, host ?? slotOf(clip), place, reach);
+	return drawLayer(world, found.kind as LayerKind, options as never, aim, moved ? { start: place.start } : place);
 }
 
 /** Adds a layer that every clip beneath it takes the effects of, for as long as it lasts. */
@@ -265,7 +316,7 @@ export function addAdjustmentLayer(world: World): EffectResult {
 
 const ADJUSTMENT_SECONDS = 5;
 
-const EFFECT_LABELS = new Set<unknown>(Object.values(EFFECT_NAMES));
+const EFFECT_LABELS = new Set<unknown>([...Object.values(EFFECT_NAMES), ...Object.values(ZOOM_NAMES)]);
 
 /** An adjustment layer for everything beneath it that is not itself one of the effects here. */
 function isHost(entity: Entity): boolean {
@@ -286,11 +337,11 @@ function addLook<K extends LookKind>(world: World, host: Entity, kind: K, option
 	const computed = store(world, Computed);
 	const short = Math.min(computed.width[host.id()] || 1920, computed.height[host.id()] || 1080);
 	const table = kind === 'glow' ? GLOWS : RGB_SPLITS;
-	const amount = kind === 'blackWhite' ? 1 : Math.max(1, Math.round((table[(options as EffectOptions['glow']).strength] * short) / 1080));
+	const amount = Math.max(1, Math.round((table[(options as EffectOptions['glow']).strength] * short) / 1080));
 
 	const editor = getDocumentEditor(world);
-	const [effect] = editor.insertElement(host, () => <Effect type={kind === 'blackWhite' ? 'grayscale' : kind} value={amount} />);
-	if (!effect) return { ok: false, reason: 'no-clip' };
+	const effects = editor.insertElement(host, () => (kind === 'blackWhite' ? drained() : <Effect type={kind} value={amount} />));
+	if (!effects.length) return { ok: false, reason: 'no-clip' };
 	editor.select(host);
 	return { ok: true, entity: host };
 }
@@ -346,42 +397,44 @@ function overlayRoom(world: World, place: Place | undefined, host: Entity | null
 	return { parent: host, width, height, start, end: to, origin: computed.origin[host.id()] ?? 0 };
 }
 
-type LayerKind = 'zoomIn' | 'slowZoom' | 'shake' | 'blur' | 'zoomBlur' | 'handheld' | 'pulse' | 'glitch' | 'rgbSplit' | 'glow' | 'blackWhite' | 'motionBlur';
+type LayerKind = Exclude<EffectKind, OverlayKind | 'autoZoom' | 'slowMotion'>;
 
-/**
- * `all`: on everything beneath, up to and with `slot`. `inside`: `slot` is an adjustment layer and the effect goes in it,
- * timed against it, so it moves and ends with it.
- */
-type Reach = 'clip' | 'all' | 'inside';
+/** `inside`: `slot` is an adjustment layer and the effect goes in it, timed against it, so it moves and ends with it. */
+type LayerAim = Omit<Aim, 'scope'> & { scope: Aim['scope'] | 'inside' };
 
-function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], slot: Entity, place?: Place, reach: Reach = 'clip'): EffectResult {
-	const inside = reach === 'inside';
+function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOptions[K], aim: LayerAim, place?: Place): EffectResult {
+	const { slot, scope, spill, box, point, middle } = aim;
+	const inside = scope === 'inside';
 	const parent = inside ? slot : getParentNode(slot);
 	if (!parent) return { ok: false, reason: 'no-clip' };
+	if (kind === 'fullFace' && aim.at !== 'face') return { ok: false, reason: 'no-face' };
 
 	const fps = fpsOf(world);
 	const computed = store(world, Computed);
 	const clipStart = computed.start[slot.id()] ?? 0;
 	const clipEnd = computed.end[slot.id()] ?? 0;
 	const toEnd = ('length' in options && options.length === 'clip') || (kind === 'blur' && (options as EffectOptions['blur']).direction === 'out');
-	const length = toEnd ? clipEnd - clipStart : Math.round((options.length as number) * fps);
+	const lasts = kind === 'brightHit' ? BRIGHT_HIT.length / 30 : kind === 'blurHit' ? BLUR_HIT_LIGHT.length / 30 : ((options as { length: number }).length);
+	const length = toEnd ? clipEnd - clipStart : Math.round(lasts * fps);
 	// In an adjustment layer, an effect for the whole of it covers the whole of it.
 	const at = place?.start ?? (inside && toEnd ? clipStart : playheadOf(world));
 	const [start, end] = windowAt(at, clipStart, clipEnd, length, toEnd);
 	if (end - start < 2) return { ok: false, reason: 'too-short' };
 
 	const seconds = (end - start) / fps;
-	const pivot = reach === 'all' ? frameOf(world, parent) : pivotOf(world, slot, parent);
-	const short = Math.min(pivot.width, pivot.height);
+	const short = shortSide(world, parent);
 	const origin = computed.origin[parent.id()] ?? 0;
-	const props = {
-		name: EFFECT_NAMES[kind],
-		...(reach === 'all' ? { scope: 'all' as const } : {}),
+	const px = (radius: number) => (radius * short) / 1080;
+	/** The layer turns and scales about `pivot`. */
+	const layerProps = (pivot = point) => ({
+		name: kind === 'zoomIn' ? ZOOM_NAMES[aim.at] : EFFECT_NAMES[kind],
+		...(scope === 'all' ? { scope } : {}),
+		...(spill ? { spill } : {}),
 		start: round((start - origin) / fps),
 		end: round((end - origin) / fps),
-		width: pivot.width,
-		height: pivot.height,
-	};
+		...pivotOn(pivot),
+	});
+	const props = layerProps();
 
 	const editor = getDocumentEditor(world);
 	const [layer] = editor.insertElement(
@@ -390,42 +443,98 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 			switch (kind) {
 				case 'zoomIn': {
 					const { strength, motion } = options as EffectOptions['zoomIn'];
-					const scale = ZOOM_SCALES[strength];
+					const scale = ZOOM_SCALES[aim.at][strength];
 					// A snap is a punch-in cut: the layer's window is the zoom.
 					if (motion === 'snap') return <AdjustmentLayer {...props} scale={scale} />;
-					const ramp = Math.min(RAMP, seconds / 3);
+					const ways = ramps(seconds, motion === 'smooth' ? SMOOTH : scale > 1.35 ? QUICK_FAR : QUICK, motion === 'smooth' ? SMOOTH_BACK : QUICK_BACK);
 					return (
 						<AdjustmentLayer {...props}>
-							<Track property="scale" keys={[[0, 1, 'easeInOut'], [ramp, scale], [seconds - ramp, scale, 'easeInOut'], [seconds, 1]]} />
+							<Track property="scale" keys={ways.keys(1, scale)} />
+							<Shutter moves={ways.moves} fps={fps} />
+						</AdjustmentLayer>
+					);
+				}
+				case 'zoomOut': {
+					const scale = ZOOM_OUT_SCALES[(options as EffectOptions['zoomOut']).strength];
+					return (
+						<AdjustmentLayer {...props}>
+							<Track property="scale" keys={[[0, scale, PULL_OUT], [seconds, 1]]} />
+							<Effect type="motionBlur" value={SHUTTER} />
+						</AdjustmentLayer>
+					);
+				}
+				case 'fullFace': {
+					const { motion } = options as EffectOptions['fullFace'];
+					const frame = frameOf(world, parent);
+					const scale = round(coverScale(box, aim.radius ?? 0, frame));
+					const x = Math.round(frame.width / 2 - middle.x);
+					const y = Math.round(frame.height / 2 - middle.y);
+					const centred = layerProps(middle);
+					if (motion === 'snap') return <AdjustmentLayer {...centred} scale={scale} x={x} y={y} />;
+					const ways = ramps(seconds, QUICK_FAR, QUICK_FAR);
+					return (
+						<AdjustmentLayer {...centred}>
+							<Track property="scale" keys={ways.keys(1, scale)} />
+							<Track property="x" keys={ways.keys(0, x)} />
+							<Track property="y" keys={ways.keys(0, y)} />
+							<Shutter moves={ways.moves} fps={fps} />
 						</AdjustmentLayer>
 					);
 				}
 				case 'slowZoom': {
 					const { direction, strength } = options as EffectOptions['slowZoom'];
-					const scale = SLOW_ZOOM_SCALES[strength];
+					const scale = SLOW_ZOOM_SCALES[aim.at][strength];
 					const [from, to] = direction === 'in' ? [1, scale] : [scale, 1];
 					return (
 						<AdjustmentLayer {...props}>
-							<Track property="scale" keys={[[0, from, 'easeInOut'], [seconds, to]]} />
+							<Track property="scale" keys={[[0, from, 'linear'], [seconds, to]]} />
 						</AdjustmentLayer>
 					);
 				}
 				case 'shake': {
-					const shake = SHAKES[(options as EffectOptions['shake']).strength];
-					const keys = shakeKeys(seconds, fps, shake.move * short, shake.turn);
-					const zoomIn = Math.min(2 / fps, seconds / 4);
+					const { scale, x, y, turn } = SHAKES[(options as EffectOptions['shake']).strength];
+					const keys = shakeKeys(seconds, x * box.width, y * box.height, turn);
 					return (
-						<AdjustmentLayer {...props}>
-							<Track property="scale" keys={[[0, 1], [zoomIn, shake.scale], [seconds - zoomIn, shake.scale], [seconds, 1]]} />
+						<AdjustmentLayer {...layerProps(middle)} scale={scale}>
 							<Track property="x" keys={keys.x} />
 							<Track property="y" keys={keys.y} />
 							<Track property="rotation" keys={keys.rotation} />
+							<Effect type="motionBlur" value={SHUTTER} />
+						</AdjustmentLayer>
+					);
+				}
+				case 'brightHit': {
+					const share = BRIGHT_HITS[(options as EffectOptions['brightHit']).strength];
+					const light = BRIGHT_HIT.map((value) => round(1 + (value - 1) * share));
+					return (
+						<AdjustmentLayer {...props}>
+							<Effect type="brightness" value={light[0]!}>
+								<Track property="value" keys={thirtieths(light)} />
+							</Effect>
+							<Effect type="glow" value={0}>
+								<Track property="value" keys={thirtieths(BRIGHT_GLOW.map((value) => round(px(value * share))))} />
+							</Effect>
+						</AdjustmentLayer>
+					);
+				}
+				case 'blurHit': {
+					const amount = px(BLUR_HITS[(options as EffectOptions['blurHit']).strength]);
+					const blur = BLUR_HIT_BLUR.map((share) => round(amount * share));
+					return (
+						<AdjustmentLayer {...layerProps(middle)}>
+							<Track property="scale" keys={thirtieths(blur.map((radius) => round(1 + (radius * 4.4) / Math.min(box.width, box.height))))} />
+							<Effect type="blur" value={blur[0]!}>
+								<Track property="value" keys={thirtieths(blur)} />
+							</Effect>
+							<Effect type="brightness" value={BLUR_HIT_LIGHT[0]!}>
+								<Track property="value" keys={thirtieths(BLUR_HIT_LIGHT)} />
+							</Effect>
 						</AdjustmentLayer>
 					);
 				}
 				case 'blur': {
 					const { direction, strength, length: ramp } = options as EffectOptions['blur'];
-					const amount = Math.round((BLURS[strength] * short) / 1080);
+					const amount = Math.round(px(BLURS[strength]));
 					const span = Math.min(ramp, seconds);
 					const keys: TrackKey[] = direction === 'in'
 						? [[0, amount, 'easeOut'], [span, 0]]
@@ -440,7 +549,7 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 				}
 				case 'zoomBlur': {
 					const { scale, blur } = ZOOM_BLURS[(options as EffectOptions['zoomBlur']).strength];
-					const amount = Math.round((blur * short) / 1080);
+					const amount = Math.round(px(blur));
 					const peak = seconds * 0.45;
 					return (
 						<AdjustmentLayer {...props}>
@@ -471,7 +580,7 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 					);
 				}
 				case 'glitch': {
-					const amount = Math.round((GLITCHES[(options as EffectOptions['glitch']).strength] * short) / 1080);
+					const amount = Math.round(px(GLITCHES[(options as EffectOptions['glitch']).strength]));
 					const keys = glitchKeys(seconds, fps, amount);
 					return (
 						<AdjustmentLayer {...props} scale={1.03}>
@@ -485,7 +594,7 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 				case 'rgbSplit':
 				case 'glow': {
 					const table = kind === 'glow' ? GLOWS : RGB_SPLITS;
-					const amount = Math.max(1, Math.round((table[(options as EffectOptions['glow']).strength] * short) / 1080));
+					const amount = Math.max(1, Math.round(px(table[(options as EffectOptions['glow']).strength])));
 					return (
 						<AdjustmentLayer {...props}>
 							<Effect type={kind} value={amount} />
@@ -495,7 +604,7 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 				case 'blackWhite':
 					return (
 						<AdjustmentLayer {...props}>
-							<Effect type="grayscale" value={1} />
+							{drained()}
 						</AdjustmentLayer>
 					);
 				case 'motionBlur':
@@ -506,41 +615,94 @@ function drawLayer<K extends LayerKind>(world: World, kind: K, options: EffectOp
 					);
 			}
 		},
-		place ? place.anchor : inside ? undefined : layerAnchor(slot),
+		place && 'anchor' in place ? place.anchor : inside ? undefined : layerAnchor(slot),
 	);
 	if (!layer) return { ok: false, reason: 'no-clip' };
 
-	// Expanded so the keyframes show on the timeline; inside an adjustment layer, so the effect shows in it.
-	const still = (kind === 'zoomIn' && (options as EffectOptions['zoomIn']).motion === 'snap') || kind === 'rgbSplit' || kind === 'glow' || kind === 'blackWhite' || kind === 'motionBlur';
-	if (inside) {
-		if (!slot.has(Expanded)) editor.editProperty(slot, 'expanded', true);
-	} else if (!still) editor.editProperty(layer, 'expanded', true);
+	// So that the effect shows in the adjustment layer it went in.
+	if (inside && !slot.has(Expanded)) editor.editProperty(slot, 'expanded', true);
 	editor.select(layer);
 	return { ok: true, entity: layer };
 }
+
+type Sides = { width: number; height: number };
+
+/** How much larger a box with round corners has to be for none of them to show in `frame`. */
+function coverScale(box: Sides, radius: number, frame: Sides): number {
+	const cover = Math.max(frame.width / box.width, frame.height / box.height);
+	const r = Math.min(radius, box.width / 2, box.height / 2);
+	/** How far the frame's corner is from the middle of the box's round one, over its radius. */
+	const past = (scale: number) => Math.hypot(Math.max(0, frame.width / scale / 2 - box.width / 2 + r), Math.max(0, frame.height / scale / 2 - box.height / 2 + r)) - r;
+	if (r <= 0 || past(cover) <= 0) return cover;
+	let [low, high] = [cover, cover * 2];
+	for (let step = 0; step < 20; step++) {
+		const middle = (low + high) / 2;
+		if (past(middle) > 0) low = middle;
+		else high = middle;
+	}
+	return high;
+}
+
+/** Radii are measured on it. */
+function shortSide(world: World, parent: Entity): number {
+	const { width, height } = frameOf(world, parent);
+	return Math.min(width, height);
+}
+
+/** Black and white with the contrast of film: grey alone looks washed out. */
+const drained = () => [
+	<Effect type="grayscale" value={1} />,
+	<Effect type="contrast" value={1.15} />,
+	<Effect type="brightness" value={0.98} />,
+];
+
+/** The shutter, open during `moves` and shut between them. */
+function Shutter(props: { moves: [from: number, to: number][]; fps: number }) {
+	const frame = 1 / props.fps;
+	const keys = props.moves.flatMap(([from, to], index): TrackKey[] => [
+		...(index > 0 ? [[from - frame, 0, 'linear'] as TrackKey] : []),
+		[from, SHUTTER, 'linear'],
+		[to, SHUTTER, 'linear'],
+		...(index < props.moves.length - 1 ? [[to + frame, 0, 'linear'] as TrackKey] : []),
+	]);
+	return (
+		<Effect type="motionBlur" value={SHUTTER}>
+			<Track property="value" keys={dedupe(keys)} />
+		</Effect>
+	);
+}
+
+/** There, a hold, and back, over `seconds`. */
+function ramps(seconds: number, there: Ramp, back: Ramp) {
+	const to = Math.min(there.frames / 30, seconds / 3);
+	const from = seconds - Math.min(back.frames / 30, seconds / 3);
+	return {
+		moves: [[0, to], [from, seconds]] as [number, number][],
+		keys: (rest: number, away: number): TrackKey[] => [[0, rest, there.easing], [to, away, 'linear'], [from, away, back.easing], [seconds, rest]],
+	};
+}
+
+const thirtieths = (values: number[]): TrackKey[] => values.map((value, index) => [index / 30, value, 'linear']);
 
 function layerAnchor(slot: Entity): Entity | undefined {
 	const siblings = getParentNode(slot)?.get(Cache)?.children ?? [];
 	return siblings[siblings.indexOf(slot) + layersOver(slot).length + 1];
 }
 
-/** Fixed seed so the same shake comes out each time. */
-function shakeKeys(seconds: number, fps: number, move: number, turn: number) {
-	const step = Math.max(1, Math.round(fps / 15)) / fps;
+/** Up and down every thirtieth of a second, dying down over its second half. A fixed seed, so it comes out the same each time. */
+function shakeKeys(seconds: number, sideways: number, upright: number, turn: number) {
 	const random = seeded(7);
 	const x: TrackKey[] = [];
 	const y: TrackKey[] = [];
 	const rotation: TrackKey[] = [];
-	for (let time = 0; time < seconds; time += step) {
-		const progress = time / seconds;
-		const envelope = progress < 0.2 ? 1 : Math.pow(1 - (progress - 0.2) / 0.8, 1.5);
-		x.push([time, Math.round((random() * 2 - 1) * move * envelope * 10) / 10, 'easeInOut']);
-		y.push([time, Math.round((random() * 2 - 1) * move * envelope * 10) / 10, 'easeInOut']);
-		rotation.push([time, Math.round((random() * 2 - 1) * turn * envelope * 100) / 100, 'easeInOut']);
+	const frames = Math.round(seconds * 30);
+	for (let frame = 0; frame <= frames; frame++) {
+		const left = 1 - 0.75 * Math.max(0, (frame / frames - 0.5) * 2);
+		const side = frame % 2 ? 1 : -1;
+		x.push([frame / 30, round((random() * 2 - 1) * sideways * left), 'linear']);
+		y.push([frame / 30, round(side * (0.55 + 0.45 * random()) * upright * left), 'linear']);
+		rotation.push([frame / 30, round((random() * 2 - 1) * turn * left), 'linear']);
 	}
-	x.push([seconds, 0]);
-	y.push([seconds, 0]);
-	rotation.push([seconds, 0]);
 	return { x, y, rotation };
 }
 
@@ -623,7 +785,9 @@ function drawFlash(world: World, options: EffectOptions['flash'], place?: Place,
 	const fps = fpsOf(world);
 	const { width, height, start, origin } = room;
 	const seconds = options.length;
-	const peak = Math.min(2 / fps, seconds / 4);
+	/** A camera's flash: half white, all white, then a haze that thins out. */
+	const haze = (share: number): TrackKey => [seconds * share, share === 1 ? 0 : round((1 - share) ** 1.9), 'linear'];
+	const first = Math.min(1 / 30, seconds / 8);
 
 	const editor = getDocumentEditor(world);
 	const [flash] = editor.insertElement(
@@ -640,14 +804,13 @@ function drawFlash(world: World, options: EffectOptions['flash'], place?: Place,
 				fill={options.color === 'white' ? '#FFFFFF' : '#000000'}
 				opacity={0}
 			>
-				<Track property="opacity" keys={[[0, 0], [peak, 1, 'easeOut'], [seconds, 0]]} />
+				<Track property="opacity" keys={[[0, 0.5, 'linear'], [first, 1, 'linear'], ...[0.15, 0.3, 0.45, 0.6, 0.8, 1].map(haze)]} />
 			</Rect>
 		),
-		place?.anchor,
+		place ? place.anchor : underWords(world, room.parent),
 	);
 	if (!flash) return { ok: false, reason: 'no-scene' };
 
-	editor.editProperty(flash, 'expanded', true);
 	editor.select(flash);
 	return { ok: true, entity: flash };
 }
@@ -803,12 +966,23 @@ function drawVignette(world: World, options: EffectOptions['vignette'], place?: 
 				</RadialGradientPaint>
 			</Rect>
 		),
-		place?.anchor,
+		place ? place.anchor : underWords(world, room.parent),
 	);
 	if (!vignette) return { ok: false, reason: 'no-scene' };
 
 	editor.select(vignette);
 	return { ok: true, entity: vignette };
+}
+
+/** Over the footage, the layers on it and the lines between its parts, but under the words and pictures that lie on them. */
+function underWords(world: World, parent: Entity): Entity | undefined {
+	const footage = new Set(footageIn(world, parent).map(({ entity }) => entity));
+	const rows = parent.get(Cache)?.children ?? [];
+	let last = rows.findLastIndex((row) => getEntityTree(world, row).some((entity) => footage.has(entity)));
+	if (last < 0) return undefined;
+	const goesWith = (row: Entity | undefined) => !!row && (isAdjustmentLayer(row) || (isShape(row) && !findGeometryAsset(world, row)));
+	while (goesWith(rows[last + 1])) last++;
+	return rows[last + 1];
 }
 
 /** In the scene's frames; an empty scene gets five seconds. */
@@ -933,8 +1107,9 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 		const span = (): number | 'clip' =>
 			clip !== null && Math.abs((computed.end[entity.id()] ?? 0) - (computed.end[slotOf(clip).id()] ?? 0)) <= 1 ? 'clip' : length;
 		const parent = getParentNode(entity);
-		const box = entity.has(AdjustsAll) && parent ? frameOf(world, parent) : clip ? pivotOf(world, slotOf(clip), getParentNode(slotOf(clip)) ?? clip) : null;
-		const short = box ? Math.min(box.width, box.height) : 1080;
+		const short = parent ? shortSide(world, parent) : 1080;
+		const on = aimedAt(entity);
+		const fixed = Number(authoredElement(entity)?.props.scale ?? 1);
 		/** The first effect's value, or its keys' highest, back on a frame whose short side is 1080. */
 		const effectAmount = (keyed: boolean) => {
 			const effect = (entity.get(Cache)?.effects ?? [])[0];
@@ -943,18 +1118,36 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 			return (value * 1080) / short;
 		};
 		switch (name) {
-			case EFFECT_NAMES.zoomIn: {
-				const fixed = Number(authoredElement(entity)?.props.scale ?? 1);
-				const scale = scales.length > 0 ? Math.max(...scales) : fixed;
-				return { kind: 'zoomIn', entity, options: { strength: nearest(ZOOM_SCALES, scale), motion: scales.length > 0 ? 'smooth' : 'snap', length } };
+			case EFFECT_NAMES.zoomIn:
+			case ZOOM_NAMES.face:
+			case ZOOM_NAMES.game:
+			case ZOOM_NAMES.all: {
+				const times = trackTimes(world, entity, 'scale');
+				const quick = times.length > 1 && (times[1]! - times[0]!) / fps < 0.25;
+				return {
+					kind: 'zoomIn',
+					entity,
+					options: { on, strength: nearest(ZOOM_SCALES[on], Math.max(fixed, ...scales)), motion: scales.length === 0 ? 'snap' : quick ? 'quick' : 'smooth', length },
+				};
 			}
+			case EFFECT_NAMES.zoomOut:
+				return { kind: 'zoomOut', entity, options: { on, strength: nearest(ZOOM_OUT_SCALES, Math.max(1, ...scales)), length } };
+			case EFFECT_NAMES.fullFace:
+				return { kind: 'fullFace', entity, options: { motion: scales.length > 0 ? 'quick' : 'snap', length } };
+			case EFFECT_NAMES.brightHit: {
+				const effect = (entity.get(Cache)?.effects ?? [])[0];
+				const peak = effect ? Math.max(1, ...trackValues(world, effect, 'value')) : 1;
+				return { kind: 'brightHit', entity, options: { on, strength: nearest(BRIGHT_HITS, (peak - 1) / (Math.max(...BRIGHT_HIT) - 1)) } };
+			}
+			case EFFECT_NAMES.blurHit:
+				return { kind: 'blurHit', entity, options: { on, strength: nearest(BLUR_HITS, effectAmount(true)) } };
 			case EFFECT_NAMES.slowZoom: {
 				const first = scales[0] ?? 1;
 				const last = scales[scales.length - 1] ?? 1;
 				return {
 					kind: 'slowZoom',
 					entity,
-					options: { direction: last >= first ? 'in' : 'out', strength: nearest(SLOW_ZOOM_SCALES, Math.max(first, last)), length: span() },
+					options: { on, direction: last >= first ? 'in' : 'out', strength: nearest(SLOW_ZOOM_SCALES[on], Math.max(first, last)), length: span() },
 				};
 			}
 			case EFFECT_NAMES.zoomBlur: {
@@ -992,13 +1185,13 @@ export function effectOf(world: World, entity: Entity | undefined): FoundEffect 
 				return {
 					kind: 'autoZoom',
 					entity,
-					options: { ...effectDefaults.autoZoom, strength: nearest(AUTO_ZOOM_SCALES, Math.max(1, ...scales)), motion: snap ? 'snap' : 'smooth' },
+					options: { ...effectDefaults.autoZoom, on, strength: nearest(AUTO_ZOOM_SCALES, Math.max(1, ...scales)), motion: snap ? 'snap' : 'smooth' },
 				};
 			}
 			case EFFECT_NAMES.shake: {
-				const scale = Math.max(1, ...scales);
+				const scale = Math.max(fixed, ...scales);
 				const strength = (Object.keys(SHAKES) as Strength[]).reduce((best, key) => (Math.abs(SHAKES[key].scale - scale) < Math.abs(SHAKES[best].scale - scale) ? key : best));
-				return { kind: 'shake', entity, options: { strength, length } };
+				return { kind: 'shake', entity, options: { on, strength, length } };
 			}
 			case EFFECT_NAMES.blur: {
 				const effect = (entity.get(Cache)?.effects ?? [])[0];

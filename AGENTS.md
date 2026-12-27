@@ -88,5 +88,5 @@ Before you push or deploy a change people would notice (a `feat`, a `perf`, or a
 
 - Plans, research notes, audits and scratch files. Keep working material outside the checkout.
 - Keys, tokens and passwords. Secrets live in env files that git ignores. Anything with the `VITE_` prefix ends up in the browser.
-- plan.video's own website. If `apps/web/site/` exists, it's a separate private repository: the app never imports it (it reaches it only through `apps/web/src/lib/site.ts`), and its changes are committed inside that folder.
+- plan.video's own website. If `apps/web/site/` exists, it's a separate private repository: the app never imports it (it reaches it only through `apps/web/src/lib/site.ts`, and `sound-fx.ts` beside it for some sounds), and its changes are committed inside that folder.
 - Clip Studio's stream reading and clip finding. If `services/clips/` exists, it's a separate private repository (the `clips` service, and `agent/moments.mjs`, the moment picking the agent service runs). Public code reaches it only through `apps/web/clips-server.ts`, `apps/web/agent-server.ts` and `services/agent/clip-moments.mjs`, and must work without it. Commit its changes inside that folder.

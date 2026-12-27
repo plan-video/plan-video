@@ -29,6 +29,9 @@ export const AdjustmentLayer = trait();
 // On an adjustment layer: it acts on every sibling beneath it, not only the nearest.
 export const AdjustsAll = trait();
 
+// On an adjustment layer: whether what it moves is drawn over the pictures beside it, or kept to its own box.
+export const Spill = trait({ value: 'front' as 'front' | 'clip' });
+
 // Tag marking an entity as a mask. Masks are ChildOf their target;
 // Cache.masks on the target is derived from IsMask + ChildOf queries.
 export const IsMask = trait();

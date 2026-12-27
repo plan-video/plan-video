@@ -14,7 +14,7 @@ import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type 
 
 import { clipCuts, clipLength, toBroadcast, toClipTime } from "@/lib/clip-cuts";
 import { LANE_OF, clipLanes, laneItems, type LaneId, type LaneItem } from "@/lib/clip-lanes";
-import { effectLabel, effectPlays, isVoiceover } from "@/lib/clip-sound-effects";
+import { effectLabel, effectPlays, effectSeconds, isVoiceover } from "@/lib/clip-sound-effects";
 import { FREE_PICTURE_LENGTH, FREE_PICTURE_SECONDS, clock, musicSeconds, pictureLength, type ClipEdit } from "@/lib/clip-studio";
 import { TEXT_LENGTH } from "@/lib/clip-texts";
 import { clipTagOf, tagWords } from "@/lib/clip-tag";
@@ -365,13 +365,13 @@ export function ClipLanes(props: ClipLanesProps) {
         const start = toClipTime(clip, effect.at);
         const plays = effectPlays(effect);
         let next: { at: number; from?: number; length?: number };
-        if (side === "end") next = { at: effect.at, from: effect.from, length: round(Math.min(effect.seconds - into, Math.max(SHORTEST_SOUND, time - start)), 0.01) };
+        if (side === "end") next = { at: effect.at, from: effect.from, length: round(Math.min(effectSeconds(effect) - into, Math.max(SHORTEST_SOUND, time - start)), 0.01) };
         else {
           const moved = round(Math.min(plays - SHORTEST_SOUND, Math.max(-into, -start, time - start)), 0.01);
           next = { at: toBroadcast(clip, start + moved), from: round(into + moved, 0.01), length: round(plays - moved, 0.01) };
         }
         const { from: _from, length: _length, ...rest } = effect;
-        const whole = (next.length ?? Infinity) >= effect.seconds - (next.from ?? 0) - 0.01;
+        const whole = (next.length ?? Infinity) >= effectSeconds(effect) - (next.from ?? 0) - 0.01;
         const trimmed = { ...rest, at: next.at, ...(next.from ? { from: next.from } : {}), ...(whole ? {} : { length: next.length }) };
         clip.effects = clip.effects?.map((entry) => (entry.id === effect.id ? trimmed : entry));
       }

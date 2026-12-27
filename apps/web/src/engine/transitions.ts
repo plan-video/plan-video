@@ -42,7 +42,28 @@ import type { TransitionType as TransitionName } from '@plan.video/jsx';
 
 export const TRANSITION_DRAG_TYPE = 'application/x-planvideo-transition';
 
-export const TRANSITION_SECONDS = 0.5;
+const TRANSITION_SECONDS = 0.5;
+
+/** Between two clips, as long as streamers' own editors make them. */
+const LENGTHS: Partial<Record<TransitionName, number>> = {
+	flash: 0.4,
+	filmBurn: 0.3,
+	glowZoom: 0.8,
+	bloom: 0.4,
+	pushLeft: 0.15,
+	pushUp: 0.15,
+	whip: 0.7,
+	snap: 0.4,
+	zoomIn: 0.6,
+	zoomOut: 0.6,
+	crossZoom: 0.6,
+};
+
+/** A clip's own start or end has only the one half of it. */
+export function transitionSeconds(name: TransitionName, spot?: Spot): number {
+	const seconds = LENGTHS[name] ?? TRANSITION_SECONDS;
+	return LENGTHS[name] && spot && !spot.partner ? Math.max(0.15, seconds / 2) : seconds;
+}
 
 export type ClipEdge = 'in' | 'out';
 
@@ -194,7 +215,7 @@ function fittedSeconds(world: World, spot: Spot, seconds: number): number {
 	const fps = world.get(FrameRate)?.value ?? 30;
 	const length = (clip: Entity) => framesToSeconds((computed.end[clip.id()] ?? 0) - (computed.start[clip.id()] ?? 0), fps);
 	const room = spot.partner ? Math.min(length(spot.clip), length(spot.partner)) : length(spot.clip) / 2;
-	return Math.max(0.1, Math.round(Math.min(seconds, room) * 10) / 10);
+	return Math.max(0.1, Math.round(Math.min(seconds, room) * 20) / 20);
 }
 
 /** Written whole: the document reads a setting left out as the style's own. */
@@ -237,12 +258,12 @@ export function setTransitionFinish(world: World, spots: Spot[], change: { [Key 
 	}
 }
 
-/** Keeps each spot's length. One synchronous burst of edits, so one step to undo. */
+/** A length that was changed by hand stays. One synchronous burst of edits, so one step to undo. */
 export function applyTransition(world: World, spots: Spot[], name: TransitionName): number {
-	const fps = world.get(FrameRate)?.value ?? 30;
 	for (const spot of spots) {
-		const current = spotTransition(spot);
-		writeTransition(world, spot, name, current ? framesToSeconds(current.duration, fps) : TRANSITION_SECONDS);
+		const current = spotSpec(world, spot);
+		const own = !current || Math.abs(current.seconds - fittedSeconds(world, spot, transitionSeconds(current.name, spot))) < 0.02;
+		writeTransition(world, spot, name, own ? transitionSeconds(name, spot) : current.seconds);
 	}
 	return spots.length;
 }

@@ -9,7 +9,7 @@ import { msg } from "@/lib/i18n";
 import { renderChatMessage, type ChatPlatform } from "@/lib/live-chat";
 import { LAYOUT_HEIGHT, LAYOUT_WIDTH } from "@/lib/stream-layouts";
 
-import type { SoundFxId } from "@/lib/sound-fx";
+import { soundFx, type SavedSoundFxId, type SoundFxId } from "@/lib/sound-fx";
 
 import type { PictureIn, PictureLoop, PictureMotion, PictureOut } from "@/lib/post-builder";
 
@@ -31,7 +31,7 @@ export type ClipChatLook = {
   seconds: number;
   comeIn: ChatIn;
   loop: PictureLoop;
-  sound: SoundFxId | null;
+  sound: SavedSoundFxId | null;
   volume: number;
   style: ChatStyle;
   box: { x: number; y: number };
@@ -73,7 +73,7 @@ export const CHAT_LOOPS: { id: PictureLoop; label: string }[] = [
 ];
 
 /** The sounds that fit a message popping up. */
-export const CHAT_SOUNDS: SoundFxId[] = ["pop", "bubble", "notification", "ding", "click", "swipe", "whoosh", "typing"];
+export const CHAT_SOUNDS: SoundFxId[] = ["pop", "notification", "ding", "click", "typing", "swipe", "whoosh", "cash"];
 
 export const CHAT_SECONDS = { least: 1, most: 8, boxMost: 20 };
 
@@ -124,6 +124,7 @@ const round = (value: number) => Math.round(value * 1000) / 1000;
 
 export const chatLookOf = (clip: { chatLook?: Partial<ClipChatLook> }): ClipChatLook => {
   const look = { ...CHAT_LOOK, ...clip.chatLook };
+  if (look.sound) look.sound = soundFx(look.sound).id;
   return CHAT_STYLES.some((style) => style.id === look.style) ? look : { ...look, style: CHAT_LOOK.style };
 };
 

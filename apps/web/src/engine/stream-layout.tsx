@@ -9,9 +9,11 @@ import { Effect as EffectElement, Rect } from '@plan.video/reconciler';
 import {
 	Computed,
 	Constraint,
+	CornerRadius,
 	Effect,
 	EffectType,
 	FrameRate,
+	Hidden,
 	MediaCrop,
 	Muted,
 	Name,
@@ -223,6 +225,24 @@ export function sceneLayout(world: World, scene: Entity): WorkflowLayout | null 
 	const video = largest(videoClips(world, scene).filter((clip) => !clip.has(Muted)));
 	const drawn = video && drawnIn(world, scene, video)?.drawn;
 	return drawn && drawn.id !== saved?.id ? { id: drawn.id, crops: drawn.crops } : saved;
+}
+
+/** `box` is where it shows on the scene's frame, its corners rounded by `radius`; `crop` the part of the video in it. */
+export type LayoutPart = { clip: Entity; box: Box; radius: number; crop: Box };
+
+/** The face and the game of the layout on screen at `frame`, the playhead by default; null without both. */
+export function layoutParts(world: World, frame?: number): { face: LayoutPart; game: LayoutPart } | null {
+	const scene = getActiveEntity(world);
+	if (!scene || !isScene(scene)) return null;
+	const now = frame ?? scene.get(Computed)?.localTime ?? 0;
+	const clips = videoClips(world, scene).filter((clip) => {
+		const computed = clip.get(Computed);
+		return !clip.has(Hidden) && !!computed && now >= computed.start && now < computed.end;
+	});
+	const video = largest(clips.filter((clip) => !clip.has(Muted))) ?? largest(clips);
+	const laid = video && drawnIn(world, scene, video, now);
+	const { face, game } = laid?.parts ?? {};
+	return face && game ? { face, game } : null;
 }
 
 /** Puts the scene's video in a saved layout, its camera and game framed for this video. False when there's none to lay out. */
@@ -735,12 +755,11 @@ function inPlace(group: Entity): boolean {
 }
 
 /** The layout `video` is in with the copies made of it, and the clip that's its gameplay, or its first person when there's none. */
-function drawnIn(world: World, scene: Entity, video: Entity): { drawn: LayoutTarget['drawn']; game: Entity } | null {
+function drawnIn(world: World, scene: Entity, video: Entity, now = scene.get(Computed)?.localTime ?? 0): { drawn: LayoutTarget['drawn']; game: Entity; parts: { face?: LayoutPart; game?: LayoutPart } } | null {
 	const asset = findGeometryAsset(world, video);
 	const frame = scene.get(Size);
 	if (!asset || !('width' in asset) || !frame?.width || Math.abs(frame.width / frame.height - LAYOUT_WIDTH / LAYOUT_HEIGHT) > 0.01) return null;
 	const span = video.get(Computed);
-	const now = scene.get(Computed)?.localTime ?? 0;
 	const at = span && (now < span.start || now >= span.end) ? span.start : now;
 	const clips = videoClips(world, scene).filter((clip) => {
 		const computed = clip.get(Computed);
@@ -750,7 +769,13 @@ function drawnIn(world: World, scene: Entity, video: Entity): { drawn: LayoutTar
 	if (pieces.some((piece) => !piece)) return null;
 	const match = matchLayout(pieces as LaidPiece[], asset, world.get(ProjectConfig)?.layoutOf(scene)?.id);
 	const main = match && (match.crops.gameplay ?? match.crops.facecam);
-	return match && { drawn: match, game: clips[pieces.findIndex((piece) => piece!.crop === main)]! };
+	const part = (crop: Box | undefined): LayoutPart | undefined => {
+		const clip = crop && clips[pieces.findIndex((piece) => piece!.crop === crop)];
+		if (!clip) return undefined;
+		const rounded = getEntityChildren(world, clip).find((child) => isMask(child) && isRect(child)) ?? clip;
+		return { clip, box: shownBox(world, clip), radius: rounded.get(CornerRadius)?.value ?? 0, crop };
+	};
+	return match && { drawn: match, game: clips[pieces.findIndex((piece) => piece!.crop === main)]!, parts: { face: part(match.crops.facecam), game: part(match.crops.gameplay) } };
 }
 
 /** A layer cut to its part by a crop, or by a mask as Clip Studio does; null when it's turned, scaled or in a group that is. */

@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The site lives in apps/web/site/, a repository of its own; without it `/` opens the dashboard.
-// Nothing in src/ imports the site's files: they reach the app only through this one entry (site/src/index.tsx).
+// Nothing in src/ imports the site's files: they reach the app only through this one entry (site/src/index.tsx), and its sounds through sound-fx.ts.
 
 import type { Component } from "solid-js";
 

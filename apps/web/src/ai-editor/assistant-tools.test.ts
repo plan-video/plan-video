@@ -29,7 +29,8 @@ const { Library, Root, createRuntimeWorld, getEntityChildren } = await import("@
 const { mount } = await import("@plan.video/reconciler");
 const { compositionBundle } = await import("@/projects/composition");
 const { getEditHistory } = await import("@/engine/history");
-const { DEFAULT_EFFECTS } = await import("@/engine/effects");
+const { DEFAULT_EFFECTS, RETIRED_EFFECTS } = await import("@/engine/effects");
+const { TRANSITION_GROUPS } = await import("@/components/sidebar-right/inspector/transition-types");
 const { HOOK_CAMERAS } = await import("@/engine/hook-camera");
 const { textStyles } = await import("@/engine/title-styles");
 const { CAPTION_TEMPLATES } = await import("@/lib/caption-templates");
@@ -71,7 +72,8 @@ describe("what the model is offered", () => {
     expect(choices("add_social_sticker", "style")).toEqual(SOCIAL_STICKERS.map((sticker) => sticker.id));
     expect(offered.find((entry) => entry.name === "add_social_sticker")!.input_schema.properties!.networks!.items!.enum).toEqual(STICKER_NETWORKS.map((network) => network.id));
     expect(choices("set_hook_camera", "move")).toEqual([...HOOK_CAMERAS.map((camera) => camera.id), "none"]);
-    expect([...choices("add_effect", "kind"), "autoZoom"].sort()).toEqual(Object.keys(DEFAULT_EFFECTS).sort());
+    expect([...choices("add_effect", "kind"), "autoZoom"].sort()).toEqual(Object.keys(DEFAULT_EFFECTS).filter((kind) => !RETIRED_EFFECTS.includes(kind as never)).sort());
+    expect(choices("set_transitions", "type")).toEqual([...TRANSITION_GROUPS.flatMap((group) => group.options.map((option) => option.name)), "none"]);
   });
 });
 

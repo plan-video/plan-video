@@ -222,10 +222,16 @@ export function computeGroupBounds(world: World, entity: Entity): void {
 }
 
 const adjusting = new WeakMap<World, Map<number, Entity[]>>();
+const resting = new WeakMap<World, Map<number, Mat2D>>();
 
 /** Bottom first, as the transform system last found them. */
 export function adjustingLayers(world: World, entity: Entity): readonly Entity[] {
 	return adjusting.get(world)?.get(entity.id()) ?? [];
+}
+
+/** `entity`'s own transform, before any adjustment layer moved it. */
+export function restingTransform(world: World, entity: Entity): Mat2D | null {
+	return resting.get(world)?.get(entity.id()) ?? null;
 }
 
 function adjustLayers(world: World, adjust: Entity): void {
@@ -276,6 +282,7 @@ function adjustLayers(world: World, adjust: Entity): void {
 			d: localStore.d[tid], e: localStore.e[tid], f: localStore.f[tid],
 		};
 
+		if (!acting) resting.get(world)?.set(tid, clipLocal);
 		const composed = multiply2D(adjustLocal, clipLocal);
 		localStore.a[tid] = composed.a;
 		localStore.b[tid] = composed.b;
@@ -359,6 +366,7 @@ export function transformSystem(world: World): void {
 	}
 
 	adjusting.set(world, new Map());
+	resting.set(world, new Map());
 	// Bottom first, so stacked layers compose and filter in the order they sit.
 	const layers = [...world.query(AdjustmentLayer)].map((adjust) => ({ adjust, key: stackKey(adjust) }));
 	layers.sort((a, b) => a.key[0]! - b.key[0]! || a.key[1]! - b.key[1]! || a.key[2]! - b.key[2]!);

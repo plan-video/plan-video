@@ -9,7 +9,7 @@ import type { EffectKind } from "@/engine/effects";
 import "./effect-preview.css";
 
 /** Seconds into each 2.4s loop (effect-preview.css) where the still shows the effect. */
-const STILLS: Record<EffectKind, number> = {
+const STILLS: Partial<Record<EffectKind, number>> = {
   zoomIn: 0.2,
   slowZoom: 0,
   autoZoom: 0.1,
@@ -36,7 +36,7 @@ const SPLITS: EffectKind[] = ["glitch", "rgbSplit"];
 
 export function EffectPreview(props: { kind: EffectKind }) {
   return (
-    <div class="fx" data-kind={props.kind} style={{ "--still": `-${STILLS[props.kind]}s` }}>
+    <div class="fx" data-kind={props.kind} style={{ "--still": `-${STILLS[props.kind] ?? 0}s` }}>
       {/* A split draws the shot as its three colours, screened back together. */}
       <Switch fallback={<div class="fx-shot" />}>
         <Match when={SPLITS.includes(props.kind)}>

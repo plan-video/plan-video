@@ -64,10 +64,14 @@ function record(paint: (painter: Parameters<typeof drawTransitionCut>[0]) => voi
 		beginPath() {},
 		rect() {},
 		clip() {},
+		translate() {},
+		rotate() {},
+		scale() {},
 		fillRect() {
 			marks.push({ kind: 'fill', alpha: ctx.globalAlpha });
 		},
 		createRadialGradient: () => ({ addColorStop() {} }),
+		createLinearGradient: () => ({ addColorStop() {} }),
 	};
 	paint({
 		ctx: ctx as unknown as CanvasRenderingContext2D,
@@ -78,7 +82,10 @@ function record(paint: (painter: Parameters<typeof drawTransitionCut>[0]) => voi
 	return marks;
 }
 
-const isPlain = (pose: TransitionPose) =>
+const isPlain = (pose: TransitionPose): boolean =>
+	(!pose.trail || isPlain(pose.trail)) &&
+	Math.abs((pose.contrast ?? 1) - 1) < 1e-3 &&
+	Math.abs((pose.saturate ?? 1) - 1) < 1e-3 &&
 	Math.abs(pose.dx ?? 0) < 0.5 &&
 	Math.abs(pose.dy ?? 0) < 0.5 &&
 	Math.abs((pose.scale ?? 1) - 1) < 1e-3 &&

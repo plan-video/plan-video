@@ -14,6 +14,8 @@ import { glowFilter, rgbSplitFilter } from './svg-filter';
 import type { Entity, World } from 'koota';
 
 const EPSILON = 1e-4;
+/** 1 is as it was; brightness past it overexposes. */
+const MOST_GAIN = 4;
 
 /** Null if hidden or no-op. */
 export function effectFilter(world: World, sub: Entity): string | null {
@@ -27,11 +29,11 @@ export function effectFilter(world: World, sub: Entity): string | null {
 		return clamped > EPSILON ? `blur(${clamped * getPreviewScale(world)}px)` : null;
 	}
 	if (type === EffectType.BRIGHTNESS) {
-		const clamped = Math.min(1, Math.max(0, value));
+		const clamped = Math.min(MOST_GAIN, Math.max(0, value));
 		return Math.abs(clamped - 1) > EPSILON ? `brightness(${clamped})` : null;
 	}
 	if (type === EffectType.CONTRAST) {
-		const clamped = Math.min(1, Math.max(0, value));
+		const clamped = Math.min(MOST_GAIN, Math.max(0, value));
 		return Math.abs(clamped - 1) > EPSILON ? `contrast(${clamped})` : null;
 	}
 	if (type === EffectType.GRAYSCALE) {
@@ -46,7 +48,7 @@ export function effectFilter(world: World, sub: Entity): string | null {
 		return clamped > EPSILON ? `invert(${clamped})` : null;
 	}
 	if (type === EffectType.SATURATE) {
-		const clamped = Math.min(1, Math.max(0, value));
+		const clamped = Math.min(MOST_GAIN, Math.max(0, value));
 		return Math.abs(clamped - 1) > EPSILON ? `saturate(${clamped})` : null;
 	}
 	if (type === EffectType.SEPIA) {

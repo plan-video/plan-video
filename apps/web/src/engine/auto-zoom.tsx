@@ -18,6 +18,7 @@ import {
 	Paint,
 	PaintType,
 	Selected,
+	Spill,
 	getActiveEntity,
 	getAsset,
 	getAssetFile,
@@ -39,6 +40,7 @@ import { extractSpeechWav } from '@/lib/clip-audio';
 import { evenPunchIns, findPunchIns, mergePunchIns, type PunchIn } from '@/lib/punch-ins';
 
 import { getDocumentEditor } from './editor';
+import { clipsInStep } from './clips-in-step';
 import { clipAtPlayhead } from './transitions';
 
 import type { Easing } from '@plan.video/jsx';
@@ -54,14 +56,31 @@ export interface AutoZoomOptions {
 	strength: ZoomStrength;
 	frequency: ZoomFrequency;
 	motion: ZoomMotion;
+	/** What it zooms, where a layout has both; the face when left out. */
+	on?: AimAt;
 }
+
+export type AimAt = 'face' | 'game' | 'all';
+
+/** What an effect acts on, and the points of the frame it closes in on and turns about. */
+export type Aim = {
+	at: AimAt;
+	slot: Entity;
+	scope: 'clip' | 'all';
+	spill?: 'front' | 'clip';
+	/** Where it shows, and how round its corners are. */
+	box: { x: number; y: number; width: number; height: number };
+	radius?: number;
+	point: { x: number; y: number };
+	middle: { x: number; y: number };
+};
 
 export const DEFAULT_AUTO_ZOOM: AutoZoomOptions = { strength: 'medium', frequency: 'normal', motion: 'snap' };
 
-const SCALES: Record<ZoomStrength, number> = { subtle: 1.1, medium: 1.2, strong: 1.35 };
+export const AUTO_ZOOM_SCALES: Record<ZoomStrength, number> = { subtle: 1.1, medium: 1.2, strong: 1.35 };
 /** Seconds. */
 const GAPS: Record<ZoomFrequency, number> = { fewer: 6, normal: 3.5, more: 2 };
-const SMOOTH_RAMP = 0.35;
+const SMOOTH_RAMP = 0.2;
 
 export type AutoZoomResult =
 	| { ok: true; layer: Entity; count: number; followedVoice: boolean }
@@ -71,7 +90,8 @@ export function autoZoomTarget(world: World): Entity | null {
 	for (const entity of world.query(Selected)) {
 		if (isScene(entity)) continue;
 		if (isAdjustmentLayer(entity)) {
-			const below = siblingBefore(entity);
+			// One on a part of a layout was for that part alone: the next may be for another.
+			const below = entity.has(Spill) ? null : siblingBefore(entity);
 			if (below) return below;
 			continue;
 		}
@@ -86,7 +106,7 @@ export function autoZoomTarget(world: World): Entity | null {
  * like a facecam and its gameplay, or all of those are picked, or a layer over them all is.
  */
 export function coversPicture(world: World, target: Entity): boolean {
-	const picked = [...world.query(Selected, Or(Geometry, Group, AdjustmentLayerTrait))].filter((entity) => !isScene(entity));
+	const picked = [...world.query(Selected, Or(Geometry, Group, AdjustmentLayerTrait))].filter((entity) => !isScene(entity) && !entity.has(Spill));
 	if (picked.length === 1) return isAdjustmentLayer(picked[0]!) && picked[0]!.has(AdjustsAll);
 
 	const slot = slotOf(target);
@@ -105,23 +125,22 @@ export function coversPicture(world: World, target: Entity): boolean {
 }
 
 /** With no voice to follow, the zooms keep a steady beat instead. */
-export async function addAutoZoom(world: World, target: Entity, options: AutoZoomOptions, whole = false): Promise<AutoZoomResult> {
-	const slot = slotOf(target);
+export async function addAutoZoom(world: World, target: Entity, options: AutoZoomOptions, aim = clipAim(world, target), replacing?: Entity): Promise<AutoZoomResult> {
+	const { slot } = aim;
 	const computed = store(world, Computed);
 	const start = computed.start[slot.id()] ?? 0;
 	const end = computed.end[slot.id()] ?? 0;
 	if (end <= start) return { ok: false, reason: 'no-clip' };
-	return drawAutoZoom(world, target, options, await voicePunchIns(world, slot, start, end, GAPS[options.frequency]), whole);
+	return drawAutoZoom(world, aim, options, await voicePunchIns(world, slot, start, end, GAPS[options.frequency]), replacing);
 }
 
 /** `heard`: where the voice lands, or null to zoom on a steady beat. */
-export function drawAutoZoom(world: World, target: Entity, options: AutoZoomOptions, heard: PunchIn[] | null, whole = false): AutoZoomResult {
-	const slot = slotOf(target);
+export function drawAutoZoom(world: World, { slot, scope, spill, point }: Aim, options: AutoZoomOptions, heard: PunchIn[] | null, replacing?: Entity): AutoZoomResult {
 	const parent = getParentNode(slot);
 	if (!parent) return { ok: false, reason: 'no-clip' };
 
 	// Adding again replaces an existing auto zoom layer over the clip.
-	const replacing = layersOver(slot).find((layer) => authoredElement(layer)?.props.name === AUTO_ZOOM_NAME);
+	replacing ??= layersOver(slot).find((layer) => authoredElement(layer)?.props.name === AUTO_ZOOM_NAME);
 
 	const fps = world.get(FrameRate)?.value || 30;
 	const computed = store(world, Computed);
@@ -136,10 +155,8 @@ export function drawAutoZoom(world: World, target: Entity, options: AutoZoomOpti
 		.filter((punch) => punch.end + ramp <= duration);
 	if (punches.length === 0) return { ok: false, reason: 'nothing-found' };
 
-	const keys = zoomKeyframes(punches, SCALES[options.strength], options.motion, ramp, fps);
+	const keys = zoomKeyframes(punches, AUTO_ZOOM_SCALES[options.strength], options.motion, ramp, fps);
 	const parentOrigin = computed.origin[parent.id()] ?? 0;
-	const all = whole || replacing?.has(AdjustsAll) === true;
-	const pivot = all ? frameOf(world, parent) : pivotOf(world, slot, parent);
 
 	const editor = getDocumentEditor(world);
 	if (replacing) editor.remove(replacing);
@@ -150,11 +167,11 @@ export function drawAutoZoom(world: World, target: Entity, options: AutoZoomOpti
 		() => (
 			<AdjustmentLayer
 				name={AUTO_ZOOM_NAME}
-				{...(all ? { scope: 'all' as const } : {})}
+				{...(scope === 'all' ? { scope } : {})}
+				{...(spill ? { spill } : {})}
 				start={round((start - parentOrigin) / fps)}
 				end={round((end - parentOrigin) / fps)}
-				width={pivot.width}
-				height={pivot.height}
+				{...pivotOn(point)}
 			>
 				<KeyframeTrack property="scale">
 					{keys.map((key) => <Keyframe time={key.time} value={key.value} easing={key.easing} />)}
@@ -171,7 +188,7 @@ export function drawAutoZoom(world: World, target: Entity, options: AutoZoomOpti
 }
 
 function zoomKeyframes(punches: PunchIn[], scale: number, motion: ZoomMotion, ramp: number, fps: number) {
-	const easing: Easing = motion === 'snap' ? 'linear' : 'easeInOut';
+	const easing: Easing = motion === 'snap' ? 'linear' : 'cubicBezier(0.51,0,0.49,1)';
 	const keys: { time: number; value: number; easing: Easing }[] = [];
 	const at = (time: number, value: number) => keys.push({ time: round(Math.round(time * fps) / fps), value, easing });
 
@@ -200,6 +217,11 @@ function zoomKeyframes(punches: PunchIn[], scale: number, motion: ZoomMotion, ra
 async function voicePunchIns(world: World, slot: Entity, start: number, end: number, gap: number): Promise<PunchIn[] | null> {
 	const scene = sceneOf(slot);
 	let clips = audibleClips(world, slot);
+	// A facecam cut from its gameplay is silent: the gameplay has the voice.
+	if (clips.length === 0) {
+		const pieces = getEntityTree(world, slot).filter((entity) => entity.has(Geometry));
+		clips = [...new Set(pieces.flatMap((piece) => clipsInStep(world, piece)).flatMap((clip) => audibleClips(world, clip)))];
+	}
 	if (clips.length === 0 && scene) {
 		const computed = store(world, Computed);
 		clips = audibleClips(world, scene).filter((clip) => clip.has(Audio)
@@ -308,8 +330,10 @@ function sceneOf(entity: Entity): Entity | null {
 	return current;
 }
 
-/** Never drawn; its middle is the zoom pivot, so it is sized to centre on the clip. */
-export function pivotOf(world: World, slot: Entity, parent: Entity): { width: number; height: number } {
+/** The size of a layer that turns and scales about `point`: its box is never drawn, only its middle counts. */
+export const pivotOn = (point: { x: number; y: number }) => ({ width: Math.max(1, Math.round(point.x * 2)), height: Math.max(1, Math.round(point.y * 2)) });
+
+function pivotOf(world: World, slot: Entity, parent: Entity): { width: number; height: number } {
 	const computed = store(world, Computed);
 	const id = slot.id();
 	const width = computed.width[id] ?? 0;
@@ -320,6 +344,19 @@ export function pivotOf(world: World, slot: Entity, parent: Entity): { width: nu
 		return { width: Math.round(centerX * 2), height: Math.round(centerY * 2) };
 	}
 	return frameOf(world, parent);
+}
+
+export function clipAim(world: World, target: Entity): Aim {
+	const slot = slotOf(target);
+	return aimOver(slot, 'clip', pivotOf(world, slot, getParentNode(slot) ?? slot));
+}
+
+/** Everything up to and with `slot`. */
+export const wholeAim = (world: World, slot: Entity): Aim => aimOver(slot, 'all', frameOf(world, getParentNode(slot) ?? slot));
+
+function aimOver(slot: Entity, scope: Aim['scope'], { width, height }: { width: number; height: number }): Aim {
+	const middle = { x: width / 2, y: height / 2 };
+	return { at: 'all', slot, scope, box: { x: 0, y: 0, width, height }, point: middle, middle };
 }
 
 export function frameOf(world: World, parent: Entity): { width: number; height: number } {

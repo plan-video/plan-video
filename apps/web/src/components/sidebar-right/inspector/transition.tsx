@@ -18,14 +18,13 @@ import { PanelSection } from "@/components/ui/panel-section";
 import { PresetGrid } from "@/components/ui/preset-tile";
 import { useOwnShots } from "@/engine/own-shots";
 import { TransitionTile } from "@/components/editor/shot-tile";
-import { useTrait, useWorld } from "@plan.video/koota-solid";
-import { FrameRate, framesToSeconds } from "@plan.video/runtime";
+import { useWorld } from "@plan.video/koota-solid";
 import { clipsInStep } from "@/engine/clips-in-step";
 import { useSettled } from "@/engine/hooks";
-import { clearTransition, requestTransitionEnd, spotAt, spotTransition, transitionEndRequest, writeTransition } from "@/engine/transitions";
+import { applyTransition, clearTransition, requestTransitionEnd, spotAt, spotTransition, transitionEndRequest } from "@/engine/transitions";
 import { t } from "@/lib/i18n";
 import { TransitionControls } from "./transition-controls";
-import { DEFAULT_TRANSITION_DURATION, TRANSITION_OPTIONS, transitionOption } from "./transition-types";
+import { TRANSITION_OPTIONS, transitionOption } from "./transition-types";
 
 import type { TransitionOption } from "./transition-types";
 import type { ClipEdge, Spot } from "@/engine/transitions";
@@ -69,7 +68,6 @@ export function TransitionSettings(props: TransitionSettingsProps) {
   let anchorRef!: HTMLDivElement;
 
   const [open, setOpen] = createSignal<ClipEdge | null>(null);
-  const frameRate = useTrait(world, FrameRate);
 
   createEffect(() => {
     const request = transitionEndRequest();
@@ -102,16 +100,11 @@ export function TransitionSettings(props: TransitionSettingsProps) {
     return edge ? ends[edge]() : null;
   });
   const option = createMemo(() => transitionOption(openEnd()?.type));
-  const duration = createMemo(() => framesToSeconds(openEnd()?.frames ?? 0, frameRate()?.value ?? 30));
 
   const handleTypeChange = (next: TransitionOption) => {
     const end = openEnd();
     if (!end || (end.type !== undefined && next.name === option().name)) return;
-    const seconds = duration();
-    for (const spot of together(end.spot, open()!)) {
-      if (end.type === undefined) writeTransition(world, spot, next.name, DEFAULT_TRANSITION_DURATION, {});
-      else writeTransition(world, spot, next.name, seconds);
-    }
+    applyTransition(world, together(end.spot, open()!), next.name);
   };
 
   const handleRemove = (edge: ClipEdge) => {

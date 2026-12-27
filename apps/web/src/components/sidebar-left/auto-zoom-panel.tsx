@@ -5,7 +5,8 @@
 import { toast } from "somoto";
 
 import { setSidebarTab } from "@/agent-chat";
-import { addAutoZoom, autoZoomTarget, coversPicture, type AutoZoomOptions } from "@/engine/auto-zoom";
+import { aimAt, aimOfLayer, aimedAt } from "@/engine/aim";
+import { addAutoZoom, type AutoZoomOptions } from "@/engine/auto-zoom";
 import { effectDefaults, setEffectDefaults } from "@/engine/effects";
 import { t } from "@/lib/i18n";
 
@@ -15,13 +16,14 @@ export function openAutoZoom() {
   setSidebarTab("animate");
 }
 
-export async function runAutoZoom(world: World, options: AutoZoomOptions = effectDefaults.autoZoom, target?: Entity | null) {
+export async function runAutoZoom(world: World, options: AutoZoomOptions = effectDefaults.autoZoom, layer?: Entity) {
   setEffectDefaults("autoZoom", { ...options });
-  const clip = target ?? autoZoomTarget(world);
-  if (!clip) return void toast(t("No clip to zoom"), { description: t("Select a video clip, or move the playhead over one.") });
+  const on = options.on ?? "face";
+  const aim = layer ? aimOfLayer(world, layer, on === aimedAt(layer) ? undefined : on) : aimAt(world, on);
+  if (!aim) return void toast(t("No clip to zoom"), { description: t("Select a video clip, or move the playhead over one.") });
 
   try {
-    const result = await addAutoZoom(world, clip, { ...options }, !target && coversPicture(world, clip));
+    const result = await addAutoZoom(world, aim.slot, { ...options }, aim, layer);
     if (result.ok) {
       toast.success(t("{count, plural, one {Added # punch-in} other {Added # punch-ins}}", { count: result.count }), {
         description: result.followedVoice ? undefined : t("No voice to follow, so they keep a steady beat."),

@@ -24,14 +24,18 @@ export const VISUAL_EFFECTS: { kind: VisualKind; label: string; summary: string;
   { kind: "zoomIn", label: msg("Zoom in"), summary: msg("Push in on a moment, then back out."), seconds: 1.5 },
   { kind: "punchIn", label: msg("Punch in"), summary: msg("Cut straight in close, then straight back out."), seconds: 1 },
   { kind: "slowZoom", label: msg("Slow zoom"), summary: msg("A slow push in that keeps the shot moving."), seconds: 4 },
-  { kind: "zoomBlur", label: msg("Zoom blur"), summary: msg("A fast zoom with motion blur, for a hit or a reveal."), seconds: 0.5 },
   { kind: "shake", label: msg("Shake"), summary: msg("Shake the shot on a hit, a drop or a punchline."), seconds: 1 },
-  { kind: "pulse", label: msg("Pulse"), summary: msg("Bump the shot in time with the beat."), seconds: 2 },
-  { kind: "flash", label: msg("Flash"), summary: msg("A white flash, on a beat or a cut."), seconds: 0.5 },
+  { kind: "flash", label: msg("Flash"), summary: msg("A white flash, on a beat or a cut."), seconds: 0.6 },
   { kind: "blackWhite", label: msg("Black and white"), summary: msg("Take the colour out of the shot."), seconds: 2 },
 ];
 
-export const visualEffectInfo = (kind: VisualKind) => VISUAL_EFFECTS.find((entry) => entry.kind === kind) ?? VISUAL_EFFECTS[0]!;
+// No longer offered, but still played and named on the clips that have one.
+const RETIRED_VISUALS: typeof VISUAL_EFFECTS = [
+  { kind: "zoomBlur", label: msg("Zoom blur"), summary: msg("A fast zoom with motion blur, for a hit or a reveal."), seconds: 0.5 },
+  { kind: "pulse", label: msg("Pulse"), summary: msg("Bump the shot in time with the beat."), seconds: 2 },
+];
+
+export const visualEffectInfo = (kind: VisualKind) => [...VISUAL_EFFECTS, ...RETIRED_VISUALS].find((entry) => entry.kind === kind) ?? VISUAL_EFFECTS[0]!;
 
 /** Whether its strength can be picked. */
 export const hasStrength = (kind: VisualKind) => kind !== "blackWhite";
@@ -50,15 +54,15 @@ export const EDITOR_EFFECT_NAMES: Record<Exclude<VisualKind, "punchIn">, string>
   killFlash: "Kill flash",
 };
 
-// The editor's own amounts, so its inspector reads the same strength back.
-const ZOOM_SCALES: Record<VisualStrength, number> = { subtle: 1.12, medium: 1.25, strong: 1.45 };
-const SLOW_ZOOM_SCALES: Record<VisualStrength, number> = { subtle: 1.06, medium: 1.12, strong: 1.2 };
+// The editor's own amounts (engine/effects.tsx), so its inspector reads the same strength back.
+const ZOOM_SCALES: Record<VisualStrength, number> = { subtle: 1.1, medium: 1.2, strong: 1.42 };
+const SLOW_ZOOM_SCALES: Record<VisualStrength, number> = { subtle: 1.08, medium: 1.15, strong: 1.3 };
 const ZOOM_BLURS: Record<VisualStrength, { scale: number; blur: number }> = { subtle: { scale: 1.12, blur: 6 }, medium: { scale: 1.25, blur: 12 }, strong: { scale: 1.45, blur: 22 } };
-/** `move` is a share of the frame's width; `scale` zooms in enough to hide the edges. */
-const SHAKES: Record<VisualStrength, { move: number; turn: number; scale: number }> = {
-  subtle: { move: 0.008, turn: 0.4, scale: 1.04 },
-  medium: { move: 0.016, turn: 0.8, scale: 1.07 },
-  strong: { move: 0.03, turn: 1.5, scale: 1.12 },
+/** `x` and `y` are shares of the frame, mostly up and down as a hit does; `scale` is the punch that hides the edges. */
+const SHAKES: Record<VisualStrength, { x: number; y: number; turn: number; scale: number }> = {
+  subtle: { x: 0.004, y: 0.011, turn: 0.15, scale: 1.08 },
+  medium: { x: 0.008, y: 0.021, turn: 0.35, scale: 1.14 },
+  strong: { x: 0.016, y: 0.03, turn: 0.6, scale: 1.22 },
 };
 const PULSES: Record<VisualStrength, number> = { subtle: 1.04, medium: 1.08, strong: 1.14 };
 const FLASHES: Record<VisualStrength, number> = { subtle: 0.5, medium: 0.8, strong: 1 };
@@ -67,15 +71,14 @@ const PULSE_EVERY = 0.5;
 const KILL_FLASH_OPACITY = 0.5;
 const KILL_FLASH_HOLD = 0.05;
 export const KILL_FLASH_SECONDS = 0.27;
-const RAMP = 0.35;
-/** Two frames at 30 fps: a flash's rise and a shake's step. */
-const BEAT = 2 / 30;
-const FRAME_WIDTH = 1080;
+/** A zoom goes in and comes back this fast. */
+const QUICK = { seconds: 4 / 30, easing: "cubicBezier(0.06,0,0.64,1)" };
+const QUICK_BACK = { seconds: 5 / 30, easing: "cubicBezier(0.54,0,0.31,1)" };
+const FRAME = { width: 1080, height: 1920 };
 
 // CSS's curves, written out so the preview eases exactly as the project does.
 const EASE_IN = "cubicBezier(0.42,0,1,1)";
 const EASE_OUT = "cubicBezier(0,0,0.58,1)";
-const EASE_IN_OUT = "cubicBezier(0.42,0,0.58,1)";
 
 /** `easing` shapes the stretch from this key to the next, as the project's keyframes do. */
 export type EffectKey = { time: number; value: number; easing?: string };
@@ -93,11 +96,11 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
       return { scale: ZOOM_SCALES[strength], moves: {} };
     case "zoomIn": {
       const scale = ZOOM_SCALES[strength];
-      const ramp = Math.min(RAMP, seconds / 3);
-      return { moves: { scale: [key(0, 1, EASE_IN_OUT), key(ramp, scale), key(seconds - ramp, scale, EASE_IN_OUT), key(seconds, 1)] } };
+      const back = Math.min(QUICK_BACK.seconds, seconds / 3);
+      return { moves: { scale: [key(0, 1, QUICK.easing), key(Math.min(QUICK.seconds, seconds / 3), scale), key(seconds - back, scale, QUICK_BACK.easing), key(seconds, 1)] } };
     }
     case "slowZoom":
-      return { moves: { scale: [key(0, 1, EASE_IN_OUT), key(seconds, SLOW_ZOOM_SCALES[strength])] } };
+      return { moves: { scale: [key(0, 1), key(seconds, SLOW_ZOOM_SCALES[strength])] } };
     case "zoomBlur": {
       const { scale, blur } = ZOOM_BLURS[strength];
       const peak = seconds * 0.45;
@@ -107,15 +110,16 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
       };
     }
     case "shake": {
-      const shake = SHAKES[strength];
-      const zoom = Math.min(BEAT, seconds / 4);
-      return { moves: { scale: [key(0, 1), key(zoom, shake.scale), key(seconds - zoom, shake.scale), key(seconds, 1)], ...shakeKeys(seconds, shake.move * FRAME_WIDTH, shake.turn) } };
+      const { x, y, turn, scale } = SHAKES[strength];
+      return { scale, moves: shakeKeys(seconds, x * FRAME.width, y * FRAME.height, turn) };
     }
     case "pulse":
       return { moves: { scale: pulseKeys(seconds, PULSES[strength]) } };
     case "flash": {
-      const peak = Math.min(BEAT, seconds / 4);
-      return { moves: {}, flash: [key(0, 0), key(peak, FLASHES[strength], EASE_OUT), key(seconds, 0)] };
+      // A camera's flash: half white, all white, then a haze that thins out.
+      const white = FLASHES[strength];
+      const haze = [0.15, 0.3, 0.45, 0.6, 0.8, 1].map((share) => key(seconds * share, share === 1 ? 0 : round(white * (1 - share) ** 1.9)));
+      return { moves: {}, flash: [key(0, white / 2), key(Math.min(1 / 30, seconds / 8), white), ...haze] };
     }
     case "blackWhite":
       return { moves: {}, gray: true };
@@ -126,25 +130,21 @@ export function visualTracks(kind: VisualKind, strength: VisualStrength, seconds
   }
 }
 
-/** Fixed seed, so the same shake comes out each time; it eases off over the last four fifths. */
-function shakeKeys(seconds: number, move: number, turn: number): Record<"x" | "y" | "rotation", EffectKey[]> {
+/** Fixed seed, so the same shake comes out each time. Up, then down, a frame each; its second half settles. */
+function shakeKeys(seconds: number, sideways: number, upright: number, turn: number): Record<"x" | "y" | "rotation", EffectKey[]> {
   const random = seeded(7);
   const x: EffectKey[] = [];
   const y: EffectKey[] = [];
   const rotation: EffectKey[] = [];
-  // From rest, so the first frame doesn't jump before the zoom hides the edges.
-  for (let time = 0; time < seconds - 1e-6; time += BEAT) {
-    if (time === 0) {
-      for (const keys of [x, y, rotation]) keys.push(key(0, 0, EASE_IN_OUT));
-      continue;
-    }
-    const progress = time / seconds;
-    const envelope = progress < 0.2 ? 1 : Math.pow(1 - (progress - 0.2) / 0.8, 1.5);
-    x.push(key(time, Math.round((random() * 2 - 1) * move * envelope * 10) / 10, EASE_IN_OUT));
-    y.push(key(time, Math.round((random() * 2 - 1) * move * envelope * 10) / 10, EASE_IN_OUT));
-    rotation.push(key(time, Math.round((random() * 2 - 1) * turn * envelope * 100) / 100, EASE_IN_OUT));
+  const frames = Math.max(1, Math.round(seconds * 30));
+  for (let frame = 0; frame <= frames; frame++) {
+    const time = Math.min(seconds, frame / 30);
+    const left = 1 - 0.75 * Math.max(0, (frame / frames - 0.5) * 2);
+    x.push(key(time, round((random() * 2 - 1) * sideways * left)));
+    y.push(key(time, round((frame % 2 ? 1 : -1) * (0.55 + 0.45 * random()) * upright * left)));
+    rotation.push(key(time, round((random() * 2 - 1) * turn * left)));
   }
-  return { x: [...x, key(seconds, 0)], y: [...y, key(seconds, 0)], rotation: [...rotation, key(seconds, 0)] };
+  return { x, y, rotation };
 }
 
 /** A punch in on each beat that eases back before the next. */
