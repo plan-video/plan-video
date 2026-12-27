@@ -331,6 +331,12 @@ export function StreamTimeline(props: {
     const { from, span } = untrack(view);
     drag(event, (next) => props.onSeek(from + across(next, closeUp) * span));
   };
+  /** The open clip, when it was last pressed: that press is a jump, not a pick. */
+  let scrubbed = { id: "", at: -Infinity };
+  const onDouble = (event: MouseEvent) => {
+    const last = scrubbed.at > picked.at ? scrubbed : picked;
+    if (event.timeStamp - last.at < DOUBLE_CLICK_MS * 2) props.onOpen(last.id);
+  };
   const zoom = (step: -1 | 1, at = playheadShown() ? props.position : view().from + view().span / 2) => setView((now) => zoomed(now, step, at, total()));
 
   let wheeled = 0;
@@ -443,7 +449,7 @@ export function StreamTimeline(props: {
           ref={closeUp}
           class="relative size-full cursor-pointer touch-none overflow-hidden rounded-md select-none"
           onPointerDown={onCloseUp}
-          onDblClick={(event) => event.timeStamp - picked.at < DOUBLE_CLICK_MS * 2 && props.onOpen(picked.id)}
+          onDblClick={onDouble}
           onPointerMove={(event) => event.pointerType === "mouse" && setPointed(event.buttons ? null : view().from + across(event, closeUp) * view().span)}
           onPointerLeave={() => setPointed(null)}
         >
@@ -524,12 +530,14 @@ export function StreamTimeline(props: {
               );
               const pick = {
                 onPointerDown(event: PointerEvent) {
+                  // The open clip is scrubbed like the rest of the line.
+                  if (clip().active) return void (scrubbed = { id, at: event.timeStamp });
                   event.stopPropagation();
                   pressed = event.clientX;
                 },
                 onClick(event: MouseEvent) {
                   // A double-click's second press can land on another clip, now that the timeline has moved.
-                  if (event.detail > 1 || (event.detail && Math.abs(event.clientX - pressed) >= SLOP)) return;
+                  if (event.detail > 1 || (event.detail && (clip().active || Math.abs(event.clientX - pressed) >= SLOP))) return;
                   picked = { id, at: event.timeStamp };
                   props.onPick(id);
                 },
