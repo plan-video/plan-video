@@ -275,12 +275,12 @@ export function PictureDialog(props: { moment?: PictureMoment; reason?: string; 
           <div class="relative">
             <div
               ref={card}
-              class="relative origin-top-left overflow-hidden rounded-[20px] text-[#fff]"
+              class="relative origin-top-left overflow-hidden rounded-3xl text-[#fff]"
               style={{ width: `${shape().width}px`, height: `${shape().height}px`, "--grow": shape().grow, visibility: shown() ? "visible" : "hidden" }}
             >
               <canvas ref={canvas} class="absolute top-0 left-0 w-full transition-[filter] duration-500 ease-out" style={{ height: `${Math.min(shape().picture, shape().height)}px`, filter: props.moment === "clips" && !before() ? "blur(7px) brightness(0.6)" : "none" }} aria-hidden="true" />
 
-              <div ref={under} class="absolute inset-0" aria-hidden="true">
+              <div ref={under} class="absolute inset-0 rounded-[inherit]" aria-hidden="true">
                 {/* Under a wide video there is only this. */}
                 <div class="absolute inset-x-0 bottom-0 bg-[#0d0e10]" style={{ top: `${shape().picture}px` }} />
                 <div
@@ -393,14 +393,8 @@ function FoundClips(props: { in: boolean; still: boolean; width: number; bottom:
       {(src, index) => {
         const side = [0, -1, 1][index()]!;
         return (
-          <video
-            ref={(video) => videos.push(video)}
-            src={src}
-            muted
-            playsinline
-            preload="auto"
-            onError={(event) => (event.currentTarget.style.visibility = "hidden")}
-            class="pointer-events-none absolute rounded-xl bg-[#17181a] object-cover shadow-[0_12px_32px_rgb(0_0_0/0.45)] outline outline-1 -outline-offset-1 outline-[#fff]/15"
+          <div
+            class="pointer-events-none clip-frame absolute bg-[#17181a] shadow-[0_12px_32px_rgb(0_0_0/0.45)]"
             style={{
               width: `${width()}px`,
               height: `${height()}px`,
@@ -413,7 +407,17 @@ function FoundClips(props: { in: boolean; still: boolean; width: number; bottom:
               "transition-delay": `${props.in ? 0 : index() * CLIP_STEP_MS}ms`,
             }}
             aria-hidden="true"
-          />
+          >
+            <video
+              ref={(video) => videos.push(video)}
+              src={src}
+              muted
+              playsinline
+              preload="auto"
+              onError={(event) => (event.currentTarget.parentElement!.style.visibility = "hidden")}
+              class="size-full object-cover"
+            />
+          </div>
         );
       }}
     </For>

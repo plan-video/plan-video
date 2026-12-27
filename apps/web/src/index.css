@@ -472,6 +472,20 @@
     outline-offset: -1px;
   }
 
+  /* A finished 9:16 clip shown as a picture: corners that grow with it, as the homepage hero's do (3.4% of its height), and a light edge over whatever plays inside. Takes `relative` or `absolute` beside it. */
+  .clip-frame {
+    overflow: hidden;
+    border-radius: 6.04% / 3.4%;
+  }
+  .clip-frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+    pointer-events: none;
+  }
+
   /* Lists the colour transitions too, so adding it keeps those fades. */
   .press {
     transition-property: color, background-color, border-color, outline-color, fill, stroke, opacity, box-shadow, transform, translate, scale, rotate;

@@ -359,7 +359,7 @@ function FoundClip(props: {
   return (
     <div class="flex w-full min-w-0 flex-col gap-3">
       <span
-        class="relative aspect-[9/16] overflow-hidden rounded-2xl bg-[#000] ring-1 ring-(--plane-border-subtle-1)"
+        class="clip-frame relative aspect-[9/16] bg-[#000]"
       >
         <Show when={state() !== "drawn"}>
           <StoryboardThumb
