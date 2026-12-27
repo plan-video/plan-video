@@ -127,14 +127,17 @@ export type ChatPace = { every: number; counts: number[] };
 /** `id` is the scan's place in the person's queue, cleared once its clips are saved. */
 export type ScanResult = { id?: string; video: StreamVideo; moments: StreamMoment[]; listened?: Listened; chatAsked?: number; heard?: Heard; chatPace?: ChatPace; note?: string };
 
-/** A clip the scan is sure of, shown while the rest are looked for; its title can still change, and its words come with the result. */
-export type EarlyClip = { start: number; end: number; score: number; title: string; reason?: string; thumb?: string };
+/** A clip the scan is sure of, shown while the rest are looked for; its title can still change. A clips service from before they could be edited sends no words. */
+export type EarlyClip = Omit<StreamMoment, "words"> & { words?: StreamMoment["words"] };
+/** Better words for the early clip at `start`, once its stretch has been heard again. */
+export type EarlyWords = Pick<StreamMoment, "start" | "words" | "quiet">;
 
 type Line =
   | { type: "scan"; id: string }
   | { type: "video"; video: StreamVideo }
   | ({ type: "step" } & ScanStep)
   | { type: "clip"; clip: EarlyClip }
+  | ({ type: "words" } & EarlyWords)
   | ({ type: "done" } & ScanResult)
   | { type: "error"; id?: string; status: number; error: string };
 
@@ -259,6 +262,7 @@ export async function scanStream(
     onVideo,
     onStep,
     onClip,
+    onWords,
     signal,
     again = false,
     clipWords = [],
@@ -276,6 +280,7 @@ export async function scanStream(
     onVideo?: (video: StreamVideo) => void;
     onStep?: (step: ScanStep) => void;
     onClip?: (clip: EarlyClip) => void;
+    onWords?: (words: EarlyWords) => void;
     signal?: AbortSignal;
     again?: boolean;
     clipWords?: string[];
@@ -328,6 +333,7 @@ export async function scanStream(
     else if (line.type === "video") onVideo?.(line.video);
     else if (line.type === "step") onStep?.(line);
     else if (line.type === "clip") onClip?.(line.clip);
+    else if (line.type === "words") onWords?.({ start: line.start, words: line.words, quiet: line.quiet });
     else if (line.type === "error") throw new ClipsRefused(line.error, null, line.status, line.id);
     else if (line.type === "done") result = { id: line.id, video: line.video, moments: line.moments, listened: line.listened, chatAsked: line.chatAsked, heard: line.heard, chatPace: line.chatPace, note: line.note };
   });

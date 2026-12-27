@@ -43,7 +43,7 @@ import { MOST_CHANNELS, loadStreamChannels, streamChannels, type StreamChannel }
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { inGuestMode } from "@/lib/guest";
-import { ClipsRefused, fetchViewerClips, lookUpStream, streamPicture, type ChannelClip, type ChannelStream, type Heard, type ScanRange, type ViewerClip } from "@/lib/stream-clips";
+import { ClipsRefused, fetchViewerClips, lookUpStream, streamPicture, type ChannelClip, type ChannelStream, type Heard, type ScanRange, type StreamMoment, type ViewerClip } from "@/lib/stream-clips";
 import { fetchLiveClips, twitchAvailable, twitchChannel, unseenLiveClips, watchLiveClips, type LiveClipEvent } from "@/lib/twitch-live";
 import { rememberRemoved } from "@/lib/new-streams";
 import { isPhone } from "@/lib/phone";
@@ -62,7 +62,7 @@ import { ClipList, LIST_TOOL, StoryboardThumb, clipKey, type AnyClip, type Viewe
 import { PLATFORMS, SourceGlyph, SourceMark, type Platform } from "./source-mark";
 import { SOURCE_NAMES, linkSource, sourceUrl, vodOf } from "./sources";
 import { ChatStartBox, LiveBotButton, useTwitchLoginReturn } from "./twitch-bot";
-import { queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
+import { foundClip, queuedScans, runningScan, scanChoices, scanFailure, scanStarting, seenReadyStream, startScan, stopScan, takeFoundStreams, type Scan } from "./background-scan";
 import { DropHint, UploadClipsButton, clipsOfFiles, createFileDrop } from "./upload-clips";
 import { FREE_SCANS, FindClips, type FindAsk, type FindChoice, type StreamShown } from "./find-clips";
 import { dayLabel } from "./why-no-clip";
@@ -463,7 +463,7 @@ export function DashboardClipsView() {
         // Only where they're waiting for it: a stream being worked on stays open.
         if (!picking() && (vod() ? vod() === stream.video.id : !browsing() && !list())) setParams({ vod: stream.video.id });
         else if (found) toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openStream(stream.video.id) } });
-      }),
+      }, flush),
     );
   });
 
@@ -819,7 +819,8 @@ export function DashboardClipsView() {
   const closing = new AbortController();
   onCleanup(() => closing.abort());
   const download = (clips: AnyClip[]) => {
-    const stream = open.stream && unwrap(open.stream);
+    const scanned = scanShown()?.video;
+    const stream = open.stream ? unwrap(open.stream) : scanned && openedStream(scanned);
     if (!stream) return;
     for (const picked of clips) {
       const key = clipKey(picked);
@@ -887,7 +888,8 @@ export function DashboardClipsView() {
   createEffect(() => {
     const user = userId();
     const id = user && justFoundStream(user);
-    if (!id || open.stream?.video.id !== id || inGuestMode() || offering() || billing.loading) return;
+    // A clip opened while the scan ran stays open; the offer waits for the list.
+    if (!id || open.stream?.video.id !== id || selected() || inGuestMode() || offering() || billing.loading) return;
     // Only the first look at these clips: if the trial no longer applies then, the step is never owed again.
     setJustFoundStream(user, null);
     if (trialDays() <= 0 || scanOfferSeen(user)) return;
@@ -945,6 +947,21 @@ export function DashboardClipsView() {
   };
 
   const openClipEditor = (id: string) => setParams({ clip: id });
+  /** Opens a clip of the scan still running: it becomes one of the stream's own, marked edited so the scan's result leaves it be. */
+  const openEarly = (moment: StreamMoment) => {
+    const video = open.stream?.video ?? scanShown()?.video;
+    if (!video) return;
+    const clip: ClipEdit = { ...foundClip(structuredClone(moment), video, scanShown()?.styles), edited: true };
+    if (open.stream) {
+      setOpen("stream", "clips", (clips) => [...clips, clip]);
+      saveNow();
+    } else {
+      const stream: ClipStream = { ...openedStream(video), clips: [clip] };
+      void saveStream(userId(), stream).catch((failure: unknown) => console.error("[clips] couldn't save", failure));
+      setStreams((list) => [stream, ...list]);
+    }
+    setParams({ vod: video.id, clip: clip.id });
+  };
 
   const queuedHere = (id: string) => queuedScans().some((entry) => vodOf(entry.link) === id);
   /** Find clips for the stream open: its choices are out. */
@@ -1230,6 +1247,12 @@ export function DashboardClipsView() {
             )}
             onAdd={addClip}
             onEdit={openClipEditor}
+            onEditEarly={openEarly}
+            onDownloadEarly={(moment, id) => {
+              const video = open.stream?.video ?? scanShown()?.video;
+              if (video) download([{ ...foundClip(moment, video), id }]);
+            }}
+            downloading={downloads()}
             onTrim={trimClip}
             onHide={(id) => hideClip(id, true)}
             order={listed()}

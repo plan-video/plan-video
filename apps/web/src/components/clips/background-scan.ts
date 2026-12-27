@@ -9,11 +9,11 @@
 import { createSignal } from "solid-js";
 import { toast } from "somoto";
 import { track } from "@/lib/analytics";
-import { clipFromMoment, foundAgain, heardOf, loadStreams, mergeHeard, saveStream, type ClipStream } from "@/lib/clip-studio";
+import { clipFromMoment, foundAgain, heardOf, loadStreams, mergeHeard, saveStream, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { applyLook, applyStylePicks, loadClipTemplates, scanSettings } from "@/lib/clip-templates";
 import { t } from "@/lib/i18n";
 import { learnPace } from "@/lib/scan-pace";
-import { ClipsRefused, readScans, removeScan, scanStream, stopScanning, type EarlyClip, type QueuedScan, type ScanFind, type ScanQueue, type ScanRange, type ScanResult, type ScanShown, type ScanStep, type ScanStyles, type ScanWriting, type StreamVideo } from "@/lib/stream-clips";
+import { ClipsRefused, readScans, removeScan, scanStream, stopScanning, type EarlyClip, type QueuedScan, type ScanFind, type ScanQueue, type ScanRange, type ScanResult, type ScanShown, type ScanStep, type ScanStyles, type ScanWriting, type StreamMoment, type StreamVideo } from "@/lib/stream-clips";
 import { templateForNewClips } from "./clip-templates";
 import { openReadyStream, setJustFoundStream, setReadyStream } from "./scan-ready";
 
@@ -42,17 +42,17 @@ export const queuedScans = queue;
 export const seenReadyStream = () => setReadyStream(null);
 
 let abort: AbortController | null = null;
-let page: ((stream: ClipStream, found: boolean) => void) | null = null;
+let page: { take(stream: ClipStream, found: boolean): void; save(): void } | null = null;
 let person: string | undefined;
 
 /**
- * Stream Clipper's page, while open, takes the found streams itself; `found` is whether the scan found clips.
- * Returns the way to stop.
+ * Stream Clipper's page, while open, takes the found streams itself; `found` is whether the scan found clips, and
+ * `save` saves what it hasn't yet, so clips edited while the scan ran are kept as they are. Returns the way to stop.
  */
-export function takeFoundStreams(take: (stream: ClipStream, found: boolean) => void) {
-  page = take;
+export function takeFoundStreams(take: (stream: ClipStream, found: boolean) => void, save: () => void) {
+  const own = (page = { take, save });
   return () => {
-    if (page === take) page = null;
+    if (page === own) page = null;
   };
 }
 
@@ -108,6 +108,7 @@ export async function startScan(userId: string | undefined, request: ScanRequest
       onScan: (id) => setScan((now) => now && { ...now, id }),
       onVideo: (video) => setScan((now) => now && { ...now, video }),
       onClip: (clip) => setScan((now) => now && { ...now, clips: [...now.clips, clip] }),
+      onWords: (better) => setScan((now) => now && { ...now, clips: now.clips.map((clip) => (clip.start === better.start ? { ...clip, ...better } : clip)) }),
       onStep: (step) => {
         if (step.step === "waiting") began.open = Date.now();
         else began[step.step] ??= Date.now();
@@ -167,10 +168,17 @@ async function queueScan(userId: string | undefined, request: ScanRequest) {
   await followQueue(userId);
 }
 
+/** A clip a scan found, in the look new clips get: the template picked for them, or else the styles the scan was asked with. */
+export function foundClip(moment: StreamMoment, video: StreamVideo, styles: Partial<ScanStyles> = {}): ClipEdit {
+  const template = templateForNewClips();
+  const clip = clipFromMoment(moment, video);
+  return applyStylePicks(template ? applyLook(clip, template) : clip, styles);
+}
+
 /** Saves what a scan found to the person's Clip Studio, and shows it. */
 async function keepFound(userId: string | undefined, request: Pick<ScanRequest, "clipWords" | "chatCommands" | "again" | "find" | "range" | "styles">, result: ScanResult) {
   loadClipTemplates(userId);
-  const template = templateForNewClips();
+  page?.save();
   const before = (await loadStreams(userId)).find((entry) => entry.video.id === result.video.id);
   const heard = result.heard && before ? mergeHeard(heardOf(before), result.heard) : result.heard;
   const listened = result.listened ?? before?.listened;
@@ -187,10 +195,7 @@ async function keepFound(userId: string | undefined, request: Pick<ScanRequest, 
     ...(chatPace ? { chatPace } : {}),
     clips: foundAgain(
       before?.clips ?? [],
-      result.moments.map((moment) => {
-        const clip = clipFromMoment(moment, result.video);
-        return applyStylePicks(template ? applyLook(clip, template) : clip, request.styles ?? {});
-      }),
+      result.moments.map((moment) => foundClip(moment, result.video, request.styles)),
       request,
     ),
     createdAt: before?.createdAt ?? now,
@@ -201,7 +206,7 @@ async function keepFound(userId: string | undefined, request: Pick<ScanRequest, 
   if (scanned && !result.moments.length) toast(t("No new clips were found"), { description: stream.video.title });
   // A scan joined after a reload no longer knows it was a rescan, but a rescanned stream was saved before.
   if (!scanned && result.moments.length) setJustFoundStream(userId, stream.video.id);
-  if (page) page(stream, result.moments.length > 0);
+  if (page) page.take(stream, result.moments.length > 0);
   else if (result.moments.length) {
     setReadyStream(stream.video.id);
     toast(t("Your clips are ready"), { description: stream.video.title, action: { label: t("Open"), onClick: () => openReadyStream(stream.video.id) } });

@@ -21,7 +21,7 @@ import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { markedStretch, type Marked } from "@/lib/stream-timeline";
 import { streamTrack } from "@/lib/stream-track";
-import { shortTitle, streamPicture, type EarlyClip, type Heard, type ScanRange, type StreamVideo, type ViewerClip } from "@/lib/stream-clips";
+import { shortTitle, streamPicture, type EarlyClip, type Heard, type ScanRange, type StreamMoment, type StreamVideo, type ViewerClip } from "@/lib/stream-clips";
 import { isInputTarget } from "@/utils";
 
 import { queuedScans, unqueueScan, type Scan } from "./background-scan";
@@ -46,6 +46,7 @@ const PANEL = "rounded-lg bg-(--plane-surface-1) max-lg:rounded-none";
 /** A clip found so far by a scan still running, by an id that lasts until the scan's result replaces it. */
 type Early = EarlyClip & { id: string };
 const earlyId = (clip: { start: number }) => `early:${clip.start}`;
+const isWhole = (clip: EarlyClip | undefined): clip is StreamMoment => !!clip?.words;
 
 /** What's being watched: a clip of the person's by id, or a viewer's by viewerKey. */
 export type Watched = { clip?: string; viewer?: string };
@@ -96,6 +97,11 @@ export function StreamWorkspace(props: {
   /** Adds a clip, and gives its id. */
   onAdd(at: number, length: number, heard: Heard): string | undefined;
   onEdit(id: string): void;
+  /** Edits a clip of the scan still running. */
+  onEditEarly(clip: StreamMoment): void;
+  onDownloadEarly(clip: StreamMoment, id: string): void;
+  /** Ids of the clips being downloaded. */
+  downloading: string[];
   /** Gives the way to undo it. */
   onTrim(id: string, start: number, end: number, heard: Heard): (() => void) | undefined;
   onHide(id: string): void;
@@ -170,6 +176,15 @@ export function StreamWorkspace(props: {
     });
   };
   const clipOf = (id: string) => props.stream?.clips.find((entry) => entry.id === id) ?? early().find((entry) => entry.id === id);
+  const edit = (id: string) => {
+    const clip = early().find((entry) => entry.id === id);
+    if (!clip) props.onEdit(id);
+    else if (isWhole(clip)) props.onEditEarly(clip);
+  };
+  const downloadEarly = (id: string) => {
+    const clip = early().find((entry) => entry.id === id);
+    if (isWhole(clip)) props.onDownloadEarly(clip, id);
+  };
   const play = (id: string) => {
     const clip = clipOf(id);
     if (clip) watch({ clip: id }, clip.start, clip.end);
@@ -212,7 +227,7 @@ export function StreamWorkspace(props: {
               onPlay={play}
               onDeselect={deselect}
               onAdd={props.onAdd}
-              onEdit={props.onEdit}
+              onEdit={edit}
               onTrim={props.onTrim}
               onHide={props.onHide}
               order={props.order}
@@ -223,7 +238,7 @@ export function StreamWorkspace(props: {
       <aside class={cx(PANEL, "flex w-[clamp(264px,16vw,384px)] shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible")} onPointerLeave={endPeek}>
         <Show when={props.scan}>{(scan) => <Progress scan={scan()} empty={!early().length && !listed()} onStop={props.onStop} onAnother={props.onPick} />}</Show>
         <Show when={early().length}>
-          <EarlyClips clips={early()} vod={video()?.id} board={video()?.storyboard} watched={watched().clip} fill={!listed()} onPress={panel.onPress} onPeek={panel.onPeek} />
+          <EarlyClips clips={early()} vod={video()?.id} board={video()?.storyboard} watched={watched().clip} fill={!listed()} onPress={panel.onPress} onPeek={panel.onPeek} onEdit={edit} onDownload={downloadEarly} downloading={props.downloading} />
         </Show>
         <Show when={listed()}>{props.clips(panel)}</Show>
       </aside>
@@ -570,15 +585,27 @@ function Watch(props: {
             seek(at);
           }}
           onTrim={trim}
-          onOpen={(id) => !props.early.some((clip) => clip.id === id) && props.onEdit(id)}
+          onOpen={props.onEdit}
         />
       </div>
     </>
   );
 }
 
-/** The clips found so far, to watch while the scan looks for the rest. */
-function EarlyClips(props: { clips: Early[]; vod: string | undefined; board: StreamVideo["storyboard"] | undefined; watched: string | undefined; /** Nothing else is under them. */ fill: boolean; onPress(id: string): void; onPeek(id: string): void }) {
+/** The clips found so far, to watch and edit while the scan looks for the rest. */
+function EarlyClips(props: {
+  clips: Early[];
+  vod: string | undefined;
+  board: StreamVideo["storyboard"] | undefined;
+  watched: string | undefined;
+  /** Nothing else is under them. */
+  fill: boolean;
+  onPress(id: string): void;
+  onPeek(id: string): void;
+  onEdit(id: string): void;
+  onDownload(id: string): void;
+  downloading: string[];
+}) {
   // By id, so a card already there isn't made again when another comes.
   const ids = createMemo(() => props.clips.map((clip) => clip.id));
   return (
@@ -591,7 +618,24 @@ function EarlyClips(props: { clips: Early[]; vod: string | undefined; board: Str
         <For each={ids()}>
           {(id) => {
             const clip = untrack(() => props.clips.find((entry) => entry.id === id)!);
-            return <ClipCard title={clip.title} vod={props.vod} board={props.board} still={clip.thumb} start={clip.start} length={clip.end - clip.start} score={clip.score} why={clip.reason} active={props.watched === id} onPress={() => props.onPress(id)} onPeek={() => props.onPeek(id)} />;
+            return (
+              <ClipCard
+                title={clip.title}
+                vod={props.vod}
+                board={props.board}
+                still={clip.thumb}
+                start={clip.start}
+                length={clip.end - clip.start}
+                score={clip.score}
+                why={clip.reason}
+                active={props.watched === id}
+                onPress={() => props.onPress(id)}
+                onPeek={() => props.onPeek(id)}
+                onEdit={isWhole(clip) ? () => props.onEdit(id) : undefined}
+                onDownload={() => props.onDownload(id)}
+                downloading={props.downloading.includes(id)}
+              />
+            );
           }}
         </For>
       </ul>

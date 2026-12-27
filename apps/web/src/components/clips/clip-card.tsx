@@ -88,7 +88,7 @@ export function ClipCard(props: {
   onPress(): void;
   /** Pointed at. */
   onPeek(): void;
-  /** Not there while the scan still looks for the rest: the clip can only be watched. */
+  /** Left out, the clip can only be watched. */
   onEdit?(): void;
   /** With onEdit: saves it as the stream showed it. */
   onDownload?(): void;

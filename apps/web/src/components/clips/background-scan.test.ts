@@ -9,8 +9,9 @@ class ClipsRefused extends Error {
   }
 }
 
-type Options = { onAccepted?: () => void; onScan?: (id: string) => void; onQueued?: (queued: { id: string; ahead: number }) => void };
-type Answer = { link: string; accept(): void; queue(id: string): void; finish(result: unknown): void; refuse(error: Error): void };
+type Early = { start: number; title: string; words: string[]; quiet?: string[] };
+type Options = { onAccepted?: () => void; onClip?: (clip: Early) => void; onWords?: (words: Omit<Early, "title">) => void; onScan?: (id: string) => void; onQueued?: (queued: { id: string; ahead: number }) => void };
+type Answer = { link: string; options: Options; accept(): void; queue(id: string): void; finish(result: unknown): void; refuse(error: Error): void };
 let answer: Answer | null = null;
 const asked: Answer[] = [];
 const server = { scans: { scan: null, queue: [], found: [] } as unknown, removed: [] as string[], stopped: [] as (string | undefined)[] };
@@ -30,6 +31,7 @@ vi.mock("@/lib/stream-clips", () => ({
     new Promise((resolve, reject) => {
       answer = {
         link,
+        options,
         accept: () => (options.onAccepted?.(), options.onScan?.(`scan of ${link}`)),
         queue: (id) => (options.onQueued?.({ id, ahead: 1 }), resolve(null)),
         finish: resolve,
@@ -64,7 +66,7 @@ vi.mock("./clip-templates", () => ({ templateForNewClips: () => template() }));
 const justFound = vi.fn();
 vi.mock("./scan-ready", () => ({ setJustFoundStream: (_user: string, id: string) => justFound(id), setReadyStream: () => {}, openReadyStream: () => {} }));
 
-const { followQueue, queuedScans, runningScan, scanChoices, scanFailure, scanStarting, startScan, stopScan } = await import("./background-scan");
+const { followQueue, queuedScans, runningScan, scanChoices, scanFailure, scanStarting, startScan, stopScan, takeFoundStreams } = await import("./background-scan");
 
 const request = { link: "https://www.twitch.tv/videos/1", clipWords: [], chatCommands: [] };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -170,6 +172,31 @@ describe("a stream opened before its first scan", () => {
     expect(justFound).not.toHaveBeenCalled();
     await scanOf([]);
     expect(toasts).toEqual(["No new clips were found"]);
+    before = [];
+  });
+});
+
+describe("a clip edited while the scan still runs", () => {
+  it("has the better words once they're heard, and is kept with changes the page hadn't saved yet when the scan ends", async () => {
+    asked.length = saved.length = 0;
+    server.scans = { scan: null, queue: [], found: [] };
+    before = [{ video: { id: "1" }, unscanned: true, clips: [], createdAt: 5 }];
+    const taken: object[] = [];
+    const leave = takeFoundStreams(
+      (stream) => taken.push(...stream.clips),
+      () => (before = [{ ...before[0], clips: [{ title: "Being edited" }] }]),
+    );
+    const done = startScan("u1", request);
+    await settle();
+    asked[0].accept();
+    asked[0].options.onClip!({ start: 10, title: "One", words: ["terse and"] });
+    asked[0].options.onClip!({ start: 90, title: "Two", words: ["way"] });
+    asked[0].options.onWords!({ start: 10, words: ["Tarzaned"] });
+    expect(runningScan()?.clips).toEqual([{ start: 10, title: "One", words: ["Tarzaned"] }, { start: 90, title: "Two", words: ["way"] }]);
+    asked[0].finish({ video: { id: "1" }, moments: [{ title: "No way" }] });
+    await done;
+    leave();
+    expect(taken).toEqual([{ title: "Being edited" }, { title: "No way", picks: {} }]);
     before = [];
   });
 });
