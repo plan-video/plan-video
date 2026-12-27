@@ -38,7 +38,7 @@ export type BillingSummary = {
 export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
 
 /** `accounts` is for Agency with more than it includes. */
-export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number; now?: boolean };
+export type ChosenPlan = { plan: PaidPlan; billing: Billing; accounts?: number };
 
 /** Where the checkout was started, for analytics. */
 export type CheckoutFrom = "plans" | "site" | "clips_limit" | "watermark" | "clips_offer" | "vods_limit" | "timeline_export" | "own_styles";
@@ -178,12 +178,12 @@ export function takeCheckout(): Promise<ChosenPlan | null> {
 
 function takeChosen(): ChosenPlan | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; now?: unknown; at?: unknown } | null;
+    const saved = JSON.parse(localStorage.getItem(CHOSEN_KEY) ?? "null") as { plan?: unknown; billing?: unknown; accounts?: unknown; at?: unknown } | null;
     localStorage.removeItem(CHOSEN_KEY);
     if (typeof saved?.plan !== "string" || !(saved.plan in LEVEL_OF_PLAN)) return null;
     if (saved.billing !== "monthly" && saved.billing !== "yearly") return null;
     if (typeof saved.at !== "number" || Date.now() - saved.at > CHOSEN_MS) return null;
-    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: typeof saved.accounts === "number" ? saved.accounts : undefined, ...(saved.now === true ? { now: true } : {}) };
+    return { plan: saved.plan as PaidPlan, billing: saved.billing, accounts: typeof saved.accounts === "number" ? saved.accounts : undefined };
   } catch {
     return null;
   }

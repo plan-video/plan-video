@@ -6,7 +6,7 @@ import { Show, Suspense, lazy } from "solid-js";
 
 import type { Billing, Plan } from "@/lib/plans";
 
-// The website's pricing page has it too, and most people there never open it.
+// Loaded when it opens: most people looking at the plans never do.
 const StartOffer = lazy(() => import("./picture-offer").then((module) => ({ default: module.StartOffer })));
 
 export type StartChoice = { plan: Plan; billing: Billing; accounts?: number };
