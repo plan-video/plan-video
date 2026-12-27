@@ -13,7 +13,7 @@ import X from "lucide-solid/icons/x";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { CLIP_CARDS, CLIP_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
+import { CLIP_CARDS, CLIP_SIDE_WIDTH, CLIP_TIMELINE_HEIGHT, PictureStage } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { agoOf } from "@/components/vods/vod-shared";
@@ -252,23 +252,18 @@ export function StreamWorkspace(props: {
 function Opening(props: { poster: string | null | undefined }) {
   return (
     <>
-      <Screen>
+      <PictureStage>
         <div class="relative size-full">
           <Show when={streamPicture(props.poster, 1280)}>{(src) => <img src={src()} alt="" class="absolute inset-0 size-full object-contain opacity-60" />}</Show>
           <span class="absolute inset-0 grid place-items-center">
             <Icon name="spinner-loader" class="size-7 animate-spin text-white/85" aria-label={t("Opening the stream")} />
           </span>
         </div>
-      </Screen>
-      <div class={cx(PANEL, "min-h-66 flex-1 basis-0 max-lg:hidden")} />
+      </PictureStage>
+      <div class={cx(PANEL, CLIP_TIMELINE_HEIGHT, "flex-1 basis-0 max-lg:hidden")} />
     </>
   );
 }
-
-/** As wide as the page allows, giving up height to the timeline; on a small screen it stays on top while the clips scroll. */
-const Screen = (props: { children: JSX.Element }) => (
-  <div class="aspect-video min-h-0 w-full overflow-hidden rounded-lg bg-black max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none">{props.children}</div>
-);
 
 function Watch(props: {
   video: StreamVideo;
@@ -490,10 +485,10 @@ function Watch(props: {
 
   return (
     <>
-      <Screen>
+      <PictureStage>
         <StreamScreen video={props.video} player={player} class="size-full" />
-      </Screen>
-      <div class={cx(PANEL, "@container flex min-h-66 flex-1 basis-0 flex-col max-lg:flex-none", waiting() && "max-lg:order-last")}>
+      </PictureStage>
+      <div class={cx(PANEL, CLIP_TIMELINE_HEIGHT, "@container flex flex-1 basis-0 flex-col max-lg:flex-none", waiting() && "max-lg:order-last")}>
         {/* Play stays under the middle of the picture. With less room it comes first, and with the least, clipping gets a row of its own. */}
         <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 p-1.5 max-lg:p-3 @min-[840px]:grid @min-[840px]:grid-cols-[1fr_auto_1fr]">
           {/* Search sits beside these with enough room, and has a row of its own without. */}

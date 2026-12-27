@@ -115,16 +115,27 @@ export function ClipCard(props: {
     clearTimeout(resting);
   };
   onCleanup(leave);
+  // Caught wherever it lands: the first press opens or closes a card, which can put another clip under the mouse.
+  const editOnSecondPress = () =>
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (event.detail !== 2) return;
+        event.preventDefault();
+        event.stopPropagation();
+        props.onEdit?.();
+      },
+      { capture: true, once: true },
+    );
   return (
     <li
       class="group relative"
       onPointerMove={point}
       onPointerLeave={leave}
       onPointerDown={() => clearTimeout(resting)}
-      onDblClick={(event) => {
-        // On the card rather than its picture: the first press can open or close a card, which moves the second one off it.
+      onClick={(event) => {
         const button = (event.target as Element).closest("button");
-        if (event.currentTarget.contains(event.target as Node) && (!button || button === picture)) props.onEdit?.();
+        if (event.detail === 1 && event.currentTarget.contains(event.target as Node) && (!button || button === picture)) editOnSecondPress();
       }}
     >
       <div class={cx("overflow-hidden rounded-lg bg-(--plane-layer-1) outline-2 transition-[outline-color]", props.active ? "outline-primary" : "outline-transparent", props.faded && "opacity-50")}>

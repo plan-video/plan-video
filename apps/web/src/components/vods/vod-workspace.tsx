@@ -6,7 +6,7 @@
 // right. The channel's other streams are behind its name in the header (`StreamsMenu`).
 
 import { useSearchParams } from "@solidjs/router";
-import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import Scissors from "lucide-solid/icons/scissors";
 import SkipBack from "lucide-solid/icons/skip-back";
@@ -17,7 +17,7 @@ import { toast } from "somoto";
 import { StoryboardThumb } from "@/components/clips/clip-list";
 import { PlayMenu, QUALITIES, SPEEDS, StreamScreen, createStreamPlayer, quality, setQuality } from "@/components/clips/stream-player";
 import { Icon } from "@/components/dashboard/dashboard-icon";
-import { VOD_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
+import { PictureStage, VOD_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { SliderRow } from "@/components/ui/slider-row";
 import { cx } from "@/lib/cva";
@@ -63,13 +63,6 @@ export function VodWorkspace(props: { vod: string; rows: StreamRow[]; onTitle(ti
   );
 }
 
-/** As wide as the page allows, giving up height to the timeline; on a small screen it stays on top while the videos scroll. */
-const Screen = (props: { children: JSX.Element }) => (
-  <div class="relative aspect-video min-h-0 w-full overflow-hidden rounded-lg bg-black max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none">
-    {props.children}
-  </div>
-);
-
 function Opened(props: { vod: string; poster: string | null | undefined; onTitle(title: string): void }) {
   const [detail, setDetail] = createSignal<BroadcastDetail>();
   const [failed, setFailed] = createSignal("");
@@ -93,7 +86,7 @@ function Opened(props: { vod: string; poster: string | null | undefined; onTitle
       fallback={
         <>
           <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-            <Screen>
+            <PictureStage>
               <Show when={streamPicture(props.poster, 1280)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-contain opacity-60" />}</Show>
               <span class="absolute inset-0 grid place-items-center">
                 <Show when={failed()} fallback={<Icon name="spinner-loader" class="size-7 animate-spin text-white/85" aria-label={t("Opening the stream")} />}>
@@ -105,7 +98,7 @@ function Opened(props: { vod: string; poster: string | null | undefined; onTitle
                   </span>
                 </Show>
               </span>
-            </Screen>
+            </PictureStage>
             <div class={cx(PANEL, "min-h-66 flex-1 basis-0 max-lg:hidden")} />
           </div>
           <aside class={SIDE} />
@@ -436,7 +429,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   return (
     <>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-        <Screen>
+        <PictureStage>
           <StreamScreen video={video()} player={player} class="size-full" />
           <Show when={dragged() !== null}>
             <StoryboardThumb board={stream().storyboard} seconds={dragged()!} class="pointer-events-none absolute inset-0 size-full rounded-none" />
@@ -462,7 +455,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
               </div>
             </div>
           </Show>
-        </Screen>
+        </PictureStage>
         <div class={cx(PANEL, "@container flex min-h-66 flex-1 basis-0 flex-col max-lg:flex-none")}>
           <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 p-1.5 max-lg:p-3 @min-[800px]:grid @min-[800px]:grid-cols-[1fr_auto_1fr]">
             <div class="ml-auto flex items-center @min-[640px]:ml-0">
