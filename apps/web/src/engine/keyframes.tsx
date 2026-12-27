@@ -13,6 +13,7 @@ import {
   Keyframe,
   KeyframeTrack,
   Scene,
+  Selected,
   FrameRate,
   colorToHex,
   findKeyframeTargetNode,
@@ -123,6 +124,13 @@ export function toggleKeyframe(world: World, editor: DocumentEditor, target: Ent
 export function syncKeyframe(world: World, editor: DocumentEditor, target: Entity, property: AnimatableProperty, value: number | string): void {
   if (findKeyframeTrack(world, target, property) === null) return;
   writeKeyframe(world, editor, target, property, value);
+}
+
+/** Its keyframes come along, so Properties shows their easing. With `extend`, a row already picked is let go. */
+export function selectKeyframeTrack(editor: DocumentEditor, track: Entity, extend: boolean): void {
+  const row = [track, ...(track.get(Cache)?.keyframes ?? [])];
+  if (extend && track.has(Selected)) editor.deselect(row);
+  else editor.select(row, { extend });
 }
 
 export function removeKeyframeTrack(world: World, editor: DocumentEditor, target: Entity, property: AnimatableProperty): void {

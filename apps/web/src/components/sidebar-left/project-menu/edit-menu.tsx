@@ -30,7 +30,7 @@ export function EditMenu() {
   const world = useWorld();
   const editor = useEditor();
   const history = getEditHistory(world);
-  const { nodes } = useSelection();
+  const { all, nodes } = useSelection();
   const hasSelection = () => nodes().length > 0;
 
   return (
@@ -73,7 +73,7 @@ export function EditMenu() {
 
       <DropdownMenuGroup>
         <DropdownMenuItem
-          disabled={!hasSelection() && !captionWordSelection()}
+          disabled={all().length === 0 && !captionWordSelection()}
           onSelect={() => deleteSelection(world)}
         >
           {t("Delete")}

@@ -4,7 +4,7 @@
 
 // Deleting footage leaves a hole in the video. With "Close gaps" on, what comes after slides back over it.
 
-import { Audio, Computed, FrameRate, findGeometryAsset, getEntityTree, getSceneAncestor, isScene } from '@plan.video/runtime';
+import { Audio, Computed, FrameRate, Keyframe, findGeometryAsset, getEntityChildren, getEntityTree, getParentEntity, getSceneAncestor, isScene } from '@plan.video/runtime';
 
 import { MIN_CUT_SECONDS, cutSceneSeconds } from '@/lib/caption-cut';
 import { mergeRanges, type TimeRange } from '@/lib/caption-edit';
@@ -38,7 +38,18 @@ function holesLeftBy(world: World, scene: Entity, doomed: Entity[]): TimeRange[]
 	return holes.filter(([from, to]) => to - from >= shortest && left.some((item) => item.start >= to));
 }
 
-export async function deleteLayers(world: World, layers: Entity[]): Promise<void> {
+/** A keyframe row goes with its last keyframe. */
+function withEmptiedTracks(world: World, picked: Entity[]): Entity[] {
+	const doomed = new Set(picked);
+	for (const entity of picked) {
+		const track = entity.has(Keyframe) ? getParentEntity(entity) : null;
+		if (track && getEntityChildren(world, track).every((keyframe) => doomed.has(keyframe))) doomed.add(track);
+	}
+	return [...doomed];
+}
+
+export async function deleteLayers(world: World, picked: Entity[]): Promise<void> {
+	const layers = withEmptiedTracks(world, picked);
 	const scenes = new Set(layers.map((layer) => (isScene(layer) ? null : getSceneAncestor(layer))));
 	const [scene] = scenes;
 	const holes = closesGaps() && scene && scenes.size === 1 ? holesLeftBy(world, scene, layers) : [];

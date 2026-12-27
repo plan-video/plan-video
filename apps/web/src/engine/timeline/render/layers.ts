@@ -15,6 +15,8 @@ import {
 } from '@plan.video/runtime';
 import { Or } from 'koota';
 
+import { getDocumentEditor } from '../../editor';
+import { selectKeyframeTrack } from '../../keyframes';
 import { LANE_OPACITY } from '../config';
 import { getNodeHeight, getRowBody, getRowTransform, getSubtreeHeight } from '../layout';
 import { timelineRows } from '../rows';
@@ -32,7 +34,7 @@ import type { TimelineSurfaceState } from '../surface';
 // So a clip does not pop in the moment its edge crosses the viewport.
 const VIEWPORT_PADDING = 10;
 
-export function renderLayers(world: World, scene: Entity, surface: TimelineSurfaceState): void {
+export function renderLayers(world: World, scene: Entity, surface: TimelineSurfaceState, clickedEmpty: boolean): void {
 	const ctx = surface.ctx;
 	if (!ctx) return;
 
@@ -83,7 +85,7 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
 
 	const layers = timelineRows(world, scene);
 
-	renderLanes(world, scene, surface, layers);
+	renderLanes(world, scene, surface, layers, clickedEmpty);
 	walk(layers, null);
 
 	ctx.restore();
@@ -93,8 +95,9 @@ export function renderLayers(world: World, scene: Entity, surface: TimelineSurfa
  * Every row gets a band, clip or not, so an empty stretch of the timeline still reads as rows
  * and each row's controls line up with what they act on.
  */
-function renderLanes(world: World, scene: Entity, surface: TimelineSurfaceState, layers: TimelineNode[]): void {
+function renderLanes(world: World, scene: Entity, surface: TimelineSurfaceState, layers: TimelineNode[], clickedEmpty: boolean): void {
 	const ctx = surface.ctx!;
+	const pointer = surface.pointer!;
 	const [left, right] = getViewport(world, scene, surface.layout.width);
 	const row: RowCursor = { top: 0, height: 0 };
 
@@ -105,12 +108,20 @@ function renderLanes(world: World, scene: Entity, surface: TimelineSurfaceState,
 			row.height = getNodeHeight(node);
 
 			const transform = getRowTransform(world, scene, row.top);
+			if (transform) {
+				ctx.setTransform(transform);
+				// Passthrough, so a marquee can still start on the row.
+				if (node.kind === 'keyframe-track') {
+					const { clicked } = pointer.region(left, 0, right - left, row.height, `row-${node.entity.id()}`, true);
+					if (clicked && clickedEmpty) selectKeyframeTrack(getDocumentEditor(world), node.entity, pointer.extending);
+				}
+			}
+
 			const selected = node.entity.has(Selected);
 
 			if (transform) {
 				const body = getRowBody(row);
 
-				ctx.setTransform(transform);
 				ctx.globalAlpha = selected
 					? LANE_OPACITY.selected
 					: node.entity.has(Hovering)

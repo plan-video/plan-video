@@ -143,7 +143,7 @@ It can't export, post, record a voice, or make new pictures or music. Captions i
 
 Select something, and **Properties** shows what it can do:
 
-- **Position, size, speed and volume**, with a keyframe control on the rows that can change over time.
+- **Position, size, speed and volume**, with a keyframe control on the rows that can change over time. To remove all of a property's keyframes, click its row in the timeline and press <kbd>Delete</kbd>.
 - **Add animation**, **Add effect**, **Add mask** and **Add transition**. The animations under **Loop**, like **Float** and **Pulse**, repeat from the clip's start to its end.
 - **Add color grade**, with **Looks**, **Adjust** and **Wheels**, and **Save grade** to use it again.
 - **Font**, for text: the web fonts, your installed fonts once you allow it, and **Your fonts**, where **Add a font…** adds one from a file (see [Preferences](/docs/preferences#your-fonts)).

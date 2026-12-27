@@ -10,6 +10,8 @@ import {
 	Geometry,
 	Group,
 	Hidden,
+	Keyframe,
+	KeyframeTrack,
 	Playback,
 	Position,
 	Root,
@@ -70,8 +72,14 @@ export function deleteSelection(world: World): void {
 	if (selected.length) void deleteLayers(world, selected);
 };
 
+// A layer has one keyframe row per property, so a picked row is never copied beside itself.
+function copyableSelection(world: World): Entity[] {
+	const picked = [...world.query(Selected, Not(KeyframeTrack))];
+	return picked.filter((entity) => !entity.has(Keyframe) || !getParentEntity(entity)?.has(Selected));
+}
+
 export function duplicateSelection(world: World): void {
-	const selected = [...world.query(Selected)];
+	const selected = copyableSelection(world);
 
 	if (selected.length) {
 		getDocumentEditor(world).duplicate(selected);
@@ -81,7 +89,7 @@ export function duplicateSelection(world: World): void {
 export function copySelection(world: World): void {
 	if (copyPickedCaptionWords(world)) return;
 	clearCaptionWordClipboard();
-	const selected = [...world.query(Selected)];
+	const selected = copyableSelection(world);
 
 	if (selected.length) {
 		getDocumentEditor(world).copy(selected);
@@ -90,6 +98,7 @@ export function copySelection(world: World): void {
 
 export function cutSelection(world: World): void {
 	if (cutPickedCaptionWords(world)) return;
+	if (!copyableSelection(world).length) return;
 	copySelection(world);
 	deleteSelection(world);
 }
@@ -97,7 +106,7 @@ export function cutSelection(world: World): void {
 export function pasteSelection(world: World): void {
 	if (pasteCaptionWords(world)) return;
 	const editor = getDocumentEditor(world);
-	const [selected] = world.query(Selected);
+	const [selected] = copyableSelection(world);
 
 	if (selected === undefined) {
 		editor.paste(getActiveEntity(world) ?? world.get(Root)!);

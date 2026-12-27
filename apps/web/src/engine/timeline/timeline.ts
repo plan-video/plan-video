@@ -59,13 +59,13 @@ export function timelineSystem(world: World): void {
 
 		// Rows are clipped between the ruler, painted over them afterwards, and the scrollbar's lane.
 		if (!surface.minimized) {
-			updateMarquee(world, surface);
+			const clickedEmpty = updateMarquee(world, surface);
 
 			ctx.save();
 			ctx.beginPath();
 			ctx.rect(0, RULER_HEIGHT, canvas.width, surface.layout.height - RULER_HEIGHT - SCROLLBAR_LANE);
 			ctx.clip();
-			renderLayers(world, scene, surface);
+			renderLayers(world, scene, surface, clickedEmpty);
 			renderMarquee(surface);
 			ctx.restore();
 		}

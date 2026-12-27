@@ -93,7 +93,7 @@ export function TimelineBar() {
     }
   };
 
-  const { nodes: selected } = useSelection();
+  const { all: selected } = useSelection();
 
   const addAdjustment = () => {
     if (!addAdjustmentLayer(world).ok) toast(t("Open a project first."));

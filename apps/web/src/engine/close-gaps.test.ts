@@ -5,7 +5,7 @@
 import { createComponent } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRuntimeDocument, renderAuthored } from '@plan.video/reconciler';
-import { AssetId, Computed, FrameRate, Library, Name, Root, Source, Trim, createRuntimeWorld, getEntityTree } from '@plan.video/runtime';
+import { AssetId, Computed, FrameRate, Keyframe, KeyframeTrack, Library, Name, Root, Source, Trim, createRuntimeWorld, getEntityTree } from '@plan.video/runtime';
 
 import { deleteLayers } from './close-gaps';
 import { getDocumentEditor } from './editor';
@@ -149,4 +149,24 @@ it('takes a row away when closing the gap cuts what was left in it', async () =>
 	expect(layer('On B')).toBeUndefined();
 	expect(layer('Extras')).toBeUndefined();
 	expect(layer('C')).toBeDefined();
+});
+
+it('takes a keyframe row away with its last keyframe, in one step to undo', async () => {
+	const key = (time: number) => ({ tag: 'keyframe', props: { time, value: time }, children: [] });
+	const track = { tag: 'keyframeTrack', props: { property: 'y' }, children: [key(1), key(2)] };
+	const { world, layer } = project({ ...clip('A', 0, 4), children: [track as unknown as Child] });
+	const left = () => [world.query(KeyframeTrack).length, world.query(Keyframe).length];
+	await Promise.resolve();
+	getEditHistory(world).reset();
+
+	await deleteLayers(world, [world.query(Keyframe)[0]!]);
+	expect(left()).toEqual([1, 1]);
+	await deleteLayers(world, [...world.query(Keyframe)]);
+	expect(left()).toEqual([0, 0]);
+	expect(layer('A')).toBeDefined();
+
+	getEditHistory(world).undo();
+	expect(left()).toEqual([1, 1]);
+	await deleteLayers(world, [...world.query(KeyframeTrack)]);
+	expect(left()).toEqual([0, 0]);
 });

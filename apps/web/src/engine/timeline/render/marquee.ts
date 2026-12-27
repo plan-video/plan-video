@@ -12,10 +12,11 @@ import type { TimelineSurfaceState } from '../surface';
 /**
  * Runs before the rows so its region sits beneath theirs: the pointer takes the last region
  * drawn over it. Each clip decides whether it is inside the marquee as it draws (see `renderClip`).
+ * True when the click landed on nothing.
  */
-export function updateMarquee(world: World, surface: TimelineSurfaceState): void {
+export function updateMarquee(world: World, surface: TimelineSurfaceState): boolean {
 	const { canvas, pointer } = surface;
-	if (!canvas || !pointer) return;
+	if (!canvas || !pointer) return false;
 
 	const { clicked, dragging } = pointer
 		.scope('canvas')
@@ -29,11 +30,11 @@ export function updateMarquee(world: World, surface: TimelineSurfaceState): void
 	if (!dragging) {
 		surface.marquee = null;
 		surface.marqueeBase = null;
-		return;
+		return clicked;
 	}
 
 	const position = pointer.position;
-	if (!position || position.state === 'idle') return;
+	if (!position || position.state === 'idle') return false;
 
 	if (!surface.marquee) {
 		if (pointer.extending) {
@@ -50,6 +51,7 @@ export function updateMarquee(world: World, surface: TimelineSurfaceState): void
 		width: Math.abs(position.currentX - position.initialX),
 		height: Math.abs(position.currentY - position.initialY),
 	};
+	return false;
 }
 
 export function renderMarquee(surface: TimelineSurfaceState): void {

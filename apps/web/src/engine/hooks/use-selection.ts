@@ -16,5 +16,5 @@ export function useSelection() {
 	const keyframes = createMemo(() => selected().filter(entity => entity.has(Keyframe)));
 	const first = createMemo(() => nodes()[0] ?? null);
 
-	return { nodes, keyframes, first };
+	return { all: selected, nodes, keyframes, first };
 }

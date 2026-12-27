@@ -22,7 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Keyframe } from '@/components/ui/keyframe';
 import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from '@/components/ui/tooltip';
-import { useDerived } from '@/engine/hooks';
+import { useDerived, useEditor } from '@/engine/hooks';
+import { selectKeyframeTrack } from '@/engine/keyframes';
 import { KEYFRAME_TRACK_HEIGHT } from '@/engine/timeline';
 import { msg, t } from '@/lib/i18n';
 import { setRowHover } from './hover';
@@ -33,8 +34,11 @@ import type { Entity } from 'koota';
 import type { PropertyPath } from '@plan.video/runtime';
 import type { LayerRowProps } from './layer';
 
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+
 export function KeyframeLayer(props: LayerRowProps) {
   const world = useWorld();
+  const editor = useEditor();
 
   const entity = () => props.layer.entity;
 
@@ -82,11 +86,17 @@ export function KeyframeLayer(props: LayerRowProps) {
     setPlayhead(world, scene, frame);
   };
 
+  const handlePointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    selectKeyframeTrack(editor, entity(), e.shiftKey || (MAC ? e.metaKey : e.ctrlKey));
+  };
+
   return (
     <div
-      class="relative w-full flex items-center text-muted-foreground justify-end pr-0.5"
+      class="relative w-full select-none flex items-center text-muted-foreground justify-end pr-0.5"
       onPointerEnter={() => setRowHover(world, entity())}
       onPointerLeave={() => setRowHover(world, null)}
+      onPointerDown={handlePointerDown}
       style={{ height: KEYFRAME_TRACK_HEIGHT + 'px' }}
     >
       <Lane selected={selected()} hovered={hovering()} nested={props.ancestorSelected} />
