@@ -19,18 +19,21 @@ void site?.LoginPanel.preload();
 /** Supabase refuses a second link to the same address within a minute. */
 const RESEND_AFTER = 60;
 
+/* The homepage hero's link box and buttons (site-hero-link.tsx): lit along the top edge, on a soft shadow. */
 const BUTTON =
-  'press flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] px-4 text-[15px] font-medium tracking-[-0.15px] disabled:cursor-default disabled:opacity-50 focus-ring';
-const LIGHT = `${BUTTON} bg-neutral-50 text-black hover:bg-white/80`;
-const DARK = `${BUTTON} bg-white/[0.07] text-white hover:bg-white/[0.12]`;
+  'flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full px-6 text-[16px] font-medium tracking-[-0.01em] transition-[filter,opacity] disabled:cursor-default disabled:opacity-50 focus-ring';
+const LIGHT = `${BUTTON} bg-[linear-gradient(#fff_35%,#e6e3e0)] text-(--site-page) shadow-[inset_0_0_0_1px_rgb(255_255_255/0.5),0_1px_2px_rgb(0_0_0/0.5),0_8px_18px_-8px_rgb(0_0_0/0.8)] not-disabled:hover:brightness-90 in-[.site-light]:bg-[linear-gradient(#34302e,#141110)] in-[.site-light]:shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(30_24_20/0.3),0_8px_18px_-8px_rgb(30_24_20/0.45)] in-[.site-light]:not-disabled:hover:brightness-125`;
+const LIT =
+  'bg-[linear-gradient(#2b2928,#1f1d1c)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.17),inset_0_0_0_1px_rgb(255_255_255/0.035),0_1px_3px_rgb(0_0_0/0.45)] not-disabled:hover:brightness-125 in-[.site-light]:bg-[linear-gradient(#f7f6f4,#edecea)] in-[.site-light]:shadow-[inset_0_1px_0_#fff,inset_0_0_0_1px_rgb(30_24_20/0.055),0_1px_2px_rgb(30_24_20/0.12)] in-[.site-light]:not-disabled:hover:brightness-97';
+const DARK = `${BUTTON} ${LIT}`;
 const FIELD =
-  'h-11 w-full rounded-[8px] bg-transparent px-4 text-[15px] text-white outline-none ring-1 ring-inset transition-shadow placeholder:text-white/35';
+  'h-[52px] w-full rounded-full bg-[linear-gradient(#1b1918,#110f0e)] px-6 text-[16px] text-white caret-white shadow-[inset_0_1px_0_rgb(255_255_255/0.17),inset_0_0_0_1px_rgb(255_255_255/0.055),0_2px_6px_-1px_rgb(0_0_0/0.5)] ring-1 outline-none transition-shadow placeholder:text-white/55 in-[.site-light]:bg-[#fff] in-[.site-light]:bg-none in-[.site-light]:shadow-[inset_0_0_0_1px_rgb(30_24_20/0.08),0_1px_2px_rgb(30_24_20/0.05)]';
 const ring = (error: boolean) => ({
   'ring-red-400/70': error,
-  'ring-white/[0.1] hover:ring-white/[0.18] focus:ring-(--site-accent)': !error,
+  'ring-transparent focus:ring-white/30': !error,
 });
 const TEXT_BUTTON =
-  'h-9 cursor-pointer text-[14px] text-white/50 transition-colors hover:text-white';
+  'h-9 cursor-pointer text-[15px] text-white/55 transition-colors hover:text-white';
 
 type Inbox = { label: string; href: string };
 
@@ -92,7 +95,7 @@ function inboxesFor(email: string): Inbox[] {
 
 function GoogleMark() {
   return (
-    <svg viewBox="0 0 24 24" class="size-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" class="size-[18px]" aria-hidden="true">
       <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81z" />
       <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.92l-3.88-3c-1.08.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.28v3.1A12 12 0 0 0 12 24z" />
       <path fill="#FBBC05" d="M5.29 14.28A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.28v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4.01-3.1z" />
@@ -104,8 +107,8 @@ function GoogleMark() {
 function Heading(props: { title: string; children: JSX.Element }) {
   return (
     <div class="flex flex-col text-center text-balance">
-      <h1 class="text-[22px] font-[520] leading-[27px] tracking-[-0.35px] text-white">{props.title}</h1>
-      <p class="mt-2 text-[15px] leading-[22px] text-white/50">{props.children}</p>
+      <h1 class="font-display text-[30px] leading-[1.15] font-medium! tracking-[-0.03em]! text-white sm:text-[32px]">{props.title}</h1>
+      <p class="mt-3 text-[16px] leading-[25px] text-white/60">{props.children}</p>
     </div>
   );
 }
@@ -114,7 +117,7 @@ const LINE_LINK = 'text-white transition-colors hover:text-white/75';
 
 function Or() {
   return (
-    <div class="my-6 flex items-center gap-3 text-[13px] leading-5 text-white/35">
+    <div class="my-6 flex items-center gap-3 text-[14px] leading-5 text-white/45">
       <span class="h-px flex-1 bg-white/[0.07]" />
       {t('or')}
       <span class="h-px flex-1 bg-white/[0.07]" />
@@ -164,7 +167,7 @@ function Sent(props: {
       <Heading title={t('Check your email')}>
         {rich('Open the link we sent to {email} on this device.', { email: <span class="break-words text-white">{props.email}</span> })}
       </Heading>
-      <div class="mt-8 flex flex-col gap-2">
+      <div class="mt-8 flex flex-col gap-3">
         <For each={links}>
           {(inbox) => (
             <a
@@ -179,7 +182,7 @@ function Sent(props: {
         </For>
       </div>
       <Show when={props.onCode}>
-        <form class="mt-6 flex flex-col gap-2" onSubmit={(event) => void submitCode(event)}>
+        <form class="mt-6 flex flex-col gap-3" onSubmit={(event) => void submitCode(event)}>
           <input
             type="text"
             inputmode="numeric"
@@ -198,14 +201,14 @@ function Sent(props: {
             onKeyUp={(event) => event.stopPropagation()}
           />
           <Show when={codeError()}>
-            <p class="text-[13px] leading-5 text-red-300">{codeError()}</p>
+            <p class="px-6 text-[14px] leading-5 text-red-300">{codeError()}</p>
           </Show>
           <button type="submit" class={LIGHT} disabled={checking() || !code().trim()}>
             {checking() ? t('Signing in…') : t('Sign in with code')}
           </button>
         </form>
       </Show>
-      <div class="mt-6 flex flex-col gap-2">
+      <div class="mt-6 flex flex-col gap-3">
         <button type="button" class={DARK} disabled={resending() || wait() > 0} onClick={() => void resend()}>
           {resending() ? t('Sending…') : wait() > 0 ? t('Send again in {seconds}s', { seconds: wait() }) : t('Send the link again')}
         </button>
@@ -307,14 +310,14 @@ export function LoginPage(props: { mode?: 'login' | 'signup' }) {
         <Show when={site}>
           <A
             href="/"
-            class="press absolute top-6 left-6 inline-flex h-9 items-center gap-1 rounded-[8px] bg-white/[0.07] pr-3.5 pl-2.5 text-[15px] text-white hover:bg-white/[0.12] focus-ring"
+            class={`absolute top-6 left-6 inline-flex h-10 items-center gap-1 rounded-full pr-4.5 pl-3 text-[15px] font-medium tracking-[-0.01em] transition-[filter] focus-ring ${LIT}`}
           >
             <ChevronLeft class="size-4" />
             {t('Back')}
           </A>
         </Show>
 
-        <main class="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center py-24">
+        <main class="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-24">
           <Show when={supabase} fallback={<SignInOff />}>
             <Show
               when={sentTo()}
@@ -380,17 +383,17 @@ export function LoginPage(props: { mode?: 'login' | 'signup' }) {
                           onKeyUp={(event) => event.stopPropagation()}
                         />
                         <Show when={error()}>
-                          <p id="login-email-error" class="mt-1.5 text-[13px] leading-5 text-red-300">
+                          <p id="login-email-error" class="mt-2 px-6 text-[14px] leading-5 text-red-300">
                             {error()}
                           </p>
                         </Show>
-                        <button type="submit" class={`${LIGHT} mt-2`} disabled={sending()}>
+                        <button type="submit" class={`${LIGHT} mt-3`} disabled={sending()}>
                           {sending() ? t('Sending link…') : t('Send sign-in link')}
                         </button>
                       </form>
                     }
                   >
-                    <form class="mt-10 flex flex-col gap-2" onSubmit={(event) => void submitPassword(event)} novalidate>
+                    <form class="mt-10 flex flex-col gap-3" onSubmit={(event) => void submitPassword(event)} novalidate>
                       <input
                         id="reviewer-email"
                         type="email"
@@ -426,7 +429,7 @@ export function LoginPage(props: { mode?: 'login' | 'signup' }) {
                         onKeyUp={(event) => event.stopPropagation()}
                       />
                       <Show when={error()}>
-                        <p id="reviewer-error" class="text-[13px] leading-5 text-red-300">
+                        <p id="reviewer-error" class="px-6 text-[14px] leading-5 text-red-300">
                           {error()}
                         </p>
                       </Show>
@@ -460,15 +463,15 @@ export function LoginPage(props: { mode?: 'login' | 'signup' }) {
 
         {/* plan.video's terms and privacy policy are the site's pages (lib/site.ts). */}
         <Show when={site}>
-          <p class="pb-8 text-center text-[13px] leading-5 text-balance text-white/35">
+          <p class="pb-8 text-center text-[14px] leading-5 text-balance text-white/45">
             {rich('By continuing you agree to the <terms>Terms of Service</terms> & <privacy>Privacy Policy</privacy>', {
               terms: (text) => (
-                <A href="/terms" class="whitespace-nowrap text-white/60 transition-colors hover:text-white">
+                <A href="/terms" class="whitespace-nowrap text-white/70 transition-colors hover:text-white">
                   {text}
                 </A>
               ),
               privacy: (text) => (
-                <A href="/privacy" class="whitespace-nowrap text-white/60 transition-colors hover:text-white">
+                <A href="/privacy" class="whitespace-nowrap text-white/70 transition-colors hover:text-white">
                   {text}
                 </A>
               ),
