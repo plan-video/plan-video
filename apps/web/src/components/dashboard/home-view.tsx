@@ -22,6 +22,7 @@ import { CardAction, DashboardProjectThumbnail, EachProject } from "@/components
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { LogoMark } from "@/components/brand/logo";
+import { SquirrelAsleep } from "@/components/brand/mascot";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/auth";
 import { awaitingApproval } from "@/lib/approval-state";
@@ -147,6 +148,15 @@ function NeedsRow(props: { post: StoredEvent; line: JSX.Element; action: { label
         {props.action.label}
       </button>
     </div>
+  );
+}
+
+/** A place with no stream or project in it yet. */
+function EmptySlot(props: { class?: string }) {
+  return (
+    <span class={cx("grid place-items-center rounded-md bg-(--plane-layer-3)/70 text-(--plane-text-placeholder)", props.class)} aria-hidden="true">
+      <SquirrelAsleep width={30} class="opacity-60" />
+    </span>
   );
 }
 
@@ -283,7 +293,6 @@ export function DashboardHomeView(props: Props) {
     );
   };
 
-  const hasStreams = () => recentStreams().length > 0;
   const recentProjects = () =>
     props.projects
       .filter((project) => !project.trashedAt)
@@ -433,10 +442,10 @@ export function DashboardHomeView(props: Props) {
 
         <HomeTools clipsOpen={props.clipsOpen} onOpen={props.onOpen} onNewProject={props.onNewProject} />
 
-        <div class={cx("grid gap-2", hasStreams() && "min-[1100px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]")}>
-          <Show when={hasStreams()}>
+        <div class={cx("grid gap-2", props.clipsOpen && "min-[1100px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]")}>
+          <Show when={props.clipsOpen}>
             <Panel title={t("Recent streams")} action={{ label: t("View all"), onClick: () => props.onOpen("clips") }}>
-              <div class="grid grid-cols-3 gap-2 px-2 pb-3 max-md:auto-cols-[72%] max-md:grid-flow-col max-md:grid-cols-none max-md:overflow-x-auto max-md:[scrollbar-width:none]">
+              <div class={cx("grid grid-cols-3 gap-2 px-2 pb-3 max-md:auto-cols-[72%] max-md:grid-flow-col max-md:grid-cols-none max-md:overflow-x-auto max-md:[scrollbar-width:none]", streams.loading && "invisible")}>
                 <For each={recentStreams()}>
                   {(stream) => (
                     <button
@@ -464,30 +473,21 @@ export function DashboardHomeView(props: Props) {
                     </button>
                   )}
                 </For>
+                <For each={Array.from({ length: 3 - recentStreams().length })}>{() => <EmptySlot class="aspect-video h-full w-full max-md:not-first:hidden" />}</For>
               </div>
             </Panel>
           </Show>
-          <Show when={hasStreams() || recentProjects().length}>
+          <Show when={props.clipsOpen || recentProjects().length}>
             <Panel title={t("Recent projects")} action={{ label: t("All projects"), onClick: () => props.onOpen("projects") }}>
-              <div class={cx("grid flex-1 content-start px-1.5 pb-1.5", !hasStreams() && "min-[1100px]:grid-cols-4")}>
-                <EachProject
-                  each={recentProjects()}
-                  fallback={
-                    <div class="flex flex-col items-center justify-center gap-3 self-center px-4 pt-4 pb-10 text-center">
-                      <p class="text-xs text-balance text-(--plane-text-tertiary)">{t("Videos you edit show up here.")}</p>
-                      <button type="button" class={ROW_BUTTON} onClick={() => props.onNewProject()}>
-                        {t("Edit a video")}
-                      </button>
-                    </div>
-                  }
-                >
+              <div class={cx("grid grid-cols-1 content-start px-1.5 pb-1.5 empty:hidden", !props.clipsOpen && "min-[1100px]:grid-cols-4")}>
+                <EachProject each={recentProjects()}>
                   {(project) => (
                     <button type="button" class={ROW} onClick={() => props.onOpenProject(project())}>
                       <span class="relative block h-11 w-[78px] shrink-0 overflow-hidden rounded-[6px] bg-(--plane-layer-3)">
                         <DashboardProjectThumbnail
                           cover={project().cover}
                           cacheKey={project().dir}
-                          fallback={<PlaneIcon name="project" class="absolute top-1/2 left-1/2 size-4 -translate-1/2 text-(--plane-text-placeholder)" />}
+                          fallback={<SquirrelAsleep width={20} class="absolute top-1/2 left-1/2 -translate-1/2 text-(--plane-text-placeholder) opacity-60" />}
                         />
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -498,6 +498,9 @@ export function DashboardHomeView(props: Props) {
                   )}
                 </EachProject>
               </div>
+              <Show when={props.clipsOpen && recentProjects().length < 4}>
+                <EmptySlot class={cx("mx-2 mb-3 min-h-11 flex-1", recentProjects().length ? "max-[1099px]:hidden" : "max-[1099px]:min-h-32")} />
+              </Show>
             </Panel>
           </Show>
         </div>
