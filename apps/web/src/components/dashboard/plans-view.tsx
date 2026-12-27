@@ -2,7 +2,11 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+import Clapperboard from "lucide-solid/icons/clapperboard";
+import MonitorPlay from "lucide-solid/icons/monitor-play";
+import Scissors from "lucide-solid/icons/scissors";
 import { For, Show, createResource, createSignal, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { toast } from "somoto";
 
 import { Segmented } from "@/components/publish/controls";
@@ -14,6 +18,7 @@ import { useAuth } from "@/context/auth";
 import { billingAccount, keepPlan, openBillingPortal, startCheckout, type PaidPlan } from "@/lib/billing";
 import { dashboardTheme } from "@/lib/dashboard-theme";
 import { msg, t } from "@/lib/i18n";
+import { prefersLessMotion } from "@/lib/motion";
 import { PLANS, TRIAL_DAYS, YEARLY_SAVING, formatPrice, planOfLevel, planPrice, planWords, priceNote, trialFits, trialCharge, trialLimits, type Billing, type Plan } from "@/lib/plans";
 import { StartChoiceDialog } from "@/components/start-choice-dialog";
 import { zonedFormat } from "@/lib/time-zone";
@@ -25,8 +30,6 @@ const BILLING_OPTIONS: readonly { id: Billing; label: string; badge?: string }[]
 
 /** Same order as PLANS. */
 const PLAN_COLORS: CardColor[] = ["sky", "lavender", "peach", "green"];
-
-const LIST_ROWS = Math.max(...PLANS.map((plan) => plan.features.length));
 
 const AGENCY = PLANS.find((plan) => plan.extraAccounts)!;
 const INCLUDED = AGENCY.extraAccounts!.included;
@@ -176,7 +179,6 @@ export function DashboardPlansView() {
         <For each={PLANS}>
           {(plan, index) => {
             const level = index() + 1;
-            const color = PLAN_COLORS[index()]!;
             const current = () => auth.accessLevel();
             const samePlan = () => level === current() && (level === 1 || !currentBilling() || billing() === currentBilling());
             const isCurrent = samePlan;
@@ -203,9 +205,10 @@ export function DashboardPlansView() {
             return (
               <PlanCard
                 plan={plan}
-                color={color}
                 billing={billing()}
                 label={label()}
+                color={PLAN_COLORS[index()]!}
+                recommended={!!plan.recommended && level > current()}
                 filled={level > current()}
                 disabled={disabled()}
                 loading={waiting() && (level <= current() || current() === 1)}
@@ -306,13 +309,62 @@ function Check(props: { class?: string }) {
   );
 }
 
-const LIST_LINE = "px-4";
+/** Monthly's price and yearly's in one place: one rolls out as the other rolls in, as on the pricing page. */
+function Price(props: { plan: Plan; billing: Billing; accounts?: number }) {
+  const periods: Billing[] = ["monthly", "yearly"];
+  const style = (period: Billing): JSX.CSSProperties => {
+    const still = props.billing === period || prefersLessMotion();
+    return {
+      opacity: props.billing === period ? 1 : 0,
+      transform: still ? "none" : `translateY(${period === "monthly" ? -0.3 : 0.3}em)`,
+      filter: still ? "none" : "blur(6px)",
+      transition: ["opacity", "transform", "filter"].map((property) => `${property} 450ms cubic-bezier(0.4,0,0.2,1)`).join(", "),
+    };
+  };
+  return (
+    <span class="relative text-[36px] leading-none font-medium tracking-[-0.04em] tabular-nums">
+      <For each={periods}>
+        {(period) => (
+          <span class="top-0 left-0 inline-block" classList={{ absolute: props.billing !== period }} aria-hidden={props.billing !== period} style={style(period)}>
+            {formatPrice(planPrice(props.plan, period, props.accounts))}
+          </span>
+        )}
+      </For>
+    </span>
+  );
+}
+
+/** The three things people come for, by the first words of their line in lib/plans.ts. */
+const TOOLS: [string, typeof Scissors][] = [
+  ["Clip Studio", Scissors],
+  ["VOD Studio", MonitorPlay],
+  ["Video editor", Clapperboard],
+];
+
+function Feature(props: { words: string }) {
+  const tool = () => TOOLS.find(([name]) => props.words.startsWith(name))?.[1];
+  return (
+    <li
+      class="flex items-start gap-2 py-1 text-[13px] leading-5 text-pretty"
+      classList={{ "text-(--plane-text-primary)": !!tool(), "text-(--plane-text-secondary)": !tool() }}
+    >
+      <span class="grid h-5 w-4 shrink-0 place-items-center">
+        <Show when={tool()} fallback={<Check class="text-(--plan-ink)" />}>
+          {(icon) => <Dynamic component={icon()} aria-hidden="true" class="size-4 text-(--plan-ink)" stroke-width={1.75} />}
+        </Show>
+      </span>
+      {planWords(props.words)}
+    </li>
+  );
+}
 
 function PlanCard(props: {
   plan: Plan;
   color: CardColor;
   billing: Billing;
   label: string;
+  /** Only while it's a step up from their own plan. */
+  recommended: boolean;
   filled: boolean;
   disabled: boolean;
   loading: boolean;
@@ -325,31 +377,25 @@ function PlanCard(props: {
   const ink = (): JSX.CSSProperties => ({ "--plan-ink": dashboardTheme() === "light" ? CARD_DEEP[props.color] : CARD_COLORS[props.color] });
 
   return (
-    // One grid row each for the colour, the list heading, every line of the longest list and the end, so lines sit level across cards.
+    // Subgrid keeps the tops level; each feature list flows on its own, so a wrapped line leaves no hole in the others.
     <article
-      class="grid grid-rows-subgrid gap-y-0 rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-layer-1) p-1.5"
-      style={{ ...ink(), "grid-row": `span ${LIST_ROWS + 3}` }}
+      class="row-span-2 grid grid-rows-subgrid gap-y-0 rounded-xl border border-(--plane-border-subtle-1) bg-(--plane-layer-1) p-1.5"
+      style={ink()}
     >
       <div class="flex flex-col rounded-lg p-4 text-[#0a0a0a]" style={cardColor(props.color)}>
         <div class="flex h-6 items-center justify-between gap-3">
           <h2 class="text-[15px] leading-6 font-medium">{t(props.plan.name)}</h2>
-          <Show when={props.plan.recommended}>
+          <Show when={props.recommended}>
             <span class="rounded-[5px] bg-[#000]/[0.08] px-1.5 text-[11px] leading-5 text-[#000]/70">{t("Recommended")}</span>
           </Show>
         </div>
         <p class="mt-0.5 min-h-10 text-[13px] leading-5 text-[#000]/65">{t(props.plan.text)}</p>
 
         <p class="mt-5 flex items-baseline gap-1">
-          <span class="text-[36px] leading-none font-normal tracking-[-0.03em] tabular-nums">{formatPrice(planPrice(props.plan, props.billing, props.accounts))}</span>
+          <Price plan={props.plan} billing={props.billing} accounts={props.accounts} />
           <span class="text-[13px] text-[#000]/55">{t("/mo")}</span>
         </p>
-        <p class="mt-2 text-xs leading-4 text-[#000]/55">
-          {props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts)
-            ? trialCharge(props.plan, props.billing, props.accounts)
-            : priceNote(props.plan, props.billing, props.accounts)}
-        </p>
-
-        <div class="mt-auto pt-5">
+        <div class="mt-5">
           <button
             type="button"
             class="press inline-flex h-8 w-full items-center justify-center rounded-md px-2 text-[13px] font-medium transition-colors focus-ring disabled:pointer-events-none"
@@ -367,23 +413,19 @@ function PlanCard(props: {
             </span>
           </button>
         </div>
+        <p class="mt-3 text-center text-xs leading-4 text-balance text-[#000]/60">
+          {props.trialDays > 0 && trialFits(props.plan, props.billing, props.accounts)
+            ? trialCharge(props.plan, props.billing, props.accounts)
+            : priceNote(props.plan, props.billing, props.accounts)}
+        </p>
       </div>
 
-      <ul class="contents">
-        <li class={`${LIST_LINE} pt-4 pb-1 text-xs leading-5 text-(--plane-text-tertiary)`}>
+      <ul class="px-4 pt-4 pb-3">
+        <li class="pb-1 text-xs leading-5 text-(--plane-text-tertiary)">
           {props.plan.builds ? t("Everything in {plan}, plus:", { plan: t(props.plan.builds) }) : t("Includes:")}
         </li>
-        <For each={props.plan.features}>
-          {(feature) => (
-            <li class={`${LIST_LINE} flex items-start gap-2 py-1 text-[13px] leading-5 text-pretty text-(--plane-text-secondary)`}>
-              <Check class="mt-[3px] text-(--plan-ink)" />
-              {planWords(feature)}
-            </li>
-          )}
-        </For>
+        <For each={props.plan.features}>{(feature) => <Feature words={feature} />}</For>
       </ul>
-
-      <div class="pb-3" style={{ "grid-row": `${props.plan.features.length + 3} / -1` }} />
     </article>
   );
 }
