@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "把更多直播发到 YouTube",
   "{count} streams": "{count} 场直播",
   "{count} streams a month": "每月 {count} 场直播",
-  "Then {count} a month from {date}": "{date} 起每月 {count} 场",
+  "Then {count} streams a month from {date}": "{date} 起每月 {count} 场直播",
   "{count} extra every month for skipping the trial": "跳过试用，每月多送 {count} 场",
   "Plus {count} extra every month in Clip Studio": "另外 Clip Studio 每月多 {count} 场",
   "Post to every network, and find clips in your streams.": "可发布到所有平台，并从你的直播中找片段。",

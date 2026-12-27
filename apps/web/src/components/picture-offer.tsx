@@ -148,7 +148,7 @@ function StartButtons(props: StartChoice & { upright: boolean; trial: boolean; s
             name={t("Try free for {days} days", { days: TRIAL_DAYS })}
             cost={formatPrice(0)}
             streams={props.streams && t("{count} streams", { count: props.streams.trial })}
-            note={props.streams ? t("Then {count} a month from {date}", { count: props.streams.month, date: trialChargeDate() }) : t("Nothing to pay until {date}", { date: trialChargeDate() })}
+            note={props.streams ? t("Then {count} streams a month from {date}", { count: props.streams.month, date: trialChargeDate() }) : t("Nothing to pay until {date}", { date: trialChargeDate() })}
             disabled={props.busy || props.loading}
             onClick={() => props.onStart(false)}
           />

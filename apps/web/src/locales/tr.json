@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "YouTube'a daha fazla yayın gönder",
   "{count} streams": "{count} yayın",
   "{count} streams a month": "Ayda {count} yayın",
-  "Then {count} a month from {date}": "{date} tarihinden itibaren ayda {count}",
+  "Then {count} streams a month from {date}": "{date} tarihinden itibaren ayda {count} yayın",
   "{count} extra every month for skipping the trial": "Denemeyi atladığın için her ay {count} fazla",
   "Plus {count} extra every month in Clip Studio": "Ayrıca Clip Studio'da her ay {count} fazla",
   "Post to every network, and find clips in your streams.": "Her ağda paylaş ve yayınlarında klip bul.",

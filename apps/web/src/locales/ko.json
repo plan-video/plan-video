@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "더 많은 방송을 YouTube로",
   "{count} streams": "방송 {count}개",
   "{count} streams a month": "매달 방송 {count}개",
-  "Then {count} a month from {date}": "{date}부터 매달 {count}개",
+  "Then {count} streams a month from {date}": "{date}부터 매달 방송 {count}개",
   "{count} extra every month for skipping the trial": "체험을 건너뛰면 매달 {count}개 추가",
   "Plus {count} extra every month in Clip Studio": "Clip Studio에서도 매달 {count}개 추가",
   "Post to every network, and find clips in your streams.": "모든 네트워크에 게시하고 방송에서 클립을 찾으세요.",

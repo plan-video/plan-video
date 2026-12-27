@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "もっと多くの配信をYouTubeへ",
   "{count} streams": "配信{count}本",
   "{count} streams a month": "月に配信{count}本",
-  "Then {count} a month from {date}": "{date}からは月{count}本",
+  "Then {count} streams a month from {date}": "{date}からは月に配信{count}本",
   "{count} extra every month for skipping the trial": "トライアルをスキップすると毎月{count}本追加",
   "Plus {count} extra every month in Clip Studio": "さらにClip Studioで毎月{count}本追加",
   "Post to every network, and find clips in your streams.": "すべてのSNSに投稿でき、配信からクリップを見つけられます。",

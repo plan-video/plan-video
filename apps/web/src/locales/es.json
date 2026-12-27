@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "Envía más directos a YouTube",
   "{count} streams": "{count} directos",
   "{count} streams a month": "{count} directos al mes",
-  "Then {count} a month from {date}": "Después, {count} al mes desde el {date}",
+  "Then {count} streams a month from {date}": "Después, {count} streams al mes desde el {date}",
   "{count} extra every month for skipping the trial": "{count} extra cada mes por saltarte la prueba",
   "Plus {count} extra every month in Clip Studio": "Y {count} extra cada mes en Clip Studio",
   "Post to every network, and find clips in your streams.": "Publica en todas las redes y encuentra clips en tus directos.",

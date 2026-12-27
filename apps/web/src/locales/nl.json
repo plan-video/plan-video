@@ -443,7 +443,7 @@
   "Send more streams to YouTube": "Stuur meer streams naar YouTube",
   "{count} streams": "{count} streams",
   "{count} streams a month": "{count} streams per maand",
-  "Then {count} a month from {date}": "Daarna {count} per maand vanaf {date}",
+  "Then {count} streams a month from {date}": "Daarna {count} streams per maand vanaf {date}",
   "{count} extra every month for skipping the trial": "Elke maand {count} extra als je de proefperiode overslaat",
   "Plus {count} extra every month in Clip Studio": "Plus elke maand {count} extra in Clip Studio",
   "Post to every network, and find clips in your streams.": "Post op elk netwerk en vind clips in je streams.",
