@@ -5,6 +5,7 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { CLIP_CARDS } from "@/components/dashboard/page-skeleton";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardPortal, HoverCardTrigger } from "@/components/ui/hover-card";
@@ -368,7 +369,7 @@ export function ClipList(props: ClipListProps) {
         <p class="px-4 py-8 text-center text-xs text-muted-foreground">{hiddenCount() ? t("Every clip here is hidden.") : props.empty ?? (props.projects ? t("No projects yet") : t("No clips here yet. Add one from the button above."))}</p>
       </Show>
       <Show when={props.onEdit && tab() === "found" && sorted().length}>
-        <ul class={cx("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5", ticked().length && UNDER_BAR)}>
+        <ul class={cx(CLIP_CARDS, "min-h-0 flex-1 overflow-y-auto", ticked().length && UNDER_BAR)}>
           <For each={sorted()}>
             {(clip) => (
               <Show when={renaming() !== clip.id} fallback={<li class="flex aspect-video items-end rounded-lg bg-(--plane-layer-2) p-2">{renameBox(clip, "h-8 w-full rounded-md border border-ring bg-background px-2 text-[13px] text-foreground outline-none")}</li>}>
@@ -549,7 +550,7 @@ function ViewerList(props: {
         </p>
       </Match>
       <Match when={props.onEdit}>
-        <ul class={cx("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5", props.underBar && UNDER_BAR)}>
+        <ul class={cx(CLIP_CARDS, "min-h-0 flex-1 overflow-y-auto", props.underBar && UNDER_BAR)}>
           <For each={props.rows}>
             {(row) => (
               <ClipCard

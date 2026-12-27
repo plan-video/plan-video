@@ -13,6 +13,7 @@ import X from "lucide-solid/icons/x";
 import { toast } from "somoto";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
+import { CLIP_CARDS, CLIP_SIDE_WIDTH } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { agoOf } from "@/components/vods/vod-shared";
@@ -202,7 +203,7 @@ export function StreamWorkspace(props: {
   };
 
   return (
-    <div class="flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas) max-lg:flex-col max-lg:overflow-y-auto">
+    <div class="flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas) lg:[container-type:size] max-lg:flex-col max-lg:overflow-y-auto">
       <StreamsPanel {...props} openId={props.scan || props.picking ? undefined : props.stream?.video.id} />
       <Show when={!props.picking} fallback={props.picker()}>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
@@ -235,7 +236,7 @@ export function StreamWorkspace(props: {
           )}
         </Show>
       </div>
-      <aside class={cx(PANEL, "flex w-[clamp(264px,16vw,384px)] shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible")} onPointerLeave={endPeek}>
+      <aside class={cx(PANEL, CLIP_SIDE_WIDTH, "flex shrink-0 flex-col overflow-hidden max-lg:w-full max-lg:overflow-visible")} onPointerLeave={endPeek}>
         <Show when={props.scan}>{(scan) => <Progress scan={scan()} empty={!early().length && !listed()} onStop={props.onStop} onAnother={props.onPick} />}</Show>
         <Show when={early().length}>
           <EarlyClips clips={early()} vod={video()?.id} board={video()?.storyboard} watched={watched().clip} fill={!listed()} onPress={panel.onPress} onPeek={panel.onPeek} onEdit={edit} onDownload={downloadEarly} downloading={props.downloading} />
@@ -614,7 +615,7 @@ function EarlyClips(props: {
         {props.fill ? t("Found") : t({ message: "New", context: "Clips just found" })}
         <span class="font-normal text-muted-foreground tabular-nums">{props.clips.length}</span>
       </h2>
-      <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2 pt-0.5" aria-live="polite" aria-relevant="additions">
+      <ul class={cx(CLIP_CARDS, "min-h-0 flex-1 overflow-y-auto")} aria-live="polite" aria-relevant="additions">
         <For each={ids()}>
           {(id) => {
             const clip = untrack(() => props.clips.find((entry) => entry.id === id)!);

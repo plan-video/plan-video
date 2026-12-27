@@ -424,6 +424,12 @@ const STREAM_PANEL = "rounded-lg bg-(--plane-surface-1) max-lg:rounded-none";
  */
 export const VOD_SIDE_WIDTH = "w-[max(clamp(264px,16vw,384px),min(100cqw-8px-(100cqh-272px)*16/9,44vw))]";
 
+/** The same beside a stream open in Clip Studio, whose streams (248px and an 8px gap) show from xl. */
+export const CLIP_SIDE_WIDTH = `${VOD_SIDE_WIDTH} xl:w-[max(clamp(264px,16vw,384px),min(100cqw-264px-(100cqh-272px)*16/9,44vw))]`;
+
+/** The clips in it, as many across as fit. */
+export const CLIP_CARDS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] content-start items-start gap-2 p-2 pt-0.5";
+
 /** A thumbnail open in VOD Studio: its settings either side of the picture. */
 function ThumbnailSkeleton() {
   const side = cx(STREAM_PANEL, "flex w-[clamp(264px,16vw,384px)] shrink-0 flex-col gap-3 p-3 max-lg:w-full");
@@ -457,7 +463,7 @@ function ThumbnailSkeleton() {
 function ClipStreamSkeleton(props: { vods?: boolean }) {
   const streams = Math.max(1, Math.min(Number(storedValue(CLIPS_SHOWN_KEY)) || 0, 12));
   return (
-    <div class={cx("flex h-full gap-2 bg-(--plane-canvas) max-lg:flex-col", props.vods && "lg:[container-type:size]")}>
+    <div class="flex h-full gap-2 bg-(--plane-canvas) lg:[container-type:size] max-lg:flex-col">
       <Show when={!props.vods}>
         <div class={cx(STREAM_PANEL, "flex w-62 shrink-0 flex-col overflow-hidden max-xl:hidden")}>
           <p class="flex h-10 shrink-0 items-center px-3 text-[11px] font-semibold">
@@ -517,12 +523,12 @@ function ClipStreamSkeleton(props: { vods?: boolean }) {
           </div>
         </div>
       </div>
-      <div class={cx(STREAM_PANEL, "@container flex shrink-0 flex-col overflow-hidden max-lg:w-full", props.vods ? VOD_SIDE_WIDTH : "w-[clamp(264px,16vw,384px)]")}>
+      <div class={cx(STREAM_PANEL, "@container flex shrink-0 flex-col overflow-hidden max-lg:w-full", props.vods ? VOD_SIDE_WIDTH : CLIP_SIDE_WIDTH)}>
         <div class="flex h-10 shrink-0 items-center justify-between px-3">
           <Bar class="h-2.5 w-28" />
           <Bar class="h-6 w-22" />
         </div>
-        <div class={cx("grid gap-2 p-2 pt-0.5", props.vods && "@min-[500px]:grid-cols-2")}>
+        <div class={props.vods ? "grid gap-2 p-2 pt-0.5 @min-[500px]:grid-cols-2" : CLIP_CARDS}>
           <For each={times(8)}>{() => <Bar class="aspect-video w-full shrink-0 rounded-lg" />}</For>
         </div>
       </div>
