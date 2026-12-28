@@ -4,6 +4,7 @@
 
 import Ban from "lucide-solid/icons/ban";
 import Download from "lucide-solid/icons/download";
+import Gamepad2 from "lucide-solid/icons/gamepad-2";
 import Plus from "lucide-solid/icons/plus";
 import Redo2 from "lucide-solid/icons/redo-2";
 import Search from "lucide-solid/icons/search";
@@ -22,7 +23,8 @@ import { ownFonts } from "@/lib/own-fonts";
 import { STILL, type Shift } from "@/lib/psd-template";
 import type { DragFrame } from "@/lib/psd-drag";
 import { CORNERS, SNAP, anchorOf, pulled, snapOf, type Corner } from "@/lib/thumb-drag";
-import { clockOf, fillTemplate, uploadPicture } from "@/lib/vod-studio";
+import { clockOf, uploadPicture } from "@/lib/vod-studio";
+import { fillWords } from "@/lib/vod-thumb-bold";
 import {
   BORDER_WIDTHS,
   CHARACTER_PIECES,
@@ -50,6 +52,7 @@ import {
   photosOf,
   pieceOf,
   thumbnailJpeg,
+  wantsFace,
   withoutPiece,
   type Backdrops,
   type Box,
@@ -112,6 +115,7 @@ const OUTLINES: { value: ThumbOutline; label: string }[] = [
   { value: "none", label: msg("None") },
   { value: "white", label: msg("White") },
   { value: "color", label: msg("Colour") },
+  { value: "glow", label: msg("Glow") },
 ];
 const SHADES: { value: ThumbBackdrop["shade"]; label: string }[] = [
   { value: "bright", label: msg({ message: "Bright", context: "How dark the thumbnail's background is" }) },
@@ -199,7 +203,7 @@ export function ThumbnailPreview(props: {
   };
   createEffect(
     on(
-      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.sources, props.input.peek, ownFonts().join()] as const,
+      () => [JSON.stringify(props.design), JSON.stringify(props.input.facts), props.input.photos.join(), props.input.turn, props.input.face, props.input.sources, props.input.peek, ownFonts().join()] as const,
       ([drew]) => draw({ drew, input: props.input }),
     ),
   );
@@ -252,6 +256,8 @@ export function ThumbnailEditor(props: {
   pictures: ThumbPicture[];
   /** Text to look for characters' names in, such as the stream's title. */
   suggest?: string;
+  /** The streamer's face is being looked for in the stream. */
+  looking?: boolean;
   onChange(design: ThumbDesign): void;
   onPictures(pictures: ThumbPicture[]): void;
   /** The left panel's first section, such as the templates to pick from. */
@@ -259,6 +265,8 @@ export function ThumbnailEditor(props: {
   footer: JSX.Element;
 }) {
   const [placed, setPlaced] = createSignal<Partial<Record<ThumbPiece, Box>>>({});
+  /** Where the design puts each piece until it's moved. */
+  const [places, setPlaces] = createSignal(PLACES);
   const [picked, setPicked] = createSignal<ThumbPiece | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
   let stage!: HTMLDivElement;
@@ -343,7 +351,7 @@ export function ThumbnailEditor(props: {
   const flip = (piece: ThumbPiece) => change({ flipped: props.design.flipped.includes(piece) ? props.design.flipped.filter((one) => one !== piece) : [...props.design.flipped, piece] });
 
   // A copy: in New post the design is a store, whose boxes change under a drag that started from them.
-  const boxOf = (piece: ThumbPiece): Box => ({ ...(props.design.boxes[piece] ?? PLACES[piece]) });
+  const boxOf = (piece: ThumbPiece): Box => ({ ...(props.design.boxes[piece] ?? places()[piece]) });
   /**
    * The design's box for `piece` scaled by `by` so that what's drawn grows from `anchor` (a point of the drawn
    * rectangle, 0 to 1 across and down). Pieces are drawn inside their box, so the box scales with them.
@@ -369,8 +377,9 @@ export function ThumbnailEditor(props: {
   // A piece left off the thumbnail by an older version is brought back, so it can be grabbed.
   const [auto, setAuto] = createSignal<string | null>(null);
   const [bigCap, setBigCap] = createSignal(0);
-  const onPlaced = ({ placed: next, color, bigCap: cap }: Drawn, drew: string) => {
+  const onPlaced = ({ placed: next, places: from, color, bigCap: cap }: Drawn, drew: string) => {
     setPlaced(next);
+    setPlaces(from);
     setBigCap(cap);
     if (!peek()) setAuto(color);
     if (dragging() || drew !== JSON.stringify(props.design)) return;
@@ -484,7 +493,7 @@ export function ThumbnailEditor(props: {
       const blob = await thumbnailJpeg(props.design, props.input);
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
-      link.download = `${fillTemplate(props.design.big, props.input.facts).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "thumbnail"}.jpg`;
+      link.download = `${fillWords(props.design.big, props.input.facts).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "thumbnail"}.jpg`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
     } catch (error) {
@@ -546,13 +555,14 @@ export function ThumbnailEditor(props: {
   const characters = settled(game, (one) => loadCharacters(one).catch(() => null), true);
   const [query, setQuery] = createSignal("");
   const isPicked = (one: Character) => !!pieceOf(props.design.characters, one);
+  const nobody = () => !Object.keys(props.design.characters).length;
   const full = () => !freePiece(props.design.characters);
   const toggle = (one: Character) => {
     const on = pieceOf(props.design.characters, one);
     if (on) return change(withoutPiece(props.design, on));
     const piece = freePiece(props.design.characters);
     if (!piece) return;
-    change({ characters: { ...props.design.characters, [piece]: { game: one.game, id: one.id, art: one.art } } });
+    change({ autoCharacter: false, characters: { ...props.design.characters, [piece]: { game: one.game, id: one.id, art: one.art } } });
     setPicked(piece);
   };
   // Those named in the title, then everyone else. Picking one never moves it, so the next is where it was.
@@ -608,6 +618,10 @@ export function ThumbnailEditor(props: {
   /** A side's two choices, a moment of the stream and your own picture, with a frame to aim the one in use. */
   const sources = (one: Side) => {
     const momentShown = () => momentOf(one) ?? lastAt[one];
+    const usesGame = () => {
+      const source = sourceOf(one);
+      return !!source && "game" in source;
+    };
     const usesPicture = () => {
       const source = sourceOf(one);
       return !!source && "picture" in source;
@@ -619,15 +633,21 @@ export function ThumbnailEditor(props: {
     );
     return (
       <div class="grid grid-cols-2 gap-1.5">
+        <Show when={props.design.look === "bold" && one === "main"}>
+          <button type="button" class={cx(CELL, "col-span-2 h-8 flex-row gap-1.5 text-[11px]", usesGame() && cx(PICKED, "text-foreground"))} aria-pressed={usesGame()} title={t("The game's own art, picked for each video")} onClick={() => (setSide(one), setSource(one, { game: true }))}>
+            <Gamepad2 class="size-3.5" />
+            {t("Game art")}
+          </button>
+        </Show>
         <Show when={span()}>
           <div class="relative">
             <StreamTile
               url={() => props.input.sources.frame(momentShown())}
               label={t("Stream · {time}", { time: clockOf((span()?.start ?? 0) + momentShown() * length()) })}
-              active={!usesPicture()}
+              active={!usesPicture() && !usesGame()}
               onClick={() => (setSide(one), setAt(one, momentShown()))}
             />
-            <Show when={!usesPicture()}>{framer()}</Show>
+            <Show when={!usesPicture() && !usesGame()}>{framer()}</Show>
           </div>
         </Show>
         <div class="relative">
@@ -846,7 +866,7 @@ export function ThumbnailEditor(props: {
                 <Ban class="size-4" />
                 {t("None")}
               </button>
-              <button type="button" class={cx(CELL, "aspect-square", !props.design.photo && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.photo} title={t("Auto takes them in turn")} onClick={() => change({ photo: null })}>
+              <button type="button" class={cx(CELL, "aspect-square", !props.design.photo && cx(PICKED, "text-foreground"))} aria-pressed={!props.design.photo} title={wantsFace({ ...props.design, photo: null }, props.input.photos) ? t("Your best moment on camera, found in the stream") : t("Auto takes them in turn")} onClick={() => change({ photo: null })}>
                 <Shuffle class="size-4" />
                 {t("Auto")}
               </button>
@@ -855,6 +875,11 @@ export function ThumbnailEditor(props: {
               </For>
               <UploadTile accept={CUTOUT_ACCEPT} label={t("Add a few photos of yourself, one for each mood. Their background is removed for you.")} disabled={!!busy()} onFile={(file) => void keep(file, "photo")} />
             </div>
+            <Show when={props.looking && !props.input.face && wantsFace(props.design, props.input.photos)}>
+              <p class={NOTE} role="status">
+                {t("Looking for your best moment on camera…")}
+              </p>
+            </Show>
           </div>
 
           <div class={SECTION}>
@@ -881,9 +906,14 @@ export function ThumbnailEditor(props: {
             <div class="-m-1 max-h-[14.5rem] overflow-y-auto p-1">
               <div class="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1.5">
                 <Show when={!query()}>
-                  <button type="button" class={cx(CELL, "aspect-square", !Object.keys(props.design.characters).length && cx(PICKED, "text-foreground"))} aria-pressed={!Object.keys(props.design.characters).length} title={t("None")} aria-label={t("None")} onClick={() => change({ characters: {} })}>
+                  <button type="button" class={cx(CELL, "aspect-square", nobody() && !props.design.autoCharacter && cx(PICKED, "text-foreground"))} aria-pressed={nobody() && !props.design.autoCharacter} title={t("None")} aria-label={t("None")} onClick={() => change({ characters: {}, autoCharacter: false })}>
                     <Ban class="size-4" />
                   </button>
+                  <Show when={props.design.look === "bold"}>
+                    <button type="button" class={cx(CELL, "aspect-square", nobody() && props.design.autoCharacter && cx(PICKED, "text-foreground"))} aria-pressed={nobody() && props.design.autoCharacter} title={t("One from the stream's game, picked for each video")} aria-label={t("Auto")} onClick={() => change({ characters: {}, autoCharacter: true })}>
+                      <Shuffle class="size-4" />
+                    </button>
+                  </Show>
                 </Show>
                 <Show when={characters() !== undefined} fallback={<For each={Array.from({ length: 14 })}>{() => <span class={cx(CELL, "aspect-square animate-pulse")} />}</For>}>
                   <For each={listed()} fallback={<p class="col-span-full py-3 text-center text-[11px] text-muted-foreground">{t("Nobody by that name.")}</p>}>
@@ -1038,9 +1068,12 @@ function UploadTile(props: { accept: string; label: string; disabled?: boolean; 
   );
 }
 
-export function FileInput(props: { accept: string; disabled?: boolean; onFile(file: File): void }): JSX.Element {
+/** `ref`: for a button that opens it, which leaves nothing here to focus. */
+export function FileInput(props: { accept: string; disabled?: boolean; ref?: (el: HTMLInputElement) => void; onFile(file: File): void }): JSX.Element {
   return (
     <input
+      ref={(el) => props.ref?.(el)}
+      hidden={!!props.ref}
       type="file"
       accept={props.accept}
       class="sr-only"

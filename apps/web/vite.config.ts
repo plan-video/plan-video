@@ -268,6 +268,7 @@ export default defineConfig(async ({ mode, command }): Promise<UserConfig> => {
             // Imported on first use: left out, Vite optimizes them mid-session and full-reloads the page.
             'mediabunny',
             'tesseract.js',
+            '@mediapipe/tasks-vision',
             '@plan.video/encoder/aac',
             '@mediabunny/aac-encoder',
             'client-zip',

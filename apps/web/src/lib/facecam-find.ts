@@ -565,6 +565,21 @@ export async function findStreamLook(
   return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category), edges: steadyEdges(frames), pictures: frames, sharp });
 }
 
+/** The same for `pictures` of a stream already here, all one size. */
+export async function findLookIn(pictures: ImageBitmap[], category = ""): Promise<StreamLook> {
+  const first = pictures[0];
+  if (!first) return noFacecam();
+  const read = (width: number) => {
+    const { ctx, height } = smallCanvas(width, first.width, first.height);
+    return pictures.map((picture): FacecamFrame => {
+      ctx.drawImage(picture, 0, 0, width, height);
+      return ctx.getImageData(0, 0, width, height);
+    });
+  };
+  const frames = read(Math.min(FOUND_WIDTH, first.width));
+  return lookOf(await detect(frames), { cameraOnly: cameraIsTheStream(category), edges: steadyEdges(frames), pictures: frames, sharp: read(Math.min(SHARP_WIDTH, first.width)) });
+}
+
 /** A canvas `width` wide, shaped like a frame of `fullWidth` by `fullHeight`, to draw frames down onto. */
 function smallCanvas(width: number, fullWidth: number, fullHeight: number) {
   const height = Math.round((width * fullHeight) / fullWidth);

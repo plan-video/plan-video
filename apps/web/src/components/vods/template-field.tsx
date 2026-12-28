@@ -7,15 +7,16 @@ import { For, Show, createEffect, on, onMount } from "solid-js";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
-/** The names fillTemplate (lib/vod-rules.ts) fills in, in the order they're offered. */
+/** The names fillWords (lib/vod-thumb-bold.ts) fills in, in the order they're offered; "short" is a thumbnail's alone. */
 const TOKENS = [
   { name: "title", label: msg("Stream title") },
   { name: "game", label: msg("Game") },
   { name: "date", label: msg("Date") },
   { name: "part", label: msg("Part") },
   { name: "channel", label: msg("Channel") },
+  { name: "short", label: msg({ message: "Title, shortened", context: "The part of a stream's title that goes on its thumbnail" }) },
 ] as const;
-const TOKEN = /\{(title|game|date|part|channel)\}/g;
+const TOKEN = /\{(title|game|date|part|channel|short)\}/g;
 const PILL = "mx-px inline-block rounded-sm bg-(--plane-accent-subtle) px-1 py-px align-baseline text-xs font-medium text-(--plane-accent-primary) select-none";
 
 function pill(name: string): HTMLElement {
@@ -130,7 +131,7 @@ export function TemplateField(props: { label: string; bare?: boolean; value: str
       <Show when={props.insert}>
         <div class="flex flex-wrap items-center gap-1.5 text-xs text-(--plane-text-placeholder)">
           {t("Add")}
-          <For each={TOKENS}>
+          <For each={TOKENS.filter((one) => one.name !== "short")}>
             {(token) => (
               <button
                 type="button"

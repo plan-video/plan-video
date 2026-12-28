@@ -190,12 +190,16 @@ export function createVods() {
     left,
     ever,
     go,
-    async saveSettings(patch) {
-      const current = channel();
+    async saveSettings(patch, id) {
+      const current = id ? channels().find((one) => one.id === id) : channel();
       if (!current) return;
       const settings = { ...current.settings, ...patch };
       update(current.id, { settings });
       await saveChannel(current.id, { settings });
+    },
+    showFaces(faces, id) {
+      const current = channels().find((one) => one.id === id);
+      if (current) update(id, { settings: { ...current.settings, faces } });
     },
     async autoScan(one, on) {
       update(one.id, { automatic: on });
@@ -250,8 +254,15 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
   const design = () => (tab() === "thumbnails" && params.design ? (designsOf(settingsOf(channel())).find((one) => one.id === params.design) ?? null) : null);
 
   const home = () => tab() === "streams" && !params.stream;
+  const onDesigns = () => tab() === "thumbnails" && !params.stream && !design();
+  // A design closes to the thumbnails it was opened from: everyone's, or one streamer's.
+  let everyones = true;
+  createEffect(() => {
+    if (tab() === "thumbnails" && !params.design) everyones = !vods.picked();
+  });
+  const toDesigns = () => go({ tab: "thumbnails", ...(everyones ? { channel: null } : {}) });
   // Read for the open stream too: the menu on its name lists the channel's others.
-  const listings = createListings(() => (home() ? channels() : [channel()].filter((one) => one !== null)).map((one) => one.twitch_login));
+  const listings = createListings(() => (home() || (onDesigns() && !vods.picked()) ? channels() : [channel()].filter((one) => one !== null)).map((one) => one.twitch_login));
   const rows = createMemo(() => rowsOf(vods, listings, channel()));
   const [title, setTitle] = createSignal<{ vod: string; title: string }>();
   // Memos, as a crumb made again would close the menu open on it.
@@ -270,7 +281,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
   const crumbs = createMemo(() => {
     const list = [{ label: "VOD Studio", icon: "vods" as const, onClick: () => go({ tab: "streams", stream: null, channel: null }) }];
     const open = design();
-    if (open) return [...list, { label: t("Thumbnails"), onClick: () => go({ tab: "thumbnails" }) }, { label: designName(open.design) }];
+    if (open) return [...list, { label: t("Thumbnails"), onClick: toDesigns }, { label: designName(open.design) }];
     return params.stream ? [...list, { label: openTitle(), menu: onStream() ? streamsMenu : undefined }] : list;
   });
 
@@ -309,7 +320,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
               </PlaneButton>
             </Show>
             <Show when={!home()}>
-              <ChannelSwitch small={inPanels()} />
+              <ChannelSwitch small={inPanels()} all={onDesigns()} />
             </Show>
             <SettingsButton />
           </div>
@@ -338,7 +349,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
           </Match>
           <Match when={params.stream}>{(vod) => <VodWorkspace vod={vod()} rows={rows()} onTitle={(title) => setTitle({ vod: vod(), title })} />}</Match>
           <Match when={tab() === "thumbnails"}>
-            <VodThumbnails rows={rows()} listing={listings.of(channel()?.twitch_login)} />
+            <VodThumbnails rows={rows()} listings={listings} onClose={toDesigns} />
           </Match>
           <Match when={true}>
             <VodStreams
@@ -382,20 +393,33 @@ function SettingsButton() {
   );
 }
 
-export function ChannelSwitch(props: { small?: boolean }) {
+/** `all`: the page can show everyone's at once. */
+export function ChannelSwitch(props: { small?: boolean; all?: boolean }) {
   const vods = useVods();
+  const everyone = () => !!props.all && !vods.picked();
   const [, setParams] = useSearchParams();
   return (
     <Show when={vods.channel()}>
       {(current) => (
         <DropdownMenu placement="bottom-end">
           <DropdownMenuTrigger as={PlaneButton} variant="ghost" size={props.small ? "base" : "lg"} class={cx("min-w-0 gap-1.5 pr-1.5 pl-1 text-(--plane-text-primary)", props.small && "text-[11px]")} title={t("Twitch channel")}>
-            <ChannelPicture channel={current()} />
-            <span class="max-w-36 truncate max-md:hidden">{channelName(current())}</span>
+            <Show when={!everyone()} fallback={<span class="pl-1">{t("All")}</span>}>
+              <ChannelPicture channel={current()} />
+              <span class="max-w-36 truncate max-md:hidden">{channelName(current())}</span>
+            </Show>
             <PlaneIcon name="chevron-down" class="size-3.5 text-(--plane-text-placeholder)" />
           </DropdownMenuTrigger>
           <DropdownMenuPortal>
             <DropdownMenuContent class="min-w-52">
+              <Show when={props.all && vods.channels().length > 1}>
+                <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => vods.go({ channel: null, stream: null })}>
+                  <span class="min-w-0 flex-1 truncate">{t("All")}</span>
+                  <Show when={everyone()}>
+                    <PlaneIcon name="check" class="size-3.5" />
+                  </Show>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </Show>
               <For each={vods.channels()}>
                 {(one) => (
                   <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => vods.go({ channel: one.id, stream: null })}>
@@ -404,7 +428,7 @@ export function ChannelSwitch(props: { small?: boolean }) {
                     <Show when={one.automatic}>
                       <span class="shrink-0 text-[11px] text-muted-foreground">{t("Auto-scan")}</span>
                     </Show>
-                    <Show when={one.id === current().id}>
+                    <Show when={!everyone() && one.id === current().id}>
                       <PlaneIcon name="check" class="size-3.5" />
                     </Show>
                   </DropdownMenuItem>
@@ -417,10 +441,12 @@ export function ChannelSwitch(props: { small?: boolean }) {
                   {t("Follow a streamer")}
                 </DropdownMenuItem>
               </Show>
-              <DropdownMenuItem variant="destructive" class="gap-2" onSelect={() => void vods.remove(current())}>
-                <span class="grid size-5 place-items-center"><PlaneIcon name="trash" class="size-4 text-destructive" /></span>
-                <span class="min-w-0 flex-1 truncate">{t("Remove {name}", { name: channelName(current()) })}</span>
-              </DropdownMenuItem>
+              <Show when={!everyone()}>
+                <DropdownMenuItem variant="destructive" class="gap-2" onSelect={() => void vods.remove(current())}>
+                  <span class="grid size-5 place-items-center"><PlaneIcon name="trash" class="size-4 text-destructive" /></span>
+                  <span class="min-w-0 flex-1 truncate">{t("Remove {name}", { name: channelName(current()) })}</span>
+                </DropdownMenuItem>
+              </Show>
             </DropdownMenuContent>
           </DropdownMenuPortal>
         </DropdownMenu>

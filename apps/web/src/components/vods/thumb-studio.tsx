@@ -22,6 +22,8 @@ type EditorProps = {
   design: VodThumb;
   input: ThumbInput;
   suggest?: string;
+  /** The streamer's face is being looked for in the stream. */
+  looking?: boolean;
   pictures: ThumbPicture[];
   onChange(design: VodThumb): void;
   onPictures(pictures: ThumbPicture[]): void;
@@ -40,6 +42,7 @@ export function ThumbEditor(props: EditorProps): JSX.Element {
           design={props.design as ThumbDesign}
           input={props.input}
           suggest={props.suggest}
+          looking={props.looking}
           pictures={props.pictures}
           onChange={props.onChange}
           onPictures={props.onPictures}

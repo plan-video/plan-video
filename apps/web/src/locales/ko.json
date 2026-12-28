@@ -5688,5 +5688,11 @@
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "스트리머를 팔로우하고 YouTube에 올릴 것을 고르세요. 자동 스캔을 켜면 새 방송이 알아서 잘리고 텍스트로 변환됩니다.",
   "Only show {name}": "{name}만 보기",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, other {방송 #개}}",
-  "In Clip Studio": "Clip Studio에서는"
+  "In Clip Studio": "Clip Studio에서는",
+  "Your best moment on camera, found in the stream": "방송에서 찾은 내 카메라 속 최고의 순간",
+  "Looking for your best moment on camera…": "카메라 속 최고의 순간을 찾는 중…",
+  "One from the stream's game, picked for each video": "방송한 게임에서 영상마다 하나씩 골라요",
+  "The game's own art, picked for each video": "게임 자체 아트를 영상마다 골라요",
+  "Game art": "게임 아트",
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "짧은 제목"
 }

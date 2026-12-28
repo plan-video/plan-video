@@ -6,9 +6,10 @@ import { createContext, useContext } from "solid-js";
 
 import { appRoute } from "@/hooks/use-project-route";
 import { intlLocale, t } from "@/lib/i18n";
-import { broadcastDetail, frameOf, pictureOf, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
+import { broadcastDetail, frameOf, pictureOf, type BroadcastDetail, type VodChannel, type VodMoment, type VodPart, type VodSettings, type VodStream, type TitleFacts } from "@/lib/vod-studio";
 
 import type { Storyboard } from "@/lib/stream-clips";
+import { faceFor, type StreamFace } from "@/lib/vod-faces";
 import { photosOf, type ThumbInput, type ThumbSources } from "@/lib/vod-thumbnail";
 import type { StreamRow } from "@/lib/vod-workspace";
 
@@ -19,14 +20,17 @@ export type VodContext = {
   workspace(): string;
   channels(): VodChannel[];
   channel(): VodChannel | null;
-  /** Whose streams the Streams page shows, when not everyone's. */
+  /** Whose streams or thumbnails a page shows, when not everyone's. */
   picked(): VodChannel | null;
   parts(): VodPart[];
   /** Streams heard, or being heard, for their moments. */
   streams(): VodStream[];
   moments(): VodMoment[];
   refresh(): Promise<void>;
-  saveSettings(patch: Partial<VodSettings>): Promise<void>;
+  /** `channel`: whose, when not the current one's. */
+  saveSettings(patch: Partial<VodSettings>, channel?: string): Promise<void>;
+  /** Faces just saved with a channel, for the page to draw with. */
+  showFaces(faces: StreamFace[], channel: string): void;
   /** Has every new stream of theirs split, transcribed and searched for moments (`automatic`), or stops that. */
   autoScan(channel: VodChannel, on: boolean): Promise<void>;
   remove(channel: VodChannel): Promise<void>;
@@ -121,16 +125,17 @@ export const latestOf = (channel: VodChannel | null, parts: readonly VodPart[]):
   parts.filter((part) => part.channel_id === channel?.id).sort((a, b) => Date.parse(b.stream.createdAt ?? b.created_at) - Date.parse(a.stream.createdAt ?? a.created_at))[0];
 
 /** The latest stream stands in for {title}, {game} and the frames while a thumbnail is set up: `rows` is asked when nothing's been cut yet. */
-export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[], rows: readonly StreamRow[]): { input: ThumbInput; suggest: string } {
+export function sampleOf(channel: VodChannel | null, parts: readonly VodPart[], rows: readonly StreamRow[]): { input: ThumbInput; suggest: string; stream: { vod: string; start: number; end: number } | null } {
   const latest = latestOf(channel, parts);
-  const photos = photosOf(settingsOf(channel).pictures).map((one) => one.id);
-  if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0, picture: channel?.twitch_picture }, suggest: `${latest.stream.title ?? ""} ${latest.label}` };
+  const settings = settingsOf(channel);
+  const photos = photosOf(settings.pictures).map((one) => one.id);
+  if (latest) return { input: { facts: factsOf(latest, channel, parts), sources: sourcesOf(latest.vod, latest.start_s, latest.end_s), photos, turn: 0, face: faceFor(settings.faces, latest.vod), picture: channel?.twitch_picture }, suggest: `${latest.stream.title ?? ""} ${latest.label}`, stream: { vod: latest.vod, start: latest.start_s, end: latest.end_s } };
   const row = rows.find((one) => one.listed && !one.live && one.facts.seconds);
   if (row) {
     const facts = { title: row.facts.title?.trim() || t("Stream"), game: row.facts.game || t("Just Chatting"), date: dayOf(row.facts.createdAt), part: t("Part 1"), channel: channel?.twitch_name || channel?.twitch_login || "" };
-    return { input: { facts, sources: sourcesOf(row.vod, 0, row.facts.seconds ?? 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: row.facts.title ?? "" };
+    return { input: { facts, sources: sourcesOf(row.vod, 0, row.facts.seconds ?? 0), photos, turn: 0, face: faceFor(settings.faces, row.vod), picture: channel?.twitch_picture }, suggest: row.facts.title ?? "", stream: { vod: row.vod, start: 0, end: row.facts.seconds ?? 0 } };
   }
-  return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0, picture: channel?.twitch_picture }, suggest: "" };
+  return { input: { facts: { title: t("Your stream's title"), game: t("Just Chatting"), date: "", part: t("Part 1"), channel: channel?.twitch_name ?? "" }, sources: sourcesOf(null, 0, 0), photos, turn: 0, face: faceFor(settings.faces, null), picture: channel?.twitch_picture }, suggest: "", stream: null };
 }
 
 /** A moment is picked by this `cut`, until it's saved as a part. */
@@ -141,22 +146,27 @@ export const momentOfCut = (cut: string | undefined) => (cut?.startsWith("moment
 export const publishRoute = (part: Pick<VodPart, "id">) => `${appRoute("new-post")}&part=${encodeURIComponent(part.id)}`;
 
 /** Frames come from the part's own stretch of the broadcast. */
-const boards = new Map<string, Promise<Storyboard | null>>();
-function storyboardOf(vod: string): Promise<Storyboard | null> {
-  let found = boards.get(vod);
+const details = new Map<string, Promise<BroadcastDetail | null>>();
+function detailOf(vod: string): Promise<BroadcastDetail | null> {
+  let found = details.get(vod);
   if (!found) {
     found = broadcastDetail(vod).then(
       (detail) => {
-        // Twitch makes one only once a stream is over.
-        if (!detail.stream.storyboard) boards.delete(vod);
-        return detail.stream.storyboard ?? null;
+        // Twitch makes a storyboard only once a stream is over.
+        if (!detail.stream.storyboard) details.delete(vod);
+        return detail;
       },
-      () => (boards.delete(vod), null),
+      () => (details.delete(vod), null),
     );
-    boards.set(vod, found);
+    details.set(vod, found);
   }
   return found;
 }
+const storyboardOf = async (vod: string): Promise<Storyboard | null> => (await detailOf(vod))?.stream.storyboard ?? null;
+const categoryAt = async (vod: string, at: number): Promise<string> => {
+  const detail = await detailOf(vod);
+  return detail?.chapters.findLast((one) => one.start <= at)?.game || detail?.stream.game || "";
+};
 
 // One object per stretch, so a thumbnail drawn from it isn't drawn again each time the parts are loaded.
 const sourcesMade = new Map<string, ThumbSources>();
@@ -169,6 +179,7 @@ export function sourcesOf(vod: string | null, start: number, end: number): Thumb
       storyboard: () => (vod ? storyboardOf(vod) : Promise.resolve(null)),
       frame: (at) => (vod ? frameOf(vod, start + Math.max(0, Math.min(1, at)) * Math.max(0, end - start)) : Promise.resolve(null)),
       picture: (id) => pictureOf(id),
+      category: () => (vod ? categoryAt(vod, start) : Promise.resolve("")),
     };
     sourcesMade.set(key, found);
   }

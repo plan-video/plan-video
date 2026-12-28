@@ -12,7 +12,8 @@ import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
 import { dragPsd, type DragFrame } from "@/lib/psd-drag";
 import { drawPsd, fontsWanted, freshPsd, isPsd, laidOut, ownFontFor, psdDesignOf, savedPsd, templatesOf, type PsdAddedText, type PsdDesign, type PsdTemplate, type PsdTools } from "@/lib/psd-template";
 import type { Storyboard } from "@/lib/stream-clips";
-import { fillTemplate, type TitleFacts, type VodPart, type VodSettings } from "@/lib/vod-studio";
+import { fillWords, inTwo, namedIn, popularIn, seedOf } from "@/lib/vod-thumb-bold";
+import type { TitleFacts, VodPart, VodSettings } from "@/lib/vod-studio";
 
 export const THUMB_W = 1280;
 export const THUMB_H = 720;
@@ -40,17 +41,21 @@ export type ThumbDesign = {
   /** Unset on the built-in design; see VodSettings.made. */
   id?: string;
   name?: string;
-  /** The big slanted word; may hold {title}, {game}, {date}, {part} and {channel}. */
+  /** How it's put together: "bold", on the game's art with the words on a label, or "classic", as designs saved before it are. */
+  look: ThumbLook;
+  /** The big slanted word; may hold {short}, {title}, {game}, {date}, {part} and {channel}. */
   big: string;
-  /** The wide line above it. */
+  /** The wide line above it. Without one, the bold look breaks the big word in two. */
   line: string;
   /** null: Auto, a colour that stands out from the background. */
   color: string | null;
-  /** A photo's picture id, NO_PHOTO for none, or null to take the channel's photos in turn. */
+  /** A photo's picture id, NO_PHOTO for none, or null to take the channel's photos in turn, or the face found in the stream. */
   photo: string | null;
   left: string | null;
   /** League champions, Valorant agents and Deadlock heroes. */
   characters: ThumbCharacters;
+  /** With no `characters`, one of the stream's game is picked for each video. */
+  autoCharacter: boolean;
   background: ThumbSource;
   /** A second picture on the left, the background then only filling the right; null for one picture across. */
   split: ThumbSplit | null;
@@ -69,15 +74,18 @@ export type ThumbDesign = {
   backdrop: ThumbBackdrop;
 };
 
-export type ThumbOutline = "none" | "white" | "color";
+export type ThumbLook = "bold" | "classic";
+/** "glow" is a thin light edge with the words' colour shining out behind it. */
+export type ThumbOutline = "none" | "white" | "color" | "glow";
 /** `color` is a hex colour; `width` is in pixels of the 1280-wide thumbnail; `glow` 0 to 1. */
 export type ThumbBorder = { color: string; width: number; glow: number };
+const OUTLINES: readonly ThumbOutline[] = ["none", "white", "color", "glow"];
 export const DEFAULT_BORDER: ThumbBorder = { color: "#ffffff", width: 5, glow: 0.6 };
 export const BORDER_WIDTHS = { least: 3, most: 30 };
 /** The badge's tag: red, the big word's colour, or black. */
 export type ThumbBadgeColor = "red" | "color" | "black";
-/** A moment of the stream, 0 to 1 through the part, or a picture of the person's own. */
-export type ThumbSource = { at: number } | { picture: string };
+/** A moment of the stream, 0 to 1 through the part, a picture of the person's own, or the game's own art (the stream, softened, for a game with none). */
+export type ThumbSource = { at: number } | { picture: string } | { game: true };
 /** The left of a split background, aimed by `x` and `y` like the background, at the background's zoom. */
 export type ThumbSplit = { source: ThumbSource; x: number; y: number };
 export const NO_PHOTO = "none";
@@ -117,6 +125,7 @@ export const THUMB_FONTS: Record<string, { weight: number; latin: string; ext: s
 };
 
 export const DEFAULT_TEXT: ThumbText = { bigFont: "Saira Extra Condensed", lineFont: "Syncopate", capitals: true, slant: true, gradient: true };
+const BOLD_TEXT: ThumbText = { ...DEFAULT_TEXT, bigFont: "Archivo Expanded", lineFont: "Archivo Expanded" };
 
 /** A picture a channel keeps for its thumbnails; `role` is unset on ones from before roles. */
 export type ThumbPicture = { id: string; name: string; role?: "photo" | "left" };
@@ -127,6 +136,8 @@ export type ThumbSources = {
   /** The part's frame at `at` (0 to 1 through it), or null when there's no broadcast to take it from. */
   frame(at: number): Promise<string | null>;
   picture(id: string): Promise<string | null>;
+  /** The stream's category where the part starts, for a part named after something else. */
+  category(): Promise<string>;
   /** The stream's seek-bar frames, for picking a moment quickly. */
   storyboard(): Promise<Storyboard | null>;
 };
@@ -141,6 +152,8 @@ export type ThumbInput = {
   photos: readonly string[];
   /** Which turn this video is. */
   turn: number;
+  /** The streamer cut out of their camera at its best moment, as a picture id. */
+  face?: string | null;
   /** The channel's picture, beside its name where the thumbnail is shown as YouTube would. */
   picture?: string | null;
   peek?: ThumbPeek | null;
@@ -160,6 +173,8 @@ export function peekOf(board: Storyboard, seconds: number): ThumbPeek | null {
   return { sheet, col: within % board.cols, row: Math.floor(within / board.cols), cols: board.cols, rows: board.rows };
 }
 
+/** Bright enough to light a picture, dark enough for white words. */
+const BOLD_COLORS = ["#ff3b4e", "#ff3d8b", "#c04bff", "#4f7dff", "#0aa5e8", "#0fb58a", "#ff6a1a"];
 export const SWATCHES = ["#ec4899", "#ef4444", "#f97316", "#facc15", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6"];
 
 /** Where the design puts each piece until it's moved. */
@@ -176,6 +191,15 @@ export const PLACES: Record<ThumbPiece, Box> = {
   badge: { x: 48, y: 48, w: 300, h: 100 },
 };
 
+/** The same for the bold look, its pictures standing taller than the thumbnail; without a `person` on the right the character takes their place. Deadlock's heroes are painted to the chest, Valorant's agents to the feet. */
+const boldPlaces = (person: boolean, game?: Game): Record<ThumbPiece, Box> => ({
+  ...PLACES,
+  character: game === "deadlock" ? { x: person ? -150 : 440, y: 40, w: 960, h: 692 } : person ? { x: -230, y: 18, w: 1120, h: 1060 } : { x: 265, y: 18, w: 1330, h: 1230 },
+  left: { x: 60, y: 60, w: 560, h: 672 },
+  photo: { x: 555, y: 62, w: 840, h: 672 },
+  words: { x: 42, y: 388, w: person ? 700 : 760, h: 280 },
+});
+
 /**
  * `box` moved so that `drawn`, the piece as drawn from it, keeps a quarter of itself (at least 80 pixels) on the
  * thumbnail, so it can always be grabbed again.
@@ -188,8 +212,13 @@ export function keptOn(box: Box, drawn: Box): Box {
   return { ...box, x: box.x + shift(drawn.x, drawn.w, THUMB_W), y: box.y + shift(drawn.y, drawn.h, THUMB_H) };
 }
 
+/** What a design saved before there were looks is filled in from. */
+export function classicDesign(): ThumbDesign {
+  return { version: 2, look: "classic", big: "{game}", line: "{channel}", color: null, photo: null, left: null, characters: {}, autoCharacter: false, background: { at: 0.5 }, boxes: {}, text: { ...DEFAULT_TEXT }, outline: "none", flipped: [], backdrop: { ...DEFAULT_BACKDROP }, split: null, badge: "", badgeColor: "red", border: null };
+}
+
 export function defaultDesign(): ThumbDesign {
-  return { version: 2, big: "{game}", line: "{channel}", color: null, photo: null, left: null, characters: {}, background: { at: 0.5 }, boxes: {}, text: { ...DEFAULT_TEXT }, outline: "none", flipped: [], backdrop: { ...DEFAULT_BACKDROP }, split: null, badge: "", badgeColor: "red", border: null };
+  return { ...classicDesign(), look: "bold", big: "{short}", line: "", autoCharacter: true, background: { game: true }, text: { ...BOLD_TEXT }, outline: "glow", backdrop: { ...DEFAULT_BACKDROP, shade: "bright" } };
 }
 
 const share = (value: unknown, least: number, most: number, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(most, Math.max(least, value)) : fallback);
@@ -206,7 +235,8 @@ function borderOf(saved: unknown): ThumbBorder | null {
 
 function sourceOf(saved: unknown): ThumbSource | null {
   if (!saved || typeof saved !== "object") return null;
-  const found = saved as { at?: unknown; picture?: unknown };
+  const found = saved as { at?: unknown; picture?: unknown; game?: unknown };
+  if (found.game === true) return { game: true };
   if (typeof found.picture === "string" && found.picture) return { picture: found.picture };
   return typeof found.at === "number" ? { at: share(found.at, 0, 1, 0.5) } : null;
 }
@@ -218,27 +248,27 @@ function splitOf(saved: unknown): ThumbSplit | null {
   return { source, x: share(found.x, 0, 1, 0.5), y: share(found.y, 0, 1, 0.5) };
 }
 
-function backdropOf(saved: unknown): ThumbBackdrop {
+function backdropOf(saved: unknown, fallback: ThumbBackdrop): ThumbBackdrop {
   const found = saved && typeof saved === "object" ? (saved as Partial<Record<keyof ThumbBackdrop, unknown>>) : {};
   return {
     zoom: share(found.zoom, 1, MOST_ZOOM, 1),
     x: share(found.x, 0, 1, 0.5),
     y: share(found.y, 0, 1, 0.5),
-    shade: typeof found.shade === "string" && found.shade in SHADES ? (found.shade as ThumbBackdrop["shade"]) : DEFAULT_BACKDROP.shade,
+    shade: typeof found.shade === "string" && found.shade in SHADES ? (found.shade as ThumbBackdrop["shade"]) : fallback.shade,
     blur: found.blur === true,
   };
 }
 
-function textOf(saved: unknown): ThumbText {
+function textOf(saved: unknown, normal: ThumbText): ThumbText {
   const found = saved && typeof saved === "object" ? (saved as Partial<Record<keyof ThumbText, unknown>>) : {};
   const font = (value: unknown, fallback: string) => (typeof value === "string" && isFamilyName(value) ? value : fallback);
   const flag = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
   return {
-    bigFont: font(found.bigFont, DEFAULT_TEXT.bigFont),
-    lineFont: font(found.lineFont, DEFAULT_TEXT.lineFont),
-    capitals: flag(found.capitals, DEFAULT_TEXT.capitals),
-    slant: flag(found.slant, DEFAULT_TEXT.slant),
-    gradient: flag(found.gradient, DEFAULT_TEXT.gradient),
+    bigFont: font(found.bigFont, normal.bigFont),
+    lineFont: font(found.lineFont, normal.lineFont),
+    capitals: flag(found.capitals, normal.capitals),
+    slant: flag(found.slant, normal.slant),
+    gradient: flag(found.gradient, normal.gradient),
   };
 }
 
@@ -267,12 +297,14 @@ export function withoutPiece(design: ThumbDesign, piece: ThumbPiece): Partial<Th
   if (piece === "badge") return { badge: "" };
   const characters = { ...design.characters };
   delete characters[piece];
-  return { characters };
+  return { characters, autoCharacter: false };
 }
 
 /** A channel's saved thumbnail as this design; anything saved before it starts again from the default. */
 export function designOf(saved: unknown): ThumbDesign {
-  const found = saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2 ? (saved as Partial<ThumbDesign> & { champion?: string | null; character?: ThumbCharacter | null; boxes?: { champion?: Box } }) : {};
+  const known = !!saved && typeof saved === "object" && (saved as { version?: unknown }).version === 2;
+  const normal = known && (saved as { look?: unknown }).look !== "bold" ? classicDesign() : defaultDesign();
+  const found = known ? (saved as Partial<ThumbDesign> & { champion?: string | null; character?: ThumbCharacter | null; boxes?: { champion?: Box } }) : {};
   const { champion, character, ...design } = found;
   const boxes: Partial<Record<ThumbPiece | "champion", Box>> = { ...(found.boxes ?? {}) };
   // Saved before other games: a League champion's id, and its box under "champion".
@@ -281,15 +313,17 @@ export function designOf(saved: unknown): ThumbDesign {
   // Saved before there could be several: the one character, or the League champion's id.
   const only = character ?? (champion ? { game: "lol" as const, id: champion, art: championArt(champion) } : null);
   return {
-    ...defaultDesign(),
+    ...normal,
     ...design,
+    look: normal.look,
     characters: charactersOf(design.characters ?? { character: only }),
     boxes,
-    text: textOf(design.text),
-    outline: design.outline === "white" || design.outline === "color" ? design.outline : "none",
+    autoCharacter: typeof design.autoCharacter === "boolean" ? design.autoCharacter : normal.autoCharacter,
+    text: textOf(design.text, normal.text),
+    outline: OUTLINES.includes(design.outline as ThumbOutline) ? (design.outline as ThumbOutline) : normal.outline,
     flipped: Array.isArray(design.flipped) ? PICTURES.filter((piece) => design.flipped?.includes(piece)) : [],
-    backdrop: backdropOf(design.backdrop),
-    background: sourceOf(design.background) ?? { at: 0.5 },
+    backdrop: backdropOf(design.backdrop, normal.backdrop),
+    background: sourceOf(design.background) ?? normal.background,
     split: splitOf(design.split),
     badge: typeof design.badge === "string" ? design.badge.slice(0, 24) : "",
     badgeColor: design.badgeColor === "color" || design.badgeColor === "black" ? design.badgeColor : "red",
@@ -373,17 +407,22 @@ export function turnOf(part: Pick<VodPart, "id">, parts: readonly Pick<VodPart, 
   return Math.max(0, ordered.findIndex((one) => one.id === part.id));
 }
 
-export function photoFor(design: ThumbDesign, input: Pick<ThumbInput, "photos" | "turn">): string | null {
+/** Whether `design` would show the streamer's face from the stream, if one was found. */
+export const wantsFace = (design: VodThumb, photos: readonly string[]) => !isPsd(design) && design.look === "bold" && design.photo === null && !photos.length;
+
+export function photoFor(design: ThumbDesign, input: Pick<ThumbInput, "photos" | "turn" | "face">): string | null {
   if (design.photo === NO_PHOTO) return null;
   if (design.photo) return design.photo;
-  return input.photos.length ? input.photos[input.turn % input.photos.length] : null;
+  if (input.photos.length) return input.photos[input.turn % input.photos.length];
+  return design.look === "bold" ? (input.face ?? null) : null;
 }
 
 const DDRAGON = "https://ddragon.leagueoflegends.com";
+const championScene = (id: string) => `${DDRAGON}/cdn/img/champion/splash/${id}_0.jpg`;
 const championArt = (id: string) => `${DDRAGON}/cdn/img/champion/loading/${id}_0.jpg`;
 
-/** A character to pick: `icon` is a small square of them. */
-export type Character = ThumbCharacter & { name: string; icon: string };
+/** A character to pick: `icon` is a small square of them, `scene` a wide painting of or for them. */
+export type Character = ThumbCharacter & { name: string; icon: string; scene?: string };
 
 async function json<T>(url: string): Promise<T> {
   const response = await fetch(url);
@@ -397,18 +436,18 @@ const LOADERS: Record<Game, () => Promise<Character[]>> = {
   lol: async () => {
     const [version] = await json<string[]>(`${DDRAGON}/api/versions.json`);
     const { data } = await json<{ data: Record<string, { id: string; name: string }> }>(`${DDRAGON}/cdn/${version}/data/en_US/champion.json`);
-    return Object.values(data).map(({ id, name }) => ({ game: "lol", id, name, icon: `${DDRAGON}/cdn/${version}/img/champion/${id}.png`, art: championArt(id) }));
+    return Object.values(data).map(({ id, name }) => ({ game: "lol", id, name, icon: `${DDRAGON}/cdn/${version}/img/champion/${id}.png`, art: championArt(id), scene: championScene(id) }));
   },
   valorant: async () => {
     const { data } = await json<{ data: { uuid: string; displayName: string; displayIcon: string | null; fullPortrait: string | null }[] }>("https://valorant-api.com/v1/agents?isPlayableCharacter=true");
     return data.flatMap((one) => (one.displayIcon && one.fullPortrait ? [{ game: "valorant" as const, id: one.uuid, name: one.displayName, icon: one.displayIcon, art: one.fullPortrait }] : []));
   },
   deadlock: async () => {
-    type Hero = { id: number; name: string; player_selectable?: boolean; disabled?: boolean; in_development?: boolean; images?: { icon_image_small?: string; icon_hero_card?: string } };
+    type Hero = { id: number; name: string; player_selectable?: boolean; disabled?: boolean; in_development?: boolean; images?: { icon_image_small?: string; icon_hero_card?: string; background_image?: string } };
     const heroes = await json<Hero[]>("https://api.deadlock-api.com/v1/assets/heroes?only_active=true");
     return heroes.flatMap((one) =>
       one.player_selectable && !one.disabled && !one.in_development && one.images?.icon_image_small && one.images.icon_hero_card
-        ? [{ game: "deadlock" as const, id: String(one.id), name: one.name, icon: one.images.icon_image_small, art: one.images.icon_hero_card }]
+        ? [{ game: "deadlock" as const, id: String(one.id), name: one.name, icon: one.images.icon_image_small, art: one.images.icon_hero_card, scene: one.images.background_image }]
         : [],
     );
   },
@@ -433,9 +472,44 @@ export function gameOf(category: string): Game | null {
 }
 
 /** Characters named in a stream's title or a part's label, such as "Tristana vs Jhin". */
-export function charactersIn<T extends { name: string }>(text: string, list: readonly T[]): T[] {
-  const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `;
-  return list.filter((one) => words.includes(` ${one.name.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, " ")} `));
+export const charactersIn = namedIn;
+
+type GameMap = { name: string; scene: string };
+let valorantMaps: Promise<GameMap[]> | null = null;
+/** The maps matches are played on; the practice range and the smaller modes' maps have no sites. */
+function loadMaps(): Promise<GameMap[]> {
+  valorantMaps ??= json<{ data: { displayName: string; tacticalDescription: string | null; splash: string | null }[] }>("https://valorant-api.com/v1/maps").then(({ data }) =>
+    data.flatMap((one) => (one.tacticalDescription && one.splash ? [{ name: one.displayName, scene: one.splash }] : [])),
+  );
+  valorantMaps.catch(() => (valorantMaps = null));
+  return valorantMaps;
+}
+
+/**
+ * Who stands on a design for one video, and the game's art behind them: null when it has none. A League champion's
+ * art is already a scene with them in it, so the first one isn't put on it again.
+ */
+async function castOf(design: ThumbDesign, input: ThumbInput): Promise<{ characters: ThumbCharacters; scene: string | null }> {
+  const { title, game: label, part } = input.facts;
+  const game = gameOf(label) ?? (design.autoCharacter || "game" in design.background ? gameOf(await input.sources.category().catch(() => "")) : null);
+  const seed = seedOf(`${title}|${part}`);
+  const text = `${title} ${label}`;
+  const wanted = "game" in design.background;
+  const list = game && (design.autoCharacter || wanted) ? await loadCharacters(game).catch(() => []) : [];
+  const own = CHARACTER_PIECES.find((piece) => design.characters[piece]);
+  const auto = !own && design.autoCharacter && game ? popularIn(game, text, list, seed) : null;
+  const characters: ThumbCharacters = auto ? { character: { game: auto.game, id: auto.id, art: auto.art } } : design.characters;
+  if (!wanted || !game) return { characters, scene: null };
+  if (game === "valorant") {
+    const maps = await loadMaps().catch(() => []);
+    return { characters, scene: (namedIn(text, maps)[0] ?? maps[seed % maps.length])?.scene ?? null };
+  }
+  const first = CHARACTER_PIECES.find((piece) => characters[piece]?.game === game);
+  const scene = (first ? list.find((one) => one.id === characters[first]!.id) : popularIn(game, text, list, seed))?.scene ?? null;
+  if (game !== "lol" || !first || !scene) return { characters, scene };
+  const others = { ...characters };
+  delete others[first];
+  return { characters: others, scene };
 }
 
 const images = new Map<string, Promise<HTMLImageElement | null>>();
@@ -520,13 +594,17 @@ function hueOf([r, g, b]: readonly number[]): { hue: number; saturation: number 
 
 /** The swatch furthest round the colour wheel from the background's own colour. */
 export function standOutColor(average: readonly number[]): string {
-  const { hue, saturation } = hueOf(average);
-  if (saturation < 0.12) return "#facc15";
+  return hueOf(average).saturation < 0.12 ? "#facc15" : awayFrom(average, SWATCHES)[0];
+}
+
+/** `swatches`, the furthest round the colour wheel from `average` first. */
+function awayFrom(average: readonly number[], swatches: readonly string[]): string[] {
+  const { hue } = hueOf(average);
   const distance = (swatch: string) => {
     const away = Math.abs(hueOf(rgbOf(swatch)).hue - hue) % 360;
     return Math.min(away, 360 - away);
   };
-  return [...SWATCHES].sort((a, b) => distance(b) - distance(a))[0];
+  return [...swatches].sort((a, b) => distance(b) - distance(a));
 }
 
 function averageOf(canvas: HTMLCanvasElement): number[] {
@@ -625,8 +703,8 @@ export function setBig(text: string, measure: (text: string, size: number) => nu
   return two.size > one.size * 1.15 ? two : one;
 }
 
-/** Where each piece landed, the colour the words got, and how tall the big word's capitals stand. */
-export type Drawn = { placed: Partial<Record<ThumbPiece, Box>>; color: string; bigCap: number };
+/** Where each piece landed and where the design puts it until it's moved, the colour the words got, and how tall the big word's capitals stand. */
+export type Drawn = { placed: Partial<Record<ThumbPiece, Box>>; places: Record<ThumbPiece, Box>; color: string; bigCap: number };
 
 /** The part of `crop` the background shows: all of it covering the thumbnail at zoom 1, closer around its x and y beyond. */
 export function framed(crop: Box, backdrop: Pick<ThumbBackdrop, "zoom" | "x" | "y">, width = THUMB_W, height = THUMB_H): Box {
@@ -693,11 +771,26 @@ function outlined(image: CanvasImageSource, at: Box, color: string): { canvas: H
   return { canvas, pad };
 }
 
-function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource, at: Box, flip: boolean, edge: string | null): void {
+/** How far aside a shape is drawn while only its shadow lands on the thumbnail. */
+const ASIDE = THUMB_W * 4;
+
+/** `edge`: a line of that colour around it. `glow`: a thin light edge with that colour shining out behind. `shade`: a soft dark halo. */
+function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource, at: Box, flip: boolean, { edge, glow, shade }: { edge?: string | null; glow?: string | null; shade?: boolean } = {}): void {
   context.save();
   if (flip) {
     context.translate(at.x * 2 + at.w, 0);
     context.scale(-1, 1);
+  }
+  const shadows: [string, number][] = glow ? [[glow, 64], [glow, 24], ["rgb(255 255 255 / 0.9)", 4]] : shade ? [["rgb(0 0 0 / 0.55)", 44]] : [];
+  if (shadows.length) {
+    context.save();
+    context.shadowOffsetX = ASIDE;
+    for (const [color, size] of shadows) {
+      context.shadowColor = color;
+      context.shadowBlur = size;
+      context.drawImage(image, at.x + (flip ? ASIDE : -ASIDE), at.y, at.w, at.h);
+    }
+    context.restore();
   }
   if (edge) {
     const { canvas, pad } = outlined(image, at, edge);
@@ -705,6 +798,41 @@ function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource,
   } else context.drawImage(image, at.x, at.y, at.w, at.h);
   context.restore();
 }
+
+/** League's loading art is a painting, not a cut-out: its sides fade into the background. */
+function faded(image: HTMLImageElement, at: Box): HTMLCanvasElement {
+  const art = document.createElement("canvas");
+  art.width = Math.max(1, Math.round(at.w));
+  art.height = Math.max(1, Math.round(at.h));
+  const paint = art.getContext("2d");
+  if (paint) {
+    paint.drawImage(image, 0, 0, art.width, art.height);
+    paint.globalCompositeOperation = "destination-in";
+    const across = paint.createLinearGradient(0, 0, art.width, 0);
+    across.addColorStop(0, "rgb(0 0 0 / 0.35)");
+    across.addColorStop(0.18, "#000");
+    across.addColorStop(0.7, "#000");
+    across.addColorStop(1, "rgb(0 0 0 / 0)");
+    paint.fillStyle = across;
+    paint.fillRect(0, 0, art.width, art.height);
+  }
+  return art;
+}
+
+type Standing = { piece: CharacterPiece; painting: boolean; image: HTMLImageElement | HTMLCanvasElement };
+const loadCast = (cast: ThumbCharacters): Promise<(Standing | null)[]> =>
+  Promise.all(
+    CHARACTER_PIECES.map(async (piece) => {
+      const one = cast[piece];
+      const image = one ? await imageOf(one.art) : null;
+      return one && image ? { piece, painting: one.game === "lol", image: one.game === "lol" ? image : trimmed(image) } : null;
+    }),
+  );
+
+const loadPicture = (sources: ThumbSources, id: string | null) => (id ? sources.picture(id).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null);
+/** The game's own art is picked by castOf; without any, the stream's middle stands in. */
+const loadSource = (sources: ThumbSources, source: ThumbSource, peeked: ThumbPeek | null) =>
+  peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? sources.picture(source.picture) : sources.frame("at" in source ? source.at : 0.5)).catch(() => null).then((url) => (url ? imageOf(url) : null));
 
 /** The background alone, before it's shaded: one picture across, or two either side of a leaning seam. */
 function drawBackdrop(design: ThumbDesign, background: HTMLImageElement | null, beside: HTMLImageElement | null, peek: ThumbPeek | null, peekSplit: ThumbPeek | null): HTMLCanvasElement {
@@ -748,6 +876,8 @@ function drawBackdrop(design: ThumbDesign, background: HTMLImageElement | null, 
   return canvas;
 }
 
+const rimOf = (outline: ThumbOutline, color: string) => ({ edge: outline === "white" ? "#ffffff" : outline === "color" ? color : null, glow: outline === "glow" ? color : null });
+
 /** The last background drawn, for the next drawing to start from while only what's on it changes. */
 export type Backdrops = { last?: { of: readonly unknown[]; canvas: HTMLCanvasElement; average: number[] } };
 
@@ -756,31 +886,25 @@ export type Backdrops = { last?: { of: readonly unknown[]; canvas: HTMLCanvasEle
  * put its handles on.
  */
 export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput, backdrops: Backdrops = {}): Promise<Drawn> {
+  if (design.look === "bold") return drawBold(canvas, design, input, backdrops);
+  const places = PLACES;
   const photo = photoFor(design, input);
   const peek = input.peek ?? null;
   const peekSplit = input.peekSplit ?? null;
-  const pictureOf = (source: ThumbSource, peeked: ThumbPeek | null) =>
-    peeked ? imageOf(peeked.sheet, true) : ("picture" in source ? input.sources.picture(source.picture) : input.sources.frame(source.at)).catch(() => null).then((url) => (url ? imageOf(url) : null));
   const [background, beside, characters, left, face] = await Promise.all([
-    pictureOf(design.background, peek),
-    design.split ? pictureOf(design.split.source, peekSplit) : null,
-    Promise.all(
-      CHARACTER_PIECES.map(async (piece) => {
-        const one = design.characters[piece];
-        const image = one ? await imageOf(one.art) : null;
-        return one && image && { piece, painting: one.game === "lol", image: one.game === "lol" ? image : trimmed(image) };
-      }),
-    ),
-    design.left ? input.sources.picture(design.left).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
-    photo ? input.sources.picture(photo).catch(() => null).then((url) => (url ? imageOf(url) : null)) : null,
+    loadSource(input.sources, design.background, peek),
+    design.split ? loadSource(input.sources, design.split.source, peekSplit) : null,
+    loadCast(design.characters),
+    loadPicture(input.sources, design.left),
+    loadPicture(input.sources, photo),
     thumbFontsReady(design.badge.trim() ? [design.text.bigFont, design.text.lineFont, BADGE_FONT] : [design.text.bigFont, design.text.lineFont]),
   ]);
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const context = canvas.getContext("2d");
-  if (!context) return { placed: {}, color: design.color ?? "#facc15", bigCap: 0 };
+  if (!context) return { placed: {}, places, color: design.color ?? "#facc15", bigCap: 0 };
   const placed: Partial<Record<ThumbPiece, Box>> = {};
-  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? PLACES[piece];
+  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? places[piece];
 
   const of = [background, beside, JSON.stringify([design.backdrop, design.split, peek, peekSplit])];
   let backdrop = backdrops.last;
@@ -793,7 +917,7 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   const color = design.color ?? (peek && input.auto ? input.auto : standOutColor(backdrop.average));
   context.fillStyle = `rgb(8 10 16 / ${SHADES[design.backdrop.shade]})`;
   context.fillRect(0, 0, THUMB_W, THUMB_H);
-  const edge = design.outline === "none" ? null : design.outline === "white" ? "#ffffff" : color;
+  const rim = rimOf(design.outline, color);
   const flipped = (piece: ThumbPiece) => design.flipped.includes(piece);
 
   const photoBox = face ? standing(face, boxOf("photo")) : boxOf("photo");
@@ -810,35 +934,15 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
     if (!character) continue;
     const at = standing(character.image, boxOf(character.piece));
     placed[character.piece] = at;
-    if (!character.painting) {
-      drawCutout(context, character.image, at, flipped(character.piece), edge);
-      continue;
-    }
-    // League's loading art is a painting, not a cut-out: fade its sides into the background.
-    const art = document.createElement("canvas");
-    art.width = Math.max(1, Math.round(at.w));
-    art.height = Math.max(1, Math.round(at.h));
-    const paint = art.getContext("2d");
-    if (paint) {
-      paint.drawImage(character.image, 0, 0, art.width, art.height);
-      paint.globalCompositeOperation = "destination-in";
-      const across = paint.createLinearGradient(0, 0, art.width, 0);
-      across.addColorStop(0, "rgb(0 0 0 / 0.35)");
-      across.addColorStop(0.18, "#000");
-      across.addColorStop(0.7, "#000");
-      across.addColorStop(1, "rgb(0 0 0 / 0)");
-      paint.fillStyle = across;
-      paint.fillRect(0, 0, art.width, art.height);
-      drawCutout(context, art, at, flipped(character.piece), null);
-    }
+    drawCutout(context, character.painting ? faded(character.image as HTMLImageElement, at) : character.image, at, flipped(character.piece), character.painting ? {} : rim);
   }
   if (left) {
     const at = standing(left, boxOf("left"));
-    drawCutout(context, left, at, flipped("left"), edge);
+    drawCutout(context, left, at, flipped("left"), rim);
     placed.left = at;
   }
   if (face) {
-    drawCutout(context, face, photoBox, flipped("photo"), edge);
+    drawCutout(context, face, photoBox, flipped("photo"), rim);
     placed.photo = photoBox;
   }
 
@@ -851,8 +955,8 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   const look = design.text;
   const cased = (text: string) => (look.capitals ? text.toUpperCase() : text);
   let bigCap = 0;
-  const line = cased(fillTemplate(design.line, input.facts));
-  const big = cased(fillTemplate(design.big, input.facts));
+  const line = cased(fillWords(design.line, input.facts));
+  const big = cased(fillWords(design.big, input.facts));
   if (line || big) {
     const box = boxOf("words");
     const slant = look.slant ? SLANT : 0;
@@ -920,19 +1024,249 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
   const label = design.badge.trim().toUpperCase();
   if (label) placed.badge = drawBadge(context, label, boxOf("badge"), design.badgeColor === "red" ? BADGE_RED : design.badgeColor === "black" ? "#111214" : color);
   if (design.border) drawBorder(context, design.border);
-  return { placed, color, bigCap };
+  return { placed, places, color, bigCap };
+}
+
+/** A light softening, `by` pixels: what's behind stays readable. */
+function soften(canvas: HTMLCanvasElement, by: number): void {
+  const small = document.createElement("canvas");
+  small.width = Math.round(THUMB_W / by);
+  small.height = Math.round(THUMB_H / by);
+  const paint = small.getContext("2d");
+  const context = canvas.getContext("2d");
+  if (!paint || !context) return;
+  paint.imageSmoothingQuality = context.imageSmoothingQuality = "high";
+  paint.drawImage(canvas, 0, 0, small.width, small.height);
+  context.drawImage(small, 0, 0, THUMB_W, THUMB_H);
+}
+
+function mirror(canvas: HTMLCanvasElement): void {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.save();
+  context.translate(canvas.width, 0);
+  context.scale(-1, 1);
+  // A canvas drawn on itself is drawn from a copy.
+  context.drawImage(canvas, 0, 0);
+  context.restore();
+}
+
+/** Stronger, brighter colours, pixel by pixel: Safari's canvas has no `filter`. */
+function enliven(canvas: HTMLCanvasElement, saturation: number, brightness: number): void {
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  try {
+    const picture = context.getImageData(0, 0, canvas.width, canvas.height);
+    const { data } = picture;
+    for (let at = 0; at < data.length; at += 4) {
+      const grey = 0.213 * data[at] + 0.715 * data[at + 1] + 0.072 * data[at + 2];
+      for (let one = at; one < at + 3; one++) data[one] = (grey + (data[one] - grey) * saturation) * brightness;
+    }
+    context.putImageData(picture, 0, 0);
+  } catch {
+    // A storyboard peeked at can't be read back; it shows as it is.
+  }
+}
+
+/** The bold look: the game's art behind, whoever's on it lit in one colour, and the words' last line on a label. */
+async function drawBold(canvas: HTMLCanvasElement, design: ThumbDesign, input: ThumbInput, backdrops: Backdrops): Promise<Drawn> {
+  const peek = input.peek ?? null;
+  const peekSplit = input.peekSplit ?? null;
+  const cast = await castOf(design, input);
+  const scene = peek ? null : cast.scene;
+  const [own, beside, characters, left, person] = await Promise.all([
+    scene ? imageOf(scene) : loadSource(input.sources, design.background, peek),
+    design.split ? loadSource(input.sources, design.split.source, peekSplit) : null,
+    loadCast(cast.characters),
+    loadPicture(input.sources, design.left),
+    loadPicture(input.sources, photoFor(design, input)),
+    thumbFontsReady([design.text.bigFont, design.text.lineFont, ...(design.badge.trim() ? [BADGE_FONT] : [])]),
+  ]);
+  // Art that wouldn't load leaves the stream to stand in.
+  const background = own ?? (scene ? await loadSource(input.sources, { at: 0.5 }, null) : null);
+  const painted = !!scene && !!own;
+  const champion = painted && scene!.startsWith(DDRAGON);
+  const front = !!person || !!left || characters.some(Boolean);
+  const places = boldPlaces(!!person, cast.characters.character?.game);
+  canvas.width = THUMB_W;
+  canvas.height = THUMB_H;
+  const context = canvas.getContext("2d");
+  if (!context) return { placed: {}, places, color: design.color ?? BOLD_COLORS[0], bigCap: 0 };
+  const placed: Partial<Record<ThumbPiece, Box>> = {};
+  const boxOf = (piece: ThumbPiece) => design.boxes[piece] ?? places[piece];
+  const flipped = (piece: ThumbPiece) => design.flipped.includes(piece);
+
+  // The stream's own frame in place of art goes closer, past its overlays, and soft when someone's in front.
+  const standIn = "game" in design.background && !painted && !peek;
+  const of = [background, beside, JSON.stringify([design.backdrop, design.split, peek, peekSplit, painted, standIn && front, champion && !!person])];
+  let backdrop = backdrops.last;
+  if (!backdrop || !of.every((one, index) => one === backdrop!.of[index])) {
+    const { backdrop: aim } = design;
+    // Champions are painted right of the middle: mirrored, they look past the person instead of hiding behind them.
+    const mirrored = champion && !!person && !design.split;
+    const drawn = drawBackdrop({ ...design, backdrop: { ...aim, zoom: standIn ? Math.max(front ? 1.55 : 1.3, aim.zoom) : aim.zoom, x: mirrored ? 1 - aim.x : aim.x } }, background, beside, peek, peekSplit);
+    if (mirrored) mirror(drawn);
+    if (standIn && front) soften(drawn, 10);
+    else if (painted && !champion && front) soften(drawn, 4);
+    if (champion) enliven(drawn, 1.35, 1.4);
+    else if ("game" in design.background) enliven(drawn, 1.45, 1.2);
+    else enliven(drawn, 1.15, 1.08);
+    backdrops.last = backdrop = { of, canvas: drawn, average: averageOf(drawn) };
+  }
+  context.drawImage(backdrop.canvas, 0, 0);
+  const seed = seedOf(`${input.facts.title}|${input.facts.part}`);
+  const color = design.color ?? (peek && input.auto ? input.auto : awayFrom(backdrop.average, BOLD_COLORS)[seed % 3]);
+  context.fillStyle = `rgb(8 10 16 / ${SHADES[design.backdrop.shade]})`;
+  context.fillRect(0, 0, THUMB_W, THUMB_H);
+
+  const photoBox = person ? standing(person, boxOf("photo")) : null;
+  const lead = characters.find(Boolean);
+  const leadBox = lead ? standing(lead.image, boxOf(lead.piece)) : null;
+  // With nobody to light, the light comes in from the side.
+  const lit = photoBox ?? leadBox ?? (standIn ? { x: THUMB_W + 60, y: 0, w: 0, h: 0 } : null);
+  if (lit) {
+    context.save();
+    context.globalCompositeOperation = champion ? "screen" : "hard-light";
+    context.translate(lit.x + lit.w / 2, 330);
+    context.scale(1, 560 / 520);
+    const light = context.createRadialGradient(0, 0, 0, 0, 0, 520);
+    light.addColorStop(0, alpha(color, 0.8));
+    light.addColorStop(0.45, alpha(color, 0.27));
+    light.addColorStop(0.72, alpha(color, 0));
+    context.fillStyle = light;
+    context.fillRect(-THUMB_W * 2, -THUMB_H * 2, THUMB_W * 4, THUMB_H * 4);
+    context.restore();
+  }
+  const line = fillWords(design.line, input.facts);
+  const big = fillWords(design.big, input.facts);
+  if (line || big) {
+    const [x, y] = [0.978 * 701, 0.208 * 701];
+    const dark = context.createLinearGradient(THUMB_W / 2 - x, THUMB_H / 2 + y, THUMB_W / 2 + x, THUMB_H / 2 - y);
+    dark.addColorStop(0, "rgb(4 6 14 / 0.78)");
+    dark.addColorStop(0.34, "rgb(4 6 14 / 0.35)");
+    dark.addColorStop(0.58, "rgb(4 6 14 / 0)");
+    context.fillStyle = dark;
+    context.fillRect(0, 0, THUMB_W, THUMB_H);
+  }
+
+  const rim = rimOf(design.outline, color);
+  for (const character of characters) {
+    if (!character) continue;
+    const at = standing(character.image, boxOf(character.piece));
+    placed[character.piece] = at;
+    // Behind a person, only they shine.
+    const own = character.painting ? {} : person && rim.glow ? { shade: true } : rim;
+    drawCutout(context, character.painting ? faded(character.image as HTMLImageElement, at) : character.image, at, flipped(character.piece), own);
+  }
+  if (left) {
+    const at = standing(left, boxOf("left"));
+    drawCutout(context, left, at, flipped("left"), rim);
+    placed.left = at;
+  }
+  if (person && photoBox) {
+    drawCutout(context, person, photoBox, flipped("photo"), rim);
+    placed.photo = photoBox;
+  }
+
+  let bigCap = 0;
+  if (line || big) {
+    const cased = (text: string) => (design.text.capitals ? text.toUpperCase() : text);
+    const words = drawLabelled(context, cased(line), cased(big), boxOf("words"), design.text, color);
+    placed.words = words.box;
+    bigCap = words.cap;
+  }
+  const label = design.badge.trim().toUpperCase();
+  if (label) placed.badge = drawBadge(context, label, boxOf("badge"), design.badgeColor === "red" ? BADGE_RED : design.badgeColor === "black" ? "#111214" : color);
+  if (design.border) drawBorder(context, design.border);
+  return { placed, places, color, bigCap };
+}
+
+/** How much the bold words climb, in radians. */
+const CLIMB = (3 * Math.PI) / 180;
+
+/** `big` on a label of `color`, `line` over it in white, or `big`'s own first half when there's no line; each as wide as `box` allows, standing on its foot. */
+function drawLabelled(context: CanvasRenderingContext2D, line: string, big: string, box: Box, look: ThumbText, color: string): { box: Box; cap: number } {
+  const scale = box.w / 700;
+  const lean = look.slant ? SLANT : 0;
+  const rows = (line ? [line, big] : inTwo(big)).filter(Boolean);
+  const set = rows.map((text, index) => {
+    const label = index === rows.length - 1 && !!big;
+    const font = line && index === 0 ? look.lineFont : look.bigFont;
+    const at = (size: number) => {
+      context.font = fontAt(font, size);
+      if ("letterSpacing" in context) context.letterSpacing = `${(-0.035 * size).toFixed(2)}px`;
+      return context.measureText(text).width;
+    };
+    // The label's sides take some of the width.
+    const room = box.w * (label ? 0.9 : 0.94);
+    const most = (label ? 150 : 132) * scale;
+    const size = Math.max(12, Math.min(most, (most * room) / Math.max(1, at(most))));
+    const width = at(size);
+    const cap = context.measureText("H").actualBoundingBoxAscent || size * 0.7;
+    // Accents above the capitals and letters hanging below the line stay on the label.
+    const ink = context.measureText(text);
+    const over = Math.max(0, ink.actualBoundingBoxAscent - cap);
+    const under = Math.max(0, ink.actualBoundingBoxDescent - size * 0.03);
+    return { text, font, size, width, cap, label, over, under, pad: label ? size * 0.17 : 0 };
+  });
+  const gap = 20 * scale;
+  const height = set.reduce((sum, one) => sum + one.cap + one.over + one.under + one.pad * 2, 0) + gap * (set.length - 1);
+  const width = Math.max(...set.map((one) => one.width + one.pad * 2 + one.cap * lean));
+
+  context.save();
+  context.translate(box.x, box.y + box.h);
+  if (look.slant) context.rotate(-CLIMB);
+  context.textBaseline = "alphabetic";
+  context.textAlign = "left";
+  let top = -height;
+  for (const one of set) {
+    const tall = one.cap + one.over + one.under + one.pad * 2;
+    context.save();
+    // Leaning from the row's foot, so both start at the same left edge.
+    context.translate(0, top + tall);
+    context.transform(1, 0, -lean, 1, 0, 0);
+    if (one.label) {
+      context.save();
+      context.shadowColor = "rgb(0 0 0 / 0.45)";
+      context.shadowBlur = one.size * 0.16;
+      context.shadowOffsetY = one.size * 0.05;
+      const fill = context.createLinearGradient(0, -tall, 0, 0);
+      fill.addColorStop(0, color);
+      fill.addColorStop(1, look.gradient ? mix(color, [0, 0, 0], 0.26) : color);
+      context.fillStyle = fill;
+      context.fillRect(0, -tall, one.width + one.pad * 2, tall);
+      context.restore();
+    }
+    context.font = fontAt(one.font, one.size);
+    if ("letterSpacing" in context) context.letterSpacing = `${(-0.035 * one.size).toFixed(2)}px`;
+    // Letters this heavy read in white on all but the lightest colours.
+    const dark = one.label && brightnessOf(color) > 0.55;
+    context.fillStyle = dark ? "#111214" : "#ffffff";
+    context.shadowColor = one.label ? (dark ? "rgb(255 255 255 / 0.2)" : "rgb(0 0 0 / 0.35)") : "rgb(0 0 0 / 0.75)";
+    context.shadowBlur = one.label ? 0 : one.size * 0.14;
+    context.shadowOffsetY = one.size * 0.04;
+    context.fillText(one.text, one.pad, -one.pad - one.under);
+    context.restore();
+    top += tall + gap;
+  }
+  context.restore();
+  const climb = look.slant ? width * Math.sin(CLIMB) : 0;
+  return { box: { x: box.x, y: box.y + box.h - height - climb, w: Math.max(40, width), h: Math.max(30, height + climb) }, cap: Math.min(...set.map((one) => one.cap)) };
 }
 
 const BADGE_SKEW = 0.2;
 
-/** Whether dark words read better than white ones on `hex`. */
-export function isLight(hex: string): boolean {
+/** How bright `hex` looks, 0 to 1. */
+function brightnessOf(hex: string): number {
   const [r, g, b] = rgbOf(hex).map((value) => {
     const share = value / 255;
     return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+/** Whether dark words read better than white ones on `hex`. */
+export const isLight = (hex: string): boolean => brightnessOf(hex) > 0.3;
 
 /**
  * A label such as REACT: a tag of `fill` leaning forward, with a white rim, a light sheen and a shadow, its

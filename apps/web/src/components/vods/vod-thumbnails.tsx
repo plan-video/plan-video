@@ -18,31 +18,33 @@ import { TextField, TextFieldInput } from "@/components/ui/text-field";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { isPsd } from "@/lib/psd-template";
-import { fitsSettings, type VodSettings } from "@/lib/vod-studio";
-import { BUILTIN, copyDesign, defaultDesign, designIdOf, designName, designsOf, dropTemplate, keepDesign, renameDesign, type ThumbInput, type VodThumb } from "@/lib/vod-thumbnail";
+import { fitsSettings, type VodChannel, type VodSettings } from "@/lib/vod-studio";
+import { BUILTIN, copyDesign, defaultDesign, designIdOf, designName, designsOf, dropTemplate, keepDesign, renameDesign, wantsFace, type ThumbInput, type VodThumb } from "@/lib/vod-thumbnail";
 import type { StreamRow } from "@/lib/vod-workspace";
 
+import { lookingFor, useStreamFace } from "./stream-face";
 import { ThumbStudio, importTemplate } from "./thumb-studio";
 import { DONE } from "./thumb-workspace";
 import { FileInput, ThumbnailPreview } from "./thumbnail-editor";
-import { latestOf, sampleOf, settingsOf, useVods } from "./vod-shared";
-import type { Listing } from "./vod-streams";
+import { ChannelPicture } from "./vod-bits";
+import { channelName, latestOf, sampleOf, settingsOf, useVods } from "./vod-shared";
+import { rowsOf, type Listings } from "./vod-streams";
 
-/** VOD Studio's Thumbnails tab: the channel's designs, which a video picks from as it's published, or one design's editor. */
-export function VodThumbnails(props: { rows: StreamRow[]; listing: Listing }): JSX.Element {
+/** VOD Studio's Thumbnails tab: everyone's designs or one channel's, which a video picks from as it's published, or one design's editor. */
+export function VodThumbnails(props: { rows: StreamRow[]; listings: Listings; onClose(): void }): JSX.Element {
   const vods = useVods();
   const [params] = useSearchParams<{ design?: string }>();
   const open = () => designsOf(settingsOf(vods.channel())).find((one) => one.id === params.design)?.id;
   return (
-    <Show when={open()} keyed fallback={<Designs rows={props.rows} listing={props.listing} />}>
-      {(id) => <DesignEditor id={id} rows={props.rows} />}
+    <Show when={open()} keyed fallback={<Designs listings={props.listings} />}>
+      {(id) => <DesignEditor id={id} rows={props.rows} onClose={props.onClose} />}
     </Show>
   );
 }
 
 function useSave() {
   const vods = useVods();
-  return (patch: Partial<VodSettings>) => vods.saveSettings(patch).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+  return (patch: Partial<VodSettings>, channel?: string) => vods.saveSettings(patch, channel).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
 }
 
 const TILE = "flex aspect-video w-full flex-col items-center justify-center rounded-lg bg-foreground/6 px-6 text-center transition-colors group-hover:bg-foreground/9";
@@ -58,47 +60,150 @@ function TileWords(props: { title: string; text: string }): JSX.Element {
   );
 }
 
-function Designs(props: { rows: StreamRow[]; listing: Listing }): JSX.Element {
+/** Where a tile's mark and words are, so its menu opens beside them and not at its far edge. */
+const middleOf = (tile?: HTMLElement) => {
+  const box = tile?.getBoundingClientRect();
+  return box && { x: box.x, y: box.y + box.height / 2 - 52, width: box.width, height: 104 };
+};
+
+/** A tile that adds a design. With several streamers on the page it asks whose first. */
+function AddTile(props: { channels: VodChannel[]; disabled?: boolean; onPick(channel: VodChannel): void; children: JSX.Element }): JSX.Element {
+  const BUTTON = "group block w-full min-w-0 cursor-pointer rounded-xl p-2 text-left outline-none disabled:pointer-events-none";
+  const face = () => <span class={cx(TILE, "group-focus-visible:ring-2 group-focus-visible:ring-ring group-data-expanded:bg-foreground/9")}>{props.children}</span>;
+  return (
+    <Show
+      when={props.channels.length > 1}
+      fallback={
+        <button type="button" class={BUTTON} disabled={props.disabled} onClick={() => props.channels[0] && props.onPick(props.channels[0])}>
+          {face()}
+        </button>
+      }
+    >
+      <DropdownMenu placement="bottom" getAnchorRect={middleOf}>
+        <DropdownMenuTrigger as="button" type="button" class={BUTTON} disabled={props.disabled}>
+          {face()}
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent class="min-w-52">
+            <For each={props.channels}>
+              {(channel) => (
+                <DropdownMenuItem tone="neutral" class="gap-2" onSelect={() => props.onPick(channel)}>
+                  <ChannelPicture channel={channel} />
+                  <span class="min-w-0 flex-1 truncate">{channelName(channel)}</span>
+                </DropdownMenuItem>
+              )}
+            </For>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenu>
+    </Show>
+  );
+}
+
+function Designs(props: { listings: Listings }): JSX.Element {
   const vods = useVods();
-  const save = useSave();
-  const settings = () => settingsOf(vods.channel());
-  const sample = createMemo(() => sampleOf(vods.channel(), vods.parts(), props.rows));
-  /** The stream they're drawn on is known, or can't be: drawn before that, they'd change under the person. */
-  const known = () => !!latestOf(vods.channel(), vods.parts()) || !props.listing.loading;
+  const keep = useKeep();
+  const shown = createMemo(() => (vods.picked() ? [vods.picked()!] : vods.channels()));
+  // By id, as a saved design makes its channel anew.
+  const ids = createMemo(() => shown().map((one) => one.id), undefined, { equals: sameIds });
 
-  const designs = createMemo(() => designsOf(settings()));
-  // By id, so a change to one design doesn't draw every card again.
-  const ids = createMemo(() => designs().map((one) => one.id), undefined, { equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) });
-
-  /** Saves what adds a design, unless the channel is full; whether it did. */
-  const keep = async (patch: Partial<VodSettings>) => {
-    if (!fitsSettings({ ...settings(), ...patch })) {
-      toast.error(t("This channel has no room for another template"), { description: t("Remove a template you don't use, then add this one.") });
-      return false;
-    }
-    await save(patch);
-    return true;
-  };
-  const create = async () => {
-    const names = new Set(designs().map((one) => designName(one.design)));
-    let n = designs().length + 1;
+  const create = async (channel: VodChannel) => {
+    const settings = settingsOf(channel);
+    const designs = designsOf(settings);
+    const names = new Set(designs.map((one) => designName(one.design)));
+    let n = designs.length + 1;
     while (names.has(t("Template {n}", { n }))) n++;
-    const { id, patch } = copyDesign(settings(), defaultDesign(), t("Template {n}", { n }));
-    if (await keep(patch)) vods.go({ tab: "thumbnails", design: id });
+    const { id, patch } = copyDesign(settings, defaultDesign(), t("Template {n}", { n }));
+    if (await keep(channel, patch)) vods.go({ tab: "thumbnails", channel: channel.id, design: id });
   };
 
+  let input!: HTMLInputElement;
+  let into: string | undefined;
   const [reading, setReading] = createSignal(false);
   const add = async (file: File) => {
-    const channel = vods.channel()?.id;
+    const id = into;
     setReading(true);
     try {
       const template = await importTemplate(file);
-      if (!template || vods.channel()?.id !== channel) return;
-      if (await keep({ templates: [...(settings().templates ?? []), template] })) vods.go({ tab: "thumbnails", design: template.id });
+      const channel = shown().find((one) => one.id === id);
+      if (!template || !channel) return;
+      if (await keep(channel, { templates: [...(settingsOf(channel).templates ?? []), template] })) vods.go({ tab: "thumbnails", channel: channel.id, design: template.id });
     } finally {
       setReading(false);
     }
   };
+
+  return (
+    <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 max-md:px-2">
+      <div class={THUMB_GRID}>
+        <For each={ids()}>
+          {(id) => {
+            const channel = createMemo((last?: VodChannel) => shown().find((one) => one.id === id) ?? last!);
+            return <ChannelDesigns channel={channel()} listings={props.listings} whose={!vods.picked()} />;
+          }}
+        </For>
+        <AddTile channels={shown()} onPick={(channel) => void create(channel)}>
+          <span class={cx(TILE_MARK, "bg-foreground/10 text-foreground")} aria-hidden="true">
+            <Plus class="size-5" />
+          </span>
+          <TileWords title={t("New template")} text={t("Make another look for your videos")} />
+        </AddTile>
+        <AddTile
+          channels={shown()}
+          disabled={reading()}
+          onPick={(channel) => {
+            into = channel.id;
+            input.click();
+          }}
+        >
+          <span class={cx(TILE_MARK, "bg-[#001e36] text-lg font-bold tracking-tight text-[#31a8ff]")} aria-hidden="true">
+            Ps
+          </span>
+          <TileWords title={reading() ? t("Reading…") : t("Import a Photoshop file")} text={t("Change its words and pictures for each video")} />
+        </AddTile>
+      </div>
+      <FileInput ref={(el) => (input = el)} accept=".psd,.psb" disabled={reading()} onFile={(file) => void add(file)} />
+    </div>
+  );
+}
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+
+/** Saves what adds a design to a channel, unless it's full; whether it did. */
+function useKeep() {
+  const save = useSave();
+  return async (channel: VodChannel, patch: Partial<VodSettings>) => {
+    if (!fitsSettings({ ...settingsOf(channel), ...patch })) {
+      toast.error(t("This channel has no room for another template"), { description: t("Remove a template you don't use, then add this one.") });
+      return false;
+    }
+    await save(patch, channel.id);
+    return true;
+  };
+}
+
+/** One channel's designs, as cards of the page's grid. `whose`: they say which channel's they are. */
+function ChannelDesigns(props: { channel: VodChannel; listings: Listings; whose: boolean }): JSX.Element {
+  const vods = useVods();
+  const save = useSave();
+  const keep = useKeep();
+  const settings = () => settingsOf(props.channel);
+  const sample = createMemo(() => sampleOf(props.channel, vods.parts(), rowsOf(vods, props.listings, props.channel)));
+  /** The stream they're drawn on is known, or can't be: drawn before that, they'd change under the person. */
+  const known = () => !!latestOf(props.channel, vods.parts()) || !props.listings.of(props.channel.twitch_login).loading;
+
+  const designs = createMemo(() => designsOf(settings()));
+  // One face of a channel's is enough to show its designs on; each video's own is found as it's published.
+  useStreamFace(
+    () => {
+      const { input, stream } = sample();
+      return known() && stream && !input.face && designs().some((one) => wantsFace(one.design, input.photos)) ? { channel: props.channel, stream, category: input.sources.category } : null;
+    },
+    vods.showFaces,
+  );
+  // By id, so a change to one design doesn't draw every card again.
+  const ids = createMemo(() => designs().map((one) => one.id), undefined, { equals: sameIds });
+
   // Kept once the dialog closes, so it still shows the template as it fades out.
   const [removing, setRemoving] = createSignal<{ id: string; design: VodThumb } | null>(null);
   const [asked, setAsked] = createSignal<{ id: string; design: VodThumb } | null>(null);
@@ -109,46 +214,27 @@ function Designs(props: { rows: StreamRow[]; listing: Listing }): JSX.Element {
   const confirmRemove = () => {
     const one = removing();
     setRemoving(null);
-    if (one) void save(dropTemplate(settings(), one.id));
+    if (one) void save(dropTemplate(settings(), one.id), props.channel.id);
   };
 
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 max-md:px-2">
-      <div class={THUMB_GRID}>
-        <For each={ids()}>
-          {(id) => {
-            const design = createMemo((last?: VodThumb) => designs().find((one) => one.id === id)?.design ?? last!);
-            return (
-              <DesignCard
-                design={design()}
-                input={known() ? sample().input : null}
-                onOpen={() => vods.go({ tab: "thumbnails", design: id })}
-                onRename={(name) => void save(renameDesign(settings(), design(), name))}
-                onDuplicate={() => void keep(copyDesign(settings(), design(), t("{name} copy", { name: designName(design()) })).patch)}
-                onRemove={id === BUILTIN ? undefined : () => remove(id, design())}
-              />
-            );
-          }}
-        </For>
-        <button type="button" class="group block min-w-0 cursor-pointer rounded-xl p-2 text-left outline-none" onClick={() => void create()}>
-          <span class={cx(TILE, "group-focus-visible:ring-2 group-focus-visible:ring-ring")}>
-            <span class={cx(TILE_MARK, "bg-foreground/10 text-foreground")} aria-hidden="true">
-              <Plus class="size-5" />
-            </span>
-            <TileWords title={t("New template")} text={t("Make another look for your videos")} />
-          </span>
-        </button>
-        <label class={cx("group block min-w-0 cursor-pointer rounded-xl p-2", reading() && "pointer-events-none")}>
-          <span class={cx(TILE, "group-has-focus-visible:ring-2 group-has-focus-visible:ring-ring")}>
-            <span class={cx(TILE_MARK, "bg-[#001e36] text-lg font-bold tracking-tight text-[#31a8ff]")} aria-hidden="true">
-              Ps
-            </span>
-            <TileWords title={reading() ? t("Reading…") : t("Import a Photoshop file")} text={t("Change its words and pictures for each video")} />
-          </span>
-          <FileInput accept=".psd,.psb" disabled={reading()} onFile={(file) => void add(file)} />
-        </label>
-      </div>
-
+    <>
+      <For each={ids()}>
+        {(id) => {
+          const design = createMemo((last?: VodThumb) => designs().find((one) => one.id === id)?.design ?? last!);
+          return (
+            <DesignCard
+              design={design()}
+              input={known() ? sample().input : null}
+              whose={props.whose ? props.channel : undefined}
+              onOpen={() => vods.go({ tab: "thumbnails", channel: props.channel.id, design: id })}
+              onRename={(name) => void save(renameDesign(settings(), design(), name), props.channel.id)}
+              onDuplicate={() => void keep(props.channel, copyDesign(settings(), design(), t("{name} copy", { name: designName(design()) })).patch)}
+              onRemove={id === BUILTIN ? undefined : () => remove(id, design())}
+            />
+          );
+        }}
+      </For>
       <AlertDialog open={!!removing()} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent class="sm:max-w-md">
           <Show when={asked()}>
@@ -174,12 +260,12 @@ function Designs(props: { rows: StreamRow[]; listing: Listing }): JSX.Element {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 
-/** One design among the channel's; `input` is null until it's known what to draw it on, and the built-in one can't be removed. */
-function DesignCard(props: { design: VodThumb; input: ThumbInput | null; onOpen(): void; onRename(name: string): void; onDuplicate(): void; onRemove?: () => void }): JSX.Element {
+/** One design among the channel's; `input` is null until it's known what to draw it on, `whose` is named on it, and the built-in one can't be removed. */
+function DesignCard(props: { design: VodThumb; input: ThumbInput | null; whose?: VodChannel; onOpen(): void; onRename(name: string): void; onDuplicate(): void; onRemove?: () => void }): JSX.Element {
   const name = () => designName(props.design);
   const [draft, setDraft] = createSignal<string | null>(null);
   const renaming = () => draft() !== null;
@@ -260,17 +346,33 @@ function DesignCard(props: { design: VodThumb; input: ThumbInput | null; onOpen(
         <Show when={isPsd(props.design)}>
           <span class="shrink-0 text-xs text-muted-foreground">{t("From Photoshop")}</span>
         </Show>
+        <Show when={props.whose}>
+          {(channel) => (
+            <span class="flex min-w-0 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <ChannelPicture channel={channel()} />
+              <span class="max-w-36 truncate">{channelName(channel())}</span>
+            </span>
+          )}
+        </Show>
       </div>
     </DashboardCardButton>
   );
 }
 
 /** One of the channel's designs, open to change; saved as it rests. */
-function DesignEditor(props: { id: string; rows: StreamRow[] }): JSX.Element {
+function DesignEditor(props: { id: string; rows: StreamRow[]; onClose(): void }): JSX.Element {
   const vods = useVods();
   const save = useSave();
   const settings = () => settingsOf(vods.channel());
   const sample = createMemo(() => sampleOf(vods.channel(), vods.parts(), props.rows));
+  useStreamFace(
+    () => {
+      const { input, stream } = sample();
+      const [channel, current] = [vods.channel(), design()];
+      return channel && current && stream && !input.face && wantsFace(current, input.photos) ? { channel, stream, category: input.sources.category } : null;
+    },
+    vods.showFaces,
+  );
 
   // Changes come on every drag step; they're saved once the hand rests.
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -304,11 +406,12 @@ function DesignEditor(props: { id: string; rows: StreamRow[] }): JSX.Element {
           design={current()}
           input={sample().input}
           suggest={sample().suggest}
+          looking={lookingFor(sample().stream?.vod)}
           pictures={settings().pictures ?? []}
           onChange={change}
           onPictures={(pictures) => void save({ pictures })}
           footer={
-            <Button class={DONE} onClick={() => (flush(), vods.go({ tab: "thumbnails" }))}>
+            <Button class={DONE} onClick={() => (flush(), props.onClose())}>
               {t("Done")}
             </Button>
           }

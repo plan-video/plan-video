@@ -15,6 +15,7 @@ import type { Storyboard } from "@/lib/stream-clips";
 import { supabase } from "@/lib/supabase";
 import type { ChatLook } from "@/lib/vod-chat-draw";
 import type { PsdSaved, PsdTemplate } from "@/lib/psd-template";
+import { withFace, type StreamFace } from "@/lib/vod-faces";
 import type { ThumbDesign, ThumbPicture } from "@/lib/vod-thumbnail";
 
 import { FIND_GAMES, LONGEST_PART, type LongUploads } from "@/lib/vod-rules";
@@ -45,6 +46,8 @@ export type VodSettings = {
   designs?: Record<string, PsdSaved>;
   /** Photos of the streamer and of people for the left side, uploaded for the thumbnail. */
   pictures?: ThumbPicture[];
+  /** The streamer cut out of each stream's best moment (lib/stream-face.ts), the latest looked at last; null when it had none good enough. */
+  faces?: StreamFace[];
   /** Whether a stream's first video starts once the streamer starts talking ("cut", the default) or at 0:00. */
   waiting?: "cut" | "keep";
   /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
@@ -248,6 +251,10 @@ export async function playlistAt(vod: string, lines: number): Promise<string> {
   return ((await (await clips(`play?${new URLSearchParams({ vod, lines: String(lines) })}`)).json()) as { url: string }).url;
 }
 
+/** The broadcast's picture `at` seconds in; `full`: at 1080p, for cutting something out of it. */
+export const frameBlob = (vod: string, at: number, full = false): Promise<Blob> =>
+  clips(`frame?${new URLSearchParams({ vod, at: String(Math.round(at)), ...(full ? { full: "1" } : {}) })}`).then((response) => response.blob());
+
 const frames = new Map<string, Promise<string>>();
 const fetched = new Map<string, string | null>();
 /** A frame of the broadcast at `at` seconds, as an object URL for a canvas. */
@@ -255,8 +262,8 @@ export function frameOf(vod: string, at: number): Promise<string> {
   const key = `${vod}:${Math.round(at)}`;
   let found = frames.get(key);
   if (!found) {
-    found = clips(`frame?${new URLSearchParams({ vod, at: String(Math.round(at)) })}`).then(async (response) => {
-      const url = URL.createObjectURL(await response.blob());
+    found = frameBlob(vod, at).then((blob) => {
+      const url = URL.createObjectURL(blob);
       fetched.set(key, url);
       return url;
     });
@@ -292,6 +299,23 @@ export async function uploadPicture(file: Blob): Promise<string> {
   const { id } = (await (await clips("picture", { method: "PUT", body: file })).json()) as { id: string };
   pictures.set(id, Promise.resolve(URL.createObjectURL(file)));
   return id;
+}
+
+export async function removePicture(id: string): Promise<void> {
+  await clips(`picture?${new URLSearchParams({ id })}`, { method: "DELETE" });
+}
+
+/** Keeps the face found in stream `vod` (null: none) with the channel, whose settings may have changed since they were loaded, and gives all it keeps. */
+export async function saveFace(channel: string, vod: string, id: string | null): Promise<StreamFace[]> {
+  const { data, error } = await db().from("vod_channels").select("settings").eq("id", channel).single();
+  if (error) failed(error);
+  const settings = (data as Pick<VodChannel, "settings">).settings;
+  const { faces, dropped } = withFace(settings.faces, { vod, id });
+  // A channel with no room for it shows it until the page closes.
+  if (!fitsSettings({ ...settings, faces })) return faces;
+  await saveChannel(channel, { settings: { ...settings, faces } });
+  for (const old of dropped) void removePicture(old).catch(() => {});
+  return faces;
 }
 
 export async function uploadThumbnail(part: string, jpeg: Blob): Promise<void> {

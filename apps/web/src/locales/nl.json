@@ -5688,5 +5688,11 @@
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "Volg een streamer en kies wat naar YouTube gaat. Met automatisch scannen wordt elke nieuwe stream voor je geknipt en uitgeschreven.",
   "Only show {name}": "Alleen {name} tonen",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, one {# stream} other {# streams}}",
-  "In Clip Studio": "In Clip Studio"
+  "In Clip Studio": "In Clip Studio",
+  "Your best moment on camera, found in the stream": "Je beste moment op camera, gevonden in de stream",
+  "Looking for your best moment on camera…": "Je beste moment op camera zoeken…",
+  "One from the stream's game, picked for each video": "Een personage uit de game van de stream, gekozen per video",
+  "The game's own art, picked for each video": "Beeld van de game zelf, gekozen per video",
+  "Game art": "Gamebeeld",
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Korte titel"
 }

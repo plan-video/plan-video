@@ -5,7 +5,7 @@ vi.mock("@/lib/guest", () => ({ inGuestMode: () => false, askForAccount: () => {
 vi.mock("@/lib/own-fonts", () => ({ loadOwnFonts: async () => {}, ownFonts: () => [] }));
 
 import { freshPsd, type PsdTemplate } from "./psd-template";
-import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, copyDesign, designName, designsOf, renameDesign, dropTemplate, keepDesign, starterOf, defaultDesign, designOf, framed, freePiece, gameOf, isLight, keptOn, peekOf, photoFor, pieceOf, withoutPiece, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
+import { DEFAULT_BACKDROP, DEFAULT_TEXT, NO_PHOTO, SPLIT_SHARE, BUILTIN, builtinOf, charactersIn, copyDesign, designName, designsOf, renameDesign, dropTemplate, keepDesign, starterOf, classicDesign, defaultDesign, designOf, framed, freePiece, gameOf, isLight, keptOn, peekOf, photoFor, pieceOf, withoutPiece, setBig, standOutColor, thumbFontFor, turnOf } from "./vod-thumbnail";
 
 const part = (id: string, channel: string, createdAt: string, start: number) => ({ id, channel_id: channel, stream: { createdAt }, start_s: start, created_at: createdAt });
 
@@ -15,9 +15,17 @@ describe("designOf", () => {
     expect(designOf(undefined)).toEqual(defaultDesign());
   });
 
+  it("leaves a design saved before the bold look as it was, and gives one saved since what that look has", () => {
+    expect(designOf({ version: 2, line: "GG" })).toEqual({ ...classicDesign(), line: "GG" });
+    expect(classicDesign()).toMatchObject({ look: "classic", big: "{game}", line: "{channel}", background: { at: 0.5 }, autoCharacter: false, outline: "none", text: DEFAULT_TEXT });
+    expect(designOf({ version: 2, look: "bold", big: "GG" })).toEqual({ ...defaultDesign(), big: "GG" });
+    expect(designOf(JSON.parse(JSON.stringify(defaultDesign())))).toEqual(defaultDesign());
+    expect(designOf({ version: 2, look: "bold", autoCharacter: false, background: { at: 0.2 }, outline: "white" })).toMatchObject({ autoCharacter: false, background: { at: 0.2 }, outline: "white" });
+  });
+
   it("keeps what a saved design chose and fills in what it lacks", () => {
     const design = designOf({ version: 2, big: "WIN", characters: { character2: { game: "valorant", id: "a", art: "https://x/a.png" }, character3: { game: "chess", id: "b", art: "b" } }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
-    expect(design).toMatchObject({ big: "WIN", line: defaultDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
+    expect(design).toMatchObject({ big: "WIN", line: classicDesign().line, background: { at: 0.5 }, boxes: { words: { x: 1, y: 2, w: 3, h: 4 } } });
     expect(design.characters).toEqual({ character2: { game: "valorant", id: "a", art: "https://x/a.png" } });
   });
 
@@ -56,6 +64,10 @@ describe("withoutPiece", () => {
     expect(freePiece(characters!)).toBe("character2");
     expect(pieceOf(characters!, one("c"))).toBe("character3");
     expect(pieceOf(characters!, one("b"))).toBeUndefined();
+  });
+
+  it("takes an automatic character off for good", () => {
+    expect(withoutPiece(defaultDesign(), "character")).toEqual({ characters: {}, autoCharacter: false });
   });
 
   it("takes a photo off for good, rather than going back to taking the channel's in turn", () => {
@@ -108,7 +120,7 @@ describe("a channel's designs", () => {
     settings = apply(settings, keepDesign(settings, { ...at(first.id), big: "RANKED" } as typeof builtin));
     settings = apply(settings, renameDesign(settings, at(second.id), "News"));
     settings = apply(settings, renameDesign(settings, at(BUILTIN), "Main"));
-    expect(designsOf(settings).map(({ id, design }) => [id, designName(design), "big" in design && design.big])).toEqual([[BUILTIN, "Main", "GG"], [first.id, "Ranked", "RANKED"], [second.id, "News", "{game}"]]);
+    expect(designsOf(settings).map(({ id, design }) => [id, designName(design), "big" in design && design.big])).toEqual([[BUILTIN, "Main", "GG"], [first.id, "Ranked", "RANKED"], [second.id, "News", "{short}"]]);
     expect(starterOf(settings)).toEqual(at(second.id));
     settings = apply(settings, dropTemplate(settings, first.id));
     expect(designsOf(settings).map(({ id }) => id)).toEqual([BUILTIN, second.id]);
@@ -239,6 +251,13 @@ describe("photoFor", () => {
     expect([0, 1, 2, 3, 4].map((turn) => photoFor(design, { photos, turn }))).toEqual(["a", "b", "c", "a", "b"]);
     expect(photoFor({ ...design, photo: "c" }, { photos, turn: 0 })).toBe("c");
     expect(photoFor(design, { photos: [], turn: 3 })).toBeNull();
+  });
+
+  it("takes the face found in the stream when the channel has no photos, never on a design saved before it could", () => {
+    expect(photoFor(defaultDesign(), { photos: [], turn: 0, face: "f" })).toBe("f");
+    expect(photoFor(defaultDesign(), { photos: ["a"], turn: 0, face: "f" })).toBe("a");
+    expect(photoFor({ ...defaultDesign(), photo: NO_PHOTO }, { photos: [], turn: 0, face: "f" })).toBeNull();
+    expect(photoFor(classicDesign(), { photos: [], turn: 0, face: "f" })).toBeNull();
   });
 
   it("puts no photo on a design that says none, even with photos to take in turn", () => {

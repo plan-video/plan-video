@@ -5688,5 +5688,11 @@
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "配信者をフォローして、YouTubeに送るものを選びましょう。自動スキャンをオンにすると、新しい配信がカットされ、文字起こしされます。",
   "Only show {name}": "{name}だけを表示",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, other {#件の配信}}",
-  "In Clip Studio": "Clip Studioなら"
+  "In Clip Studio": "Clip Studioなら",
+  "Your best moment on camera, found in the stream": "配信から見つけた、カメラに映るあなたのベストな瞬間",
+  "Looking for your best moment on camera…": "カメラに映るベストな瞬間を探しています…",
+  "One from the stream's game, picked for each video": "配信のゲームから、動画ごとに1人を選びます",
+  "The game's own art, picked for each video": "ゲーム公式のアートを、動画ごとに選びます",
+  "Game art": "ゲームのアート",
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "短いタイトル"
 }

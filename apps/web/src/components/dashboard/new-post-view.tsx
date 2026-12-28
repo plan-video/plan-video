@@ -105,7 +105,9 @@ import { clockAt, dayKeyAt, momentOf, timeZone } from "@/lib/time-zone";
 import { quietTitle } from "@/lib/stream-clips";
 import { clockOf, fillTemplate, frameOf, lengthOf, loadPartToPublish, publishPart, saveChannel, uploadThumbnail, youtubeLongUploads, youtubeTitle, type TitleFacts, vodsOutShown, type VodChannel, type VodPart } from "@/lib/vod-studio";
 import { UNVERIFIED_LONGEST, YOUTUBE_VERIFY_URL, type LongUploads } from "@/lib/vod-rules";
-import { designIdOf, designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
+import { designIdOf, designsOf, photosOf, starterOf, thumbOf, thumbnailJpeg, turnOf, wantsFace, type ThumbInput, type ThumbPicture, type VodThumb } from "@/lib/vod-thumbnail";
+import { faceFor } from "@/lib/vod-faces";
+import { lookingFor, useStreamFace } from "@/components/vods/stream-face";
 import { factsOf, settingsOf, sourcesOf } from "@/components/vods/vod-shared";
 import { SourceGlyph } from "@/components/clips/source-mark";
 import { hasLink, xLinksUsedUntil } from "@/lib/x-links";
@@ -848,8 +850,25 @@ const vodInput = (draft: VodDraft): ThumbInput => ({
   sources: sourcesOf(draft.part.vod, draft.part.start_s, draft.part.end_s),
   photos: photosOf(draft.channel.settings.pictures).map((one) => one.id),
   turn: draft.turn,
+  face: faceFor(draft.channel.settings.faces, draft.part.vod),
   picture: draft.channel.twitch_picture,
 });
+
+/** The streamer's face for the part's thumbnail is found once a template is picked for it, and drawn on it when it is. */
+function useVodFace() {
+  const wanted = createMemo(() => {
+    const draft = post.vod;
+    const input = draft?.thumb === "template" && draft.template && vodInput(draft);
+    return draft && input && wantsFace(draft.template!, input.photos) ? { channel: draft.channel, stream: { vod: draft.part.vod, start: draft.part.start_s, end: draft.part.end_s }, category: input.sources.category } : null;
+  });
+  useStreamFace(wanted, async () => {
+    await refreshVodChannel();
+    if (!post.vod?.template || !wantsFace(post.vod.template, vodInput(post.vod).photos)) return;
+    if (post.vod.drawn) URL.revokeObjectURL(post.vod.drawn);
+    setPost("vod", "drawn", null);
+    await redrawVod();
+  });
+}
 
 /** Draws the part's thumbnail for its card, unless it changed again while drawing. */
 async function redrawVod() {
@@ -2057,6 +2076,7 @@ function VodTemplatePicker(props: { draft: VodDraft; class: string; classList: R
 }
 
 function VodPartCard(props: { draft: VodDraft }) {
+  useVodFace();
   const [, setParams] = useSearchParams();
   let file!: HTMLInputElement;
   const part = () => props.draft.part;
@@ -2214,6 +2234,7 @@ const DesignGrid = lazy(() => import("@/components/vods/thumb-studio").then((mod
 
 /** One video's thumbnail on a page of its own. */
 function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
+  useVodFace();
   const input = createMemo(() => vodInput(props.draft));
   onCleanup(() => void redrawVod());
 
@@ -2232,6 +2253,7 @@ function VodThumbnailPage(props: { draft: VodDraft; onBack(): void }) {
             design={design()}
             input={input()}
             suggest={`${props.draft.part.stream.title ?? ""} ${props.draft.part.label}`}
+            looking={lookingFor(props.draft.part.vod)}
             pictures={props.draft.channel.settings.pictures ?? []}
             designs={designsOf(props.draft.channel.settings)}
             onChange={setVodTemplate}

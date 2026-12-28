@@ -5688,5 +5688,11 @@
   "Follow a streamer and pick what goes to YouTube. With Auto-scan, every new stream is cut and transcribed for you.": "Segui uno streamer e scegli cosa va su YouTube. Con la scansione automatica, ogni nuova diretta viene tagliata e trascritta per te.",
   "Only show {name}": "Mostra solo {name}",
   "{count, plural, one {# stream} other {# streams}}": "{count, plural, one {# diretta} other {# dirette}}",
-  "In Clip Studio": "In Clip Studio"
+  "In Clip Studio": "In Clip Studio",
+  "Your best moment on camera, found in the stream": "Il tuo momento migliore in camera, trovato nella live",
+  "Looking for your best moment on camera…": "Cerco il tuo momento migliore in camera…",
+  "One from the stream's game, picked for each video": "Uno dal gioco della live, scelto per ogni video",
+  "The game's own art, picked for each video": "Le illustrazioni del gioco, scelte per ogni video",
+  "Game art": "Arte del gioco",
+  "The part of a stream's title that goes on its thumbnail\u0004Title, shortened": "Titolo breve"
 }
