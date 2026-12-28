@@ -11,7 +11,6 @@ import { PageSkeleton } from "@/components/dashboard/page-skeleton";
 import { PageToggle } from "@/components/dashboard/page-toggle";
 import { DashboardDividedStack, DashboardInfoActionRow, DashboardScrollView, DashboardSurfaceCard, DashboardSurfaceSection, DashboardTitledSection } from "@/components/dashboard/shared";
 import { Button } from "@/components/ui/button";
-import { Switch as Toggle, SwitchControl, SwitchInput, SwitchLabel, SwitchThumb } from "@/components/ui/switch";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 import { connectionsFor } from "@/lib/social-connections";
@@ -20,6 +19,7 @@ import { isSharedId } from "@/lib/workspaces";
 
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
+import { AutoScanSwitch } from "./vod-follow";
 import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
 import { ChannelSwitch, createVods } from "./vods-view";
 
@@ -133,16 +133,19 @@ function ChannelSettings() {
 
           <DashboardSurfaceSection title={t("Every stream")}>
             <DashboardDividedStack>
-              <Toggle checked={vods.channel()!.automatic} onChange={(on) => void vods.setAutomatic(on).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))} class="flex items-center gap-4">
-                <SwitchLabel class="min-w-0 flex-1 cursor-pointer pr-4 text-xs font-normal">
-                  <span class="block text-foreground">{t("Automatic replays")}</span>
-                  <span class="mt-1 block text-muted-foreground">{t("After each stream, its videos wait in VOD Studio. Nothing goes out until you publish it.")}</span>
-                </SwitchLabel>
-                <SwitchInput aria-label={t("Automatic replays")} />
-                <SwitchControl variant="compact">
-                  <SwitchThumb variant="compact" />
-                </SwitchControl>
-              </Toggle>
+              <Show when={vods.channel()}>
+                {(channel) => (
+                  <DashboardInfoActionRow
+                    title={t("Auto-scan")}
+                    description={t("New streams are cut into videos and transcribed once they end, starting with the latest. Each one counts as one of your plan's streams.")}
+                    action={
+                      <div class="flex">
+                        <AutoScanSwitch channel={channel()} />
+                      </div>
+                    }
+                  />
+                )}
+              </Show>
               <div class="flex flex-col gap-3">
                 <DashboardInfoActionRow
                   layout="responsive-md"

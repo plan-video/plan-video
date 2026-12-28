@@ -3,20 +3,29 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 ## Set it up
 
 <Steps>
-  <Step title="Connect YouTube">
-    VOD Studio sends to a YouTube channel you've [connected](/docs/connect-accounts). If you haven't yet, **Connect YouTube** takes you there.
+  <Step title="Follow a streamer">
+    Type a streamer's name, or paste their Twitch link, and press **Follow**. Their past streams open, ready to cut. To have every new one done for you, turn on [**Auto-scan**](#get-every-new-stream-ready-by-itself). You can follow up to 10 streamers, each with their own settings: they're in a row under the box.
   </Step>
-  <Step title="Add your Twitch channel">
-    Type your Twitch channel's name or paste its link, pick the YouTube channel under **Sent to**, and press the arrow. You can add up to 10 Twitch channels, each with its own settings: switch between them at the top right, and **+** adds another.
+  <Step title="Connect YouTube">
+    VOD Studio sends to a YouTube channel you've [connected](/docs/connect-accounts). You only need one once you publish.
   </Step>
   <Step title="Pick how streams are split">
-    In **Settings → VOD Studio** (or the settings button at VOD Studio's top right), choose how each stream is split, and the title, description, visibility and thumbnail each video starts with. Turn on **Automatic replays** to have each new stream split and waiting for you once it ends.
+    In **Settings → VOD Studio** (or the settings button at VOD Studio's top right), choose how each stream is split, and the title, description, visibility and thumbnail each video starts with.
   </Step>
 </Steps>
 
+## Get every new stream ready by itself
+
+On **Streams**, press a streamer under the box and turn on **Auto-scan**. From then on, each new stream of theirs is taken care of once it ends: it's split into videos, transcribed, and searched for [moments](#moments). It starts with their latest stream. Nothing goes to YouTube until you publish it.
+
+- **Streams** shows everyone's streams together, newest first. To see only one streamer's, press them and pick **Only show**. **Show everyone** goes back.
+- It's off until you turn it on, for each streamer by themselves. It's also in **Settings → VOD Studio**. What's already in VOD Studio stays when you turn it off.
+- Each new stream counts as one of your plan's streams. Once they're used up, new streams are still split, but not transcribed.
+- Turn it off at any time. When you turn it on again, streams from more than three days ago are skipped, apart from the latest one.
+
 ## Publish a stream
 
-**Streams** lists the channel's past broadcasts on Twitch. Each card says what's waiting in it, such as **2 to publish**, and warns you when Twitch is about to delete the stream. A stream you're done with is darker, with a tick and how many videos you made of it, or **Dismissed** if you didn't want any. Press one to open it: the stream plays with its timeline under it, and its **Videos**, **Moments** and **Chat** are on the right. To go to another stream, press the open one's name at the top: the ones that need you come first, and **All streams** goes back to the cards.
+**Streams** lists the channel's past broadcasts on Twitch. Each picture says what's waiting in it, such as **2 to publish**, and warns you when Twitch is about to delete the stream. A stream you're done with is darker, with a tick and how many videos you made of it, or **Dismissed** if you didn't want any. Press one to open it: the stream plays with its timeline under it, and its **Videos**, **Moments** and **Chat** are on the right. To go to another stream, press the open one's name at the top: the ones that need you come first, and **All streams** goes back to them all.
 
 A stream that hasn't been split yet starts with **Split this stream** (see [Split and cut a stream](#split-and-cut-a-stream)). Once it has videos, point at one to play it, or press it to open it. Move away from the list and what you had open plays on. **Publish** opens it in [New post](/docs/create-a-post), set to go to YouTube, with the title, description, channel and visibility from **Settings → VOD Studio** filled in. Change any of them there, pick the thumbnail under **Media**, and choose when it goes up, as for any post (see [Scheduling](/docs/scheduling)):
 
@@ -33,7 +42,7 @@ While a part waits to be cut, **Stop** takes it back. Once it's cut, it becomes 
 Streams are heard and parts are cut on plan.video's side, so you can leave VOD Studio or close plan.video. Anywhere in the dashboard, a note pops up when a stream is heard or a part is cut, with a dot on **VOD Studio** in the rail until you open it. Two things also come by email:
 
 - **A part that couldn't be cut**, since it won't go to YouTube at its time. It comes with the [failed posts](/docs/failed-posts) email a few minutes later, and not at all if you sent the part again by then. Turn it off with **Post problems** in **Settings → Emails**.
-- **A new stream to review**, once a channel with **Automatic replays** has a new stream heard and its videos are ready to publish: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
+- **A new stream to review**, once Auto-scan has been through a new stream and its videos are ready to publish: one email per stream. Turn it off with **New streams to review** in **Settings → Emails**.
 
 ## Split and cut a stream
 
@@ -54,7 +63,7 @@ You don't have to wait for the stream to end. A stream that's on now shows **Liv
 
 - **Get the latest** reads how far the stream has got since you opened it. It's above the videos. What you've already picked stays as it is.
 - **New video** takes the last ten minutes when you haven't marked a start or end, for something that just happened.
-- **Find moments** listens to the stream as far as it has got. The button then says **Find new moments**: press it later, while the stream is still live or once it's over, to listen on from where it stopped. What it found before stays, and it doesn't count as another stream. You can do this every 15 minutes. With **Automatic replays** on, the rest is heard by itself once the stream ends.
+- **Find moments** listens to the stream as far as it has got. The button then says **Find new moments**: press it later, while the stream is still live or once it's over, to listen on from where it stopped. What it found before stays, and it doesn't count as another stream. You can do this every 15 minutes. With **Auto-scan** on, the rest is heard by itself once the stream ends.
 - The frames on the timeline come once it's over, as Twitch makes them then.
 - The preview plays at up to 720p while the stream is live. The video that goes to YouTube is cut at full quality.
 - It counts as one of your streams, once, whether you publish from it or find its moments while it's live, after, or both.
@@ -67,7 +76,7 @@ A stream can send up to 24 hours of video in all, enough for the whole stream an
 
 ## Moments
 
-VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. They're under **Moments** beside the stream, in the order they happened, and named under its timeline. Streams with **Automatic replays** are heard as soon as they end. For any other stream, turn on **Find moments too** as you split it, or press **Find moments** under **Moments**, also [while it's still live](#cut-a-stream-while-its-live).
+VOD Studio can listen to a whole stream and pick the parts worth a video of their own: a story, a topic you talk through, a match with a clear result. They're under **Moments** beside the stream, in the order they happened, and named under its timeline. With **Auto-scan** on, new streams are heard as soon as they end. For any other stream, turn on **Find moments too** as you split it, or press **Find moments** under **Moments**, also [while it's still live](#cut-a-stream-while-its-live).
 
 Hearing a stream takes a few minutes, about five for a 10-hour stream: **Moments** shows how much has been heard and about how long is left. **Stop** ends it. A stream stopped before hearing began goes back to the month's streams, and one stopped part-way picks up where it left off if you start it again. Point at a moment to play it, or press it to open it:
 

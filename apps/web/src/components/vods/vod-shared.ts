@@ -19,15 +19,20 @@ export type VodContext = {
   workspace(): string;
   channels(): VodChannel[];
   channel(): VodChannel | null;
+  /** Whose streams the Streams page shows, when not everyone's. */
+  picked(): VodChannel | null;
   parts(): VodPart[];
   /** Streams heard, or being heard, for their moments. */
   streams(): VodStream[];
   moments(): VodMoment[];
   refresh(): Promise<void>;
   saveSettings(patch: Partial<VodSettings>): Promise<void>;
-  setAutomatic(on: boolean): Promise<void>;
+  /** Has every new stream of theirs split, transcribed and searched for moments (`automatic`), or stops that. */
+  autoScan(channel: VodChannel, on: boolean): Promise<void>;
   remove(channel: VodChannel): Promise<void>;
   allowance(): number;
+  /** What's left of it. */
+  left(): number;
   /** On Free: the allowance is one stream ever, not a month's. */
   ever(): boolean;
   /**
@@ -52,6 +57,8 @@ export const DEFAULT_SETTINGS: Required<Pick<VodSettings, "split" | "hours" | "t
   description: "",
   privacy: "public",
 };
+
+export const channelName = (channel: Pick<VodChannel, "twitch_name" | "twitch_login">) => channel.twitch_name || channel.twitch_login;
 
 export const settingsOf = (channel: VodChannel | null) => ({ ...DEFAULT_SETTINGS, ...(channel?.settings ?? {}) });
 

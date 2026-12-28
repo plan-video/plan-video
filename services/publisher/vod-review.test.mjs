@@ -62,7 +62,7 @@ test("the email counts the parts and moments, names the stream and opens it in V
   assert.doesNotMatch(email.html, /<b>Ranked/);
   assert.match(email.text, /Review the parts: https:\/\/plan\.video\/dashboard\?dashboard=vods&channel=c1&stream=2956820085\n/);
   assert.match(email.html, /href="https:\/\/plan\.video\/dashboard\?dashboard=emails"[^>]*>Unsubscribe<\/a>/);
-  assert.match(email.text, /automatic replays are on for Zoxi in VOD Studio/);
+  assert.match(email.text, /Auto-scan is on for Zoxi in VOD Studio/);
 });
 
 test("one part and no moments read as such, and the subject falls back to the channel", () => {

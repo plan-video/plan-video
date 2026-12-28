@@ -132,7 +132,7 @@ export function DashboardEmailsView() {
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title="VOD Studio">
-        {switchRow("vod_review_enabled", t("New streams to review"), t("When a channel with automatic replays has a new stream whose parts wait for you."))}
+        {switchRow("vod_review_enabled", t("New streams to review"), t("When a stream Auto-scan went through is ready to publish."))}
       </DashboardSurfaceSection>
 
       <DashboardSurfaceSection title={t("From plan.video")}>

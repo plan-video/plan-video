@@ -289,7 +289,7 @@ var vodStreams = defineTool({
         id: z2.string(),
         twitch: z2.string().describe("The Twitch login."),
         name: z2.string(),
-        automatic: z2.boolean().describe("Automatic replays: each new stream waits in VOD Studio once it ends, and is heard for its moments."),
+        automatic: z2.boolean().describe("Auto-scan is on: each new stream is split into parts and heard for its moments once it ends, and waits in VOD Studio."),
         youtube: z2.string().nullable().describe("The YouTube account id its videos go to by default."),
         note: z2.string().optional().describe("Why its streams couldn't be listed."),
         streams: z2.array(

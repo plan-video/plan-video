@@ -319,8 +319,6 @@ export function viewCount(count: number) {
   return t("{count, plural, one {{views} view} other {{views} views}}", { count, views: short });
 }
 
-const CORNER = "absolute rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white";
-
 export function ChannelPicture(props: { channel: Pick<StreamChannel, "source" | "picture"> }) {
   const [broken, setBroken] = createSignal(false);
   return (
@@ -352,7 +350,7 @@ export function StreamThumb(props: { item: Pick<ChannelStream, "thumb" | "source
 
 export { CardAction };
 
-/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found or its videos made, so it steps back behind the ones still to do, with `doneIcon` (a tick) by its badge. `corners`: words on the picture, as Twitch puts a broadcast's length and age. */
+/** `accent`: the badge is news (a clip not opened yet), in the brand colour. `done`: its clips are found or its videos made, so it steps back behind the ones still to do, with a tick by its badge. */
 export function ChannelCard(props: {
   item: ChannelStream;
   detail: JSX.Element[];
@@ -361,8 +359,6 @@ export function ChannelCard(props: {
   accent?: boolean;
   live?: boolean;
   done?: boolean;
-  doneIcon?: "confirm-check" | "eye-off";
-  corners?: { topLeft?: string; bottomLeft?: string; bottomRight?: string };
   list: boolean;
   active?: boolean;
   marqueeIndex?: number;
@@ -382,25 +378,15 @@ export function ChannelCard(props: {
           <DashboardCardPreview class={props.done ? "bg-black" : undefined}>
             {thumb()}
             <CardAction label={props.action} />
-            <Show when={props.corners?.topLeft}>
-              <span class={cx(CORNER, "top-2 left-2 tabular-nums")}>{props.corners!.topLeft}</span>
-            </Show>
-            <Show when={props.corners?.bottomLeft}>
-              <span class={cx(CORNER, "bottom-2 left-2")}>{props.corners!.bottomLeft}</span>
-            </Show>
-            <Show when={props.corners?.bottomRight}>
-              <span class={cx(CORNER, "right-2 bottom-2")}>{props.corners!.bottomRight}</span>
-            </Show>
             <Show when={props.badge}>
               <span
                 class={cx(
-                  "absolute top-2 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
-                  props.corners?.topLeft ? "right-2" : "left-2",
+                  "absolute top-2 left-2 flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
                   props.accent ? "bg-primary text-primary-foreground" : props.live ? "bg-destructive text-white" : "bg-black/70 text-white",
                 )}
               >
                 <Show when={props.done && !props.live}>
-                  <Icon name={props.doneIcon ?? "confirm-check"} class={cx("size-3", props.doneIcon !== "eye-off" && "text-[#b0ec9c]")} />
+                  <Icon name="confirm-check" class="size-3 text-[#b0ec9c]" />
                 </Show>
                 {props.badge}
               </span>
@@ -434,7 +420,7 @@ export function ChannelCard(props: {
               <span class="mr-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-hidden="true" />
             </Show>
             <Show when={props.done && !props.live}>
-              <Icon name={props.doneIcon ?? "confirm-check"} class="mr-1 inline-block size-3 align-[-2px]" />
+              <Icon name="confirm-check" class="mr-1 inline-block size-3 align-[-2px]" />
             </Show>
             <span class={props.live ? "text-destructive" : undefined}>{props.badge}</span>
             {props.badge && props.item.game ? " · " : ""}

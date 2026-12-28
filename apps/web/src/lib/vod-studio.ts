@@ -327,6 +327,11 @@ export async function saveChannel(id: string, patch: { automatic?: boolean; sett
   if (error) failed(error);
 }
 
+/** Has the server take the auto-scanned streamers' latest streams now: it also looks by itself, every ten minutes. */
+export async function takeNewStreams(): Promise<void> {
+  await clips("look", { method: "POST" }).catch(() => {});
+}
+
 export async function removeChannel(channel: VodChannel): Promise<void> {
   const { data, error } = await db().from("vod_channels").delete().eq("id", channel.id).select("id");
   if (error) failed(error);
@@ -600,13 +605,17 @@ export async function monthOfStreams(userId: string): Promise<{ allowance: numbe
  */
 export function vodsOutShown(error: unknown): boolean {
   if (!(error instanceof VodError) || error.code !== "vod_month_spent") return false;
-  const allowance = error.allowance ?? 0;
+  showVodsOut(error.allowance ?? 0);
+  return true;
+}
+
+/** The dialog that offers more streams than the `allowance` a month's spent. */
+export function showVodsOut(allowance: number): void {
   void (async () => {
     const person = supabase ? (await supabase.auth.getSession()).data.session?.user.id : undefined;
     const plan = person ? await db().from("user_data").select("access_level,trial_until").eq("id", person).maybeSingle() : null;
     showClipsOut(vodsOut(allowance, plan?.data?.access_level ?? 1, plan?.data?.trial_until));
   })().catch(() => showClipsOut(vodsOut(allowance, 2, null)));
-  return true;
 }
 
 /** Which offer a month's spent streams get: a trial starts its plan, Free tries Creator, a paid plan sees the next one up. */
@@ -688,7 +697,7 @@ export function splitByLengths(seconds: number, from: number, lengths: readonly 
   return parts;
 }
 
-/** As services/clips/vods.mjs splits a stream for automatic replays. */
+/** As services/clips/vods.mjs splits an auto-scanned stream. */
 export function splitStream(seconds: number, chapters: readonly Chapter[], split: VodSplit, hours: number): VodRange[] {
   const length = Math.round(seconds);
   if (length < 1) return [];

@@ -1,4 +1,4 @@
-// The email someone gets when a channel with automatic replays has a new stream whose parts wait for them in
+// The email someone gets when a streamer they auto-scan has a new stream whose parts wait for them in
 // VOD Studio: the database notes the broadcast in vod_review_emails, and this sends it once it's been heard.
 
 import { BLUE, BODY, FONT, INK, LINE, MUTED, escape, shorten, spacer } from "./clips-ready.mjs";
@@ -27,7 +27,7 @@ export function composeVodReview({ channel_id, vod, channel, title, parts, momen
   const intro = `VOD Studio split the stream into ${one ? "a part" : "parts"}${heard}. Check ${one ? "it" : "them"}, pick a thumbnail, then send ${one ? "it" : "them"} to YouTube.`;
   const link = `${site}/dashboard?dashboard=vods&channel=${encodeURIComponent(channel_id)}&stream=${encodeURIComponent(vod)}`;
   const button = one ? "Review the part" : "Review the parts";
-  const footer = `You got this email because automatic replays are on for ${who || "a channel"} in VOD Studio.`;
+  const footer = `You got this email because Auto-scan is on for ${who || "this streamer"} in VOD Studio.`;
   const address = "plan.video · Salland 1, 1948 RE Beverwijk, the Netherlands";
   const settings = `${site}/dashboard?dashboard=emails`;
 

@@ -5,6 +5,7 @@
 import { For, Match, Show, Switch, type JSX } from "solid-js";
 
 import { defaultCalendarView, isCalendarView } from "@/components/calendar/default-view";
+import { VOD_PAGE, VOD_TOP, VodTitle } from "@/components/vods/vod-title";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { isPhone } from "@/lib/phone";
@@ -240,9 +241,7 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
           <ThumbnailSkeleton />
         </Match>
         <Match when={props.kind === "vods"}>
-          <div class="px-4 pt-3 [scrollbar-gutter:stable] max-md:px-2">
-            <StreamCardsSkeleton />
-          </div>
+          <VodsSkeleton />
         </Match>
         <Match when={props.kind === "vod-thumbnails"}>
           <div class="px-4 pt-3 [scrollbar-gutter:stable] max-md:px-2">
@@ -440,6 +439,52 @@ export function PictureStage(props: { children: JSX.Element }) {
 
 /** The clips in it, as many across as fit. */
 export const CLIP_CARDS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] content-start items-start gap-2 p-2 pt-0.5";
+
+/**
+ * VOD Studio's row of three streams on a curve, left to right, in a VOD_PAGE. On a small screen they scroll.
+ * `bleed`: as on the homepage, a bigger middle and sides gone by the page's edges, for pictures nobody has to read.
+ */
+export function StreamWall(props: { left?: JSX.Element; middle: JSX.Element; right?: JSX.Element; bleed?: boolean; class?: string }) {
+  const card = "aspect-video w-[min(84cqw,420px)] shrink-0 snap-center max-lg:only:mx-auto lg:absolute lg:top-10 lg:h-[calc(var(--wall)*9/16)]";
+  const side = () => cx(card, props.bleed ? "lg:w-[min(var(--wall),50cqw-var(--wall)/2+8px)]" : "lg:w-(--wall)");
+  return (
+    <div
+      class={cx(
+        "flex gap-3 max-lg:snap-x max-lg:snap-mandatory max-lg:overflow-x-auto max-lg:px-4 max-lg:[scrollbar-width:none] lg:relative lg:-my-10 lg:h-[calc(var(--wall)*9/16+80px)] lg:[perspective:82cqw]",
+        props.bleed ? "[--turn:22deg] [--wall:max(300px,min(39cqw,62svh,760px))] lg:[mask-image:linear-gradient(90deg,transparent,#000_11%,#000_89%,transparent)]" : "[--turn:12deg] [--wall:min(29.6cqw,71svh)]",
+        props.class,
+      )}
+    >
+      <Show when={props.left}>
+        <div class={cx(side(), "lg:right-[calc(50%+var(--wall)/2+16px)] lg:origin-right lg:[transform:rotateY(var(--turn))]")}>{props.left}</div>
+      </Show>
+      <div class={cx(card, "lg:left-1/2 lg:w-(--wall) lg:-translate-x-1/2")}>{props.middle}</div>
+      <Show when={props.right}>
+        <div class={cx(side(), "lg:left-[calc(50%+var(--wall)/2+16px)] lg:origin-left lg:[transform:rotateY(calc(var(--turn)*-1))]")}>{props.right}</div>
+      </Show>
+    </div>
+  );
+}
+
+export function StreamWallSkeleton() {
+  const block = () => <Bar class="size-full rounded-xl" />;
+  return <StreamWall middle={block()} left={block()} right={block()} />;
+}
+
+function VodsSkeleton() {
+  return (
+    <div aria-hidden="true" class={cx(VOD_PAGE, "h-full")}>
+      <div class={VOD_TOP}>
+        <VodTitle />
+        <Bar class="mt-5 h-14 w-full max-w-[600px] rounded-full" />
+        <Bar class="mt-4 h-8 w-64 rounded-lg" />
+      </div>
+      <div class="mt-7">
+        <StreamWallSkeleton />
+      </div>
+    </div>
+  );
+}
 
 /** A thumbnail open in VOD Studio: its settings either side of the picture. */
 function ThumbnailSkeleton() {
