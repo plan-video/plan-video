@@ -32,9 +32,9 @@ describe("streamRows", () => {
   });
 });
 
-it("counts a video that failed as one still to publish", () => {
-  const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2")];
-  expect(countParts("1", parts)).toEqual({ ready: 2, going: 2, sent: 1, dismissed: 1 });
+it("counts a video that failed as one still to publish, and one Auto-publish sends as on its way", () => {
+  const parts = [part("1"), part("1", "failed"), part("1", "waiting"), part("1", "cutting"), part("1", "done"), part("1", "dismissed"), part("2"), { ...part("1"), auto: true }];
+  expect(countParts("1", parts)).toEqual({ ready: 2, going: 3, sent: 1, dismissed: 1 });
 });
 
 describe("splitting", () => {

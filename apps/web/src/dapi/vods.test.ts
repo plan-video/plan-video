@@ -55,6 +55,7 @@ function part(over: Partial<VodPart> = {}): VodPart {
     finished_at: null,
     cleared_at: null,
     chat: false,
+    auto: false,
     ...over,
   };
 }

@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipPortal, TooltipTrigger } from "@/compon
 import { useAuth } from "@/context/auth";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
+import { connectionsFor } from "@/lib/social-connections";
 import { quietTitle } from "@/lib/stream-clips";
 import {
   MOST_CHANNELS,
@@ -30,6 +31,7 @@ import {
   type VodChannel,
   type VodMoment,
   type VodPart,
+  type VodPrivacy,
   type VodStream,
 } from "@/lib/vod-studio";
 import { designName, designsOf } from "@/lib/vod-thumbnail";
@@ -210,6 +212,19 @@ export function createVods() {
         throw error;
       }
       if (on) void takeNew();
+    },
+    async autoPublish(one, publish) {
+      // Sent by itself, a video needs a YouTube channel, so the first one connected is picked if none is yet.
+      const accounts = connectionsFor("youtube");
+      const account = publish && !accounts.some((found) => found.id === one.settings.account) ? accounts[0]?.id : undefined;
+      const patch: { publish: VodPrivacy | null; settings?: VodChannel["settings"] } = { publish, ...(account ? { settings: { ...one.settings, account } } : {}) };
+      update(one.id, patch);
+      try {
+        await saveChannel(one.id, patch);
+      } catch (error) {
+        update(one.id, { publish: one.publish, settings: one.settings });
+        throw error;
+      }
     },
     async remove(one) {
       if (!confirm(t("Remove {name} from VOD Studio? Videos already scheduled still go out.", { name: channelName(one) }))) return;

@@ -115,6 +115,7 @@ function createNote(vod: string, channel: () => VodChannel | null) {
     if (dismissed && !moments() && !row.live) return { text: t("Dismissed"), strong: false, done: "dismissed" };
     if (heard()?.state === "failed") return { text: t("Couldn't be heard"), strong: false };
     if (moments()) return { text: momentsFound(moments()), strong: true };
+    if (row.live && channel()?.publish) return { text: t("Publishes when it ends"), strong: false };
     if (row.live && channel()?.automatic) return { text: t("Starts when it ends"), strong: false };
     const days = daysLeft(row.facts.expiresAt);
     return days !== null && days <= SOON ? { text: t("{count, plural, one {# day left} other {# days left}}", { count: days }), strong: true } : null;
