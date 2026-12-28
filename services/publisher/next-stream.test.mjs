@@ -68,7 +68,7 @@ test("emails a person whose channel just finished a stream, with that stream in 
   assert.ok(sent[0].text.includes("Turn them off: https://clips.example.com/dashboard?dashboard=emails\n"));
   assert.ok(sent[0].html.includes(`href="${link.replaceAll("&", "&amp;")}"`));
   assert.ok(sent[0].html.includes("ranked grind until &lt;diamond&gt; &amp; beyond"));
-  assert.ok(sent[0].html.includes('src="https://clips.example.com/email/next-stream/2/hero.jpg"'));
+  assert.ok(sent[0].html.includes('src="https://clips.example.com/email/next-stream/3/hero.jpg"'));
   assert.ok(sent[0].html.includes(`src="${THUMB1}"`), "the stream's own thumbnail, its second frame when Twitch has one");
   assert.ok(sent[0].html.includes(`src="${AVATAR}"`));
   assert.ok(sent[0].html.includes("Stream ended · 3:00:00"));
