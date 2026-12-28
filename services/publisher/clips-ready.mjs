@@ -1,7 +1,7 @@
 // The email someone gets when Clip Studio finishes a scan: services/clips notes the scan in clip_ready_emails,
 // and this sends it once, through Resend. Scans from one queue go out together, in one email.
 
-import { ADDRESS, BODY, EDGE, INK, MUTED, RAISED, button as buttonRow, capsule, email, escape, heading, paragraph, picture, rows, shorten, signOff, spacer } from "./email-look.mjs";
+import { ADDRESS, BODY, EDGE, INK, MUTED, RAISED, button as buttonRow, capsule, email, escape, heading, lit, paragraph, picture, rows, shorten, signOff, spacer } from "./email-look.mjs";
 import { createOnceEmails } from "./once-emails.mjs";
 
 /**
@@ -64,8 +64,8 @@ export function composeClipsReady({ stream, title, channel, clips, best = [] }, 
   ].join("\n");
 
   const pick = (line, index) => [
-    [' width="36"', "", `<div style="width:34px;height:34px;border:1px solid ${EDGE};border-radius:10px;background-color:${RAISED};text-align:center;font-size:15px;line-height:34px;font-weight:500;color:${INK};">${index + 1}</div>`],
-    ["", `padding-left:14px;font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};`, escape(line)],
+    [' width="36"', "", lit(`<div style="width:34px;height:34px;border:1px solid ${EDGE};border-radius:10px;background-color:${RAISED};text-align:center;font-size:15px;line-height:34px;font-weight:500;color:${INK};">${index + 1}</div>`)],
+    ["", `padding-left:14px;font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};`, lit(escape(line))],
   ];
   const picks = tops.length ? `${spacer(56)}${capsule("Top picks")}${spacer(20)}${rows(tops, pick)}` : "";
 
@@ -119,14 +119,14 @@ export function composeClipsDigest(scans, { publicUrl = "https://plan.video" } =
     [
       "",
       "",
-      `<a href="${escape(scan.link)}" target="_blank" style="font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};text-decoration:none;">${escape(scan.title)}</a><br />` +
-        `<span style="font-size:14px;line-height:20px;color:${MUTED};">${escape(scan.meta)}</span>`,
+      lit(`<a href="${escape(scan.link)}" target="_blank" style="font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};text-decoration:none;">${escape(scan.title)}</a><br />` +
+        `<span style="font-size:14px;line-height:20px;color:${MUTED};">${escape(scan.meta)}</span>`),
     ],
   ];
   const others = rest
     ? `${spacer(8)}
             <tr>
-              <td class="pad" style="padding:0 64px;font-size:14px;line-height:20px;color:${BODY};">${escape(rest)}</td>
+              <td class="pad" style="padding:0 64px;font-size:14px;line-height:20px;color:${BODY};">${lit(escape(rest))}</td>
             </tr>`
     : "";
   const middle = `${spacer(56)}${capsule("Your streams")}${spacer(20)}${rows(listed, row)}${others}`;

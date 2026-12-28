@@ -2,7 +2,7 @@
 // one, and the free trial clips it. Laid out like the clips-ready email, signed by the founder. We never know whose
 // channel it is (people clip other streamers too), so the words don't say.
 
-import { ADDRESS, BODY, EDGE, INK, MUTED, RAISED, button as buttonRow, capsule, email, escape, heading, paragraph, picture as pictureRow, rows, shorten, signOff, spacer } from "./email-look.mjs";
+import { ADDRESS, BODY, EDGE, INK, MUTED, RAISED, button as buttonRow, capsule, email, escape, heading, lit, paragraph, picture as pictureRow, rows, shorten, signOff, spacer } from "./email-look.mjs";
 import { createOnceEmails } from "./once-emails.mjs";
 import { isThrowaway } from "./throwaway.mjs";
 import { firstName, notesOff } from "./trial-thanks.mjs";
@@ -128,25 +128,26 @@ export function composeNextStream({ name, channel, avatar, stream }, { publicUrl
             <tr>
               <td class="pad" style="padding:0 64px;">
                 <a href="${escape(link)}" target="_blank" style="display:block;text-decoration:none;">
-                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${EDGE};background-color:${RAISED};border-radius:16px;border-collapse:separate;">
+                  <table class="gmail-edge" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${EDGE};border-radius:16px;border-collapse:separate;"><tr><td style="padding:1px;">
+                  <table class="gmail-raised" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${RAISED};border-radius:15px;border-collapse:separate;">
                     <tr>
                       <td class="thumb-cell" width="148" valign="middle" style="padding:12px 0 12px 12px;"><img class="thumb" src="${escape(thumbnail)}" width="136" height="77" alt="${escape(`${who}'s stream`)}" style="display:block;width:136px;height:77px;border:0;border-radius:10px;background-color:#18181b;object-fit:cover;" /></td>
                       <td valign="middle" style="padding:12px 16px 12px 14px;">
                         <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${avatar ? `
                           <td valign="middle" style="padding:0 8px 0 0;"><img src="${escape(avatar)}" width="20" height="20" alt="" style="display:block;width:20px;height:20px;border:0;border-radius:999px;" /></td>` : ""}
-                          <td valign="middle" style="font-size:14px;line-height:20px;font-weight:600;color:${INK};">${escape(who)}</td>
+                          <td valign="middle" style="font-size:14px;line-height:20px;font-weight:600;color:${INK};">${lit(escape(who))}</td>
                         </tr></table>
-                        <div style="padding-top:4px;font-size:14px;line-height:20px;color:${BODY};">${escape(shorten(stream.title, 60) || "Past broadcast")}</div>
-                        <div style="padding-top:2px;font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap;">${escape(length)}</div>
+                        <div style="padding-top:4px;font-size:14px;line-height:20px;color:${BODY};">${lit(escape(shorten(stream.title, 60) || "Past broadcast"))}</div>
+                        <div style="padding-top:2px;font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap;">${lit(escape(length))}</div>
                       </td>
                     </tr>
-                  </table>
+                  </table></td></tr></table>
                 </a>
               </td>
             </tr>`;
   const perk = (line) => [
     [' width="36"', "", `<img src="${escape(images)}/check.png" width="36" height="36" alt="✓" style="display:block;width:36px;height:36px;border:0;" />`],
-    ["", `padding-left:14px;font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};`, escape(line)],
+    ["", `padding-left:14px;font-size:17px;line-height:24px;font-weight:500;letter-spacing:-0.01em;color:${INK};`, lit(escape(line))],
   ];
   const html = email({
     subject,
@@ -155,7 +156,7 @@ export function composeNextStream({ name, channel, avatar, stream }, { publicUrl
     footer,
     body: `${pictureRow(`${images}/hero.jpg`, "A new stream to turn into clips.", link)}${spacer(24)}${heading(headline, thumbnail ? "" : subline)}${thumbnail ? `${spacer(28)}${card}${spacer(28)}` : spacer(18)}${paragraph(intro)}${spacer(30)}${buttonRow(link, button)}${spacer(56)}${capsule("Free for 7 days")}${spacer(20)}${rows(PERKS, perk)}${spacer(40)}
             <tr>
-              <td class="pad" style="padding:0 64px;text-align:center;font-size:15px;line-height:24px;color:${BODY};">${escape(reply)}</td>
+              <td class="pad" style="padding:0 64px;text-align:center;font-size:15px;line-height:24px;color:${BODY};">${lit(escape(reply))}</td>
             </tr>${spacer(32)}${signOff(images, "Happy clipping", "Cihan, who makes plan.video")}`,
   });
   return { subject, html, text };

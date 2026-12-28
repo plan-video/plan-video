@@ -1,7 +1,7 @@
 // The welcome email, sent once after someone's first sign-in, through Resend. Its pictures are served by the
 // website from /email/welcome (apps/web/public), so they follow PUBLIC_URL.
 
-import { ADDRESS, BODY, INK, MUTED, button, capsule, email, escape, heading, paragraph, picture, signOff, spacer } from "./email-look.mjs";
+import { ADDRESS, BODY, INK, MUTED, button, capsule, email, escape, heading, lit, paragraph, picture, signOff, spacer } from "./email-look.mjs";
 import { createOnceEmails } from "./once-emails.mjs";
 
 const DAY = 24 * 60 * 60_000;
@@ -57,10 +57,10 @@ const EDITOR = {
 
 const section = (item, images) => `${capsule(item.pill)}
             <tr>
-              <td class="pad" style="padding:16px 40px 0 40px;text-align:center;font-size:25px;line-height:31px;font-weight:500;letter-spacing:-0.03em;color:${INK};">${escape(item.title)}</td>
+              <td class="pad" style="padding:16px 40px 0 40px;text-align:center;font-size:25px;line-height:31px;font-weight:500;letter-spacing:-0.03em;color:${INK};">${lit(escape(item.title))}</td>
             </tr>
             <tr>
-              <td class="pad" style="padding:8px 56px 0 56px;text-align:center;font-size:16px;line-height:25px;color:${BODY};">${item.html ?? escape(item.line)}</td>
+              <td class="pad" style="padding:8px 56px 0 56px;text-align:center;font-size:16px;line-height:25px;color:${BODY};">${lit(item.html ?? escape(item.line))}</td>
             </tr>${item.image ? spacer(26) + picture(`${images}/${item.image}`, item.alt) : ""}`;
 
 export function composeWelcome({ publicUrl = "https://plan.video" } = {}) {
