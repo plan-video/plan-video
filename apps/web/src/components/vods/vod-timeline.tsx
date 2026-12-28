@@ -5,7 +5,7 @@
 // The stream as pictures: all of it in a strip with its videos on it, and a part of it close up, where the open
 // video's ends are dragged. The same view, zoom and glide as Clip Studio's stream-timeline.tsx.
 
-import { For, Index, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { For, Index, Show, batch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import Minus from "lucide-solid/icons/minus";
 import Plus from "lucide-solid/icons/plus";
 
@@ -77,8 +77,6 @@ export function VodTimeline(props: {
   /** An end is being dragged and is at `at`, or was let go of. */
   onPeek(at: number | null): void;
   onTrim(id: string, start: number, end: number): void;
-  /** Beside the zoom, over the timeline. */
-  search: JSX.Element;
   class?: string;
 }) {
   const total = () => Math.max(1, props.seconds);
@@ -121,10 +119,10 @@ export function VodTimeline(props: {
 
   let overview!: HTMLDivElement;
   let closeUp!: HTMLDivElement;
-  const [size, setSize] = createSignal({ width: 800, height: 120 });
+  const [size, setSize] = createSignal({ width: 800, height: 120, whole: 800 });
   const width = () => size().width;
   onMount(() => {
-    const observer = new ResizeObserver(() => setSize({ width: closeUp.clientWidth || 800, height: closeUp.clientHeight }));
+    const observer = new ResizeObserver(() => setSize({ width: closeUp.clientWidth || 800, height: closeUp.clientHeight, whole: overview.clientWidth || 800 }));
     observer.observe(closeUp);
     onCleanup(() => observer.disconnect());
   });
@@ -248,12 +246,6 @@ export function VodTimeline(props: {
 
   const [hover, setHover] = createSignal<number | null>(null);
   const chapterAt = (at: number) => (props.chapters.length > 1 ? props.chapters.find((chapter) => at >= chapter.start && at < chapter.end)?.game : undefined);
-  const spanName = () => {
-    const { span } = gliding() ?? view();
-    if (span >= total()) return t("Whole stream");
-    const minutes = Math.round(span / 60);
-    return minutes < 60 ? t("{count} min", { count: minutes }) : t("{count} h", { count: Math.round(span / 360) / 10 });
-  };
   const zoomButton = "grid size-7 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring disabled:pointer-events-none disabled:opacity-40";
   /** The stretches no video covers, dimmed so what goes up stands out. */
   const gaps = createMemo(() => {
@@ -270,92 +262,89 @@ export function VodTimeline(props: {
 
   return (
     <div class={cx("flex min-h-0 flex-col gap-2", props.class)}>
-      <div class="flex shrink-0 items-center justify-between gap-3">
-        {props.search}
-        <div class="ml-auto flex shrink-0 items-center" role="group" aria-label={t("Zoom")}>
+      <div class="flex shrink-0 items-start gap-2">
+        <div class="relative min-w-0 flex-1 pb-2">
+          <div
+            ref={overview}
+            role="slider"
+            tabIndex={0}
+            aria-label={t("The whole stream")}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total())}
+            aria-valuenow={Math.round(props.position)}
+            aria-valuetext={clockOf(props.position)}
+            class="relative cursor-pointer touch-none rounded-md outline-none select-none focus-ring"
+            style={{ height: `${OVERVIEW}px` }}
+            onPointerDown={onOverview}
+            onPointerMove={(event) => event.pointerType === "mouse" && setHover(across(event, overview) * total())}
+            onPointerLeave={() => setHover(null)}
+          >
+            <div class="absolute inset-0 overflow-hidden rounded-md bg-(--plane-layer-1)">
+              <Show when={props.storyboard}>{(board) => <Film board={board()} from={0} span={total()} width={size().whole} height={OVERVIEW} class="top-0 opacity-30" />}</Show>
+              <For each={ids()}>
+                {(id) => {
+                  const video = createMemo((last?: TimelineVideo) => byId().get(id) ?? last!);
+                  const sides = () => sidesOf(video());
+                  return (
+                    <span
+                      class={cx(
+                        "@container pointer-events-none absolute inset-y-0 min-w-1.5 overflow-hidden rounded-md text-[10px] leading-3.5 text-white transition-colors",
+                        video().active ? "bg-primary/85 inset-ring-[1.5px] inset-ring-foreground/75" : video().draft ? "bg-primary/45" : "bg-primary/55",
+                      )}
+                      style={{ left: share(sides().start), width: `calc(${share(sides().end - sides().start)} - 2px)` }}
+                    >
+                      <span class="hidden h-full flex-col justify-between px-2 py-1.5 @min-[1.5rem]:flex">
+                        <span class="flex gap-1.5 whitespace-nowrap">
+                          <span class="font-semibold tabular-nums">{video().number}</span>
+                          <span class="hidden min-w-0 truncate font-medium @min-[5rem]:block">{video().name}</span>
+                        </span>
+                        <span class="hidden whitespace-nowrap text-white/75 tabular-nums @min-[3.5rem]:block">{lengthOf(sides().end - sides().start)}</span>
+                      </span>
+                    </span>
+                  );
+                }}
+              </For>
+              <Show when={props.marked.start !== undefined && props.marked.end !== undefined}>
+                <span class="pointer-events-none absolute inset-y-0 min-w-1 rounded-sm border-2 border-foreground bg-foreground/20" style={{ left: share(props.marked.start!), width: share(props.marked.end! - props.marked.start!) }} />
+              </Show>
+              <For each={props.said}>{(at) => <span class="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: share(at) }} />}</For>
+            </div>
+            <span class="pointer-events-none absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: share(props.position) }} />
+            <Show when={hover() !== null}>
+              <span
+                class="pointer-events-none absolute bottom-full z-20 mb-2 flex max-w-42 -translate-x-1/2 flex-col items-center gap-1 rounded-lg bg-black/85 p-1 text-white shadow-lg ring-1 ring-white/10"
+                style={{ left: `clamp(5.5rem, ${share(hover()!)}, calc(100% - 5.5rem))` }}
+              >
+                <Show when={props.storyboard}>{(board) => <StoryboardThumb board={board()} seconds={hover()!} class="w-40" />}</Show>
+                <span class="px-1 text-xs font-medium tabular-nums">{clockOf(hover()!)}</span>
+                <Show when={chapterAt(hover()!)}>{(game) => <span class="max-w-full truncate px-1 pb-0.5 text-[10px] leading-3 text-white/75">{game()}</span>}</Show>
+              </span>
+            </Show>
+          </div>
+          <For each={props.moments}>
+            {(moment) => (
+              <button
+                type="button"
+                tabIndex={-1}
+                title={moment.title}
+                aria-label={moment.title}
+                class="group absolute -bottom-1 h-3 min-w-2 cursor-pointer outline-none"
+                style={{ left: share(moment.start), width: share(moment.end - moment.start) }}
+                onClick={() => props.onPickMoment(moment.id)}
+              >
+                <span class={cx("absolute inset-x-0 top-1 h-1 rounded-full transition-colors", moment.active ? "bg-foreground" : "bg-foreground/35 group-hover:bg-foreground/70")} />
+              </button>
+            )}
+          </For>
+        </div>
+        <div class="flex shrink-0 items-center" style={{ height: `${OVERVIEW}px` }} role="group" aria-label={t("Zoom")}>
           <button type="button" class={zoomButton} aria-label={t("Zoom out")} title={t("Zoom out")} disabled={view().span >= total()} onClick={() => zoom(1)}>
             <Minus class="size-3.5" aria-hidden="true" />
           </button>
-          <span class="min-w-12 text-center text-[11px] text-muted-foreground tabular-nums">{spanName()}</span>
           <button type="button" class={zoomButton} aria-label={t("Zoom in")} title={t("Zoom in")} disabled={view().span <= VOD_SPANS[0]} onClick={() => zoom(-1)}>
             <Plus class="size-3.5" aria-hidden="true" />
           </button>
         </div>
-      </div>
-
-      <div class="relative shrink-0 pb-2">
-        <div
-          ref={overview}
-          role="slider"
-          tabIndex={0}
-          aria-label={t("The whole stream")}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(total())}
-          aria-valuenow={Math.round(props.position)}
-          aria-valuetext={clockOf(props.position)}
-          class="relative cursor-pointer touch-none rounded-md outline-none select-none focus-ring"
-          style={{ height: `${OVERVIEW}px` }}
-          onPointerDown={onOverview}
-          onPointerMove={(event) => event.pointerType === "mouse" && setHover(across(event, overview) * total())}
-          onPointerLeave={() => setHover(null)}
-        >
-          <div class="absolute inset-0 overflow-hidden rounded-md bg-(--plane-layer-1)">
-            <Show when={props.storyboard}>{(board) => <Film board={board()} from={0} span={total()} width={width()} height={OVERVIEW} class="top-0 opacity-30" />}</Show>
-            <For each={ids()}>
-              {(id) => {
-                const video = createMemo((last?: TimelineVideo) => byId().get(id) ?? last!);
-                const sides = () => sidesOf(video());
-                return (
-                  <span
-                    class={cx(
-                      "@container pointer-events-none absolute inset-y-0 min-w-1.5 overflow-hidden rounded-md text-[10px] leading-3.5 text-white transition-colors",
-                      video().active ? "bg-primary/85 inset-ring-[1.5px] inset-ring-foreground/75" : video().draft ? "bg-primary/45" : "bg-primary/55",
-                    )}
-                    style={{ left: share(sides().start), width: `calc(${share(sides().end - sides().start)} - 2px)` }}
-                  >
-                    <span class="hidden h-full flex-col justify-between px-2 py-1.5 @min-[1.5rem]:flex">
-                      <span class="flex gap-1.5 whitespace-nowrap">
-                        <span class="font-semibold tabular-nums">{video().number}</span>
-                        <span class="hidden min-w-0 truncate font-medium @min-[5rem]:block">{video().name}</span>
-                      </span>
-                      <span class="hidden whitespace-nowrap text-white/75 tabular-nums @min-[3.5rem]:block">{lengthOf(sides().end - sides().start)}</span>
-                    </span>
-                  </span>
-                );
-              }}
-            </For>
-            <Show when={props.marked.start !== undefined && props.marked.end !== undefined}>
-              <span class="pointer-events-none absolute inset-y-0 min-w-1 rounded-sm border-2 border-foreground bg-foreground/20" style={{ left: share(props.marked.start!), width: share(props.marked.end! - props.marked.start!) }} />
-            </Show>
-            <For each={props.said}>{(at) => <span class="absolute top-0 h-2 w-0.5 -translate-x-1/2 bg-foreground" style={{ left: share(at) }} />}</For>
-          </div>
-          <span class="pointer-events-none absolute -inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: share(props.position) }} />
-          <Show when={hover() !== null}>
-            <span
-              class="pointer-events-none absolute bottom-full z-20 mb-2 flex max-w-42 -translate-x-1/2 flex-col items-center gap-1 rounded-lg bg-black/85 p-1 text-white shadow-lg ring-1 ring-white/10"
-              style={{ left: `clamp(5.5rem, ${share(hover()!)}, calc(100% - 5.5rem))` }}
-            >
-              <Show when={props.storyboard}>{(board) => <StoryboardThumb board={board()} seconds={hover()!} class="w-40" />}</Show>
-              <span class="px-1 text-xs font-medium tabular-nums">{clockOf(hover()!)}</span>
-              <Show when={chapterAt(hover()!)}>{(game) => <span class="max-w-full truncate px-1 pb-0.5 text-[10px] leading-3 text-white/75">{game()}</span>}</Show>
-            </span>
-          </Show>
-        </div>
-        <For each={props.moments}>
-          {(moment) => (
-            <button
-              type="button"
-              tabIndex={-1}
-              title={moment.title}
-              aria-label={moment.title}
-              class="group absolute -bottom-1 h-3 min-w-2 cursor-pointer outline-none"
-              style={{ left: share(moment.start), width: share(moment.end - moment.start) }}
-              onClick={() => props.onPickMoment(moment.id)}
-            >
-              <span class={cx("absolute inset-x-0 top-1 h-1 rounded-full transition-colors", moment.active ? "bg-foreground" : "bg-foreground/35 group-hover:bg-foreground/70")} />
-            </button>
-          )}
-        </For>
       </div>
 
       <div ref={closeUp} class="relative min-h-24 flex-1 cursor-pointer touch-none overflow-hidden select-none" onPointerDown={onCloseUp}>

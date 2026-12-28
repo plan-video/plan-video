@@ -80,7 +80,7 @@ export function VodSearch(props: {
   const above = () => room() < LEAST_ROOM;
 
   return (
-    <div ref={box} class="relative w-full max-w-92 min-w-0">
+    <div ref={box} class="relative w-full min-w-0" title={props.stream ? undefined : t("Search opens once the stream is heard")}>
       <Icon name="search" class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <input
         ref={input}
@@ -89,14 +89,13 @@ export function VodSearch(props: {
         aria-expanded={open() && looking()}
         aria-controls="vod-said"
         aria-label={t("Search what was said")}
-        placeholder={props.stream ? t("Search what was said") : t("Search opens once the stream is heard")}
-        title={props.stream ? undefined : t("Find moments has plan.video listen to the stream.")}
+        placeholder={t("Search what was said")}
         disabled={!props.stream}
         maxLength={200}
         autocomplete="off"
         spellcheck={false}
         value={typed()}
-        class={cx("h-7 w-full rounded-md bg-foreground/6 pl-7.5 text-[11px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:inset-ring-1 focus:inset-ring-ring enabled:hover:bg-foreground/8 disabled:opacity-60", typed() ? "pr-14" : "pr-2")}
+        class={cx("h-7 w-full rounded-md bg-foreground/6 pl-7.5 text-[11px] text-ellipsis text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:inset-ring-1 focus:inset-ring-ring enabled:hover:bg-foreground/8 disabled:opacity-60", typed() ? "pr-14" : "pr-2")}
         onInput={(event) => {
           setTyped(event.currentTarget.value);
           setOpen(true);

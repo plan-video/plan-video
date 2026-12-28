@@ -457,33 +457,39 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
           </Show>
         </PictureStage>
         <div class={cx(PANEL, "@container flex min-h-66 flex-1 basis-0 flex-col max-lg:flex-none")}>
-          <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 p-1.5 max-lg:p-3 @min-[800px]:grid @min-[800px]:grid-cols-[1fr_auto_1fr]">
-            <div class="ml-auto flex items-center @min-[640px]:ml-0">
-              <span class="group/sound flex items-center">
-                <button type="button" class={icon} aria-pressed={silent()} aria-label={silent() ? t("Unmute") : t("Mute")} title={`${silent() ? t("Unmute") : t("Mute")} (M)`} onClick={flipSound}>
-                  <Icon name={silent() ? "volume-off" : "volume"} class="size-4" />
-                </button>
-                <span class="block w-0 overflow-hidden transition-[width] duration-150 group-focus-within/sound:w-20 group-hover/sound:w-20 motion-reduce:transition-none pointer-coarse:hidden">
-                  <span class="block w-20 pr-2 pl-1">
-                    <SliderRow
-                      label={t("Volume")}
-                      hideLabel
-                      value={player.muted() ? 0 : player.volume()}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      onChange={(value) => {
-                        player.setVolume(value);
-                        player.setMuted(false);
-                      }}
-                    />
+          <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 p-1.5 max-lg:p-3 @min-[840px]:grid @min-[840px]:grid-cols-[1fr_auto_1fr]">
+            {/* Search sits beside these with enough room, and has a row of its own without. */}
+            <div class="contents @min-[840px]:flex @min-[840px]:min-w-0 @min-[840px]:items-center @min-[840px]:gap-2">
+              <div class="ml-auto flex items-center @min-[640px]:ml-0">
+                <span class="group/sound flex items-center">
+                  <button type="button" class={icon} aria-pressed={silent()} aria-label={silent() ? t("Unmute") : t("Mute")} title={`${silent() ? t("Unmute") : t("Mute")} (M)`} onClick={flipSound}>
+                    <Icon name={silent() ? "volume-off" : "volume"} class="size-4" />
+                  </button>
+                  <span class="block w-0 overflow-hidden transition-[width] duration-150 group-focus-within/sound:w-20 group-hover/sound:w-20 motion-reduce:transition-none pointer-coarse:hidden">
+                    <span class="block w-20 pr-2 pl-1">
+                      <SliderRow
+                        label={t("Volume")}
+                        hideLabel
+                        value={player.muted() ? 0 : player.volume()}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        onChange={(value) => {
+                          player.setVolume(value);
+                          player.setMuted(false);
+                        }}
+                      />
+                    </span>
                   </span>
                 </span>
-              </span>
-              <PlayMenu label={t("Speed")} options={SPEEDS} value={player.speed()} name={(speed) => `${speed}×`} onChange={player.setSpeed} />
-              <PlayMenu label={t("Preview quality")} options={QUALITIES} value={quality()} name={(lines) => `${lines}p`} onChange={setQuality} />
+                <PlayMenu label={t("Speed")} options={SPEEDS} value={player.speed()} name={(speed) => `${speed}×`} onChange={player.setSpeed} />
+                <PlayMenu label={t("Preview quality")} options={QUALITIES} value={quality()} name={(lines) => `${lines}p`} onChange={setQuality} />
+              </div>
+              <div class="order-last w-full min-w-0 @min-[840px]:order-none @min-[840px]:max-w-60">
+                <VodSearch stream={desk.heard()?.state === "ready" ? desk.heard()!.id : null} places={!!editable()} onFound={setFound} onGo={seek} onPlace={place} />
+              </div>
             </div>
-            <div class="order-first flex items-center gap-1 text-[11px] tabular-nums @min-[800px]:order-none">
+            <div class="order-first flex items-center gap-1 text-[11px] tabular-nums @min-[840px]:order-none">
               {/* As wide as each other, so Play doesn't move as the time grows. */}
               <span class="font-semibold text-foreground @min-[640px]:min-w-13 @min-[640px]:text-right">{clockOf(player.position())}</span>
               <button type="button" class={icon} aria-label={previous()} title={`${previous()} (↑)`} disabled={!stops().length} onClick={() => step(-1)}>
@@ -547,7 +553,6 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
               setDragged(at);
             }}
             onTrim={(id, start, end) => desk.edits.move(id, { start, end })}
-            search={<VodSearch stream={desk.heard()?.state === "ready" ? desk.heard()!.id : null} places={!!editable()} onFound={setFound} onGo={seek} onPlace={place} />}
           />
         </div>
       </div>
