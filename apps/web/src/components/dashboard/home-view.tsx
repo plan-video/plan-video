@@ -445,7 +445,7 @@ export function DashboardHomeView(props: Props) {
         <div class={cx("grid gap-2", props.clipsOpen && "min-[1100px]:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]")}>
           <Show when={props.clipsOpen}>
             <Panel title={t("Recent streams")} action={{ label: t("View all"), onClick: () => props.onOpen("clips") }}>
-              <div class={cx("grid grid-cols-3 gap-2 px-2 pb-3 max-md:auto-cols-[72%] max-md:grid-flow-col max-md:grid-cols-none max-md:overflow-x-auto max-md:[scrollbar-width:none]", streams.loading && "invisible")}>
+              <div class={cx("grid flex-1 grid-cols-3 gap-2 px-2 pb-3 max-md:auto-cols-[72%] max-md:grid-flow-col max-md:grid-cols-none max-md:overflow-x-auto max-md:[scrollbar-width:none]", streams.loading && "invisible")}>
                 <For each={recentStreams()}>
                   {(stream) => (
                     <button
