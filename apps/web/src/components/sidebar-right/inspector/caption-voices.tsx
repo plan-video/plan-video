@@ -59,6 +59,8 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     () => voices().some((voice) => voiceTrack(voice.speaker) !== undefined) && getSceneAncestor(entity()),
     (scene) => sceneAudioTracks(world, scene),
   );
+  // Read before it's there, a resource blanks the whole editor: its nearest Suspense is around it.
+  const trackName = (track: number) => (trackNames.state === "ready" || trackNames.state === "refreshing" ? trackNames.latest[track - 1] : undefined);
   const names = createMemo(() => {
     renames();
     const current = asset();
@@ -83,7 +85,7 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     if (own) return own;
     const track = voiceTrack(voice.speaker);
     const name = t("Voice {number}", { number });
-    return track === undefined ? name : `${trackNames()?.[track - 1] ?? t("Track {number}", { number: track })} · ${name}`;
+    return track === undefined ? name : `${trackName(track) ?? t("Track {number}", { number: track })} · ${name}`;
   };
   /** Where there's little room: the track says enough when one voice talks on it, and the number when several do. */
   const shortName = (voice: Voice, number: number) => {
@@ -91,7 +93,7 @@ export function useCaptionVoices(entity: () => Entity, { asset, transcript, comm
     if (own) return own;
     const track = voiceTrack(voice.speaker);
     const alone = track !== undefined && voices().filter((other) => !other.off && voiceTrack(other.speaker) === track).length === 1;
-    return alone ? trackNames()?.[track - 1] ?? t("Track {number}", { number: track }) : t("Voice {number}", { number });
+    return alone ? trackName(track) ?? t("Track {number}", { number: track }) : t("Voice {number}", { number });
   };
   const picked = (voice: Voice) => {
     const selection = captionWordSelection();

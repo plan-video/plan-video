@@ -29,6 +29,8 @@ export function CaptionAudioTrack(props: CaptionAudioTrackProps) {
     const scene = getSceneAncestor(current);
     return scene ? sceneAudioTracks(world, scene) : [];
   });
+  // Read before it's there, a resource blanks the whole editor: its nearest Suspense is around it.
+  const found = () => (tracks.state === "ready" || tracks.state === "refreshing" ? tracks.latest : []);
 
   const chosen = () => {
     const tracks = unpackTracks(caption()?.audioTracks ?? "");
@@ -43,10 +45,10 @@ export function CaptionAudioTrack(props: CaptionAudioTrackProps) {
   };
 
   return (
-    <Show when={(tracks() ?? []).length > 1}>
+    <Show when={found().length > 1}>
       <PanelSection title={t("Audio tracks")}>
         <div class="grid grid-cols-3 gap-1.5" role="group" aria-label={t("Audio tracks")}>
-          <Index each={tracks()}>
+          <Index each={found()}>
             {(name, index) => (
               <button
                 type="button"
