@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "채널 이름을 입력하면 여기에 이모트가 표시됩니다.",
   "Twitch has no channel with that name.": "Twitch에 그 이름의 채널이 없습니다.",
   "{name} has no emotes yet.": "{name} 채널에는 아직 이모트가 없습니다.",
-  "Search emotes": "이모트 검색"
+  "Search emotes": "이모트 검색",
+  "{percent}% off your first month": "첫 달 {percent}% 할인",
+  "comes off at checkout, until {date}.": "결제할 때 자동으로 적용돼요. {date}까지."
 }

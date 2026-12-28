@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "Scrivi il nome del tuo canale per vedere qui le sue emote.",
   "Twitch has no channel with that name.": "Su Twitch non c’è nessun canale con questo nome.",
   "{name} has no emotes yet.": "{name} non ha ancora emote.",
-  "Search emotes": "Cerca emote"
+  "Search emotes": "Cerca emote",
+  "{percent}% off your first month": "{percent}% di sconto sul tuo primo mese",
+  "comes off at checkout, until {date}.": "applicato al pagamento, fino al {date}."
 }

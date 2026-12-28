@@ -65,6 +65,7 @@ export function DashboardPlansView() {
   // A guest, or billing not answering, is shown the trial a new account gets.
   const trialDays = () => (auth.accessLevel() > 1 ? 0 : account.latest?.trialDays ?? TRIAL_DAYS);
   const trialEnd = () => summary()?.trialEnd ?? undefined;
+  const comeback = () => (auth.accessLevel() > 1 ? undefined : account.latest?.comeback ?? undefined);
   const currentBilling = (): Billing | undefined => {
     const period = summary()?.billingPeriod;
     return period === "year" ? "yearly" : period === "month" ? "monthly" : undefined;
@@ -169,6 +170,17 @@ export function DashboardPlansView() {
                     </>
                   )}
                 </Show>
+              </span>
+            </>
+          )}
+        </Show>
+        <Show when={!pending() && billing() === "monthly" && comeback()}>
+          {(offer) => (
+            <>
+              <span class="flex-1" />
+              <span class="text-xs text-muted-foreground">
+                <span class="font-medium text-foreground">{t("{percent}% off your first month", { percent: offer().percent })}</span>{" "}
+                {t("comes off at checkout, until {date}.", { date: DAY.format(offer().until) })}
               </span>
             </>
           )}

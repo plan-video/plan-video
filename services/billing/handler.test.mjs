@@ -158,7 +158,7 @@ test("checkout moving up to Agency with more accounts moves both lines at once, 
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
     if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
     if (pathname === "/v1/prices")
-      return Response.json({ data: ["creator_monthly", "pro_monthly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
+      return Response.json({ data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
     if (pathname === "/v1/subscriptions" && method === "GET")
       return Response.json({ data: [{ id: "sub_1", status: "active", items: { data: [{ id: "si_plan", price: { lookup_key: "planvideo_pro_monthly" } }] } }] });
     if (method === "POST" && pathname.startsWith("/v1/")) posts.push({ path: pathname, body: new URLSearchParams(init.body) });
@@ -200,7 +200,7 @@ async function asPerson(t, path, body, answer, verb = "POST") {
     if (pathname === "/rest/v1/rpc/billing_user") return Response.json([{ stripe_customer_id: "cus_1", access_level: 1 }]);
     if (pathname === "/rest/v1/rpc/billing_set_plan") return Response.json(true);
     if (pathname === "/v1/customers/cus_1") return Response.json({ id: "cus_1" });
-    if (pathname === "/v1/prices") return Response.json({ data: ["creator_monthly", "pro_monthly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
+    if (pathname === "/v1/prices") return Response.json({ data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}` })) });
     return Response.json({ id: "x", url: "https://stripe.test/x" });
   });
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: verb, headers: { authorization: `Bearer x.${Buffer.from("{}").toString("base64url")}.y` } });
@@ -238,8 +238,43 @@ test("checkout gives a 7-day trial, card asked, only to someone who has never ha
   const paid = again.sent.find((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").body;
   assert.equal(paid.get("subscription_data[trial_period_days]"), null);
   assert.equal(paid.get("subscription_data[metadata][trial]"), null);
+  assert.equal(paid.get("discounts[0][coupon]"), null);
+  assert.equal(paid.get("allow_promotion_codes"), "true");
   assert.equal(paid.get("allowed_payment_method_types[0]"), null);
   assert.equal(paid.get("payment_method_types[0]"), null);
+});
+
+test("the offer emailed after a trial ended unpaid comes off a monthly checkout, and a Stripe without the coupon still sells", async (t) => {
+  const ended = listed([sub("canceled", "planvideo_creator_monthly", { metadata: { trial: "true" } })]);
+  const offered = (refuse) => (method, pathname, form) => {
+    if (pathname === "/rest/v1/rpc/billing_comeback_offer") return Response.json("2027-01-04T12:00:00+00:00");
+    if (refuse && method === "POST" && pathname === "/v1/checkout/sessions" && form.get("discounts[0][coupon]")) return Response.json({ error: { message: "No such coupon" } }, { status: 400 });
+    return ended(method, pathname);
+  };
+  const sessions = (sent) => sent.filter((call) => call.method === "POST" && call.path === "/v1/checkout/sessions").map((call) => call.body);
+
+  const { sent } = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, offered(false));
+  assert.deepEqual(sent.find((call) => call.path === "/rest/v1/rpc/billing_comeback_offer").body, { key: "billing", person: "user-1" });
+  const [discounted] = sessions(sent);
+  assert.equal(discounted.get("discounts[0][coupon]"), "planvideo_comeback");
+  // Stripe refuses a session with both.
+  assert.equal(discounted.get("allow_promotion_codes"), null);
+  assert.equal(discounted.get("subscription_data[trial_period_days]"), null);
+
+  t.mock.restoreAll();
+  t.mock.method(console, "error", () => undefined);
+  const refused = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "monthly" }, offered(true));
+  assert.equal(refused.status, 200);
+  assert.deepEqual(sessions(refused.sent).map((body) => [body.get("discounts[0][coupon]"), body.get("allow_promotion_codes")]), [["planvideo_comeback", null], [null, "true"]]);
+
+  t.mock.restoreAll();
+  const account = await asPerson(t, "/api/billing/account", {}, offered(false), "GET");
+  assert.deepEqual(account.answer.comeback, { percent: 30, until: Date.parse("2027-01-04T12:00:00Z") });
+
+  // Off the first invoice only, so a yearly plan would get the whole year for 30% less.
+  t.mock.restoreAll();
+  const yearly = await asPerson(t, "/api/billing/checkout", { plan: "pro", billing: "yearly" }, offered(false));
+  assert.deepEqual(sessions(yearly.sent).map((body) => [body.get("discounts[0][coupon]"), body.get("allow_promotion_codes")]), [[null, "true"]]);
 });
 
 test("starting now skips the trial and marks the subscription for the bonus, only for someone who could have had a trial", async (t) => {
@@ -431,7 +466,7 @@ test("an opened checkout is noted for the note to people who leave it, and a dat
 const withDollars = (method, pathname) =>
   pathname === "/v1/prices"
     ? Response.json({
-        data: ["creator_monthly", "pro_monthly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, currency: "eur", currency_options: { eur: {}, usd: {} } })),
+        data: ["creator_monthly", "pro_monthly", "pro_yearly", "agency_monthly", "accounts_monthly"].map((key) => ({ id: `price_${key}`, lookup_key: `planvideo_${key}`, currency: "eur", currency_options: { eur: {}, usd: {} } })),
       })
     : undefined;
 

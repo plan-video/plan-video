@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "チャンネル名を入力すると、エモートがここに表示されます。",
   "Twitch has no channel with that name.": "その名前のチャンネルは Twitch にありません。",
   "{name} has no emotes yet.": "{name} にはまだエモートがありません。",
-  "Search emotes": "エモートを検索"
+  "Search emotes": "エモートを検索",
+  "{percent}% off your first month": "最初の1か月が{percent}%オフ",
+  "comes off at checkout, until {date}.": "お支払い時に自動で割引されます（{date}まで）。"
 }

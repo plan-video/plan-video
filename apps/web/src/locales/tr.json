@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "Emote'larını burada görmek için kanalının adını yaz.",
   "Twitch has no channel with that name.": "Twitch'te bu adda bir kanal yok.",
   "{name} has no emotes yet.": "{name} kanalının henüz emote'u yok.",
-  "Search emotes": "Emote ara"
+  "Search emotes": "Emote ara",
+  "{percent}% off your first month": "İlk ayında %{percent} indirim",
+  "comes off at checkout, until {date}.": "ödeme sırasında düşülür, {date} tarihine kadar."
 }

@@ -34,6 +34,9 @@ export type BillingSummary = {
   owed: boolean;
 };
 
+/** Money off the first months, emailed when a free trial ended unpaid and taken off at checkout until `until` (ms). */
+export type ComebackOffer = { percent: number; until: number };
+
 /** `at` is in ms. */
 export type ScheduledChange = { plan: PaidPlan; billing: Billing; at: number };
 
@@ -100,7 +103,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
  * `currency` is the one Stripe bills them in, null before the first payment; prices are shown in it from then on.
  */
 export async function billingAccount() {
-  const account = await call<{ summary: BillingSummary | null; info: BillingInfo | null; trialDays: number; currency?: string | null }>("GET", "account");
+  const account = await call<{ summary: BillingSummary | null; info: BillingInfo | null; trialDays: number; currency?: string | null; comeback?: ComebackOffer | null }>("GET", "account");
   setCurrency(account.currency);
   return account;
 }

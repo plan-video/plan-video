@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "输入你的频道名称，即可在这里查看它的表情。",
   "Twitch has no channel with that name.": "Twitch 上没有这个名称的频道。",
   "{name} has no emotes yet.": "{name} 还没有表情。",
-  "Search emotes": "搜索表情"
+  "Search emotes": "搜索表情",
+  "{percent}% off your first month": "首月 {percent}% 折扣",
+  "comes off at checkout, until {date}.": "结账时自动扣除，有效期至 {date}。"
 }

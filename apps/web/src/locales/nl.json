@@ -5702,5 +5702,7 @@
   "Type your channel’s name to see its emotes here.": "Typ de naam van je kanaal om de emotes hier te zien.",
   "Twitch has no channel with that name.": "Twitch heeft geen kanaal met die naam.",
   "{name} has no emotes yet.": "{name} heeft nog geen emotes.",
-  "Search emotes": "Emotes zoeken"
+  "Search emotes": "Emotes zoeken",
+  "{percent}% off your first month": "{percent}% korting op je eerste maand",
+  "comes off at checkout, until {date}.": "gaat er bij het afrekenen af, tot {date}."
 }
