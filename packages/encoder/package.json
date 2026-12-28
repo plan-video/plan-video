@@ -18,10 +18,10 @@
     "webcodecs"
   ],
   "dependencies": {
-    "@mediabunny/aac-encoder": "^1.66.7",
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@plan.video/runtime": "*",
     "koota": "^0.6.6",
-    "mediabunny": "^1.66.7"
+    "mediabunny": "^1.66.8"
   },
   "devDependencies": {
     "@types/audioworklet": "^0.0.103",
