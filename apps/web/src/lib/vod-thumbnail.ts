@@ -1085,7 +1085,7 @@ async function drawBold(canvas: HTMLCanvasElement, design: ThumbDesign, input: T
   // Art that wouldn't load leaves the stream to stand in.
   const background = own ?? (scene ? await loadSource(input.sources, { at: 0.5 }, null) : null);
   const painted = !!scene && !!own;
-  const champion = painted && scene!.startsWith(DDRAGON);
+  const champion = painted && scene!.startsWith(`${DDRAGON}/`);
   const front = !!person || !!left || characters.some(Boolean);
   const places = boldPlaces(!!person, cast.characters.character?.game);
   canvas.width = THUMB_W;
