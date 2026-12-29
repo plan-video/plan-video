@@ -16,9 +16,9 @@ VOD Studio sends your full Twitch streams to a YouTube channel: whole, or cut in
 
 ## Get every new stream ready by itself
 
-On **Streams**, press a streamer under the box and turn on **Auto-scan**. From then on, each new stream of theirs is taken care of once it ends: it's split into videos, transcribed, and searched for [moments](#moments). It starts with their latest stream. Nothing goes to YouTube until you publish it.
+On **Streams**, press a streamer under the box, then the arrow beside their name, and turn on **Auto-scan**. From then on, each new stream of theirs is taken care of once it ends: it's split into videos, transcribed, and searched for [moments](#moments). It starts with their latest stream. Nothing goes to YouTube until you publish it.
 
-- **Streams** shows everyone's streams together, newest first. To see only one streamer's, press them and pick **Only show**. **Show everyone** goes back.
+- **Streams** shows everyone's streams together, newest first. To see only one streamer's, press them under the box. **Everyone** goes back.
 - It's off until you turn it on, for each streamer by themselves. It's also in **Settings → VOD Studio**. What's already in VOD Studio stays when you turn it off.
 - Each new stream counts as one of your plan's streams. Once they're used up, new streams are still split, but not transcribed.
 - Turn it off at any time. When you turn it on again, streams from more than three days ago are skipped, apart from the latest one.

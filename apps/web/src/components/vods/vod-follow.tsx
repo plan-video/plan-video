@@ -5,7 +5,6 @@
 import { useSearchParams } from "@solidjs/router";
 import { For, Index, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 
-import { Icon } from "@/components/dashboard/dashboard-icon";
 import { PlaneIcon } from "@/components/dashboard/plane-icons";
 import { StreamWall } from "@/components/dashboard/page-skeleton";
 import { Button } from "@/components/ui/button";
@@ -303,58 +302,149 @@ export function FollowStart(props: Adding) {
 /** `fresh`: just followed, so its menu opens by itself with Auto-scan in it. */
 type StreamersProps = { live(channel: VodChannel): boolean; count(channel: VodChannel): number; fresh: string | null; onFresh(): void };
 
-/** The streamers under the box. Each opens to its Auto-scan and settings. */
+/** The streamers under the box, as a filter: one press shows only theirs. The picked one's arrow, or a right-click on any, opens its Auto-scan and settings. Kept to one line: who doesn't fit is under "more". */
 export function Streamers(props: StreamersProps) {
   const vods = useVods();
   const several = () => vods.channels().length > 1;
+  const [room, setRoom] = createSignal(Infinity);
+  const [more, setMore] = createSignal(false);
+  let row!: HTMLDivElement;
+  /** Last seen widths, as a hidden chip can't be measured. */
+  const widths = new Map<string, number>();
+  const fit = () => {
+    for (const chip of row.querySelectorAll<HTMLElement>("[data-chip]")) if (chip.getClientRects().length) widths.set(chip.dataset.chip!, chip.offsetWidth);
+    const width = (id: string) => (widths.get(id) ?? 0) + GAP;
+    const list = vods.channels();
+    const start = several() ? width("everyone") : 0;
+    if (list.reduce((sum, one) => sum + width(one.id), start) - GAP <= row.clientWidth) return setRoom(list.length);
+    const picked = vods.picked();
+    let used = start + width("more") + (picked ? width(picked.id) : 0);
+    let count = picked ? 1 : 0;
+    for (const one of list) {
+      if (one.id === picked?.id) continue;
+      if (used + width(one.id) - GAP > row.clientWidth) break;
+      used += width(one.id);
+      count++;
+    }
+    setRoom(count);
+  };
+  const shown = createMemo(() => {
+    const list = vods.channels();
+    if (room() >= list.length) return new Set(list.map((one) => one.id));
+    const picked = vods.picked();
+    const ids = list.filter((one) => one.id !== picked?.id).slice(0, picked ? room() - 1 : room()).map((one) => one.id);
+    return new Set(picked ? [...ids, picked.id] : ids);
+  });
+  const hidden = () => vods.channels().filter((one) => !shown().has(one.id));
+  onMount(() => {
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    onCleanup(() => observer.disconnect());
+  });
+  createEffect(on([() => vods.channels().map((one) => `${one.id}${channelName(one)}${one.automatic}`).join(), () => vods.picked()?.id, () => hidden().length > 0], () => queueMicrotask(fit), { defer: true }));
   return (
-    <div class="flex max-w-full items-center gap-1 max-md:-mx-4 max-md:max-w-[100cqw] max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:flex-wrap md:justify-center">
+    <div ref={row} class="flex w-[600px] max-w-full items-center justify-center gap-1 overflow-hidden">
+      <Show when={several()}>
+        <button type="button" data-chip="everyone" aria-pressed={!vods.picked()} class={cx(CHIP, "px-3 font-medium hover:bg-(--plane-layer-transparent-hover)", !vods.picked() ? PICKED : "text-muted-foreground")} onClick={() => vods.go({ tab: "streams", channel: null })}>
+          {t("Everyone")}
+        </button>
+      </Show>
       {/* By place, as a changed setting makes the channel anew, which would close the menu open on it. */}
-      <Index each={vods.channels()}>{(channel) => <Streamer {...props} channel={channel()} />}</Index>
-      <Show when={several() && vods.picked()}>
-        <Button variant="ghost" class="h-8 shrink-0 px-2.5 text-[13px]" onClick={() => vods.go({ tab: "streams", channel: null })}>
-          {t("Show everyone")}
-        </Button>
+      <Index each={vods.channels()}>{(channel) => <Streamer {...props} channel={channel()} hidden={!shown().has(channel().id)} />}</Index>
+      <Show when={hidden().length}>
+        <Popover open={more()} onOpenChange={setMore} placement="bottom" gutter={6}>
+          <PopoverTrigger data-chip="more" class={cx(CHIP, "px-3 text-muted-foreground hover:bg-(--plane-layer-transparent-hover) hover:text-foreground data-[expanded]:bg-(--plane-layer-transparent-hover)")}>
+            {t("{count} more", { count: hidden().length })}
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              class="w-60 rounded-xl p-1.5 shadow-(--plane-shadow-overlay-200)"
+              tabIndex={-1}
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                (event.currentTarget as HTMLElement).focus();
+              }}
+            >
+              <For each={hidden()}>
+                {(channel) => (
+                  <button
+                    type="button"
+                    class="flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] text-foreground outline-none hover:bg-(--plane-layer-transparent-hover) focus-visible:bg-(--plane-layer-transparent-hover)"
+                    onClick={() => {
+                      setMore(false);
+                      vods.go({ tab: "streams", channel: channel.id });
+                    }}
+                  >
+                    <ChannelPicture channel={channel} class="size-6 shrink-0" />
+                    <span class="min-w-0 flex-1 truncate font-medium">{channelName(channel)}</span>
+                    <Show when={channel.automatic}>
+                      <span class="shrink-0 text-muted-foreground">{t("Auto-scan")}</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </PopoverContent>
+          </PopoverPortal>
+        </Popover>
       </Show>
     </div>
   );
 }
 
-function Streamer(props: StreamersProps & { channel: VodChannel }) {
+const GAP = 4;
+const CHIP = "flex h-8 shrink-0 items-center rounded-lg text-[13px] text-foreground outline-none transition-colors focus-ring";
+const PICKED = "bg-(--plane-layer-transparent-active) text-foreground";
+
+function Streamer(props: StreamersProps & { channel: VodChannel; hidden: boolean }) {
   const vods = useVods();
   const [, setParams] = useSearchParams();
   const [open, setOpen] = createSignal(false);
+  let chip!: HTMLDivElement;
   onMount(() => {
     if (props.fresh !== props.channel.id) return;
     setOpen(true);
     props.onFresh();
   });
-  const only = () => vods.channels().length > 1 && vods.picked()?.id === props.channel.id;
+  const several = () => vods.channels().length > 1;
+  const only = () => several() && vods.picked()?.id === props.channel.id;
+  const arrow = () => !several() || only() || open();
   const ROW = "h-8 w-full justify-start gap-2 px-2 text-[13px] font-normal text-foreground";
   const then = (act: () => void) => () => {
     setOpen(false);
     act();
   };
   return (
-    <Popover open={open()} onOpenChange={setOpen} placement="bottom" gutter={6}>
-      <PopoverTrigger
-        class={cx(
-          "flex h-8 shrink-0 items-center gap-2 rounded-lg pr-1.5 pl-1 text-[13px] text-foreground outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) focus-ring data-[expanded]:bg-(--plane-layer-transparent-active)",
-          only() && "bg-(--plane-layer-transparent-active)",
-        )}
+    <Popover open={open()} onOpenChange={setOpen} placement="bottom" gutter={6} anchorRef={() => chip}>
+      <div
+        ref={chip}
+        data-chip={props.channel.id}
+        class={cx(CHIP, props.hidden && "hidden", only() ? PICKED : "hover:bg-(--plane-layer-transparent-hover)", open() && !only() && "bg-(--plane-layer-transparent-hover)")}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setOpen(true);
+        }}
       >
-        <span class="relative shrink-0">
-          <ChannelPicture channel={props.channel} class="size-6" />
-          <Show when={props.live(props.channel)}>
-            <span class="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--plane-surface-1) bg-destructive" />
+        <button
+          type="button"
+          aria-pressed={several() ? only() : undefined}
+          class={cx("flex h-full items-center gap-2 pl-1 outline-none focus-ring", arrow() ? "rounded-l-lg pr-1" : "rounded-lg pr-2.5")}
+          onClick={() => (several() ? vods.go({ tab: "streams", channel: only() ? null : props.channel.id }) : setOpen(true))}
+        >
+          <span class="relative shrink-0">
+            <ChannelPicture channel={props.channel} class="size-6" />
+            <Show when={props.live(props.channel)}>
+              <span class="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--plane-surface-1) bg-destructive" />
+            </Show>
+          </span>
+          <span class="max-w-40 truncate font-medium">{channelName(props.channel)}</span>
+          <Show when={props.channel.automatic}>
+            <span class="-ml-0.5 text-muted-foreground">{t("Auto-scan")}</span>
           </Show>
-        </span>
-        <span class="max-w-40 truncate font-medium">{channelName(props.channel)}</span>
-        <Show when={props.channel.automatic}>
-          <span class="-ml-0.5 text-muted-foreground">{t("Auto-scan")}</span>
-        </Show>
-        <PlaneIcon name="chevron-down" class="-ml-0.5 size-3.5 shrink-0 text-(--plane-text-placeholder)" />
-      </PopoverTrigger>
+        </button>
+        <PopoverTrigger aria-label={t("Settings")} class={cx("mr-0.5 flex size-7 items-center justify-center rounded-md text-(--plane-text-placeholder) outline-none transition-colors hover:bg-(--plane-layer-transparent-hover) hover:text-foreground focus-ring data-[expanded]:text-foreground", !arrow() && "sr-only focus-visible:not-sr-only")}>
+          <PlaneIcon name="chevron-down" class="size-3.5 shrink-0" />
+        </PopoverTrigger>
+      </div>
       <PopoverPortal>
         <PopoverContent
           class="w-75 rounded-xl p-2 shadow-(--plane-shadow-overlay-200)"
@@ -386,12 +476,6 @@ function Streamer(props: StreamersProps & { channel: VodChannel }) {
             <p class="mt-1.5 text-xs leading-4 text-muted-foreground">{SCANS()}</p>
           </div>
           <div class="mt-1.5 flex flex-col">
-            <Show when={vods.channels().length > 1}>
-              <Button variant="ghost" class={ROW} onClick={then(() => vods.go({ tab: "streams", channel: only() ? null : props.channel.id }))}>
-                <Icon name="eye-on" class="size-4 text-muted-foreground" />
-                {only() ? t("Show everyone") : t("Only show {name}", { name: channelName(props.channel) })}
-              </Button>
-            </Show>
             <Button variant="ghost" class={ROW} onClick={then(() => setParams({ dashboard: "vod-settings", channel: props.channel.id, tab: undefined, stream: undefined, cut: undefined }))}>
               <PlaneIcon name="preferences" class="size-4 text-muted-foreground" />
               {t("Settings")}
