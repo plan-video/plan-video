@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Sessiz vuruş",
   "Double tap": "Çift vuruş",
-  "Rewind": "Geri sarma"
+  "Rewind": "Geri sarma",
+  "Auto-publish": "Otomatik yayınlama",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "\"Her yayını böl\" \"Kendim\" olarak ayarlı, bu yüzden yayınlar sen kesene kadar bekler.",
+  "Publishes once it's transcribed": "Yazıya döküldüğünde yayınlanır",
+  "Publishes when it ends": "Bitince yayınlanır",
+  "Couldn't publish by itself": "Kendiliğinden yayınlanamadı",
+  "Auto-publish {name}": "{name} için otomatik yayınlama",
+  "Goes up as": "Yayın şekli",
+  "Publish every new stream by itself": "Her yeni yayını kendiliğinden yayınla",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Bundan sonra biten her yayın, VOD Studio'yu açmana gerek kalmadan yukarıdaki başlık ve açıklamayla YouTube'a yüklenir. Her biri planındaki yayınlardan biri sayılır.",
+  "Pick the YouTube channel videos go to.": "Videoların gideceği YouTube kanalını seç.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "“{title}” kendiliğinden yüklenemedi: {reason} Yayının videoları arasında, kendin yayınlayabilirsin.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# video} other {# video}} yayın yazıya döküldüğünde yüklenecek.",
+  "Next: {name}'s next stream, once it ends.": "Sıradaki: {name} adlı yayıncının bir sonraki yayını, biter bitmez.",
+  "Last: “{title}”, {day}": "Son: “{title}”, {day}",
+  "YouTube's own": "YouTube'un seçtiği",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Her yeni yayın bitince kendiliğinden YouTube'a yüklenir."
 }

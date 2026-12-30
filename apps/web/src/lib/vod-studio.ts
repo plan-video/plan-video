@@ -52,6 +52,8 @@ export type VodSettings = {
   waiting?: "cut" | "keep";
   /** How chat looks on videos with chat on them (lib/vod-chat-draw.ts reads it, filling in what's missing). */
   chat?: Partial<ChatLook>;
+  /** Auto-publish's thumbnail, drawn by services/clips: a design's id (see designsOf), or null for YouTube's own. Unset until picked. */
+  autoThumbnail?: string | null;
 };
 
 /** vod_channels.settings may take 65,536 bytes as Postgres prints it; a little is left for what other tabs add. */

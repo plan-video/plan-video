@@ -1,7 +1,8 @@
 -- VOD Studio's Auto-publish: each stream of a streamer that ends after it's turned on goes to YouTube by itself, as
--- public, unlisted or private, with the streamer's title, description and YouTube channel and YouTube's own
--- thumbnail. Its parts are queued once the stream is no longer being heard (services/clips calls
--- publish_vod_parts), so a cut waiting screen is cut first.
+-- public, unlisted or private, with the streamer's title, description and YouTube channel, and the thumbnail template
+-- picked for it (settings.autoThumbnail) or YouTube's own. Its parts are queued once the stream is no longer being
+-- heard, so a cut waiting screen is cut first: services/clips reads due_vod_parts, draws their thumbnails, then calls
+-- publish_vod_parts.
 --
 -- Apply in the SQL editor before deploying services/clips, then the web app.
 
@@ -93,9 +94,74 @@ language sql immutable set search_path = '' as $$
     '[ \t]+', ' ', 'g'), '\s*[-–—|·]\s*$', ''), '^\s*[-–—|·]\s*', ''));
 $$;
 
--- Queues Auto-publish's parts whose stream isn't being heard (any more), as the person would from New post. One
--- that can't be sent (no YouTube channel picked, the month's streams used) stays in To publish with the reason.
-create function public.publish_vod_parts(key text)
+-- An Auto-publish part that's ready to go: its stream isn't being heard (any more).
+create function private.vod_part_due(p public.vod_parts)
+returns boolean
+language sql stable set search_path = '' as $$
+  select p.auto and p.state = 'suggested'
+    and not exists (select 1 from public.vod_streams s where s.channel_id = p.channel_id and s.vod = p.vod and s.state in ('waiting', 'hearing', 'finding'));
+$$;
+
+-- What {title}, {game}, {date}, {part} and {channel} become for a part, as factsOf in
+-- apps/web/src/components/vods/vod-shared.ts, in English and the person's time zone.
+create function private.vod_part_facts(picked public.vod_parts, channel public.vod_channels)
+returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+  zone text;
+  day text := '';
+  siblings integer;
+  before integer;
+begin
+  zone := coalesce((select s.payload ->> 'timeZone' from public.account_state s where s.user_id = picked.user_id), 'UTC');
+  if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone) then
+    zone := 'UTC';
+  end if;
+  if coalesce(picked.stream ->> 'createdAt', '') ~ '^\d{4}-\d{2}-\d{2}T' then
+    day := to_char((picked.stream ->> 'createdAt')::timestamptz at time zone zone, 'Mon FMDD, YYYY');
+  end if;
+  select count(*), count(*) filter (where o.start_s < picked.start_s or (o.start_s = picked.start_s and o.id < picked.id))
+    into siblings, before
+    from public.vod_parts o where o.channel_id = picked.channel_id and o.vod = picked.vod and o.state <> 'dismissed';
+  return jsonb_build_object(
+    'title', coalesce(nullif(btrim(picked.stream ->> 'title'), ''), 'Stream'),
+    'game', coalesce(nullif(picked.label, ''), picked.stream ->> 'game', ''),
+    'date', day,
+    'part', case when siblings > 1 then 'Part ' || (before + 1) else '' end,
+    'channel', coalesce(nullif(channel.twitch_name, ''), channel.twitch_login));
+end $$;
+
+-- When a part's stream started, or when the part was made if that isn't known.
+create function private.vod_part_streamed(p public.vod_parts)
+returns timestamptz
+language sql stable set search_path = '' as $$
+  select case when coalesce(p.stream ->> 'createdAt', '') ~ '^\d{4}-\d{2}-\d{2}T' then (p.stream ->> 'createdAt')::timestamptz else p.created_at end;
+$$;
+
+-- Auto-publish's parts that are ready, with what their thumbnails are drawn from: the part, its facts, its turn
+-- among the channel's videos (turnOf in apps/web/src/lib/vod-thumbnail.ts) and the channel.
+create function public.due_vod_parts(key text)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.check_scan_key(key);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'part', jsonb_build_object('id', p.id, 'user_id', p.user_id, 'channel_id', p.channel_id, 'vod', p.vod, 'start_s', p.start_s, 'end_s', p.end_s, 'label', p.label, 'stream', p.stream),
+      'facts', private.vod_part_facts(p, c),
+      'turn', (select count(*) from public.vod_parts o where o.channel_id = p.channel_id
+        and (private.vod_part_streamed(o), o.start_s) < (private.vod_part_streamed(p), p.start_s)),
+      'channel', jsonb_build_object('id', c.id, 'twitch_login', c.twitch_login, 'twitch_name', c.twitch_name, 'twitch_picture', c.twitch_picture, 'settings', c.settings)
+    ) order by p.created_at, p.start_s)
+    from (select * from public.vod_parts p where private.vod_part_due(p) order by p.created_at, p.start_s limit 100) p
+    join public.vod_channels c on c.id = p.channel_id and c.publish is not null
+  ), '[]'::jsonb);
+end $$;
+
+-- Queues Auto-publish's ready parts (`wanted` ones, when given) as the person would from New post. `drawn` are the
+-- ones services/clips put a thumbnail up for. One that can't be sent (no YouTube channel picked, the month's streams
+-- used) stays in To publish with the reason.
+create function public.publish_vod_parts(key text, wanted uuid[] default null, drawn uuid[] default '{}')
 returns integer
 language plpgsql security definer set search_path = '' as $$
 #variable_conflict use_variable
@@ -103,12 +169,7 @@ declare
   picked public.vod_parts;
   channel public.vod_channels;
   settings jsonb;
-  zone text;
-  day text;
-  before integer;
-  siblings integer;
-  stream_title text;
-  game text;
+  facts jsonb;
   title text;
   account text;
   queued integer := 0;
@@ -116,8 +177,7 @@ begin
   perform private.check_scan_key(key);
   for picked in
     select * from public.vod_parts p
-    where p.auto and p.state = 'suggested'
-      and not exists (select 1 from public.vod_streams s where s.channel_id = p.channel_id and s.vod = p.vod and s.state in ('waiting', 'hearing', 'finding'))
+    where private.vod_part_due(p) and (wanted is null or p.id = any(wanted))
     order by p.created_at, p.start_s
     limit 100
     for update of p skip locked
@@ -138,36 +198,21 @@ begin
         raise exception 'Pick a YouTube channel in this streamer''s VOD Studio settings, then publish it.' using errcode = '22023';
       end if;
 
-      zone := coalesce((select s.payload ->> 'timeZone' from public.account_state s where s.user_id = picked.user_id), 'UTC');
-      if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone) then
-        zone := 'UTC';
-      end if;
-      day := '';
-      if coalesce(picked.stream ->> 'createdAt', '') ~ '^\d{4}-\d{2}-\d{2}T' then
-        day := to_char((picked.stream ->> 'createdAt')::timestamptz at time zone zone, 'Mon FMDD, YYYY');
-      end if;
-      select count(*), count(*) filter (where o.start_s < picked.start_s or (o.start_s = picked.start_s and o.id < picked.id))
-        into siblings, before
-        from public.vod_parts o where o.channel_id = picked.channel_id and o.vod = picked.vod and o.state <> 'dismissed';
-      stream_title := coalesce(nullif(btrim(picked.stream ->> 'title'), ''), 'Stream');
-      game := coalesce(nullif(picked.label, ''), picked.stream ->> 'game', '');
-
-      title := private.fill_vod_template(coalesce(settings ->> 'title', '{title} | {part}'), stream_title, game, day,
-        case when siblings > 1 then 'Part ' || (before + 1) else '' end, coalesce(nullif(channel.twitch_name, ''), channel.twitch_login));
+      facts := private.vod_part_facts(picked, channel);
+      title := private.fill_vod_template(coalesce(settings ->> 'title', '{title} | {part}'), facts ->> 'title', facts ->> 'game', facts ->> 'date', facts ->> 'part', facts ->> 'channel');
       title := left(btrim(regexp_replace(title, '[<>]', '', 'g')), 100);
       if title = '' then
-        title := left(btrim(regexp_replace(stream_title, '[<>]', '', 'g')), 100);
+        title := left(btrim(regexp_replace(facts ->> 'title', '[<>]', '', 'g')), 100);
       end if;
 
       perform private.queue_vod_part(picked.user_id, picked.id, jsonb_build_object(
         'title', coalesce(nullif(title, ''), 'Stream'),
-        'description', left(private.fill_vod_template(coalesce(settings ->> 'description', ''), stream_title, game, day,
-          case when siblings > 1 then 'Part ' || (before + 1) else '' end, coalesce(nullif(channel.twitch_name, ''), channel.twitch_login)), 5000),
+        'description', left(private.fill_vod_template(coalesce(settings ->> 'description', ''), facts ->> 'title', facts ->> 'game', facts ->> 'date', facts ->> 'part', facts ->> 'channel'), 5000),
         'privacy', channel.publish,
         'madeForKids', false,
         'tags', '[]'::jsonb,
         'account', account,
-        'thumbnail', false
+        'thumbnail', picked.id = any(coalesce(drawn, '{}'))
       ));
       queued := queued + 1;
     exception when others then
@@ -254,7 +299,12 @@ revoke execute on function private.vod_channels_publish_from() from public, anon
 revoke execute on function private.fill_vod_template(text, text, text, text, text, text) from public, anon, authenticated;
 revoke execute on function public.automatic_vod_channels(text) from public;
 grant execute on function public.automatic_vod_channels(text) to anon, authenticated;
-revoke execute on function public.publish_vod_parts(text) from public;
-grant execute on function public.publish_vod_parts(text) to anon, authenticated;
+revoke execute on function private.vod_part_due(public.vod_parts) from public, anon, authenticated;
+revoke execute on function private.vod_part_streamed(public.vod_parts) from public, anon, authenticated;
+revoke execute on function private.vod_part_facts(public.vod_parts, public.vod_channels) from public, anon, authenticated;
+revoke execute on function public.due_vod_parts(text) from public;
+grant execute on function public.due_vod_parts(text) to anon, authenticated;
+revoke execute on function public.publish_vod_parts(text, uuid[], uuid[]) from public;
+grant execute on function public.publish_vod_parts(text, uuid[], uuid[]) to anon, authenticated;
 
 commit;

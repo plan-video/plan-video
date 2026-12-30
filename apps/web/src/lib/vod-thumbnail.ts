@@ -7,6 +7,7 @@
 
 import { isFamilyName } from "@plan.video/runtime";
 
+import { drawEnv, newCanvas } from "@/lib/draw-env";
 import { t } from "@/lib/i18n";
 import { loadOwnFonts, ownFonts } from "@/lib/own-fonts";
 import { dragPsd, type DragFrame } from "@/lib/psd-drag";
@@ -518,7 +519,8 @@ function imageOf(url: string, loose = false): Promise<HTMLImageElement | null> {
   const key = loose ? `loose:${url}` : url;
   let found = images.get(key);
   if (!found) {
-    found = new Promise((resolve) => {
+    const own = drawEnv().image;
+    found = own ? own(url) : new Promise((resolve) => {
       const image = new Image();
       if (!loose && /^https?:/.test(url)) image.crossOrigin = "anonymous";
       image.onload = () => resolve(image);
@@ -555,6 +557,8 @@ export function showThumbFonts(): void {
 
 /** Puts `fonts` on the page, ready to draw: thumbnail fonts by their files, the person's own with the rest of theirs. */
 export function thumbFontsReady(fonts: readonly string[]): Promise<void> {
+  const own = drawEnv().fonts;
+  if (own) return own(fonts.flatMap((font) => (THUMB_FONTS[font] ? [{ family: faceName(font), url: `${GSTATIC}${THUMB_FONTS[font].latin}`, weight: THUMB_FONTS[font].weight }] : [])));
   if (typeof FontFace === "undefined") return Promise.resolve();
   return Promise.all(
     fonts.map((font) => {
@@ -608,7 +612,7 @@ function awayFrom(average: readonly number[], swatches: readonly string[]): stri
 }
 
 function averageOf(canvas: HTMLCanvasElement): number[] {
-  const small = document.createElement("canvas");
+  const small = newCanvas();
   small.width = 16;
   small.height = 9;
   const context = small.getContext("2d", { willReadFrequently: true });
@@ -629,7 +633,7 @@ const trims = new WeakMap<HTMLImageElement, HTMLCanvasElement | HTMLImageElement
 function trimmed(image: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
   const known = trims.get(image);
   if (known) return known;
-  const canvas = document.createElement("canvas");
+  const canvas = newCanvas();
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -648,7 +652,7 @@ function trimmed(image: HTMLImageElement): HTMLCanvasElement | HTMLImageElement 
             bottom = y;
           }
       if (right >= left) {
-        const cut = document.createElement("canvas");
+        const cut = newCanvas();
         cut.width = right - left + 1;
         cut.height = bottom - top + 1;
         cut.getContext("2d")?.drawImage(canvas, -left, -top);
@@ -719,7 +723,7 @@ function blur(canvas: HTMLCanvasElement): void {
   let from: HTMLCanvasElement = canvas;
   const steps: HTMLCanvasElement[] = [];
   for (const by of [4, 16, 40]) {
-    const step = document.createElement("canvas");
+    const step = newCanvas();
     step.width = Math.round(THUMB_W / by);
     step.height = Math.round(THUMB_H / by);
     const paint = step.getContext("2d");
@@ -749,7 +753,7 @@ function outlined(image: CanvasImageSource, at: Box, color: string): { canvas: H
   const key = `${w}x${h}:${color}`;
   const known = outlines.get(image);
   if (known?.key === key) return { canvas: known.canvas, pad };
-  const canvas = document.createElement("canvas");
+  const canvas = newCanvas();
   canvas.width = w + pad * 2;
   canvas.height = h + pad * 2;
   const paint = canvas.getContext("2d");
@@ -801,7 +805,7 @@ function drawCutout(context: CanvasRenderingContext2D, image: CanvasImageSource,
 
 /** League's loading art is a painting, not a cut-out: its sides fade into the background. */
 function faded(image: HTMLImageElement, at: Box): HTMLCanvasElement {
-  const art = document.createElement("canvas");
+  const art = newCanvas();
   art.width = Math.max(1, Math.round(at.w));
   art.height = Math.max(1, Math.round(at.h));
   const paint = art.getContext("2d");
@@ -836,7 +840,7 @@ const loadSource = (sources: ThumbSources, source: ThumbSource, peeked: ThumbPee
 
 /** The background alone, before it's shaded: one picture across, or two either side of a leaning seam. */
 function drawBackdrop(design: ThumbDesign, background: HTMLImageElement | null, beside: HTMLImageElement | null, peek: ThumbPeek | null, peekSplit: ThumbPeek | null): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
+  const canvas = newCanvas();
   canvas.width = THUMB_W;
   canvas.height = THUMB_H;
   const context = canvas.getContext("2d");
@@ -1029,7 +1033,7 @@ export async function drawThumbnail(canvas: HTMLCanvasElement, design: ThumbDesi
 
 /** A light softening, `by` pixels: what's behind stays readable. */
 function soften(canvas: HTMLCanvasElement, by: number): void {
-  const small = document.createElement("canvas");
+  const small = newCanvas();
   small.width = Math.round(THUMB_W / by);
   small.height = Math.round(THUMB_H / by);
   const paint = small.getContext("2d");
@@ -1379,7 +1383,7 @@ export const dragVodThumb = async (design: VodThumb, path: string, input: ThumbI
 
 /** The thumbnail as a JPEG under YouTube's 2 MB. */
 export async function thumbnailJpeg(design: VodThumb, input: ThumbInput): Promise<Blob> {
-  const canvas = document.createElement("canvas");
+  const canvas = newCanvas();
   await drawVodThumb(canvas, design, input);
   for (const quality of [0.92, 0.85, 0.75, 0.6]) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
@@ -1392,7 +1396,7 @@ export async function thumbnailJpeg(design: VodThumb, input: ThumbInput): Promis
 export async function cutOutPhoto(file: File, removeBackground: (file: Blob) => Promise<Blob>): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1400 / bitmap.height, 1400 / bitmap.width);
-  const canvas = document.createElement("canvas");
+  const canvas = newCanvas();
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const context = canvas.getContext("2d", { willReadFrequently: true });

@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Ciche uderzenie",
   "Double tap": "Podwójne stuknięcie",
-  "Rewind": "Przewijanie"
+  "Rewind": "Przewijanie",
+  "Auto-publish": "Autopublikowanie",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "„Dziel każdą transmisję” jest ustawione na „Ręcznie”, więc streamy czekają, aż je przytniesz.",
+  "Publishes once it's transcribed": "Opublikuje się po transkrypcji",
+  "Publishes when it ends": "Opublikuje się po zakończeniu",
+  "Couldn't publish by itself": "Nie udało się opublikować automatycznie",
+  "Auto-publish {name}": "Autopublikowanie: {name}",
+  "Goes up as": "Publikuj jako",
+  "Publish every new stream by itself": "Publikuj każdą nową transmisję automatycznie",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Każda transmisja, która skończy się od teraz, trafi na YouTube bez otwierania VOD Studio, z tytułem i opisem z góry. Każda liczy się jako jedna z transmisji w Twoim planie.",
+  "Pick the YouTube channel videos go to.": "Wybierz kanał YouTube, na który trafiają filmy.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "„{title}” nie udało się opublikować automatycznie: {reason} Jest wśród filmów transmisji, możesz opublikować go sam.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# film trafi} few {# filmy trafią} many {# filmów trafi} other {# filmu trafi}} na YouTube po transkrypcji transmisji.",
+  "Next: {name}'s next stream, once it ends.": "Następna: kolejna transmisja {name}, gdy się skończy.",
+  "Last: “{title}”, {day}": "Ostatnio: „{title}”, {day}",
+  "YouTube's own": "Wybrana przez YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Każda nowa transmisja trafi na YouTube automatycznie, gdy się skończy."
 }

@@ -5729,5 +5729,21 @@
   "Arcade": "街机",
   "Silent punch": "无声冲击",
   "Double tap": "双击",
-  "Rewind": "倒带"
+  "Rewind": "倒带",
+  "Auto-publish": "自动发布",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "“每场直播的分段方式”设为“手动”，所以直播会等你来剪。",
+  "Publishes once it's transcribed": "转成文字后发布",
+  "Publishes when it ends": "结束后发布",
+  "Couldn't publish by itself": "未能自动发布",
+  "Auto-publish {name}": "自动发布 {name}",
+  "Goes up as": "发布为",
+  "Publish every new stream by itself": "每场新直播都自动发布",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "从现在起结束的每场直播都会自动上传到 YouTube，无需打开 VOD Studio，使用上面的标题和描述。每场计为你套餐中的一场直播。",
+  "Pick the YouTube channel videos go to.": "选择视频要发到的 YouTube 频道。",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "“{title}”未能自动发布：{reason} 它在这场直播的视频里，可以自己发布。",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, other {# 个视频}}会在直播转成文字后发布。",
+  "Next: {name}'s next stream, once it ends.": "下一场：{name} 的下一场直播，结束后发布。",
+  "Last: “{title}”, {day}": "上一个：“{title}”，{day}",
+  "YouTube's own": "YouTube 自动选择",
+  "Each new stream goes up on YouTube by itself, once it ends.": "每场新直播结束后都会自动发到 YouTube。"
 }

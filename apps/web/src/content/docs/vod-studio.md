@@ -25,11 +25,17 @@ On **Streams**, press a streamer under the box, then the arrow beside their name
 
 ## Publish every new stream by itself
 
-In **Settings → VOD Studio**, set **Auto-publish** to **Public**, **Unlisted** or **Private**, and each stream of that streamer that ends from then on goes to YouTube by itself, with no need to open VOD Studio. It's split as **Split each stream** says, and each video gets the title, description and YouTube channel from the same page, and YouTube's own thumbnail. It goes up as soon as it's cut, usually within an hour of the stream ending. **Off** stops it.
+Turn on **Auto-publish** and each stream of that streamer that ends from then on goes to YouTube by itself, with no need to open VOD Studio. It's in **Settings → VOD Studio**, under **Auto-publish**, and in the streamer's menu on **Streams** (press them, then the arrow beside their name), under **Auto-scan**. A stream is split as **Split each stream** says, and each video gets the title and description from the same page. Pick there:
 
-- **Unlisted** or **Private** lets you check a video on YouTube before you make it public there.
+- **YouTube channel**: where the videos go.
+- **Goes up as**: **Public**, **Unlisted** or **Private**. **Unlisted** or **Private** lets you check a video on YouTube before you make it public there.
+- **Thumbnail**: one of your [thumbnail templates](#thumbnails), drawn for each video as New post draws it, or **YouTube's own**.
+
+Under them, Auto-publish says what went up last, or what's stopping it. A video goes up as soon as it's cut, usually within an hour of the stream ending. Turn the switch off to stop it.
+
 - With **Auto-scan** on too, a stream is transcribed first, so its waiting screen is cut (see [Waiting screen](#waiting-screen)). Until then, its videos say **Publishes once it's transcribed**: publish or dismiss one yourself to take it back.
 - Streams that ended before you turned it on aren't sent, nor is a stream you've already sent part of yourself. With **Split each stream** on **Myself**, streams wait for you instead.
+- A template that takes **you** from your camera uses the last stream you were cut out of, since finding you happens in your browser while VOD Studio is open.
 - Each stream counts as one of your plan's streams. A video that can't go, such as when they're used up, stays in its stream's **Videos** saying why, to publish yourself.
 
 ## Publish a stream

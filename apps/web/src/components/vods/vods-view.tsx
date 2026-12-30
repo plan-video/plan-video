@@ -34,7 +34,7 @@ import {
   type VodPrivacy,
   type VodStream,
 } from "@/lib/vod-studio";
-import { designName, designsOf } from "@/lib/vod-thumbnail";
+import { designIdOf, designName, designsOf, starterOf } from "@/lib/vod-thumbnail";
 import { activeWorkspaceId, isSharedId } from "@/lib/workspaces";
 
 import { ChannelPicture } from "./vod-bits";
@@ -217,7 +217,10 @@ export function createVods() {
       // Sent by itself, a video needs a YouTube channel, so the first one connected is picked if none is yet.
       const accounts = connectionsFor("youtube");
       const account = publish && !accounts.some((found) => found.id === one.settings.account) ? accounts[0]?.id : undefined;
-      const patch: { publish: VodPrivacy | null; settings?: VodChannel["settings"] } = { publish, ...(account ? { settings: { ...one.settings, account } } : {}) };
+      // The first time, its thumbnail is the design New post starts from, when the person has made one.
+      const thumbnail = publish && one.settings.autoThumbnail === undefined && designsOf(one.settings).length > 1 ? designIdOf(starterOf(one.settings)) : undefined;
+      const settings = { ...one.settings, ...(account ? { account } : {}), ...(thumbnail ? { autoThumbnail: thumbnail } : {}) };
+      const patch: { publish: VodPrivacy | null; settings?: VodChannel["settings"] } = { publish, ...(account || thumbnail ? { settings } : {}) };
       update(one.id, patch);
       try {
         await saveChannel(one.id, patch);

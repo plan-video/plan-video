@@ -19,6 +19,7 @@ import { isSharedId } from "@/lib/workspaces";
 
 import { TemplateField } from "./template-field";
 import { YouTubeSelect } from "./vod-bits";
+import { AutoPublishSettings, PRIVACY } from "./vod-auto-publish";
 import { AutoScanSwitch } from "./vod-follow";
 import { VodCtx, latestOf, settingsOf, useVods } from "./vod-shared";
 import { ChannelSwitch, createVods } from "./vods-view";
@@ -29,12 +30,6 @@ const SPLITS = [
   { value: "hours" as const, label: msg("Every few hours") },
   { value: "manual" as const, label: msg("Myself") },
 ];
-const PRIVACY = [
-  { value: "public" as const, label: msg("Public") },
-  { value: "unlisted" as const, label: msg("Unlisted") },
-  { value: "private" as const, label: msg("Private") },
-];
-const PUBLISH = [{ value: "off" as const, label: msg("Off") }, ...PRIVACY];
 const WAITING = [
   { value: "cut" as const, label: msg("Cut it") },
   { value: "keep" as const, label: msg("Keep it") },
@@ -147,33 +142,6 @@ function ChannelSettings() {
                   />
                 )}
               </Show>
-              <Show when={vods.channel()}>
-                {(channel) => (
-                  <DashboardInfoActionRow
-                    layout="responsive-md"
-                    title={t("Auto-publish")}
-                    description={
-                      !accounts().length && !channel().publish
-                        ? t("Connect YouTube above to send each new stream there by itself.")
-                        : channel().publish && settings().split === "manual"
-                          ? t("Split each stream is set to Myself, so streams wait for you to cut them.")
-                          : t("Each stream that ends from now on goes to YouTube by itself, with the title and description above and YouTube's own thumbnail. Each one counts as one of your plan's streams.")
-                    }
-                    action={
-                      <Show when={accounts().length || channel().publish}>
-                        <div class="flex">
-                          <PageToggle
-                            label={t("Auto-publish")}
-                            options={PUBLISH}
-                            value={channel().publish ?? "off"}
-                            onChange={(value) => void vods.autoPublish(channel(), value === "off" ? null : value).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))}
-                          />
-                        </div>
-                      </Show>
-                    }
-                  />
-                )}
-              </Show>
               <div class="flex flex-col gap-3">
                 <DashboardInfoActionRow
                   layout="responsive-md"
@@ -204,6 +172,8 @@ function ChannelSettings() {
               />
             </DashboardDividedStack>
           </DashboardSurfaceSection>
+
+          <Show when={vods.channel()}>{(channel) => <AutoPublishSettings channel={channel()} />}</Show>
         </div>
       </div>
     </>

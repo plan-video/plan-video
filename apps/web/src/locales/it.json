@@ -5729,5 +5729,21 @@
   "Arcade": "Arcade",
   "Silent punch": "Colpo muto",
   "Double tap": "Doppio colpo",
-  "Rewind": "Riavvolgi"
+  "Rewind": "Riavvolgi",
+  "Auto-publish": "Pubblicazione automatica",
+  "Split each stream is set to Myself, so streams wait for you to cut them.": "«Dividi ogni live» è su «A mano», quindi le dirette aspettano che le tagli tu.",
+  "Publishes once it's transcribed": "Si pubblica dopo la trascrizione",
+  "Publishes when it ends": "Si pubblica quando finisce",
+  "Couldn't publish by itself": "Non è stato pubblicato da solo",
+  "Auto-publish {name}": "Pubblicazione automatica di {name}",
+  "Goes up as": "Va online come",
+  "Publish every new stream by itself": "Pubblica da solo ogni nuova live",
+  "Each stream that ends from now on goes up on YouTube without you opening VOD Studio, with the title and description above. Each one counts as one of your plan's streams.": "Ogni live che finisce da adesso va su YouTube senza che tu apra VOD Studio, con il titolo e la descrizione qui sopra. Ognuna conta come una delle live del tuo piano.",
+  "Pick the YouTube channel videos go to.": "Scegli il canale YouTube su cui vanno i video.",
+  "“{title}” couldn't go up by itself: {reason} It's in the stream's videos, to publish yourself.": "«{title}» non è andato online da solo: {reason} È tra i video della live, da pubblicare tu.",
+  "{count, plural, one {# video goes} other {# videos go}} up once the stream is transcribed.": "{count, plural, one {# video va} other {# video vanno}} online dopo la trascrizione della live.",
+  "Next: {name}'s next stream, once it ends.": "Prossima: la prossima live di {name}, appena finisce.",
+  "Last: “{title}”, {day}": "Ultimo: «{title}», {day}",
+  "YouTube's own": "Quella di YouTube",
+  "Each new stream goes up on YouTube by itself, once it ends.": "Ogni nuova live va su YouTube da sola, appena finisce."
 }

@@ -38,6 +38,29 @@ export function countParts(vod: string, parts: readonly (Pick<VodPart, "vod" | "
   return count;
 }
 
+/** What Auto-publish says under its settings: what stops it, what went wrong last, what's on its way, or what went last. */
+export type AutoPublishNote =
+  | { kind: "manual" | "account" | "next" }
+  | { kind: "failed"; part: VodPart }
+  | { kind: "waiting"; count: number }
+  | { kind: "sent"; part: VodPart };
+
+const sentAt = (part: VodPart) => Date.parse(part.queued_at ?? part.created_at) || 0;
+
+export function autoPublishNote(channel: { id: string; settings: { split?: string } }, parts: readonly VodPart[], hasAccount: boolean): AutoPublishNote {
+  if (channel.settings.split === "manual") return { kind: "manual" };
+  if (!hasAccount) return { kind: "account" };
+  const theirs = parts.filter((part) => part.channel_id === channel.id);
+  const latest = (list: VodPart[], at: (part: VodPart) => number) => list.sort((a, b) => at(b) - at(a))[0];
+  // A suggested part with an error is one Auto-publish couldn't send (see publish_vod_parts).
+  const failed = latest(theirs.filter((part) => part.state === "suggested" && !part.auto && part.error), (part) => Date.parse(part.created_at) || 0);
+  const sent = latest(theirs.filter((part) => part.auto && (part.state === "waiting" || part.state === "cutting" || part.state === "done")), sentAt);
+  if (failed && (!sent || (Date.parse(failed.created_at) || 0) > sentAt(sent))) return { kind: "failed", part: failed };
+  const waiting = theirs.filter((part) => part.auto && part.state === "suggested").length;
+  if (waiting) return { kind: "waiting", count: waiting };
+  return sent ? { kind: "sent", part: sent } : { kind: "next" };
+}
+
 /** The video a split at `at` is of: the open one when it's there, or else the shortest there. */
 export function videoAt<V extends { id: string; start: number; end: number }>(videos: readonly V[], open: string | undefined, at: number): V | undefined {
   const there = videos.filter((video) => at >= video.start && at <= video.end);
