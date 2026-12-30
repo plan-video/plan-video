@@ -37,3 +37,26 @@ it("reads the sound again once a stream that was live turns out longer, even whi
   await vi.waitFor(() => expect(track.sound()).toMatchObject({ done: true, of: 40 }));
   expect(asked).toEqual([10, 30, 40]);
 });
+
+it("listens to the rest of a stream once, though its silenced parts never come back as heard, and again after a part failed or it got longer", async () => {
+  let asked = 0;
+  let missed = 1;
+  vi.stubGlobal("fetch", async () => {
+    asked += 1;
+    return new Response([{ type: "start", heard: 300, of: 600 }, { type: "words", span: [0, 300], words: [] }, { type: "done", missed }].map((line) => JSON.stringify(line)).join("\n") + "\n");
+  });
+  const track = streamTrack(undefined, { id: "2", title: "", seconds: 600, channel: "", login: "", game: "" });
+  const known = { words: [], spans: [] };
+  const hear = async (seconds: number) => {
+    track.hearRest(known, seconds);
+    await new Promise((resolve) => setImmediate(resolve));
+    await vi.waitFor(() => expect(track.hearing()).toBeNull());
+    return asked;
+  };
+
+  expect(await hear(600)).toBe(1);
+  missed = 0;
+  expect(await hear(600)).toBe(2);
+  expect(await hear(600)).toBe(2);
+  expect(await hear(900)).toBe(3);
+});

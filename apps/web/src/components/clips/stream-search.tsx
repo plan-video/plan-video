@@ -43,7 +43,7 @@ export function StreamSearch(props: { seconds: number; heard: Heard; track: Stre
   createEffect(on(typed, () => setAt(-1), { defer: true }));
 
   const left = () => props.seconds - heardSeconds(all());
-  const hearRest = () => !props.disabled && left() > LEAST_LEFT && props.track.hearRest(props.heard);
+  const hearRest = () => !props.disabled && left() > LEAST_LEFT && props.track.hearRest(props.heard, props.seconds);
   createEffect(
     on([typed, looking], ([, ready]) => {
       if (!ready || props.track.hearFailed()) return;

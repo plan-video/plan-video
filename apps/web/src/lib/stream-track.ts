@@ -35,11 +35,12 @@ export type StreamTrack = {
   hearing: Accessor<Hearing | null>;
   /** Why the last hearing stopped short, "" when it didn't. */
   hearFailed: Accessor<string>;
-  /** Hears everything `known` and `words` don't cover. */
-  hearRest(known: Heard): void;
+  /** Hears everything `known` and `words` don't cover of a stream `seconds` long, unless that much of it has been heard through. */
+  hearRest(known: Heard, seconds: number): void;
 };
 
-type Saved = { id: string; bytes?: Uint8Array; of?: number; muted?: [number, number][]; chat?: ChatPace; words?: Heard };
+/** `through`: how long the stream was when it was last heard to its end. Its silenced parts never join `words.spans`, so those can't tell. */
+type Saved = { id: string; bytes?: Uint8Array; of?: number; muted?: [number, number][]; chat?: ChatPace; words?: Heard; through?: number };
 type TrackDB = IDBPDatabase<{ tracks: { key: string; value: Saved } }>;
 const databases = new Map<string, Promise<TrackDB>>();
 
@@ -85,11 +86,12 @@ function createTrack(userId: string | undefined, video: StreamVideo): StreamTrac
   const [words, setWords] = createSignal<Heard | null>(null);
   const [hearing, setHearing] = createSignal<Hearing | null>(null);
   const [hearFailed, setHearFailed] = createSignal("");
+  let through = 0;
 
   const save = async () => {
     if (!userId) return;
     const read = sound();
-    const row: Saved = { id: video.id, ...(read?.done ? { bytes: read.bytes, of: read.of, muted: read.muted } : {}), ...(chat() ? { chat: chat() } : {}), ...(words() ? { words: words()! } : {}) };
+    const row: Saved = { id: video.id, ...(read?.done ? { bytes: read.bytes, of: read.of, muted: read.muted } : {}), ...(chat() ? { chat: chat() } : {}), ...(words() ? { words: words()! } : {}), ...(through ? { through } : {}) };
     await (await database(userId)).put("tracks", row);
   };
   const loaded = (async () => {
@@ -98,6 +100,7 @@ function createTrack(userId: string | undefined, video: StreamVideo): StreamTrac
     if (row?.bytes && row.muted) setSound({ bytes: row.bytes, done: true, of: row.of ?? row.bytes.length / 2 / BARS_A_SECOND + SHORT_OF, muted: row.muted });
     if (row?.chat) setChat(row.chat);
     if (row?.words) setWords(row.words);
+    through = row?.through ?? 0;
   })().catch(() => {});
 
   let reading = false;
@@ -148,12 +151,12 @@ function createTrack(userId: string | undefined, video: StreamVideo): StreamTrac
     await save().catch(() => {});
   };
 
-  const hearRest = async (known: Heard) => {
-    if (hearing() || inGuestMode()) return;
+  const hearRest = async (known: Heard, seconds: number) => {
+    await loaded;
+    if (hearing() || inGuestMode() || through >= seconds) return;
     setHearFailed("");
-    setHearing({ heard: 0, of: video.seconds });
+    setHearing({ heard: 0, of: seconds });
     try {
-      await loaded;
       const captionWords = learnedCaptionWords();
       const spans = mergeHeard({ words: [], spans: known.spans }, { words: [], spans: words()?.spans ?? [] }).spans;
       const response = await fetch("/api/clips/words", {
@@ -177,7 +180,8 @@ function createTrack(userId: string | undefined, video: StreamVideo): StreamTrac
           }
         }
       });
-      if (missed !== 0) setHearFailed(t("Some of the stream couldn't be listened to."));
+      if (missed === 0) through = seconds;
+      else setHearFailed(t("Some of the stream couldn't be listened to."));
     } catch (error) {
       setHearFailed(error instanceof ClipsRefused ? error.message : t("Couldn't reach plan.video. Try again in a moment."));
     } finally {
@@ -186,5 +190,5 @@ function createTrack(userId: string | undefined, video: StreamVideo): StreamTrac
     }
   };
 
-  return { sound, soundFailed, readSound: (seconds) => void readSound(seconds), chat, words, hearing, hearFailed, hearRest: (known) => void hearRest(known) };
+  return { sound, soundFailed, readSound: (seconds) => void readSound(seconds), chat, words, hearing, hearFailed, hearRest: (known, seconds) => void hearRest(known, seconds) };
 }
