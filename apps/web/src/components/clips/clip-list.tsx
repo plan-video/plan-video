@@ -11,12 +11,12 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardPortal, HoverCardTrigger } from "@/components/ui/hover-card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { clipLength } from "@/lib/clip-cuts";
-import { clock, pictureMoment, viewerKey, type ClipEdit } from "@/lib/clip-studio";
+import { clock, inMore, pictureMoment, viewerKey, type ClipEdit } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { msg, t } from "@/lib/i18n";
 
 import { viewCount } from "./channels";
-import { ClipCard } from "./clip-card";
+import { ClipCard, ScoreBadge, Still } from "./clip-card";
 import { StoryboardThumb } from "./storyboard-thumb";
 import { Virality } from "./virality";
 
@@ -128,13 +128,20 @@ export function ClipList(props: ClipListProps) {
         }),
     ),
   );
-  const sorted = createMemo(() => {
+  const listed = createMemo(() => {
     const clips = props.clips.filter((clip) => !clip.viewer && (!clip.hidden || showHidden()));
     if (props.plain) return clips;
     if (order() === "time") return clips.sort((a, b) => a.start - b.start);
     return clips.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.start - b.start);
   });
-  const starting = () => !!props.start && !sorted().length && !hiddenCount();
+  // Beside the stream, weaker picks fold under the best ones until one is put to use.
+  const isExtra = (clip: ClipEdit) => !!props.onEdit && inMore(clip);
+  const picks = createMemo(() => listed().filter((clip) => !isExtra(clip)));
+  const extras = createMemo(() => listed().filter(isExtra));
+  const [showMore, setShowMore] = createSignal(false);
+  createEffect(on(() => props.active, (id) => id && extras().some((clip) => clip.id === id) && setShowMore(true)));
+  const sorted = createMemo(() => (showMore() ? [...picks(), ...extras()] : picks()));
+  const starting = () => !!props.start && !sorted().length && !extras().length && !hiddenCount();
   /** No clips from either side, so there is nothing to switch between or count. */
   const untabbed = () => starting() && !viewerRows().length;
   // Kept while it's the same, so a clip being trimmed doesn't put Find clips and what's picked there up anew.
@@ -265,6 +272,34 @@ export function ClipList(props: ClipListProps) {
     </DropdownMenu>
   );
 
+  const cardOf = (clip: ClipEdit) => (
+    <Show when={renaming() !== clip.id} fallback={<li class="flex aspect-video items-end rounded-lg bg-(--plane-layer-2) p-2">{renameBox(clip, "h-8 w-full rounded-md border border-ring bg-background px-2 text-[13px] text-foreground outline-none")}</li>}>
+      <ClipCard
+        title={clip.title || t("Untitled clip")}
+        vod={props.vod}
+        board={props.board}
+        still={clip.thumb}
+        start={clip.start}
+        length={clipLength(clip)}
+        moment={pictureMoment(clip)}
+        score={clip.score}
+        active={props.active === clip.id}
+        open={best() === clip.id}
+        faded={!!clip.hidden}
+        why={whyOf(clip)}
+        facts={factsOf(clip)}
+        onPress={() => props.onOpen(clip.id)}
+        onPeek={() => props.onPeek?.(clip.id)}
+        onEdit={() => props.onEdit!(clip.id)}
+        onDownload={() => props.onDownload?.([clip])}
+        downloading={props.downloading?.includes(clip.id)}
+        menu={menuOf(clip, CARD_MENU)}
+        ticked={ticks().includes(clip.id)}
+        onTick={props.onDownload && (() => tick(clip.id))}
+      />
+    </Show>
+  );
+
   return (
     <div ref={lists} class="relative flex min-h-0 flex-1 flex-col">
       <div class={cx("flex shrink-0 items-center justify-between gap-2", props.onEdit ? "h-9.5 pr-3 pl-2" : "h-11 border-b border-(--plane-border-subtle) px-3.5")}>
@@ -275,14 +310,14 @@ export function ClipList(props: ClipListProps) {
               when={!untabbed()}
               fallback={<h2 class="text-[11px] font-semibold text-foreground">{t("Clips")}</h2>}
             >
-              <span class={cx("text-xs text-muted-foreground", props.onEdit && "px-1")}>{props.projects ? t("{count, plural, one {# project} other {# projects}}", { count: sorted().length }) : t("{count, plural, one {# clip} other {# clips}}", { count: sorted().length })}</span>
+              <span class={cx("text-xs text-muted-foreground", props.onEdit && "px-1")}>{props.projects ? t("{count, plural, one {# project} other {# projects}}", { count: picks().length }) : t("{count, plural, one {# clip} other {# clips}}", { count: picks().length })}</span>
             </Show>
           }
         >
           <div role="group" aria-label={t("Clips")} class={cx("flex min-w-0 items-center", props.onEdit ? "gap-0.5" : "gap-3")}>
             <For each={TABS}>
               {(entry) => {
-                const count = () => (entry.value === "found" ? (starting() ? null : sorted().length) : props.viewers?.loading && !viewerRows().length ? null : viewerRows().length);
+                const count = () => (entry.value === "found" ? (starting() ? null : picks().length) : props.viewers?.loading && !viewerRows().length ? null : viewerRows().length);
                 return (
                   <button
                     type="button"
@@ -365,40 +400,18 @@ export function ClipList(props: ClipListProps) {
       <Show when={tab() === "viewers"}>
         <ViewerList rows={viewerRows()} viewers={props.viewers} vod={props.vod} board={props.board} active={props.active} activeViewer={props.activeViewer} order={order()} onOpen={props.onOpen} onPeek={props.onPeek} onOpenViewer={props.onOpenViewer} onPeekViewer={props.onPeekViewer} onDuplicate={props.onDuplicate} onEdit={props.onEdit} onEditViewer={props.onEditViewer} onDownload={props.onDownload} downloading={props.downloading} ticks={ticks()} onTick={props.onDownload && tick} underBar={!!ticked().length} />
       </Show>
-      <Show when={tab() === "found" && !sorted().length && !starting()}>
+      <Show when={tab() === "found" && !sorted().length && !extras().length && !starting()}>
         <p class="px-4 py-8 text-center text-xs text-muted-foreground">{hiddenCount() ? t("Every clip here is hidden.") : props.empty ?? (props.projects ? t("No projects yet") : t("No clips here yet. Add one from the button above."))}</p>
       </Show>
-      <Show when={props.onEdit && tab() === "found" && sorted().length}>
+      <Show when={props.onEdit && tab() === "found" && (sorted().length || extras().length)}>
         <ul class={cx(CLIP_CARDS, "min-h-0 flex-1 overflow-y-auto", ticked().length && UNDER_BAR)}>
-          <For each={sorted()}>
-            {(clip) => (
-              <Show when={renaming() !== clip.id} fallback={<li class="flex aspect-video items-end rounded-lg bg-(--plane-layer-2) p-2">{renameBox(clip, "h-8 w-full rounded-md border border-ring bg-background px-2 text-[13px] text-foreground outline-none")}</li>}>
-                <ClipCard
-                  title={clip.title || t("Untitled clip")}
-                  vod={props.vod}
-                  board={props.board}
-                  still={clip.thumb}
-                  start={clip.start}
-                  length={clipLength(clip)}
-                  moment={pictureMoment(clip)}
-                  score={clip.score}
-                  active={props.active === clip.id}
-                  open={best() === clip.id}
-                  faded={!!clip.hidden}
-                  why={whyOf(clip)}
-                  facts={factsOf(clip)}
-                  onPress={() => props.onOpen(clip.id)}
-                  onPeek={() => props.onPeek?.(clip.id)}
-                  onEdit={() => props.onEdit!(clip.id)}
-                  onDownload={() => props.onDownload?.([clip])}
-                  downloading={props.downloading?.includes(clip.id)}
-                  menu={menuOf(clip, CARD_MENU)}
-                  ticked={ticks().includes(clip.id)}
-                  onTick={props.onDownload && (() => tick(clip.id))}
-                />
-              </Show>
-            )}
-          </For>
+          <For each={picks()}>{(clip) => cardOf(clip)}</For>
+          <Show when={extras().length}>
+            <MoreMoments clips={extras()} open={showMore()} vod={props.vod} board={props.board} onToggle={() => setShowMore((open) => !open)} />
+            <Show when={showMore()}>
+              <For each={extras()}>{(clip) => cardOf(clip)}</For>
+            </Show>
+          </Show>
         </ul>
       </Show>
       <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2" classList={{ hidden: !!props.onEdit || tab() !== "found" || !sorted().length }}>
@@ -637,5 +650,54 @@ function ViewerList(props: {
         </ul>
       </Match>
     </Switch>
+  );
+}
+
+/** Under the best clips: the next weaker pick, faded, to open the rest; once open, a heading over them to fold them away. */
+function MoreMoments(props: { clips: ClipEdit[]; open: boolean; vod: string | undefined; board: Storyboard | null | undefined; onToggle(): void }) {
+  const next = () => props.clips[0]!;
+  return (
+    <li class="col-span-full">
+      <Show
+        when={!props.open}
+        fallback={
+          <div class="flex h-6 items-center gap-1.5 pt-2 pl-1">
+            <h3 class="text-xs font-semibold text-foreground">{t("More moments")}</h3>
+            <span class="text-[11px] text-muted-foreground tabular-nums">{props.clips.length}</span>
+            <button
+              type="button"
+              aria-expanded="true"
+              class="-mr-1 ml-auto flex h-6 items-center gap-0.5 rounded-md pr-1 pl-2 text-[11px] font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-ring"
+              onClick={() => props.onToggle()}
+            >
+              {t("Hide")}
+              <PlaneIcon name="chevron-down" class="size-3.5 rotate-180" />
+            </button>
+          </div>
+        }
+      >
+        <div class="relative aspect-[16/5] cursor-pointer overflow-hidden rounded-lg" onClick={() => props.onToggle()}>
+          <div aria-hidden="true" class="absolute inset-x-0 top-0 aspect-video saturate-60 brightness-70">
+            <StoryboardThumb board={next().thumb ? null : props.board} seconds={pictureMoment(next())} still={next().thumb} class="absolute inset-0 size-full rounded-none" />
+            <Show when={(!next().thumb || next().thumb!.startsWith("data:")) && props.vod}>{(vod) => <Still vod={vod()} seconds={pictureMoment(next())} />}</Show>
+            <Show when={typeof next().score === "number"}>
+              <ScoreBadge score={next().score!} class="top-2 left-2" />
+            </Show>
+          </div>
+          <span class="pointer-events-none absolute inset-0 bg-linear-to-b from-(--plane-surface-1)/10 to-(--plane-surface-1) to-85%" />
+          <Button
+            variant="secondary"
+            aria-expanded="false"
+            class="absolute bottom-3 left-1/2 h-8 -translate-x-1/2 text-xs!"
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onToggle();
+            }}
+          >
+            {t("Show {count, plural, one {# more moment} other {# more moments}}", { count: props.clips.length })}
+          </Button>
+        </div>
+      </Show>
+    </li>
   );
 }

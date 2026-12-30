@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- the same module as solid-js/store, without a declaration file of its own
 import * as browserStore from "solid-js/store/dist/store.js";
 
-import { FREE_PICTURE_SECONDS, HOOK_LOOKS, addFreePicture, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, joinedPostOptions, madeStill, mergeHeard, readClock, retrimmed, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
+import { FREE_PICTURE_SECONDS, HOOK_LOOKS, addFreePicture, bringTrackBack, captionTracksOf, putTrackHeard, setTrackAside, imageStyle, pictureLength, type MovingPicture, addedClip, captionImages, clipPictures, captionedWords, clipTranscript, clipOfViewer, clipFromMoment, clipKills, clipMade, clipPostOptions, clipVoices, musicFade, musicSeconds, placeCaptionWords, clipTimeline, restoreTimeline, setLinePictures, clipWords, foundAgain, heardOf, inMore, joinedPostOptions, madeStill, mergeHeard, readClock, retrimmed, trimmed, viewerClipStream, withHeard, type ClipStream } from "./clip-studio";
 
 import { getTextLook } from "@plan.video/runtime";
 
@@ -60,6 +60,10 @@ describe("clip studio", () => {
     expect(clip.heard).toBe(true);
     // Found without listening: captioned only when asked.
     expect(clipFromMoment({ ...moment, words: [], heard: false }, video).heard).toBe(false);
+    // A weaker pick stays under More moments until it's put to use.
+    const weaker = clipFromMoment({ ...moment, more: true }, video);
+    expect([clip, weaker].map(inMore)).toEqual([false, true]);
+    expect([{ edited: true as const }, { scheduled: true }, { downloaded: true }, { project: { key: "k", made: "m" } }].map((used) => inMore({ ...weaker, ...used }))).toEqual([false, false, false, false]);
   });
 
   it("opens a viewer's clip whole, read from its own file, with captions heard when it's made", () => {

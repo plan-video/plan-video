@@ -261,6 +261,8 @@ export type ClipEdit = {
   watched?: number;
   /** Left out of the list until it's shown again; kept, so finding clips again doesn't bring the moment back. */
   hidden?: true;
+  /** A weaker pick, folded under the best ones as More moments until it's made, sent or downloaded. */
+  more?: true;
   /** Made from a viewer's clip of the stream: listed with theirs, not with the found ones. */
   viewer?: { id: string; views: number; by: string };
   /** Uploaded: the kept file it's read from, on its own clock; see `clip-uploads.ts`. */
@@ -424,8 +426,12 @@ export function clipFromMoment(moment: StreamMoment, video: StreamVideo): ClipEd
     ...(moment.thumb ? { thumb: moment.thumb } : {}),
     ...(moment.kills ? { kills: moment.kills } : {}),
     ...(moment.killTimes?.length ? { killTimes: moment.killTimes } : {}),
+    ...(moment.more ? { more: true as const } : {}),
   };
 }
+
+/** Still listed under More moments: a weaker pick nobody has put to use. Left out of a stream's clip count. */
+export const inMore = (clip: ClipEdit) => !!clip.more && !clip.edited && !clip.project && !clip.scheduled && !clip.downloaded;
 
 /** A clip of `length` seconds at `at`, picked by hand. */
 export function addedClip(at: number, length: number, video: StreamVideo, title: string): ClipEdit {

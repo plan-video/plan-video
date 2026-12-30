@@ -10,7 +10,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createResource, cre
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
 import { agoOf, daysAgo } from "@/components/vods/vod-shared";
-import { clock, isUntouched, type ClipStream } from "@/lib/clip-studio";
+import { clock, inMore, isUntouched, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { inGuestMode } from "@/lib/guest";
 import { t } from "@/lib/i18n";
@@ -275,7 +275,7 @@ export function StreamPicker(props: {
                           : queued()
                             ? t("Up next")
                             : found()
-                              ? t("{count, plural, one {# clip} other {# clips}}", { count: found()!.clips.filter((clip) => !clip.hidden).length })
+                              ? t("{count, plural, one {# clip} other {# clips}}", { count: found()!.clips.filter((clip) => !clip.hidden && !inMore(clip)).length })
                               : undefined
                       }
                       onClick={() => (scanning() ? props.onOpenScan() : props.onFindStream(stream, channel()!))}

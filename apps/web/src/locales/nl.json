@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "Tijd",
   "Sort clips: {order}": "Clips sorteren: {order}",
   "Every clip here is hidden.": "Alle clips hier zijn verborgen.",
+  "More moments": "Meer momenten",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, one {Nog # moment tonen} other {Nog # momenten tonen}}",
   "No projects yet": "Nog geen projecten",
   "No clips here yet. Add one from the button above.": "Nog geen clips. Voeg er een toe met de knop hierboven.",
   "Untitled project": "Project zonder titel",

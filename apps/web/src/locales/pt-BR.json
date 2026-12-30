@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "Tempo",
   "Sort clips: {order}": "Ordenar clipes: {order}",
   "Every clip here is hidden.": "Todos os clipes aqui estão ocultos.",
+  "More moments": "Mais momentos",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, one {Mostrar mais # momento} other {Mostrar mais # momentos}}",
   "No projects yet": "Nenhum projeto ainda",
   "No clips here yet. Add one from the button above.": "Ainda não há clipes. Adicione um pelo botão acima.",
   "Untitled project": "Projeto sem título",

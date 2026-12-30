@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "時間順",
   "Sort clips: {order}": "クリップを並べ替え: {order}",
   "Every clip here is hidden.": "ここのクリップはすべて非表示です。",
+  "More moments": "ほかの場面",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, other {ほかの場面を#件表示}}",
   "No projects yet": "プロジェクトはまだありません",
   "No clips here yet. Add one from the button above.": "まだクリップがありません。上のボタンから追加してください。",
   "Untitled project": "無題のプロジェクト",

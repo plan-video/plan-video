@@ -26,7 +26,7 @@ import { appRoute } from "@/hooks/use-project-route";
 import { track } from "@/lib/analytics";
 import { noneTaken } from "@/lib/clip-feedback";
 import { askWhy, forgetLooked, lookedBefore, noteLooked, onWhyAnswered, whyAsked } from "@/lib/clip-why";
-import { addedClip, clipOfViewer, clock, deleteStream, isUntouched, isViewerClip, loadStreams, openedStream, saveStream, viewerClipStream, withHeard, retrimmed, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { addedClip, clipOfViewer, clock, deleteStream, inMore, isUntouched, isViewerClip, loadStreams, openedStream, saveStream, viewerClipStream, withHeard, retrimmed, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { clipScans } from "@/lib/clip-scans";
 import { clipsOut, showClipsOut, type WantedScan } from "@/lib/clips-allowance";
 import { billingAccount, syncPlan } from "@/lib/billing";
@@ -1410,7 +1410,7 @@ function streamScheduled(stream: ClipStream) {
 
 /** How many clips a stream has; a viewer's clip, or one chat made live, says what it is. */
 function streamCount(stream: ClipStream) {
-  if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.filter((clip) => !clip.hidden).length });
+  if (!isViewerClip(stream.video.id)) return t("{count, plural, one {# clip} other {# clips}}", { count: stream.clips.filter((clip) => !clip.hidden && !inMore(clip)).length });
   const command = stream.clips.find((clip) => clip.typed)?.command;
   const length = clock(stream.video.seconds);
   return command ? t("{command} in chat · {length}", { command, length }) : t("Viewer clip · {length}", { length });
@@ -1747,7 +1747,10 @@ function Start(props: {
     // A stream searched again is the scan's card until it's done.
     const list = recent().filter((stream) => stream.video.id !== scanId() && (filter() === "all" || (stream.video.source ?? "twitch") === filter()));
     if (order() === "newest") return list.sort((a, b) => Date.parse(b.video.createdAt ?? "") - Date.parse(a.video.createdAt ?? "") || 0);
-    if (order() === "clips") return list.sort((a, b) => b.clips.length - a.clips.length);
+    if (order() === "clips") {
+      const best = (stream: ClipStream) => stream.clips.filter((clip) => !inMore(clip)).length;
+      return list.sort((a, b) => best(b) - best(a));
+    }
     if (order() === "name") return list.sort((a, b) => streamName(a).localeCompare(streamName(b), intlLocale()));
     return list;
   });

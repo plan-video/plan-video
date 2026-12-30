@@ -18,7 +18,7 @@ import { Field, FieldGroup, Segmented, fieldControl } from "@/components/publish
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverPortal, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { clock, isUntouched, type ClipStream } from "@/lib/clip-studio";
+import { clock, inMore, isUntouched, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { intlLocale, msg, t } from "@/lib/i18n";
 import { MOST_CHANNELS, refreshStreamChannel, removeStreamChannel, restoreStreamChannel, saveStreamChannel, streamChannelId, type StreamChannel } from "@/lib/stream-channels";
@@ -288,7 +288,7 @@ export function ChannelGrid(props: {
             {(stream) => {
               const clips = () => {
                 const now = found(stream.id);
-                return now && !isUntouched(now) ? now.clips.filter((clip) => !clip.hidden).length : undefined;
+                return now && !isUntouched(now) ? now.clips.filter((clip) => !clip.hidden && !inMore(clip)).length : undefined;
               };
               const link = sourceUrl(stream.id, stream.source);
               const scanning = () => runningScan()?.video?.id === stream.id || [runningScan(), ...queuedScans()].some((scan) => scan?.link === link);

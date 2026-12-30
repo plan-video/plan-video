@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "Zaman",
   "Sort clips: {order}": "Klipleri sırala: {order}",
   "Every clip here is hidden.": "Buradaki tüm klipler gizli.",
+  "More moments": "Diğer anlar",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, one {# an daha göster} other {# an daha göster}}",
   "No projects yet": "Henüz proje yok",
   "No clips here yet. Add one from the button above.": "Henüz klip yok. Yukarıdaki düğmeyle bir tane ekle.",
   "Untitled project": "Adsız proje",

@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "时间",
   "Sort clips: {order}": "排序片段：{order}",
   "Every clip here is hidden.": "这里的剪辑都已隐藏。",
+  "More moments": "更多片段",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, other {再显示 # 个片段}}",
   "No projects yet": "还没有项目",
   "No clips here yet. Add one from the button above.": "还没有片段。用上方的按钮添加一个。",
   "Untitled project": "未命名项目",

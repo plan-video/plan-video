@@ -17,7 +17,7 @@ import { CLIP_CARDS, CLIP_SIDE_WIDTH, CLIP_TIMELINE_HEIGHT, PictureStage } from 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { agoOf } from "@/components/vods/vod-shared";
-import { LEAST_CLIP_SECONDS, MOST_CLIP_SECONDS, clock, heardOf, isUntouched, mergeHeard, viewerKey, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
+import { LEAST_CLIP_SECONDS, MOST_CLIP_SECONDS, clock, heardOf, inMore, isUntouched, mergeHeard, viewerKey, type ClipEdit, type ClipStream } from "@/lib/clip-studio";
 import { cx } from "@/lib/cva";
 import { t } from "@/lib/i18n";
 import { markedStretch, type Marked } from "@/lib/stream-timeline";
@@ -293,7 +293,9 @@ function Watch(props: {
     video,
   );
   // A stream opened for the first time waits at its best clip: its first seconds are mostly a black screen.
-  const clips = createMemo<Pick<ClipEdit, "id" | "title" | "start" | "end" | "score" | "killTimes">[]>(() => [...(props.stream?.clips ?? []).filter((clip) => !clip.hidden), ...props.early]);
+  // More moments show on the stream's timeline only while they're shown in the list, or one is open.
+  const folded = (clip: ClipEdit) => inMore(clip) && !props.order.includes(clip.id) && props.watched.clip !== clip.id;
+  const clips = createMemo<Pick<ClipEdit, "id" | "title" | "start" | "end" | "score" | "killTimes">[]>(() => [...(props.stream?.clips ?? []).filter((clip) => !clip.hidden && !folded(clip)), ...props.early]);
   const best = () => [...clips()].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))[0]?.start;
   const player = createStreamPlayer(() => props.video, positions.get(video.id) ?? untrack(best) ?? 0);
   props.onPlayer(player);

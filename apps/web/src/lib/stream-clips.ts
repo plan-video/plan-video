@@ -67,6 +67,8 @@ export type StreamMoment = {
   killTimes?: number[];
   /** Found without listening, so its words weren't written down. */
   heard?: false;
+  /** A weaker pick, listed under the best ones as More moments. */
+  more?: true;
 };
 
 /**

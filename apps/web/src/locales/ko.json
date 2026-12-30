@@ -753,6 +753,8 @@
   "Sorting clips\u0004Time": "시간순",
   "Sort clips: {order}": "클립 정렬: {order}",
   "Every clip here is hidden.": "여기 있는 클립이 모두 숨겨져 있습니다.",
+  "More moments": "더 많은 장면",
+  "Show {count, plural, one {# more moment} other {# more moments}}": "{count, plural, other {장면 #개 더 보기}}",
   "No projects yet": "아직 프로젝트가 없어요",
   "No clips here yet. Add one from the button above.": "아직 클립이 없어요. 위 버튼으로 추가하세요.",
   "Untitled project": "제목 없는 프로젝트",
