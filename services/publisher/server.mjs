@@ -27,6 +27,7 @@ import { createNextStreams } from "./next-stream.mjs";
 import { keepThrowawayDomainsFresh } from "./throwaway.mjs";
 import { createTrialThanks } from "./trial-thanks.mjs";
 import { createCheckoutNotes } from "./checkout-notes.mjs";
+import { createComebacks } from "./comeback.mjs";
 import { UNSUBSCRIBE_PATH, createUnsubscribe } from "./unsubscribe.mjs";
 import { createVodReviews } from "./vod-review.mjs";
 import { createWelcomes } from "./welcome.mjs";
@@ -158,6 +159,7 @@ const welcomes = founderMailer ? createWelcomes({ db, publicUrl, unsubscribe, ma
 const trialThanks = founderMailer ? createTrialThanks({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 const trialNudges = founderMailer ? createTrialNudges({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 const checkoutNotes = founderMailer ? createCheckoutNotes({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
+const comebacks = founderMailer ? createComebacks({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 const nextStreams = founderMailer ? createNextStreams({ db, publicUrl, unsubscribe, mailer: founderMailer }) : null;
 if (nextStreams) keepThrowawayDomainsFresh();
 // The site's support form emails each report to SUPPORT_TO, with the sender as Reply-To (support.mjs).
@@ -324,7 +326,7 @@ server.listen(SENDER_PORT, HOST, () => {
         // With a key that opens no login, every send would fail: the posts wait for the right key instead.
         paused: () => health.keyWrong(),
         passed: (planned) => planned && passes.passed(),
-        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send(), clipsReady?.send(), vodReviews?.send(), nextStreams?.send()]),
+        afterPass: () => Promise.all([notices?.send(), welcomes?.send(), trialThanks?.send(), trialNudges?.send(), checkoutNotes?.send(), comebacks?.send(), clipsReady?.send(), vodReviews?.send(), nextStreams?.send()]),
         passMs: PASS_MS,
         dispatchMs: DISPATCH_MS,
         wakeAfterMs: WAKE_AFTER_MS,

@@ -25,6 +25,12 @@ export const MAX_ACCOUNTS = 1000;
 export const TRIAL_DAYS = 7;
 /** Streams a month on top of the plan's, for as long as a plan started without its free trial lasts. START_BONUS_SCANS in apps/web/src/lib/plans.ts must match. */
 export const START_BONUS_SCANS = 10;
+/**
+ * Emailed when a free trial ends without a payment (services/publisher/comeback.mjs, which says the same numbers),
+ * and taken off a monthly checkout while the offer lasts. scripts/setup-stripe.mjs makes the coupon. It comes off
+ * the first invoice only, which on a yearly plan would be the whole year, so yearly checkouts don't get it.
+ */
+export const COMEBACK = { coupon: "planvideo_comeback", percent: 30 };
 
 export function extrasFor(total) {
   if (typeof total !== "number" || !Number.isFinite(total)) return undefined;
@@ -573,6 +579,26 @@ async function switchInTrial(env, sub, price, kept, extrasPrice) {
   });
 }
 
+/** When the offer emailed after their trial ends, or null when there's none. A database without offers has none. */
+async function comebackUntil(env, person) {
+  const until = await rpc(env, "billing_comeback_offer", { person }).catch((error) => console.error(`billing: offer for ${person} not read: ${error.message}`));
+  return typeof until === "string" ? Date.parse(until) : null;
+}
+
+// Managed Payments refuses some Checkout fields with a 400: a currency it won't take, or a coupon this copy
+// of Stripe hasn't made, mustn't stop the sale. The currency goes first, so the promised discount stays.
+async function openCheckout(env, params) {
+  try {
+    return await stripe(env, "POST", "/checkout/sessions", params);
+  } catch (error) {
+    if (!(error instanceof StripeError) || error.status !== 400) throw error;
+    if (params.currency) return openCheckout(env, { ...params, currency: undefined });
+    if (!params.discounts) throw error;
+    console.error(`billing: Stripe refused the ${COMEBACK.coupon} coupon: ${error.message}`);
+    return openCheckout(env, { ...params, discounts: undefined, allow_promotion_codes: true });
+  }
+}
+
 async function checkout(env, user, body) {
   const plan = text(body, "plan");
   const billing = text(body, "billing");
@@ -646,6 +672,7 @@ async function checkout(env, user, body) {
   // Skipping the trial someone could have had earns START_BONUS_SCANS.
   const startNow = body.now === true && trialAllowed(subscriptions);
   const trial = !startNow && trialAllowed(subscriptions) && trialFitsUpi(currency, lines);
+  const comeback = billing === "monthly" && !trialAllowed(subscriptions) && !!(await comebackUntil(env, user.id));
   const back = BACK_PAGES.has(text(body, "back")) ? text(body, "back") : "billing";
   const params = {
     mode: "subscription",
@@ -657,7 +684,8 @@ async function checkout(env, user, body) {
     line_items: lines.map((line) => ({ price: line.price.id, quantity: line.quantity })),
     success_url: pageUrl(env, back, "&checkout=success"),
     cancel_url: pageUrl(env, back),
-    allow_promotion_codes: true,
+    // Stripe takes a discount or a box for codes, not both.
+    ...(comeback ? { discounts: [{ coupon: COMEBACK.coupon }] } : { allow_promotion_codes: true }),
     billing_address_collection: "auto",
     tax_id_collection: { enabled: true },
     customer_update: { name: "auto", address: "auto" },
@@ -671,11 +699,7 @@ async function checkout(env, user, body) {
       : { metadata: { user_id: user.id, plan, ...(startNow ? { start_bonus: "true" } : {}) } },
     metadata: { user_id: user.id },
   };
-  // Managed Payments refuses some Checkout fields with a 400: a currency it won't take mustn't stop the sale.
-  const session = await stripe(env, "POST", "/checkout/sessions", params).catch((error) => {
-    if (!params.currency || !(error instanceof StripeError) || error.status !== 400) throw error;
-    return stripe(env, "POST", "/checkout/sessions", { ...params, currency: undefined });
-  });
+  const session = await openCheckout(env, params);
   // For the founder's note to people who leave Checkout; a database without it mustn't stop the sale.
   await rpc(env, "billing_checkout_opened", { person: user.id }).catch((error) => console.error(`billing: checkout for ${user.id} not noted: ${error.message}`));
   return { url: session.url };
@@ -751,7 +775,9 @@ async function account(env, user) {
     paymentMethod: cardOf(best?.sub.default_payment_method) ?? cardOf(customer.invoice_settings?.default_payment_method),
     billingPeriod: summary?.billingPeriod ?? null,
   };
-  return { summary, info, trialDays: trialAllowed(subscriptions) ? TRIAL_DAYS : 0, currency: customer.currency ?? null };
+  const until = summary || trialAllowed(subscriptions) ? null : await comebackUntil(env, user.id);
+  const comeback = until ? { percent: COMEBACK.percent, until } : null;
+  return { summary, info, trialDays: trialAllowed(subscriptions) ? TRIAL_DAYS : 0, currency: customer.currency ?? null, comeback };
 }
 
 async function invoices(env, user) {

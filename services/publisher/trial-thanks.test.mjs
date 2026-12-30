@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createCheckoutNotes } from "./checkout-notes.mjs";
+import { createComebacks } from "./comeback.mjs";
 import { createTrialNudges } from "./trial-nudge.mjs";
 import { composeTrialThanks, createTrialThanks, firstName } from "./trial-thanks.mjs";
 import { createWelcomes } from "./welcome.mjs";
@@ -70,4 +71,29 @@ test("the checkout note waits 3 hours after the last Checkout opened, skips ones
   assert.match(sent[0].text, /^Hi Ada,\n/);
   assert.match(sent[0].text, /https:\/\/plan\.test\/dashboard\?dashboard=billing\n/);
   assert.match(sent[0].text, /Turn them off: https:\/\/plan\.test\/dashboard\?dashboard=emails$/);
+});
+
+test("the offer after a trial asks for trials that ended an hour to 30 days ago, and names the last day it holds", async () => {
+  const now = Date.parse("2026-12-28T12:00:00Z");
+  let args;
+  const sent = [];
+  const db = {
+    async rpc(name, given) {
+      assert.equal(name, "publisher_comeback_offers_due");
+      args = given;
+      return [{ user_id: "u1", email: "ada@example.com", name: "Ada Lovelace", attempts: 0 }];
+    },
+    async upsert() {},
+  };
+  await createComebacks({ db, publicUrl: "https://plan.test/", mailer: { async send(email) { sent.push(email); return "sent"; } }, now: () => now }).send();
+  // A 7-day trial that started then ended an hour ago.
+  assert.equal(args.ready_before, "2026-12-21T11:00:00.000Z");
+  assert.equal(args.since, "2026-11-21T12:00:00.000Z");
+  assert.equal(sent[0].key, "comeback-u1");
+  assert.match(sent[0].subject, /30% off/);
+  assert.match(sent[0].text, /^Hi Ada,\n/);
+  assert.match(sent[0].text, /https:\/\/plan\.test\/dashboard\?dashboard=billing&utm_source=email&utm_campaign=comeback\n/);
+  assert.match(sent[0].text, /Until Monday 4 January\./);
+  assert.match(sent[0].html, /Until Monday 4 January\./);
+  assert.match(sent[0].text, /Turn them off: https:\/\/plan\.test\/dashboard\?dashboard=emails\n/);
 });

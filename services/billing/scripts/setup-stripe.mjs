@@ -3,7 +3,7 @@
 // /etc/plan-video/billing.env. --no-webhook for local testing with
 // `stripe listen --forward-to localhost:5173/api/billing/webhook`.
 
-import { BILLINGS, LEVELS, STRIPE_VERSION, accountsKey, form, lookupKey } from "../handler.mjs";
+import { BILLINGS, COMEBACK, LEVELS, STRIPE_VERSION, accountsKey, form, lookupKey } from "../handler.mjs";
 
 const key = process.env.STRIPE_SECRET_KEY;
 const publicUrl = (process.env.PUBLIC_URL || "https://plan.video").replace(/\/$/, "");
@@ -173,6 +173,25 @@ for (const plan of Object.keys(LEVELS)) {
     }
     console.log(`  made price ${price.id} ${lookup} €/$${cents / 100}/${interval}`);
   }
+}
+
+// The offer emailed when a free trial ends unpaid. Plans only, not Agency's extra accounts. A coupon can't be
+// changed once made: to change it, delete it in the Stripe dashboard and run this again.
+{
+  const wanted = { percent_off: COMEBACK.percent, duration: "once" };
+  const found = await stripe("GET", `/coupons/${COMEBACK.coupon}`).catch(() => null);
+  if (!found) {
+    await stripe("POST", "/coupons", {
+      id: COMEBACK.coupon,
+      name: `Welcome back, ${COMEBACK.percent}% off`,
+      ...wanted,
+      applies_to: { products: portalProducts.map((item) => item.product) },
+      metadata: { app: "planvideo" },
+    });
+    console.log(`  made coupon ${COMEBACK.coupon}`);
+  } else if (Object.entries(wanted).some(([field, value]) => found[field] !== value)) {
+    console.log(`  coupon ${COMEBACK.coupon} differs from the offer the email makes: delete it in Stripe and run this again`);
+  } else console.log(`  coupon ${COMEBACK.coupon} is up to date`);
 }
 
 const portal = {
