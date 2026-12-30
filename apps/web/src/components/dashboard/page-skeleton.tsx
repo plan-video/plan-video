@@ -101,7 +101,8 @@ const WEEK_BLOCKS: [number, number, number][] = [
   [5, 6, 2],
 ];
 
-export function PageSkeleton(props: { kind: SkeletonKind }) {
+/** `head`: an open stream's bar, which VOD Studio keeps on top of its picture. */
+export function PageSkeleton(props: { kind: SkeletonKind; head?: () => JSX.Element }) {
   return (
     <div aria-hidden="true" class="min-h-0 flex-1 overflow-hidden">
       <Switch>
@@ -236,7 +237,7 @@ export function PageSkeleton(props: { kind: SkeletonKind }) {
           <ClipsSkeleton />
         </Match>
         <Match when={props.kind === "clip-stream" || props.kind === "vod-stream"}>
-          <ClipStreamSkeleton vods={props.kind === "vod-stream"} />
+          <ClipStreamSkeleton vods={props.kind === "vod-stream"} head={props.head} />
         </Match>
         <Match when={props.kind === "vod-thumbnail"}>
           <ThumbnailSkeleton />
@@ -435,21 +436,31 @@ const STREAM_PANEL = "rounded-lg bg-(--plane-surface-1) max-lg:rounded-none";
 
 /**
  * The panel beside a stream open in VOD Studio, in a size container: one card across. Up to 420px it takes the width the
- * picture can't use once the timeline (264px and an 8px gap) has its height; past that the picture has room beside it.
+ * picture can't use once the timeline (264px and an 8px gap) and the bar over the picture (38px) have their height; past
+ * that the picture has room beside it.
  */
-export const VOD_SIDE_WIDTH = "w-[max(clamp(264px,16vw,384px),min(100cqw-8px-(100cqh-272px)*16/9,420px))]";
+export const VOD_SIDE_WIDTH = "w-[max(clamp(264px,16vw,384px),min(100cqw-8px-(100cqh-310px)*16/9,420px))]";
 
 /** The same in Clip Studio, whose streams (248px and an 8px gap) show from xl. */
-export const CLIP_SIDE_WIDTH = `${VOD_SIDE_WIDTH} xl:w-[max(clamp(264px,16vw,384px),min(100cqw-264px-(100cqh-272px)*16/9,420px))]`;
+export const CLIP_SIDE_WIDTH = `${VOD_SIDE_WIDTH} xl:w-[max(clamp(264px,16vw,384px),min(100cqw-264px-(100cqh-310px)*16/9,420px))]`;
 /** Lower where its controls fit on one row, for a bigger picture. */
 export const CLIP_TIMELINE_HEIGHT = "min-h-66 min-[1700px]:min-h-50";
 
 /** The picture's place beside it: as wide as the page allows, giving up height to the timeline. On a small screen it stays on top while the cards scroll. */
-export function PictureStage(props: { children: JSX.Element }) {
+/** `head`: a bar along the top of the same panel. */
+export function PictureStage(props: { children: JSX.Element; head?: () => JSX.Element }) {
+  const panel = "min-h-0 rounded-lg bg-(--plane-surface-1) max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none";
+  const stage = "grid aspect-video min-h-0 w-full place-items-center lg:[container-type:size]";
+  const picture = () => <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-black lg:w-[min(100cqw,100cqh*16/9)] max-lg:rounded-none">{props.children}</div>;
   return (
-    <div class="grid aspect-video min-h-0 w-full place-items-center rounded-lg bg-(--plane-surface-1) lg:[container-type:size] max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:shrink-0 max-lg:rounded-none">
-      <div class="relative aspect-video w-full overflow-hidden rounded-lg bg-black lg:w-[min(100cqw,100cqh*16/9)] max-lg:rounded-none">{props.children}</div>
-    </div>
+    <Show when={props.head} fallback={<div class={cx(panel, stage)}>{picture()}</div>}>
+      {(head) => (
+        <div class={cx(panel, "flex flex-col")}>
+          {head()()}
+          <div class={stage}>{picture()}</div>
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -532,13 +543,13 @@ function ThumbnailSkeleton() {
 }
 
 /** A stream open in Clip Studio or VOD Studio, element for element: the streams (Clip Studio only), the picture over its timeline, and the clips. */
-function ClipStreamSkeleton(props: { vods?: boolean }) {
+function ClipStreamSkeleton(props: { vods?: boolean; head?: () => JSX.Element }) {
   const streams = Math.max(1, Math.min(Number(storedValue(CLIPS_SHOWN_KEY)) || 0, 12));
   return (
     <div class="flex h-full gap-2 bg-(--plane-canvas) lg:[container-type:size] max-lg:flex-col">
       <Show when={!props.vods}>
         <div class={cx(STREAM_PANEL, "flex w-62 shrink-0 flex-col overflow-hidden max-xl:hidden")}>
-          <p class="flex h-10 shrink-0 items-center px-3 text-[11px] font-semibold">
+          <p class="flex h-9.5 shrink-0 items-center px-3 text-[11px] font-semibold">
             <Words>{t("Streams")}</Words>
           </p>
           <div class="flex flex-col gap-0.5 p-1.5 pt-0">
@@ -560,7 +571,13 @@ function ClipStreamSkeleton(props: { vods?: boolean }) {
         </div>
       </Show>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-        <Bar class="aspect-video min-h-0 w-full rounded-lg max-lg:shrink-0 max-lg:rounded-none" />
+        <Show when={props.head} fallback={<Bar class="aspect-video min-h-0 w-full rounded-lg max-lg:shrink-0 max-lg:rounded-none" />}>
+          {(head) => (
+            <PictureStage head={head()}>
+              <Bar class="size-full rounded-none" />
+            </PictureStage>
+          )}
+        </Show>
         <div class={cx(STREAM_PANEL, "@container flex flex-1 basis-0 flex-col max-lg:flex-none", props.vods ? "min-h-66" : CLIP_TIMELINE_HEIGHT)}>
           <div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 p-1.5 max-lg:p-3 @min-[800px]:grid @min-[800px]:grid-cols-[1fr_auto_1fr]">
             <div class="ml-auto flex items-center gap-1 @min-[640px]:ml-0">
@@ -596,7 +613,7 @@ function ClipStreamSkeleton(props: { vods?: boolean }) {
         </div>
       </div>
       <div class={cx(STREAM_PANEL, "@container flex shrink-0 flex-col overflow-hidden max-lg:w-full", props.vods ? VOD_SIDE_WIDTH : CLIP_SIDE_WIDTH)}>
-        <div class="flex h-10 shrink-0 items-center justify-between px-3">
+        <div class="flex h-9.5 shrink-0 items-center justify-between px-3">
           <Bar class="h-2.5 w-28" />
           <Bar class="h-6 w-22" />
         </div>

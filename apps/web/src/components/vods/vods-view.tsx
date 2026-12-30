@@ -292,45 +292,53 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
     props.onAdded(one);
   };
 
-  return (
-    <div class="flex h-full min-h-0 flex-col">
-      <DashboardPageHeader
-        crumbs={crumbs()}
-        bare={inPanels()}
-        noPhoneCrumbs={onTabs()}
-        nav={
-          <Show when={onTabs()}>
-            <div role="tablist" class="flex min-w-0 items-center gap-0.5 overflow-x-auto">
-              <For each={TABS}>
-                {(entry) => (
-                  <button type="button" role="tab" aria-selected={tab() === entry.id} class={cx(tabClass(tab() === entry.id), "gap-1.5 px-2")} onClick={() => go({ tab: entry.id, stream: null, ...(entry.id === "streams" ? { channel: null } : {}) })}>
-                    {entry.label()}
-                  </button>
-                )}
-              </For>
-            </div>
-          </Show>
-        }
-      >
-        <Show when={channels().length}>
-          <div class="flex min-w-0 items-center gap-1">
-            <Show when={onStream()}>
-              <PlaneButton variant="ghost" class="text-[11px] max-md:hidden" onClick={() => go({ tab: "thumbnails" })}>
-                {t("Thumbnails")}
-              </PlaneButton>
-            </Show>
-            <Show when={!home()}>
-              <ChannelSwitch small={inPanels()} all={onDesigns()} />
-            </Show>
-            <SettingsButton />
+  /** `docked`: on top of an open stream's picture, in its panel. */
+  const header = (docked = false) => (
+    <DashboardPageHeader
+      crumbs={crumbs()}
+      bare={inPanels()}
+      docked={docked}
+      noPhoneCrumbs={onTabs()}
+      nav={
+        <Show when={onTabs()}>
+          <div role="tablist" class="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+            <For each={TABS}>
+              {(entry) => (
+                <button type="button" role="tab" aria-selected={tab() === entry.id} class={cx(tabClass(tab() === entry.id), "gap-1.5 px-2")} onClick={() => go({ tab: entry.id, stream: null, ...(entry.id === "streams" ? { channel: null } : {}) })}>
+                  {entry.label()}
+                </button>
+              )}
+            </For>
           </div>
         </Show>
-      </DashboardPageHeader>
+      }
+    >
+      <Show when={channels().length}>
+        <div class="flex min-w-0 items-center gap-1">
+          <Show when={onStream()}>
+            <PlaneButton variant="ghost" class="gap-1.5 text-[11px] max-md:hidden" onClick={() => go({ tab: "thumbnails" })}>
+              <PlaneIcon name="picture" class="size-3.5" />
+              {t("Thumbnails")}
+            </PlaneButton>
+          </Show>
+          <Show when={!home()}>
+            <ChannelSwitch small={inPanels()} all={onDesigns()} />
+          </Show>
+          <SettingsButton />
+        </div>
+      </Show>
+    </DashboardPageHeader>
+  );
+  const docked = () => header(true);
+
+  return (
+    <div class="flex h-full min-h-0 flex-col">
+      <Show when={!onStream()}>{header()}</Show>
 
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
         <Switch>
           <Match when={!props.loaded}>
-            <PageSkeleton kind={onStream() ? "vod-stream" : inPanels() ? "vod-thumbnail" : tab() === "thumbnails" ? "vod-thumbnails" : "vods"} />
+            <PageSkeleton kind={onStream() ? "vod-stream" : inPanels() ? "vod-thumbnail" : tab() === "thumbnails" ? "vod-thumbnails" : "vods"} head={onStream() ? docked : undefined} />
           </Match>
           <Match when={props.failure}>
             <Centered>
@@ -347,7 +355,7 @@ function VodPages(props: { loaded: boolean; failure: string | null; adding: bool
           <Match when={!channels().length}>
             <FollowStart onAdded={follow} onOpen={open} />
           </Match>
-          <Match when={params.stream}>{(vod) => <VodWorkspace vod={vod()} rows={rows()} onTitle={(title) => setTitle({ vod: vod(), title })} />}</Match>
+          <Match when={params.stream}>{(vod) => <VodWorkspace vod={vod()} rows={rows()} onTitle={(title) => setTitle({ vod: vod(), title })} head={docked} />}</Match>
           <Match when={tab() === "thumbnails"}>
             <VodThumbnails rows={rows()} listings={listings} onClose={toDesigns} />
           </Match>

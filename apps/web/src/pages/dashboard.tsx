@@ -572,6 +572,8 @@ export function DashboardPage() {
   const onCalendarHome = () => onCalendar() && (listTab() ?? "all") === "all";
 
   const skeletonKind = () => skeletonFor(view(), typeof params.view === "string" ? params.view : undefined, typeof params.vod === "string" ? params.vod : undefined, typeof params.stream === "string" ? params.stream : undefined, params.tab === "thumbnails" && typeof params.design === "string" ? params.design : undefined, typeof params.tab === "string" ? params.tab : undefined);
+  /** An open stream, whose bar is the top of the picture's panel. */
+  const onStream = () => skeletonKind() === "clip-stream" || skeletonKind() === "vod-stream";
   createEffect(() => loadStreamChannels(auth.user()?.id));
   const crumbs = (): DashboardCrumb[] => {
     const page = pageOf(view());
@@ -1048,10 +1050,10 @@ export function DashboardPage() {
                     <Suspense
                       fallback={
                         <>
-                          <Show when={OWN_HEADER.has(view()) && view() !== "home"}>
-                            <DashboardPageHeader bare={skeletonKind() === "clip-stream" || skeletonKind() === "vod-stream" || skeletonKind() === "vod-thumbnail"} />
+                          <Show when={OWN_HEADER.has(view()) && view() !== "home" && !onStream()}>
+                            <DashboardPageHeader bare={skeletonKind() === "vod-thumbnail"} />
                           </Show>
-                          <PageSkeleton kind={skeletonKind()} />
+                          <PageSkeleton kind={skeletonKind()} head={onStream() ? () => <DashboardPageHeader bare docked /> : undefined} />
                         </>
                       }
                     >

@@ -1102,6 +1102,87 @@ export function DashboardClipsView() {
     </>
   );
 
+  /** On a stream the bar is the top of the picture's panel; `docked` puts it there. */
+  const docks = () => (loaded() ? onWorkspace() : skeletonKind() === "clip-stream");
+  const header = (docked = false) => (
+        <DashboardPageHeader
+          crumbs={crumbs()}
+          bare={docked}
+          docked={docked}
+          noPhoneCrumbs={!!selected()}
+          nav={
+            <Show when={!offered() && selected()}>
+              {(clip) => (
+                <div class="flex min-w-0 flex-1 items-center gap-1 md:hidden">
+                  <button
+                    type="button"
+                    aria-label={t("All clips")}
+                    class="-ml-1 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring"
+                    onClick={() => setParams({ clip: undefined })}
+                  >
+                    <PlaneIcon name="chevron-left" class="size-4" />
+                  </button>
+                  <span class="min-w-0 truncate text-sm font-medium text-foreground">{clip().title || untitled()}</span>
+                </div>
+              )}
+            </Show>
+          }
+        >
+          <Show when={clipActions()}>
+            {(actions) => (
+              <Show
+                when={actions().busy()}
+                fallback={
+                  <>
+                    <RemoveWatermark class="sm:hidden" />
+                    <div class="flex items-center">
+                      <Button variant="secondary" class="gap-1.5 rounded-r-none px-2.5" disabled={!!emptyOpen()} onClick={() => actions().download()}>
+                        <Icon name="download" class="size-4" />
+                        <span class="max-sm:sr-only">{t("Download")}</span>
+                      </Button>
+                      <DropdownMenu placement="bottom-end">
+                        <DropdownMenuTrigger as={Button} variant="secondary" size="icon" disabled={!!emptyOpen()} aria-label={t("More ways to download")} class="-ml-px rounded-l-none text-(--plane-text-secondary)">
+                          <Icon name="chevron-down" class="size-4" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuPortal>
+                          <DropdownMenuContent class="w-64">
+                            <DropdownMenuItem tone="neutral" class="h-auto flex-col items-start gap-0.5 py-1.5" onSelect={() => actions().downloadOriginal()}>
+                              <span class="text-foreground">{t("Original video")}</span>
+                              <span class="text-muted-foreground">{t("As it was streamed, at its own size, with no edits")}</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenuPortal>
+                      </DropdownMenu>
+                    </div>
+                    <Button class="px-2.5" disabled={!!emptyOpen()} onClick={() => actions().schedule()}>
+                      {t("Schedule")}
+                    </Button>
+                  </>
+                }
+              >
+                {(now) => (
+                  <>
+                    <span
+                      role="status"
+                      class="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground tabular-nums shadow-(--button-secondary-shadow) max-sm:hidden"
+                    >
+                      <Show when={now().progress} fallback={<Icon name="spinner-loader" class="size-4 animate-spin text-muted-foreground" />}>
+                        {(progress) => <span aria-hidden="true" class="absolute inset-0 origin-left bg-primary/25" style={{ transform: `scaleX(${progress() / 100})` }} />}
+                      </Show>
+                      <span class="relative">{actions().busyText()}</span>
+                    </span>
+                    <Button variant="secondary" class="px-2.5" onClick={() => actions().cancel()}>
+                      {t("Cancel")}
+                    </Button>
+                  </>
+                )}
+              </Show>
+            )}
+          </Show>
+        </DashboardPageHeader>
+  );
+  const docked = () => header(true);
+
   return (
     <div
       class="relative flex min-h-0 flex-1 flex-col"
@@ -1114,82 +1195,7 @@ export function DashboardClipsView() {
       <Show when={drop.over() && (!loaded() || !isPhone() || scanShown() || open.stream)}>
         <DropHint />
       </Show>
-      <Show when={isPhone() || !onStart()}>
-      <DashboardPageHeader
-        crumbs={crumbs()}
-        bare={loaded() ? onWorkspace() : skeletonKind() === "clip-stream"}
-        noPhoneCrumbs={!!selected()}
-        nav={
-          <Show when={!offered() && selected()}>
-            {(clip) => (
-              <div class="flex min-w-0 flex-1 items-center gap-1 md:hidden">
-                <button
-                  type="button"
-                  aria-label={t("All clips")}
-                  class="-ml-1 grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground outline-none press hover:bg-accent hover:text-foreground focus-ring"
-                  onClick={() => setParams({ clip: undefined })}
-                >
-                  <PlaneIcon name="chevron-left" class="size-4" />
-                </button>
-                <span class="min-w-0 truncate text-sm font-medium text-foreground">{clip().title || untitled()}</span>
-              </div>
-            )}
-          </Show>
-        }
-      >
-        <Show when={clipActions()}>
-          {(actions) => (
-            <Show
-              when={actions().busy()}
-              fallback={
-                <>
-                  <RemoveWatermark class="sm:hidden" />
-                  <div class="flex items-center">
-                    <Button variant="secondary" class="gap-1.5 rounded-r-none px-2.5" disabled={!!emptyOpen()} onClick={() => actions().download()}>
-                      <Icon name="download" class="size-4" />
-                      <span class="max-sm:sr-only">{t("Download")}</span>
-                    </Button>
-                    <DropdownMenu placement="bottom-end">
-                      <DropdownMenuTrigger as={Button} variant="secondary" size="icon" disabled={!!emptyOpen()} aria-label={t("More ways to download")} class="-ml-px rounded-l-none text-(--plane-text-secondary)">
-                        <Icon name="chevron-down" class="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuPortal>
-                        <DropdownMenuContent class="w-64">
-                          <DropdownMenuItem tone="neutral" class="h-auto flex-col items-start gap-0.5 py-1.5" onSelect={() => actions().downloadOriginal()}>
-                            <span class="text-foreground">{t("Original video")}</span>
-                            <span class="text-muted-foreground">{t("As it was streamed, at its own size, with no edits")}</span>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenuPortal>
-                    </DropdownMenu>
-                  </div>
-                  <Button class="px-2.5" disabled={!!emptyOpen()} onClick={() => actions().schedule()}>
-                    {t("Schedule")}
-                  </Button>
-                </>
-              }
-            >
-              {(now) => (
-                <>
-                  <span
-                    role="status"
-                    class="relative flex h-7 items-center gap-1.5 overflow-hidden rounded-md bg-secondary px-2.5 text-xs font-450 text-foreground tabular-nums shadow-(--button-secondary-shadow) max-sm:hidden"
-                  >
-                    <Show when={now().progress} fallback={<Icon name="spinner-loader" class="size-4 animate-spin text-muted-foreground" />}>
-                      {(progress) => <span aria-hidden="true" class="absolute inset-0 origin-left bg-primary/25" style={{ transform: `scaleX(${progress() / 100})` }} />}
-                    </Show>
-                    <span class="relative">{actions().busyText()}</span>
-                  </span>
-                  <Button variant="secondary" class="px-2.5" onClick={() => actions().cancel()}>
-                    {t("Cancel")}
-                  </Button>
-                </>
-              )}
-            </Show>
-          )}
-        </Show>
-      </DashboardPageHeader>
-      </Show>
+      <Show when={(isPhone() || !onStart()) && !docks()}>{header()}</Show>
       <Show when={joining()}>
         {(clips) => (
           <ClipsJoining
@@ -1203,7 +1209,7 @@ export function DashboardClipsView() {
       </Show>
       <Switch>
         <Match when={!loaded()}>
-          <PageSkeleton kind={skeletonKind()} />
+          <PageSkeleton kind={skeletonKind()} head={docks() ? docked : undefined} />
         </Match>
         <Match when={offered()}>{(stream) => <ScanOffer stream={stream()} trialDays={trialDays() || TRIAL_DAYS} preview={previewing()} onFree={() => (setOffering(null), setPreviewing(false))} />}</Match>
         <Match when={opening()}>
@@ -1218,6 +1224,7 @@ export function DashboardClipsView() {
         </Match>
         <Match when={onWorkspace()}>
           <StreamWorkspace
+            head={docked}
             userId={userId()}
             stream={lookingUp() ? undefined : broadcast()}
             scan={lookingUp() ? undefined : scanShown()}
@@ -1234,6 +1241,7 @@ export function DashboardClipsView() {
             onPick={() => setPicking(true)}
             picker={() => (
               <StreamPicker
+                head={docked}
                 userId={userId()}
                 streams={broadcasts()}
                 from={broadcast()}

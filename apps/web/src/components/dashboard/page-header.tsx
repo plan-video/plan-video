@@ -30,8 +30,10 @@ type DashboardPageHeaderProps = {
   noPhoneCrumbs?: boolean;
   /** The page's controls name it themselves; phones, which hide those, keep the crumb. */
   onlyPhoneCrumbs?: boolean;
-  /** Clip Studio's open stream only: no bar of its own, and type as small as its panels'. */
+  /** An open stream's page: a panel of its own over the others, and type as small as theirs. */
   bare?: boolean;
+  /** With `bare`: the top of a panel, which gives it its colour. */
+  docked?: boolean;
   children?: JSX.Element;
 };
 
@@ -41,7 +43,7 @@ export function DashboardPageHeader(props: DashboardPageHeaderProps) {
   const standIn = useContext(SidebarStandInContext);
 
   return (
-    <header class={cx("relative z-[18] flex w-full shrink-0 items-center gap-3 max-md:gap-2 max-md:px-3", props.bare ? "h-9 px-1 bg-(--plane-canvas)" : "h-10 px-2.5 bg-(--plane-surface-1) max-md:h-11")}>
+    <header class={cx("relative z-[18] flex w-full shrink-0 items-center gap-3 max-md:gap-2 max-md:px-3", props.bare ? (props.docked ? "h-9.5 px-1.5" : "mb-2 h-9 rounded-lg bg-(--plane-surface-1) px-1.5 max-lg:rounded-none") : "h-10 px-2.5 bg-(--plane-surface-1) max-md:h-11")}>
       {standIn?.start()}
       <nav aria-label={t("Breadcrumb")} class={cx("flex min-w-0 shrink-0 items-center gap-0.5 max-md:shrink", crumbs().length > 1 && "shrink", props.noPhoneCrumbs && "max-md:hidden", props.onlyPhoneCrumbs && "md:hidden")}>
         <For each={crumbs()}>

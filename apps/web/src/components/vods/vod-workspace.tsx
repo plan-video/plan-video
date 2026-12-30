@@ -6,7 +6,7 @@
 // right. The channel's other streams are behind its name in the header (`StreamsMenu`).
 
 import { useSearchParams } from "@solidjs/router";
-import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import { Match, Show, Switch, batch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack, type JSX } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import Scissors from "lucide-solid/icons/scissors";
 import SkipBack from "lucide-solid/icons/skip-back";
@@ -51,19 +51,20 @@ const positions = new Map<string, number>();
 /** A video or moment pointed at: it plays in the picture, and the timeline stays where it is. */
 type Peek = { of: Picked; start: number; end: number };
 
-export function VodWorkspace(props: { vod: string; rows: StreamRow[]; onTitle(title: string): void }) {
+/** `head`: the page's bar, which sits on top of the picture. */
+export function VodWorkspace(props: { vod: string; rows: StreamRow[]; onTitle(title: string): void; head?: () => JSX.Element }) {
   const vods = useVods();
   const key = () => `${vods.channel()?.id}|${props.vod}`;
   return (
     <div class="flex min-h-0 flex-1 gap-2 overflow-hidden bg-(--plane-canvas) lg:[container-type:size] max-lg:flex-col max-lg:overflow-y-auto">
       <Show when={key()} keyed>
-        {(_) => <Opened vod={untrack(() => props.vod)} poster={props.rows.find((row) => row.vod === props.vod)?.facts.thumb} onTitle={props.onTitle} />}
+        {(_) => <Opened vod={untrack(() => props.vod)} poster={props.rows.find((row) => row.vod === props.vod)?.facts.thumb} onTitle={props.onTitle} head={props.head} />}
       </Show>
     </div>
   );
 }
 
-function Opened(props: { vod: string; poster: string | null | undefined; onTitle(title: string): void }) {
+function Opened(props: { vod: string; poster: string | null | undefined; onTitle(title: string): void; head?: () => JSX.Element }) {
   const [detail, setDetail] = createSignal<BroadcastDetail>();
   const [failed, setFailed] = createSignal("");
   let gone = false;
@@ -86,7 +87,7 @@ function Opened(props: { vod: string; poster: string | null | undefined; onTitle
       fallback={
         <>
           <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-            <PictureStage>
+            <PictureStage head={props.head}>
               <Show when={streamPicture(props.poster, 1280)}>{(src) => <img src={src()} alt="" referrerpolicy="no-referrer" class="absolute inset-0 size-full object-contain opacity-60" />}</Show>
               <span class="absolute inset-0 grid place-items-center">
                 <Show when={failed()} fallback={<Icon name="spinner-loader" class="size-7 animate-spin text-white/85" aria-label={t("Opening the stream")} />}>
@@ -105,12 +106,12 @@ function Opened(props: { vod: string; poster: string | null | undefined; onTitle
         </>
       }
     >
-      {(found) => <Desk detail={found()} onLatest={latest} />}
+      {(found) => <Desk detail={found()} onLatest={latest} head={props.head} />}
     </Show>
   );
 }
 
-function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
+function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void>; head?: () => JSX.Element }) {
   const vods = useVods();
   const [params, setParams] = useSearchParams<{ cut?: string; at?: string }>();
   const desk = createDesk(
@@ -429,7 +430,7 @@ function Desk(props: { detail: BroadcastDetail; onLatest(): Promise<void> }) {
   return (
     <>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-        <PictureStage>
+        <PictureStage head={props.head}>
           <StreamScreen video={video()} player={player} class="size-full" />
           <Show when={dragged() !== null}>
             <StoryboardThumb board={stream().storyboard} seconds={dragged()!} class="pointer-events-none absolute inset-0 size-full rounded-none" />

@@ -5,7 +5,7 @@
 // Adding a stream beside the ones already there: a streamer's past streams as pictures to press, from one field
 // that takes a name, a channel's link or a stream's own.
 
-import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 
 import { Icon } from "@/components/dashboard/dashboard-icon";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ const [searched, setSearched] = createSignal<Channel | null>(null);
 const [pictures, setPictures] = createSignal<Record<string, string | null>>({});
 
 export function StreamPicker(props: {
+  /** The page's bar, on top of the panel. */
+  head?: () => JSX.Element;
   userId: string | undefined;
   /** The person's found broadcasts, newest first. */
   streams: ClipStream[];
@@ -155,6 +157,7 @@ export function StreamPicker(props: {
 
   return (
     <section aria-label={t("Add a stream")} class="flex min-h-0 min-w-0 flex-1 flex-col rounded-lg bg-(--plane-surface-1) max-lg:rounded-none">
+      {props.head?.()}
       <div class="flex shrink-0 flex-wrap items-center gap-2 p-2">
         <form
           class="relative flex h-8 w-88 min-w-0 items-center gap-1 rounded-md bg-foreground/6 pr-1 pl-2.5 transition-colors focus-within:inset-ring-1 focus-within:inset-ring-ring hover:bg-foreground/8 max-md:flex-1"

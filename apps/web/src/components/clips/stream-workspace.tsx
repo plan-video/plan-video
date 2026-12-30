@@ -73,6 +73,8 @@ export type ClipPanel = {
 };
 
 export function StreamWorkspace(props: {
+  /** The page's bar, which sits on top of the picture. */
+  head?: () => JSX.Element;
   userId: string | undefined;
   /** The found stream open here; none yet while its first scan runs. */
   stream: ClipStream | undefined;
@@ -207,9 +209,10 @@ export function StreamWorkspace(props: {
       <StreamsPanel {...props} openId={props.scan || props.picking ? undefined : props.stream?.video.id} />
       <Show when={!props.picking} fallback={props.picker()}>
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 max-lg:contents">
-        <Show when={video()?.id} keyed fallback={<Opening poster={(props.scan?.shown ?? props.coming)?.poster} />}>
+        <Show when={video()?.id} keyed fallback={<Opening poster={(props.scan?.shown ?? props.coming)?.poster} head={props.head} />}>
           {(_) => (
             <Watch
+              head={props.head}
               video={video()!}
               userId={props.userId}
               stream={props.stream}
@@ -249,10 +252,10 @@ export function StreamWorkspace(props: {
 }
 
 /** The picture's place until the server has opened the stream. */
-function Opening(props: { poster: string | null | undefined }) {
+function Opening(props: { poster: string | null | undefined; head?: () => JSX.Element }) {
   return (
     <>
-      <PictureStage>
+      <PictureStage head={props.head}>
         <div class="relative size-full">
           <Show when={streamPicture(props.poster, 1280)}>{(src) => <img src={src()} alt="" class="absolute inset-0 size-full object-contain opacity-60" />}</Show>
           <span class="absolute inset-0 grid place-items-center">
@@ -266,6 +269,7 @@ function Opening(props: { poster: string | null | undefined }) {
 }
 
 function Watch(props: {
+  head?: () => JSX.Element;
   video: StreamVideo;
   userId: string | undefined;
   stream: ClipStream | undefined;
@@ -487,7 +491,7 @@ function Watch(props: {
 
   return (
     <>
-      <PictureStage>
+      <PictureStage head={props.head}>
         <StreamScreen video={props.video} player={player} class="size-full" />
       </PictureStage>
       <div class={cx(PANEL, CLIP_TIMELINE_HEIGHT, "@container flex flex-1 basis-0 flex-col max-lg:flex-none", waiting() && "max-lg:order-last")}>
@@ -608,7 +612,7 @@ function EarlyClips(props: {
   const ids = createMemo(() => props.clips.map((clip) => clip.id));
   return (
     <section class={cx("flex min-h-0 flex-col", props.fill ? "flex-1" : "max-h-1/2 shrink-0")}>
-      <h2 class="flex h-10 shrink-0 items-center gap-1 px-3 text-[11px] font-semibold text-foreground">
+      <h2 class="flex h-9.5 shrink-0 items-center gap-1 px-3 text-[11px] font-semibold text-foreground">
         {props.fill ? t("Found") : t({ message: "New", context: "Clips just found" })}
         <span class="font-normal text-muted-foreground tabular-nums">{props.clips.length}</span>
       </h2>
@@ -704,7 +708,7 @@ function StreamsPanel(props: {
 
   return (
     <aside class={cx(PANEL, "flex w-62 shrink-0 flex-col max-xl:hidden")}>
-      <div class="flex h-10 shrink-0 items-center px-3 text-[11px] font-semibold text-foreground">
+      <div class="flex h-9.5 shrink-0 items-center px-3 text-[11px] font-semibold text-foreground">
         {t("Streams")}
         <span class="ml-2 text-[10px] font-normal text-muted-foreground tabular-nums">{count()}</span>
       </div>
