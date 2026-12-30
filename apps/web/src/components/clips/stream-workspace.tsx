@@ -664,7 +664,9 @@ function Progress(props: { scan: Scan; /** No clips are under it yet. */ empty: 
         <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-foreground/10" aria-hidden="true">
           <span class="block h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear motion-reduce:transition-none" style={{ width: `${whole() * 100}%` }} />
         </div>
-        <p class="mt-1.5 min-h-4 text-[10px] leading-4 text-muted-foreground tabular-nums">{leftText()}</p>
+        <Show when={leftText()}>
+          <p class="mt-1.5 text-[10px] leading-4 text-muted-foreground tabular-nums">{leftText()}</p>
+        </Show>
       </section>
       <Show when={props.empty}>
         <p class="m-auto px-6 py-4 text-center text-[11px] text-balance text-muted-foreground">{t("You can leave, we’ll let you know")}</p>
