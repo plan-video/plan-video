@@ -60,7 +60,7 @@ A project opens with the whole video in view. Use the slider at the right to zoo
 
 ### Opening
 
-Open **Text & captions** → **Hook** and pick how the video starts under **Opening**. Point at one to see it on your own video, and click to put it on. It then plays from the start, with its sound. You don't need words for it, and when there are some they stay still. Picking another swaps it, and **Remove** takes it off.
+Open **Text & captions** → **Hook** and pick how the video starts under **Opening**. Point at one to see it on your own video, and click to put it on. It then plays from the start, with its sound. You don't need words for it, and when there are some they stay still. Picking another swaps it, and **Remove** takes it off. **Volume**, under the openings, sets how loud its sound is; one that makes no sound has none.
 
 These last a second or two and move the whole picture:
 

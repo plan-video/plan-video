@@ -7,11 +7,13 @@ import { toast } from "somoto";
 import { useWorld } from "@plan.video/koota-solid";
 import { Computed, Playback, setPlayhead, togglePlayback } from "@plan.video/runtime";
 
+import { VolumeRow } from "@/components/clips/inspector-parts";
 import { OpeningTile } from "@/components/editor/shot-tile";
 import { FieldGroup } from "@/components/publish/controls";
-import { sceneOf } from "@/engine/clip-sound";
+import { sceneOf, setShare, shareOf } from "@/engine/clip-sound";
 import { HOOK_CAMERAS, hasFootage, putHookCamera, sceneHookCamera, tryHookCamera, type HookCamera } from "@/engine/hook-camera";
-import { useSettled, useTryOut } from "@/engine/hooks";
+import { useDerived, useSettled, useTryOut } from "@/engine/hooks";
+import { openingSoundLayers } from "@/engine/opening-files";
 import { useOwnShots } from "@/engine/own-shots";
 import { endTryOut, playTryOut } from "@/engine/try-out";
 import { t } from "@/lib/i18n";
@@ -46,6 +48,11 @@ export function HookCameraField() {
   const put = useHookCamera();
   const shots = useOwnShots();
   const worn = useSettled(() => sceneHookCamera(world)?.id ?? null);
+  // One volume for them all, as an opening plays its sounds equally loud.
+  const volume = useDerived(() => {
+    const [sound] = openingSoundLayers(world);
+    return sound ? shareOf(sound) : null;
+  });
   const [busy, setBusy] = createSignal<string | null>(null);
 
   const point = useTryOut<HookCamera>((camera) => {
@@ -80,6 +87,16 @@ export function HookCameraField() {
           {(camera) => <OpeningTile camera={camera} shots={shots()} selected={(busy() ?? worn()) === camera.id} onPoint={(on) => point(camera, on)} onClick={() => void pick(camera)} />}
         </For>
       </div>
+      <Show when={volume() !== null}>
+        <VolumeRow
+          label={t("Volume")}
+          value={volume() ?? 0}
+          muted={t("Muted")}
+          onChange={(share) => {
+            for (const sound of openingSoundLayers(world)) setShare(world, sound, share);
+          }}
+        />
+      </Show>
     </FieldGroup>
   );
 }

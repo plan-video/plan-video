@@ -189,8 +189,11 @@ export function removeRewind(world: World, stays: (row: Entity) => boolean): voi
 	shift(world, -Math.round(duration), stays);
 }
 
+/** The layers that play them: none for a silent opening, two for one with two hits. */
+export const openingSoundLayers = (world: World): Entity[] => rowsOf(world).filter((row) => named(row, OPENING_SOUND));
+
 export function removeOpeningSounds(world: World): void {
-	getDocumentEditor(world).remove(rowsOf(world).filter((row) => named(row, OPENING_SOUND)));
+	getDocumentEditor(world).remove(openingSoundLayers(world));
 }
 
 export function addOpeningSounds(world: World, opening: Opening, files: OpeningFiles, start: number, most: number): void {
