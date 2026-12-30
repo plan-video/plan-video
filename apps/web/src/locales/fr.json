@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {Afficher # autre sous {score}} other {Afficher # autres sous {score}}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "Ouverture",
+  "Clean punch": "Zoom net",
+  "Whiteout": "Éclat blanc",
+  "Shockwave": "Onde de choc",
+  "Swoosh": "Glissé",
+  "Arcade": "Arcade",
+  "Silent punch": "Zoom muet",
+  "Double tap": "Double coup",
+  "Rewind": "Rembobinage"
 }

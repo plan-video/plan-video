@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {{score}未満の#本も表示} other {{score}未満の#本も表示}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "オープニング",
+  "Clean punch": "クリーンパンチ",
+  "Whiteout": "ホワイトアウト",
+  "Shockwave": "衝撃波",
+  "Swoosh": "スウッシュ",
+  "Arcade": "アーケード",
+  "Silent punch": "無音パンチ",
+  "Double tap": "ダブルタップ",
+  "Rewind": "巻き戻し"
 }

@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {# weiteren unter {score} zeigen} other {# weitere unter {score} zeigen}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "Einstieg",
+  "Clean punch": "Klarer Punch",
+  "Whiteout": "Weißblende",
+  "Shockwave": "Schockwelle",
+  "Swoosh": "Wusch",
+  "Arcade": "Arcade",
+  "Silent punch": "Stiller Punch",
+  "Double tap": "Doppelschlag",
+  "Rewind": "Zurückspulen"
 }

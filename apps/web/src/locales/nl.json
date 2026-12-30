@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {Nog # onder {score} tonen} other {Nog # onder {score} tonen}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "Opening",
+  "Clean punch": "Strakke punch",
+  "Whiteout": "Witte flits",
+  "Shockwave": "Schokgolf",
+  "Swoosh": "Zwiep",
+  "Arcade": "Arcade",
+  "Silent punch": "Stille punch",
+  "Double tap": "Dubbele tik",
+  "Rewind": "Terugspoelen"
 }

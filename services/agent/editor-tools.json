@@ -1034,13 +1034,25 @@
   },
   {
     "name": "set_hook_camera",
-    "description": "Move the camera while the hook's words are up. Only the footage moves, towards the facecam when the layout has one. It takes the place of the move there was. pushIn: a slow zoom that cuts back when the words go. punchIn: two hard cuts closer. pullOut: starts close, then glides out to the whole picture. Use it once, and only when asked or when it suits the clip.",
+    "description": "Set how the video opens. It takes the place of the opening there was. Ready-made openings start with the video or the hook's words, last a second or two, move the whole picture and most bring their own sound. flash: a camera flash. cleanPunch, swoosh, silentPunch: starts zoomed in and settles, silentPunch without a sound. whiteout: a long flash. shockwave: a big zoom with a hard shake. click: a quick dip to black. arcade, notification: a small zoom and shake. doubleTap: two punches. riser: closes in, then hits. rewind: plays the whole video backwards in under a second first, so everything after it starts later. The camera moves last as long as the hook's words, make no sound and go towards the facecam when the layout has one. pushIn: a slow zoom that cuts back when the words go. punchIn: two hard cuts closer. pullOut: starts close, then glides out to the whole picture. Use it once, and only when asked or when it suits the clip.",
     "input_schema": {
       "type": "object",
       "properties": {
         "move": {
           "type": "string",
           "enum": [
+            "flash",
+            "cleanPunch",
+            "whiteout",
+            "shockwave",
+            "swoosh",
+            "click",
+            "arcade",
+            "silentPunch",
+            "notification",
+            "doubleTap",
+            "riser",
+            "rewind",
             "pushIn",
             "punchIn",
             "pullOut",

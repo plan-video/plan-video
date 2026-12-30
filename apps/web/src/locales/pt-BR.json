@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {Mostrar mais # abaixo de {score}} other {Mostrar mais # abaixo de {score}}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "Abertura",
+  "Clean punch": "Impacto limpo",
+  "Whiteout": "Clarão branco",
+  "Shockwave": "Onda de choque",
+  "Swoosh": "Deslize",
+  "Arcade": "Arcade",
+  "Silent punch": "Impacto mudo",
+  "Double tap": "Toque duplo",
+  "Rewind": "Rebobinar"
 }

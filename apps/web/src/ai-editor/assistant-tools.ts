@@ -28,7 +28,7 @@ import { addAutoZoom, DEFAULT_AUTO_ZOOM, type AimAt, type AutoZoomOptions } from
 import { getDocumentEditor } from "@/engine/editor";
 import { addEffect, DEFAULT_EFFECTS, type EffectFailure, type EffectKind } from "@/engine/effects";
 import { getEditHistory } from "@/engine/history";
-import { HOOK_CAMERAS, hasFootage, setHookCamera } from "@/engine/hook-camera";
+import { HOOK_CAMERAS, hasFootage, putHookCamera } from "@/engine/hook-camera";
 import { assetSize, insertAsset } from "@/engine/insert-asset";
 import { resizeScene } from "@/engine/scene-size";
 import { addSocialSticker } from "@/engine/social-sticker";
@@ -548,12 +548,12 @@ async function addEmote({ world, emoteChannel }: AssistantToolContext, input: In
   return JSON.stringify({ added: idOf(entity), emote: emote.name });
 }
 
-function setCamera(world: World, input: Input): string {
+async function setCamera(world: World, input: Input): Promise<string> {
   activeScene(world);
   const camera = HOOK_CAMERAS.find((option) => option.id === input.move);
   if (!camera && input.move !== "none") throw new Error(`There is no camera move ${JSON.stringify(input.move)}.`);
   if (camera && !hasFootage(world)) throw new Error("The video has no clip to move yet.");
-  const layer = setHookCamera(world, camera ?? null);
+  const layer = await putHookCamera(world, camera ?? null);
   if (!camera) return "The camera stays still under the hook.";
   if (!layer) throw new Error("The camera move couldn't be added.");
   return JSON.stringify({ added: idOf(layer) });

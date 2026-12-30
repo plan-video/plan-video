@@ -68,7 +68,7 @@ const noSounds = async () => undefined;
 
 function template() {
 	const { world } = project(TALL, captions('#00ff00'), hookText({ text: 'Wait for it', motion: 'slide', seconds: 3, look: 'yellow-box' }));
-	setHookCamera(world, HOOK_CAMERAS[0]!);
+	setHookCamera(world, HOOK_CAMERAS.find(({ id }) => id === 'pushIn')!);
 	const look = JSON.parse(JSON.stringify(readProjectLook(world)));
 	expect(isProjectLook(look)).toBe(true);
 	return { ...look, layout: { id: 'split', crops: {} } };

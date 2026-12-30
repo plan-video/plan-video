@@ -5,11 +5,12 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { SITE_SOUNDS, SOUNDS, SOUND_FX, isSoundFxId, soundFx } from "./sound-fx";
+import { OPENING_SOUNDS, SITE_SOUNDS, SOUNDS, SOUND_FX, isSoundFxId, soundFx } from "./sound-fx";
 import { encodeWav } from "./wav";
 
 const FOLDER = new URL("../../../../assets/sounds/effects/", import.meta.url);
 const SITE_FOLDER = new URL("../../site/sounds/", import.meta.url);
+const OPENING_FOLDER = new URL("openings/", SITE_FOLDER);
 const wavs = (folder: URL) => readdirSync(folder).filter((name) => name.endsWith(".wav")).sort();
 const files = (ids: string[]) => ids.map((id) => `${id}.wav`).sort();
 
@@ -25,6 +26,8 @@ describe("sound effects", () => {
     expect(wavs(SITE_FOLDER)).toEqual(files(Object.keys(SITE_SOUNDS)));
     expect(Object.values(SITE_SOUNDS).filter((sound) => !sound.url)).toEqual([]);
     expect(SOUND_FX.map((sound) => sound.id)).toEqual(Object.keys(SITE_SOUNDS));
+    expect(wavs(OPENING_FOLDER)).toEqual(files(Object.keys(OPENING_SOUNDS)));
+    expect(Object.values(OPENING_SOUNDS).filter((sound) => !sound.url)).toEqual([]);
   });
 
   it("still plays every sound a clip could be saved with before", () => {
@@ -37,9 +40,9 @@ describe("sound effects", () => {
     expect(isSoundFxId("takenDown")).toBe(false);
   });
 
-  const sounds = [...Object.entries(SOUNDS).map(([id, sound]) => ({ id, folder: FOLDER, ...sound })), ...Object.entries(SITE_SOUNDS).map(([id, sound]) => ({ id, folder: SITE_FOLDER, ...sound }))];
+  const sounds = [...Object.entries(SOUNDS).map(([id, sound]) => ({ id, folder: FOLDER, ...sound })), ...Object.entries(SITE_SOUNDS).map(([id, sound]) => ({ id, folder: SITE_FOLDER, ...sound })), ...Object.entries(OPENING_SOUNDS).map(([id, sound]) => ({ id, folder: OPENING_FOLDER, ...sound }))];
   for (const { id, folder, seconds, shape } of sounds) {
-    it(`${folder === SITE_FOLDER ? "the site's " : ""}${id} runs as long and looks as listed, and starts and ends silent`, () => {
+    it(`${folder !== FOLDER ? "the site's " : ""}${id} runs as long and looks as listed, and starts and ends silent`, () => {
       const file = readFileSync(new URL(`${id}.wav`, folder));
       const data = file.indexOf("data", 12);
       expect([file.readUInt16LE(22), file.readUInt32LE(24), file.readUInt16LE(34)]).toEqual([1, 48_000, 16]);

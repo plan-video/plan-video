@@ -24,7 +24,7 @@ A new project opens on **Media**, on **Twitch clips**. One with a clip from your
 | **Media** | **Twitch clips** | The most watched clips on Twitch. Choose a category, a time and a language, or start typing a streamer's name and pick them from the list to see only theirs. Click a clip to watch it large, and **Add to timeline** there, or **+** on the clip, adds it at the playhead. Each search shows up to 100 clips. Ask the streamer before you post someone else's clip. |
 | **Text & captions** | **Captions** | **Auto-caption the whole video** writes captions from the speech, **Caption only the selected clip** does it for one clip, and **Write captions yourself** lets you type them in. Everything said is then listed here: click a line to go to it, or search for a word. See [Captions](/docs/captions). |
 | **Text & captions** | **Caption styles** | Click one to put it on your video's captions, or to pick it before you make them. **Hook** and **Text** have the same styles, so your captions and titles can match. |
-| **Text & captions** | **Hook** | The big words over the first seconds of the video. Type what it says and click a style: a new hook goes in at the start, and one that's there changes its look. **Create a style** makes [one of your own](/docs/captions#your-own-styles). **Comes in** picks how it arrives, and **Drop** can play a swish and a whoosh. Its color, font, size and place are in **Properties**. A caption style that draws its own words, like **Violet**, keeps its font and colors: change its size there, or remove the style. **Camera** moves the picture behind the words. See [Hook camera](#hook-camera). |
+| **Text & captions** | **Hook** | The big words over the first seconds of the video. Type what it says and click a style: a new hook goes in at the start, and one that's there changes its look. **Create a style** makes [one of your own](/docs/captions#your-own-styles). **Comes in** picks how it arrives, and **Drop** can play a swish and a whoosh. Its color, font, size and place are in **Properties**. A caption style that draws its own words, like **Violet**, keeps its font and colors: change its size there, or remove the style. **Opening** picks how the video starts: a flash, a punch, a shake or a rewind, most with a sound. See [Opening](#opening). |
 | **Text & captions** | **Text** | **Add a text box** and **Add a big title** put words on the video at the playhead. Or click a style to add words in that look: the first ones float, pulse, wiggle or flicker for as long as the text is on screen, and the caption styles bring their words in one after another. Pick **Popular**, **Professional**, **Gaming** or **Funny** to see fewer, or **Create a style** to make [one of your own](/docs/captions#your-own-styles). |
 | **Effects** | **Effects** | Twelve, each drawn on your own video: **Flash**, **Bright hit**, **Blur hit**, **Slow motion**, **Motion blur** and more. With nothing selected they go on the whole picture, a facecam and its gameplay together, except **Bright hit** and **Shake**, which start on the game. Select a clip first to put one on that clip only. Point at one to see it on your own video, and click to add it. Its settings then show in **Properties**. **Slow motion** always keeps a facecam in step with its gameplay. **Motion blur** blurs along the movement, like a camera shutter: the clip's own (a zoom, a shake, a slide in) and what moves inside the footage (fast pans and flicks, a car crossing the shot). Still parts such as a game's HUD stay sharp. It needs a browser with WebGL2, which every current one has. |
 | **Effects** | **Transitions** | Sixteen, drawn on two moments of your own video: **Dissolve**, **Whip**, **Glow zoom**, **Film burn** and more, on a clip, between two clips or on every cut. Click one to add it to the selected clip, or to the clip under the playhead (with its facecam, if it has one). Point at one to see it on your own video first. |
@@ -58,15 +58,27 @@ With **Close gaps** on, deleting a clip from the middle of the video moves every
 
 A project opens with the whole video in view. Use the slider at the right to zoom in, and **Fit** to see all of it again.
 
-### Hook camera
+### Opening
 
-Open **Text & captions** → **Hook** and pick how the picture moves while the hook's words are up. It plays from the start so you can see it, and the words stay still.
+Open **Text & captions** → **Hook** and pick how the video starts under **Opening**. Point at one to see it on your own video, and click to put it on. It then plays from the start, with its sound. You don't need words for it, and when there are some they stay still. Picking another swaps it, and **Remove** takes it off.
+
+These last a second or two and move the whole picture:
+
+- **Flash**, **Whiteout** and **Click:** a camera flash, a longer one, and a quick dip to black.
+- **Clean punch**, **Swoosh** and **Silent punch:** starts zoomed in and settles. **Silent punch** makes no sound.
+- **Shockwave:** a big zoom with a hard shake.
+- **Arcade** and **Notification:** a small zoom and shake.
+- **Double tap:** two punches in a row.
+- **Riser:** closes in as the sound builds, then hits.
+- **Rewind:** plays the whole video backwards in under a second, then starts it. Everything else moves later to make room, and moves back when you remove it.
+
+These last as long as the hook's words and make no sound:
 
 - **Push in:** a slow zoom that cuts back to the whole picture as the words go.
 - **Punch in:** two hard cuts closer, then back.
 - **Pull out:** starts close, then glides out to the whole picture.
 
-It closes in on your face when the layout gives the facecam its own part of the screen, such as **Split**, and the gameplay stays as it is. Without one it closes in on the middle. **None** keeps the picture still.
+They close in on your face when the layout gives the facecam its own part of the screen, such as **Split**, and the gameplay stays as it is. Without one they close in on the middle.
 
 ### Facecam and gameplay
 
@@ -121,7 +133,7 @@ Click **Search** at the top of the editor, or press <kbd>⌘</kbd> <kbd>K</kbd> 
 
 - **Settings:** picking one selects a layer that has it, opens the panel it's in and points it out.
 - **Actions, panels and preferences:** split, add a text box, rename a layer, export, open **Transitions**, collapse the timeline, hide a panel, switch the theme or show the safe zone. Each shows its shortcut, or whether it's on.
-- **Effects, transitions, animations, looks, caption and text styles, hook camera moves, layouts, sound effects and emojis:** picking one uses it straight away.
+- **Effects, transitions, animations, looks, caption and text styles, openings, layouts, sound effects and emojis:** picking one uses it straight away.
 - **What's in this video:** its layers and files, and, once it has captions, the words said in it.
 
 Press <kbd>↵</kbd> to use the first result, or <kbd>↑</kbd> <kbd>↓</kbd> to choose another. With **Premiere Pro** keys, <kbd>⌘</kbd> <kbd>K</kbd> still splits, so use <kbd>⌘</kbd> <kbd>F</kbd>.
@@ -130,7 +142,7 @@ Press <kbd>↵</kbd> to use the first result, or <kbd>↑</kbd> <kbd>↓</kbd> t
 
 Click **Assistant** under the preview and the chat opens to the right of it. Type what you want in your own words. It makes the edit for you, or answers your question.
 
-- **Ask for an edit:** "cut the long pauses", "add captions in yellow", "zoom in when I say best wave", "put a title at the start", "make it square for Instagram". It can cut, trim, move and split clips, add text, captions, effects, hook camera moves, transitions, social stickers, Twitch emotes and your project's files, and change color, sound and size.
+- **Ask for an edit:** "cut the long pauses", "add captions in yellow", "zoom in when I say best wave", "put a title at the start", "make it square for Instagram". It can cut, trim, move and split clips, add text, captions, effects, openings, transitions, social stickers, Twitch emotes and your project's files, and change color, sound and size.
 - **Ask a question:** about your video, or how something in plan.video works.
 - **"This" and "here"** mean what you've selected, or what's at the playhead. The box shows the name of what's selected.
 

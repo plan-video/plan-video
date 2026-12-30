@@ -28,10 +28,16 @@ export const SOUNDS = {
 
 type Sound = { label: string; seconds: number; shape: number[] };
 
-const found = import.meta.glob<Record<string, Sound & { url: string }>>("../../site/src/lib/sounds.ts", { eager: true, import: "SITE_SOUNDS" });
+type SiteSounds = Record<string, Sound & { url: string }>;
+const found = Object.values(import.meta.glob<{ SITE_SOUNDS: SiteSounds; OPENING_SOUNDS?: SiteSounds }>("../../site/src/lib/sounds.ts", { eager: true }))[0];
 
 /** Empty when the app is built without the site. */
-export const SITE_SOUNDS = Object.values(found)[0] ?? {};
+export const SITE_SOUNDS = found?.SITE_SOUNDS ?? {};
+/** Only for the hook openings: not in the list to pick from. */
+export const OPENING_SOUNDS = found?.OPENING_SOUNDS ?? {};
+const SITE_OWN: SiteSounds = { ...OPENING_SOUNDS, ...SITE_SOUNDS };
+
+export const isSiteSound = (id: string) => Object.hasOwn(SITE_OWN, id);
 
 /** Sounds the app once made itself, still on saved clips and templates, and the recording each plays now. */
 const RETIRED = { bubble: "pop", chime: "ding", glitch: "swipe" } as const satisfies Record<string, keyof typeof SOUNDS>;
@@ -45,12 +51,12 @@ export type SoundFx = { id: string; label: string; seconds: number; shape: numbe
 /** The ones to pick from: the site's alone where it has them. The rest still play in clips saved with them and under chat messages. */
 export const SOUND_FX: SoundFx[] = Object.keys(Object.keys(SITE_SOUNDS).length ? SITE_SOUNDS : SOUNDS).map(soundFx);
 
-export const isSoundFxId = (id: string) => [SITE_SOUNDS, SOUNDS, RETIRED].some((sounds) => Object.hasOwn(sounds, id));
+export const isSoundFxId = (id: string) => [SITE_OWN, SOUNDS, RETIRED].some((sounds) => Object.hasOwn(sounds, id));
 
 /** One that's gone plays the recording here with its id, or a pop, so a saved clip still opens and downloads. */
 export function soundFx(saved: SavedSoundFxId): SoundFx {
-  if (Object.hasOwn(SITE_SOUNDS, saved)) {
-    const { label, seconds, shape } = SITE_SOUNDS[saved]!;
+  if (isSiteSound(saved)) {
+    const { label, seconds, shape } = SITE_OWN[saved]!;
     return { id: saved, label, seconds, shape };
   }
   const id = Object.hasOwn(SOUNDS, saved) ? (saved as SoundFxId) : Object.hasOwn(RETIRED, saved) ? RETIRED[saved as keyof typeof RETIRED] : "pop";
@@ -61,7 +67,7 @@ const URLS = import.meta.glob<string>("../../../../assets/sounds/effects/*.wav",
 
 export async function soundFxFile(saved: SavedSoundFxId): Promise<File> {
   const { id } = soundFx(saved);
-  const response = await fetch(SITE_SOUNDS[id]?.url ?? URLS[`../../../../assets/sounds/effects/${id}.wav`]!);
+  const response = await fetch(SITE_OWN[id]?.url ?? URLS[`../../../../assets/sounds/effects/${id}.wav`]!);
   if (!response.ok) throw new Error(`${id}.wav: ${response.status}`);
   return new File([await response.blob()], `${id}.wav`, { type: "audio/wav" });
 }

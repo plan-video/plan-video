@@ -17,6 +17,7 @@ import { getDocumentEditor } from './editor';
 import { footageIn } from './footage';
 import { addHookSounds, hasHookSounds, hookMotion, removeHookSounds, sceneHook, setHookMotion } from './hook';
 import { HOOK_CAMERAS, sceneHookCamera, setHookCamera } from './hook-camera';
+import { openingFiles } from './opening-files';
 import { insertAsset } from './insert-asset';
 import { resizeScene } from './scene-size';
 import { stickerAsset, stickerMade, stickerTiming } from './social-sticker';
@@ -122,6 +123,7 @@ export async function applyProjectLook(world: World, look: ProjectLook, dropSoun
 	const noFacecam = needsCamera && !camera;
 
 	const move = HOOK_CAMERAS.find((option) => option.id === look.camera);
+	const opening = move?.opening && (await openingFiles(world, library, move.opening).catch(() => undefined));
 	const drop = look.hook?.motion === 'drop' && look.hook.sounds && !hasHookSounds(world) ? await dropSounds() : undefined;
 
 	const wanted = look.sticker;
@@ -165,7 +167,7 @@ export async function applyProjectLook(world: World, look: ProjectLook, dropSoun
 		if (hook && drop) addHookSounds(world, hook, drop);
 		else if (!sounds) removeHookSounds(world);
 	}
-	if (move) setHookCamera(world, move);
+	if (move) setHookCamera(world, move, opening);
 	if (stickerFile && wanted) {
 		const part = !wanted.still && room < seconds ? { part: { from: 0, seconds: room } } : {};
 		insertAsset(world, stickerFile, { parent: scene, start, x: wanted.x * by, y: wanted.y * by, width: wanted.width * by, height: wanted.height * by, ...part });

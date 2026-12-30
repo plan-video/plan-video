@@ -166,7 +166,7 @@ export const EXPORT_SETTINGS: { name: string; also: string; /** Its label there,
 export const TAB_SETTINGS: { tab: SidebarTab; row: string; name?: string; also: string }[] = [
   { tab: "hook", row: msg("What the hook says"), also: "title words opening text intro write" },
   { tab: "hook", row: msg("Comes in"), also: "hook animation motion entrance sound effects drop" },
-  { tab: "hook", row: msg("Camera"), name: msg("Hook camera"), also: "zoom move intro" },
+  { tab: "hook", row: msg("Opening"), name: msg("Opening"), also: "hook camera zoom move intro start flash shake" },
   { tab: "hook", row: msg("Style"), also: "hook title look font" },
   { tab: "hook", row: msg("Create a style"), also: "hook own custom title new edit" },
   { tab: "caption-styles", row: msg("Create a style"), also: "caption own custom subtitles new edit" },

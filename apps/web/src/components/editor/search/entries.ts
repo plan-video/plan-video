@@ -108,7 +108,7 @@ export const KINDS = [
   { id: "preference", label: msg("Preferences") },
   { id: "preview", label: msg("Preview on a network") },
   { id: "effect", label: msg("Effects") },
-  { id: "hook", label: msg("Hook camera") },
+  { id: "hook", label: msg("Opening") },
   { id: "transition", label: msg("Transitions") },
   { id: "animation", label: msg("Animations") },
   { id: "look", label: msg("Looks") },

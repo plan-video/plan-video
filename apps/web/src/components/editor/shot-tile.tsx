@@ -9,11 +9,13 @@ import { TRANSITION_TYPES } from "@plan.video/reconciler";
 import { TransitionType, drawTransitionCut, posedDraw, transitionLook } from "@plan.video/runtime";
 
 import { PresetTile, usePreviewClock, type PresetTileProps } from "@/components/ui/preset-tile";
+import { openingPose } from "@/engine/openings";
 import { transitionSeconds } from "@/engine/transitions";
 import { t } from "@/lib/i18n";
 import { drawEffect, type EffectTileId, type PartPainter } from "./effect-draw";
 
 import type { TransitionOption } from "@/components/sidebar-right/inspector/transition-types";
+import type { HookCamera } from "@/engine/hook-camera";
 import type { Shot, Shots } from "@/engine/own-shots";
 import type { TransitionPainter } from "@plan.video/runtime";
 import type { TransitionType as TransitionName } from "@plan.video/jsx";
@@ -137,6 +139,39 @@ export function TransitionTile(props: TileProps & { option: TransitionOption }) 
         const look = transitionLook(TRANSITION_TYPES[props.option.name] ?? TransitionType.DISSOLVE);
         const length = transitionSeconds(props.option.name);
         drawTransitionCut({ ctx, box, frame: box, draw, step: 1 / 30 / length }, look, time === null ? (RESTS[props.option.name] ?? 0.5) : share(time, length * SLOWED));
+      }}
+    />
+  );
+}
+
+const OPENING_SECONDS = 1.6;
+
+export function OpeningTile(props: TileProps & { camera: HookCamera }) {
+  const poseAt = (time: number) => {
+    const { camera } = props;
+    if (camera.opening) return openingPose(camera.opening, time);
+    const keys = camera.scale(OPENING_SECONDS);
+    const next = keys.findIndex(([at]) => at > time);
+    const [from, to] = next < 1 ? [keys.at(-1)!, keys.at(-1)!] : [keys[next - 1]!, keys[next]!];
+    const scale = to[0] > from[0] ? from[1] + ((to[1] - from[1]) * (time - from[0])) / (to[0] - from[0]) : to[1];
+    return { scale, light: 1, x: 0, y: 0, turn: 0 };
+  };
+  const rest = () => {
+    const { opening } = props.camera;
+    if (!opening) return props.camera.id === "pullOut" ? 0 : OPENING_SECONDS * 0.95;
+    // Early, while a zoom still shows; a flash is only white that soon.
+    const lit = opening.parts.find((part) => part.does === "light" && part.length > 0.2);
+    return lit ? lit.at + lit.length * 0.22 : Math.max(...opening.parts.map((part) => part.at)) + 0.05;
+  };
+  return (
+    <ShotTile
+      {...props}
+      label={t(props.camera.label)}
+      draw={(_ctx, width, height, draw, time) => {
+        const at = time === null ? rest() : time - FROM;
+        const { scale, light, x, y, turn } = at < 0 ? poseAt(Infinity) : poseAt(at);
+        const before = at >= 0 && at < (props.camera.opening?.rewind ?? 0);
+        draw(before ? 1 : 0, { scale, brightness: light, dx: x * width, dy: y * height, rotate: (turn * Math.PI) / 180 });
       }}
     />
   );

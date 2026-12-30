@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {{score} 미만 #개 더 보기} other {{score} 미만 #개 더 보기}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "오프닝",
+  "Clean punch": "깔끔한 펀치",
+  "Whiteout": "화이트아웃",
+  "Shockwave": "충격파",
+  "Swoosh": "스우시",
+  "Arcade": "아케이드",
+  "Silent punch": "무음 펀치",
+  "Double tap": "더블 탭",
+  "Rewind": "되감기"
 }

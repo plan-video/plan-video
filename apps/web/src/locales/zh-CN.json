@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {再显示 # 个低于 {score} 的片段} other {再显示 # 个低于 {score} 的片段}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "开场",
+  "Clean punch": "利落冲击",
+  "Whiteout": "白闪",
+  "Shockwave": "冲击波",
+  "Swoosh": "嗖声",
+  "Arcade": "街机",
+  "Silent punch": "无声冲击",
+  "Double tap": "双击",
+  "Rewind": "倒带"
 }

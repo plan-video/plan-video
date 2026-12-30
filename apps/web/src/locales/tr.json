@@ -5713,5 +5713,14 @@
   "{count, plural, one {Show # more under {score}} other {Show # more under {score}}}": "{count, plural, one {{score} altındaki # klibi daha göster} other {{score} altındaki # klibi daha göster}}",
   "50+": "50+",
   "65+": "65+",
-  "80+": "80+"
+  "80+": "80+",
+  "Opening": "Açılış",
+  "Clean punch": "Temiz vuruş",
+  "Whiteout": "Beyaz parlama",
+  "Shockwave": "Şok dalgası",
+  "Swoosh": "Savrulma",
+  "Arcade": "Arcade",
+  "Silent punch": "Sessiz vuruş",
+  "Double tap": "Çift vuruş",
+  "Rewind": "Geri sarma"
 }
